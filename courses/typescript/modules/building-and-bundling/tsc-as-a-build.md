@@ -1,7 +1,7 @@
 ---
 id: tsc-as-a-build
 title: "tsc as a build"
-summary: "The same `tsc` that reports type errors is also a build tool: it type-checks and then emits JavaScript, and in TypeScript 7 it is a native compiler that does both far faster than the old one. This lesson pins down what `tsc` produces — one `.js` per source file, with your `import` lines left in place, because `tsc` does not bundle — and the three switches that decide whether it emits at all: `--noEmit` for a type-check-only pass, the default that emits even when the types are wrong, and `noEmitOnError` to stop a broken build from writing files."
+summary: "The same `tsc` that reports type errors is also a build tool: it type-checks and then emits JavaScript, and in TypeScript 7 it is a native compiler that does both far faster than the old one. This lesson pins down what `tsc` produces (one `.js` per source file, with your `import` lines left in place, because `tsc` does not bundle) and the three switches that decide whether it emits at all: `--noEmit` for a type-check-only pass, the default that emits even when the types are wrong, and `noEmitOnError` to stop a broken build from writing files."
 minutes: 24
 objectives:
   - "Use `tsc` as both the type-checker and the emitter"
@@ -29,9 +29,9 @@ resources:
 
 ## The compiler is the build
 
-Every other module has run `tsc` to find type errors. That same command is the build step: `tsc` type-checks your code and then **emits** JavaScript from it — erasing the types, downleveling newer syntax to the `target` you ask for, and writing a `.js` file for each source file. Checking and emitting are one pass of one tool. There is no separate "compile" program; the type-checker and the emitter are the same binary.
+Every other module has run `tsc` to find type errors. That same command is the build step: `tsc` type-checks your code and then **emits** JavaScript from it, erasing the types, downleveling newer syntax to the `target` you ask for, and writing a `.js` file for each source file. Checking and emitting are one pass of one tool. There is no separate "compile" program; the type-checker and the emitter are the same binary.
 
-In TypeScript 7 that binary is a **native** compiler — a ground-up port that is no longer written in JavaScript — so both the checking and the emitting are far faster than in earlier versions. The command-line interface is unchanged: `tsc` is still `tsc`. What that native compiler means for large builds is the subject of [[the-native-compiler-and-migration]].
+In TypeScript 7 that binary is a **native** compiler (a ground-up port that is no longer written in JavaScript) so both the checking and the emitting are far faster than in earlier versions. The command-line interface is unchanged: `tsc` is still `tsc`. What that native compiler means for large builds is the subject of [[the-native-compiler-and-migration]].
 
 ```console runnable
 $ tsc --version
@@ -42,7 +42,7 @@ Version 7.0.2
 
 The first thing to understand about `tsc` as a build tool is what it does *not* do: it does not bundle. It compiles each source file to its own output file and leaves the `import` and `export` statements that tie them together exactly where they are. A two-file project becomes a two-file build, still linked by the same imports.
 
-Build a tiny package of two modules — an entry point that imports a helper — and read what comes out:
+Build a tiny package of two modules (an entry point that imports a helper) and read what comes out:
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/perfile/src
@@ -98,18 +98,18 @@ $ node dist/index.js
 hello-world
 ```
 
-For a Node package this is exactly what you want — ship the files, let Node resolve the imports. But for a browser, or a single-file CLI, shipping a web of linked files is a problem, and that is the job a bundler does. [[the-project-layout]] set up this `src`-to-`dist` split; the next lesson picks up where `tsc` stops and bundles these files into one.
+For a Node package this is exactly what you want: ship the files, let Node resolve the imports. But for a browser, or a single-file CLI, shipping a web of linked files is a problem, and that is the job a bundler does. [[the-project-layout]] set up this `src`-to-`dist` split; the next lesson picks up where `tsc` stops and bundles these files into one.
 
 ```quiz
 id: tab-no-bundle
 question: "You compile a two-file project with `tsc`. What does `dist` contain?"
 options:
-  - text: "Two files — one per source file — with the `import` between them left in place; `tsc` does not bundle"
+  - text: "Two files (one per source file) with the `import` between them left in place; `tsc` does not bundle"
     correct: true
   - "One bundled file with both modules concatenated"
   - "One file, because `tsc` always tree-shakes to a single entry"
   - "Two files with all imports removed and inlined"
-explain: "`tsc` compiles each source file to its own output file and leaves the import/export statements untouched. Combining them into one file is bundling, which `tsc` does not do — that is a bundler's job."
+explain: "`tsc` compiles each source file to its own output file and leaves the import/export statements untouched. Combining them into one file is bundling, which `tsc` does not do. That is a bundler's job."
 ```
 
 ## A pass that only checks: --noEmit
@@ -137,11 +137,11 @@ $ ls
 app.ts
 ```
 
-The directory still holds only `app.ts` — no `app.js` was written. `tsc` checked the file and exited `0` because the types are sound. This is the command a project runs in CI as its type-check gate, separate from whatever produces the shippable code.
+The directory still holds only `app.ts`. No `app.js` was written. `tsc` checked the file and exited `0` because the types are sound. This is the command a project runs in CI as its type-check gate, separate from whatever produces the shippable code.
 
-## The default emits anyway — and how to stop it
+## The default emits anyway, and how to stop it
 
-Here is a surprise that catches people out: by default, `tsc` emits JavaScript **even when type-checking fails**. A type error is reported, the exit code is non-zero, but the `.js` file is still written. The reasoning is that a type error should not stop you from running the code while you iterate — but in a build pipeline it is usually the wrong default, because a broken build should produce nothing.
+Here is a surprise that catches people out: by default, `tsc` emits JavaScript **even when type-checking fails**. A type error is reported, the exit code is non-zero, but the `.js` file is still written. The reasoning is that a type error should not stop you from running the code while you iterate, but in a build pipeline it is usually the wrong default, because a broken build should produce nothing.
 
 See it happen. This file has a clear type error:
 
@@ -168,7 +168,7 @@ bad.js
 bad.ts
 ```
 
-The compiler reported `TS2322` and exited non-zero — yet `bad.js` is sitting there, emitted from code that does not type-check. To make the error actually stop the build, turn on `noEmitOnError`. Now the same error prevents any file from being written:
+The compiler reported `TS2322` and exited non-zero, yet `bad.js` is sitting there, emitted from code that does not type-check. To make the error actually stop the build, turn on `noEmitOnError`. Now the same error prevents any file from being written:
 
 ```console runnable
 $ rm bad.js
@@ -185,13 +185,13 @@ $ ls
 bad.ts
 ```
 
-Same error, but this time no `bad.js` — `noEmitOnError` held the emit back because the check failed. A real `tsconfig.json` for a package you ship almost always sets `"noEmitOnError": true` so that a failed type-check cannot leave half-built, wrong JavaScript in `dist`. [[tsconfig-in-depth]] covers where this sits among the other emit options.
+Same error, but this time no `bad.js`: `noEmitOnError` held the emit back because the check failed. A real `tsconfig.json` for a package you ship almost always sets `"noEmitOnError": true` so that a failed type-check cannot leave half-built, wrong JavaScript in `dist`. [[tsconfig-in-depth]] covers where this sits among the other emit options.
 
 ```quiz
 id: tab-noemitonerror
 question: "With the default settings, `tsc` reports a type error and exits non-zero. What is in the output folder?"
 options:
-  - text: "The emitted `.js` file — the default emits even on a type error; `noEmitOnError` is what suppresses it"
+  - text: "The emitted `.js` file: the default emits even on a type error; `noEmitOnError` is what suppresses it"
     correct: true
   - "Nothing, because a type error always blocks emit"
   - "Nothing, because a non-zero exit code deletes the output"
@@ -201,7 +201,7 @@ explain: "By default `tsc` emits JavaScript even when type-checking fails, so th
 
 ```mistakes
 - **Expecting `tsc` to bundle.** It emits one file per module and keeps every import. If you need a single file for a browser or a CLI, reach for a bundler, not a compiler flag.
-- **Trusting a build because the files appeared.** The default emits even on a type error. A `dist` folder full of files does not mean the types were sound — check the exit code, or set `noEmitOnError`.
+- **Trusting a build because the files appeared.** The default emits even on a type error. A `dist` folder full of files does not mean the types were sound. Check the exit code, or set `noEmitOnError`.
 - **Running a CI type-check without `--noEmit`.** A plain `tsc` in CI scatters `.js` files next to your source. Use `--noEmit` when you only want the check.
 - **Confusing a non-zero exit with no output.** Exit `2` from `tsc` reports errors *and* may still have emitted. The exit code and the emit are two separate decisions.
 ```
@@ -246,7 +246,7 @@ solution: |
 id: tab-stop-broken-build
 title: Stop a broken build from emitting
 goal: |
-  Work in `~/lab/building-and-bundling/stop`. Write `broken.ts` with a deliberate type error — `const count: number = "ten"`. First show the default emits anyway: `tsc broken.ts` reports the error but still writes `broken.js`. Then delete it and run `tsc --noEmitOnError broken.ts`, which reports the same error and writes nothing.
+  Work in `~/lab/building-and-bundling/stop`. Write `broken.ts` with a deliberate type error: `const count: number = "ten"`. First show the default emits anyway: `tsc broken.ts` reports the error but still writes `broken.js`. Then delete it and run `tsc --noEmitOnError broken.ts`, which reports the same error and writes nothing.
 
   The final check confirms that after the `noEmitOnError` run, no `broken.js` exists:
 

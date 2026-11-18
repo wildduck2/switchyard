@@ -27,9 +27,9 @@ resources:
 
 ## One codebase, many projects
 
-A single `tsconfig.json` can compile a whole codebase: point `include` at the source and the compiler checks every file together. That works until the codebase is large. Then every edit re-checks everything, the type-checker holds the entire program in memory at once, and there is no way to say "the `cli` depends on `core`, but `core` must not reach back into the `cli`" — the compiler sees one flat pile of files with no internal boundaries.
+A single `tsconfig.json` can compile a whole codebase: point `include` at the source and the compiler checks every file together. That works until the codebase is large. Then every edit re-checks everything, the type-checker holds the entire program in memory at once, and there is no way to say "the `cli` depends on `core`, but `core` must not reach back into the `cli`". The compiler sees one flat pile of files with no internal boundaries.
 
-**Project references** draw those boundaries. You split the codebase into several projects, each with its own `tsconfig.json`, and a project that depends on another names it in a `references` array. The compiler then treats the codebase as a graph: it builds each project separately, in dependency order, and a project is type-checked against its dependencies' emitted **declarations**, not their source. An edit inside `core` only forces the projects that reference `core` to re-check, and the boundary is enforced — `core` cannot import from a project that is not among its references.
+**Project references** draw those boundaries. You split the codebase into several projects, each with its own `tsconfig.json`, and a project that depends on another names it in a `references` array. The compiler then treats the codebase as a graph: it builds each project separately, in dependency order, and a project is type-checked against its dependencies' emitted **declarations**, not their source. An edit inside `core` only forces the projects that reference `core` to re-check, and the boundary is enforced: `core` cannot import from a project that is not among its references.
 
 A "project" here is just a directory with a `tsconfig.json`. The smallest useful reference setup is two of them: a `core` project that exports something, and an `app` project that uses it.
 
@@ -37,7 +37,7 @@ A "project" here is just a directory with a `tsconfig.json`. The smallest useful
 
 A project that is going to be *referenced* must opt in with `composite: true`. That one setting changes how the project behaves:
 
-- It **emits declarations** — a `.d.ts` beside every `.js` — because a project that references it type-checks against those files. (You get this even without setting `declaration` yourself.)
+- It **emits declarations** (a `.d.ts` beside every `.js`) because a project that references it type-checks against those files. (You get this even without setting `declaration` yourself.)
 - It is **incremental**: the compiler writes a `.tsbuildinfo` file recording what it built, so a later build can tell what is already up to date.
 - It must know **every input file up front**, through `include` or `files`, so the compiler can decide whether the project is out of date without scanning the disk.
 
@@ -69,7 +69,7 @@ EOF
 
 ## Referencing it
 
-Now the `app` project. Its `references` array holds one entry, an object whose `path` points at the `core` folder. And its source imports `greet` — by a path that resolves to `core`'s *output*, because a referenced project is consumed through what it emits:
+Now the `app` project. Its `references` array holds one entry, an object whose `path` points at the `core` folder. And its source imports `greet` by a path that resolves to `core`'s *output*, because a referenced project is consumed through what it emits:
 
 ```console runnable
 $ mkdir -p packages/app/src
@@ -93,7 +93,7 @@ console.log(greet("refs"))
 EOF
 ```
 
-Two things are worth noticing. `app` itself does not set `composite` — only a project that is *referenced by* another has to, and nothing references `app`. And the import names `../../core/dist/index.js`, the compiled output, not `../../core/src/index.ts`. The reference tells the compiler that when `app` imports from `core`'s `dist`, it should look at `core`'s declarations and, under a build, make sure `core` is built first.
+Two things are worth noticing. `app` itself does not set `composite`: only a project that is *referenced by* another has to, and nothing references `app`. And the import names `../../core/dist/index.js`, the compiled output, not `../../core/src/index.ts`. The reference tells the compiler that when `app` imports from `core`'s `dist`, it should look at `core`'s declarations and, under a build, make sure `core` is built first.
 
 ## Building the graph
 
@@ -103,7 +103,7 @@ A referenced project is not built with a plain `tsc`. You use **build mode**, `t
 $ tsc --build packages/app
 ```
 
-It printed nothing and exited cleanly — a successful build is silent. Look at what it produced:
+It printed nothing and exited cleanly: a successful build is silent. Look at what it produced:
 
 ```console runnable
 $ find packages -type f | sort
@@ -120,7 +120,7 @@ packages/core/tsconfig.json
 packages/core/tsconfig.tsbuildinfo
 ```
 
-`core` was built first, even though you asked for `app`. It emitted `dist/index.js` **and** `dist/index.d.ts` — the declaration is there because `core` is composite. Both projects have a `tsconfig.tsbuildinfo`, the record build mode uses to skip work next time. The declaration is the file `app` was actually type-checked against:
+`core` was built first, even though you asked for `app`. It emitted `dist/index.js` **and** `dist/index.d.ts`: the declaration is there because `core` is composite. Both projects have a `tsconfig.tsbuildinfo`, the record build mode uses to skip work next time. The declaration is the file `app` was actually type-checked against:
 
 ```console runnable
 $ cat packages/core/dist/index.d.ts
@@ -168,7 +168,7 @@ $ tsc --build packages/app
 packages/app/tsconfig.json(7,18): error TS6306: Referenced project '/home/learner/lab/project-references-and-monorepos/refs/packages/core' must have setting "composite": true.
 ```
 
-`TS6306` names the exact project that is missing the setting and points at the `references` entry that mentions it. The fix is to add `composite: true` back to `core` — which is what the rest of this module assumes every referenced project does. Put it back and the build is clean again:
+`TS6306` names the exact project that is missing the setting and points at the `references` entry that mentions it. The fix is to add `composite: true` back to `core`, which is what the rest of this module assumes every referenced project does. Put it back and the build is clean again:
 
 ```console runnable
 $ cat > packages/core/tsconfig.json <<'EOF'
@@ -213,7 +213,7 @@ setup: |
   mkdir -p /home/learner/lab/project-references-and-monorepos/refs-task/packages/math/src /home/learner/lab/project-references-and-monorepos/refs-task/packages/calc/src
 hints:
   - "`packages/math` sets `\"composite\": true` in `compilerOptions`; `packages/calc` lists `{ \"path\": \"../math\" }` in a `references` array."
-  - "`calc` imports from `../../math/dist/index.js` — the output path — not from the source."
+  - "`calc` imports from `../../math/dist/index.js` (the output path), not from the source."
   - "Build with `tsc --build packages/calc` (not plain `tsc`), which builds `math` first."
 checks:
   - name: The composite project emits a declaration

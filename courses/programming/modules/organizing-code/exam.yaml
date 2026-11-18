@@ -1,0 +1,592 @@
+id: organizing-code-exam
+title: "[[organizing-code]] exam: Organizing code"
+intro: |
+  The questions ask what programs split into modules, files, a library and a binary print, or what rustc and Cargo say about them, and about doc comments, crates, licences, rustfmt and Clippy. The practical part asks you to split a program into a library with a module in its own file, to document and tidy a library, and to finish a small program with chrono.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-private-helper
+    question: |
+      What does this program print?
+
+      ```rust
+      mod cafe {
+          pub fn price_with_tip(price: u32) -> u32 {
+              price + tip(price)
+          }
+
+          fn tip(price: u32) -> u32 {
+              price / 20
+          }
+      }
+
+      fn main() {
+          println!("{}", cafe::price_with_tip(400));
+      }
+      ```
+    options:
+      - text: "`420`"
+        correct: true
+      - "E0603: function `tip` is private"
+      - "`400`"
+      - "`20`"
+    explain: "`tip` is private, but only `price_with_tip`, inside the same module, calls it. 400 / 20 is 20, so the price with the tip is 420."
+
+  - id: e-super
+    question: |
+      What does this program print?
+
+      ```rust
+      mod clinic {
+          const OPENS: u32 = 9;
+
+          pub mod hours {
+              pub fn first_slot() -> u32 {
+                  super::OPENS + 1
+              }
+          }
+      }
+
+      fn main() {
+          println!("{}", clinic::hours::first_slot());
+      }
+      ```
+    options:
+      - text: "`10`"
+        correct: true
+      - "E0603: constant `OPENS` is private"
+      - "`9`"
+      - "E0425: cannot find value `OPENS`"
+    explain: "`hours` is inside `clinic`, so it may use the private `OPENS` through `super::`, the module around it."
+
+  - id: e-private-module
+    question: "`mod library { mod loans { pub fn days() -> u32 { 21 } } }` and `main` calls `library::loans::days()`. What does rustc say?"
+    options:
+      - text: "E0603: module `loans` is private"
+        correct: true
+      - "Nothing; it prints `21`, because `days` is `pub`"
+      - "E0603: function `days` is private"
+      - "E0433: cannot find module `loans`"
+    explain: "Every module on the path must be visible: `pub mod loans` would fix it."
+
+  - id: e-private-field
+    question: "A struct `Account` in a module `bank` has a private field `balance`. What happens when `main` runs `savings.balance = 1_000_000;`?"
+    options:
+      - text: "E0616: field `balance` of struct `Account` is private"
+        correct: true
+      - "E0451: field `balance` of struct `Account` is private"
+      - "It builds, because `savings` belongs to `main`"
+      - "It builds, but panics when the line runs"
+    explain: "E0616 is reading or changing a private field. E0451 is for filling one in when the struct is built with `Account { ... }`."
+
+  - id: e-use-twice
+    question: "`main.rs` has `use books::count;` and `use members::count;`. What does rustc say?"
+    options:
+      - text: "E0252: the name `count` is defined multiple times"
+        correct: true
+      - "Nothing; the second `use` replaces the first"
+      - "E0603: function `count` is private"
+      - "E0425: cannot find function `count` in this scope"
+    explain: "A short name can stand for one thing only. Keep one path, `members::count()`, or rename one with `as`."
+
+  - id: e-test-module
+    question: "What does `#[cfg(test)]` on `mod tests { use super::*; ... }` do?"
+    options:
+      - text: It builds the test module only for `cargo test`, so the tests are left out of the real program
+        correct: true
+      - It makes the tests run every time the program starts
+      - It makes every private item in the crate public
+      - It turns the module's functions into doc tests
+    explain: "`use super::*` then brings in every name from the module around it, private ones included, because `tests` is inside that module."
+
+  - id: e-file-location
+    question: "`src/main.rs` has `mod shop;`, and `src/shop.rs` has `pub mod tills;`. Where must the code of `tills` be?"
+    options:
+      - text: "`src/shop/tills.rs` (or `src/shop/tills/mod.rs`)"
+        correct: true
+      - "`src/tills.rs`"
+      - "`src/main/shop/tills.rs`"
+      - "Anywhere under `src`"
+    explain: "A child module's file goes in a folder named after its parent. Anywhere else gives E0583."
+
+  - id: e-no-mod-line
+    question: "`src/recipe.rs` exists, but no file says `mod recipe;`. `main` calls `recipe::scaled(...)`. What happens?"
+    options:
+      - text: "E0433: cannot find module or crate `recipe`, with a help that suggests `mod recipe;`"
+        correct: true
+      - "Rust finds `src/recipe.rs` by itself and it builds"
+      - "E0583: file not found for module `recipe`"
+      - "E0603: module `recipe` is private"
+    explain: "Only a `mod` line makes a file part of the crate. E0583 is the opposite case, a `mod` line with no file."
+
+  - id: e-copied-wrapper
+    question: "You move `mod times { pub fn clock() ... }` into `src/times.rs` by copying all of it, `mod times {` line included, and leave `mod times;` in `main.rs`. What is the function's path now?"
+    options:
+      - text: "`times::times::clock`, so `times::clock` gives E0425"
+        correct: true
+      - "`times::clock`, as before"
+      - "`clock`, with no path"
+      - "The build fails with E0583"
+    explain: "The file is already the module, so the copied `mod times {` makes a second module inside it. The file should hold only what was between the brackets."
+
+  - id: e-dash-name
+    question: "A package is named `bus-times`, and its `src/lib.rs` has `pub fn next_bus()`. Which line in its `src/main.rs` brings the function in?"
+    options:
+      - text: "`use bus_times::next_bus;`"
+        correct: true
+      - "`use bus-times::next_bus;`"
+      - "`use crate::next_bus;`"
+      - "`mod lib;`"
+    explain: "Dashes in a package's name become underscores in the library's name in code."
+
+  - id: e-crate-in-main
+    question: "In `src/main.rs`, `use crate::average;` tries to reach `pub fn average` in `src/lib.rs`. What does rustc say?"
+    options:
+      - text: "E0432: unresolved import, with `no average in the root`"
+        correct: true
+      - "Nothing; `crate` means the whole package"
+      - "E0603: function `average` is private"
+      - "E0583: file not found for module `lib`"
+    explain: "In the binary, `crate` is the binary crate, whose root is `main.rs`. Name the library by the package's name instead."
+
+  - id: e-doc-comment-kinds
+    question: Which comment describes the whole library and belongs at the top of `src/lib.rs`?
+    options:
+      - text: "`//! ...`"
+        correct: true
+      - "`/// ...`"
+      - "`// ...`"
+      - "`/* ... */`"
+    explain: "`//!` describes what it is inside; `///` describes the next item; `//` is a note for readers of the code."
+
+  - id: e-doc-test
+    question: |
+      A library `bus_fares` has this function. What does `cargo test` report for its doc test?
+
+      ```rust
+      /// The fare in cents for `stops` stops.
+      ///
+      /// ```
+      /// assert_eq!(bus_fares::fare(2), 200);
+      /// ```
+      pub fn fare(stops: u32) -> u32 {
+          150 + 40 * stops
+      }
+      ```
+    options:
+      - text: "`FAILED`, with `left: 230` and `right: 200`"
+        correct: true
+      - "`ok`"
+      - "`FAILED`, with `left: 200` and `right: 230`"
+      - Nothing; examples in comments are not run
+    explain: "`cargo test` runs every example in the doc comments. `fare(2)` is 150 + 80 = 230, and `left` is what the code returned."
+
+  - id: e-missing-docs
+    question: |
+      How many `missing documentation` warnings does `cargo build` give for this library?
+
+      ```rust
+      #![warn(missing_docs)]
+      //! Books on the library's shelves.
+
+      /// A book on a shelf.
+      pub struct Book {
+          pub title: String,
+          pages: u32,
+      }
+
+      impl Book {
+          pub fn new(title: &str, pages: u32) -> Book {
+              Book { title: String::from(title), pages }
+          }
+
+          /// Whether the book has more than 500 pages.
+          pub fn is_long(&self) -> bool {
+              self.pages > 500
+          }
+      }
+      ```
+    options:
+      - text: "Two: the public field `title` and the function `new`"
+        correct: true
+      - "Three: `title`, `pages` and `new`"
+      - "One: `new`"
+      - "None"
+    explain: "`missing_docs` asks for every public item, and a public field is one. The private `pages` needs none."
+
+  - id: e-version
+    question: "`Cargo.toml` says `chrono = \"0.4\"`. Which versions may Cargo choose?"
+    options:
+      - text: "0.4.0 or any later 0.4, but not 0.5"
+        correct: true
+      - Exactly 0.4.0
+      - Any version, the newest
+      - Only versions older than 0.4
+    explain: "Semantic versioning: for a `0.x` crate, a new second number may break code, so Cargo stays within 0.4."
+
+  - id: e-lock
+    question: What is `Cargo.lock` for?
+    options:
+      - text: It records the exact version of every crate the build uses, so every build uses the same ones
+        correct: true
+      - It lists the versions you are willing to accept
+      - It stops other people from building the package
+      - It holds a copy of each crate's code
+    explain: "`Cargo.toml` is what you accept; `Cargo.lock` is what you got. `cargo update` moves it on when you choose."
+
+  - id: e-chrono
+    question: |
+      What does this program print?
+
+      ```rust
+      use chrono::{Days, NaiveDate};
+
+      fn main() {
+          let start = NaiveDate::from_ymd_opt(2026, 12, 25).expect("a real date");
+          println!("{}", start + Days::new(10));
+          println!("{:?}", NaiveDate::from_ymd_opt(2026, 4, 31));
+      }
+      ```
+    options:
+      - text: "`2027-01-04`, then `None`"
+        correct: true
+      - "`2026-12-35`, then `None`"
+      - "`2027-01-04`, then `Some(2026-05-01)`"
+      - "`2027-01-05`, then `None`"
+    explain: "Adding days moves into the next month and year, and April has 30 days, so there is no 31 April."
+
+  - id: e-no-licence
+    question: Code on a website has no licence anywhere. What may you do with it?
+    options:
+      - text: Read and learn from it, but not copy it into your program without the author's permission
+        correct: true
+      - Anything, because it is public
+      - Copy it if you change the variable names
+      - Copy it if you credit the author in a comment
+    explain: "Code is under copyright by default. Credit is good manners, but it is not permission."
+
+  - id: e-mit
+    question: What does the MIT licence ask of you when you copy MIT-licensed code into your program?
+    options:
+      - text: Keep its copyright notice and licence text with the copy
+        correct: true
+      - Publish your whole program's source code
+      - Pay the authors
+      - Nothing at all
+    explain: "\"The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\""
+
+  - id: e-as-is
+    question: "A crate's licence says it is provided \"AS IS, WITHOUT WARRANTY OF ANY KIND\". What does that mean for a program you ship with it?"
+    options:
+      - text: Nobody promises the crate works, so you read and test what your program relies on, and answer for it
+        correct: true
+      - The crate's authors must fix any bug you find
+      - The crate cannot have bugs
+      - You may not use the crate in a program others use
+    explain: "You own what you ship, whoever wrote each part of it."
+
+  - id: e-plagiarism
+    question: Which of these is plagiarism?
+    options:
+      - text: Handing in a classmate's solution, with a few names changed, as your own work
+        correct: true
+      - Using chrono in a project and listing it in `Cargo.toml`
+      - Adapting a function from the Rust Book with a comment that says where it came from
+      - Asking the course's helpers about an error message
+    explain: "Plagiarism is presenting someone else's work as your own. Saying where code came from, within its licence and your course's rules, is the honest way to use it."
+
+  - id: e-swap
+    question: "`let mut low = 30; let mut high = 10;` then `low = high; high = low;`. What do `cargo build` and `cargo clippy` say?"
+    options:
+      - text: "`cargo build` builds it with no warning; `cargo clippy` stops with an error, that it looks like you are trying to swap"
+        correct: true
+      - Both refuse it
+      - Both accept it
+      - "`cargo build` refuses it; `cargo clippy` accepts it"
+    explain: "The program would print `from 10 to 10`. `clippy::almost_swapped` is a deny lint, and `std::mem::swap(&mut low, &mut high)` is the fix."
+
+  - id: e-fmt-check
+    question: "What does `cargo fmt --check` do when a file is not formatted?"
+    options:
+      - text: Prints a diff of what rustfmt would change, changes nothing and exits with 1
+        correct: true
+      - Formats the file and exits with 0
+      - Builds the program and reports the warnings
+      - Prints the lints Clippy would show
+    explain: "`cargo fmt` without `--check` makes the changes."
+
+  - id: e-ptr-arg
+    question: "Clippy says: ``writing `&Vec` instead of `&[_]` involves a new object where a slice will do``, about `fn total(prices: &Vec<u32>) -> u32`. What is the fix?"
+    options:
+      - text: "`fn total(prices: &[u32]) -> u32`"
+        correct: true
+      - "`fn total(prices: Vec<u32>) -> u32`"
+      - "`#[allow(clippy::ptr_arg)]` above the function"
+      - "`fn total(prices: &mut Vec<u32>) -> u32`"
+    explain: "A slice accepts a borrowed `Vec`, an array, or part of either; `&Vec` accepts only a `Vec`."
+
+  - id: e-cmd-tree
+    kind: command
+    question: Type the command that shows every crate your package depends on, as a tree.
+    accept: [cargo tree]
+
+practical:
+  intro: |
+    **Prepare the sandbox for this task** makes each task's package in `~/lab/organizing-code/exam`, if it is not there yet.
+  tasks:
+    - id: p-split-the-desk
+      title: Split the lending desk into a library and a module file
+      goal: |
+        `~/lab/organizing-code/exam/lending_desk` prints the late fee for each number of days it is given, with everything in `src/main.rs`, including a module `fees`. Reorganize it without changing what it does:
+
+        - `src/lib.rs` declares the module, public: `pub mod fees;`
+        - `src/fees.rs` holds the module's code: the two constants and the two functions;
+        - `src/main.rs` keeps only `main`, and reaches the functions through the library, as `lending_desk::fees`.
+
+        It should still print, for `3 30 soon`:
+
+            3 days late: 0.75
+            30 days late: 5.00
+            soon is not a number of days
+
+        with no warnings. The checks also call `lending_desk::fees::fee` and `lending_desk::fees::money` from outside.
+      hints:
+        - "`src/fees.rs` holds what was between the curly brackets of `mod fees { ... }`, without that line and its closing bracket."
+        - "In `src/main.rs`, `use lending_desk::fees;` lets `main` keep calling `fees::fee` and `fees::money`."
+      folder: /home/learner/lab/organizing-code/exam/lending_desk
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the fees as before
+          run: sy-run /home/learner/lab/organizing-code/exam/lending_desk 3 30 soon
+          expect: |-
+            3 days late: 0.75
+            30 days late: 5.00
+            soon is not a number of days
+        - name: The fees module can be called from outside the library
+          run: |
+            sy-test /home/learner/lab/organizing-code/exam/lending_desk <<'RS'
+            use lending_desk::fees::{fee, money};
+            #[test]
+            fn fees() {
+                assert_eq!(fee(0), 0);
+                assert_eq!(fee(3), 75);
+                assert_eq!(fee(400), 500);
+                assert_eq!(money(75), "0.75");
+            }
+            RS
+          expect: ok
+        - name: src holds fees.rs, lib.rs and main.rs, and main.rs has no module
+          run: |
+            cd /home/learner/lab/organizing-code/exam/lending_desk
+            find src -name '*.rs' | sort
+            grep -c 'mod ' src/main.rs
+          expect: |-
+            src/fees.rs
+            src/lib.rs
+            src/main.rs
+            0
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/organizing-code/exam/lending_desk
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/organizing-code/exam/lending_desk
+        cat > src/fees.rs <<'RS'
+        const DAILY_FEE: u32 = 25;
+        const MAX_FEE: u32 = 500;
+
+        pub fn fee(days_late: u32) -> u32 {
+            let fee = days_late.saturating_mul(DAILY_FEE);
+            if fee > MAX_FEE { MAX_FEE } else { fee }
+        }
+
+        pub fn money(cents: u32) -> String {
+            format!("{}.{:02}", cents / 100, cents % 100)
+        }
+        RS
+        cat > src/lib.rs <<'RS'
+        pub mod fees;
+        RS
+        cat > src/main.rs <<'RS'
+        use lending_desk::fees;
+
+        fn main() {
+            for arg in std::env::args().skip(1) {
+                match arg.parse::<u32>() {
+                    Ok(days) => println!("{days} days late: {}", fees::money(fees::fee(days))),
+                    Err(_) => println!("{arg} is not a number of days"),
+                }
+            }
+        }
+        RS
+        cargo run -q -- 3 30 soon
+
+    - id: p-document-and-tidy
+      title: Document and tidy the pantry library
+      goal: |
+        `~/lab/organizing-code/exam/pantry_stock` is a library for a kitchen's stock, with `#![warn(missing_docs)]` at its top. It has no documentation, it is not formatted, and Clippy has three lints about it. Without changing what the functions return:
+
+        - document the crate with `//!`, and every public item, the fields of `Item` included, with `///`;
+        - give `total_grams` an `# Examples` section whose example checks a total with `assert_eq!`;
+        - format it and fix the lints, without `#[allow(...)]`, so that `sy-lint` prints `ok`.
+
+        The checks build it, run your example and call the functions with lists of their own.
+      hints:
+        - "`cargo build` lists the six missing doc comments, and `cargo clippy` the lints with their help."
+        - "The example can build a list: `let items = vec![Item { name: String::from(\"rice\"), grams: 500 }];` after `use pantry_stock::{total_grams, Item};`."
+      folder: /home/learner/lab/organizing-code/exam/pantry_stock
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The build has no missing documentation
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/organizing-code/exam/pantry_stock
+          expect: no warnings
+        - name: Clippy and rustfmt have nothing to say, with no lint switched off
+          run: |
+            sy-lint /home/learner/lab/organizing-code/exam/pantry_stock
+            grep -c 'allow' /home/learner/lab/organizing-code/exam/pantry_stock/src/lib.rs
+          expect: |-
+            ok
+            0
+        - name: The doc tests run, at least one, and pass, and one checks total_grams
+          run: |
+            cd /home/learner/lab/organizing-code/exam/pantry_stock
+            cargo test -q --offline --doc 2>&1 | grep '^test result'
+            grep -c -E '^[[:space:]]*///[[:space:]]*assert_eq!\((pantry_stock::)?total_grams\(' src/lib.rs
+          match: 'test result: ok\. [1-9][0-9]* passed; 0 failed;.*\n[1-9][0-9]*'
+        - name: The functions return what they did
+          run: |
+            sy-test /home/learner/lab/organizing-code/exam/pantry_stock <<'RS'
+            use pantry_stock::{running_low, total_grams, Item};
+            fn item(name: &str, grams: u32) -> Item {
+                Item { name: String::from(name), grams }
+            }
+            #[test]
+            fn totals_and_low_items() {
+                let stock = vec![item("rice", 500), item("salt", 40), item("flour", 1000), item("tea", 90)];
+                assert_eq!(total_grams(&stock), 1630);
+                assert_eq!(running_low(&stock, 100), vec![String::from("salt"), String::from("tea")]);
+                assert_eq!(total_grams(&[]), 0);
+            }
+            RS
+          expect: ok
+      solution: |
+        cd /home/learner/lab/organizing-code/exam/pantry_stock
+        cat > src/lib.rs <<'RS'
+        #![warn(missing_docs)]
+        //! The stock in a kitchen's pantry: what is there, and what is running low.
+
+        /// One thing on the pantry's shelves.
+        pub struct Item {
+            /// What it is, such as "rice".
+            pub name: String,
+            /// How much of it is left, in grams.
+            pub grams: u32,
+        }
+
+        /// The grams of all the items added up.
+        ///
+        /// # Examples
+        ///
+        /// ```
+        /// use pantry_stock::{total_grams, Item};
+        ///
+        /// let items = vec![Item { name: String::from("rice"), grams: 500 }];
+        /// assert_eq!(total_grams(&items), 500);
+        /// ```
+        pub fn total_grams(items: &[Item]) -> u32 {
+            let mut sum = 0;
+            for item in items {
+                sum += item.grams;
+            }
+            sum
+        }
+
+        /// The names of the items with fewer than `limit` grams left, in the order they are listed.
+        pub fn running_low(items: &[Item], limit: u32) -> Vec<String> {
+            let mut low = Vec::new();
+            for item in items {
+                if item.grams < limit {
+                    low.push(item.name.clone());
+                }
+            }
+            low
+        }
+        RS
+        sy-lint
+
+    - id: p-countdown
+      title: Count the days with chrono
+      goal: |
+        `~/lab/organizing-code/exam/countdown` should take two dates, written year-month-day, and print how many days there are from the first to the second, negative when the second is earlier. Its `main` is a `todo!()`. Add chrono to the package and write it:
+
+            $ cargo run -q -- 2026-11-16 2026-12-25
+            39 days from 2026-11-16 to 2026-12-25
+
+        When an argument is not a date, or there are not exactly two arguments, it prints a short message on standard error, prints nothing on standard output, and ends with exit code 1, `ExitCode::FAILURE`. The build must have no warnings.
+      hints:
+        - "`cargo add chrono` (with `--offline` if the sandbox has no internet) adds the crate."
+        - "`NaiveDate::parse_from_str(&text, \"%Y-%m-%d\")` reads a date and returns a `Result`; `(to - from).num_days()` is the number of days."
+      folder: /home/learner/lab/organizing-code/exam/countdown
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The package depends on chrono
+          run: cd /home/learner/lab/organizing-code/exam/countdown && cargo metadata --offline --no-deps --format-version 1 2>/dev/null | jq -r '.packages[0].dependencies[].name'
+          expect: chrono
+        - name: It counts the days between two dates
+          run: |
+            sy-run /home/learner/lab/organizing-code/exam/countdown 2026-11-16 2026-12-25
+            sy-run /home/learner/lab/organizing-code/exam/countdown 2026-12-25 2027-01-01
+            sy-run /home/learner/lab/organizing-code/exam/countdown 2028-03-01 2028-02-01
+          expect: |-
+            39 days from 2026-11-16 to 2026-12-25
+            7 days from 2026-12-25 to 2027-01-01
+            -29 days from 2028-03-01 to 2028-02-01
+        - name: A bad date or a missing one prints nothing and exits with 1
+          run: |
+            sy-run /home/learner/lab/organizing-code/exam/countdown 2026-13-01 2026-12-25; echo "exit $?"
+            sy-run /home/learner/lab/organizing-code/exam/countdown 2026-11-16; echo "exit $?"
+          expect: |-
+            exit 1
+            exit 1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/organizing-code/exam/countdown
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/organizing-code/exam/countdown
+        cargo add -q --offline chrono
+        cat > src/main.rs <<'RS'
+        use std::process::ExitCode;
+
+        use chrono::NaiveDate;
+
+        fn main() -> ExitCode {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            if args.len() != 2 {
+                eprintln!("usage: countdown FROM TO");
+                return ExitCode::FAILURE;
+            }
+            let from = NaiveDate::parse_from_str(&args[0], "%Y-%m-%d");
+            let to = NaiveDate::parse_from_str(&args[1], "%Y-%m-%d");
+            match (from, to) {
+                (Ok(from), Ok(to)) => {
+                    println!("{} days from {from} to {to}", (to - from).num_days());
+                    ExitCode::SUCCESS
+                }
+                _ => {
+                    eprintln!("countdown: dates are written year-month-day, such as 2026-12-25");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        RS
+        cargo run -q -- 2026-11-16 2026-12-25

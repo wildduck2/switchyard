@@ -1,0 +1,28 @@
+name: typescript-kafka
+title: Kafka for applications
+description: >-
+  What the Kafka course's application lessons add on top of the TypeScript add-on: Confluent's
+  Node.js client, @confluentinc/kafka-javascript 1.11.0, built on librdkafka with a prebuilt native
+  module, importable from any file in the learner's home.
+install: |
+  # node and npm come from the TypeScript add-on, which installs first: add-ons go on in name order
+  command -v node >/dev/null || { echo "typescript-kafka needs the typescript add-on first: there is no node" >&2; exit 1; }
+  d=/usr/local/lib/kafka-apps
+  install -d $d
+  echo "Installing @confluentinc/kafka-javascript and @confluentinc/schemaregistry 1.11.0"
+  ( cd $d && { [ -f package.json ] || npm init -y >/dev/null; } && npm install --no-fund --no-audit @confluentinc/kafka-javascript@1.11.0 @confluentinc/schemaregistry@1.11.0 )
+  # importable from the learner's files, as the TypeScript add-on makes its own libraries: a link
+  # in ~/node_modules
+  install -d -o learner -g learner /home/learner/node_modules /home/learner/node_modules/@confluentinc
+  for p in kafka-javascript schemaregistry; do
+    ln -sfn $d/node_modules/@confluentinc/$p /home/learner/node_modules/@confluentinc/$p
+    chown -h learner:learner /home/learner/node_modules/@confluentinc/$p
+  done
+remove: |
+  rm -f /home/learner/node_modules/@confluentinc/kafka-javascript /home/learner/node_modules/@confluentinc/schemaregistry
+  rmdir /home/learner/node_modules/@confluentinc 2>/dev/null || true
+  rm -rf /usr/local/lib/kafka-apps
+ready:
+  # through the learner's link, and the native module loads; prints the client's version
+  run: cd /home/learner && node -e "const k = require('@confluentinc/kafka-javascript'); console.log(require('@confluentinc/kafka-javascript/package.json').version)"
+  timeout: 60

@@ -1,0 +1,105 @@
+#!/usr/bin/python3 -I
+"""lab-tcp-echo: a TCP echo server for the nginx course's stream lessons. `nlab tcp` runs tcp1, tcp2
+and tcp3 on 127.0.0.1:9101-9103. Each line a client sends comes back with the server's name in
+front ("tcp1: hello"); what is left without a newline when the client stops sending comes back
+the same way, with a newline added.
+
+A PROXY protocol header is answered like any line: version 1 is text and comes back as it is
+("tcp1: PROXY TCP4 127.0.0.1 127.0.0.1 51000 9000"), and version 2, which is binary, comes back
+decoded ("tcp1: PROXY v2 PROXY TCP4 127.0.0.1:51000 -> 127.0.0.1:9000").
+
+  lab-tcp-echo --name NAME --port PORT
+"""
+import argparse
+import ipaddress
+import socketserver
+import struct
+import sys
+
+V2_SIG = b"\r\n\r\n\x00\r\nQUIT\n"
+
+
+def proxy_v2(head):
+    """decodes a PROXY v2 header: (line, bytes it took), or None while more bytes are needed"""
+    if len(head) < 16:
+        return None
+    ver_cmd, fam, n = head[12], head[13], struct.unpack("!H", head[14:16])[0]
+    if len(head) < 16 + n:
+        return None
+    cmd = {0: "LOCAL", 1: "PROXY"}.get(ver_cmd & 0x0F, "cmd%d" % (ver_cmd & 0x0F))
+    addr = head[16:16 + n]
+    proto = {0x11: "TCP4", 0x12: "UDP4", 0x21: "TCP6", 0x22: "UDP6"}.get(fam, "UNSPEC")
+    if fam in (0x11, 0x12) and len(addr) >= 12:
+        src, dst = ipaddress.IPv4Address(addr[0:4]), ipaddress.IPv4Address(addr[4:8])
+        sp, dp = struct.unpack("!HH", addr[8:12])
+        where = "%s:%d -> %s:%d" % (src, sp, dst, dp)
+    elif fam in (0x21, 0x22) and len(addr) >= 36:
+        src, dst = ipaddress.IPv6Address(addr[0:16]), ipaddress.IPv6Address(addr[16:32])
+        sp, dp = struct.unpack("!HH", addr[32:36])
+        where = "[%s]:%d -> [%s]:%d" % (src, sp, dst, dp)
+    else:
+        where = "(no addresses)"
+    return "PROXY v2 %s %s %s" % (cmd, proto, where), 16 + n
+
+
+class Handler(socketserver.BaseRequestHandler):
+    def handle(self):
+        name = self.server.name
+        prefix = (name + ": ").encode()
+        peer = "%s:%d" % self.client_address[:2]
+        sys.stderr.write("%s connection from %s\n" % (name, peer))
+        buf = b""
+        first = True
+        while True:
+            try:
+                data = self.request.recv(65536)
+            except ConnectionError:
+                break
+            if not data:
+                break
+            buf += data
+            if first:
+                if V2_SIG.startswith(buf[:12]) and len(buf) < 12:
+                    continue
+                if buf.startswith(V2_SIG):
+                    got = proxy_v2(buf)
+                    if got is None:
+                        continue
+                    line, used = got
+                    self.request.sendall(prefix + line.encode() + b"\n")
+                    buf = buf[used:]
+                first = False
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                self.request.sendall(prefix + line + b"\n")
+        if buf:
+            try:
+                self.request.sendall(prefix + buf + b"\n")
+            except OSError:
+                pass
+        sys.stderr.write("%s closed %s\n" % (name, peer))
+
+
+class Server(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 1024
+
+    def handle_error(self, request, client_address):
+        sys.stderr.write("%s %s - connection ended: %s\n" % (self.name, client_address[0], sys.exc_info()[1]))
+
+
+def main():
+    p = argparse.ArgumentParser(description="a TCP echo server for the nginx course")
+    p.add_argument("--name", required=True)
+    p.add_argument("--port", type=int, required=True)
+    a = p.parse_args()
+    srv = Server(("127.0.0.1", a.port), Handler)
+    srv.name = a.name
+    sys.stderr.write("%s listening on tcp://127.0.0.1:%d\n" % (a.name, a.port))
+    sys.stderr.flush()
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

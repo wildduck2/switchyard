@@ -1,0 +1,540 @@
+id: backpressure-and-dlq-exam
+title: "[[backpressure-and-dlq]] exam: Backpressure and dead letters"
+intro: |
+  This module builds a producer and consumer over a Redis list to show an unbounded queue grow without
+  bound under a slow consumer, a credit pool pin the buffer to its capacity while losing nothing, and a
+  dead-letter queue get an unprocessable message out of the way after a bounded number of tries. The
+  practical part reproduces all three and captures the transient depths and counts so the checks assert
+  an invariant rather than racing the drain.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-lag
+    question: 'What is consumer lag, and what is its only healthy long-run shape?'
+    options:
+      - text: 'The number of messages produced but not yet consumed -- in a log, the log end offset minus the committed offset -- and the only healthy long-run shape is flat, because any sustained upward trend means the consumer is falling behind for good'
+        correct: true
+      - 'The time a single message spends being processed, which should be low but can safely trend upward'
+      - 'The number of consumers in a group, which should grow as traffic grows'
+      - 'The broker''s CPU usage, which is flat when the system is healthy'
+    explain: 'Lag is a backlog: how many messages have been produced that the consumer has not yet gotten to. Flat lag means keeping up; a rising trend means arrivals are outpacing service for good. You alert on the trend, not the instantaneous value.'
+
+  - id: e-unbounded-growth
+    question: 'A producer sustains an arrival rate 20% above the consumer''s service rate (rho = 1.2). What happens to the queue over time?'
+    options:
+      - text: 'It grows without bound, by (arrival minus service) each second, because above rho = 1 there is no steady state -- the backlog accumulates linearly with time until memory or disk runs out'
+        correct: true
+      - 'It settles at a modestly higher but finite length, since 1.2 is only slightly above 1'
+      - 'It stays empty, because the consumer processes each message the instant it arrives'
+      - 'It oscillates around a fixed average, as bursts fill it and quiet periods drain it'
+    explain: 'When utilisation rho = arrival/service exceeds one there is no steady state; the expected queue length is infinite and the backlog grows linearly with time. A queue absorbs a burst because the quiet after lets the consumer catch up; a sustained imbalance has no quiet.'
+
+  - id: e-two-harms
+    question: 'Before the broker ever runs out of memory, what harm has a large and growing backlog already done?'
+    options:
+      - text: 'Latency: a message entering behind a backlog of a million waits behind all of them, so end-to-end latency is the backlog divided by the service rate and climbs with the lag -- the data is stale even though throughput looks healthy'
+        correct: true
+      - 'None: as long as nothing has run out, a backlog is free and causes no problem until the cliff'
+      - 'It drops the oldest messages to make room, silently losing data'
+      - 'It forces every consumer in the group to restart, losing their offsets'
+    explain: 'Every message entering behind a million waits for all million first, so end-to-end latency is roughly the backlog divided by the service rate and grows with the lag. Throughput stays fine and dashboards stay green while the answers served are minutes old.'
+
+  - id: e-three-responses
+    question: 'When a consumer cannot keep up with sustained load, what are the three things a system can do, and which one neither loses data nor falls off a cliff?'
+    options:
+      - text: 'Drop (bounds the queue but loses messages), buffer without bound (keeps everything but trades latency and survival), or push back / backpressure (refuse work faster than it can be handled); only backpressure both keeps the data and stays standing, at the cost of slowing the producer'
+        correct: true
+      - 'Add consumers, buy more memory, or restart the broker; adding consumers is the only safe one'
+      - 'Retry, time out, or circuit-break; circuit-breaking is the only one that keeps data'
+      - 'Compress, batch, or sample; batching never loses data or crashes'
+    explain: 'Dropping sheds load but discards data; buffering without bound keeps every message but rises in latency and hits a cliff; pushing back refuses work faster than it can be handled so the pressure propagates to the producer. Only backpressure keeps the data and stays standing.'
+
+  - id: e-capture-lag
+    question: 'Why does the slow-consumer task capture each round''s depth with cap and assert with assert-evidence rather than reading LLEN live during the drain?'
+    options:
+      - text: 'The depth at any instant depends on the exact interleaving of enqueues and dequeues, so a live read races the schedule and grades nondeterministically; capturing each round''s settled depth makes a stable record of the invariant that the lag grew'
+        correct: true
+      - 'assert-evidence is the only command allowed to read a Redis list length'
+      - 'cap pauses the producer so the depth stops changing'
+      - 'Checks cannot run docker, so the depth must be captured first'
+    explain: 'The depth is a moving target while enqueues and dequeues interleave, so a live read passes or fails on scheduling luck. Capture each round to its settled end, then assert the stable invariant -- 8, 16, 24, strictly rising.'
+
+  - id: e-littles-law
+    question: 'In rho = lambda / mu, what do lambda, mu and rho stand for, and what does rho above one mean?'
+    options:
+      - text: 'lambda is the arrival rate the producer offers, mu the rate the consumer can service, rho their ratio (utilisation); rho above one means the queue has no steady state and grows without bound'
+        correct: true
+      - 'lambda is the latency, mu the memory, rho the retention; rho above one means the disk is full'
+      - 'lambda is the lag, mu the message size, rho the replication factor; rho above one means over-replication'
+      - 'lambda and mu are both service rates of two consumers, and rho above one means they conflict'
+    explain: 'lambda is what the producer offers, mu what the consumer can handle, and rho = lambda/mu is the utilisation. Below one the backlog settles at a finite length; at one it is a knife-edge; above one there is no steady state and the backlog grows linearly with time.'
+
+  - id: e-burst-vs-sustained
+    question: 'A queue is sold as decoupling a producer from a consumer. What can it actually absorb, and what can it not?'
+    options:
+      - text: 'It absorbs a burst -- a short spike above the consumer''s rate -- because the quiet that follows lets the consumer catch up; it cannot absorb a sustained arrival rate above the service rate, because there is no quiet to recover in'
+        correct: true
+      - 'It absorbs any load as long as the broker has disk, sustained or not'
+      - 'It absorbs a sustained overload but not a sudden burst, which overflows it instantly'
+      - 'It absorbs nothing; a queue only adds latency and never helps'
+    explain: 'The decoupling rests on an average, not a peak. A burst is absorbed because the following quiet lets the consumer catch up. A sustained imbalance has no quiet, so every second more goes in than comes out and the backlog grows.'
+
+  - id: e-slow-then-cliff
+    question: 'The lesson says an unbounded buffer under sustained overload fails slowly and then all at once. What is the cliff?'
+    options:
+      - text: 'The backlog lives in finite memory or disk, so after a long gentle slope of rising latency the buffer is exhausted and the broker is killed or starts refusing writes -- sudden and total after a deceptively slow decline'
+        correct: true
+      - 'The consumer suddenly speeds up and clears the whole backlog at once'
+      - 'The producer voluntarily stops when the lag crosses a fixed threshold'
+      - 'The broker compresses the backlog, which frees memory and resets the lag to zero'
+    explain: 'Up to the cliff the degradation is gradual: latency climbs while throughput still looks fine. The backlog lives somewhere finite, and when that memory or disk is exhausted the broker is killed or refuses writes -- the sudden, total end the gentle slope was hiding.'
+
+  - id: e-what-is-credit
+    question: 'In credit-based flow control, what does one credit represent, and what does that guarantee?'
+    options:
+      - text: 'A free slot in the receiver''s buffer: the sender must hold a credit to send, so outstanding credit plus in-flight messages always equals the buffer size, and the in-flight count cannot exceed the buffer by construction'
+        correct: true
+      - 'A unit of time the sender must wait between messages, pacing it to a fixed rate regardless of the receiver'
+      - 'A retry budget: the number of times a failed message may be resent before it is dropped'
+      - 'A priority level, so higher-credit messages are delivered first'
+    explain: 'A credit is a free buffer slot. There are exactly as many credits as slots; sending consumes a credit and occupies a slot; finishing frees a slot and mints the credit back. Outstanding credit plus in-flight messages always equals the buffer, so the bound holds by construction.'
+
+  - id: e-no-credit-waits
+    question: 'A producer with credit-based flow control wants to send but has no outstanding credit. What does it do, and what is the effect on the buffer?'
+    options:
+      - text: 'It waits until the consumer frees a slot and grants a credit; the buffer stays pinned at its capacity and does not grow, so the producer is slowed rather than overrunning or crashing'
+        correct: true
+      - 'It drops the message, since there is no room, bounding the buffer by losing data'
+      - 'It forces the message in and lets the buffer grow by one, trusting the consumer to catch up'
+      - 'It crashes, because a send with no credit is a protocol error'
+    explain: 'No credit means no free slot, so the producer waits -- that waiting is the backpressure. It does not drop and it does not push past the bound, so the buffer stays exactly at capacity until a credit is granted and the held send proceeds.'
+
+  - id: e-credit-vs-unbounded
+    question: 'Why does the credit-based channel stay bounded under a sustained fast producer, when the plain queue grew without bound under the same imbalance?'
+    options:
+      - text: 'The only difference is the credit pool: the producer cannot enqueue until a slot is genuinely free, so a sustained overload is converted into producer waiting rather than accumulating in the buffer'
+        correct: true
+      - 'The credit channel processes messages faster, so the consumer keeps up where it could not before'
+      - 'The credit channel silently drops messages above the capacity, keeping the depth flat'
+      - 'Redis enforces a maximum list length whenever a credit pool exists'
+    explain: 'The service rate is identical in both; credit does not make the consumer faster or drop anything. It stops the producer enqueuing freely: once the buffer is full there is no credit, so the producer waits. The same imbalance that accumulated before is absorbed as producer waiting now.'
+
+  - id: e-real-protocols
+    question: 'Which of these is credit-based flow control, by another name?'
+    options:
+      - text: 'All of them: Reactive Streams request(n), HTTP/2''s flow-control window with WINDOW_UPDATE, AMQP 1.0 link credit, and TCP''s receive window -- each advertises how much the receiver can accept and reopens as it consumes'
+        correct: true
+      - 'Only Reactive Streams request(n); the others are congestion control, which is unrelated'
+      - 'Only TCP''s receive window; the application-layer ones are just timeouts'
+      - 'None; credit-based flow control is specific to message brokers'
+    explain: 'The same mechanism recurs at every layer: request(n) in Reactive Streams, the HTTP/2 window with WINDOW_UPDATE, AMQP 1.0 link credit, and TCP''s receive window. Each is the same conservation -- outstanding credit plus in-flight data equals the buffer.'
+
+  - id: e-grant-when-processed
+    question: 'Why must the consumer grant a credit back only after it has processed a message, not the moment it takes one off the queue?'
+    options:
+      - text: 'A credit is meant to track free buffer slots; granting on receipt makes it track received messages instead, so the producer refills the slot while the consumer is still working and the in-flight count climbs past the intended bound'
+        correct: true
+      - 'Granting early is slower, so it hurts throughput'
+      - 'The broker rejects a credit granted before processing'
+      - 'Early grants cause the consumer to process messages out of order'
+    explain: 'The conservation that bounds the system depends on the grant meaning done, not merely received. Return a credit on receipt and the slot is refilled while the work is still in flight, so the number in flight exceeds the buffer -- the bound is lost.'
+
+  - id: e-prefetch-high
+    question: 'A broker lets a consumer set a high prefetch (RabbitMQ QoS, or Kafka pausing combined with max.poll.records). Why does setting it very high defeat backpressure?'
+    options:
+      - text: 'Prefetch is the standing credit the broker may have outstanding to a consumer; set far above what the consumer can process, the consumer hoards messages in its own client-side buffer, recreating the unbounded queue inside the application where no broker metric sees it'
+        correct: true
+      - 'A high prefetch disables the broker''s disk, so messages are lost'
+      - 'A high prefetch forces at-most-once delivery, which drops messages'
+      - 'A high prefetch makes the broker rebalance on every message'
+    explain: 'Prefetch is the credit knob. Set it above what the consumer can keep up with and the surplus piles up in the consumer''s own buffer -- the unbounded queue again, now hidden inside the client. Set it to a bound the consumer can handle and the broker holds the rest.'
+
+  - id: e-backpressure-not-free
+    question: 'Why is backpressure described as relocating an overload rather than removing it?'
+    options:
+      - text: 'The producer waits, so its own callers may wait, and the pressure propagates up the chain until it reaches something that can truly absorb it -- a load shedder, a rate limiter, or a human; a slowed producer is survivable but someone upstream feels it'
+        correct: true
+      - 'Backpressure deletes the excess messages, so the overload is gone'
+      - 'Backpressure adds memory automatically, removing the imbalance'
+      - 'Backpressure has no cost; it makes the overload disappear entirely'
+    explain: 'Backpressure does not make the overload vanish; it moves it back onto the producer as waiting, which propagates upstream until it reaches something that can absorb it. A chain that pushes back has its slowest stage set the pace, which is survivable, but the cost lands on someone upstream.'
+
+  - id: e-what-is-poison
+    question: 'What is a poison message, and why does at-least-once delivery handle it badly?'
+    options:
+      - text: 'A message that fails for a permanent reason about the message itself -- malformed, referencing deleted data, triggering a bug -- so it fails every attempt; at-least-once faithfully redelivers any unacknowledged message, so it redelivers the poison one forever'
+        correct: true
+      - 'A message carrying a security exploit, which at-least-once spreads to every consumer'
+      - 'A message too large for the broker''s buffer, which at-least-once silently truncates'
+      - 'A duplicate message, which at-least-once creates by design and cannot remove'
+    explain: 'A poison message fails for a permanent reason, so retrying cannot help. At-least-once exists to redeliver an unacknowledged message on the assumption the failure was transient; for a poison message that assumption is false, so the rescue mechanism becomes an infinite loop.'
+
+  - id: e-hol-blocking
+    question: 'What is head-of-line blocking in the context of a poison message?'
+    options:
+      - text: 'When the consumer processes in order and will not advance past a message until it succeeds, a poison message at the head stops the entire line, so every good message behind it waits for a message that will never be done'
+        correct: true
+      - 'When the broker runs out of memory and refuses new messages at the head of the queue'
+      - 'When two consumers both try to take the head message and deadlock'
+      - 'When the newest messages are served before the oldest, starving the head'
+    explain: 'Under ordered delivery a message that never succeeds freezes the queue at that point. The queue is neither slow nor full -- it is stuck, pinned by one record it can neither finish nor skip -- while the good messages behind it wait indefinitely.'
+
+  - id: e-dlq-mechanism
+    question: 'How does a dead-letter queue break the infinite-retry loop without losing the message?'
+    options:
+      - text: 'A delivery count is bumped on each failure; while it is under a limit the message is retried, but once it reaches the limit the system stops retrying and moves the message, intact, to a separate dead-letter queue, unblocking the main stream while preserving the message for inspection and replay'
+        correct: true
+      - 'The broker inspects the message''s contents and deletes it before it can be delivered'
+      - 'The consumer acknowledges the poison message on its first failure so it is never redelivered'
+      - 'The message''s TTL expires, so the broker drops it automatically after a fixed time'
+    explain: 'The mechanism is a counter and a threshold. Below the threshold the message is retried because the failure might be transient; at the threshold it is concluded poison and diverted to a separate queue, intact, so the main stream is unblocked and the message can be inspected and replayed.'
+
+  - id: e-dlq-quarantine
+    question: 'Why is an ignored dead-letter queue described as a slow data-loss mechanism rather than a safety feature?'
+    options:
+      - text: 'Messages in it were received but not handled -- bug reports with their exact payloads -- so a dead-letter queue is safe only with alerting, inspection and a replay path; without replay the messages are merely set aside to be forgotten, which is deferred data loss'
+        correct: true
+      - 'The dead-letter queue corrupts messages over time, so they become unreadable if left too long'
+      - 'Redis lists have a maximum length, so an ignored dead-letter queue overflows and drops its oldest entries'
+      - 'Dead-lettering doubles each message, so an ignored queue wastes storage'
+    explain: 'Dead-lettering preserves the message, but preservation is only valuable if you act on it. A dead-lettered message is one your system could not handle, delivered with the input that broke it. Alert on its depth, inspect what lands there, and keep a replay path, or you have only deferred the loss.'
+
+  - id: e-limit-too-high
+    question: 'What goes wrong if the retry limit before dead-lettering is set to thousands?'
+    options:
+      - text: 'Every attempt on a poison message is wasted work and, under ordering, time the queue is blocked, so a huge limit stalls the line for thousands of cycles before the message is finally quarantined'
+        correct: true
+      - 'The broker refuses any limit above a few dozen'
+      - 'A high limit makes the dead-letter queue fill faster, exhausting disk'
+      - 'A high limit converts at-least-once into at-most-once delivery'
+    explain: 'The limit trades off against transient failures that need a few tries to clear. Too low and you dead-letter a message that would have succeeded next time; too high and a poison message blocks the line for thousands of cycles. Cover realistic transient recovery and no more.'
+
+  - id: e-real-dlq-brokers
+    question: 'How do managed brokers spell the delivery-count-and-limit pattern?'
+    options:
+      - text: 'SQS with a redrive policy and maxReceiveCount, RabbitMQ with a dead-letter exchange and the x-death header, and Kafka in the application or Connect''s error handling writing to a dead-letter topic'
+        correct: true
+      - 'All three use a single shared standard called DLQ-1 that the broker enforces'
+      - 'Only SQS supports it; RabbitMQ and Kafka have no equivalent'
+      - 'All three delete poison messages automatically with no configuration'
+    explain: 'SQS moves a message after maxReceiveCount deliveries via its redrive policy; RabbitMQ dead-letters to an exchange and stamps an x-death header; Kafka has no built-in notion, so it is done in the application or by Connect writing to a dead-letter topic. Same idea, three mechanisms.'
+
+  - id: e-credit-not-poison
+    question: 'The credit lesson bounds the buffer. Why does credit-based flow control do nothing for a poison message?'
+    options:
+      - text: 'Credit paces a producer to a consumer that is merely slow; a poison message is one the consumer can never process, so it sits in its slot, holds its credit, and blocks the ones behind it -- flow control and failed-message handling are separate problems'
+        correct: true
+      - 'Credit automatically routes a failing message to the dead-letter queue after one try'
+      - 'Credit speeds up the consumer enough to process even a poison message'
+      - 'Credit drops any message that fails, so poison messages never accumulate'
+    explain: 'Credit bounds the buffer, but one of its slots can be occupied by a message that will never leave under its own power. The buffer is bounded and still stuck. Bound the buffer with credit and route the unprocessable message to a dead-letter queue -- two different problems.'
+
+  - id: e-transient-vs-permanent
+    question: 'Redelivery is right for one kind of failure and wrong for another. Which is which, and what tells them apart?'
+    options:
+      - text: 'A transient failure -- a briefly unreachable database -- deserves a retry, and redelivery provides one; a permanent failure -- a malformed body, a deleted row -- deserves a quarantine, and the delivery count is how you tell them apart'
+        correct: true
+      - 'Both deserve infinite retries; there is no way to tell them apart'
+      - 'Transient failures deserve dead-lettering and permanent ones deserve retries'
+      - 'The broker labels each message transient or permanent, so no count is needed'
+    explain: 'A transient failure may clear if tried again, so redelivery is exactly right; a permanent failure never clears, so retrying is waste and, under ordering, blocking. The delivery count distinguishes them: retry while low, quarantine once it reaches the limit.'
+
+  - id: e-dlq-replay
+    question: 'What makes dead-lettering safe rather than lossy once the root cause is fixed?'
+    options:
+      - text: 'The messages were set aside intact, not thrown away, so once the cause is fixed they can be moved back to the main queue and processed -- the replay path means no data is lost, only deferred'
+        correct: true
+      - 'The broker re-derives the lost messages from its write-ahead log'
+      - 'The consumer regenerates each dead-lettered message from its id'
+      - 'Nothing; a dead-lettered message is always lost permanently'
+    explain: 'Dead-lettering preserves the message whole, with its attempt count and failure context. Once the bug is patched, the row restored, or the parser updated, the messages can be replayed into the main queue. A dead-letter queue with no replay path is deferred data loss wearing a safety label.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `flow` that the queue''s Redis and the reader share.'
+    accept:
+      - docker network create flow
+    pattern: '^docker network create flow$'
+    explain: 'The lab puts Redis and the reader on one user-defined network so the reader can reach Redis by the name `redis`.'
+
+  - id: e-cmd-run-redis
+    kind: command
+    question: 'Start the queue''s Redis in the background, named `redis`, attached to `flow`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name redis --network flow redis:7-alpine
+    pattern: '^docker run -d --name redis --network flow redis:7-alpine$'
+    explain: 'The server is detached with -d so the command returns; the reader runs the same image so it carries `redis-cli`.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'Wait up to 30 seconds for Redis to answer PING from the reader `rc`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec rc redis-cli -h redis PING" --timeout 30'
+      - 'wait-for --timeout 30 -- docker exec rc redis-cli -h redis PING'
+    pattern: '^wait-for ("docker exec rc redis-cli -h redis PING" --timeout 30|--timeout 30 -- docker exec rc redis-cli -h redis PING)$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls PING and fails loudly if it never answers, instead of hanging.'
+
+  - id: e-cmd-rpush-round
+    kind: command
+    question: 'As the producer in one round, enqueue ten `m` values onto the list `q` at its tail, from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis RPUSH q m m m m m m m m m m
+    pattern: '^docker exec rc redis-cli -h redis RPUSH q m m m m m m m m m m$'
+    explain: 'RPUSH takes many values at once and appends them at the tail; ten in a round is the arrival rate the slow consumer cannot match.'
+
+  - id: e-cmd-lpop-two
+    kind: command
+    question: 'As the slow consumer in one round, take two messages off the head of `q` from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis LPOP q 2
+    pattern: '^docker exec rc redis-cli -h redis LPOP q 2$'
+    explain: 'LPOP with a count removes that many from the head; two per round against ten in is the imbalance that grows the backlog by eight each round.'
+
+  - id: e-cmd-llen
+    kind: command
+    question: 'Read the current depth of `q` -- the lag -- from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis LLEN q
+    pattern: '^docker exec rc redis-cli -h redis LLEN q$'
+    explain: 'LLEN is the number of messages waiting, which is the lag in a plain queue -- the single number that says whether the consumer is keeping up.'
+
+  - id: e-cmd-seed-credits
+    kind: command
+    question: 'Seed the credit pool `credits` with three tokens, making a channel of capacity three, from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis RPUSH credits t t t
+    pattern: '^docker exec rc redis-cli -h redis RPUSH credits t t t$'
+    explain: 'A credit is a free slot, so the credit pool''s length is the capacity; three tokens means three slots and the producer may hold at most three messages in flight.'
+
+  - id: e-cmd-hincrby
+    kind: command
+    question: 'Bump the attempt count for the message `POISON` by one, in the hash `attempts`, from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis HINCRBY attempts POISON 1
+    pattern: '^docker exec rc redis-cli -h redis HINCRBY attempts POISON 1$'
+    explain: 'HINCRBY returns the new attempt count; the consumer compares it to the limit to decide whether to retry the poison message or dead-letter it.'
+
+  - id: e-cmd-lrange-dlq
+    kind: command
+    question: 'List every message currently in the dead-letter queue `dlq`, from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis LRANGE dlq 0 -1
+    pattern: '^docker exec rc redis-cli -h redis LRANGE dlq 0 -1$'
+    explain: 'LRANGE 0 -1 returns the whole list; a healthy `dlq` is empty, and anything in it is a message your system received and could not handle.'
+
+  - id: e-cmd-seed-work
+    kind: command
+    question: 'Load the work queue `work` with four good messages and one poison among them, in order g1 g2 POISON g3 g4, from inside `rc`.'
+    accept:
+      - docker exec rc redis-cli -h redis RPUSH work g1 g2 POISON g3 g4
+    pattern: '^docker exec rc redis-cli -h redis RPUSH work g1 g2 POISON g3 g4$'
+    explain: 'One poison message among four good ones is the setup for the dead-letter run: the good ones go around it while the poison one is retried to its limit and quarantined.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own Redis queue -- a `redis` server and a reader `rc` carrying
+    `redis-cli` -- and captures the transient depths and counts with `cap` so the checks assert an
+    invariant (the lag grew, the buffer stayed bounded, the poison was quarantined) rather than reading
+    a live race.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-watch-lag-grow
+      title: "Watch the lag grow"
+      goal: |
+        The setup has built a Redis `redis` and a reader `rc` carrying `redis-cli`, with an empty list
+        `q`. Model a slow consumer over three rounds and capture the growing lag.
+
+        In each of three rounds, the producer offers ten messages and the slow consumer handles two:
+
+        1. `RPUSH q` ten values, then `LPOP q 2` to drain two.
+        2. Read the depth with `LLEN q`, and capture event `lag` with `round=<n>` and `depth=<LLEN>`.
+
+        The depth after the three rounds should be 8, then 16, then 24. Capture each round''s settled
+        depth with `cap` and let the checks assert the invariant that the lag grew.
+      hints:
+        - "A round's two queue commands are `docker exec rc redis-cli -h redis RPUSH q m m m m m m m m m m` and `docker exec rc redis-cli -h redis LPOP q 2`."
+        - "Read the depth into a variable and capture it: `d=$(docker exec rc redis-cli -h redis LLEN q); cap lag round=1 depth=$d`."
+        - "After round one depth is 8, after round two 16, after round three 24 -- each round adds ten and removes two."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm flow >/dev/null 2>&1 || true
+        docker network create flow >/dev/null
+        docker run -d --name redis --network flow redis:7-alpine >/dev/null
+        docker run -d --name rc --network flow redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec rc redis-cli -h redis DEL q >/dev/null
+      checks:
+        - name: "the first round's lag was captured at eight"
+          run: assert-evidence lag --where depth=8 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backlog grew to sixteen by the second round"
+          run: assert-evidence lag --where depth=16 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backlog reached twenty-four by the third round, growing every round"
+          run: assert-evidence lag --where depth=24 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the live queue really holds the whole backlog"
+          run: docker exec rc redis-cli -h redis LLEN q
+          expect: "24"
+          within: 15
+      solution: |
+        for n in 1 2 3; do
+          docker exec rc redis-cli -h redis RPUSH q m m m m m m m m m m >/dev/null
+          docker exec rc redis-cli -h redis LPOP q 2 >/dev/null
+          d=$(docker exec rc redis-cli -h redis LLEN q)
+          cap lag round=$n depth=$d
+        done
+
+    - id: p-bound-the-buffer
+      title: "Bound the buffer, lose nothing"
+      goal: |
+        The setup has built a Redis `redis` and a reader `rc` carrying two scripts: `send.sh N`, a
+        producer that enqueues N messages, each only after acquiring a credit, recording the largest
+        work-queue depth it ever saw into the key `maxdepth`; and `recv.sh`, a slow consumer that takes
+        a message, processes it, counts it in `delivered`, and returns a credit -- stopping at a
+        `__DONE__` sentinel. The credit pool `credits` is seeded with 5 tokens, so capacity is 5.
+
+        Run a fast producer of 12 messages against the slow consumer and capture the result:
+
+        1. Start the consumer in the background with `docker exec -d rc sh /root/recv.sh`.
+        2. Run the producer in the foreground: `docker exec rc sh /root/send.sh 12`.
+        3. Wait until `delivered` reaches 12, then capture event `flow` with `maxdepth=<GET maxdepth>`,
+           `delivered=<GET delivered>`, and `dropped=<12 minus delivered>`.
+
+        The buffer should never have exceeded 5 and all 12 messages should arrive. Capture the recorded
+        maximum and the final count and let the checks assert the invariants.
+      hints:
+        - "`docker exec -d rc sh /root/recv.sh` runs the consumer detached; the producer then runs in the foreground and returns once it has enqueued all 12 and the sentinel."
+        - "Wait for the consumer to finish with `wait-for 'test \"$(docker exec rc redis-cli -h redis GET delivered)\" = 12' --timeout 30`."
+        - "Read the counters: `md=$(docker exec rc redis-cli -h redis GET maxdepth); dl=$(docker exec rc redis-cli -h redis GET delivered)`, then `cap flow maxdepth=$md delivered=$dl dropped=$((12 - dl))`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm cflow >/dev/null 2>&1 || true
+        docker network create cflow >/dev/null
+        docker run -d --name redis --network cflow redis:7-alpine >/dev/null
+        docker run -d --name rc --network cflow redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec rc redis-cli -h redis DEL work credits delivered maxdepth >/dev/null
+        docker exec rc redis-cli -h redis RPUSH credits t t t t t >/dev/null
+        docker exec rc redis-cli -h redis SET delivered 0 >/dev/null
+        docker exec -i rc sh -c 'cat > /root/send.sh' <<'EOF'
+        n="$1"
+        max=0
+        i=1
+        while [ "$i" -le "$n" ]; do
+          tok=$(redis-cli -h redis LPOP credits)
+          if [ -z "$tok" ]; then sleep 0.05; continue; fi
+          redis-cli -h redis RPUSH work "msg-$i" >/dev/null
+          d=$(redis-cli -h redis LLEN work)
+          if [ "$d" -gt "$max" ]; then max="$d"; fi
+          i=$((i + 1))
+        done
+        redis-cli -h redis SET maxdepth "$max" >/dev/null
+        redis-cli -h redis RPUSH work "__DONE__" >/dev/null
+        EOF
+        docker exec -i rc sh -c 'cat > /root/recv.sh' <<'EOF'
+        sleep 1
+        while true; do
+          m=$(redis-cli -h redis LPOP work)
+          if [ -z "$m" ]; then sleep 0.05; continue; fi
+          if [ "$m" = "__DONE__" ]; then break; fi
+          sleep 0.3
+          redis-cli -h redis INCR delivered >/dev/null
+          redis-cli -h redis RPUSH credits t >/dev/null
+        done
+        EOF
+      checks:
+        - name: "the buffer never exceeded the credit window of five"
+          run: assert-evidence flow --where maxdepth=5 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every message was delivered -- backpressure slowed the producer, it did not drop"
+          run: assert-evidence flow --where delivered=12 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "nothing was dropped"
+          run: assert-evidence flow --where dropped=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the channel drained clean -- the work buffer is empty at the end"
+          run: docker exec rc redis-cli -h redis LLEN work
+          expect: "0"
+          within: 15
+      solution: |
+        docker exec -d rc sh /root/recv.sh
+        docker exec rc sh /root/send.sh 12
+        wait-for 'test "$(docker exec rc redis-cli -h redis GET delivered)" = 12' --timeout 30
+        md=$(docker exec rc redis-cli -h redis GET maxdepth)
+        dl=$(docker exec rc redis-cli -h redis GET delivered)
+        cap flow maxdepth=$md delivered=$dl dropped=$((12 - dl))
+
+    - id: p-dead-letter
+      title: "Dead-letter the poison, keep the stream moving"
+      goal: |
+        The setup has built a Redis `redis` and a reader `rc` carrying `consume.sh`, a consumer that
+        takes messages from `work`, processes good ones (incrementing `processed`), and for the message
+        `POISON` bumps its attempt count in the hash `attempts`, retrying it to the tail while under the
+        limit of 3 and routing it to the `dlq` list once it reaches the limit. `work` is seeded with
+        `g1 g2 POISON g3 g4`.
+
+        Drain the queue and capture the outcome:
+
+        1. Run `docker exec rc sh /root/consume.sh` until the work queue is empty.
+        2. Capture event `deadletter` with `poison=<LRANGE dlq 0 -1>`, `attempts=<HGET attempts POISON>`,
+           and `processed=<GET processed>`.
+
+        The poison message should be dead-lettered after exactly 3 attempts and all 4 good messages
+        processed. Capture the final counters and let the checks assert the invariants.
+      hints:
+        - "Run the consumer in the foreground; it loops until `LPOP work` returns nothing and then exits on its own."
+        - "Read the three values: `d=$(docker exec rc redis-cli -h redis LRANGE dlq 0 -1); a=$(docker exec rc redis-cli -h redis HGET attempts POISON); p=$(docker exec rc redis-cli -h redis GET processed)`."
+        - "Capture them together: `cap deadletter poison=$d attempts=$a processed=$p`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm dlq >/dev/null 2>&1 || true
+        docker network create dlq >/dev/null
+        docker run -d --name redis --network dlq redis:7-alpine >/dev/null
+        docker run -d --name rc --network dlq redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec -i rc sh -c 'cat > /root/consume.sh' <<'EOF'
+        MAX=3
+        while true; do
+          m=$(redis-cli -h redis LPOP work)
+          [ -z "$m" ] && break
+          if [ "$m" = "POISON" ]; then
+            a=$(redis-cli -h redis HINCRBY attempts "$m" 1)
+            if [ "$a" -ge "$MAX" ]; then
+              redis-cli -h redis RPUSH dlq "$m" >/dev/null
+            else
+              redis-cli -h redis RPUSH work "$m" >/dev/null
+            fi
+          else
+            redis-cli -h redis INCR processed >/dev/null
+          fi
+        done
+        EOF
+        docker exec rc redis-cli -h redis DEL work dlq attempts >/dev/null
+        docker exec rc redis-cli -h redis SET processed 0 >/dev/null
+        docker exec rc redis-cli -h redis RPUSH work g1 g2 POISON g3 g4 >/dev/null
+      checks:
+        - name: "the poison was dead-lettered after exactly its limit of three attempts"
+          run: assert-evidence deadletter --where attempts=3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the message that landed in the dead-letter queue is the poison one"
+          run: assert-evidence deadletter --where poison=POISON >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every good message was processed -- the stream kept moving"
+          run: assert-evidence deadletter --where processed=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the work queue drained and the dead-letter queue holds exactly the one poison record"
+          run: docker exec rc sh -c 'echo "$(redis-cli -h redis LLEN work)|$(redis-cli -h redis LLEN dlq)"'
+          expect: "0|1"
+          within: 15
+      solution: |
+        docker exec rc sh /root/consume.sh
+        d=$(docker exec rc redis-cli -h redis LRANGE dlq 0 -1)
+        a=$(docker exec rc redis-cli -h redis HGET attempts POISON)
+        p=$(docker exec rc redis-cli -h redis GET processed)
+        cap deadletter poison=$d attempts=$a processed=$p

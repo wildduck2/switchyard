@@ -2,7 +2,7 @@ id: the-native-compiler-and-migration-exam
 title: "Exam: [[the-native-compiler-and-migration]]"
 intro: |
   Six lessons on the native compiler and the move onto it. TypeScript 7 is
-  the same checker rewritten in Go and compiled to a binary — the types and
+  the same checker rewritten in Go and compiled to a binary: the types and
   the emitted JavaScript are unchanged, but the work runs without Node's
   start-up and warm-up, so a type-check that took three-and-a-half seconds
   takes one. The native compiler is the command `tsc`; the name `tsgo` was
@@ -13,8 +13,8 @@ intro: |
   migrate and silences nothing on 7. Strictness is the default now, `types`
   is `[]`, and `erasableSyntaxOnly` rejects `enum`, `namespace`, and
   parameter properties (`TS1294`) so your source can run under a type-stripper.
-  The native package ships no in-process compiler API, so tools that call it —
-  typed linting — need a `typescript@6` aliased in beside 7. And the upgrade
+  The native package ships no in-process compiler API, so tools that call it,
+  typed linting, need a `typescript@6` aliased in beside 7. And the upgrade
   is an ordered path: 5.x to 6.0, clear the deprecations, then 7.
 
   The questions check that you can read the deprecation and removal codes,
@@ -29,7 +29,7 @@ questions:
   - id: e-nc-what-is-7
     question: "What is TypeScript 7, relative to TypeScript 6?"
     options:
-      - text: "The same compiler rewritten in Go and compiled to a native binary — same types and emit, run faster"
+      - text: "The same compiler rewritten in Go and compiled to a native binary: same types and emit, run faster"
         correct: true
       - "A new language with a stricter, incompatible type system"
       - "The old compiler with a caching layer bolted on"
@@ -47,10 +47,10 @@ questions:
   - id: e-nc-emit-unchanged
     question: "After upgrading to the native compiler, does the emitted JavaScript for a file that compiled before change?"
     options:
-      - text: "No — the rewrite reproduces the same emit; the same source with the same options produces byte-identical output"
+      - text: "No: the rewrite reproduces the same emit; the same source with the same options produces byte-identical output"
         correct: true
-      - "Yes — output is now in Go syntax"
-      - "Yes — the native compiler always minifies the output"
+      - "Yes: output is now in Go syntax"
+      - "Yes: the native compiler always minifies the output"
       - "Only the type annotations change; everything else is removed twice"
     explain: "The Go port reimplements the existing compiler faithfully. Given the same source and options, the native `tsc` and the last JavaScript-based `tsc` emit identical JavaScript. Speed changed; output did not."
   - id: e-nc-tsgo
@@ -65,7 +65,7 @@ questions:
   - id: e-nc-tsc-is-command
     question: "After installing TypeScript 7, what command do you run to compile your project?"
     options:
-      - text: "`tsc` — the native compiler took over the name, with the same CLI (`tsc`, `tsc -p`, `tsc -b`, `tsc --init`)"
+      - text: "`tsc`: the native compiler took over the name, with the same CLI (`tsc`, `tsc -p`, `tsc -b`, `tsc --init`)"
         correct: true
       - "`tsgo`, which replaces `tsc` permanently"
       - "`typescript`, since the binary was renamed to match the package"
@@ -92,7 +92,7 @@ questions:
   - id: e-nc-dep-vs-removal
     question: "`tsc6` reports `TS5107: Option 'target=ES5' is deprecated`, and the native `tsc` reports `TS5108: Option 'target=ES5' has been removed`. What is the difference?"
     options:
-      - text: "`TS5107` is a 6.0 deprecation — the option still works but is flagged; `TS5108` is a 7 removal — the option is gone and the build fails until you delete it"
+      - text: "`TS5107` is a 6.0 deprecation (the option still works but is flagged); `TS5108` is a 7 removal (the option is gone and the build fails until you delete it)"
         correct: true
       - "They are the same error with two numbers; both are warnings"
       - "`TS5107` is more severe than `TS5108`"
@@ -105,12 +105,12 @@ questions:
         correct: true
       - "Add `\"ignoreDeprecations\": \"7.0\"` to keep `baseUrl`"
       - "Downgrade to 6.0 permanently, since 7 cannot resolve imports"
-      - "Nothing — `TS5102` is only informational"
+      - "Nothing: `TS5102` is only informational"
     explain: "`baseUrl` is removed in 7, and the error names its replacement: a `paths` mapping. Swap `baseUrl: \".\"` for `\"paths\": {\"*\": [\"./*\"]}` and imports that relied on it keep resolving."
   - id: e-nc-ignore-deprecations
     question: "You set `\"ignoreDeprecations\": \"6.0\"`, your `tsc6` build goes green with `esModuleInterop: false` still set, then you upgrade to 7 and it fails on that option. Why?"
     options:
-      - text: "`ignoreDeprecations` silences a deprecation, and on 7 the option is removed, not deprecated — there is nothing for the flag to silence"
+      - text: "`ignoreDeprecations` silences a deprecation, and on 7 the option is removed, not deprecated: there is nothing for the flag to silence"
         correct: true
       - "The flag needed to be `\"7.0\"` to carry into 7"
       - "7 requires `esModuleInterop: false`, so the error is unrelated"
@@ -119,7 +119,7 @@ questions:
   - id: e-nc-strict-default
     question: "After an upgrade, `tsc` reports `TS7006: Parameter 's' implicitly has an 'any' type` on untouched code whose config never set `strict`. What changed?"
     options:
-      - text: "Strictness is the default — `noImplicitAny` and the strict family apply unless you set `strict: false`"
+      - text: "Strictness is the default: `noImplicitAny` and the strict family apply unless you set `strict: false`"
         correct: true
       - "The native compiler added a brand-new rule the old one lacked"
       - "`TS7006` is only a warning and does not affect the build"
@@ -133,7 +133,7 @@ questions:
       - "Delete every type annotation so nothing is checked"
       - "Downgrade to 5.x and never upgrade"
       - "Add `any` to every parameter permanently"
-    explain: "`strict: false` turns off the strict family, letting a large codebase compile while you work. It throws away the checks that catch the most bugs, so it is a staging step, not a destination — turn it back on incrementally."
+    explain: "`strict: false` turns off the strict family, letting a large codebase compile while you work. It throws away the checks that catch the most bugs, so it is a staging step, not a destination. Turn it back on incrementally."
   - id: e-nc-erasable-what
     question: "With `erasableSyntaxOnly: true`, the compiler reports `TS1294` on an `enum`, a value `namespace`, and constructor parameter properties, but not on `type` or `interface`. Why?"
     options:
@@ -150,7 +150,7 @@ questions:
         correct: true
       - "Wrap the `enum` in a `namespace`"
       - "Add `declare` in front of the `enum`"
-      - "Nothing — enums cannot be made erasable, so you must disable the flag"
+      - "Nothing: enums cannot be made erasable, so you must disable the flag"
     explain: "An `as const` value plus a type derived from it carries the same meaning with no emitted enum object, so it erases cleanly. A `namespace` is itself non-erasable; `declare enum` changes the meaning. The flag can stay on."
   - id: e-nc-node-strip
     question: "You run `node app.ts` directly (type-stripping) and get `SyntaxError: TypeScript enum is not supported in strip-only mode`. What is going on?"
@@ -182,12 +182,12 @@ questions:
   - id: e-nc-which-tools
     question: "Which kind of tool typically needs the 6.x `typescript` aliased in after upgrading to 7?"
     options:
-      - text: "One that asks the type-checker questions through the compiler API — typed linting, some codegen"
+      - text: "One that asks the type-checker questions through the compiler API: typed linting, some codegen"
         correct: true
       - "Every tool in the toolchain, without exception"
       - "A formatter like Prettier, which parses the file itself"
       - "The test runner, which never touches types"
-    explain: "Only tools that load the compiler API to query types — typed linting, type-aware codegen — need the 6.x library. Tools that do their own parsing (formatters, most bundlers) never import it and are unaffected by the native split."
+    explain: "Only tools that load the compiler API to query types (typed linting, type-aware codegen) need the 6.x library. Tools that do their own parsing (formatters, most bundlers) never import it and are unaffected by the native split."
   - id: e-nc-sequence
     question: "Why upgrade 5.x → 6.0 → 7 rather than installing 7 directly over a 5.x project?"
     options:
@@ -200,21 +200,21 @@ questions:
   - id: e-nc-green-not-done
     question: "Your project type-checks clean on 6.0 with the new config. Is the upgrade safe to flip to 7?"
     options:
-      - text: "Not yet — run the test suite on 6.0 first; a green type-check proves the types line up, not that behaviour is unchanged"
+      - text: "Not yet: run the test suite on 6.0 first; a green type-check proves the types line up, not that behaviour is unchanged"
         correct: true
-      - "Yes — a clean `tsc` guarantees the program still behaves the same"
-      - "Yes — tests are unnecessary once types pass"
-      - "No — you can never move a project to 7 safely"
+      - "Yes: a clean `tsc` guarantees the program still behaves the same"
+      - "Yes: tests are unnecessary once types pass"
+      - "No: you can never move a project to 7 safely"
     explain: "A passing type-check means the types are consistent, not that runtime behaviour held. Run the tests on 6.0 with the migrated config before installing 7, so a behaviour shift shows up on the compiler that still accepts the old options."
   - id: e-nc-missed-removal
     question: "You cleared 6.0's deprecations, install 7, and it reports `TS5108` on an option. What does that mean?"
     options:
-      - text: "A removed option slipped past the 6.0 pass — return and delete it; 7's removal is the same change 6.0 deprecated"
+      - text: "A removed option slipped past the 6.0 pass: return and delete it; 7's removal is the same change 6.0 deprecated"
         correct: true
       - "7 is broken and you should roll back"
       - "You must add a new option 7 introduced"
       - "The config file is corrupt"
-    explain: "7 reports `TS5108` only for an option it removed — one 6.0 would have deprecated. If it reaches 7, it was missed on the bridge. Remove it (the message says how) and 7 goes green. No flag carries a removed option forward."
+    explain: "7 reports `TS5108` only for an option it removed, one 6.0 would have deprecated. If it reaches 7, it was missed on the bridge. Remove it (the message says how) and 7 goes green. No flag carries a removed option forward."
   - id: e-nc-monorepo
     question: "In a monorepo, what is the safer way to roll out the upgrade?"
     options:
@@ -236,8 +236,8 @@ practical:
       title: Migrate a legacy config onto the native compiler
       goal: |
         Work in `~/lab/exam-native-migrate`. A `tsconfig.json` is there with three
-        options TypeScript 7 removes — `target: es5`, `baseUrl`, and
-        `esModuleInterop: false` — over a `src/` folder. Rewrite the config so the
+        options TypeScript 7 removes (`target: es5`, `baseUrl`, and
+        `esModuleInterop: false`) over a `src/` folder. Rewrite the config so the
         native `tsc` compiles it clean: use a modern `target` (such as `es2022`),
         replace `baseUrl` with `"paths": { "*": ["./*"] }`, and drop
         `esModuleInterop: false`. Keep `"module": "esnext"`, `"noEmit": true`, and
@@ -271,7 +271,7 @@ practical:
       hints:
         - 'Change `"target": "es5"` to a modern level like `"es2022"`.'
         - 'Replace `"baseUrl": "."` with `"paths": { "*": ["./*"] }`.'
-        - 'Delete `"esModuleInterop": false` — interop is on by default now.'
+        - 'Delete `"esModuleInterop": false`: interop is on by default now.'
       checks:
         - name: The migrated project compiles on the native compiler
           run: cd /home/learner/lab/exam-native-migrate && tsc -p tsconfig.json && echo migrated
@@ -299,8 +299,8 @@ practical:
         Work in `~/lab/exam-native-erase`. A `palette.ts` uses an `enum`, so a
         type-stripping runtime cannot run it (`node palette.ts` fails with
         `TypeScript enum is not supported in strip-only mode`). Rewrite `palette.ts`
-        with an erasable equivalent — a `const` array `as const` plus a type derived
-        from it — keeping an exported `shades` value and a `Shade` type, and a
+        with an erasable equivalent: a `const` array `as const` plus a type derived
+        from it, keeping an exported `shades` value and a `Shade` type, and a
         `describe` function. The file must still print the same two lines when run.
 
         Running it with `node palette.ts` should print:

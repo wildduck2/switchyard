@@ -199,7 +199,7 @@ $ docker buildx bake -f p.hcl --print app
       ]
 ```
 
-`extra.rego` does not exist here, and `--print` neither read it nor complained: `Data` is `null` because nothing has been loaded yet. The three nulls are "not set", distinct from `false` — `Reset` and `Disabled` were defaulted, `Strict` and `LogLevel` were not.
+`extra.rego` does not exist here, and `--print` neither read it nor complained: `Data` is `null` because nothing has been loaded yet. The three nulls are "not set", distinct from `false`: `Reset` and `Disabled` were defaulted, `Strict` and `LogLevel` were not.
 
 ### An attribute Bake does not know is dropped
 
@@ -231,7 +231,7 @@ $ echo $?
 0
 ```
 
-`nosuchfield` is gone and the exit status is `0`. There is no warning, on either stream. So a misspelled attribute — `annotation` for `annotations`, `extra-host` for `extra-hosts`, `ulimit` for `ulimits` — is not an error that stops you; it is a setting that silently does nothing, and the build succeeds while ignoring what you asked for. `--print` is how you find out, and it is worth running after any edit to a target: if the attribute you just wrote is not in the output, Bake did not take it.
+`nosuchfield` is gone and the exit status is `0`. There is no warning, on either stream. So a misspelled attribute (`annotation` for `annotations`, `extra-host` for `extra-hosts`, `ulimit` for `ulimits`) is not an error that stops you; it is a setting that silently does nothing, and the build succeeds while ignoring what you asked for. `--print` is how you find out, and it is worth running after any edit to a target: if the attribute you just wrote is not in the output, Bake did not take it.
 
 ## Running Bake
 

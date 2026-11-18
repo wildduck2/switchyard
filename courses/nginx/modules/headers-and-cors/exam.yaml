@@ -1,0 +1,514 @@
+id: headers-and-cors-exam
+title: "[[headers-and-cors]] exam: Headers and CORS"
+intro: |
+  The theory part asks which responses add_header and expires reach, what add_header adds and replaces, how add_header_inherit carries lists through the levels, what each security header makes a browser do, what server_tokens and the proxy header directives change, how a browser checks CORS and its preflight, how trailers travel, and how the other servers do the same jobs. The practical part asks you to build an HTTPS front door with its headers, answer CORS for an API from nginx, and clean up and add to a back end's headers and trailers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-codes
+    question: 'A location has `add_header X-A 1;` with no `always`. Which of these responses carries X-A?'
+    options:
+      - text: 'A 301 redirect'
+        correct: true
+      - 'A 404 Not Found'
+      - 'A 500 from the back end'
+      - 'A 401 Unauthorized'
+    explain: 'The list is 200, 201, 204, 206, 301, 302, 303, 304, 307 and 308; every 4xx and 5xx needs always.'
+
+  - id: e-always-expires
+    question: 'A location has `expires 1h;` and `add_header X-B 1 always;`. A request there ends in a 404. What does the 404 carry?'
+    options:
+      - 'Expires, Cache-Control and X-B'
+      - text: 'X-B only: expires acts on the same status list and has no always'
+        correct: true
+      - 'Nothing: a 404 gets no added headers'
+      - 'Expires and Cache-Control only'
+    explain: 'An error is never given a freshness lifetime by expires.'
+
+  - id: e-empty
+    question: 'What does `add_header X-Debug $debug;` send when `$debug` is empty?'
+    options:
+      - '`X-Debug:` with no value'
+      - text: 'Nothing'
+        correct: true
+      - '`X-Debug: -`'
+      - 'An error in the error log'
+    explain: 'An empty value adds no field, which makes map-driven headers conditional.'
+
+  - id: e-adds
+    question: 'The back end sends `X-Frame-Options: SAMEORIGIN` and the location has `add_header X-Frame-Options DENY always;`. What reaches the client?'
+    options:
+      - 'Only DENY'
+      - 'Only SAMEORIGIN'
+      - text: 'Both lines'
+        correct: true
+      - 'Neither: nginx drops conflicting headers'
+    explain: 'add_header adds a line; hide the back end''s with proxy_hide_header to keep one owner.'
+
+  - id: e-special
+    question: 'For which header names does `add_header` replace the value nginx would send, and remove it when the value is empty?'
+    options:
+      - '`Cache-Control` and `Link`'
+      - text: '`ETag` and `Last-Modified`'
+        correct: true
+      - '`Content-Type` and `Server`'
+      - 'Every name'
+    explain: 'Cache-Control and Link are added as linked lines; every other name is simply added.'
+
+  - id: e-ctype
+    question: 'Why should a type not be set with `add_header Content-Type text/plain;`?'
+    options:
+      - 'nginx -t refuses it'
+      - text: 'It adds a second Content-Type beside the one nginx writes; use default_type or types'
+        correct: true
+      - 'It turns off the charset'
+      - 'It applies only to errors'
+    explain: 'gixy-ng flags it as Content-Type via add_header.'
+
+  - id: e-server-drops
+    question: 'An `http`-level file sets two security headers with the default rule. A server adds `add_header X-Server 1;`. What do its locations without add_header send?'
+    options:
+      - 'All three headers'
+      - text: 'Only X-Server'
+        correct: true
+      - 'Only the two security headers'
+      - 'Nothing'
+    explain: 'A level with a list of its own takes nothing from above unless its rule is merge.'
+
+  - id: e-merge-order
+    question: '`http` has `add_header X-A 1;` and `add_header_inherit merge;`; a server `add_header X-B 1;`; its location `add_header X-C 1;`. What does the location send, in order?'
+    options:
+      - text: 'X-C, X-B, X-A'
+        correct: true
+      - 'X-A, X-B, X-C'
+      - 'X-C only'
+      - 'X-B, X-C'
+    explain: 'merge appends the parent''s already-merged list after the level''s own (1.29.3).'
+
+  - id: e-off
+    question: 'A server has `add_header X-S 1;` and `add_header_inherit off;`. Its `location /` sets nothing from the headers module. What does `/` send?'
+    options:
+      - 'X-S'
+      - text: 'No added header'
+        correct: true
+      - 'X-S and the http-level headers'
+      - 'nginx -t refuses it'
+    explain: 'The location inherits the rule off, so it takes no list from the server and has none of its own.'
+
+  - id: e-hsts
+    question: 'Where should `Strict-Transport-Security` be sent?'
+    options:
+      - 'On the HTTP redirect, so the browser learns it before switching'
+      - text: 'On HTTPS responses only; browsers ignore it over HTTP, and the redirect must not carry it'
+        correct: true
+      - 'On every response on both ports'
+      - 'Only on the home page'
+    explain: 'A man in the middle could add or strip it on plain HTTP.'
+
+  - id: e-frame
+    question: 'A page sends `X-Frame-Options: DENY` and an enforced `Content-Security-Policy: frame-ancestors https://partner.example`. What does a current browser do when partner.example frames it?'
+    options:
+      - 'Blocks it, because of DENY'
+      - text: 'Allows it: frame-ancestors overrides X-Frame-Options'
+        correct: true
+      - 'Asks the user'
+      - 'Blocks it, because two framing rules always block'
+    explain: 'CSP Level 3 says X-Frame-Options is then ignored; older browsers follow DENY, so send matching values.'
+
+  - id: e-two-csp
+    question: 'The application and nginx each send a `Content-Security-Policy`. What does the browser enforce?'
+    options:
+      - 'The last one'
+      - 'The first one'
+      - text: 'Both: content must be allowed by each policy'
+        correct: true
+      - 'Neither, because two policies are invalid'
+    explain: 'Adding policies can only restrict further; give the header one owner.'
+
+  - id: e-xxss
+    question: 'What should a site send for `X-XSS-Protection` today?'
+    options:
+      - '`1; mode=block`'
+      - text: 'Nothing, or `0`, with a Content-Security-Policy instead'
+        correct: true
+      - '`1; report=` with a URL'
+      - 'The same value as X-Frame-Options'
+    explain: 'The deprecated filter it controlled could itself open XSS holes.'
+
+  - id: e-tokens
+    question: 'Which `server_tokens` value removes the version from the Server header and error pages in open-source nginx?'
+    options:
+      - text: '`off`, which leaves `nginx`'
+        correct: true
+      - '`""`, which removes the header'
+      - '`build`'
+      - '`webserver`'
+    explain: 'The string form, an empty string included, is NGINX Plus only; open source accepts on, off and build.'
+
+  - id: e-hidden
+    question: 'Which back end response headers does nginx not pass by default? Choose all that apply.'
+    options:
+      - text: '`Date`'
+        correct: true
+      - text: '`Server`'
+        correct: true
+      - text: '`X-Accel-Expires`'
+        correct: true
+      - '`X-Powered-By`'
+    explain: 'Date, Server, X-Pad and the X-Accel- family; anything else needs proxy_hide_header.'
+
+  - id: e-hide-list
+    question: 'The server has `proxy_hide_header X-Powered-By;` and a location adds `proxy_hide_header X-Debug;`. What does the location hide?'
+    options:
+      - 'X-Powered-By and X-Debug'
+      - text: 'X-Debug and the default hidden fields, but not X-Powered-By'
+        correct: true
+      - 'Only X-Powered-By'
+      - 'Nothing: nginx -t refuses two levels'
+    explain: 'A level with its own proxy_hide_header list drops the parent''s; there is no inherit switch.'
+
+  - id: e-accel
+    question: 'A back end answers with `X-Accel-Redirect: /internal/report`. What does nginx do by default?'
+    options:
+      - 'Passes the header to the client'
+      - text: 'Redirects internally to /internal/report and serves it, even if that location is internal'
+        correct: true
+      - 'Sends a 302 to the client'
+      - 'Ignores it unless proxy_pass_header is set'
+    explain: 'proxy_ignore_headers X-Accel-Redirect stops it; the header stays hidden either way.'
+
+  - id: e-cors-acl
+    question: 'What does CORS protect?'
+    options:
+      - 'The API from clients without permission'
+      - text: 'Users: it stops other sites'' pages reading responses through the user''s browser'
+        correct: true
+      - 'The network between nginx and the back end'
+      - 'Cookies from being sent'
+    explain: 'curl and server-side scripts ignore it; who may call an API is authentication''s job.'
+
+  - id: e-cors-creds
+    question: 'A request with cookies gets `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Credentials: true`. What does the browser do?'
+    options:
+      - 'Lets the script read the response'
+      - text: 'Blocks it: with credentials the value must be the exact origin'
+        correct: true
+      - 'Strips the cookies and retries'
+      - 'Reads it but hides the headers'
+    explain: 'Echo the allowed origin from a map instead.'
+
+  - id: e-cors-two
+    question: 'nginx adds `Access-Control-Allow-Origin: http://example.test` and the application also sends `Access-Control-Allow-Origin: *`. What does the browser report?'
+    options:
+      - 'Nothing: the first value wins'
+      - text: 'A CORS error: multiple Access-Control-Allow-Origin values are not allowed'
+        correct: true
+      - 'Nothing: * covers the origin'
+      - 'A mixed-content warning'
+    explain: 'The combined value matches neither * nor the origin.'
+
+  - id: e-preflight-status
+    question: 'A preflight reaches a location that serves static files. What happens?'
+    options:
+      - 'nginx answers 200 with the file'
+      - text: 'nginx answers 405, which is not an ok status, so the preflight fails'
+        correct: true
+      - 'nginx answers 204 by itself'
+      - 'The browser skips the preflight'
+    explain: 'Answer OPTIONS in nginx with return 204, with the CORS headers.'
+
+  - id: e-trailer
+    question: 'Why does a response with an `add_trailer` field lose its Content-Length on HTTP/1.1?'
+    options:
+      - 'add_trailer recomputes the length'
+      - text: 'Only chunked encoding can carry trailers, so nginx clears the length and chunks the body'
+        correct: true
+      - 'It does not; trailers follow a Content-Length body'
+      - 'Because the trailer is compressed'
+    explain: 'HTTP/1.0 clients and HEAD requests get no trailer at all.'
+
+  - id: e-pass-trailers
+    question: 'A back end sends trailers. What does a client of nginx get by default?'
+    options:
+      - 'The trailers unchanged'
+      - text: 'The body without the trailers, unless proxy_pass_trailers is on (1.27.2)'
+        correct: true
+      - 'The trailers moved into the headers'
+      - 'A 502'
+    explain: 'HAProxy is the opposite: it passes them unless option http-drop-response-trailers.'
+
+  - id: e-others
+    question: 'Which of these answers CORS preflights itself, without a rule you write for OPTIONS?'
+    options:
+      - 'nginx''s add_header with always'
+      - 'Apache httpd''s Header always set'
+      - text: 'Envoy''s CORS filter'
+        correct: true
+      - 'Caddy''s header directive'
+    explain: 'Envoy''s filter and Traefik''s Headers middleware answer preflights; the others need an OPTIONS rule.'
+
+  - id: e-cmd-always
+    kind: command
+    question: 'Write the directive that sends `X-Content-Type-Options: nosniff` on every response, errors included.'
+    accept:
+      - 'add_header X-Content-Type-Options nosniff always;'
+    pattern: '^add_header (?i:x-content-type-options) ("nosniff"|''nosniff''|nosniff) always;$'
+    explain: 'Without always, 4xx and 5xx responses go out without it.'
+
+  - id: e-cmd-ignore
+    kind: command
+    question: 'Write the directive that stops nginx acting on the back end''s `X-Accel-Redirect`.'
+    accept:
+      - 'proxy_ignore_headers X-Accel-Redirect;'
+    pattern: '^proxy_ignore_headers (?i:x-accel-redirect);$'
+    explain: 'The header stays hidden from the client; nginx just no longer follows it.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and writes its own files in `/etc/nginx/conf.d/`. Test with `sudo nginx -t` as often as you like, and reload when a task says so. The tasks that need the back end start `app1` on 127.0.0.1:8081 for you.
+  tasks:
+    - id: p-front-door
+      title: An HTTPS front door
+      goal: |
+        The setup makes a lab certificate for `shop.example.test` in `/home/learner/lab/certs` and a page in `/home/learner/lab/exam-shop`. Write `/etc/nginx/conf.d/exam-shop.conf` with two servers for `shop.example.test`:
+
+        - on port 443 with TLS, the certificate `shop.example.test.crt` and key `shop.example.test.key` from `/home/learner/lab/certs`, serving `/home/learner/lab/exam-shop`. Every response, 404 included, carries `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: frame-ancestors 'none'`, and its `Server` header names no version;
+        - on port 80, a 301 to the same host, path and query on `https`, with no `Strict-Transport-Security`.
+
+        Reload.
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/shop.conf
+        nlab cert shop.example.test > /dev/null
+        mkdir -p /home/learner/lab/exam-shop && printf '<h1>exam shop</h1>\n' > /home/learner/lab/exam-shop/index.html
+        sudo nginx -s reload
+      hints:
+        - '`listen 443 ssl;` with `ssl_certificate` and `ssl_certificate_key`; `return 301 https://$host$request_uri;` on port 80.'
+        - 'Each `add_header` needs `always` for the 404; `server_tokens off;` in the HTTPS server.'
+      checks:
+        - name: the HTTPS page carries the three headers
+          run: |
+            curl -sS -m 10 -D - -o /dev/null https://shop.example.test/ 2>&1 | tr -d '\r' | grep -i -e '^strict-transport-security:' -e '^x-content-type-options:' -e '^content-security-policy:' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            content-security-policy: frame-ancestors 'none'
+            strict-transport-security: max-age=63072000; includesubdomains
+            x-content-type-options: nosniff
+          within: 30
+        - name: an HTTPS 404 carries them too
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' https://shop.example.test/nope 2>&1; curl -sS -m 10 -D - -o /dev/null https://shop.example.test/nope 2>&1 | tr -d '\r' | grep -i -e '^strict-transport-security:' -e '^x-content-type-options:' -e '^content-security-policy:' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            404
+            content-security-policy: frame-ancestors 'none'
+            strict-transport-security: max-age=63072000; includesubdomains
+            x-content-type-options: nosniff
+        - name: the Server header names no version
+          run: |
+            curl -sS -m 10 -D - -o /dev/null https://shop.example.test/ 2>&1 | tr -d '\r' | grep -i '^server:' | tr 'A-Z' 'a-z'
+          expect: "server: nginx"
+        - name: plain HTTP redirects with 301 and no HSTS
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://shop.example.test/cart?item=7' 2>&1; curl -sS -m 10 -D - -o /dev/null 'http://shop.example.test/cart?item=7' 2>&1 | tr -d '\r' | grep -ci '^strict-transport-security:'
+          expect: |
+            301 https://shop.example.test/cart?item=7
+            0
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            return 301 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+            ssl_certificate     /home/learner/lab/certs/shop.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/shop.example.test.key;
+            root /home/learner/lab/exam-shop;
+            server_tokens off;
+
+            add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-cors
+      title: CORS for the shop's API
+      goal: |
+        The setup starts `app1` and writes `/etc/nginx/conf.d/exam-api.conf`: `api.example.test` proxies everything to it, with no CORS. Make nginx answer CORS so that pages on `http://shop.example.test`, and no other origin, can call the API with cookies:
+
+        - requests from `http://shop.example.test` get `Access-Control-Allow-Origin: http://shop.example.test` and `Access-Control-Allow-Credentials: true`; other origins get neither;
+        - every response carries `Vary: Origin`, and app1's errors carry the CORS headers too;
+        - preflights are answered by nginx with 204, with `Access-Control-Allow-Methods: GET, POST, PATCH`, `Access-Control-Allow-Headers: Content-Type, X-Csrf-Token` and `Access-Control-Max-Age: 300`;
+        - app1's own `Access-Control-Allow-Origin` never reaches the client (`/headers?Access-Control-Allow-Origin=*` makes app1 send one).
+
+        Reload.
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/api.conf /etc/nginx/conf.d/cors-maps.conf
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      hints:
+        - 'A `map $http_origin` with the one origin mapped to `$http_origin`, and maps on `$request_method` for the preflight-only headers.'
+        - '`if ($request_method = OPTIONS) { return 204; }`, every `add_header` with `always`, and `proxy_hide_header Access-Control-Allow-Origin;`.'
+      checks:
+        - name: the shop's origin is echoed with credentials
+          run: |
+            curl -sS -m 10 -D - -o /dev/null -H 'Origin: http://shop.example.test' http://api.example.test/orders 2>&1 | tr -d '\r' | grep -i -e '^access-control-allow-origin:' -e '^access-control-allow-credentials:' -e '^vary:' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            access-control-allow-credentials: true
+            access-control-allow-origin: http://shop.example.test
+            vary: origin
+          within: 30
+        - name: another origin gets neither header
+          run: |
+            curl -sS -m 10 -D - -o /dev/null -H 'Origin: http://www.example.test' http://api.example.test/orders 2>&1 | tr -d '\r' | grep -ci -e '^access-control-allow-origin:' -e '^access-control-allow-credentials:'
+          expect: "0"
+        - name: the preflight is nginx's 204 with the three headers
+          run: |
+            curl -sS -m 10 -X OPTIONS -o /dev/null -w '%{http_code}\n' -H 'Origin: http://shop.example.test' -H 'Access-Control-Request-Method: PATCH' -H 'Access-Control-Request-Headers: content-type,x-csrf-token' http://api.example.test/orders/7 2>&1; curl -sS -m 10 -X OPTIONS -D - -o /dev/null -H 'Origin: http://shop.example.test' -H 'Access-Control-Request-Method: PATCH' -H 'Access-Control-Request-Headers: content-type,x-csrf-token' http://api.example.test/orders/7 2>&1 | tr -d '\r' | grep -i -e '^access-control-allow-origin:' -e '^access-control-allow-methods:' -e '^access-control-allow-headers:' -e '^access-control-max-age:' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            204
+            access-control-allow-headers: content-type, x-csrf-token
+            access-control-allow-methods: get, post, patch
+            access-control-allow-origin: http://shop.example.test
+            access-control-max-age: 300
+        - name: app1's 404 keeps Allow-Origin, and app1's own is hidden
+          run: |
+            curl -sS -m 10 -D - -o /dev/null -H 'Origin: http://shop.example.test' http://api.example.test/status/404 2>&1 | tr -d '\r' | grep -i '^access-control-allow-origin:' | tr 'A-Z' 'a-z'; curl -sS -m 10 -D - -o /dev/null -H 'Origin: http://shop.example.test' 'http://api.example.test/headers?Access-Control-Allow-Origin=*' 2>&1 | tr -d '\r' | grep -i '^access-control-allow-origin:' | tr 'A-Z' 'a-z'
+          expect: |
+            access-control-allow-origin: http://shop.example.test
+            access-control-allow-origin: http://shop.example.test
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        map $http_origin $exam_origin {
+            default                    "";
+            "http://shop.example.test" $http_origin;
+        }
+        map $exam_origin $exam_credentials {
+            ""       "";
+            default  true;
+        }
+        map $request_method $exam_methods {
+            OPTIONS  "GET, POST, PATCH";
+            default  "";
+        }
+        map $request_method $exam_headers {
+            OPTIONS  "Content-Type, X-Csrf-Token";
+            default  "";
+        }
+        map $request_method $exam_max_age {
+            OPTIONS  300;
+            default  "";
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                add_header Access-Control-Allow-Origin      $exam_origin always;
+                add_header Access-Control-Allow-Credentials $exam_credentials always;
+                add_header Access-Control-Allow-Methods     $exam_methods always;
+                add_header Access-Control-Allow-Headers     $exam_headers always;
+                add_header Access-Control-Max-Age           $exam_max_age always;
+                add_header Vary Origin always;
+
+                if ($request_method = OPTIONS) {
+                    return 204;
+                }
+                proxy_hide_header Access-Control-Allow-Origin;
+                proxy_hide_header Access-Control-Allow-Credentials;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-backend-headers
+      title: A back end's headers, cleaned up and added to
+      goal: |
+        The setup starts `app1` and writes `/etc/nginx/conf.d/exam-static.conf`: `static.example.test` proxies everything to it. Change the file so that:
+
+        - app1's `X-Powered-By` never reaches clients (`/headers?X-Powered-By=PHP/8.4` makes app1 send one);
+        - every response, app1's errors included, carries `X-Content-Type-Options: nosniff`;
+        - responses under `/download/` also carry `Content-Disposition: attachment`, and still `nosniff`;
+        - every response under `/download/` ends with the trailer `X-Served-By: static`.
+
+        Reload.
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/static.conf /etc/nginx/conf.d/origin.conf
+        sudo tee /etc/nginx/conf.d/exam-static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      hints:
+        - '`proxy_hide_header X-Powered-By;` and `add_header X-Content-Type-Options nosniff always;` at server level.'
+        - 'A `location /download/` with its own `add_header` drops the server''s list: repeat nosniff there or use `add_header_inherit merge;`. It needs its own `proxy_pass` and an `add_trailer`.'
+      checks:
+        - name: X-Powered-By is hidden and nosniff is there
+          run: |
+            curl -sS -m 10 -D - -o /dev/null 'http://static.example.test/headers?X-Powered-By=PHP/8.4' 2>&1 | tr -d '\r' | grep -ci '^x-powered-by:'; curl -sS -m 10 -D - -o /dev/null 'http://static.example.test/headers?X-Powered-By=PHP/8.4' 2>&1 | tr -d '\r' | grep -i '^x-content-type-options:' | tr 'A-Z' 'a-z'
+          expect: |
+            0
+            x-content-type-options: nosniff
+          within: 30
+        - name: app1's 500 carries nosniff
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://static.example.test/status/500 2>&1; curl -sS -m 10 -D - -o /dev/null http://static.example.test/status/500 2>&1 | tr -d '\r' | grep -i '^x-content-type-options:' | tr 'A-Z' 'a-z'
+          expect: |
+            500
+            x-content-type-options: nosniff
+        - name: /download/ carries Content-Disposition and nosniff
+          run: |
+            curl -sS -m 10 -D - -o /dev/null http://static.example.test/download/report 2>&1 | tr -d '\r' | grep -i -e '^content-disposition:' -e '^x-content-type-options:' | tr 'A-Z' 'a-z' | LC_ALL=C sort
+          expect: |
+            content-disposition: attachment
+            x-content-type-options: nosniff
+        - name: /download/ ends with the trailer, and the body is app1's
+          run: |
+            curl -sS -m 10 --raw http://static.example.test/download/report 2>&1 | tr -d '\r' | grep -i '^x-served-by:' | tr 'A-Z' 'a-z'; curl -sS -m 10 http://static.example.test/download/report 2>&1 | jq -r .app 2>&1
+          expect: |
+            x-served-by: static
+            app1
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            proxy_hide_header X-Powered-By;
+            add_header X-Content-Type-Options nosniff always;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+            location /download/ {
+                add_header_inherit merge;
+                add_header Content-Disposition attachment;
+                add_trailer X-Served-By static;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

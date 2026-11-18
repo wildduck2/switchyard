@@ -28,7 +28,7 @@ A rebase takes a range of commits and replays them, one at a time, onto a new ba
 
 A merge commit is not a change; it is a junction of two lines of development. There is nothing to replay, so a plain rebase does not replay it: the commits that arrived through the merge are replayed in a line with the rest, and the junction is gone.
 
-And a branch is only a name pointing at a commit. If a name points at a commit inside the range being replayed, the replay builds a new commit and the old name keeps pointing at the old one — so the branch is left behind on history nobody wants any more.
+And a branch is only a name pointing at a commit. If a name points at a commit inside the range being replayed, the replay builds a new commit and the old name keeps pointing at the old one, so the branch is left behind on history nobody wants any more.
 
 Both are fixable, and both fixes work by writing extra commands into the todo list. Build a history that has both problems.
 
@@ -148,7 +148,7 @@ $ git branch -v
 * topic 353d913 Add the back sign
 ```
 
-Four `pick` lines for four commits, and no mention of the merge. Afterwards `topic` is a straight line of four commits on `main`, `git log --merges` finds nothing, and the old commits are still on disk because `signs` still points at them — which is why the graph shows the whole original chain sitting beside the new one.
+Four `pick` lines for four commits, and no mention of the merge. Afterwards `topic` is a straight line of four commits on `main`, `git log --merges` finds nothing, and the old commits are still on disk because `signs` still points at them, which is why the graph shows the whole original chain sitting beside the new one.
 
 For a lot of work that is the right answer. A tidy linear topic is easier to review, and a merge that only existed because you pulled twice is worth losing.
 
@@ -216,16 +216,16 @@ $ git branch -v
 
 `-r` is `--rebase-merges`, and the todo list it writes uses four commands the flat one never needs:
 
-- `label <name>` — remember the commit the sequencer is sitting on under that name. `label onto` at the top marks the new base.
-- `reset <name>` — go back to a labelled point and carry on from there. This is how the todo list describes a branch.
-- `merge -C <old-commit> <label>` — make a merge commit joining the current position to `<label>`, reusing the message and author of `<old-commit>`. A lowercase `-c` would open the message in your editor instead.
-- `update-ref <ref>` — the one in the next section.
+- `label <name>`: remember the commit the sequencer is sitting on under that name. `label onto` at the top marks the new base.
+- `reset <name>`: go back to a labelled point and carry on from there. This is how the todo list describes a branch.
+- `merge -C <old-commit> <label>`: make a merge commit joining the current position to `<label>`, reusing the message and author of `<old-commit>`. A lowercase `-c` would open the message in your editor instead.
+- `update-ref <ref>`: the one in the next section.
 
 Read it top to bottom and it is the original shape in words: start at the new base, replay the rota, remember that point, replay the two signs commits, call that `signs`, go back to the remembered point, replay the delivery note, then merge `signs` into it.
 
 `git show -s --format='%h %p %s'` prints the hash, the parents and the subject: two parents, so the junction really is a merge commit and not a flattening that happens to look right.
 
-One caution. `-r` replays the *shape*, not the *resolution*. The merge is performed again, by the merge machinery, with whatever the two sides now say — so a merge whose conflicts you resolved by hand can conflict again, and you may have to resolve it again. Recording resolutions so they can be reused is what `rerere` is for, in [[merge-engine]].
+One caution. `-r` replays the *shape*, not the *resolution*. The merge is performed again, by the merge machinery, with whatever the two sides now say, so a merge whose conflicts you resolved by hand can conflict again, and you may have to resolve it again. Recording resolutions so they can be reused is what `rerere` is for, in [[merge-engine]].
 
 ## The branch that stayed behind
 
@@ -415,7 +415,7 @@ $ git log --oneline --graph --all
 * f49d96f Start the yard book
 ```
 
-Three commits, two `update-ref` lines, each one written at the point where that branch was pointing. The sequencer replays a commit, reaches the `update-ref` line, remembers the new position, and at the end moves all of them at once — then tells you which ones it moved.
+Three commits, two `update-ref` lines, each one written at the point where that branch was pointing. The sequencer replays a commit, reaches the `update-ref` line, remembers the new position, and at the end moves all of them at once, then tells you which ones it moved.
 
 The graph afterwards has one copy of each commit, and all three branches are on it. That is a stack rebased, rather than a stack duplicated.
 
@@ -468,7 +468,7 @@ Both options rewrite history, including the history the extra branch names point
 
 A plain rebase replays commits, so it drops merge commits and leaves behind any branch name pointing inside the range.
 
-`git rebase --rebase-merges` — `-r` — writes `label`, `reset` and `merge -C` commands into the todo list so the topology is rebuilt. The merge is performed again, so a hand-made resolution can come back as a conflict.
+`git rebase --rebase-merges` (`-r`) writes `label`, `reset` and `merge -C` commands into the todo list so the topology is rebuilt. The merge is performed again, so a hand-made resolution can come back as a conflict.
 
 `git rebase --update-refs` writes `update-ref refs/heads/<name>` lines where each branch points, moves them when the rebase finishes, and reports them. `rebase.updateRefs = true` makes that the default and `--no-update-refs` opts out.
 
@@ -643,7 +643,7 @@ title: Make it the default
 goal: |
   `~/lab/rewriting-history/always/` holds the same stacked repository.
 
-  Configure this repository — and only this repository — so that every rebase moves the branch names inside the range it replays, without being asked each time. Then rebase the stack onto `main` with a plain `git rebase` and no extra options.
+  Configure this repository, and only this repository, so that every rebase moves the branch names inside the range it replays, without being asked each time. Then rebase the stack onto `main` with a plain `git rebase` and no extra options.
 hints:
   - 'The setting is rebase.updateRefs, and git config set --local keeps it to this repository.'
   - 'A boolean setting is true or false.'

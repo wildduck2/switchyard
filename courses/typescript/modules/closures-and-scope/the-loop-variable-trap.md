@@ -1,7 +1,7 @@
 ---
 id: the-loop-variable-trap
 title: "The loop-variable trap"
-summary: "The most famous closure bug in JavaScript: a loop that builds closures with `var` ends up with every closure sharing one variable, so they all see the loop's final value instead of the value at their own iteration. This lesson reproduces the trap — three closures that all print `3` — explains why one function-scoped `var` is the culprit, and fixes it the modern way with `let`, which gives each iteration its own binding and makes the closures print `0`, `1`, `2` as you meant. It closes with the pre-`let` workaround so you can read old code that uses it."
+summary: "The most famous closure bug in JavaScript: a loop that builds closures with `var` ends up with every closure sharing one variable, so they all see the loop's final value instead of the value at their own iteration. This lesson reproduces the trap (three closures that all print `3`), explains why one function-scoped `var` is the culprit, and fixes it the modern way with `let`, which gives each iteration its own binding and makes the closures print `0`, `1`, `2` as you meant. It closes with the pre-`let` workaround so you can read old code that uses it."
 minutes: 24
 objectives:
   - "Reproduce the classic `var`-in-a-loop closure bug"
@@ -9,21 +9,21 @@ objectives:
   - "Fix the bug with `let` and its per-iteration binding"
   - "Recognize the old IIFE workaround in pre-ES6 code"
 sources:
-  - title: "MDN: Closures — creating closures in loops"
+  - title: "MDN: Closures (creating closures in loops)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures#creating_closures_in_loops_a_common_mistake
   - title: "MDN: for statement"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for
   - title: "TypeScript Handbook: Variable Declarations"
     url: https://www.typescriptlang.org/docs/handbook/variable-declarations.html
 resources:
-  - title: "MDN: let — scoping rules"
+  - title: "MDN: let (scoping rules)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let#scoping_rules
     kind: reference
-    note: "The per-iteration binding behavior that makes `let` fix this bug. The reference states that a `let` in a `for` header is bound fresh each iteration — the exact property this lesson leans on."
+    note: "The per-iteration binding behavior that makes `let` fix this bug. The reference states that a `let` in a `for` header is bound fresh each iteration, the exact property this lesson leans on."
   - title: "V8 blog: the cost of let in loops (historical)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for#lexical_declarations_in_the_initialization_block
     kind: docs
-    note: "How a `for` header's lexical declaration is scoped to the loop body and re-bound each pass — the mechanism behind the fix, in reference form."
+    note: "How a `for` header's lexical declaration is scoped to the loop body and re-bound each pass, the mechanism behind the fix, in reference form."
 ---
 
 ## The bug: three closures, one value
@@ -55,9 +55,9 @@ Every function returns `3`, not `0`, `1`, `2`. The closures were supposed to cap
 
 ## Why one var is shared
 
-A `var` is function-scoped, not block-scoped. The `var i` in the `for` header is **one single binding** for the whole loop — the braces do not give each iteration its own `i`. All three arrow functions closed over that *same* variable. Closures hold a live reference, not a snapshot (the point from the closures lesson), so each one reads whatever `i` holds *when it is called*, not when it was created.
+A `var` is function-scoped, not block-scoped. The `var i` in the `for` header is **one single binding** for the whole loop. The braces do not give each iteration its own `i`. All three arrow functions closed over that *same* variable. Closures hold a live reference, not a snapshot (the point from the closures lesson), so each one reads whatever `i` holds *when it is called*, not when it was created.
 
-By the time the loop ends, `i` has been incremented to `3` — the value that failed the `i < 3` test and stopped the loop. So every closure, reading the one shared `i` after the loop, sees `3`. There is only ever one `i`, and it ends at `3`.
+By the time the loop ends, `i` has been incremented to `3`, the value that failed the `i < 3` test and stopped the loop. So every closure, reading the one shared `i` after the loop, sees `3`. There is only ever one `i`, and it ends at `3`.
 
 ```quiz
 id: lt-why-three
@@ -73,7 +73,7 @@ explain: "A `var` in a `for` header is a single binding for the whole loop, not 
 
 ## The fix: let, bound per iteration
 
-Change one word. A `let` in a `for` header is bound **fresh on each iteration** — the language copies the value into a new binding every pass, so each closure captures a different `i`:
+Change one word. A `let` in a `for` header is bound **fresh on each iteration**. The language copies the value into a new binding every pass, so each closure captures a different `i`:
 
 ```console runnable
 $ cat > trap-let.ts <<'EOF'
@@ -92,7 +92,7 @@ $ node trap-let.ts
 2
 ```
 
-Now there are three separate `i` bindings — one per iteration — and each closure closed over its own. `fns[0]` captured the iteration where `i` was `0`, `fns[1]` where it was `1`, and so on. This per-iteration binding is a specific, deliberate feature of `let` in a `for` loop, and it is the whole reason the bug disappears. The rule from the first lesson holds here with teeth: prefer `let` and `const`, and the single most common closure bug never happens to you.
+Now there are three separate `i` bindings (one per iteration) and each closure closed over its own. `fns[0]` captured the iteration where `i` was `0`, `fns[1]` where it was `1`, and so on. This per-iteration binding is a specific, deliberate feature of `let` in a `for` loop, and it is the whole reason the bug disappears. The rule from the first lesson holds here with teeth: prefer `let` and `const`, and the single most common closure bug never happens to you.
 
 ```quiz
 id: lt-let-fix
@@ -103,12 +103,12 @@ options:
   - "`let` makes the closures capture a snapshot instead of a reference"
   - "`let` runs the loop body in a separate thread"
   - "`let` disables closures inside the loop"
-explain: "A `for` header's `let` creates a new binding every iteration. Each closure closes over the binding that existed on its pass, so they hold `0`, `1`, `2` — distinct variables, not one shared `var`."
+explain: "A `for` header's `let` creates a new binding every iteration. Each closure closes over the binding that existed on its pass, so they hold `0`, `1`, `2`: distinct variables, not one shared `var`."
 ```
 
 ## Reading old code: the IIFE workaround
 
-Before `let` existed, the fix was to introduce a fresh scope by hand on each iteration with an immediately-invoked function — passing `i` in as an argument so the inner function closed over the *parameter*, a new variable each call:
+Before `let` existed, the fix was to introduce a fresh scope by hand on each iteration with an immediately-invoked function, passing `i` in as an argument so the inner function closed over the *parameter*, a new variable each call:
 
 ```console
 for (var i = 0; i < 3; i++) {
@@ -118,7 +118,7 @@ for (var i = 0; i < 3; i++) {
 }
 ```
 
-Each turn of the loop calls the function with the current `i`; its parameter `captured` is a brand-new binding, so the arrow closes over a distinct value. You will see this pattern in pre-2015 code and should recognize it, but you should not write it — `let` does the same thing in one word. The immediately-invoked function itself is the subject of the next lesson in this module, on IIFE and module scope.
+Each turn of the loop calls the function with the current `i`; its parameter `captured` is a brand-new binding, so the arrow closes over a distinct value. You will see this pattern in pre-2015 code and should recognize it, but you should not write it. `let` does the same thing in one word. The immediately-invoked function itself is the subject of the next lesson in this module, on IIFE and module scope.
 
 ```mistakes
 - **Using `var` in a loop that builds closures.** The one shared binding is the bug. Use `let`, which is bound per iteration.

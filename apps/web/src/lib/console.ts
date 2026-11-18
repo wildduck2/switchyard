@@ -19,6 +19,45 @@ export type ConsoleLine = { kind: "command"; prompt: string; text: string } | { 
  */
 const PROMPT = /^(\$|PS [A-Za-z]:[^>]*>)(?: (.*))?$/
 
+/** a heredoc's start, << or <<- and its delimiter, quoted or not; <<< is a here-string, which has no lines */
+const HEREDOC = /(?<!<)<<(-?)\s*(['"]?)([A-Za-z_]\w*)\2/g
+
+/** the delimiters the heredocs opened on a line wait for, in order, and whether tabs before one are allowed */
+const heredocs = (line: string) => [...line.matchAll(HEREDOC)].map((m) => ({ word: m[3], tabs: m[1] === "-" }))
+
+/** the prompt a shell prints while it reads the rest of a command, as a captured session shows it */
+const PS2 = /^>(?: |$)/
+
+/**
+ * The lines from `from` on that a line's heredocs take, their bodies and their delimiters, or null
+ * when a delimiter never comes. The shell reads those lines as part of the command, so they are not
+ * output, and a session cut short before the delimiter is not one long command.
+ *
+ * A captured session shows the shell's `> ` in front of each of those lines. It is the shell's, not
+ * the body's, so it is taken off, or the pasted heredoc would never see its delimiter. A body whose
+ * lines only happen to start with `>` ends at an unmarked delimiter, so it is read as written.
+ */
+function heredocBody(lines: string[], from: number, open: { word: string; tabs: boolean }[]): string[] | null {
+  const read = (strip: boolean): string[] | null => {
+    const body: string[] = []
+    for (const d of open) {
+      for (;;) {
+        if (from + body.length >= lines.length) return null
+        let line = lines[from + body.length]
+        if (strip) {
+          if (!PS2.test(line)) return null
+          line = line.replace(PS2, "")
+        }
+        body.push(line)
+        if ((d.tabs ? line.replace(/^\t+/, "") : line) === d.word) break
+      }
+    }
+    return body
+  }
+  if (!open.length) return null
+  return (from < lines.length && PS2.test(lines[from]) && read(true)) || read(false)
+}
+
 export function parseConsole(code: string): ConsoleLine[] {
   const lines = code.split("\n")
   const out: ConsoleLine[] = []
@@ -35,6 +74,13 @@ export function parseConsole(code: string): ConsoleLine[] {
     while (text.endsWith("\\") && i + 1 < lines.length && !PROMPT.test(lines[i + 1])) {
       i++
       text += `\n${lines[i]}`
+    }
+    // A heredoc's body and delimiter come in the lines after the command, which the shell reads as
+    // part of it: copied without them, the command leaves the shell waiting for the rest.
+    const body = heredocBody(lines, i + 1, heredocs(text))
+    if (body) {
+      text += `\n${body.join("\n")}`
+      i += body.length
     }
     out.push({ kind: "command", prompt: m[1], text })
   }
@@ -58,14 +104,26 @@ export const consoleCommands = (code: string): string => consoleCommandList(code
 /**
  * Whether a session's command can be typed into a shell on its own, which is what its Run button does.
  *
- * A heredoc (`cat > f <<'EOF'`) or a quote left open goes on in the lines the session shows after
- * the command, as though they were output, so typing the command alone would leave the shell
- * waiting for the rest. A `<NAME>` outside quotes is a placeholder the docs leave to fill in, which
- * the shell would read as redirections. A `#` that starts a word begins a comment, and a quote
- * after it is text.
+ * A heredoc (`cat > f <<'EOF'`) runs when its body and delimiter are in the text, as parseConsole
+ * puts them; without them, or with a quote left open, typing the command would leave the shell
+ * waiting for the rest. A heredoc's body is not shell, so only the lines around it are read for
+ * quotes. A `<NAME>` outside quotes is a placeholder the docs leave to fill in, which the shell
+ * would read as redirections. A `#` that starts a word begins a comment, and a quote after it is
+ * text.
  */
 export function runnableCommand(text: string): boolean {
-  if (!text.trim() || /(^|[^<])<<-?\s*(['"]?)[A-Za-z_]\w*\2(?!\w)/.test(text)) return false
+  if (!text.trim()) return false
+  const lines = text.split("\n")
+  const shell: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    shell.push(lines[i])
+    const open = heredocs(lines[i])
+    if (!open.length) continue
+    const body = heredocBody(lines, i + 1, open)
+    if (!body) return false
+    i += body.length
+  }
+  text = shell.join("\n")
   let quote = ""
   for (let i = 0; i < text.length; i++) {
     const c = text[i]

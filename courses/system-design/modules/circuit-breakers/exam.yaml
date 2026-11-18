@@ -1,0 +1,616 @@
+id: circuit-breakers-exam
+title: "[[circuit-breakers]] exam: Circuit breakers"
+intro: |
+  This module's lessons build a circuit breaker from a counter and a rule: it trips after enough
+  consecutive failures and fails fast instead of waiting on a dead dependency, then recovers through a
+  cooldown and a single half-open probe, and its two numbers -- the trip threshold and the cooldown --
+  trade false trips against slow protection. The practical part rebuilds those labs: tripping a breaker
+  on a black-holed dependency, cooling down and recovering on one probe, and making a low threshold
+  false-trip on a blip a higher one rides out.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-not-timeout
+    question: 'You already put a two-second timeout on every call to a dependency. Why does the dependency going dark still threaten to take your server down?'
+    options:
+      - text: 'A timeout bounds one call, but every request that needs the dead dependency still parks a worker for the full timeout; under load the pool fills with calls all waiting on the same dead dependency, and requests that need nothing from it can no longer get a worker either'
+        correct: true
+      - 'Timeouts are disabled automatically when a dependency is unreachable, so the calls hang forever anyway'
+      - 'The timeout makes each call fail faster, which increases the request rate and overloads the dependency'
+      - 'A timeout only applies to the first call; later calls to the same host reuse the connection and have no timeout'
+    explain: 'A per-call timeout sets how long a doomed call waits before giving up, not whether it is made. With a dead dependency, every request that touches it still spends the full timeout holding a worker and a connection. Under real traffic the pool saturates with workers all blocked on the same dependency, and the server can no longer serve requests that have nothing to do with it. That is the cascade a timeout alone does not stop.'
+
+  - id: e-open-fail-fast
+    question: 'In the closed and open model, what happens to a call that arrives while the breaker is open?'
+    options:
+      - text: 'It is rejected immediately, without any network call, so the caller gets a fast failure and its worker is freed at once'
+        correct: true
+      - 'It is sent to the dependency anyway, but with a shorter timeout'
+      - 'It is queued until the dependency recovers, then sent'
+      - 'It succeeds, because the open state means the breaker has repaired the dependency'
+    explain: 'Open means do not call the dependency. The breaker returns a failure in microseconds instead of waiting out a timeout, which is the whole point -- the worker is freed immediately, the dependency stops being flooded with calls it cannot serve, and the caller can fall back to a default or a clean error. A breaker does nothing to repair the dependency; it protects the caller from it.'
+
+  - id: e-fail-fast-benefits
+    question: 'Failing fast is called the point of the whole pattern. What does an instant rejection buy once the breaker is open?'
+    options:
+      - text: 'The caller''s worker is freed at once instead of after a timeout; the dependency stops receiving a flood it cannot serve, giving it room to recover; and the caller can do something sane with the fast failure -- a cached value, a default, a clean error'
+        correct: true
+      - 'The dependency is repaired, the network is healed, and the connection pool is resized'
+      - 'The call is retried immediately, cached forever, and logged for later replay'
+      - 'The timeout is shortened, the threshold is lowered, and the cooldown is removed'
+    explain: 'An open breaker returns a failure in microseconds without touching the network, and that fast failure pays off three ways: the worker that would have blocked on a timeout is freed immediately, the struggling dependency is no longer flooded with calls it cannot answer, and the caller gets control back in time to fall back to a cached value, a default, or a clean error instead of leaving a user on a spinner. The breaker repairs nothing; it protects the caller.'
+
+  - id: e-trip-threshold
+    question: 'In the minimal breaker, what moves it from closed to open?'
+    options:
+      - text: 'The failure count crossing a threshold of consecutive failures -- say three in a row -- at which point it trips; any success along the way resets the count'
+        correct: true
+      - 'A single failed call, since one failure proves the dependency is unreliable'
+      - 'A fixed amount of time elapsing since the first failure, regardless of how many failed'
+      - 'The dependency sending an explicit "I am down" response the breaker reads'
+    explain: 'The closed breaker counts failures in a row, and a success resets the count. When the count reaches the threshold it trips to open. While the dependency is healthy the breaker is invisible -- it adds a counter check and nothing else -- and only a run of failures reaching the threshold opens it.'
+
+  - id: e-house-analogy
+    question: 'The name "circuit breaker" is borrowed from the one in your house. What does the analogy capture?'
+    options:
+      - text: 'The house breaker protects the wiring from a faulty appliance by cutting the circuit; a software breaker protects the caller from a faulty dependency by cutting the calls, so the dependency''s failure cannot exhaust the caller'
+        correct: true
+      - 'The house breaker repairs the faulty appliance once the fault clears, as a software breaker repairs the dependency'
+      - 'The house breaker trips on a timer, so a software breaker should also trip purely on elapsed time'
+      - 'The house breaker protects the appliance from the wiring, so a software breaker protects the dependency from the caller'
+    explain: 'A breaker does not protect the faulty appliance; it protects the wiring from it by cutting the circuit so the fault cannot burn the house down. A software breaker protects the caller from a faulty dependency the same way -- by not making the calls -- so the dependency''s failure cannot exhaust the caller''s workers. It protects the caller, not the dependency.'
+
+  - id: e-exit-codes
+    question: 'The breaker script carries its whole story in three exit codes. What do 0, 1 and 2 mean?'
+    options:
+      - text: '0 the call succeeded, 1 the breaker was closed and the real call failed, 2 the breaker was open and rejected the call without making it'
+        correct: true
+      - '0 the breaker is closed, 1 the breaker is open, 2 the breaker is half-open, regardless of the call'
+      - '0 the call succeeded, 1 the dependency is slow, 2 the dependency is fast'
+      - '0 success, 1 the call was rejected without a network attempt, 2 the real call failed'
+    explain: 'Exit 0 means the wrapped call succeeded; exit 1 means the breaker was closed and let the call through but it failed; exit 2 means the breaker was open and rejected the call without touching the network. The stdout words ok, fail, trip and reject say the same thing for a human, and the practical uses exit 2 to tell a rejected call from one that reached the dependency.'
+
+  - id: e-blackhole-not-stop
+    question: 'The lab makes the dependency fail with `netsim partition caller dep` rather than stopping the container. Why black-hole it instead of killing it?'
+    options:
+      - text: 'A partition drops traffic both ways so every request leaves and nothing comes back -- the same slow silence a dead dependency gives, which is what makes a call wait out the full timeout before the breaker records a failure'
+        correct: true
+      - 'Stopping the container would also stop the breaker script, which runs inside it'
+      - 'A partition keeps the dependency answering, which the breaker needs to count successes'
+      - 'netsim partition is faster to run than docker stop, so it reproduces the same refusal sooner'
+    explain: 'The breaker is interesting precisely when calls are slow failures, not fast refusals: each call waits out the two-second wget timeout, which is the doomed-waiting-call queue made visible. A partition gives that -- unreachable with no reply -- so the caller pays the timeout. A stopped or refusing container would return a prompt reset, which never piles up the way the lesson is about.'
+
+  - id: e-cap-invariant
+    question: 'The lab asserts `assert-evidence call --where reached=1 --count 3` rather than measuring how fast the rejected calls returned. Why?'
+    options:
+      - text: 'How fast a call returns varies with the box and the moment, while the number of calls that reach a dead dependency is an invariant the breaker guarantees -- capped at the threshold no matter how many calls arrive'
+        correct: true
+      - 'assert-evidence cannot measure time, so the latency has to be ignored'
+      - 'The rejected calls actually do reach the dependency, so counting them would double-count'
+      - 'Counting is faster to run than timing, which keeps the check under its deadline'
+    explain: 'Grading on a latency ties the check to one run''s accidents and usually means reading the live system, which is a race. The breaker''s promise is structural: once open, it stops calling the dependency, so exactly threshold-many calls ever reach it and every later call is rejected. That count is the same every run regardless of timing, which is what makes it sound to assert.'
+
+  - id: e-open-forever-incomplete
+    question: 'The first lesson''s breaker, once tripped, rejects forever with no way out. Why is that called deliberately incomplete?'
+    options:
+      - text: 'Dependencies come back, and a breaker that never closes again would turn a brief outage into a permanent self-inflicted one; the open state needs to eventually test the dependency, which the half-open probe in the next lesson adds'
+        correct: true
+      - 'A breaker that rejects forever is actually complete; the next lesson only renames the states'
+      - 'The breaker is incomplete because it counts failures instead of successes'
+      - 'It is incomplete because it needs a second threshold to close, not a probe'
+    explain: 'The open state protects the caller while the dependency is down, but the dependency usually recovers. A breaker stuck open keeps rejecting calls to a healthy dependency forever -- an outage it is causing itself that only a restart clears. The lesson holds the two states first to show what tripping buys, then the next lesson adds the half-open probe so the breaker can close again.'
+
+  - id: e-why-recover
+    question: 'Why must an open breaker eventually move to half-open instead of staying open?'
+    options:
+      - text: 'Dependencies recover, and a breaker that never closes again turns a brief dependency outage into a permanent self-inflicted one that only a restart can clear'
+        correct: true
+      - 'Staying open leaks memory, because the failure counter keeps growing'
+      - 'An open breaker still forwards a fraction of calls, so it would overload the dependency over time'
+      - 'The open state is only legal for a few seconds in the pattern; longer is undefined behaviour'
+    explain: 'The open state protects the caller while the dependency is down, but the dependency usually comes back. If the breaker cannot notice that, it keeps rejecting calls to a healthy dependency forever, which is an outage it causes itself -- and clearing it means a manual restart. The half-open state is the breaker''s way out: after a cooldown it tests the dependency with one probe and closes if the dependency is answering again.'
+
+  - id: e-one-probe
+    question: 'In the half-open state, several calls arrive at once. What should the breaker do with them?'
+    options:
+      - text: 'Let exactly one through as a probe and reject the rest until the probe returns, because until it does the breaker does not yet know whether the dependency is healthy'
+        correct: true
+      - 'Let all of them through, since the cooldown has expired and the dependency is probably fine'
+      - 'Reject all of them, including the probe, and wait another cooldown'
+      - 'Queue them and release them together the instant the dependency responds to any one'
+    explain: 'Half-open is a guess being tested, not a decision already made. Letting a crowd through on that guess is exactly the flood the breaker opened to prevent, and it can re-break a dependency that is only just back on its feet. So the rule is one probe in flight: a single call tests the water while every other call is still rejected, and only when that probe succeeds does the breaker close.'
+
+  - id: e-probe-fails
+    question: 'The cooldown expires, the breaker sends its half-open probe, and the probe fails because the dependency is still down. What happens next?'
+    options:
+      - text: 'The breaker trips open again and starts a fresh cooldown, backing off rather than retrying immediately'
+        correct: true
+      - 'The breaker closes anyway, since the cooldown has already elapsed'
+      - 'The breaker keeps sending probes as fast as it can until one succeeds'
+      - 'The breaker stays half-open and lets normal traffic through to keep testing'
+    explain: 'A failed probe means the dependency has not recovered, so the breaker goes back to open and waits out another cooldown -- one probe, then back off. It does not close on a failed probe, and it does not hammer the dependency with probes or let real traffic through to test it. The cost of the recovery path is one slow call per cooldown while the dependency is down.'
+
+  - id: e-cooldown-trade
+    question: 'The cooldown is the tuning knob on the recovery side. What does setting it too short versus too long cost?'
+    options:
+      - text: 'Too short and the breaker probes before the dependency has recovered, fails the probe, and flaps between states; too long and it leaves a recovered dependency idle, serving fast failures to users who could have had real answers'
+        correct: true
+      - 'Too short and the breaker never trips; too long and it trips on every call'
+      - 'Too short and the dependency is overloaded; too long and the failure counter overflows'
+      - 'The cooldown has no trade-off; any value works as long as it is positive'
+    explain: 'The cooldown trades eagerness against patience on recovery. A cooldown shorter than the dependency''s recovery time makes the breaker probe too soon, fail, and flap -- open, probe, reopen, probe -- adding a slow failed call each cycle. Too long and a recovered dependency sits idle while the breaker still serves fast failures. A reasonable start is the dependency''s typical recovery time, then watch the flap rate and idle time.'
+
+  - id: e-wait-not-sleep
+    question: 'The recovery experiment drives the wait with `wait-for` on the breaker call instead of `sleep 3` then one call. Why?'
+    options:
+      - text: 'A fixed sleep bets on wall-clock timing and the box''s speed; wait-for polls the real readiness signal -- the breaker call returning success -- rejecting during the cooldown and passing on the probe, so it recovers the instant the cooldown and dependency allow and gives up loudly if they never do'
+        correct: true
+      - 'sleep is not available in the sandbox, so wait-for is the only option'
+      - 'wait-for heals the network automatically, which sleep cannot do'
+      - 'A sleep of three seconds would close the breaker on its own without any probe'
+    explain: 'The cooldown boundary and the dependency''s recovery are both timing that varies with the machine, so a fixed sleep races them and grades at random. wait-for turns recovery into a bounded poll on the actual signal: while cooling down the call is rejected and the poll waits; once the cooldown passes the call becomes the half-open probe, reaches the healed dependency, and succeeds. It recovers as soon as it legitimately can.'
+
+  - id: e-probe-cost
+    question: 'What is the cost of the half-open probe while a dependency is genuinely still down, and how does it compare to what the breaker prevents?'
+    options:
+      - text: 'One slow call per cooldown -- the probe reaches the dead dependency and pays one timeout before the breaker backs off -- which is tiny next to the flood of waiting calls the breaker is preventing'
+        correct: true
+      - 'A full flood of calls per cooldown, which is why the probe is dangerous'
+      - 'Nothing at all, because a probe never reaches a down dependency'
+      - 'A permanent open state, because a failed probe can never recover'
+    explain: 'When the probe fails, exactly one call reached the still-dead dependency and paid one timeout, then the breaker re-opened for a fresh cooldown. That is the price of the recovery path -- a single slow call per cooldown while the dependency is down -- and it is negligible compared with the flood of doomed waiting calls the breaker is sparing the caller.'
+
+  - id: e-stdout-words
+    question: 'The recovery breaker adds two stdout words to the original ok/fail/trip/reject. What do `probe_ok` and `reopen` mean?'
+    options:
+      - text: '`probe_ok` is a half-open probe that succeeded and closed the breaker; `reopen` is a probe that failed and backed off into a fresh cooldown'
+        correct: true
+      - '`probe_ok` means the cooldown started; `reopen` means the cooldown ended'
+      - '`probe_ok` is a normal closed-state success; `reopen` is a normal closed-state failure'
+      - '`probe_ok` means the breaker rejected a call; `reopen` means it accepted one'
+    explain: 'Those two words name the half-open outcomes. probe_ok is printed when the single post-cooldown probe reaches a recovered dependency and succeeds, closing the breaker; reopen is printed when the probe fails because the dependency is still down, so the breaker trips open again and starts another cooldown. ok, fail, trip and reject keep their closed/open meanings from the first breaker.'
+
+  - id: e-two-knobs
+    question: 'Tuning a breaker comes down to two numbers. What are they, and what does each govern?'
+    options:
+      - text: 'The trip threshold -- how much failure it takes to open the breaker -- and the cooldown -- how long it stays open before it probes; the threshold governs the trip decision and the cooldown governs the recovery path'
+        correct: true
+      - 'The timeout and the retry count, which together decide when the breaker closes'
+      - 'The number of workers and the size of the connection pool, which decide when it trips'
+      - 'The request rate and the error message, which decide how fast it recovers'
+    explain: 'A breaker has exactly two knobs. The trip threshold sets how many failures open it -- low protects fast but false-trips on blips, high rides out blips but is slow to protect. The cooldown sets how long it stays open before sending a half-open probe -- too short flaps, too long leaves a recovered dependency idle. Both are a trade between two bad outcomes, tuned to a given dependency''s real failure and recovery behaviour.'
+
+  - id: e-false-trip
+    question: 'A dependency has a brief blip -- two failed calls, then healthy -- and your breaker''s trip threshold is 2. What does the breaker do, and is it the right outcome?'
+    options:
+      - text: 'It trips on the second failure and then rejects calls for a whole cooldown, even though the dependency recovered on the next call -- a false trip, a small outage the breaker inflicted when doing nothing would have been correct'
+        correct: true
+      - 'It trips and stays open permanently, which is correct because two failures prove the dependency is unreliable'
+      - 'It does not trip, because two failures are never enough to open a breaker'
+      - 'It trips but immediately closes again when the next call succeeds, so there is no cost'
+    explain: 'A threshold of 2 fires on the blip, and the breaker is then open for the full cooldown, serving fast failures to callers while the dependency sits there healthy. That is a false trip: the breaker caused an outage in the one situation -- a dependency that recovered on its own -- where the right move was to ride it out. It does not self-correct until the cooldown expires and a probe succeeds.'
+
+  - id: e-threshold-trade
+    question: 'The trip threshold trades protection against stability. What does a high threshold buy and cost compared with a low one?'
+    options:
+      - text: 'A high threshold rides out blips so it almost never false-trips, but it is slow to protect: the caller eats more failures and holds more workers on the dead dependency before the breaker finally opens'
+        correct: true
+      - 'A high threshold protects faster but false-trips more often'
+      - 'A high threshold never trips at all, so it is always wrong'
+      - 'A high threshold and a low threshold behave identically once the cooldown is tuned'
+    explain: 'A low threshold protects the caller quickly but is twitchy, false-tripping on brief blips. A high threshold is the opposite: it absorbs blips without flinching, so it rarely false-trips, but the caller piles up more failures and parks more workers on the dead dependency before it opens. Push it high enough and the pile-up it was meant to prevent has already happened by the time it trips.'
+
+  - id: e-consecutive-blind
+    question: 'Your breaker trips after 3 consecutive failures. A dependency starts failing every other call -- a 50% error rate. What does this breaker do?'
+    options:
+      - text: 'It never trips, because a success resets the consecutive count before it reaches 3, so the breaker stays closed while half of every caller''s requests fail'
+        correct: true
+      - 'It trips immediately, because a 50% error rate is far above any reasonable threshold'
+      - 'It trips after exactly 6 calls, since that is when the third failure arrives'
+      - 'It flaps between open and closed on every call'
+    explain: 'A consecutive-failure counter only sees streaks, and an every-other-call failure never produces one: fail, succeed (reset), fail, succeed (reset). So the breaker stays closed at a 50% error rate, precisely when you wanted it open. This is the blind spot that pushes real breakers to count an error rate over a rolling window instead of consecutive failures.'
+
+  - id: e-rate-window
+    question: 'What do serious breakers count instead of consecutive failures, and what does that fix?'
+    options:
+      - text: 'An error rate over a rolling window -- of the last N calls, what fraction failed -- which catches a dependency that fails a large proportion of calls, because it measures proportion rather than streaks'
+        correct: true
+      - 'The total number of calls ever made, tripping once it passes a fixed count'
+      - 'The latency of each call, tripping when any single call is slow'
+      - 'The number of distinct callers, tripping when too many clients connect'
+    explain: 'A rate-based breaker counts the fraction of the last N calls (or the calls in the last T seconds) that failed, and trips if that fraction crosses a percentage. Because it measures proportion, it catches the every-other-call dependency the consecutive counter is blind to -- a 50% error rate crosses the threshold even though there is never a streak. It is what you reach for once a dependency can fail partially rather than all at once.'
+
+  - id: e-min-volume
+    question: 'A rate-based breaker trips when more than half of recent calls fail. Why does it also need a minimum request volume before it will trip?'
+    options:
+      - text: 'Without a volume floor a tiny sample gives a meaningless rate -- one failure out of one call is 100% -- and the breaker would trip on the first failed call; the floor makes it wait for enough calls that the rate is trustworthy'
+        correct: true
+      - 'The volume floor is only there to save memory, by limiting how many calls the window stores'
+      - 'Without it the breaker would never trip, because the rate is always zero until the window fills'
+      - 'The floor lets the breaker trip faster, because it counts volume instead of rate'
+    explain: 'An error rate is only meaningful over a reasonable number of calls. One failure out of one is a 100% rate and evidence of nothing; tripping on it would be twitchier than the lowest consecutive threshold. The minimum request volume -- commonly ten or twenty calls -- is the floor below which the breaker refuses to judge the rate and stays closed. Only once it has seen enough calls does the percentage become trustworthy.'
+
+  - id: e-deterministic-seq
+    question: 'The tuning lab drives the breaker with a fixed file of 1s and 0s rather than a `netsim --loss` link, even though packet loss is more realistic. Why grade on the deterministic sequence?'
+    options:
+      - text: 'A probabilistic flaky dependency is random, and you cannot grade a trade-off on a coin flip; a fixed script of outcomes makes the only thing changing between runs the threshold, so the false-trip-versus-rides-it-out result is reproducible'
+        correct: true
+      - 'netsim --loss is unavailable in the sandbox, so a file is the only way to fail a call'
+      - 'The deterministic sequence is more realistic than packet loss, which never happens in production'
+      - 'The file is faster to read than shaping the link, which keeps the check under its deadline'
+    explain: 'To see the trade-off cleanly you need the dependency''s failures to be exactly reproducible, so the only variable between the two runs is the threshold. A random loss link gives a different pattern every run and would grade the trade-off on luck. The fixed sequence 0 0 1 1 1 1 1 1 lets the low threshold false-trip and the high one ride out the identical blip, every time -- the randomness of --loss is only felt, not graded.'
+
+  - id: e-counter-and-rule
+    question: 'The module sums up the breaker as "not a clever algorithm; it is a counter and a rule." What is the rule, and why are there no universal numbers for it?'
+    options:
+      - text: 'The rule is "stop calling a thing that keeps failing"; the trip threshold and cooldown have no universal values because the right numbers depend on the dependency''s real failure and recovery behaviour, measured and tuned to it'
+        correct: true
+      - 'The rule is "retry until it succeeds"; the numbers are universal and set by the RPC library'
+      - 'The rule is "never call a dependency more than once"; the numbers come from the timeout'
+      - 'The rule is "trip on the first failure"; the numbers are fixed at threshold 1 everywhere'
+    explain: 'The counter watches the failures and the rule says stop calling a thing that keeps failing -- the payoff being that a failing dependency can no longer exhaust its callers. Choosing where to stand between firing on a dependency that was fine and failing to fire on one that is not is the tuning problem, and it has no universal answer: you measure a given dependency''s failure and recovery behaviour and tune the threshold and cooldown to it.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `cbnet` that the dependency and the caller share.'
+    accept:
+      - docker network create cbnet
+    pattern: '^docker network create cbnet$'
+    explain: 'The lab puts `dep` and `caller` on one user-defined network so the caller can reach the dependency by name and netsim can cut the link between them.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Black-hole the dependency: drop traffic both ways between `caller` and `dep` with the netsim helper.'
+    accept:
+      - netsim partition caller dep
+    pattern: '^netsim partition caller dep$'
+    explain: 'A partition makes the dependency unreachable with no reply, so each call waits out its full timeout before failing -- the slow silence that trips the breaker.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Restore the link between `caller` and `dep` so the dependency can answer again.'
+    accept:
+      - netsim heal caller dep
+    pattern: '^netsim heal caller dep$'
+    explain: 'Healing the partition lets the half-open probe reach the now-recovered dependency and close the breaker.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for the dependency to answer `http://dep/health` from `caller`, polling rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec caller wget -q -T 2 -O- http://dep/health'
+      - 'wait-for "docker exec caller wget -q -T 2 -O- http://dep/health" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec caller wget -q -T 2 -O- http://dep/health|"docker exec caller wget -q -T 2 -O- http://dep/health" --timeout 30)$'
+    explain: 'A fixed sleep bets on how fast the busybox httpd comes up; wait-for polls the health endpoint and gives up loudly if it never answers.'
+
+  - id: e-cmd-cap-call
+    kind: command
+    question: 'Record a breaker call that reached the dead dependency and failed, as the event `call` with fields `reached=1 ok=0`.'
+    accept:
+      - cap call reached=1 ok=0
+    pattern: '^cap call reached=1 ok=0$'
+    explain: 'The capture marks a call that actually touched the dependency (reached=1) and failed (ok=0), so the check can later count exactly how many calls reached the dead dependency.'
+
+  - id: e-cmd-assert-reached
+    kind: command
+    question: 'Assert the breaker capped the calls to the dead dependency: the event `call` has exactly three records where `reached=1`.'
+    accept:
+      - assert-evidence call --where reached=1 --count 3
+    pattern: '^assert-evidence call --where reached=1 --count 3$'
+    explain: 'Exactly threshold-many calls ever reach the dependency before the breaker opens; asserting the count is three is the invariant, independent of how fast any call returned.'
+
+  - id: e-cmd-cap-recovered
+    kind: command
+    question: 'Record that the recovery breaker closed again after its probe, as the event `breaker` with field `phase=recovered`.'
+    accept:
+      - cap breaker phase=recovered
+    pattern: '^cap breaker phase=recovered$'
+    explain: 'The capture marks the recovery transition so the check can assert the full sequence -- tripped, rejected during cooldown, then recovered -- without racing the live breaker.'
+
+  - id: e-cmd-assert-recovered
+    kind: command
+    question: 'Assert that the probe recovered the breaker: the event `breaker` has at least one record where `phase=recovered`.'
+    accept:
+      - assert-evidence breaker --where phase=recovered --min 1
+    pattern: '^assert-evidence breaker --where phase=recovered --min 1$'
+    explain: 'The recovery is the invariant the half-open lab proves; asserting at least one recovered record confirms the single probe closed the breaker, whatever second the cooldown happened to end on.'
+
+  - id: e-cmd-loss
+    kind: command
+    question: 'Shape the link from `caller` to `dep` with 60% packet loss, to feel the random flakiness a rate-based breaker is built for.'
+    accept:
+      - netsim link caller dep --loss 60
+    pattern: '^netsim link caller dep --loss 60$'
+    explain: 'With 60% loss calls fail unpredictably, giving the realistic flaky input a production breaker faces -- different every run, which is why the trade-off is graded on a deterministic sequence instead.'
+
+  - id: e-cmd-assert-low-trip
+    kind: command
+    question: 'Assert the low-threshold breaker false-tripped on the blip: the event `low` has at least one record where `mode=trip`.'
+    accept:
+      - assert-evidence low --where mode=trip --min 1
+    pattern: '^assert-evidence low --where mode=trip --min 1$'
+    explain: 'A threshold of 2 trips on the two-failure blip even though the dependency recovered on the next call; asserting a trip in the `low` run proves the false trip the higher threshold rides out.'
+
+practical:
+  intro: |
+    Each task rebuilds a breaker from this module -- the closed/open breaker, the recovery breaker with
+    a cooldown and a half-open probe, or the deterministic tuning harness -- and captures each transient
+    transition with `cap` so the checks assert an invariant rather than racing the live breaker.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-trip-and-cap
+      title: "Trip the breaker and cap the calls that reach a dead dependency"
+      goal: |
+        The setup has built a docker network `cbnet` with a dependency `dep` serving `/health`, a caller
+        `caller`, and the breaker script at `/home/learner/lab/exam-cb/brk` (usage
+        `brk <dir> <threshold> -- <command...>`). Both containers carry `--cap-add NET_ADMIN`. The
+        evidence file `/tmp/evidence.jsonl` has been truncated.
+
+        Work in `/home/learner/lab/exam-cb`. Reproduce the trip and capture it:
+
+        1. Remove any old breaker state directory so the breaker starts closed:
+           `rm -rf /home/learner/lab/exam-cb/state`.
+        2. Black-hole the dependency: cut the link between `caller` and `dep` with `netsim partition`.
+        3. Make eight calls through the breaker with a threshold of 3, each call being
+           `brk /home/learner/lab/exam-cb/state 3 -- docker exec caller wget -q -T 2 -O- http://dep/health`.
+           For each call, read its exit code and capture the event `call`: if the exit code is 2 the
+           breaker rejected it, so capture `reached=0 ok=0`; otherwise the call reached the dependency, so
+           capture `reached=1` with `ok=1` on success (exit 0) or `ok=0` on failure.
+        4. Heal the link again with `netsim heal`.
+
+        The outcome of each call is transient, so capture it with `cap` rather than leaving the checks to
+        race the live breaker.
+      folder: /home/learner/lab/exam-cb
+      hints:
+        - "`netsim partition caller dep` cuts both directions; a `wget -T 2` from the caller then waits two seconds and fails."
+        - "Run the breaker, save its exit code immediately with `rc=$?`, then branch on `[ \"$rc\" -eq 2 ]` for the reject case."
+        - "With threshold 3, calls 1 and 2 fail (reached=1 ok=0), call 3 trips (reached=1 ok=0), and calls 4-8 are rejected (reached=0)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f dep caller >/dev/null 2>&1
+        docker network rm cbnet >/dev/null 2>&1
+        docker network create cbnet >/dev/null
+        docker run -d --name dep --network cbnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo ok > health; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name caller --network cbnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        mkdir -p /home/learner/lab/exam-cb
+        cat > /home/learner/lab/exam-cb/brk <<'BRK'
+        #!/bin/sh
+        dir=$1; threshold=$2; shift 2
+        [ "${1:-}" = "--" ] && shift
+        mkdir -p "$dir"
+        state=$(cat "$dir/state" 2>/dev/null || echo closed)
+        fails=$(cat "$dir/fails" 2>/dev/null || echo 0)
+        if [ "$state" = open ]; then echo reject; exit 2; fi
+        if "$@" >/dev/null 2>&1; then echo 0 > "$dir/fails"; echo ok; exit 0; fi
+        fails=$((fails + 1)); echo "$fails" > "$dir/fails"
+        if [ "$fails" -ge "$threshold" ]; then echo open > "$dir/state"; echo trip; exit 1; fi
+        echo fail; exit 1
+        BRK
+        chmod +x /home/learner/lab/exam-cb/brk
+        rm -rf /home/learner/lab/exam-cb/state
+        wait-for --timeout 30 -- docker exec caller wget -q -T 2 -O- http://dep/health
+      checks:
+        - name: "exactly three calls reached the dead dependency -- the breaker capped it at the threshold"
+          run: assert-evidence call --where reached=1 --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the reached calls all failed, since the dependency was black-holed"
+          run: assert-evidence call --where ok=1 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "at least one call was rejected fast by the open breaker"
+          run: assert-evidence call --where reached=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the breaker ended up open"
+          run: cd /home/learner/lab/exam-cb && test -f state/state && cat state/state
+          expect: open
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-cb
+        rm -rf state
+        netsim partition caller dep
+        for i in 1 2 3 4 5 6 7 8; do
+          brk=/home/learner/lab/exam-cb/brk
+          "$brk" /home/learner/lab/exam-cb/state 3 -- docker exec caller wget -q -T 2 -O- http://dep/health >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -eq 2 ]; then cap call reached=0 ok=0
+          elif [ "$rc" -eq 0 ]; then cap call reached=1 ok=1
+          else cap call reached=1 ok=0
+          fi
+        done
+        netsim heal caller dep
+
+    - id: p-halfopen-recover
+      title: "Cool down, probe once, and close the breaker"
+      goal: |
+        The setup has built a docker network `cb2net` with a dependency `dep` serving `/health`, a caller
+        `caller`, and the recovery breaker at `/home/learner/lab/exam-cb2/brk` (usage:
+        `brk <dir> <threshold> <cooldown> -- <command...>`). Both containers carry `--cap-add NET_ADMIN`.
+        The evidence file `/tmp/evidence.jsonl` has been truncated.
+
+        Work in `/home/learner/lab/exam-cb2`, with a state dir of `/home/learner/lab/exam-cb2/state`,
+        threshold 3 and cooldown 10. Drive a full trip-and-recover cycle and capture it:
+
+        1. Start fresh: `rm -rf /home/learner/lab/exam-cb2/state`.
+        2. Black-hole the dependency with `netsim partition caller dep`.
+        3. Trip the breaker with three calls. After the three calls, confirm the state file reads `open`
+           and capture the event `breaker` with `phase=tripped`.
+        4. Make one more call while still inside the cooldown. It must be rejected (exit code 2); capture
+           `breaker` with `phase=rejected`.
+        5. Heal the dependency with `netsim heal caller dep`.
+        6. Wait out the cooldown and recover, without a fixed sleep: use `wait-for` with the breaker call
+           itself as the readiness command, so the poll rejects during the cooldown and succeeds on the
+           probe once the cooldown has passed and the dependency is healthy. Then capture `breaker` with
+           `phase=recovered`.
+
+        Each transition is transient, so capture it with `cap` as it happens.
+      folder: /home/learner/lab/exam-cb2
+      hints:
+        - "Trip it with a plain loop of three calls; then `[ \"$(cat state/state)\" = open ] && cap breaker phase=tripped`."
+        - "For the cooldown reject, run one call, grab `rc=$?`, and `[ \"$rc\" -eq 2 ] && cap breaker phase=rejected`."
+        - "The recovery poll is `wait-for --timeout 30 -- <the full brk call>`: while open it rejects (exit 2) so wait-for keeps polling, and the first post-cooldown call is the probe that succeeds (exit 0)."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f dep caller >/dev/null 2>&1
+        docker network rm cb2net >/dev/null 2>&1
+        docker network create cb2net >/dev/null
+        docker run -d --name dep --network cb2net --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo ok > health; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name caller --network cb2net --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        mkdir -p /home/learner/lab/exam-cb2
+        cat > /home/learner/lab/exam-cb2/brk <<'BRK'
+        #!/bin/sh
+        dir=$1; threshold=$2; cooldown=$3; shift 3
+        [ "${1:-}" = "--" ] && shift
+        mkdir -p "$dir"
+        state=$(cat "$dir/state" 2>/dev/null || echo closed)
+        fails=$(cat "$dir/fails" 2>/dev/null || echo 0)
+        opened=$(cat "$dir/opened" 2>/dev/null || echo 0)
+        now=$(date +%s)
+        if [ "$state" = open ]; then
+          if [ "$((now - opened))" -lt "$cooldown" ]; then echo reject; exit 2; fi
+          state=halfopen
+        fi
+        if "$@" >/dev/null 2>&1; then
+          echo closed > "$dir/state"; echo 0 > "$dir/fails"
+          if [ "$state" = halfopen ]; then echo probe_ok; else echo ok; fi
+          exit 0
+        fi
+        if [ "$state" = halfopen ]; then
+          echo open > "$dir/state"; echo "$now" > "$dir/opened"; echo reopen; exit 1
+        fi
+        fails=$((fails + 1)); echo "$fails" > "$dir/fails"
+        if [ "$fails" -ge "$threshold" ]; then echo open > "$dir/state"; echo "$now" > "$dir/opened"; echo trip; exit 1; fi
+        echo fail; exit 1
+        BRK
+        chmod +x /home/learner/lab/exam-cb2/brk
+        rm -rf /home/learner/lab/exam-cb2/state
+        wait-for --timeout 30 -- docker exec caller wget -q -T 2 -O- http://dep/health
+      checks:
+        - name: "the breaker tripped open"
+          run: assert-evidence breaker --where phase=tripped --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a call was rejected during the cooldown, without reaching the dependency"
+          run: assert-evidence breaker --where phase=rejected --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the probe recovered the breaker after the cooldown"
+          run: assert-evidence breaker --where phase=recovered --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the breaker ended closed"
+          run: cd /home/learner/lab/exam-cb2 && test -f state/state && cat state/state
+          expect: closed
+          within: 15
+        - name: "the dependency is reachable again at the end"
+          run: docker exec caller wget -q -T 3 -O- http://dep/health
+          expect: ok
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-cb2
+        brk=/home/learner/lab/exam-cb2/brk
+        dir=/home/learner/lab/exam-cb2/state
+        rm -rf "$dir"
+        netsim partition caller dep
+        for i in 1 2 3; do
+          "$brk" "$dir" 3 10 -- docker exec caller wget -q -T 2 -O- http://dep/health >/dev/null 2>&1
+        done
+        [ "$(cat "$dir/state")" = open ] && cap breaker phase=tripped
+        "$brk" "$dir" 3 10 -- docker exec caller wget -q -T 2 -O- http://dep/health >/dev/null 2>&1
+        rc=$?
+        [ "$rc" -eq 2 ] && cap breaker phase=rejected
+        netsim heal caller dep
+        wait-for --timeout 30 -- "$brk" "$dir" 3 10 -- docker exec caller wget -q -T 2 -O- http://dep/health
+        [ "$(cat "$dir/state")" = closed ] && cap breaker phase=recovered
+
+    - id: p-tune-false-trip
+      title: "Make a low threshold false-trip, and a higher one ride it out"
+      goal: |
+        The setup has built, under `/home/learner/lab/exam-cb3`, the recovery breaker `brk` (usage
+        `brk <dir> <threshold> <cooldown> -- <command...>`), the dependency driver `try <seqfile>` that
+        consumes one outcome per call, and two identical blip sequences `low.seq` and `high.seq`, each the
+        eight outcomes `0 0 1 1 1 1 1 1` (fail, fail, then healthy). The evidence file
+        `/tmp/evidence.jsonl` has been truncated.
+
+        Work in `/home/learner/lab/exam-cb3`. Drive the same blip through two breakers with different
+        thresholds and capture the trade-off. Use a cooldown of 3600 for both so an open breaker stays
+        open for the whole run.
+
+        1. Remove any old state: `rm -rf low high`.
+        2. Make eight calls with threshold 2 over `low.seq`, using state dir `low`, each call being
+           `brk /home/learner/lab/exam-cb3/low 2 3600 -- sh /home/learner/lab/exam-cb3/try /home/learner/lab/exam-cb3/low.seq`.
+           Capture each call as the event `low` with field `mode` set to the breaker's stdout word
+           (`fail`, `trip`, `reject`, or `ok`).
+        3. Make eight calls with threshold 5 over `high.seq`, using state dir `high`, the same way, and
+           capture each as the event `high` with the same `mode` field.
+
+        The outcome of each call is transient, so capture it with `cap` as it happens.
+      folder: /home/learner/lab/exam-cb3
+      hints:
+        - "Capture the word the breaker prints: `out=$(brk ...); cap low mode=$out` records fail/trip/reject per call."
+        - "With threshold 2, call 2 trips (mode=trip) and calls 3-8 are rejected (mode=reject) even though the dependency recovered."
+        - "With threshold 5, the success on call 3 resets the consecutive count, so it never reaches 5 and never trips."
+      setup: |
+        : > /tmp/evidence.jsonl
+        mkdir -p /home/learner/lab/exam-cb3
+        cat > /home/learner/lab/exam-cb3/try <<'TRY'
+        #!/bin/sh
+        f=$1
+        next=$(head -n1 "$f" 2>/dev/null)
+        tail -n +2 "$f" > "$f.rest" 2>/dev/null; mv "$f.rest" "$f" 2>/dev/null
+        [ "$next" = 1 ]
+        TRY
+        chmod +x /home/learner/lab/exam-cb3/try
+        cat > /home/learner/lab/exam-cb3/brk <<'BRK'
+        #!/bin/sh
+        dir=$1; threshold=$2; cooldown=$3; shift 3
+        [ "${1:-}" = "--" ] && shift
+        mkdir -p "$dir"
+        state=$(cat "$dir/state" 2>/dev/null || echo closed)
+        fails=$(cat "$dir/fails" 2>/dev/null || echo 0)
+        opened=$(cat "$dir/opened" 2>/dev/null || echo 0)
+        now=$(date +%s)
+        if [ "$state" = open ]; then
+          if [ "$((now - opened))" -lt "$cooldown" ]; then echo reject; exit 2; fi
+          state=halfopen
+        fi
+        if "$@" >/dev/null 2>&1; then
+          echo closed > "$dir/state"; echo 0 > "$dir/fails"
+          [ "$state" = halfopen ] && echo probe_ok || echo ok
+          exit 0
+        fi
+        if [ "$state" = halfopen ]; then echo open > "$dir/state"; echo "$now" > "$dir/opened"; echo reopen; exit 1; fi
+        fails=$((fails + 1)); echo "$fails" > "$dir/fails"
+        if [ "$fails" -ge "$threshold" ]; then echo open > "$dir/state"; echo "$now" > "$dir/opened"; echo trip; exit 1; fi
+        echo fail; exit 1
+        BRK
+        chmod +x /home/learner/lab/exam-cb3/brk
+        printf '0\n0\n1\n1\n1\n1\n1\n1\n' > /home/learner/lab/exam-cb3/low.seq
+        printf '0\n0\n1\n1\n1\n1\n1\n1\n' > /home/learner/lab/exam-cb3/high.seq
+        rm -rf /home/learner/lab/exam-cb3/low /home/learner/lab/exam-cb3/high
+      checks:
+        - name: "the low threshold false-tripped on the blip"
+          run: assert-evidence low --where mode=trip --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after the false trip, the low breaker rejected calls to a recovered dependency"
+          run: assert-evidence low --where mode=reject --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the high threshold never tripped on the same blip"
+          run: assert-evidence high --where mode=trip --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the low breaker ended open and the high breaker ended closed"
+          run: cd /home/learner/lab/exam-cb3 && echo "$(cat low/state)|$(cat high/state)"
+          expect: open|closed
+          within: 15
+      solution: |
+        cd /home/learner/lab/exam-cb3
+        brk=/home/learner/lab/exam-cb3/brk
+        try=/home/learner/lab/exam-cb3/try
+        rm -rf low high
+        for i in 1 2 3 4 5 6 7 8; do
+          out=$("$brk" /home/learner/lab/exam-cb3/low 2 3600 -- sh "$try" /home/learner/lab/exam-cb3/low.seq)
+          cap low mode=$out
+        done
+        for i in 1 2 3 4 5 6 7 8; do
+          out=$("$brk" /home/learner/lab/exam-cb3/high 5 3600 -- sh "$try" /home/learner/lab/exam-cb3/high.seq)
+          cap high mode=$out
+        done

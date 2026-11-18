@@ -82,11 +82,11 @@ $ git clone -q srv.git old; git -C old log --oneline -1
 2fd5959 stop printing the key in the notes
 ```
 
-Seven commits, and a credential — a lab key, `LABKEYID0001EXAMPLE` — that somebody pasted into a config file and a setup note. The tip is clean: `config/service.env` reads the key from the environment now, and `docs/setup.md` no longer prints it. Everybody involved believes this is dealt with.
+Seven commits, and a credential (a lab key, `LABKEYID0001EXAMPLE`) that somebody pasted into a config file and a setup note. The tip is clean: `config/service.env` reads the key from the environment now, and `docs/setup.md` no longer prints it. Everybody involved believes this is dealt with.
 
-It is not. `git grep` over every commit — the revisions come from `git rev-list --all`, so this searches the content of the whole history rather than the working tree — finds the key six times across two paths. `git log -S` finds the four commits where the number of occurrences changed: the two that introduced it and the two that took it out. And `git log --format` finds something `grep` over files would never see: a **commit message** that contains the key, because the commit that was supposed to announce a rotation quoted the thing it was rotating.
+It is not. `git grep` over every commit (the revisions come from `git rev-list --all`, so this searches the content of the whole history rather than the working tree) finds the key six times across two paths. `git log -S` finds the four commits where the number of occurrences changed: the two that introduced it and the two that took it out. And `git log --format` finds something `grep` over files would never see: a **commit message** that contains the key, because the commit that was supposed to announce a rotation quoted the thing it was rotating.
 
-The server has the same history, and `old` is a clone taken from it before any of this came up — it stands here for the copy a colleague already has on their laptop. Every one of those copies is a place the key lives.
+The server has the same history, and `old` is a clone taken from it before any of this came up: it stands here for the copy a colleague already has on their laptop. Every one of those copies is a place the key lives.
 
 Before any rewriting: **rotate the credential**. The manual says this in the plainest language it uses anywhere, and the reason is not procedural. A rewrite removes the key from the repository; it does not remove it from the laptops, the clones, the CI logs, the pull-request pages or the backup from last night. Only revoking the credential makes it useless, and once it is revoked the history rewrite is tidying rather than firefighting. [[configuration-and-credentials]] is where the credential should have been in the first place.
 
@@ -108,9 +108,9 @@ $ MANWIDTH=78 git help filter-repo 2>/dev/null | col -bx | sed -n "/^       --re
 
 `--replace-text` reads a file of expressions. Each line is literal text by default, `regex:` and `glob:` prefixes change the matching, and `==>` on the end of a line chooses the replacement instead of the default `***REMOVED***`.
 
-The file here has both forms: the exact key with an explicit replacement, and a regular expression that would catch any key in the same shape — the ones that were rotated last year, the ones in a branch nobody has looked at. A removal is cheap to widen and expensive to repeat, so write the pattern, not just the string you found.
+The file here has both forms: the exact key with an explicit replacement, and a regular expression that would catch any key in the same shape (the ones that were rotated last year, the ones in a branch nobody has looked at). A removal is cheap to widen and expensive to repeat, so write the pattern, not just the string you found.
 
-Two cautions about the replacement text. It appears in the rewritten files, so choose something that cannot be mistaken for a working value and that greps cleanly — `LABKEY-REMOVED` does both. And the length changes, so any file with a checksum in it, or a test that asserts on an exact byte count, will need a second look after the rewrite.
+Two cautions about the replacement text. It appears in the rewritten files, so choose something that cannot be mistaken for a working value and that greps cleanly: `LABKEY-REMOVED` does both. And the length changes, so any file with a checksum in it, or a test that asserts on an exact byte count, will need a second look after the rewrite.
 
 ## The rewrite, and the half that is easy to miss
 
@@ -168,7 +168,7 @@ b997019 a readme
 
 A fresh clone from the server, one option, and the blobs are clean: every version of `config/service.env` and `docs/setup.md` in the history now says `LABKEY-REMOVED`.
 
-Then look at the subjects. `d5cc148 rotate to LABKEYID0001EXAMPLE everywhere` — still there, in full. `--replace-text` edits file content, and a commit message is not file content; it is part of the commit object. A verification pass that only greps files would have passed this repository as clean.
+Then look at the subjects. `d5cc148 rotate to LABKEYID0001EXAMPLE everywhere`: still there, in full. `--replace-text` edits file content, and a commit message is not file content; it is part of the commit object. A verification pass that only greps files would have passed this repository as clean.
 
 The fix is `--replace-message`, which takes a file in the same format. Running it is a second rewrite of the same repository, and filter-repo allows it without `--force`: the `already_ran` file explains itself when you read it, and says that a second run updates the metadata files rather than rewriting them. After the second run every message is clean too, and the tip is `09cb0b9`.
 
@@ -230,15 +230,15 @@ sensitive_data_removal
 suboptimal-issues
 ```
 
-`--sensitive-data-removal` — `--sdr` for short — is not a different filter. It is a declaration that changes what filter-repo does around the filtering, and this run gives all three options at once: replace in content, replace in messages, and treat the whole thing as a secret removal.
+`--sensitive-data-removal` (`--sdr` for short) is not a different filter. It is a declaration that changes what filter-repo does around the filtering, and this run gives all three options at once: replace in content, replace in messages, and treat the whole thing as a secret removal.
 
-The first thing it does is fetch every ref from the origin, with the exact command printed, because a secret can be sitting in a ref that an ordinary clone never brings down — a stale pull-request ref, a branch nobody has touched. Then it reports **how much** it rewrote, five commits of seven, and the first changed commit, `26f8b20`, which is also written to `first-changed-commits` with its replacement beside it. That pair is what the server administrator needs in order to find and expire the old objects, and what colleagues need in order to know how much of their work predates the rewrite.
+The first thing it does is fetch every ref from the origin, with the exact command printed, because a secret can be sitting in a ref that an ordinary clone never brings down: a stale pull-request ref, a branch nobody has touched. Then it reports **how much** it rewrote, five commits of seven, and the first changed commit, `26f8b20`, which is also written to `first-changed-commits` with its replacement beside it. That pair is what the server administrator needs in order to find and expire the old objects, and what colleagues need in order to know how much of their work predates the rewrite.
 
-And then it prints the procedure: verify the data is gone, force-push with `--mirror`, contact the server admins, have everyone else re-clone or rebase, and read the section on preventing repeats. That printed list is the record the incident wants — paste it into the ticket.
+And then it prints the procedure: verify the data is gone, force-push with `--mirror`, contact the server admins, have everyone else re-clone or rebase, and read the section on preventing repeats. That printed list is the record the incident wants: paste it into the ticket.
 
 Note what it did **not** do: it kept the `origin` remote, where the earlier run removed it. That is consistent. An ordinary rewrite ends in a repository you probably should not push; a declared sensitive-data removal ends in a repository you certainly must push, as the instructions say.
 
-Both routes arrived at the same commit. `work`, rewritten in two passes, and `right`, rewritten in one, are both at `09cb0b9` — the content and the messages are identical, so the objects are identical. The order of the passes did not matter; what mattered was that both kinds of replacement happened before anybody published.
+Both routes arrived at the same commit. `work`, rewritten in two passes, and `right`, rewritten in one, are both at `09cb0b9`: the content and the messages are identical, so the objects are identical. The order of the passes did not matter; what mattered was that both kinds of replacement happened before anybody published.
 
 ## Proving it is gone
 
@@ -276,7 +276,7 @@ set SERVICE_KEY in the environment before running the yard.
 
 Three checks, in increasing order of thoroughness, and a repository is not clean until all three are.
 
-`git grep` over `$(git rev-list --all)` searches the content of every commit reachable from every ref. It prints nothing and exits 1 — in `grep`'s dialect, "no match", which is the answer you want. The pickaxe, `git log -S`, counts zero commits where the number of occurrences of the string changed, which catches a string that was added and removed inside the range rather than at a tip.
+`git grep` over `$(git rev-list --all)` searches the content of every commit reachable from every ref. It prints nothing and exits 1, in `grep`'s dialect, "no match", which is the answer you want. The pickaxe, `git log -S`, counts zero commits where the number of occurrences of the string changed, which catches a string that was added and removed inside the range rather than at a tip.
 
 The third is the one that matters most and gets used least. `git cat-file --batch-all-objects --batch` walks **every object in the store**, not just the ones something points at: the rewritten history, the leftovers, anything a half-finished operation left behind. Zero matches there is the statement you can actually make to a security team. Note that it is a content scan of everything, including commit objects, so it covers messages as well.
 
@@ -325,7 +325,7 @@ The first push is rejected: the remote contains work that is not in this history
 
 The forced mirror push is what the instructions asked for. `--mirror` sends every ref rather than the one you named, which is the point in a secret removal: a branch you forgot is a branch that still has the key. The server moves from `2fd5959` to `09cb0b9` as a forced update.
 
-Now the part people miss. Scan every object on the server and the key is still there, three times. The old commits are unreachable — nothing points at them any more — but unreachable is not gone, and until the server expires its reflogs and prunes, anyone who knows an old object id can fetch it. Two commands later the scan is clean and the server has exactly the seven commits of the new history.
+Now the part people miss. Scan every object on the server and the key is still there, three times. The old commits are unreachable (nothing points at them any more) but unreachable is not gone, and until the server expires its reflogs and prunes, anyone who knows an old object id can fetch it. Two commands later the scan is clean and the server has exactly the seven commits of the new history.
 
 On a hosting service you cannot run those two commands. That is what the instruction "contact the server admins" is for: the old objects stay until the host prunes them, forks may hold their own copies, and pull-request refs often keep commits alive that no branch references. Ask, in writing, and keep the first-changed commit id in the message. [[maintenance-and-integrity]] covers what pruning actually removes.
 
@@ -354,11 +354,11 @@ $ git -C old log --oneline -1 main
 
 `old` was cloned before the rewrite. It has the key three times, and it does not care that the server has been rewritten.
 
-Fetching with `--prune` brings the new history down and updates `origin/main` — and the scan still finds the key three times, because fetching adds objects, it does not remove them. The old commits are still referenced by the local `main`, by `ORIG_HEAD`, and by the reflog.
+Fetching with `--prune` brings the new history down and updates `origin/main`, and the scan still finds the key three times, because fetching adds objects, it does not remove them. The old commits are still referenced by the local `main`, by `ORIG_HEAD`, and by the reflog.
 
 The cleanup is the same three ideas as on the server, in the right order: move the local branch onto the fetched history, expire every reflog, and garbage-collect with `--prune=now`. Then the scan is clean and `main` is the published commit.
 
-That is the long way, and it works. The short way is to delete the directory and clone again, which is what the printed instructions suggest first and what most people should do. The long way matters when the clone has local work worth keeping — and that case needs care, because a rebase of that work onto the new history can carry the secret back in with it.
+That is the long way, and it works. The short way is to delete the directory and clone again, which is what the printed instructions suggest first and what most people should do. The long way matters when the clone has local work worth keeping, and that case needs care, because a rebase of that work onto the new history can carry the secret back in with it.
 
 The thing nobody should do is push from a stale clone. A force push from `old` before this cleanup would have restored the entire old history to the server, key included, and the person doing it would have had no idea. That is why the manual says to tell everybody to stop working while the cleanup happens, and why the announcement matters as much as the commands.
 
@@ -424,17 +424,17 @@ $ MANWIDTH=78 git help gc 2>/dev/null | col -bx | sed -n "/^       --prune=<date
 
 `--replace-message` is one sentence: the same syntax as `--replace-text`, applied to commit and tag messages. Two options, one file.
 
-Then the paragraph this whole lesson is organised around. If the sensitive data is a token, a password, a credential or a secret, revoke and rotate it **first** — and the sentence after it is the one worth repeating to whoever is panicking: rotating may resolve the problem without the heavy-handed action of rewriting and purging history. A rewrite is not containment. It stops the next person from reading the key out of the repository; it does nothing about the copies that already exist.
+Then the paragraph this whole lesson is organised around. If the sensitive data is a token, a password, a credential or a secret, revoke and rotate it **first**, and the sentence after it is the one worth repeating to whoever is panicking: rotating may resolve the problem without the heavy-handed action of rewriting and purging history. A rewrite is not containment. It stops the next person from reading the key out of the repository; it does nothing about the copies that already exist.
 
-The three high-level steps are the shape of the work: rewrite locally, make sure other copies are cleaned up — the server you cloned from, and the clones your colleagues made — and prevent repeats. That third step is a different kind of work from the first two, and it is the one that actually pays: a pre-commit check that rejects the shape of your credentials, as [[hooks-and-policy]] sets up, and a settings file that is read from the environment rather than committed.
+The three high-level steps are the shape of the work: rewrite locally, make sure other copies are cleaned up (the server you cloned from, and the clones your colleagues made) and prevent repeats. That third step is a different kind of work from the first two, and it is the one that actually pays: a pre-commit check that rejects the shape of your credentials, as [[hooks-and-policy]] sets up, and a settings file that is read from the environment rather than committed.
 
 Then the warning about coordination: others working on the same repository should be told to stop while you do the cleanup, or you will be choosing between discarding their work and starting over.
 
-And `git gc --prune=now`, the command that finally removes the old objects: it prunes loose objects regardless of age, and the manual notes the risk — it is unsafe if another process is writing at the same time, which is one more reason the cleanup happens while everybody has stopped.
+And `git gc --prune=now`, the command that finally removes the old objects: it prunes loose objects regardless of age, and the manual notes the risk. It is unsafe if another process is writing at the same time, which is one more reason the cleanup happens while everybody has stopped.
 
 The procedure, in the order it has to happen: rotate the credential; tell everyone to stop pushing; rewrite in a fresh clone with both replacement filters and `--sdr`; verify with all three scans; force-push with `--mirror`; send the first-changed commit to the server administrators and ask them to expire and prune; tell everybody to re-clone; and add the check that would have caught it. Only the middle of that list is a Git problem.
 
-The next lesson is the opposite of this one: `git replace`, which changes what a history looks like without rewriting anything at all — an overlay you can take off again.
+The next lesson is the opposite of this one: `git replace`, which changes what a history looks like without rewriting anything at all, an overlay you can take off again.
 
 ```task
 id: srp-remove-it-everywhere
@@ -641,12 +641,12 @@ options:
   - text: "Rotating changes the length of the string, which is what lets the replacement filter find every occurrence"
   - text: "The rewrite cannot be force-pushed until the server has been told the old credential is dead"
 explain: |
-  The manual puts it plainly: if the sensitive data is a token, password, credential or secret, it is important to revoke and rotate it first, because once it is revoked it can no longer be used for access — and rotating may resolve the problem without the heavy-handed action of rewriting and purging history. A rewrite is tidying, not containment. By the time you notice, the value has been in everybody's clone, in the CI logs and probably in a backup, and no amount of filtering reaches those. Rotate first; then decide at leisure whether the history rewrite is worth what it costs everyone.
+  The manual puts it plainly: if the sensitive data is a token, password, credential or secret, it is important to revoke and rotate it first, because once it is revoked it can no longer be used for access, and rotating may resolve the problem without the heavy-handed action of rewriting and purging history. A rewrite is tidying, not containment. By the time you notice, the value has been in everybody's clone, in the CI logs and probably in a backup, and no amount of filtering reaches those. Rotate first; then decide at leisure whether the history rewrite is worth what it costs everyone.
 ```
 
 ```quiz
 id: srp-content-is-not-everything
-question: "After `git filter-repo --replace-text`, `git grep` over every commit finds nothing and the pickaxe reports zero commits — but a scan of every object still finds the key once. Where is it?"
+question: "After `git filter-repo --replace-text`, `git grep` over every commit finds nothing and the pickaxe reports zero commits, but a scan of every object still finds the key once. Where is it?"
 options:
   - text: "In a commit message: `--replace-text` rewrites file content, and a message is part of the commit object, which neither `git grep` nor the pickaxe looks at"
     correct: true
@@ -654,7 +654,7 @@ options:
   - text: "In the reflog, which records the old branch tip's content alongside its id"
   - text: "In `.git/filter-repo/commit-map`, which keeps a copy of everything that was replaced"
 explain: |
-  `git grep` searches trees, so it only ever sees file content; the pickaxe counts commits where the number of occurrences of a string in the *diff* changed, so it is equally blind to messages. The key was in the subject of the commit that announced the rotation, and `--replace-message` — same file, same syntax — is what removes it. This is why the verification pass ends with `git cat-file --batch-all-objects --batch`: it reads every object in the store, commits and tags included, and is the only one of the three checks that would have caught this.
+  `git grep` searches trees, so it only ever sees file content; the pickaxe counts commits where the number of occurrences of a string in the *diff* changed, so it is equally blind to messages. The key was in the subject of the commit that announced the rotation, and `--replace-message`, same file, same syntax, is what removes it. This is why the verification pass ends with `git cat-file --batch-all-objects --batch`: it reads every object in the store, commits and tags included, and is the only one of the three checks that would have caught this.
 ```
 
 ```quiz
@@ -667,18 +667,18 @@ options:
   - text: "The three matches are in the server's reflog text rather than in objects, and will age out on their own in thirty days"
   - text: "The scan is reporting the new objects, which still contain the replacement text and match the same pattern"
 explain: |
-  Pushing moves refs. It does not delete anything, and an object that nothing points at is still an object that `git cat-file` will hand over by id. Two commits with the key in a blob and one with it in a message stay in the store until `git reflog expire --expire=now --all` releases the last references to them and `git gc --prune=now` removes them regardless of age. On a hosting service you cannot run either command, which is exactly why filter-repo's printed instructions say to contact the server admins and give them the first changed commit — and why forks and pull-request refs on such a service need asking about too.
+  Pushing moves refs. It does not delete anything, and an object that nothing points at is still an object that `git cat-file` will hand over by id. Two commits with the key in a blob and one with it in a message stay in the store until `git reflog expire --expire=now --all` releases the last references to them and `git gc --prune=now` removes them regardless of age. On a hosting service you cannot run either command, which is exactly why filter-repo's printed instructions say to contact the server admins and give them the first changed commit, and why forks and pull-request refs on such a service need asking about too.
 ```
 
 ```quiz
 id: srp-fetching-is-not-cleaning
 question: "A colleague has a clone made before the rewrite. They run `git fetch --prune`, see `origin/main` move to the new commit, and report that they are clean. Are they?"
 options:
-  - text: "No: fetching adds objects and removes none, and their local `main`, `ORIG_HEAD` and reflog still reference the old commits; they need a hard reset onto the fetched history, a reflog expiry and a pruning collection — or a fresh clone"
+  - text: "No: fetching adds objects and removes none, and their local `main`, `ORIG_HEAD` and reflog still reference the old commits; they need a hard reset onto the fetched history, a reflog expiry and a pruning collection, or a fresh clone"
     correct: true
   - text: "Yes: `--prune` deletes any object the server no longer has, which is what the option is for"
   - text: "Yes, as soon as they also run `git pull`, which replaces the local history with the remote one"
   - text: "No, and nothing can be done locally; the directory has to be deleted, because a clone cannot drop objects it already has"
 explain: |
-  `--prune` removes remote-tracking refs for branches the server has deleted. It does not touch objects, and the old history is still anchored by the local branch, by `ORIG_HEAD` and by every reflog entry. The cleanup is the same three moves as on the server — `git reset --hard origin/main`, `git reflog expire --expire=now --all`, `git gc --prune=now` — and the simpler advice, which filter-repo's instructions give first, is to discard the clone and clone again. Either way it has to be done deliberately, and before anyone pushes from that clone: a force push from a stale copy puts the whole old history, key included, straight back on the server.
+  `--prune` removes remote-tracking refs for branches the server has deleted. It does not touch objects, and the old history is still anchored by the local branch, by `ORIG_HEAD` and by every reflog entry. The cleanup is the same three moves as on the server (`git reset --hard origin/main`, `git reflog expire --expire=now --all`, `git gc --prune=now`), and the simpler advice, which filter-repo's instructions give first, is to discard the clone and clone again. Either way it has to be done deliberately, and before anyone pushes from that clone: a force push from a stale copy puts the whole old history, key included, straight back on the server.
 ```

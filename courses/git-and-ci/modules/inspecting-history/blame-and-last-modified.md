@@ -39,7 +39,7 @@ resources:
 
 ## Six commits, each one a different kind of edit
 
-`git blame` answers *which commit last changed this line*, and people read it as *who is responsible for this line*. Those are different questions, and the gap between them is filled by reformats, moves, renames and copies — edits that change every line without changing anything at all.
+`git blame` answers *which commit last changed this line*, and people read it as *who is responsible for this line*. Those are different questions, and the gap between them is filled by reformats, moves, renames and copies: edits that change every line without changing anything at all.
 
 Build a file that has been through four of those, with fixed dates and three identities so that every listing below is reproducible, down to the hashes.
 
@@ -131,7 +131,7 @@ A line of default output is four fields and the content: the abbreviated commit,
 
 And the answer is useless. Day Baker converted the file to CSV and now owns every line, including four products they did not choose and two they did not move. This is the default that gives the command its bad name, and the rest of the lesson is the options that fix it.
 
-The trimming options are worth knowing first, because a blame of a real file is long. `-s` drops the author and date, leaving commit and line number — the form to use when you are going to look the commits up anyway. `-e` prints email addresses instead of names, which disambiguates two people with the same name. `--date` takes the same formats as `git log`, so `--date=short` cuts the time and the offset. `-L` takes the same line ranges as `git log -L`, including `-L :funcname:` when a diff driver is configured.
+The trimming options are worth knowing first, because a blame of a real file is long. `-s` drops the author and date, leaving commit and line number, the form to use when you are going to look the commits up anyway. `-e` prints email addresses instead of names, which disambiguates two people with the same name. `--date` takes the same formats as `git log`, so `--date=short` cuts the time and the offset. `-L` takes the same line ranges as `git log -L`, including `-L :funcname:` when a diff driver is configured.
 
 ## Whitespace, and the caret that marks a boundary
 
@@ -155,9 +155,9 @@ $ git blame -w HEAD~4 -- recipes.txt
 ^b2c3f23 (Hillside Bakery 2026-07-01 09:00:00 +0200 4) spelt        6
 ```
 
-`notes.md` was written once and never touched, so its blame is honest — and it introduces the caret. `^b2c3f23` means a **boundary commit**: the traversal stopped there. Here it stopped because that commit is the root and has no parent to look at. Give blame a revision range and the caret marks the commits at the far end of it instead. A caret is not a warning; it means *this is as far back as the walk was asked to go*.
+`notes.md` was written once and never touched, so its blame is honest, and it introduces the caret. `^b2c3f23` means a **boundary commit**: the traversal stopped there. Here it stopped because that commit is the root and has no parent to look at. Give blame a revision range and the caret marks the commits at the far end of it instead. A caret is not a warning; it means *this is as far back as the walk was asked to go*.
 
-The second listing blames the file as it stood four commits ago, which is a thing you can do: a revision before the path, or after it with `--`, blames that snapshot instead of the working tree. At that point the file was four lines of aligned text, and Night Baker owned all four — for having inserted spaces.
+The second listing blames the file as it stood four commits ago, which is a thing you can do: a revision before the path, or after it with `--`, blames that snapshot instead of the working tree. At that point the file was four lines of aligned text, and Night Baker owned all four, for having inserted spaces.
 
 `-w` tells blame to ignore whitespace when deciding whether a line changed, and the attribution snaps back to Hillside Bakery, who chose those products. The flag is the single highest-value option in the command, because reformats are the most common kind of line churn in any codebase. It also covers reindentation after a brace change, and a file converted from tabs to spaces.
 
@@ -195,7 +195,7 @@ Adding `-w` fixes lines 1 and 2, as before. Lines 5 and 6 do not move, and that 
 
 `-M5` lowers the bound to five, the detection fires, and the two staples go back to Hillside Bakery. For short, data-like lines a low bound is right; for code, the default is the safer setting, because a low bound invents relationships between unrelated lines.
 
-Also note the author column widened to fit `Hillside Bakery`. Blame pads to the widest value in the listing, so its output is aligned but not fixed-width — one of several reasons scripts should read `--porcelain`, two sections down.
+Also note the author column widened to fit `Hillside Bakery`. Blame pads to the widest value in the listing, so its output is aligned but not fixed-width, one of several reasons scripts should read `--porcelain`, two sections down.
 
 ## Lines that came from another file
 
@@ -251,7 +251,7 @@ filename recipes.txt
 	olive,3
 ```
 
-`git annotate` is the same engine with a different layout: tab-separated fields instead of aligned columns. It exists because other version control systems called this command `annotate`, and people arriving from them typed that word. It takes the same options as `git blame`, so everything in this lesson applies to it — pick whichever output you prefer reading, and know that colleagues may use either name.
+`git annotate` is the same engine with a different layout: tab-separated fields instead of aligned columns. It exists because other version control systems called this command `annotate`, and people arriving from them typed that word. It takes the same options as `git blame`, so everything in this lesson applies to it: pick whichever output you prefer reading, and know that colleagues may use either name.
 
 `--porcelain` is the output for programs. The header line is the full commit hash, the line number in the original file, the line number in the final file, and the number of lines in this group. Then one field per line: author, author-mail, author-time as a Unix timestamp, author-tz as an offset, the same four for the committer, the commit's subject as `summary`, the `previous` commit and filename for this line, the `filename` it currently lives in, and finally the line's content, indented by a single tab.
 
@@ -259,7 +259,7 @@ Two things make this the right choice for a script. The fields are named, so add
 
 ## Ignoring a reformat, for everybody
 
-The CSV conversion is a real change — the text is genuinely different — so `-w` cannot help. For a one-off reformat like that, Git lets you name the commit and have blame skip it.
+The CSV conversion is a real change (the text is genuinely different) so `-w` cannot help. For a one-off reformat like that, Git lets you name the commit and have blame skip it.
 
 ```console runnable
 $ git log --format='%h %s' -1
@@ -296,13 +296,13 @@ ecd4b49a (Night Baker     2026-07-14 16:45:00 +0200 6) rye,8
 $ git config unset --local blame.ignoreRevsFile
 ```
 
-`--ignore-rev` takes one revision and hands each of its lines back to the commit that last changed that line before it. The text is still CSV — nothing is undone — but the attribution is the pre-reformat one: Night Baker's alignment for the first two lines, the additions and the move for the rest.
+`--ignore-rev` takes one revision and hands each of its lines back to the commit that last changed that line before it. The text is still CSV (nothing is undone) but the attribution is the pre-reformat one: Night Baker's alignment for the first two lines, the additions and the move for the rest.
 
 `--ignore-revs-file` reads a list instead, one full hash per line, with `#` comments allowed. The conventional name is `.git-blame-ignore-revs` at the top of the repository, and the point of the convention is that the file is **committed**: everyone who clones gets the same corrected attribution, and the next bulk reformat is one more line in it.
 
 `blame.ignoreRevsFile` makes it automatic, so a plain `git blame` uses the list. Set it per repository as above, and the last listing shows the combination worth putting in your own configuration: `-w -M` for the mechanical edits, the ignore file for the deliberate ones.
 
-Two cautions. The hashes in an ignore file are absolute, so a rewritten history — a rebase of those commits — makes the entries stale and silently useless; add entries only for commits that are already public. And when blame cannot attribute a line it ignored, it marks it rather than guessing: `?` in the human listing, and a line that still points at the ignored commit. Nothing in this repository triggers that, which is the ordinary case for a pure reformat.
+Two cautions. The hashes in an ignore file are absolute, so a rewritten history (a rebase of those commits) makes the entries stale and silently useless; add entries only for commits that are already public. And when blame cannot attribute a line it ignored, it marks it rather than guessing: `?` in the human listing, and a line that still points at the ignored commit. Nothing in this repository triggers that, which is the ordinary case for a pure reformat.
 
 ## Which commit last touched each path
 
@@ -350,11 +350,11 @@ e52bdf1cd153087ab95c3d685656e4944a38a0fa	docs
 b2c3f23dacbbba03bd623069049e1776b87a659c	notes.md
 ```
 
-One line per path: a full commit hash, a tab, the path. It walks history once and reports, for every entry in the tree, the newest commit that changed it — which is why it is a single command rather than a loop, and why it is fast on a large repository.
+One line per path: a full commit hash, a tab, the path. It walks history once and reports, for every entry in the tree, the newest commit that changed it, which is why it is a single command rather than a loop, and why it is fast on a large repository.
 
 Before the `docs` directory exists, the three listings differ only in the pathspec. Afterwards the shape is visible: by default `git last-modified` reports **top-level entries**, so `docs` appears as one row, standing for whatever inside it changed most recently. `--recursive` descends into trees and reports files instead, and `--show-trees` adds the directory rows back alongside them.
 
-The output is deliberately plain, tab-separated and hash-first, for piping into something else: `cut -f2` for the paths, or a loop that resolves each hash with `git show --no-patch --format=%s`. There is no `--format` option — this command is a building block, not a report generator.
+The output is deliberately plain, tab-separated and hash-first, for piping into something else: `cut -f2` for the paths, or a loop that resolves each hash with `git show --no-patch --format=%s`. There is no `--format` option: this command is a building block, not a report generator.
 
 It is marked experimental, which means the interface may change and it may not be present on an older Git. Check with `git last-modified -h` before putting it in a script somebody else will run, and fall back to `git log -1 --format=%H -- <path>` per file when it is missing.
 
@@ -400,7 +400,7 @@ explain: "--ignore-rev and --ignore-revs-file produce the same blame; the file i
 - mistake: "Assuming -M failed because the moved lines are credited to the moving commit."
   fix: "-M defaults to a 20 alphanumeric character bound. Short or data-like lines need -M5 or similar; code is usually better served by the default."
 - mistake: "Expecting a single -C to find lines copied from a file the commit did not touch."
-  fix: "-C searches only the files that commit modified. -C -C adds every file of the creating commit, and -C -C -C searches every commit walked — slower, and the one that finds copies across a refactor."
+  fix: "-C searches only the files that commit modified. -C -C adds every file of the creating commit, and -C -C -C searches every commit walked, slower, and the one that finds copies across a refactor."
 - mistake: "Parsing the human blame output in a script by counting columns."
   fix: "Use --porcelain or --line-porcelain. The human format pads the author column to the widest value in the listing and changes shape with -s, -e, -C and --date."
 - mistake: "Adding a commit to .git-blame-ignore-revs and then rebasing it."
@@ -421,7 +421,7 @@ title: Attribute the lines as they stood before the reformat
 goal: |
   The button below creates `~/lab/inspecting-history/blame-moves`. Its history is the lesson's: four products written once, an alignment commit, two additions, a move of two products to the bottom, a menu copied out of the notes, a conversion to CSV, and a documentation commit on top.
 
-  Blame `recipes.txt` **as it stood at the commit that moved the two staples to the bottom** — not as it stands now — ignoring whitespace changes and detecting moves of five or more alphanumeric characters. Save that listing as `aligned.txt`.
+  Blame `recipes.txt` **as it stood at the commit that moved the two staples to the bottom** (not as it stands now), ignoring whitespace changes and detecting moves of five or more alphanumeric characters. Save that listing as `aligned.txt`.
 
   Name the commit with a selector rather than a pasted hash.
 setup: |
@@ -461,8 +461,8 @@ goal: |
 
   Write two files:
 
-  - `copied.txt` — a blame of `menu.md` that finds the copied lines in the file they came from, including the filename column
-  - `origin.txt` — one line, the subject of the commit that created `notes.md`
+  - `copied.txt`: a blame of `menu.md` that finds the copied lines in the file they came from, including the filename column
+  - `origin.txt`: one line, the subject of the commit that created `notes.md`
 
   Do not commit the files.
 setup: |
@@ -555,8 +555,8 @@ goal: |
 
   Write two files:
 
-  - `paths.txt` — every path in the repository, files not directories, in the order the experimental command reports them, with the hashes stripped off
-  - `recipes.txt.subject` — one line, the subject of the commit that last modified `recipes.txt`
+  - `paths.txt`: every path in the repository, files not directories, in the order the experimental command reports them, with the hashes stripped off
+  - `recipes.txt.subject`: one line, the subject of the commit that last modified `recipes.txt`
 
   Do not commit the files.
 setup: |
@@ -564,7 +564,7 @@ setup: |
   @include shared/blame-start.sh
 hints:
   - 'The command is `git last-modified`, and one option makes it report files instead of top-level entries.'
-  - 'Its output is hash, tab, path — so `cut -f2` keeps the paths.'
+  - 'Its output is hash, tab, path, so `cut -f2` keeps the paths.'
   - 'Feed the hash of one path into `git show --no-patch --format=%s`.'
 checks:
   - name: paths.txt lists the four files

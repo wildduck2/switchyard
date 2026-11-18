@@ -1,0 +1,549 @@
+id: distributed-locks-done-wrong-exam
+title: "[[distributed-locks-done-wrong]] exam: Distributed locks done wrong"
+intro: |
+  This module's lessons show why a distributed lock built on a Redis key with an expiry is safe
+  against a crash and unsafe against a pause, what a fencing token fixes, and what the Redlock debate
+  settles. The practical part rebuilds the Redis lock lab to make two clients hold one lock, to watch
+  a fence refuse the thawed holder, and to acquire a majority with one master down.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-nx-semantics
+    question: 'The standard lock runs SET lock <id> NX PX 10000. What does the NX do?'
+    options:
+      - text: 'It sets the key only if the key does not already exist, so exactly one client wins the lock and every other client gets an empty reply and must retry'
+        correct: true
+      - 'It sets the key only if it already exists, so a client can refresh a lock it already holds'
+      - 'It makes the SET atomic, which it would not otherwise be, so two clients cannot both get OK'
+      - 'It disables the expiry so the key is held until the client deletes it'
+    explain: 'NX means set-if-not-exists. The first client to run it creates the key and gets OK; everyone else gets an empty reply because the key is already there. PX attaches the expiry separately. The SET is atomic with or without NX -- NX is what turns one atomic write into a first-come lock.'
+
+  - id: e-why-expiry
+    question: 'Why does the single-Redis lock attach an expiry (PX) to the key?'
+    options:
+      - text: 'For crash safety: without it, a holder that crashes while holding the lock would never release it and no other client could ever acquire a key that never expires, deadlocking the system on a single failure'
+        correct: true
+      - 'To synchronize the clients'' clocks, which the lock needs to order their writes'
+      - 'Because NX only works on a key that also carries an expiry'
+      - 'To save memory, since an expiring key is cheaper for Redis to store'
+    explain: 'The expiry exists to survive a crashed holder: a lock with no timeout plus a crash is a key set forever and a lock no one can take. PX lets a dead holder''s grip release itself after a bounded wait. The same mechanism that rescues you from a crash is what betrays you under a pause.'
+
+  - id: e-third-state
+    question: 'Against a crash the lock is correct -- the box is either up and renewing or down and draining. What is the third state that breaks it?'
+    options:
+      - text: 'A pause: a GC stop, a descheduled container, or a SIGSTOP freezes the process without killing it, and a frozen holder cannot notice that its key expired while it slept'
+        correct: true
+      - 'A network partition that hides Redis from the client, so the client cannot renew the key'
+      - 'A clock skew that makes the expiry fire early on the holder but late on Redis'
+      - 'A second Redis replica that serves a stale copy of the lock key'
+    explain: 'A crashed process is gone; a paused one is frozen and will wake certain no time passed. The one thing a frozen process cannot do is observe that its lock expired. That gap between crashed and alive is the third state the whole part is about, and the expiry turns it into a correctness bug.'
+
+  - id: e-the-gap
+    question: 'A client runs SET lock me NX PX 5000, gets OK, then works. Where is the hole that lets a second client hold the same lock?'
+    options:
+      - text: 'In the gap between acquiring the lock and finishing the work: a pause there long enough for the key to expire frees the lock, and a second client acquires it while the first is still frozen and still believes it holds it'
+        correct: true
+      - 'In the SET command itself, which is not atomic, so two clients can both get OK at the same instant'
+      - 'In choosing NX instead of XX, so the key is set even when another client already holds it'
+      - 'There is no hole as long as the TTL is longer than the work usually takes'
+    explain: 'SET NX is atomic -- exactly one client gets OK. The hole is in time, not the command: the lock proves you held it at the instant of the SET, and a pause in the window after it lets the key expire out from under you. A longer TTL only changes which pause length triggers the bug.'
+
+  - id: e-lost-update
+    question: 'Two deposits of 10 and 20 are made against a starting balance of 100, yet the final balance is 110, not 130. Why 110?'
+    options:
+      - text: 'Both clients read 100 under what each thought was an exclusive lock; client 2 wrote 120, then client 1 wrote 110 from its stale read of 100, overwriting client 2 and losing the 20 deposit'
+        correct: true
+      - 'Redis dropped one of the writes when the lock key expired, so only one deposit reached the file'
+      - 'The deposits were applied in the wrong order, giving 100 + 20 - 10 = 110'
+      - 'The pause corrupted the balance file and left a value that happened to read 110'
+    explain: 'This is a classic lost update. Client 1 read 100, computed 110, and froze. Client 2 read the same 100, computed 120, and wrote it. Client 1 thawed holding its stale 110 and wrote it over the 120. A correct lock would have serialized the two read-modify-writes so the second read saw the first write and the total reached 130.'
+
+  - id: e-ttl-tuning
+    question: 'Why can you not fix the two-holders bug by raising the TTL until it is longer than any pause?'
+    options:
+      - text: 'A TTL long enough to outlast every possible pause is also long enough to leave a genuinely crashed holder''s lock stuck for that whole time, which is the deadlock the expiry existed to prevent -- no single number is both short enough for crash recovery and long enough for pause safety'
+        correct: true
+      - 'Redis caps the PX value, so a TTL past a few minutes is silently truncated back to the maximum'
+      - 'A longer TTL closes the gap between acquire and act, but only on the holder that set it, not on the second client'
+      - 'Raising the TTL works; the lesson raises it and the overlap disappears'
+    explain: 'Tuning the TTL moves the bug, it does not remove it. A longer TTL changes which pause length triggers the overlap, and the value that would outlast any pause is exactly the value that wedges the system on a real crash. The gap is structural; you cannot win it with a number.'
+
+  - id: e-recheck-useless
+    question: 'Would having the client re-check the lock just before it writes close the gap?'
+    options:
+      - text: 'No: the pause can fall between the re-check and the write just as easily as between the acquire and the write, and the frozen process is exactly the thing that cannot run a check at the critical instant'
+        correct: true
+      - 'Yes: a re-check with GET right before the write guarantees the client still holds the key'
+      - 'Yes, as long as the re-check and the write are sent in one Redis pipeline'
+      - 'No, but only because GET is not atomic with the following write; a Lua script would fix it'
+    explain: 'No client-side logic closes a gap that is defined by the client not running. A re-check just adds another instant the pause can land after. The fix has to live at the resource, which is the one place that keeps working while the client is frozen.'
+
+  - id: e-capture-invariant
+    question: 'Why does the task capture each acquisition with cap and assert acq --where ok=1 --count 2 instead of watching the two clients acquire the lock live?'
+    options:
+      - text: 'The overlap is timing-dependent on the pause, so a live observation races the schedule; capturing each acquisition as it happens makes a stable record, and two different clients each granted ok=1 is the definition of the unsafe lock'
+        correct: true
+      - 'cap is required to release the Redis key, which the second client needs before it can acquire'
+      - 'assert-evidence runs faster than redis-cli, so the check finishes before the TTL expires'
+      - 'Checks are not allowed to run docker or redis-cli, only to read evidence files'
+    explain: 'Whether an acquisition or commit lands before or after another depends on the exact pause timing, so observing the overlap live grades on luck. The evidence contract records each outcome as it occurs and then asserts a stable invariant: two distinct clients both got the lock. That is the pattern every chaos lab in the course uses.'
+
+  - id: e-fence-mechanism
+    question: 'How does the fencing token added to the Redis lock stop the thawed client''s stale write?'
+    options:
+      - text: 'After acquiring the lock the client runs INCR for a strictly increasing token; the resource remembers the highest token it has accepted and refuses any write whose token is less than or equal to it, so the thawed client''s old, smaller token is rejected'
+        correct: true
+      - 'The token is the TTL in milliseconds, and the resource refuses a write whose token has already elapsed'
+      - 'The resource calls back to Redis on every write to confirm the client still holds the lock key'
+      - 'INCR deletes the previous client''s token, so the thawed client has no token to present'
+    explain: 'The token is a counter bumped by INCR at acquire time. The resource keeps one number -- the highest it has accepted -- and compares each write: higher is accepted and becomes the new high, equal-or-lower is refused. A frozen client cannot bump its token, so it wakes holding the same number, and by then a newer holder raised the high-water mark.'
+
+  - id: e-fence-at-resource
+    question: 'Why must the fence live at the resource, and why does no lock algorithm remove that requirement?'
+    options:
+      - text: 'The failure is a pause that freezes the client exactly when care is needed, so no client-side check can be trusted to run; every lock frees itself on a timeout and can be fooled by a holder that pauses past it, so only a check at the resource -- which sees every write as it arrives -- catches the superseded writer'
+        correct: true
+      - 'The resource is faster than the lock, so the comparison belongs there for performance'
+      - 'Only the resource can read the Redis counter, so the comparison has to happen there'
+      - 'A better lock algorithm like Redlock does remove the requirement, which is why it uses a majority'
+    explain: 'The pause removes the client''s ability to act exactly when care is needed, so a client-side recheck is the thing the pause defeats. And this is not specific to Redis: single key, Redlock, and ZooKeeper all free a lock on a timeout. The resource is the one component that sees every write at the moment it is applied.'
+
+  - id: e-incr-limit
+    question: 'The lesson''s token comes from a single Redis INCR. Why is that not a safe monotonic source for a correctness-critical fence, and what is?'
+    options:
+      - text: 'Redis replication is asynchronous, so a master can acknowledge an INCR and crash before the replica sees it; the promoted replica''s counter is behind and reissues a number already handed out. A counter that survives failover needs a majority-backed consensus store -- ZooKeeper''s zxid, etcd''s revision, Chubby''s sequencer'
+        correct: true
+      - 'INCR is too slow under load, so it falls behind and skips numbers; a faster counter in application memory fixes it'
+      - 'INCR wraps at a 32-bit limit and resets to zero; a 64-bit counter fixes it'
+      - 'There is no problem; a single Redis INCR is a perfectly safe fencing source in every case'
+    explain: 'The fence rests on the token never repeating and never going backward across failures, and a single Redis cannot promise that: an acknowledged INCR can be lost on failover and the promoted node hands out a duplicate -- two holders, one token. A value is trustworthy across failure only when a majority agreed each increment and it persists.'
+
+  - id: e-fence-output
+    question: 'After the pause, the thawed c1 writes with token 1 to a resource whose highest accepted token is 2. What is the result, and what does the resource end up holding?'
+    options:
+      - text: 'The write is refused -- REFUSED writer=c1 token=1 <= max=2 -- and the resource holds only c2''s write, with its high-water mark at 2'
+        correct: true
+      - 'The write is accepted because c1 still holds a valid lock lease, and the log ends with both writes'
+      - 'The write is accepted and overwrites c2, because token 1 was issued first and INCR order wins'
+      - 'The write blocks until c1 acquires a fresh token, then succeeds as token 3'
+    explain: 'Token 1 is less than or equal to the resource''s high-water mark of 2, so the guard refuses it. The storage log holds the one line writer=c2 token=2 and the high-water mark reads 2. Compare the first lesson, where the identical pause left c1''s stale write on top and the balance wrong.'
+
+  - id: e-ghost-no-knowledge
+    question: 'Does the fence require the thawed client to realize it has been superseded?'
+    options:
+      - text: 'No: the ghost believes it still holds the lock and writes with full confidence, and the resource refuses it purely by comparing its token to the high-water mark -- no clock, recheck, or cooperation from the ghost is needed'
+        correct: true
+      - 'Yes: the resource signals the ghost, which must re-read the lock key and abort its own write'
+      - 'Yes: the ghost must compare its token to the current INCR value before writing'
+      - 'No, but only because the lock key already expired, which the ghost detects on resume'
+    explain: 'That the ghost needs to know nothing is the point. The ordering of the numbers carries all the information the resource needs. The thawed client has no idea a newer holder exists, and the resource catches it from the token alone.'
+
+  - id: e-cannot-bump-token
+    question: 'Why does the paused client wake holding the same token it had before the pause?'
+    options:
+      - text: 'The INCR runs at acquire time, before the freeze, and a frozen process runs nothing, so it cannot fetch a new token; meanwhile a second client ran INCR and got a larger one'
+        correct: true
+      - 'Redis re-issues the paused client''s original token on unpause to preserve ordering'
+      - 'The token is derived from the client id, so it is the same every time that client acquires'
+      - 'The paused client''s token is incremented automatically while it sleeps, but to an even lower value'
+    explain: 'A token is fetched once, at acquire time. The pause falls after that, so the client has nothing to run and keeps the number it already had. The newer holder, running normally, bumped the counter to a strictly larger value, which is what lets the resource tell them apart.'
+
+  - id: e-lock-becomes-optimization
+    question: 'Once correctness rests on the resource validating a monotonic token, what is the role of the lock in front of it?'
+    options:
+      - text: 'The lock becomes a performance optimization chosen for availability and latency, and the token is the thing you actually trust for safety -- the lock keeps the common case efficient, the fence keeps the rare case correct'
+        correct: true
+      - 'The lock becomes redundant and should be removed, since the fence alone provides mutual exclusion'
+      - 'The lock becomes the safety mechanism and the token is only a tie-breaker when two locks disagree'
+      - 'The lock and the fence must come from the same Redis instance or the token is meaningless'
+    explain: 'The fence fixes the corruption regardless of which lock issued the token, so the lock is an optimization and the token is what you trust. You pick the lock -- single key, Redlock, or a consensus store -- for how available and how fast it is, and the fence decides whether the whole thing is correct.'
+
+  - id: e-fence-when-consensus
+    question: 'The Redis INCR fence is correct in its mechanics. For which kind of resource is it good enough, and for which must the token come from a consensus store?'
+    options:
+      - text: 'For a resource where an overlap only wastes work the Redis INCR fence is fine and simpler than consensus; for a resource where an overlap corrupts data the token must come from a store that guarantees monotonicity across failover'
+        correct: true
+      - 'The Redis INCR fence is never good enough; every fence must use a consensus store'
+      - 'The Redis INCR fence is always good enough; a consensus store adds latency for no safety gain'
+      - 'It depends only on the TTL: a short TTL makes the Redis INCR fence safe for any resource'
+    explain: 'The fence is only as trustworthy as the monotonicity of the number behind it. Where an overlap merely repeats work, a reused token after a rare failover is tolerable and the simpler stack wins. Where an overlap corrupts data, you cannot tolerate a duplicate token, so the number must come from a majority that agreed to increment it.'
+
+  - id: e-redlock-algorithm
+    question: 'What does acquiring a Redlock lock require, beyond getting OK from the Redis nodes?'
+    options:
+      - text: 'OK from a majority of the N independent masters, and a check that the acquisition left a positive validity -- TTL minus elapsed time minus a drift allowance -- so a slow acquisition shortens or voids the lock'
+        correct: true
+      - 'OK from all N masters, since a single refusal means another client may hold the lock'
+      - 'OK from any one master, because the masters replicate the key to each other'
+      - 'OK from a majority of masters and a wall-clock timestamp shared and synchronized across all nodes'
+    explain: 'Redlock needs a majority (N/2 + 1) of the independent masters, which is what lets it survive a minority failing. It also measures how long acquisition took: usable validity is the TTL minus elapsed time minus a drift allowance, so a client that spent most of the TTL acquiring holds the lock for only what remains. The masters do not replicate to each other.'
+
+  - id: e-majority-availability
+    question: 'With redis-c stopped, the client still acquires the lock, 2 of 3. What does this demonstrate, and what does it not?'
+    options:
+      - text: 'It demonstrates availability -- the lock service tolerates a minority of masters being down -- but not safety against a paused holder, which a majority does nothing to prevent'
+        correct: true
+      - 'It demonstrates that Redlock is linearizable, so two clients can never overlap under any failure'
+      - 'It demonstrates that the three masters replicated the key, so losing one lost no state'
+      - 'It demonstrates nothing, because two of three is not a real majority'
+    explain: 'Surviving one dead master is a genuine availability win and the real reason to prefer Redlock over a single key. But availability of the lock service is a different question from safety of the critical section: a pause after a successful majority acquisition expires the key on all masters just as on a single key, so the two-holders bug is untouched.'
+
+  - id: e-redlock-design
+    question: 'Redlock runs against N independent Redis masters. What does "independent" mean here, and why does it matter?'
+    options:
+      - text: 'The masters are separate nodes with no replication between them, so a majority granting the key is real agreement rather than copies of one node''s state -- which is what lets the lock survive a minority of them failing'
+        correct: true
+      - 'The masters replicate asynchronously, so each holds a copy of the key and any one can serve it'
+      - 'The masters are independent processes on one host, sharing storage but not memory'
+      - 'The masters elect a leader that owns the key, and the others follow it'
+    explain: 'The whole point of the majority is that the N masters share no state. If they replicated, losing a master would lose or duplicate the key and the majority would mean nothing. Because they are independent, a majority is genuine agreement among separate nodes, which is the availability property Redlock adds over a single key.'
+
+  - id: e-unanimity-release
+    question: 'To release a Redlock lock, or on any failure to acquire, what does the client send, and why to all N masters?'
+    options:
+      - text: 'It sends a delete to all N masters, so a partial acquisition does not leave stragglers holding the key on some nodes'
+        correct: true
+      - 'It sends a delete only to the masters that granted the key, since the others never set it'
+      - 'It waits for the TTL to expire on every master, since deleting a lock early is unsafe'
+      - 'It sends a delete to a majority, matching the majority it needed to acquire'
+    explain: 'Acquisition can partly succeed -- some masters grant the key, others time out -- so on release or on any failure the client deletes the key on all N, not just the ones it thinks it set. That unanimity on release keeps a half-acquired lock from leaving a key stuck on a straggler master.'
+
+  - id: e-antirez-timing
+    question: 'How does antirez answer Kleppmann''s timing critique?'
+    options:
+      - text: 'He argues Redlock assumes only that each node''s local clock advances at roughly the right rate during the short acquisition window, not that clocks are synchronized; he concedes an unbounded process pause breaks the validity reasoning, but notes that is true of every timeout-based lease, including one on ZooKeeper'
+        correct: true
+      - 'He argues that NTP keeps the clocks synchronized tightly enough that the drift allowance is never needed'
+      - 'He argues that the elapsed-time measurement makes Redlock immune to any process pause'
+      - 'He argues that timing does not matter because the majority quorum orders the writes'
+    explain: 'antirez''s point is that Redlock needs clock rate, not synchronized clocks, over a short window, with the drift allowance covering the slack. He agrees an unbounded pause defeats the validity calculation -- but says that is a property of timeouts in general, not a Redlock-specific flaw, so singling Redlock out for it is unfair.'
+
+  - id: e-fencing-argument
+    question: 'What is Kleppmann''s fencing-token argument, and why does antirez say it is not really against Redlock specifically?'
+    options:
+      - text: 'Kleppmann: for correctness the resource must reject a superseded holder''s write by checking a monotonic token, which Redlock does not issue. antirez: if the resource must check such a token, the resource is already doing the safety work and the lock is only an optimization -- so the point applies to every lock, not just Redlock'
+        correct: true
+      - 'Kleppmann: Redlock''s tokens are not random enough. antirez: they use a cryptographic source, so they are'
+      - 'Kleppmann: Redlock uses too few masters. antirez: five masters is always sufficient'
+      - 'Kleppmann: Redlock is too slow to acquire. antirez: acquisition latency does not affect correctness'
+    explain: 'Kleppmann observes that only a monotonic token checked at the resource stops a paused, superseded holder from corrupting data, and Redlock issues none. antirez turns it around: if correctness rests on the resource validating a token, the resource is the safety mechanism and the lock is a performance optimization -- so the demand applies to any lock. Both are right, which is why the resolution is to separate efficiency from correctness.'
+
+  - id: e-efficiency-decision
+    question: 'You need a lock so only one worker regenerates a large cache entry; if two occasionally both do it, the only cost is wasted CPU. Which reading of the debate applies?'
+    options:
+      - text: 'This is an efficiency use, not a correctness one, so the simplest lock that meets your availability needs is the right choice and the fencing machinery is unnecessary'
+        correct: true
+      - 'This is a correctness use, so you must add a fencing token validated at the cache before using any lock'
+      - 'You must use Redlock with five masters, because any fewer cannot guarantee mutual exclusion'
+      - 'No lock is safe for this, so you should not use one at all'
+    explain: 'If an occasional overlap costs only wasted work and never corrupts data, the requirement is efficiency, and both authors agree the right move is the simplest lock that gives you the availability you want. Fencing tokens exist to protect correctness; spending that complexity where overlap is harmless is effort misplaced.'
+
+  - id: e-redlock-not-monotonic
+    question: 'Why is Redlock not a natural source of the fencing token a correctness-critical resource needs?'
+    options:
+      - text: 'Its N masters share no state, so there is nothing that agrees on a single globally monotonic, crash-surviving number; a correctness token must come from something that guarantees monotonicity across failures, such as a consensus store like ZooKeeper or etcd'
+        correct: true
+      - 'Redlock''s token is the random value it SETs, which is unique but not ordered, though a longer value would order it'
+      - 'Redlock could mint the token with INCR on the majority, which is monotonic as long as three masters stay up'
+      - 'Redlock issues a token but resets it to zero on every lock release, so it goes backward'
+    explain: 'The same independence that gives Redlock its availability is what stops it producing a globally monotonic number: with no agreement between the masters, no node owns a counter that survives a failover without repeating. A token you trust for correctness has to come from a majority that agreed each increment, which is a consensus store, not a set of independent Redis nodes.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `locknet` that the lock''s Redis and the two clients share.'
+    accept:
+      - docker network create locknet
+    pattern: '^docker network create locknet$'
+    explain: 'The lab puts Redis and the clients on one user-defined network so the clients can reach Redis by the name `redis`.'
+
+  - id: e-cmd-run-redis
+    kind: command
+    question: 'Start the lock''s Redis in the background, named `redis`, attached to `locknet`, from the `redis:7-alpine` image.'
+    accept:
+      - docker run -d --name redis --network locknet redis:7-alpine
+    pattern: '^docker run -d --name redis --network locknet redis:7-alpine$'
+    explain: 'The clients run the same `redis:7-alpine` image so they carry `redis-cli`; the server is detached with -d so the command returns.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before using Redis, wait up to 30 seconds for it to answer PING from c1, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec c1 redis-cli -h redis PING" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec c1 redis-cli -h redis PING"'
+    pattern: '^wait-for ("docker exec c1 redis-cli -h redis PING" --timeout 30|--timeout 30 "docker exec c1 redis-cli -h redis PING")$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls the condition and fails loudly if it never becomes true, instead of hanging.'
+
+  - id: e-cmd-acquire-lock
+    kind: command
+    question: 'From c1, acquire the single-Redis lock: set key `resource` to `c1` only if it does not already exist, with a 5000 ms expiry.'
+    accept:
+      - docker exec c1 redis-cli -h redis SET resource c1 NX PX 5000
+      - docker exec c1 redis-cli -h redis SET resource c1 PX 5000 NX
+    pattern: '^docker exec c1 redis-cli -h redis SET resource c1 (NX PX 5000|PX 5000 NX)$'
+    explain: 'NX wins the lock only if the key is free; PX 5000 is the five-second expiry that frees a crashed holder. A reply of OK means c1 holds it.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Freeze client c1 so its process stops without being killed, the way the lesson triggers the pause.'
+    accept:
+      - docker pause c1
+    pattern: '^docker pause c1$'
+    explain: 'docker pause sends SIGSTOP to the container''s processes: frozen, not dead, which is exactly the state the lock cannot survive.'
+
+  - id: e-cmd-unpause
+    kind: command
+    question: 'Thaw the frozen client c1 so it resumes exactly where it stopped.'
+    accept:
+      - docker unpause c1
+    pattern: '^docker unpause c1$'
+    explain: 'The thawed client resumes mid-operation, still certain it holds the lock, which is how the stale write lands.'
+
+  - id: e-cmd-incr-fence
+    kind: command
+    question: 'From c1, mint a fencing token by incrementing the Redis counter named `fence`.'
+    accept:
+      - docker exec c1 redis-cli -h redis INCR fence
+    pattern: '^docker exec c1 redis-cli -h redis INCR fence$'
+    explain: 'INCR returns a strictly larger integer to each caller, so the token the client carries on every write orders the holders.'
+
+  - id: e-cmd-read-balance
+    kind: command
+    question: 'Print the protected balance file, which lives at `/shared/balance`, from inside c1.'
+    accept:
+      - docker exec c1 cat /shared/balance
+    pattern: '^docker exec c1 cat /shared/balance$'
+    explain: 'The balance file is the shared resource the lock protects; reading it is how the lost update is made visible.'
+
+  - id: e-cmd-stop-master
+    kind: command
+    question: 'In the Redlock lab, take the third master down entirely so only two remain.'
+    accept:
+      - docker stop redis-c
+    pattern: '^docker stop redis-c$'
+    explain: 'Stopping one of three masters is the failure Redlock is built to ride out: two of three is still a majority, so acquisition succeeds.'
+
+  - id: e-cmd-acquire-majority
+    kind: command
+    question: 'From the `client` container, run the acquire script to take the Redlock lock with value `token-1` and a 10000 ms TTL across the three masters.'
+    accept:
+      - docker exec client sh /acquire.sh token-1 10000
+    pattern: '^docker exec client sh /acquire\.sh token-1 10000$'
+    explain: 'The script tries SET NX PX on all three masters and succeeds only if a majority grant the key, which is the Redlock acquisition in miniature.'
+
+practical:
+  intro: |
+    Each task rebuilds the same lab the lessons use -- a Redis for the lock and client containers on a
+    shared volume, or three independent Redis masters -- and captures the transient moment with `cap`
+    so the checks assert an invariant rather than racing the pause.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-two-holders
+      title: "Two clients, one lock"
+      goal: |
+        The setup has built a Redis lock service `redis`, two client containers `c1` and `c2` sharing a
+        volume at `/shared` with the balance file (starting at 100) and the `pay_begin.sh` / `pay_commit.sh`
+        scripts. Reproduce the unsafe-lock corruption and capture it.
+
+        1. From `c1`, acquire the lock: `redis-cli -h redis SET resource c1 NX PX 5000`. Capture the result
+           as event `acq` with `who=c1 ok=1` if the reply was `OK` (`ok=0` otherwise). Then run
+           `pay_begin.sh c1 10`.
+        2. Freeze `c1` with `docker pause c1`.
+        3. `wait-for` the lock to expire by polling `GET resource` from `c2` until it is empty.
+        4. From `c2`, acquire the lock the same way and capture it as `acq` with `who=c2 ok=1` on `OK`. Then
+           run `pay_begin.sh c2 20` and `pay_commit.sh c2`.
+        5. Thaw `c1` with `docker unpause c1` and run `pay_commit.sh c1`.
+        6. Record the final balance: capture event `final` with `balance=<the number in /shared/balance>`.
+
+        The acquisitions and the write order are transient, so capture them with `cap` and let the checks
+        assert the invariant rather than reading the live race.
+      hints:
+        - "SET NX returns the literal OK on success and an empty reply on failure, so `r=$(docker exec c1 redis-cli -h redis SET resource c1 NX PX 5000); [ \"$r\" = OK ] && cap acq who=c1 ok=1 || cap acq who=c1 ok=0` records the right outcome."
+        - "Poll the expiry from c2: `wait-for --timeout 30 -- docker exec c2 sh -c '[ -z \"$(redis-cli -h redis GET resource)\" ]'`."
+        - "Read the final balance into the capture: `fin=$(docker exec c1 cat /shared/balance); cap final balance=$fin`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis c1 c2 >/dev/null 2>&1 || true
+        docker network rm locknet >/dev/null 2>&1 || true
+        docker volume rm balvol >/dev/null 2>&1 || true
+        docker network create locknet >/dev/null
+        docker run -d --name redis --network locknet redis:7-alpine >/dev/null
+        docker volume create balvol >/dev/null
+        docker run -d --name c1 --network locknet -v balvol:/shared redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name c2 --network locknet -v balvol:/shared redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec c1 redis-cli -h redis PING" --timeout 30
+        docker exec c1 sh -c 'echo 100 > /shared/balance'
+        docker exec -i c1 sh -c 'cat > /shared/pay_begin.sh' <<'EOF'
+        c="$1"; amt="$2"
+        bal=$(cat /shared/balance)
+        echo $((bal + amt)) > /shared/$c.intended
+        echo "begin $c read=$bal intended=$((bal + amt))"
+        EOF
+        docker exec -i c1 sh -c 'cat > /shared/pay_commit.sh' <<'EOF'
+        c="$1"
+        v=$(cat /shared/$c.intended)
+        echo "$v" > /shared/balance
+        echo "commit $c wrote=$v"
+        EOF
+      checks:
+        - name: "the same lock was granted to two different clients"
+          run: assert-evidence acq --where ok=1 --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the final balance shows the lost update"
+          run: assert-evidence final --where balance=110 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the resource file confirms the stale write landed"
+          run: docker exec c1 cat /shared/balance
+          expect: "110"
+          within: 15
+      solution: |
+        r=$(docker exec c1 redis-cli -h redis SET resource c1 NX PX 5000); [ "$r" = OK ] && cap acq who=c1 ok=1 || cap acq who=c1 ok=0
+        docker exec c1 sh /shared/pay_begin.sh c1 10
+        docker pause c1
+        wait-for --timeout 30 -- docker exec c2 sh -c '[ -z "$(redis-cli -h redis GET resource)" ]'
+        r=$(docker exec c2 redis-cli -h redis SET resource c2 NX PX 5000); [ "$r" = OK ] && cap acq who=c2 ok=1 || cap acq who=c2 ok=0
+        docker exec c2 sh /shared/pay_begin.sh c2 20
+        docker exec c2 sh /shared/pay_commit.sh c2
+        docker unpause c1
+        docker exec c1 sh /shared/pay_commit.sh c1
+        fin=$(docker exec c1 cat /shared/balance); cap final balance=$fin
+
+    - id: p-fence-refuses
+      title: "The fence refuses the thawed holder"
+      goal: |
+        The setup has built a Redis `redis`, two clients `c1` and `c2` sharing a volume at `/shared`, with
+        `/shared/acquire.sh` (takes the Redis lock and issues a fencing token via INCR) and
+        `/shared/write.sh` (resource that refuses any token not strictly greater than the highest it has
+        accepted). The storage log, the INCR counter, and the high-water mark all start empty.
+
+        Rerun the first lesson's pause and prove the fence catches it.
+
+        1. From `c1`, acquire the lock for 5000 ms with `acquire.sh c1 5000`; keep the token it returns
+           (it will be 1).
+        2. Freeze `c1` with `docker pause c1`.
+        3. `wait-for` the lock to expire by polling `GET resource` from `c2` until it is empty.
+        4. From `c2`, acquire the lock with `acquire.sh c2 20000` (token 2) and write with that token via
+           `write.sh c2 2`. Capture the result as event `w2` with `ok=1` if accepted (`ok=0` if refused).
+        5. Thaw `c1` with `docker unpause c1`, then from `c1` write with its old token 1 via
+           `write.sh c1 1`. Capture it as event `w1` with `ok=1` if accepted or `ok=0` if refused.
+
+        The write results are transient, so capture them with `cap` and let the checks assert the fencing
+        invariant, not a live read.
+      hints:
+        - "Poll the expiry from c2: `wait-for --timeout 30 -- docker exec c2 sh -c '[ -z \"$(redis-cli -h redis GET resource)\" ]'`."
+        - "write.sh exits non-zero when it refuses, so `docker exec c1 sh /shared/write.sh c1 1 && cap w1 ok=1 || cap w1 ok=0` records the right outcome; give each writer its own event."
+        - "Assert the two halves separately: `assert-evidence w2 --where ok=1` and `assert-evidence w1 --where ok=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis c1 c2 >/dev/null 2>&1 || true
+        docker network rm locknet >/dev/null 2>&1 || true
+        docker volume rm fencevol >/dev/null 2>&1 || true
+        docker network create locknet >/dev/null
+        docker run -d --name redis --network locknet redis:7-alpine >/dev/null
+        docker volume create fencevol >/dev/null
+        docker run -d --name c1 --network locknet -v fencevol:/shared redis:7-alpine tail -f /dev/null >/dev/null
+        docker run -d --name c2 --network locknet -v fencevol:/shared redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec c1 redis-cli -h redis PING" --timeout 30
+        docker exec -i c1 sh -c 'cat > /shared/acquire.sh' <<'EOF'
+        id="$1"; ttl="$2"
+        r=$(redis-cli -h redis SET resource "$id" NX PX "$ttl")
+        if [ "$r" != "OK" ]; then echo "DENIED owner=$id"; exit 1; fi
+        tok=$(redis-cli -h redis INCR fence)
+        echo "GRANTED owner=$id token=$tok"
+        EOF
+        docker exec -i c1 sh -c 'cat > /shared/write.sh' <<'EOF'
+        id="$1"; tok="$2"
+        max=$(cat /shared/storage_max_token 2>/dev/null); [ -z "$max" ] && max=0
+        if [ "$tok" -le "$max" ]; then
+          echo "REFUSED writer=$id token=$tok <= max=$max"; exit 1
+        fi
+        echo "$tok" > /shared/storage_max_token
+        echo "writer=$id token=$tok" >> /shared/storage.log
+        echo "ACCEPTED writer=$id token=$tok"
+        EOF
+        docker exec c1 sh -c ': > /shared/storage.log'
+      checks:
+        - name: "the legitimate holder c2's write was accepted"
+          run: assert-evidence w2 --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the thawed ghost c1's write was refused"
+          run: assert-evidence w1 --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the resource never recorded a write from the ghost"
+          run: docker exec c1 sh -c 'grep -c "writer=c1" /shared/storage.log'
+          expect: "0"
+          within: 15
+        - name: "the resource holds the legitimate write"
+          run: docker exec c1 sh -c 'grep -c "writer=c2" /shared/storage.log'
+          expect: "1"
+          within: 15
+      solution: |
+        docker exec c1 sh /shared/acquire.sh c1 5000
+        docker pause c1
+        wait-for --timeout 30 -- docker exec c2 sh -c '[ -z "$(redis-cli -h redis GET resource)" ]'
+        docker exec c2 sh /shared/acquire.sh c2 20000
+        docker exec c2 sh /shared/write.sh c2 2 && cap w2 ok=1 || cap w2 ok=0
+        docker unpause c1
+        docker exec c1 sh /shared/write.sh c1 1 && cap w1 ok=1 || cap w1 ok=0
+
+    - id: p-majority-survives
+      title: "A majority holds when one master is down"
+      goal: |
+        The setup has built three independent Redis masters `redis-a`, `redis-b`, `redis-c`, a `client`
+        container that can reach all three, and an `/acquire.sh` on the client that tries SET NX PX on all
+        three masters and succeeds only if a majority grant the key. All three start empty and reachable.
+
+        Show that the lock survives one master going down.
+
+        1. Stop `redis-c` entirely with `docker stop redis-c`.
+        2. From `client`, run `/acquire.sh token-x 10000` with `redis-c` down. It should still succeed on
+           the two survivors. Capture the result as event `maj` with `ok=1` if the script exits zero
+           (`ok=0` otherwise).
+        3. Capture the count of masters that granted the key as event `grants` with
+           `n=<the number from the acquired=N of 3 line>`.
+
+        The acquisition outcome is transient, so capture it with `cap` and let the checks assert the
+        invariant rather than reading a live acquire.
+      hints:
+        - "`/acquire.sh` exits zero when a majority (two of three) grant the key, so `docker exec client sh /acquire.sh token-x 10000 && cap maj ok=1 || cap maj ok=0` records the outcome."
+        - "Pull the count out of the script's output: `n=$(docker exec client sh /acquire.sh token-y 10000 | sed -n 's/acquired=\\([0-9]*\\).*/\\1/p')` -- but acquire only once per key value, or the second NX will fail on the survivors."
+        - "Capture the grant count and the success from a single run: save the output to a variable, grep the number for `grants`, and test the exit status for `maj`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis-a redis-b redis-c client >/dev/null 2>&1 || true
+        docker network rm rl >/dev/null 2>&1 || true
+        docker network create rl >/dev/null
+        docker run -d --name redis-a --network rl redis:7-alpine >/dev/null
+        docker run -d --name redis-b --network rl redis:7-alpine >/dev/null
+        docker run -d --name redis-c --network rl redis:7-alpine >/dev/null
+        docker run -d --name client --network rl redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec client redis-cli -h redis-a PING" --timeout 30
+        wait-for "docker exec client redis-cli -h redis-b PING" --timeout 30
+        wait-for "docker exec client redis-cli -h redis-c PING" --timeout 30
+        docker exec -i client sh -c 'cat > /acquire.sh' <<'EOF'
+        val="$1"; ttl="$2"; got=0
+        for h in redis-a redis-b redis-c; do
+          r=$(redis-cli -h "$h" SET rl "$val" NX PX "$ttl" 2>/dev/null)
+          [ "$r" = "OK" ] && got=$((got + 1))
+        done
+        echo "acquired=$got of 3"
+        [ "$got" -ge 2 ]
+        EOF
+      checks:
+        - name: "the lock was acquired with one master down"
+          run: assert-evidence maj --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "exactly a majority of two masters granted the key"
+          run: assert-evidence grants --where n=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "redis-c really was down for the acquisition"
+          run: docker inspect -f '{{.State.Running}}' redis-c
+          expect: "false"
+          within: 15
+      solution: |
+        docker stop redis-c
+        out=$(docker exec client sh /acquire.sh token-x 10000); rc=$?
+        n=$(echo "$out" | sed -n 's/acquired=\([0-9]*\).*/\1/p')
+        cap grants n=$n
+        [ "$rc" -eq 0 ] && cap maj ok=1 || cap maj ok=0

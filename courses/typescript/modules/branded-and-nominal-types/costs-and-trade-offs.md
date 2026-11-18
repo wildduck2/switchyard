@@ -1,7 +1,7 @@
 ---
 id: costs-and-trade-offs
 title: "Costs and trade-offs"
-summary: "Branding is not free: the brand is erased at runtime so it offers no runtime protection, every boundary where data enters the program — JSON, a database row, a network reply — hands you unbranded primitives that must be re-validated, and the constructors and `| null` returns add friction a plain primitive does not. This lesson shows the brand vanishing from the emitted JavaScript, the `TS2345` a freshly-parsed value triggers, and lays out where branding earns its keep (ids, units, validated strings, money) versus where it is ceremony you should skip."
+summary: "Branding is not free: the brand is erased at runtime so it offers no runtime protection, every boundary where data enters the program (JSON, a database row, a network reply) hands you unbranded primitives that must be re-validated, and the constructors and `| null` returns add friction a plain primitive does not. This lesson shows the brand vanishing from the emitted JavaScript, the `TS2345` a freshly-parsed value triggers, and lays out where branding earns its keep (ids, units, validated strings, money) versus where it is ceremony you should skip."
 minutes: 22
 objectives:
   - "Confirm a brand is erased from the emitted JavaScript and the runtime `typeof`"
@@ -18,8 +18,8 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The baseline on how TypeScript types are erased to produce JavaScript. A brand is a type, so it follows the same rule — nothing survives to runtime, which is the first cost this lesson weighs."
-  - title: "TypeScript Handbook: Modules — verbatimModuleSyntax and emit"
+    note: "The baseline on how TypeScript types are erased to produce JavaScript. A brand is a type, so it follows the same rule: nothing survives to runtime, which is the first cost this lesson weighs."
+  - title: "TypeScript Handbook: Modules (verbatimModuleSyntax and emit)"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
     kind: reference
     note: "Background on what the compiler emits. Relevant because a brand's whole cost-benefit rests on it being compile-time only; the module on [[runtime-validation]] covers re-establishing invariants at runtime boundaries."
@@ -46,7 +46,7 @@ $ node erase.ts
 string
 ```
 
-`typeof u` is `"string"` — there is no "UserId" at runtime to find. Emit the JavaScript and the brand is simply gone:
+`typeof u` is `"string"`. There is no "UserId" at runtime to find. Emit the JavaScript and the brand is simply gone:
 
 ```console runnable
 $ tsc --target es2022 erase.ts
@@ -57,23 +57,23 @@ const u = "u1";
 console.log(typeof u);
 ```
 
-The `as UserId`, the `type` declaration, and the `declare const brand` all vanished; the emitted code is `const u = "u1"`. This has a sharp consequence: **you cannot check a brand at runtime.** There is no `if (typeof x === "UserId")` and no `x instanceof UserId`. A brand is a promise the compiler enforces while compiling and then forgets. If you need a runtime check, you need an actual runtime predicate — the brand does not provide one.
+The `as UserId`, the `type` declaration, and the `declare const brand` all vanished; the emitted code is `const u = "u1"`. This has a sharp consequence: **you cannot check a brand at runtime.** There is no `if (typeof x === "UserId")` and no `x instanceof UserId`. A brand is a promise the compiler enforces while compiling and then forgets. If you need a runtime check, you need an actual runtime predicate. The brand does not provide one.
 
 ```quiz
 id: ct-erased
 question: "What is `typeof` of a branded string at runtime?"
 options:
-  - text: "`\"string\"` — the brand is erased, leaving the underlying primitive"
+  - text: "`\"string\"`: the brand is erased, leaving the underlying primitive"
     correct: true
-  - "`\"UserId\"` — the brand name is preserved"
-  - "`\"object\"` — brands wrap the value"
-  - "`\"symbol\"` — because the brand uses a symbol"
+  - "`\"UserId\"`: the brand name is preserved"
+  - "`\"object\"`: brands wrap the value"
+  - "`\"symbol\"`, because the brand uses a symbol"
 explain: "A brand exists only in the type system and is erased on compile. At runtime the value is its bare primitive, so `typeof` reports `\"string\"`. There is no runtime trace of the brand to inspect."
 ```
 
 ## Every boundary un-brands your data
 
-The second cost shows up wherever data enters the program. `JSON.parse`, a database driver, a form submission, a `fetch` response — each hands you plain primitives, never branded ones. So a value that was carefully branded on the way out comes back unbranded on the way in, and the compiler will stop you from using it until you re-validate:
+The second cost shows up wherever data enters the program. `JSON.parse`, a database driver, a form submission, a `fetch` response: each hands you plain primitives, never branded ones. So a value that was carefully branded on the way out comes back unbranded on the way in, and the compiler will stop you from using it until you re-validate:
 
 ```console runnable
 $ cat > parse.ts <<'EOF'
@@ -93,16 +93,16 @@ parse.ts(9,12): error TS2345: Argument of type 'string' is not assignable to par
   Type 'string' is not assignable to type '{ [brand]: "UserId"; }'.
 ```
 
-`TS2345` — `parsed.id` is a plain `string`, so it cannot go straight into `lookupUser`. This is the brand *working*, but it is also the brand's recurring tax: at every boundary you must route incoming data through a smart constructor to re-establish the brand. For one id that is a line of code; for a large payload of branded fields it is real plumbing. The honest trade is that this plumbing is where validation *should* happen anyway — the brand just makes skipping it a compile error rather than a silent bug.
+`TS2345`: `parsed.id` is a plain `string`, so it cannot go straight into `lookupUser`. This is the brand *working*, but it is also the brand's recurring tax: at every boundary you must route incoming data through a smart constructor to re-establish the brand. For one id that is a line of code; for a large payload of branded fields it is real plumbing. The honest trade is that this plumbing is where validation *should* happen anyway, the brand just makes skipping it a compile error rather than a silent bug.
 
 ## Where branding earns its keep
 
-Weigh the friction — a constructor per brand, `| null` returns to thread, re-branding at boundaries — against what it buys. It pays off when a mix-up is both *easy* and *costly*:
+Weigh the friction (a constructor per brand, `| null` returns to thread, re-branding at boundaries) against what it buys. It pays off when a mix-up is both *easy* and *costly*:
 
-- **Identifiers** that share a primitive — `UserId`, `OrderId`, `AccountId` — where swapping two is a plausible bug with real consequences.
-- **Units** — meters versus feet, cents versus dollars, milliseconds versus seconds — where the representation is shared and the error is silent.
-- **Validated strings** — `Email`, `Url`, `NonEmptyString` — where the brand certifies a check ran, so downstream code need not re-check.
-- **Values with an invariant** — a positive integer, a normalized path — where the constructor is the one place the invariant is established.
+- **Identifiers** that share a primitive (`UserId`, `OrderId`, `AccountId`) where swapping two is a plausible bug with real consequences.
+- **Units** (meters versus feet, cents versus dollars, milliseconds versus seconds) where the representation is shared and the error is silent.
+- **Validated strings** (`Email`, `Url`, `NonEmptyString`) where the brand certifies a check ran, so downstream code need not re-check.
+- **Values with an invariant** (a positive integer, a normalized path) where the constructor is the one place the invariant is established.
 
 It is *not* worth it for throwaway scripts, for a value used once near where it is created, or where a small class with real methods models the thing better. Branding is a targeted tool for primitives that are dangerous precisely because they are indistinguishable. Reach for it at the boundaries of a system and for its most confusable values, not everywhere.
 
@@ -115,13 +115,13 @@ options:
   - "A value used once, three lines after it is created"
   - "A one-off script you will delete tomorrow"
   - "An object that already has distinct named properties and methods"
-explain: "Branding earns its cost when values share a representation but not a meaning and confusing them is both easy and harmful — classically, two id types that are both strings. For local, short-lived, or already-distinct values the ceremony outweighs the benefit."
+explain: "Branding earns its cost when values share a representation but not a meaning and confusing them is both easy and harmful: classically, two id types that are both strings. For local, short-lived, or already-distinct values the ceremony outweighs the benefit."
 ```
 
 ```mistakes
 - **Expecting runtime protection from a brand.** It is erased. `typeof` and `instanceof` cannot see it; a brand guards compile time only. For runtime safety, validate with a real predicate.
 - **Forgetting to re-brand at boundaries.** Data from `JSON.parse`, a DB, or the network arrives unbranded. Route it through a constructor; the `TS2345` is the compiler reminding you to.
-- **Branding everything.** Applied indiscriminately, the constructors and `| null` returns add friction without matching risk. Brand confusable, boundary-crossing, invariant-bearing values — not every primitive.
+- **Branding everything.** Applied indiscriminately, the constructors and `| null` returns add friction without matching risk. Brand confusable, boundary-crossing, invariant-bearing values, not every primitive.
 - **Using a brand where a class fits better.** If the value has behavior and several fields, a class with methods gives you nominal identity *and* a place for the logic. A brand is for lightweight primitives.
 ```
 

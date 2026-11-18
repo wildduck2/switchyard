@@ -483,6 +483,15 @@ it("ends the processes a lesson left in its network namespaces before it deletes
   expect(reset.indexOf("ip -all netns delete")).toBeGreaterThan(kill)
 })
 
+it("resets the Kafka course's lab by stopping klab's topologies and putting the default node's data back", () => {
+  const reset = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.find((la) => la.addon.name === "kafka")?.addon.reset ?? ""
+  // a cluster, a second cluster, Connect or a registry a lesson started must not survive into the next lesson
+  const stop = reset.search(/^klab stop\b/m)
+  expect(stop).toBeGreaterThan(-1)
+  // and the default node comes back from the clean copy the install kept, so topics, ACLs and users are gone
+  expect(reset.indexOf("/usr/local/share/sandbox/kafka")).toBeGreaterThan(stop)
+})
+
 it("installs the Redis course's application add-on after the TypeScript add-on whose node it needs", () => {
   const names = get(loadProfiles(findRoot(import.meta.dir)), "linux").addons.map((la) => la.addon.name)
   // installs go in name order, and the install stops when there is no node yet
@@ -498,6 +507,10 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "docker",
     "docker-tools",
     "git",
+    "kafka",
+    "kafka-cdc",
+    "kafka-dev",
+    "kafka-registry",
     "linux-kernel-src",
     "linux-lab",
     "linux-logins",
@@ -508,10 +521,18 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-vm",
     "linux-vm-rh",
     "linux-x11",
+    "nats",
+    "netsim",
+    "nginx",
+    "nginx-apps",
+    "nginx-compare",
+    "rabbitmq",
     "redis",
+    "redpanda",
     "rust",
     "sql",
     "typescript",
+    "typescript-kafka",
     "typescript-redis",
   ])
   for (const la of l.addons) {

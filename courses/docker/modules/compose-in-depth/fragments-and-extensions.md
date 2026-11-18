@@ -55,7 +55,7 @@ $ docker compose config --format json | jq -c '.services | map_values(.logging)'
 {"api":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}},"web":{"driver":"json-file","options":{"max-file":"3","max-size":"10m"}}}
 ```
 
-Two identical mappings, and no `x-logging` anywhere in the result — the anchor was a place to keep the value, and the expansion happened before Compose saw the file.
+Two identical mappings, and no `x-logging` anywhere in the result: the anchor was a place to keep the value, and the expansion happened before Compose saw the file.
 
 ## Merging with <<
 
@@ -134,7 +134,7 @@ $ docker compose config --format json | jq -c .services.nested.logging
 
 ## Several fragments at once
 
-`<<` also takes a **list** of aliases, which the parser's own error message gives away — "map merge requires map **or sequence of maps**". Two fragments that disagree:
+`<<` also takes a **list** of aliases, which the parser's own error message gives away: "map merge requires map **or sequence of maps**". Two fragments that disagree:
 
 ```yaml
 x-base: &base
@@ -160,7 +160,7 @@ $ docker compose config --format json | jq -c '.services | map_values({restart, 
 {"both":{"restart":"unless-stopped","init":true,"logging":{"driver":"json-file"}},"localwins":{"restart":"no","init":true,"logging":{"driver":"json-file"}},"reversed":{"restart":"always","init":true,"logging":{"driver":"json-file"}}}
 ```
 
-Read `restart` across the three. `both` gets `unless-stopped`, from `*base`; `reversed` gets `always`, from `*obs`. **The earlier fragment in the list wins**, which is the opposite of what a reader who has met Bake's `inherits` will expect — there a later parent overrides an earlier one. The YAML merge-key spec puts it as "keys in the earlier mapping take precedence", and the mental model that makes it stick is that `<<` fills in keys that are not set yet rather than overwriting keys that are. The uncontested keys, `init` and `logging`, come through from whichever fragment has them either way.
+Read `restart` across the three. `both` gets `unless-stopped`, from `*base`; `reversed` gets `always`, from `*obs`. **The earlier fragment in the list wins**, which is the opposite of what a reader who has met Bake's `inherits` will expect: there a later parent overrides an earlier one. The YAML merge-key spec puts it as "keys in the earlier mapping take precedence", and the mental model that makes it stick is that `<<` fills in keys that are not set yet rather than overwriting keys that are. The uncontested keys, `init` and `logging`, come through from whichever fragment has them either way.
 
 `localwins` settles the remaining question: a key written next to `<<` beats every fragment in the list, exactly as it beats a single one.
 
@@ -178,7 +178,7 @@ failed to parse /home/learner/lab/cid/frag/compose.yaml: yaml: construct errors:
 ```
 
 That is `<<: *ports` where `ports` anchors a list. "map merge requires map or sequence of maps" is
-the whole rule, phrased from the parser's side — and as the section above showed, the "sequence of
+the whole rule, phrased from the parser's side, and as the section above showed, the "sequence of
 maps" half is a feature rather than a consolation. A scalar fails the same way:
 
 ```console runnable
@@ -187,7 +187,7 @@ failed to parse /home/learner/lab/cid/frag/compose.yaml: yaml: construct errors:
 ```
 
 That one is `<<: *restart` where `restart` anchors the string `unless-stopped`. The same anchor
-used the way it was meant to be is fine, which is the useful contrast — the anchor was never the
+used the way it was meant to be is fine, which is the useful contrast: the anchor was never the
 problem, `<<` was:
 
 ```console runnable
@@ -262,7 +262,7 @@ $ docker compose config --format json | jq -c '{top: .["x-top"], svc: .services.
 ```
 
 The YAML form keeps all five. The JSON form keeps **only the top-level one** and drops the other
-four — service, `deploy`, volume and network alike. That is worth knowing before you write a tool
+four: service, `deploy`, volume and network alike. That is worth knowing before you write a tool
 around `--format json`: the form that is easier to parse is the one that throws your metadata away.
 Read `x-` fields from the YAML output, or keep them at the top level where both forms carry them.
 

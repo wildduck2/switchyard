@@ -24,12 +24,12 @@ resources:
   - title: "MDN: Array.prototype.filter()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/filter
     kind: reference
-    note: "The array method the `WHERE` step is built on — it keeps each element for which the callback returns a truthy value, which is why the callback is compared against `true`."
+    note: "The array method the `WHERE` step is built on. It keeps each element for which the callback returns a truthy value, which is why the callback is compared against `true`."
 ---
 
 ## A statement is a pipeline
 
-The last two lessons evaluated a single expression — one `WHERE` condition down to a `true` or a `false`. A full `SELECT` wraps that in more structure: it names a table to read, an optional condition to filter by, an optional column to sort on, and the list of columns to return. Run in order, those are four steps over a list of rows:
+The last two lessons evaluated a single expression: one `WHERE` condition down to a `true` or a `false`. A full `SELECT` wraps that in more structure: it names a table to read, an optional condition to filter by, an optional column to sort on, and the list of columns to return. Run in order, those are four steps over a list of rows:
 
 ```text
 find the table  →  keep rows WHERE accepts  →  sort by ORDER BY  →  project the columns
@@ -51,7 +51,7 @@ type Table = Row[]
 type Database = Record<string, Table>
 ```
 
-`where` and `orderBy` are optional — a statement may have neither. `columns` is a list because a real `SELECT` names several; here each entry is a `Star` or a `Named` column. This is the shape a parser would hand you: `[[a-parser]]` is the module that builds exactly this tree from text, and this engine is its consumer.
+`where` and `orderBy` are optional: a statement may have neither. `columns` is a list because a real `SELECT` names several; here each entry is a `Star` or a `Named` column. This is the shape a parser would hand you: `[[a-parser]]` is the module that builds exactly this tree from text, and this engine is its consumer.
 
 ## The engine, in one module
 
@@ -162,13 +162,13 @@ EOF
 
 `execute` is the pipeline, written out plainly. Take it a line at a time.
 
-**Resolve the table.** `db[stmt.from]` looks the table up by name. A `Record<string, Table>` says *every* key maps to a `Table`, but that is a promise the type system cannot keep — nothing stops a statement naming a table that is not there. So the lookup is checked: if it comes back `undefined`, the engine throws. That throw is the first of several runtime failures a typed engine still has to handle itself; `[[errors-and-result-types]]` is the technique, and this module's errors lesson rewrites every one of them as a value instead of an exception.
+**Resolve the table.** `db[stmt.from]` looks the table up by name. A `Record<string, Table>` says *every* key maps to a `Table`, but that is a promise the type system cannot keep: nothing stops a statement naming a table that is not there. So the lookup is checked: if it comes back `undefined`, the engine throws. That throw is the first of several runtime failures a typed engine still has to handle itself; `[[errors-and-result-types]]` is the technique, and this module's errors lesson rewrites every one of them as a value instead of an exception.
 
-**Filter by `WHERE`.** `table.filter(...)` keeps a row when the callback returns true. The callback is `stmt.where ? evalExpr(stmt.where, row) === true : true`: with no `WHERE` every row is kept, and with one the row survives only when the condition evaluates to exactly `true`. The `=== true` is deliberate. `evalExpr` returns a `Value` — `string | number | boolean` — and a `WHERE` that is only truthy, not literally `true`, should not pass a filter that promises booleans. Comparing against `true` turns any non-boolean result into a rejection rather than a surprise.
+**Filter by `WHERE`.** `table.filter(...)` keeps a row when the callback returns true. The callback is `stmt.where ? evalExpr(stmt.where, row) === true : true`: with no `WHERE` every row is kept, and with one the row survives only when the condition evaluates to exactly `true`. The `=== true` is deliberate. `evalExpr` returns a `Value` (`string | number | boolean`) and a `WHERE` that is only truthy, not literally `true`, should not pass a filter that promises booleans. Comparing against `true` turns any non-boolean result into a rejection rather than a surprise.
 
-**Sort by `ORDER BY`.** When `orderBy` is present, the rows are sorted with the *same* `order` comparator the `<` and `>` operators use. `order(a[column], b[column])` returns a negative number, zero, or a positive number — exactly the contract `Array.prototype.sort` wants from its comparator. `direction === "ASC" ? d : -d` flips the sign for a descending sort: negating a comparator reverses the order. The sort runs on a copy, `[...rows]`, because `sort` mutates the array it is given and the filtered list should not be disturbed in place.
+**Sort by `ORDER BY`.** When `orderBy` is present, the rows are sorted with the *same* `order` comparator the `<` and `>` operators use. `order(a[column], b[column])` returns a negative number, zero, or a positive number, exactly the contract `Array.prototype.sort` wants from its comparator. `direction === "ASC" ? d : -d` flips the sign for a descending sort: negating a comparator reverses the order. The sort runs on a copy, `[...rows]`, because `sort` mutates the array it is given and the filtered list should not be disturbed in place.
 
-**Project the columns.** `rows.map((row) => project(stmt.columns, row))` reshapes each surviving row. `project` returns the row untouched when any selected column is `Star`; otherwise it builds a fresh object holding only the named columns. That is the difference between `SELECT *` and `SELECT name` — the first keeps every field, the second narrows each row down to the chosen keys.
+**Project the columns.** `rows.map((row) => project(stmt.columns, row))` reshapes each surviving row. `project` returns the row untouched when any selected column is `Star`; otherwise it builds a fresh object holding only the named columns. That is the difference between `SELECT *` and `SELECT name`: the first keeps every field, the second narrows each row down to the chosen keys.
 
 ## Running real queries
 
@@ -210,7 +210,7 @@ for (const r of execute(q2, db)) console.log(JSON.stringify(r))
 EOF
 ```
 
-The import names a value, `execute`, and two types, `Database` and `SelectStatement`, in one line — `import { execute, type Database, ... }` tags the type-only names with `type` so a build knows they vanish at runtime. The path is `"./engine"` with no `.ts` on the end; the engine file sits next to this one, and both `tsx` and the type-checker resolve the bare name to `engine.ts`.
+The import names a value, `execute`, and two types, `Database` and `SelectStatement`, in one line: `import { execute, type Database, ... }` tags the type-only names with `type` so a build knows they vanish at runtime. The path is `"./engine"` with no `.ts` on the end; the engine file sits next to this one, and both `tsx` and the type-checker resolve the bare name to `engine.ts`.
 
 ```console
 $ tsx query.ts
@@ -222,11 +222,11 @@ q2:
 {"name":"Ada","age":36}
 ```
 
-`q1` is `SELECT name FROM users WHERE age > 40 ORDER BY age DESC`. Three of the four users are over 40 — Linus (54), Grace (85), Dennis (41) — Ada (36) is filtered out, the three are sorted by age descending, and projection drops `age`, leaving just the names: Grace, Linus, Dennis. `q2` is `SELECT * FROM users WHERE name = 'Ada'`. One row matches, there is no `ORDER BY`, and `*` keeps every field, so the whole `{ name: "Ada", age: 36 }` comes back.
+`q1` is `SELECT name FROM users WHERE age > 40 ORDER BY age DESC`. Three of the four users are over 40, namely Linus (54), Grace (85), Dennis (41). Ada (36) is filtered out, the three are sorted by age descending, and projection drops `age`, leaving just the names: Grace, Linus, Dennis. `q2` is `SELECT * FROM users WHERE name = 'Ada'`. One row matches, there is no `ORDER BY`, and `*` keeps every field, so the whole `{ name: "Ada", age: 36 }` comes back.
 
 ## Locking it down with tests
 
-Because the engine is a module, a test file can import `execute` the same way `query.ts` did and assert on what it returns. Two tests cover the two moving parts — filtering and projection:
+Because the engine is a module, a test file can import `execute` the same way `query.ts` did and assert on what it returns. Two tests cover the two moving parts, filtering and projection:
 
 ```console runnable
 $ cat > engine.test.ts <<'EOF'
@@ -273,24 +273,24 @@ $ vitest run
    Duration  241ms
 ```
 
-The matcher is `.toEqual`, not `.toBe`: `execute` returns a fresh array of fresh objects, so `.toBe` (identity) would always fail, while `.toEqual` compares structure — the arrays match when their rows hold the same keys and values. The first test proves `WHERE age > 40` keeps only Grace; the second proves `SELECT name` narrows each row to its `name`. `[[testing]]` is the module that covers Vitest in full — watch mode, the matcher family, and wiring `vitest run` into a pipeline.
+The matcher is `.toEqual`, not `.toBe`: `execute` returns a fresh array of fresh objects, so `.toBe` (identity) would always fail, while `.toEqual` compares structure. The arrays match when their rows hold the same keys and values. The first test proves `WHERE age > 40` keeps only Grace; the second proves `SELECT name` narrows each row to its `name`. `[[testing]]` is the module that covers Vitest in full: watch mode, the matcher family, and wiring `vitest run` into a pipeline.
 
 ```quiz
 id: es-order-contract
 question: "Why can the same `order` helper used by the `<` and `>` operators also sort the rows for `ORDER BY`?"
 options:
-  - text: "It returns a negative number, zero, or a positive number — exactly the comparator contract `Array.prototype.sort` expects"
+  - text: "It returns a negative number, zero, or a positive number: exactly the comparator contract `Array.prototype.sort` expects"
     correct: true
   - "Because `sort` calls the comparison operators on each pair of rows directly"
   - "Because `order` returns a boolean, and `sort` sorts by truthiness"
-  - "It does not — `ORDER BY` needs a separate comparator that returns `true` or `false`"
+  - "It does not: `ORDER BY` needs a separate comparator that returns `true` or `false`"
 explain: "`order` returns a number whose sign says which argument comes first: negative, zero, or positive. That is precisely the contract `Array.prototype.sort` wants from its comparator callback, so the one helper serves both the relational operators and the sort. Negating its result, `direction === \"ASC\" ? d : -d`, flips ascending to descending."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Sorting the array in place.** `Array.prototype.sort` mutates and returns the same array. Call it on a copy, `[...rows].sort(...)`, or the filtered list is reordered under you — a bug that surfaces only when the same rows are read again later.
+- **Sorting the array in place.** `Array.prototype.sort` mutates and returns the same array. Call it on a copy, `[...rows].sort(...)`, or the filtered list is reordered under you, a bug that surfaces only when the same rows are read again later.
 - **Filtering on truthiness instead of `=== true`.** `evalExpr` returns a `Value`, which can be a number or a string. `filter((row) => evalExpr(where, row))` would keep a row whose `WHERE` evaluated to the string `"false"` or the number `1`. Comparing against `true` keeps the filter honest about wanting a boolean.
 - **Trusting `db[stmt.from]` to be a table.** `Record<string, Table>` types every key as present, but the object does not actually hold every name. Check for `undefined` before using the result, or an unknown table name reads as `undefined` and the next line crashes with a worse message.
 - **Returning the row object for a named projection.** `SELECT name` must build a new object with only `name`; returning the original row leaks every other column. Only `SELECT *` returns the row unchanged.
@@ -326,7 +326,7 @@ setup: |
   mkdir -p /home/learner/lab/evaluating-the-ast/task-select
 hints:
   - 'Copy the whole engine from the lesson into `engine.ts`, keeping every `export`.'
-  - 'The import is `import { execute, type Database, type SelectStatement } from "./engine"` — no `.ts` on the path.'
+  - 'The import is `import { execute, type Database, type SelectStatement } from "./engine"`, no `.ts` on the path.'
   - '`age >= 18` is `{ kind: "Binary", op: ">=", left: { kind: "Column", name: "age" }, right: { kind: "Number", value: 18 } }`, and `orderBy` is `{ column: "age", direction: "ASC" }`.'
 checks:
   - name: It runs the query in order

@@ -1,7 +1,7 @@
 ---
 id: typed-configuration
 title: "Typed configuration"
-summary: "Flags cover one invocation, but a tool also reads settings that persist — a config file in the project, environment variables in the shell — and those arrive as `unknown`: a parsed JSON blob or a `process.env` string that might be anything, or missing, or wrong; this lesson defines the config shape once as a Zod schema, derives the static `Config` type from it with `z.infer`, and uses `parse` and `safeParse` to turn untrusted input into a fully-typed value with defaults applied — then layers the three sources, defaults under the file under the environment, so the most specific setting wins."
+summary: "Flags cover one invocation, but a tool also reads settings that persist (a config file in the project, environment variables in the shell) and those arrive as `unknown`: a parsed JSON blob or a `process.env` string that might be anything, or missing, or wrong; this lesson defines the config shape once as a Zod schema, derives the static `Config` type from it with `z.infer`, and uses `parse` and `safeParse` to turn untrusted input into a fully-typed value with defaults applied, then layers the three sources, defaults under the file under the environment, so the most specific setting wins."
 minutes: 26
 objectives:
   - "Define a config schema with Zod and derive its type with `z.infer`"
@@ -10,7 +10,7 @@ objectives:
   - "Turn Zod issues into a short, readable error report and a non-zero exit"
   - "Layer defaults, a config file and environment variables so the most specific wins"
 sources:
-  - title: "Zod — TypeScript-first schema validation"
+  - title: "Zod: TypeScript-first schema validation"
     url: https://zod.dev/
   - title: "Node.js: fs.readFileSync(path[, options])"
     url: https://nodejs.org/api/fs.html#fsreadfilesyncpath-options
@@ -20,7 +20,7 @@ resources:
   - title: "Zod on npm"
     url: https://www.npmjs.com/package/zod
     kind: reference
-    note: "Version and install notes for the `zod` package this lab uses; the schema API — `.default()`, `.int()`, `.positive()`, `safeParse` — is documented from the home page."
+    note: "Version and install notes for the `zod` package this lab uses; the schema API (`.default()`, `.int()`, `.positive()`, `safeParse`) is documented from the home page."
   - title: "Node.js: process.env"
     url: https://nodejs.org/api/process.html#processenv
     kind: docs
@@ -29,9 +29,9 @@ resources:
 
 ## Config is untrusted input
 
-Command-line flags are one source of settings, but they describe a single invocation. A tool also has settings that persist across runs: which file to store tasks in, whether to colourise output, how many items to show. Those live in a config file the user edits — say `.todorc.json` — and in environment variables. Both are *outside* your program, which means both are `unknown` from the type system's point of view: `JSON.parse` returns `any`, a hand-written config file can contain anything, and `process.env.TODO_LIMIT` is a `string | undefined` that might read `"twenty"`. You cannot trust the shape, so you validate it at the boundary and hand the rest of the program a value it *can* trust.
+Command-line flags are one source of settings, but they describe a single invocation. A tool also has settings that persist across runs: which file to store tasks in, whether to colourise output, how many items to show. Those live in a config file the user edits (say `.todorc.json`) and in environment variables. Both are *outside* your program, which means both are `unknown` from the type system's point of view: `JSON.parse` returns `any`, a hand-written config file can contain anything, and `process.env.TODO_LIMIT` is a `string | undefined` that might read `"twenty"`. You cannot trust the shape, so you validate it at the boundary and hand the rest of the program a value it *can* trust.
 
-This is the job [[runtime-validation]] set up in general; here you apply it to one concrete thing — the tool's config — with Zod. The pattern is: write the schema once, let the static type and the runtime check both come from it, and never let an unvalidated blob past the edge.
+This is the job [[runtime-validation]] set up in general; here you apply it to one concrete thing (the tool's config) with Zod. The pattern is: write the schema once, let the static type and the runtime check both come from it, and never let an unvalidated blob past the edge.
 
 ## One schema, and the type comes from it
 
@@ -68,9 +68,9 @@ console.log(loadConfig(path))
 EOF
 ```
 
-The schema is the whole specification. `file` is a string that defaults to `"todos.json"`. `color` is a boolean defaulting to `true`. `limit` is a number that must be an integer (`.int()`) and greater than zero (`.positive()`), defaulting to `20`. `type Config = z.infer<typeof ConfigSchema>` reads that shape back out as a static type — `{ file: string; color: boolean; limit: number }` — so you write the shape exactly once and the type stays in lockstep with the validation. Change the schema and the type changes with it; they can never drift.
+The schema is the whole specification. `file` is a string that defaults to `"todos.json"`. `color` is a boolean defaulting to `true`. `limit` is a number that must be an integer (`.int()`) and greater than zero (`.positive()`), defaulting to `20`. `type Config = z.infer<typeof ConfigSchema>` reads that shape back out as a static type (`{ file: string; color: boolean; limit: number }`) so you write the shape exactly once and the type stays in lockstep with the validation. Change the schema and the type changes with it; they can never drift.
 
-`loadConfig` reads the file, and if it cannot — missing file, unreadable — it parses `{}` instead, which makes every field fall back to its default. That `catch` is deliberate: an absent config file is normal, not an error. Write a valid config and load it:
+`loadConfig` reads the file, and if it cannot (missing file, unreadable) it parses `{}` instead, which makes every field fall back to its default. That `catch` is deliberate: an absent config file is normal, not an error. Write a valid config and load it:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -83,7 +83,7 @@ $ node config.ts valid.todorc.json
 { file: 'work.json', color: true, limit: 5 }
 ```
 
-The file set `file` and `limit`; `color` was absent, so the schema filled in its default `true`. What came back is a complete, typed `Config` — no missing fields, no `undefined`. And if the file is missing entirely, the defaults carry the whole thing:
+The file set `file` and `limit`; `color` was absent, so the schema filled in its default `true`. What came back is a complete, typed `Config`: no missing fields, no `undefined`. And if the file is missing entirely, the defaults carry the whole thing:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -101,12 +101,12 @@ options:
   - "A runtime function that validates values"
   - "A deep copy of the schema object"
   - "Nothing at runtime, and nothing useful at compile time either"
-explain: "`z.infer` reads a schema's TypeScript type back out. You define the shape once as a Zod schema — which also does the runtime validation — and derive the static type from it, so the two cannot disagree."
+explain: "`z.infer` reads a schema's TypeScript type back out. You define the shape once as a Zod schema (which also does the runtime validation) and derive the static type from it, so the two cannot disagree."
 ```
 
 ## parse throws; safeParse hands you a result
 
-`ConfigSchema.parse(x)` returns a typed value on success and *throws* a `ZodError` on failure. For a config file the user typed by hand, a thrown error with a stack trace is a poor experience. Watch what a bad value produces — `limit: -3` violates `.positive()` — with the raw `parse` (this throws, so the block shows the error, not a clean exit):
+`ConfigSchema.parse(x)` returns a typed value on success and *throws* a `ZodError` on failure. For a config file the user typed by hand, a thrown error with a stack trace is a poor experience. Watch what a bad value produces (`limit: -3` violates `.positive()`) with the raw `parse` (this throws, so the block shows the error, not a clean exit):
 
 ```console
 $ cat > bad.todorc.json <<'EOF'
@@ -130,7 +130,7 @@ ZodError: [
 ...
 ```
 
-The information is all there — `path: ["limit"]`, `message: "Too small: expected number to be >0"` — but it is buried in a stack trace. The fix is `safeParse`, which never throws: it returns `{ success: true, data }` or `{ success: false, error }`, so you can inspect the issues and print something a human reads. Write `config_safe.ts`:
+The information is all there (`path: ["limit"]`, `message: "Too small: expected number to be >0"`), but it is buried in a stack trace. The fix is `safeParse`, which never throws: it returns `{ success: true, data }` or `{ success: false, error }`, so you can inspect the issues and print something a human reads. Write `config_safe.ts`:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -170,7 +170,7 @@ console.log(loadConfig(path))
 EOF
 ```
 
-On failure it walks `result.error.issues` — each issue has a `path` (the field that failed) and a `message` — prints one readable line per problem to stderr, and exits non-zero. On success, `result.data` is the typed, defaulted `Config`. Run it against the bad file:
+On failure it walks `result.error.issues`. Each issue has a `path` (the field that failed) and a `message`. It prints one readable line per problem to stderr, and exits non-zero. On success, `result.data` is the typed, defaulted `Config`. Run it against the bad file:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -181,7 +181,7 @@ Invalid config in bad.todorc.json:
 exit 1
 ```
 
-A clean two lines and a non-zero exit — a message the user can act on, and a status a script can test. The good file still works and exits zero:
+A clean two lines and a non-zero exit: a message the user can act on, and a status a script can test. The good file still works and exits zero:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -199,12 +199,12 @@ options:
   - "`safeParse` is faster"
   - "`parse` does not apply defaults but `safeParse` does"
   - "`safeParse` skips validation and always succeeds"
-explain: "Both validate and both apply defaults. The difference is failure handling: `parse` throws a `ZodError`, while `safeParse` returns a discriminated result you can branch on — ideal for turning a bad config into a one-line message and a non-zero exit."
+explain: "Both validate and both apply defaults. The difference is failure handling: `parse` throws a `ZodError`, while `safeParse` returns a discriminated result you can branch on, ideal for turning a bad config into a one-line message and a non-zero exit."
 ```
 
 ## Layer the environment on top
 
-A config file is one source; the environment is another. The convention is a precedence order: built-in defaults at the bottom, the config file over them, environment variables over that — so the most specific setting wins. Because `process.env` values are always strings (or `undefined`), the environment layer has to convert before Zod checks the types. Write `config_env.ts`:
+A config file is one source; the environment is another. The convention is a precedence order: built-in defaults at the bottom, the config file over them, environment variables over that, so the most specific setting wins. Because `process.env` values are always strings (or `undefined`), the environment layer has to convert before Zod checks the types. Write `config_env.ts`:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -269,7 +269,7 @@ $ TODO_LIMIT=7 node config_env.ts nope.json
 { file: 'todos.json', color: true, limit: 7 }
 ```
 
-One schema still validates everything, whichever layer a value came from. If `TODO_LIMIT` were `"-1"` or `"abc"`, the same `.int().positive()` check that guards the file would reject it — the environment is not a bypass around validation, it is just another untrusted source feeding the same schema.
+One schema still validates everything, whichever layer a value came from. If `TODO_LIMIT` were `"-1"` or `"abc"`, the same `.int().positive()` check that guards the file would reject it: the environment is not a bypass around validation, it is just another untrusted source feeding the same schema.
 
 ```mistakes
 - **Trusting `JSON.parse`.** It returns `any`, so every property is silently typed as whatever you assume. Run the result through a schema before using it; that is the whole point of validating at the boundary.
@@ -285,7 +285,7 @@ One schema still validates everything, whichever layer a value came from. If `TO
 id: tc-schema
 title: Validate a config with a Zod schema
 goal: |
-  Work in `~/lab/a-cli-tool`. Write `settings.ts` that defines a Zod schema for an object with two fields — `name` (a string, default `"anon"`) and `retries` (an integer, zero or greater, default `3`) — reads a JSON file named on the command line, validates it with `safeParse`, and on success prints the parsed object. On failure it must print a line starting `invalid:` and exit non-zero.
+  Work in `~/lab/a-cli-tool`. Write `settings.ts` that defines a Zod schema for an object with two fields: `name` (a string, default `"anon"`) and `retries` (an integer, zero or greater, default `3`). It reads a JSON file named on the command line, validates it with `safeParse`, and on success prints the parsed object. On failure it must print a line starting `invalid:` and exit non-zero.
 
   For a file holding `{ "name": "ada" }` it prints:
 
@@ -302,7 +302,7 @@ setup: |
   printf '%s\n' '{ "retries": -1 }' > bad.json
 hints:
   - "The schema: `z.object({ name: z.string().default(\"anon\"), retries: z.number().int().min(0).default(3) })`."
-  - "`retries` zero-or-greater is `.int().min(0)` (or `.nonnegative()`), not `.positive()` — `.positive()` would reject `0`."
+  - "`retries` zero-or-greater is `.int().min(0)` (or `.nonnegative()`), not `.positive()`, since `.positive()` would reject `0`."
   - "On `!result.success`, print `invalid:` plus the issues and call `process.exit(1)`; otherwise `console.log(result.data)`."
 checks:
   - name: A valid file parses and fills the default

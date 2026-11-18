@@ -778,7 +778,7 @@ For more information about this error, try `rustc --explain E0152`.
 E0152 names the item, `panic_impl`, and says where the first one is: in `std`. That is the same slot the `bare` program filled by hand, and `std` had been filling it in every other program in this course.
 
 - "Most lang items are defined by core", which is why a `no_std` crate still has operators, `Sized`, `Copy` and `Sync`: "the traits corresponding to the ==, <, dereferencing (*) and + (etc.) operators are all marked with lang items", and so are "the traits in core::marker used to indicate types of various kinds; e.g. lang items sized, sync and copy".
-- "Lang items are loaded lazily by the compiler", so a program pays for one only when it uses the feature behind it, and "rustc will emit an error when an item is needed but not found in the current crate or any that it depends on" — which is the message the first build of `bare` printed.
+- "Lang items are loaded lazily by the compiler", so a program pays for one only when it uses the feature behind it, and "rustc will emit an error when an item is needed but not found in the current crate or any that it depends on", which is the message the first build of `bare` printed.
 - Two of them have stable attributes of their own, `#[panic_handler]` and `#[global_allocator]`, and those are the ones a `no_std` program is expected to write. The rest are `core`'s to define, and naming one yourself is nightly work:
 
 ```console runnable
@@ -804,7 +804,7 @@ E0658 is the error for a nightly feature on a stable compiler. Reaching for `#[l
 
 ### A static that nothing refers to
 
-A lang item is a definition the compiler looks for. The opposite problem is a definition nothing looks for, which is the normal fate of a table some other program reads out of the binary. The `used` attribute "forces a static to be kept in the output object file" — object file, not the final binary: "The linker, however, is still free to remove it."
+A lang item is a definition the compiler looks for. The opposite problem is a definition nothing looks for, which is the normal fate of a table some other program reads out of the binary. The `used` attribute "forces a static to be kept in the output object file" (object file, not the final binary): "The linker, however, is still free to remove it."
 
 ```console runnable
 $ cat statics.rs
@@ -848,7 +848,7 @@ $ LC_ALL=C nm -C statics.o
 
 - `S1` has `#[used]`, and nothing refers to it. It is in the object file because the attribute says so.
 - `S2` is private and unreferenced, so it is gone.
-- `S3` is public, so another crate could name it, and it stays. Its `R` is an uppercase letter, which `nm` uses for a global symbol in read-only data; `S4`'s lowercase `r` means a local one, kept because `s4` hands out a reference to it and `s4` itself is public — the `T` on the last line is a global symbol in the text, the code.
+- `S3` is public, so another crate could name it, and it stays. Its `R` is an uppercase letter, which `nm` uses for a global symbol in read-only data; `S4`'s lowercase `r` means a local one, kept because `s4` hands out a reference to it and `s4` itself is public. The `T` on the last line is a global symbol in the text, the code.
 - `S5` is referred to only by a private function that nobody calls, and both are gone.
 
 "The used attribute may only be applied to static items", and rustc says so plainly:
@@ -907,7 +907,7 @@ $ nm target/thumbv7em-none-eabihf/debug/config | wc -l
 0
 ```
 
-The warning says it: the static is never used. Nothing in the program refers to `CONFIG`, so it never reached the object file, and the section it asked for is not in the binary at all — `grep -c` counts no line, and the binary has no symbols. Add the attribute:
+The warning says it: the static is never used. Nothing in the program refers to `CONFIG`, so it never reached the object file, and the section it asked for is not in the binary at all: `grep -c` counts no line, and the binary has no symbols. Add the attribute:
 
 ```console runnable
 $ sed -n "7,10p" src/main.rs
@@ -952,7 +952,7 @@ options:
     correct: true
   - text: "`pub`, so the section is exported"
     why: "A private static with `#[used]` is kept; a `pub` one in a binary crate still has no other crate to refer to it."
-  - text: Nothing — `link_section` is enough on its own
+  - text: "Nothing: `link_section` is enough on its own"
     why: "The build warns that the static is never used, and `readelf` finds no such section in the output."
 explain: "`#[used]` forces the static into the object file and counts as a use, so the dead-code warning goes too. The linker is still allowed to drop it, which is what a linker script's KEEP is for."
 ```

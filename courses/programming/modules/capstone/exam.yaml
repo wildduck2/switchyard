@@ -1,0 +1,531 @@
+id: capstone-exam
+title: "[[capstone]] exam: Capstone: a budget tracker"
+intro: Questions on reading a spec, planning with the design recipe, testing first and finishing a program, many of them asking what a piece of the tracker prints. Then the practical part, on a copy of the finished tracker that has a bug in it, and a new command to add from its spec.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-spec-what
+    question: Which of these belongs in a program's spec?
+    options:
+      - text: "`budget remove 9` with three entries prints `budget: there is no entry 9; the list has 3` and changes nothing"
+        correct: true
+      - text: "`remove` calls `Vec::remove` with `number - 1`"
+        why: "That is how the code does it. A spec says what the program does as seen from outside, so the code can change while the spec stays."
+      - text: "The tracker should be easy to use"
+        why: "Too vague to check. A spec says something a person can test the program against."
+    explain: "A spec describes behaviour you can check from outside: what you type, what it prints, what it keeps."
+
+  - id: e-cents-equal
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let a = 0.10;
+          let b = 0.20;
+          println!("{}", a + b == 0.30);
+          let cents = 10 + 20;
+          println!("{}", cents == 30);
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`false`, then `true`"
+        correct: true
+      - text: "`true`, then `true`"
+        why: "0.1 and 0.2 have no exact binary form, so their sum is not exactly the `f64` closest to 0.3."
+      - text: "`false`, then `false`"
+        why: "Whole numbers are exact: 10 + 20 is 30."
+    explain: "That is why the tracker keeps money as whole cents in a `u64`."
+
+  - id: e-format-amount
+    question: |
+      `format_amount` writes cents this way. What does the program print?
+
+      ```rust
+      fn main() {
+          let cents = 905;
+          println!("{}.{:02}", cents / 100, cents % 100);
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`9.05`"
+        correct: true
+      - text: "`9.5`"
+        why: "`{:02}` writes the 5 at least two digits wide, with a zero in front."
+      - text: "`90.5`"
+        why: "905 / 100 is 9 in integer division, and 905 % 100 is 5."
+    explain: "Integer division gives the whole part, the remainder the cents, and `{:02}` keeps the zero."
+
+  - id: e-parse-plus
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("{:?}", "+7".parse::<u32>());
+          println!("{:?}", "07".parse::<u32>());
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`Ok(7)`, then `Ok(7)`"
+        correct: true
+      - text: "An `Err`, then `Ok(7)`"
+        why: "`parse` accepts a leading `+`. That is why the tracker checks that each piece is digits first."
+      - text: "`Ok(7)`, then an `Err`"
+        why: "A leading zero is fine; it disappears when the text becomes a number."
+    explain: "Checking for digits before `parse` refuses `+7` where the spec wants only digits."
+
+  - id: e-split-dot
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let parts: Vec<&str> = "12.".split('.').collect();
+          println!("{parts:?}");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`[\"12\", \"\"]`"
+        correct: true
+      - text: "`[\"12\"]`"
+        why: "`split` keeps the empty piece after the last `.`. That empty piece is how `parse_amount` refuses `12.`."
+      - text: "`[\"12.\"]`"
+        why: "`split` cuts at every `.` and leaves the dots out."
+    explain: "`split` never loses text, and an empty piece is still a piece."
+
+  - id: e-splitn
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let parts: Vec<&str> = "a,b,c,d,e".splitn(3, ',').collect();
+          println!("{parts:?}");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`[\"a\", \"b\", \"c,d,e\"]`"
+        correct: true
+      - text: "`[\"a\", \"b\", \"c\"]`"
+        why: "`splitn` does not drop the rest: the last piece holds everything after the last cut."
+      - text: "`[\"a\", \"b\", \"c\", \"d\", \"e\"]`"
+        why: "That is `split`. `splitn(3, ...)` makes at most 3 pieces."
+    explain: "`parse_line` uses `splitn(4, ',')` so a note keeps its commas."
+
+  - id: e-lines-count
+    question: "What does `println!(\"{}\", \"x\\n\\ny\\n\".lines().count());` print?"
+    shuffle: false
+    options:
+      - text: "`3`"
+        correct: true
+      - text: "`2`"
+        why: "`lines()` gives the empty line between `x` and `y` too; `parse_file` skips it itself."
+      - text: "`4`"
+        why: "A line break ends a line; the last one does not start an empty fourth line."
+    explain: "Blank lines are lines, which is why a bad line's number counts them."
+
+  - id: e-enumerate
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for (index, line) in "rent\nfood".lines().enumerate() {
+              print!("{index}:{line} ");
+          }
+          println!();
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`0:rent 1:food`"
+        correct: true
+      - text: "`1:rent 2:food`"
+        why: "`enumerate` counts from 0. That is why `parse_file` writes `index + 1` for people."
+      - text: "`0:rent` and `1:food` on two lines"
+        why: "`print!` does not end the line; only the `println!()` at the end does."
+    explain: "A list counts from 0 and people from 1; the tracker's messages use people's numbers."
+
+  - id: e-btreemap-order
+    question: |
+      What does this program print?
+
+      ```rust
+      use std::collections::BTreeMap;
+
+      fn main() {
+          let mut totals = BTreeMap::new();
+          totals.insert("rent", 65000);
+          totals.insert("bills", 4000);
+          totals.insert("food", 3250);
+          for (name, cents) in &totals {
+              println!("{name} {cents}");
+          }
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`bills 4000`, `food 3250`, `rent 65000`"
+        correct: true
+      - text: "`rent 65000`, `bills 4000`, `food 3250`"
+        why: "A `BTreeMap` gives its keys back sorted, not in the order they were inserted."
+      - text: "`rent 65000`, `food 3250`, `bills 4000`"
+        why: "The keys are sorted, not the values."
+    explain: "Sorted keys, every run the same, which is why the report uses a `BTreeMap`."
+
+  - id: e-derived-order
+    question: |
+      What does this program print?
+
+      ```rust
+      #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+      enum Size {
+          Large,
+          Small,
+          Medium,
+      }
+
+      fn main() {
+          let mut sizes = vec![Size::Small, Size::Medium, Size::Large];
+          sizes.sort();
+          println!("{sizes:?}");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`[Large, Small, Medium]`"
+        correct: true
+      - text: "`[Small, Medium, Large]`"
+        why: "A derived `Ord` knows nothing about what the names mean. It orders variants as they are written."
+      - text: "`[Large, Medium, Small]`"
+        why: "That is alphabetical order. A derived `Ord` uses the order the variants are written in."
+    explain: "That is why `Category`'s variants are written in the order the report shows them."
+
+  - id: e-count-entry
+    question: |
+      What does this program print?
+
+      ```rust
+      use std::collections::BTreeMap;
+
+      fn main() {
+          let mut count = BTreeMap::new();
+          for word in ["food", "rent", "food", "fun", "food"] {
+              *count.entry(word).or_insert(0) += 1;
+          }
+          println!("{count:?}");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`{\"food\": 3, \"fun\": 1, \"rent\": 1}`"
+        correct: true
+      - text: "`{\"food\": 3, \"rent\": 1, \"fun\": 1}`"
+        why: "The keys come out sorted, and `fun` sorts before `rent`."
+      - text: "`{\"food\": 1, \"fun\": 1, \"rent\": 1}`"
+        why: "`or_insert(0)` starts a new key at 0 only once; each later `food` adds 1 to the total already there."
+    explain: "`entry` and `or_insert` find or start a key's value, and `*` adds to it."
+
+  - id: e-vec-remove
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let mut amounts = vec![10, 20, 30];
+          let removed = amounts.remove(1);
+          println!("{removed} {amounts:?}");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`20 [10, 30]`"
+        correct: true
+      - text: "`10 [20, 30]`"
+        why: "Position 1 is the second item; a `Vec` counts from 0."
+      - text: "`20 [10, 0, 30]`"
+        why: "`remove` takes the item out and moves the rest up; no gap is left."
+    explain: "Entry number `n` in the list is position `n - 1` in the `Vec`."
+
+  - id: e-widths
+    question: "What does `println!(\"[{:>5}] [{:<5}]\", \"2.75\", \"fun\");` print?"
+    shuffle: false
+    options:
+      - text: "`[ 2.75] [fun  ]`"
+        correct: true
+      - text: "`[2.75 ] [  fun]`"
+        why: "`>` puts the value on the right of its width and `<` on the left."
+      - text: "`[2.75] [fun]`"
+        why: "A width of 5 fills with spaces up to 5 characters."
+    explain: "Amounts on the right, names on the left: the list's columns line up."
+
+  - id: e-join-empty
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let words = ["Lunch", "with", "Sam"];
+          println!("[{}]", words.join("-"));
+          println!("[{}]", words[3..].join(" "));
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`[Lunch-with-Sam]`, then `[]`"
+        correct: true
+      - text: "`[Lunch-with-Sam]`, then it panics"
+        why: "`words[3..]` on three words is the empty slice after the last one, which is allowed."
+      - text: "`[Lunch-with-Sam-]`, then `[]`"
+        why: "`join` puts the text between items, not after the last."
+    explain: "That is how `add` with nothing after the amount gets an empty note."
+
+  - id: e-trim-end
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          let line = format!("{:>3}  {}  {}", 3, "fun", "");
+          println!("[{line}]");
+          println!("[{}]", line.trim_end());
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`[  3  fun  ]`, then `[  3  fun]`"
+        correct: true
+      - text: "`[  3  fun  ]`, then `[3  fun]`"
+        why: "`trim_end` takes spaces off the end only; `trim` would take them off both ends."
+      - text: "`[3  fun]`, then `[3  fun]`"
+        why: "`{:>3}` writes the 3 on the right of three places, so two spaces come first."
+    explain: "`list` uses `trim_end` so an entry with no note leaves no spaces at the end of its line."
+
+  - id: e-range-contains
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          for day in [0, 1, 31, 32] {
+              print!("{day}:{} ", !(1..=31).contains(&day));
+          }
+          println!();
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`0:true 1:false 31:false 32:true`"
+        correct: true
+      - text: "`0:true 1:false 31:true 32:true`"
+        why: "`1..=31`, with `=`, includes 31."
+      - text: "`0:false 1:true 31:true 32:false`"
+        why: "The `!` in front asks \"is it outside 1 to 31\"."
+    explain: "Clippy's `!(1..=31).contains(&day)` asks the same question as `day < 1 || day > 31`."
+
+  - id: e-test-first
+    question: What does writing a function's tests first mean?
+    options:
+      - text: Turning its examples into tests before its body exists, so they describe what the body must do
+        correct: true
+      - text: Running the tests before running the program
+        why: "That is a good habit, but test first is about when the tests are written: before the code they test."
+      - text: Writing the test function above the function it tests in the file
+        why: "Where the test sits does not matter. It is written first in time."
+    explain: "Written first, from the spec, the tests check what the code must do, not what it happens to do."
+
+  - id: e-catch-a-bug
+    question: "Your tests for `parse_amount` pass with the right version and also with a wrong one that takes `0` as money. What do they lack?"
+    options:
+      - text: "A test that says `parse_amount(\"0\")` is an error"
+        correct: true
+      - text: "More tests of ordinary amounts such as `12.50`"
+        why: "Both versions agree on ordinary amounts. Only an awkward example, here 0, tells them apart."
+      - text: Nothing; a test suite that passes is finished
+        why: "A suite that cannot tell a wrong version from the right one has a gap where the bug is."
+    explain: "Good tests fail on wrong versions; the awkward examples are the ones that make them fail."
+
+  - id: e-question-mark
+    question: "In `parse_line`, what does `let date = Date::parse(fields[0])?;` do when the date is wrong?"
+    options:
+      - text: "`parse_line` returns `Date::parse`'s `Err` at once, message and all"
+        correct: true
+      - text: The program panics with the date's message
+        why: "`?` returns the error to the caller; it never panics."
+      - text: "`date` is set to a default date and `parse_line` goes on"
+        why: "There is no default. `?` either takes the value out of `Ok` or returns the `Err`."
+    explain: "`?` passes an error up unchanged, so the spec's message reaches the person."
+
+  - id: e-run-order
+    question: "Why does `run` call `parse_args` before `load`?"
+    options:
+      - text: A wrong command then fails before the file is touched, so the tracker changes nothing on an error
+        correct: true
+      - text: "`load` cannot be called before `parse_args`"
+        why: "It could. The order is a choice, made so that every check happens before any change."
+      - text: To make the program faster
+        why: "Speed is not the reason. Check everything, then do it, then save."
+    explain: "Every `?` in `run` leaves before `save`, which is how one rule protects the file on every error."
+
+  - id: e-stderr
+    question: "Why does `main` print errors with `eprintln!` and exit with code 1?"
+    options:
+      - text: Standard error and a failing exit code let a person, and a script that runs the tracker, tell a failure from a result
+        correct: true
+      - text: "`println!` cannot print errors"
+        why: "It can print anything. Errors go to standard error so that output kept with `>` or a pipe holds only results."
+      - text: An exit code of 1 makes the program run again
+        why: "The exit code only reports how the program ended: 0 worked, anything else did not."
+    explain: "Results on standard output, complaints on standard error, and the exit code says which happened."
+
+  - id: e-missing-docs
+    question: "Where does `#![warn(missing_docs)]` go to check the whole library?"
+    options:
+      - text: "At the very top of `src/lib.rs`, before any item"
+        correct: true
+      - text: "Above the first `pub fn` it should check"
+        why: "`#!` is an inner attribute for the thing it is inside; below an item it is an error."
+      - text: "In `src/main.rs`"
+        why: "The binary has nothing public. The library's public items are what other code and its documentation use."
+    explain: "An inner attribute at the top of `lib.rs` applies to the whole crate."
+
+  - id: e-run-tests-by-name
+    question: In the tracker's folder, run only the tests whose names contain `date`.
+    accept: [cargo test date]
+    pattern: '^cargo test date$'
+    placeholder: cargo …
+
+  - id: e-clippy-tests
+    question: Run Clippy on the whole project, its tests included.
+    accept: [cargo clippy --all-targets]
+    pattern: '^cargo clippy --all-targets$'
+    placeholder: cargo clippy …
+
+practical:
+  intro: |
+    Both tasks work on a copy of the finished tracker in `~/lab/capstone/exam/budget`, which **Prepare the sandbox for this task** makes if it is not there. Its tests pass, it is lint-clean, and it has one bug the tests do not catch. Run it with `cargo run -q -- ...` in that folder, as in the lessons.
+  tasks:
+    - id: p-tenths
+      title: A fare of 2.5
+      goal: |
+        Someone using the tracker writes: "I added a bus fare of 2.5, and it says 2.05." Reproduce it in `~/lab/capstone/exam/budget`, write a test that fails because of the bug, then fix the code so that every amount the spec allows reads as it should.
+
+        The checks run the program, and swap in versions of `parse_amount` to see that your tests catch this bug and pass the right version.
+      hints:
+        - "`cargo run -q -- add 2026-11-04 transport 2.5 Bus` reproduces it. Which function turns `2.5` into cents?"
+        - "One digit after the point is tenths, so `5` is 50 cents."
+      folder: /home/learner/lab/capstone/exam/budget
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: budget add reads 2.5 as 2.50
+          run: |
+            @include shared/bt.sh
+            printf '' | bt out /home/learner/lab/capstone/exam/budget add 2026-11-04 transport 2.5 Bus
+            printf '' | bt file /home/learner/lab/capstone/exam/budget add 2026-11-04 transport 0.1
+          expect: |-
+            added: 2026-11-04 transport 2.50 Bus
+            2026-11-04,transport,0.10,
+        - name: parse_amount reads one decimal place as tenths, and two as cents
+          run: |
+            sy-test /home/learner/lab/capstone/exam/budget <<'RS'
+            use budget::money::parse_amount;
+            #[test]
+            fn tenths_and_cents() {
+                assert_eq!(parse_amount("2.5"), Ok(250));
+                assert_eq!(parse_amount("12.5"), Ok(1250));
+                assert_eq!(parse_amount("0.1"), Ok(10));
+                assert_eq!(parse_amount("12.05"), Ok(1205));
+                assert_eq!(parse_amount("12"), Ok(1200));
+                assert_eq!(parse_amount("12.345"), Err("amount `12.345` has more than two decimal places".to_string()));
+            }
+            RS
+          expect: ok
+        - name: Your tests catch the bug
+          run: |
+            @include shared/tests.sh
+            swapped /home/learner/lab/capstone/exam/budget money.rs '' parse_amount <<'RS'
+            @include shared/sol/bug-exam-amount-tenths.rs
+            RS
+          match: '[0-9]+ passed, [1-9][0-9]* failed'
+        - name: Your tests pass with a parse_amount that is right
+          run: |
+            @include shared/tests.sh
+            swapped /home/learner/lab/capstone/exam/budget money.rs '' parse_amount <<'RS'
+            @include shared/sol/bug-exam-amount-ok.rs
+            RS
+          match: '[1-9][0-9]* passed, 0 failed'
+      solution: |
+        cd /home/learner/lab/capstone/exam/budget
+        cat > src/money.rs <<'RS'
+        @include shared/sol/money-2.rs
+        RS
+        cargo test -q money
+    - id: p-total
+      title: The total command
+      goal: |
+        Add a command to the tracker in `~/lab/capstone/exam/budget`: `budget total CATEGORY` prints the category's name, a colon, a space, and the total spent in it with two decimal places, such as `food: 32.50`; a category with no entries prints `fun: 0.00`. With no word, or more than one, after `total`, it is the error `total needs one category`; an unknown category is the spec's usual error. Errors go to standard error after `budget: `, with exit code 1. The other commands keep working, every test passes, and the tracker stays lint-clean.
+      hints:
+        - "A new variant, `Total(Category)`, an arm in `parse_args` and an arm in `run`: the compiler points at the `match` in `run` once the variant exists."
+        - "`Category::parse(&args[1])?` gives the category, or the usual error."
+        - "Add up `entry.amount` for each entry whose `category` equals the one asked for, and write it with `format_amount`."
+      folder: /home/learner/lab/capstone/exam/budget
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: budget total prints a category's total
+          run: |
+            @include shared/bt.sh
+            for c in food fun rent; do printf '2026-11-01,rent,650.00,\n2026-11-03,food,12.50,Lunch\n2026-10-28,food,20.00,Market\n' | bt out /home/learner/lab/capstone/exam/budget total $c; done
+          expect: |-
+            food: 32.50
+            fun: 0.00
+            rent: 650.00
+        - name: A wrong total is an error on standard error, with exit code 1
+          run: |
+            @include shared/bt.sh
+            printf '' | bt err /home/learner/lab/capstone/exam/budget total toys
+            printf '' | bt err /home/learner/lab/capstone/exam/budget total
+            printf '' | bt err /home/learner/lab/capstone/exam/budget total food fun
+          expect: |-
+            budget: unknown category `toys` (use food, rent, transport, bills, fun or other)
+            exit 1
+            budget: total needs one category
+            exit 1
+            budget: total needs one category
+            exit 1
+        - name: The other commands still work
+          run: |
+            @include shared/bt.sh
+            printf '2026-11-01,rent,650.00,\n2026-11-03,food,12.50,Lunch\n' | bt out /home/learner/lab/capstone/exam/budget list
+            printf '2026-11-01,rent,650.00,\n' | bt out /home/learner/lab/capstone/exam/budget report
+          expect: |-
+            1  2026-11-01  rent          650.00
+              2  2026-11-03  food           12.50  Lunch
+            by month
+              2026-11       650.00
+            by category
+              rent          650.00
+            total           650.00
+        - name: Every test passes, and Clippy and rustfmt have nothing to say
+          run: |
+            @include shared/tests.sh
+            tests /home/learner/lab/capstone/exam/budget 18
+            sy-lint /home/learner/lab/capstone/exam/budget
+          expect: |-
+            ok
+            ok
+      solution: |
+        cd /home/learner/lab/capstone/exam/budget
+        cat > src/commands.rs <<'RS'
+        @include shared/sol/commands-exam-total.rs
+        RS
+        cargo run -q -- total food

@@ -5,16 +5,16 @@ intro: |
   exports, imported in braces under their exact name, and a default export,
   imported with no braces under a name each importer chooses. Renaming on
   import with `as`, and the namespace import `import * as m` that gathers a
-  module's named exports into one object. Re-exports — `export { x } from`,
+  module's named exports into one object. Re-exports: `export { x } from`,
   `export * from` (which forwards named exports but not a default), and the
   barrel `index.ts` that collects a folder behind one import, along with its
   cost: pulling one name can run every re-exported module's top-level code,
-  as Node does and bundlers often do not. Type-only imports — `import type`
+  as Node does and bundlers often do not. Type-only imports: `import type`
   and inline `{ type X, value }`, erased entirely from the emitted JavaScript,
   and the `verbatimModuleSyntax` rule that reports `TS1484` when a type is
   imported as a value. Dynamic `import()`, which returns a promise of the
   module namespace and runs the module only when awaited, with a default
-  reached through `.default`. What makes a file a module at all — a top-level
+  reached through `.default`. What makes a file a module at all, a top-level
   `import` or `export`, without which the file is a script sharing one global
   scope, where two files declaring the same `const` collide with `TS2451` and
   a top-level `await` is `TS1375` until `export {}` turns the file into a
@@ -33,7 +33,7 @@ questions:
   - id: e-mod-named-import
     question: "A module has `export function area() {...}`. How do you import it?"
     options:
-      - text: "`import { area } from \"./math\"` — in braces, under its exact name"
+      - text: "`import { area } from \"./math\"`: in braces, under its exact name"
         correct: true
       - "`import area from \"./math\"`"
       - "`import * area from \"./math\"`"
@@ -42,7 +42,7 @@ questions:
   - id: e-mod-default-import
     question: "A module has `export default function render() {...}`. How is it imported?"
     options:
-      - text: "`import anyName from \"./widget\"` — no braces, and the local name is yours to choose"
+      - text: "`import anyName from \"./widget\"`: no braces, and the local name is yours to choose"
         correct: true
       - "`import { render } from \"./widget\"`"
       - "`import { default } from \"./widget\"`"
@@ -69,10 +69,10 @@ questions:
   - id: e-mod-missing-export
     question: "`./math` exports `area`, but you write `import { Area } from \"./math\"`. What happens?"
     options:
-      - text: "`TS2724` — no exported member named `Area`, with a `Did you mean 'area'?` suggestion"
+      - text: "`TS2724`: no exported member named `Area`, with a `Did you mean 'area'?` suggestion"
         correct: true
       - "It imports `undefined` with no error"
-      - "`TS2451` — duplicate identifier"
+      - "`TS2451`: duplicate identifier"
       - "It silently imports `area`, ignoring the case"
     explain: "A named import must match an export exactly. The compiler knows the real name, reports `TS2724`, and suggests the correct casing. Named exports catch exactly this typo."
   - id: e-mod-reexport-from
@@ -98,7 +98,7 @@ questions:
     options:
       - text: "The top-level code of every re-exported module can run, including side effects, even the nineteen you did not use"
         correct: true
-      - "Nothing extra — only the one module you named is loaded"
+      - "Nothing extra: only the one module you named is loaded"
       - "A compile error about unused modules"
       - "The nineteen others are loaded but their code never runs"
     explain: "Resolving the barrel evaluates what it re-exports. In Node, every listed module's top-level code runs. Bundlers can tree-shake side-effect-free modules away, but Node does not, so a barrel can load far more than you asked for."
@@ -114,7 +114,7 @@ questions:
   - id: e-mod-type-only-erased
     question: "A file uses `import type { User } from \"./user\"`. What appears in the emitted JavaScript?"
     options:
-      - text: "Nothing — the whole import is erased, because types do not exist at runtime"
+      - text: "Nothing: the whole import is erased, because types do not exist at runtime"
         correct: true
       - "A normal `import { User }` statement"
       - "`import {} from \"./user\"` keeping the side effect"
@@ -123,11 +123,11 @@ questions:
   - id: e-mod-verbatim-ts1484
     question: "Under `verbatimModuleSyntax`, you write `import { User } from \"./user\"` where `User` is a type. What does the compiler report?"
     options:
-      - text: "`TS1484` — `User` is a type and must be imported with `import type` (or an inline `type` modifier)"
+      - text: "`TS1484`: `User` is a type and must be imported with `import type` (or an inline `type` modifier)"
         correct: true
-      - "`TS2724` — no exported member named `User`"
+      - "`TS2724`: no exported member named `User`"
       - "Nothing; the import is fine"
-      - "`TS2451` — duplicate identifier"
+      - "`TS2451`: duplicate identifier"
     explain: "`verbatimModuleSyntax` keeps imports verbatim in the output, so it insists that a type-only import be marked as such. Mark it `import type { User }` or `import { type User }` and the error clears."
   - id: e-mod-inline-type
     question: "What does `import { type Shape, draw } from \"./shapes\"` mean?"
@@ -150,7 +150,7 @@ questions:
   - id: e-mod-dynamic-lazy
     question: "A module is only ever referenced through `await import(\"./heavy\")` inside an `if`. When does `./heavy`'s top-level code run?"
     options:
-      - text: "Only if and when that `import()` is reached and awaited — not before"
+      - text: "Only if and when that `import()` is reached and awaited, not before"
         correct: true
       - "At program start, like a static import"
       - "Never; dynamic imports do not execute module code"
@@ -159,7 +159,7 @@ questions:
   - id: e-mod-dynamic-default
     question: "`const m = await import(\"./widget\")` where `./widget` has a default export. How do you call it?"
     options:
-      - text: "`m.default()` — the default lives on the `.default` property of the namespace"
+      - text: "`m.default()`: the default lives on the `.default` property of the namespace"
         correct: true
       - "`m()`"
       - "`m.widget()`"
@@ -177,16 +177,16 @@ questions:
   - id: e-mod-script-collide
     question: "Two files with no imports or exports each declare `const greeting = \"hi\"` at the top level. What does the compiler say?"
     options:
-      - text: "`TS2451` — `greeting` is redeclared, because both scripts share one global scope"
+      - text: "`TS2451`: `greeting` is redeclared, because both scripts share one global scope"
         correct: true
       - "Nothing; each file has its own scope"
-      - "`TS1375` — await is only allowed in a module"
-      - "`TS2724` — no exported member"
+      - "`TS1375`: await is only allowed in a module"
+      - "`TS2724`: no exported member"
     explain: "With no import or export, both files are scripts, so their top-level `const`s land in the same global scope and collide. Adding an `export {}` to each gives it a private module scope."
   - id: e-mod-export-empty
     question: "What does a lone `export {}` at the bottom of a file do?"
     options:
-      - text: "Marks the file a module — with its own scope — while exporting nothing"
+      - text: "Marks the file a module (with its own scope) while exporting nothing"
         correct: true
       - "Exports every top-level name"
       - "Deletes the file's exports"
@@ -195,20 +195,20 @@ questions:
   - id: e-mod-top-level-await
     question: "A script file (no imports or exports) uses `await fetch(...)` at the top level. What error appears?"
     options:
-      - text: "`TS1375` — top-level `await` is only allowed when the file is a module; add an `export {}`"
+      - text: "`TS1375`: top-level `await` is only allowed when the file is a module; add an `export {}`"
         correct: true
-      - "`TS2451` — duplicate identifier"
-      - "`TS1484` — must use `import type`"
+      - "`TS2451`: duplicate identifier"
+      - "`TS1484`: must use `import type`"
       - "None; top-level await works anywhere"
     explain: "Top-level `await` requires module context. In a script the compiler reports `TS1375` and points you at making the file a module, for instance with `export {}`."
   - id: e-mod-default-any-name
     question: "A module default-exports `render`. Two files import it, one as `Button`, one as `Thingy`. What does the compiler say?"
     options:
-      - text: "Nothing — a default export takes any local name, so both compile and run"
+      - text: "Nothing: a default export takes any local name, so both compile and run"
         correct: true
       - "`TS2724`, because neither name is `render`"
       - "An error in the second file only"
-      - "`TS2451` — the name is declared twice"
+      - "`TS2451`: the name is declared twice"
     explain: "A default has no enforced name at the import site, so each file names it freely. That flexibility is also why the same export drifts into different names across a codebase."
   - id: e-mod-prefer-named
     question: "Why do many TypeScript codebases prefer named exports over defaults?"
@@ -223,8 +223,8 @@ practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     files from nothing. You will assemble a small multi-file library: two
-    modules, a barrel that collects them — forwarding a named export and
-    renaming a default export through it — and a `main.ts` that imports from
+    modules, a barrel that collects them, forwarding a named export and
+    renaming a default export through it, and a `main.ts` that imports from
     the barrel, including a type-only import. The grader checks that it
     type-checks and prints the expected lines.
   tasks:
@@ -233,15 +233,15 @@ practical:
       goal: |
         Work in `~/lab/exam-modules`. Create four files:
 
-        - `shapes.ts` — `export type Shape = { kind: string }` and
+        - `shapes.ts`: `export type Shape = { kind: string }` and
           `export function rectArea(w: number, h: number): number` returning
           `w * h`.
-        - `circle.ts` — a **default** export `function area(r: number): number`
+        - `circle.ts`: a **default** export `function area(r: number): number`
           returning `r * r * 3`.
-        - `index.ts` — a barrel that re-exports `rectArea` and the type `Shape`
+        - `index.ts`: a barrel that re-exports `rectArea` and the type `Shape`
           from `./shapes`, and re-exports `./circle`'s default **as**
           `circleArea`.
-        - `main.ts` — import `rectArea`, `circleArea` and the type `Shape` from
+        - `main.ts`: import `rectArea`, `circleArea` and the type `Shape` from
           `./index`, then run:
 
         ```

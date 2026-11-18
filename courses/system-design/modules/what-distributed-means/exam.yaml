@@ -1,0 +1,483 @@
+id: what-distributed-means-exam
+title: "[[what-distributed-means]] exam: What distributed means"
+intro: |
+  This module defines a distributed system as independently failing nodes that share nothing but
+  messages, names the three reasons to accept that cost -- scale, fault tolerance and latency -- and
+  shows the property that makes it hard: partial failure, where a service is dead to one client and
+  alive to another, and coordination, where an operation pays a round trip to wait on another node. The
+  practical part rebuilds those labs with containers and `netsim`.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-definition
+    question: 'Which property most precisely distinguishes a distributed system from a single multi-core server running many threads?'
+    options:
+      - text: 'The nodes fail independently and can coordinate only by passing messages over an unreliable network'
+        correct: true
+      - 'It has more total CPU cores and more total memory'
+      - 'It runs more than one process at the same time'
+      - 'It is physically larger and consumes more power'
+    explain: 'A multi-core server still has one clock, one shared memory and one fate: when it is off, all of it is off. A distributed system is defined by the loss of those three -- its nodes crash one at a time, share no memory or clock, and the only thing one node knows about another is a message the network may delay, reorder, duplicate or drop.'
+
+  - id: e-lamport
+    question: 'Leslie Lamport said a distributed system is one in which "the failure of a computer you didn''t even know existed can render your own computer unusable." What point is that making?'
+    options:
+      - text: 'A distributed system is not just a bigger program -- its nodes are coupled through the network, so a remote failure you cannot see can stall your own node'
+        correct: true
+      - 'Distributed systems fail more often than single machines because they have more parts'
+      - 'You must know the address of every computer in the system before you can use it'
+      - 'A distributed system is only as fast as its slowest computer, which you may not know about'
+    explain: 'Lamport''s line captures why the model is strictly harder than a single box: your node''s progress can depend on a machine elsewhere whose existence you were never aware of, reached only through a network that can fail. That coupling through fallible messages, not mere size, is the source of the difficulty the whole course is about.'
+
+  - id: e-reason-scale
+    question: 'Scaling out -- adding commodity nodes -- is the dominant reason large systems distribute. What two things push you off a single bigger machine?'
+    options:
+      - text: 'There is a largest machine you can buy (a hard ceiling), and the cost of a machine rises faster than its power, so below the ceiling two ordinary servers become cheaper than one extraordinary one'
+        correct: true
+      - 'Single machines cannot run more than one process, so you need several to parallelise'
+      - 'The operating system refuses to address more than a fixed amount of memory'
+      - 'A single machine has no network card, so it cannot serve remote clients at all'
+    explain: 'Scaling up works until it does not, for two reasons: a hard ceiling where there is no bigger box to order, and economics that flip long before it, because the top of the range is exotic and priced far above two commodity servers of the same total power. Past that crossover it is cheaper to buy two ordinary machines, then a hundred -- and then you have a distributed system.'
+
+  - id: e-reason-fault
+    question: 'The lesson calls fault tolerance "a coordination problem wearing a redundancy costume." Why?'
+    options:
+      - text: 'The second machine must hold a copy kept up to date over the network, so the two must agree on what the current state is -- and agreeing over a network that can fail is the hard problem'
+        correct: true
+      - 'Redundancy is free, so the only cost left is the coordination of buying the hardware'
+      - 'A backup machine never needs to communicate with the primary until the primary dies'
+      - 'Fault tolerance requires three machines to vote, which is the only coordination involved'
+    explain: 'A second machine can take over only if it holds a current copy of the first''s state, and keeping that copy current means the two must agree, over the network, on what the state is. Agreement over a fallible network is exactly the hard problem the replication and consensus parts spend themselves on, so redundancy is not free -- it is coordination in disguise.'
+
+  - id: e-reason-latency
+    question: 'Why is latency a reason to distribute, and what fixes it?'
+    options:
+      - text: 'A round trip to a distant data centre is bounded below by the speed of light -- tens to over a hundred milliseconds across the world -- so you place a replica or cache near the user'
+        correct: true
+      - 'Distant servers run slower code, so moving the code closer makes it run faster'
+      - 'Network cables degrade signal over distance, which a nearer server avoids'
+      - 'Latency is an engineering problem that a faster CPU on one central server solves'
+    explain: 'Light travels about 300 km per millisecond, slower in fibre, so a user 16,000 km from the server cannot get a round trip below roughly 160 ms no matter how fast the code. That is physics, not engineering. The only fix is to put a copy of what they need near them -- which gives you the same system in two places that must stay consistent across a link with a built-in delay.'
+
+  - id: e-which-reason-scenario
+    question: 'A product moves from one region to serving users on three continents, and the complaint is that the app feels slow abroad even though the servers are not overloaded. Which reason to distribute applies?'
+    options:
+      - text: 'Latency: a round trip to a distant data centre is bounded below by the speed of light, so a copy must be placed near the users'
+        correct: true
+      - 'Scale: the single machine has run out of CPU and memory'
+      - 'Fault tolerance: a machine has failed and a replica must take over'
+      - 'None: slowness abroad is always a code optimisation problem'
+    explain: 'The servers are not overloaded, so it is not scale, and nothing failed, so it is not fault tolerance. The symptom is distance: a request from another continent cannot beat the speed of light back to a single region. The fix is to distribute a replica or cache near the users -- the latency reason, and the subject of the geo-distribution work later.'
+
+  - id: e-shared-nothing
+    question: 'Two containers act as two nodes. You write a value into a file on node A. What must happen for node B to know that value?'
+    options:
+      - text: 'A must send it to B as a message over the network; there is no shared memory or filesystem for B to read it from'
+        correct: true
+      - 'Nothing: B can read A''s filesystem directly because they run on the same host'
+      - 'B reads it from the shared clock the two nodes keep in sync'
+      - 'The kernel copies the file to B automatically because the containers share a kernel'
+    explain: 'Each container has its own filesystem and its own memory; a file written on A does not exist on B, as the failed cat /secret showed. Sharing the host kernel lets them run on one box but does not share their state. The only channel between nodes is the network, so every fact one node learns about another is a message that may or may not arrive.'
+
+  - id: e-what-single-box-gives
+    question: 'What does the single box quietly give you that you give up the moment you add the second machine?'
+    options:
+      - text: 'One clock (so events have an order), shared memory with real guarantees (a write is visible, a lock excludes), and shared fate (the box is up or down as a unit)'
+        correct: true
+      - 'A faster network, more disk space, and a simpler programming language'
+      - 'Automatic backups, built-in encryption, and a single IP address'
+      - 'Unlimited CPU, because a single box never has a bottleneck'
+    explain: 'On one box, two events have an order, a write on one core is visible to another and a lock actually excludes, and the machine is up or down as a unit. Across nodes each has its own disagreeing clock, there is no memory to share -- only messages, and a lock is a message someone may not have received -- and a cluster is usually partly working, which is harder than either up or down.'
+
+  - id: e-share-kernel-disk
+    question: 'In this course the two "nodes" are containers that do share the host''s kernel and disk. Why does that matter, in both a good and a dangerous way?'
+    options:
+      - text: 'It is why a dozen nodes can run on one sandbox machine -- but it is also why a kernel-level experiment in one container can take the whole box down, a seam a real cluster of separate machines would not have'
+        correct: true
+      - 'It means the containers share all their state, so they are not really separate nodes'
+      - 'It makes the network between them perfectly reliable, unlike a real cluster'
+      - 'It gives each container its own kernel, which is what makes them independent'
+    explain: 'Sharing the host kernel and disk is what lets many "nodes" run cheaply on one box, which is the whole point of the teaching sandbox. The cost is a shared seam a real cluster lacks: a kernel-level experiment in one container reaches the shared kernel and can crash the whole machine, which is why the course is careful about those operations.'
+
+  - id: e-third-state
+    question: 'A single machine fails like a light bulb -- on or off. What third state does a distributed system have, and why does it define the field?'
+    options:
+      - text: 'Partly working: some nodes up and some down, some messages arriving and some lost, with no node able to see the true global state -- partial failure, the source of almost everything difficult'
+        correct: true
+      - 'Rebooting: the whole system restarts together and is briefly unavailable'
+      - 'Read-only: the system serves reads but refuses writes until an operator intervenes'
+      - 'Degraded-but-equal: every node slows by the same factor, keeping them consistent'
+    explain: 'The single box has no state between running and crashed. A distributed system is neither up nor down; it is partly working -- some nodes answering, some silent, some messages delivered and some dropped -- and no node can query the true global state. Almost everything hard about distributed systems is a consequence of this partial failure.'
+
+  - id: e-silence
+    question: 'You send a request to another node and hear nothing back before your timeout fires. What can you conclude?'
+    options:
+      - text: 'Nothing certain: the request may have been lost, the node may have crashed before or after processing it, or it may be alive but slow -- all produce the same silence'
+        correct: true
+      - 'The node is definitely down, because a healthy node always replies within the timeout'
+      - 'The request was definitely lost on the way out, so it is always safe to resend'
+      - 'The node is alive but overloaded, since a crashed node would send a rejection'
+    explain: 'Silence is consistent with at least four realities that demand opposite responses -- resend, do not resend because it already ran, or back off because the node is struggling. A timeout does not resolve the ambiguity; it only lets you pick an assumption so you can make progress. The request lost and the reply lost look identical from where you stand.'
+
+  - id: e-slow-vs-dead
+    question: 'Why can you not distinguish a slow node from a dead one, and what does a timeout actually give you?'
+    options:
+      - text: 'Dead and "slow, reply still in flight" produce the exact same silence, so the distinction is not observable from a distance; a timeout is a guess -- "I have waited long enough that I will assume it is dead" -- not a fact'
+        correct: true
+      - 'A faster network removes the ambiguity, because a healthy node then always answers instantly'
+      - 'A timeout measures the node''s CPU load, which tells you whether it is slow or dead'
+      - 'You can distinguish them by sending a second request; if that also times out the node is dead'
+    explain: 'The distinction is not observable, not with a better timeout and not with a faster network, because a node paused by GC or stuck behind a congested switch is alive and about to answer yet silent right now, exactly like a dead one. A timeout is an assumption that lets you move on, never a measurement -- which is why every failure detector is a tunable guess.'
+
+  - id: e-failure-detector
+    question: 'Every real failure detector is a tunable guess. What is it trading off?'
+    options:
+      - text: 'Declaring healthy nodes dead (too aggressive a timeout) against leaving dead nodes in rotation (too patient a timeout)'
+        correct: true
+      - 'Network bandwidth against CPU usage on the monitoring node'
+      - 'The number of nodes against the number of clients'
+      - 'Read latency against write latency on the detected node'
+    explain: 'Because you cannot observe death directly, the detector picks a timeout, and that single knob trades two failures: too aggressive and it declares healthy-but-slow nodes dead, triggering needless failover; too patient and it leaves genuinely dead nodes in rotation, sending them traffic. There is no setting that avoids both, which is why failure detection is tuning, not truth.'
+
+  - id: e-two-truths
+    question: 'A partition cuts `client` from `svc` but not `probe`. `client`''s requests time out while `probe`''s succeed. What is the correct reading?'
+    options:
+      - text: 'There is no single global truth about svc''s health; each node knows only what its own messages revealed, and both views are correct for the node that holds them'
+        correct: true
+      - 'svc has a bug: a correctly written service would appear healthy to all clients or none'
+      - 'client is misconfigured, since a service cannot be both up and down'
+      - 'The partition is impossible; if probe can reach svc then client can too'
+    explain: 'svc never changed state -- it served probe throughout. The network delivered probe''s traffic and dropped client''s, so the two clients built different, contradictory pictures from different message histories, and each is accurate from where it formed. A node cannot query a global truth; it can only infer from what reached it. Both nodes are behaving correctly.'
+
+  - id: e-gray-failure
+    question: 'Why is a gray-failed node (health check green, real requests failing) often harder to handle than a cleanly crashed node?'
+    options:
+      - text: 'The crashed node is honest -- it refuses connections and failover routes around it -- while the gray node falsely reports health, so traffic keeps flowing into a black hole with every dashboard green'
+        correct: true
+      - 'A gray failure corrupts data on disk, whereas a crash never does'
+      - 'A crashed node triggers no alerts, so nobody notices, which is worse'
+      - 'There is no real difference; both are detected by the same timeout'
+    explain: 'A clean crash is self-announcing: connections are refused, the detector fires, and the system routes around the hole. A gray-failed node keeps claiming health from a path that is not the one doing real work, so load balancers keep sending it traffic it silently drops. Detecting it needs a probe of real work from the outside, not a cheap self-report.'
+
+  - id: e-more-info-worse
+    question: 'The gray-failure case shows that "more information about a node can be worse than none." How?'
+    options:
+      - text: 'A passing health check is information, but it is wrong -- you act on it by keeping the node in rotation -- so it does more damage than no signal, which would at least not have falsely reassured you'
+        correct: true
+      - 'More information always slows the monitoring system down, causing it to miss failures'
+      - 'A node that reports more metrics uses more CPU, making it fail faster'
+      - 'Extra information must be stored, and the storage itself becomes a point of failure'
+    explain: 'The green health check is a real signal, but it comes from a thread pool that is not the one doing the work, so it reports health the node does not have. You act on that wrong information by routing traffic to a black hole. No signal would have left you to detect the trouble another way; a confidently false one actively misleads you.'
+
+  - id: e-why-capture-pf
+    question: 'Why does the partial-failure task capture each client''s result with `cap` and then assert with `assert-evidence`, rather than having a check observe the partition live?'
+    options:
+      - text: 'The failure is transient and timing-dependent, so a live check would race the network and pass or fail at random; capturing the event makes a stable record to assert an invariant against'
+        correct: true
+      - 'assert-evidence is faster than running a request, so it saves time'
+      - 'cap heals the network automatically, which the check needs'
+      - 'Checks are not allowed to run docker commands, only to read files'
+    explain: 'Whether a given request fails depends on the exact instant it runs relative to the partition, so observing it live grades nondeterministically. The evidence contract captures the transient moment as one JSON line while it is happening, then asserts a stable invariant -- client saw ok=0, probe saw ok=1 -- over the record, which does not move.'
+
+  - id: e-coord-definition
+    question: 'Which of these operations is coordinated in the sense that makes it expensive?'
+    options:
+      - text: 'A write that must receive an acknowledgement from a second replica before it returns to the client'
+        correct: true
+      - 'A read served entirely from the local node''s memory with no message to any other node'
+      - 'A CPU-bound computation that runs on a single node and touches no network'
+      - 'Writing a log line to the local node''s own disk'
+    explain: 'Coordination is specifically the case where an operation cannot complete until another node has responded -- here the write waits for the replica''s ack and pays a network round trip on its critical path. The other three complete using only one node''s local resources, so they scale with added nodes and carry no agreement cost.'
+
+  - id: e-cost-round-trip
+    question: 'The first cost of coordination is a round trip on the critical path. What exactly are you paying for?'
+    options:
+      - text: 'The distance: the operation cannot finish until a message has gone to another node and come back, bounded below by the network latency, not by any extra work the other node does'
+        correct: true
+      - 'The other node''s CPU time to process the request, which is the bulk of the cost'
+      - 'The bandwidth consumed by the larger message a coordinated write must send'
+      - 'The disk flush on the local node, which a local write skips'
+    explain: 'A local operation finishes at memory-and-disk speed; a coordinated one cannot finish until a message travels out and back, and that round trip is bounded below by the network''s latency -- a fraction of a millisecond in a data centre, tens to hundreds across regions. You are not paying for the replica''s work (it may serve a 6-byte file); you are paying for the distance.'
+
+  - id: e-cost-slowest
+    question: 'A quorum write must hear back from 2 of 3 replicas. What determines how long each write takes?'
+    options:
+      - text: 'The slower of the two replicas it actually needed to hear from -- coordination makes you wait for the slowest required participant, not the average'
+        correct: true
+      - 'The average response time across all three replicas'
+      - 'The fastest replica, since the quorum completes as soon as any one replies'
+      - 'The primary''s local disk speed, since replicas reply instantly'
+    explain: 'A quorum completes when enough replicas have replied, so its latency is set by the slowest of the ones you had to wait for -- here the second-fastest of three. That turns each replica''s independent tail latency into your latency on every request, and the more participants a step requires, the more chances one of them is slow right now.'
+
+  - id: e-cost-serialize-usl
+    question: 'Why can adding a node reduce the throughput of a heavily coordinated workload?'
+    options:
+      - text: 'Each node adds parallel capacity but also a coherency cost of keeping everyone agreed; past a point that cost grows faster than the capacity gained, so total throughput flattens and then falls'
+        correct: true
+      - 'New nodes always have slower hardware, dragging the average down'
+      - 'Adding a node is free, so throughput can only rise or stay flat'
+      - 'The network automatically throttles larger clusters to protect itself'
+    explain: 'This is the Universal Scalability Law: capacity scales with node count, but the cost of keeping nodes coherent -- the coordination -- grows super-linearly and eventually dominates, so each added node spends more on agreement than it contributes. The HotOS "COST" paper sharpened it: a system can scale across hundreds of cores and still lose to one good thread, because all it scaled was its own overhead.'
+
+  - id: e-measure-gap
+    question: 'The task times a local operation and a coordinated one through one docker exec each, with a 150 ms one-way delay injected on the link. What is the ~300 ms gap between them?'
+    options:
+      - text: 'The injected round trip paid in full: the coordinated op must reach the replica and get its ack back, which is pure latency on the critical path, not the replica working harder'
+        correct: true
+      - 'The time the replica spends generating its response, which is 300 ms of work'
+      - 'The overhead of the two docker exec calls, which differ by 300 ms'
+      - 'The time to establish a new TCP connection, which only the coordinated path pays'
+    explain: 'Both operations go through one exec, so the exec overhead is identical and cancels in the difference. The replica served a tiny file, so its work is negligible. What remains is the 150 ms out plus 150 ms back that the coordinated path must wait for and the local path does not -- the distance on the critical path, which is the whole cost of the guarantee that the replica also has the data.'
+
+  - id: e-reduce-moves
+    question: 'Which set of moves reduces coordination without giving up the correctness you need?'
+    options:
+      - text: 'Partition so operations touch one node, push coordination off the critical path with async replication, batch to amortise one round trip over many operations, and hold a lease to coordinate once per period instead of once per request'
+        correct: true
+      - 'Add more replicas, require unanimity instead of a quorum, and synchronise every operation'
+      - 'Increase the timeout, retry more aggressively, and poll every node on each request'
+      - 'Move all state to one central node and route every request through it'
+    explain: 'None of these make coordination free; they make you pay for it less often, off the hot path, or once instead of a thousand times. Single-partition operations need no agreement, async replication trades a crash window for latency, batching amortises a round trip over many entries, and a lease amortises agreement over time -- at the cost of a paused leaseholder, which fencing tokens handle.'
+
+  - id: e-coord-invariant
+    question: 'The measurement task captures the latency numbers but asserts only `coord_cost paid_rtt=1`, with a 200 ms threshold against an injected 300 ms round trip. Why not assert the exact milliseconds?'
+    options:
+      - text: 'Raw latency varies with sandbox load, so asserting a value would grade on sandbox state; the invariant guaranteed by the injected delay -- coordinated took at least a round trip longer than local -- is stable, and 200 ms is a safe margin below 300 ms and above a local op'
+        correct: true
+      - 'Milliseconds cannot be written to the evidence file, only booleans can'
+      - 'assert-evidence cannot compare numbers, so the exact value is impossible to check'
+      - 'The exact latency is secret and must not be recorded anywhere'
+    explain: 'A check must assert an invariant, never a number that drifts with how busy the box is. The exact milliseconds are captured for the record but not asserted. The injected 150 ms-each-way delay guarantees the invariant: the coordinated path pays a ~300 ms round trip the local path does not, so their difference clears 200 ms on every correct run while staying safely under the real gap.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create a Docker network `mesh` for the two nodes to share.'
+    accept:
+      - docker network create mesh
+    pattern: '^docker network create mesh$'
+    explain: 'A user-defined network lets the containers resolve each other by name, so alice can address bob directly -- the one channel between two nodes that share nothing else.'
+
+  - id: e-cmd-run-node
+    kind: command
+    question: 'Start a long-lived node `alice` on the `mesh` network from `alpine:3.21`, kept alive with `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name alice --network mesh alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name alice --network mesh alpine:3\.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the container running with no work so you can exec into it; -d detaches so the command returns. alice is one of the two shared-nothing nodes.'
+
+  - id: e-cmd-hostname
+    kind: command
+    question: 'Print `alice`''s own hostname, to show it is a separate machine as far as its software is concerned.'
+    accept:
+      - docker exec alice hostname
+    pattern: '^docker exec alice hostname$'
+    explain: 'Each container has its own hostname, memory and filesystem; reading alice''s hostname shows it is a distinct node, not a thread of a shared process.'
+
+  - id: e-cmd-read-secret
+    kind: command
+    question: 'From `bob`, try to read the file `/secret` that was written on `alice` -- it will not exist, because the nodes share no filesystem.'
+    accept:
+      - docker exec bob cat /secret
+    pattern: '^docker exec bob cat /secret$'
+    explain: '/secret exists on alice and nowhere else; bob has its own filesystem, so the read fails with "No such file or directory". If bob is ever to know the value, alice has to send it as a message.'
+
+  - id: e-cmd-ping
+    kind: command
+    question: 'From `alice`, send exactly one ICMP echo to `bob` by name -- the only thing one node can ever learn about another is a message that crosses the wire.'
+    accept:
+      - docker exec alice ping -c 1 bob
+      - docker container exec alice ping -c 1 bob
+    pattern: '^docker (container )?exec alice ping -c ?1 bob$'
+    explain: 'One ICMP echo, out and back, is the entire relationship between the two nodes: a message that may or may not arrive. Everything a distributed system knows about itself is built out of messages exactly this fragile.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before probing the service, wait up to 30 seconds for `svc` to answer `probe`''s HTTP request, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec probe wget -q -T 2 -O- http://svc/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec probe wget -q -T 2 -O- http://svc/"'
+    pattern: '^wait-for ("docker exec probe wget -q -T 2 -O- http://svc/" --timeout 30|--timeout 30 "docker exec probe wget -q -T 2 -O- http://svc/")$'
+    explain: 'A fixed sleep is a bet on how fast the service starts; wait-for polls the request until it succeeds and gives up loudly after the timeout rather than hanging.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the network between `client` and `svc` only, dropping traffic both ways, while leaving `probe` untouched.'
+    accept:
+      - netsim partition client svc
+    pattern: '^netsim partition client svc$'
+    explain: 'netsim partition drops traffic in both directions between the two named containers, so client sees svc as dead while probe still reaches it -- the same service, two contradictory truths.'
+
+  - id: e-cmd-request
+    kind: command
+    question: 'From `client`, request `http://svc/` with a 3-second timeout, printing the body to stdout.'
+    accept:
+      - docker exec client wget -q -T 3 -O- http://svc/
+    pattern: '^docker exec client wget -q -T 3 -O- http://svc/$'
+    explain: 'wget -q -T 3 -O- fetches the page quietly with a bounded 3-second timeout and writes it to stdout; during the partition this request leaves and nothing comes back, so it gives up after the timeout.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the cut between `client` and `svc` so traffic flows again.'
+    accept:
+      - netsim heal client svc
+    pattern: '^netsim heal client svc$'
+    explain: 'netsim heal restores the dropped link, and client recovers on its own -- it never knew svc''s state, only what its own messages told it, so once they get through again it sees the healthy service.'
+
+  - id: e-cmd-link-delay
+    kind: command
+    question: 'Inject 150 ms of one-way delay on the link between `pc` and `rc`, so a round trip costs about 300 ms.'
+    accept:
+      - netsim link pc rc --delay 150
+    pattern: '^netsim link pc rc --delay 150$'
+    explain: 'netsim link shapes the link with a fixed one-way delay, making the round trip a known quantity rather than whatever the loopback happens to be -- so the coordinated write pays a measurable, repeatable round trip.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- two shared-nothing nodes, a partition that splits one
+    service into two truths, a coordinated write that pays a round trip -- and captures the transient
+    moment with `cap` so the checks assert an invariant rather than racing the network.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-shared-nothing
+      title: "Two nodes that share nothing"
+      goal: |
+        The setup has built a network `mesh` with two nodes `alice` and `bob`, both reachable. Show that
+        the only thing one node can learn about another is a message that crosses the wire.
+
+        1. Write a fact into the file `/secret` on `alice`.
+        2. From `bob`, try to read `/secret`. It will fail, because the nodes share no filesystem. Capture
+           the outcome as event `secret_read` with `ok=0` on failure (and `ok=1` if it unexpectedly
+           succeeds).
+        3. From `alice`, send one ICMP echo to `bob` by name. It will succeed -- the message crosses the
+           wire. Capture it as event `message` with `ok=1` on success (`ok=0` on failure).
+
+        The read outcome is transient, so capture it with `cap` rather than leaving the check to race
+        the live containers.
+      hints:
+        - "`docker exec alice sh -c 'echo \"the launch code is 1234\" > /secret'` writes the fact only on alice."
+        - "`docker exec bob cat /secret >/dev/null 2>&1 && cap secret_read ok=1 || cap secret_read ok=0` records whichever happened; bob has no /secret, so it is ok=0."
+        - "`docker exec alice ping -c 1 bob >/dev/null 2>&1 && cap message ok=1 || cap message ok=0` records the one echo."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f alice bob >/dev/null 2>&1 || true
+        docker network rm mesh >/dev/null 2>&1 || true
+        docker network create mesh >/dev/null
+        docker run -d --name alice --network mesh alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name bob --network mesh alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec alice true" --timeout 30
+        wait-for "docker exec bob true" --timeout 30
+      checks:
+        - name: "bob could not read a file that exists only on alice"
+          run: assert-evidence secret_read --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "alice reached bob by message across the network"
+          run: assert-evidence message --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the two nodes can still reach each other by message now"
+          run: docker exec alice ping -c 1 bob >/dev/null 2>&1 && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        docker exec alice sh -c 'echo "the launch code is 1234" > /secret'
+        docker exec bob cat /secret >/dev/null 2>&1 && cap secret_read ok=1 || cap secret_read ok=0
+        docker exec alice ping -c 1 bob >/dev/null 2>&1 && cap message ok=1 || cap message ok=0
+
+    - id: p-two-truths
+      title: "One service, two truths"
+      goal: |
+        The setup has built a network `cell` with a healthy HTTP service `svc`, and two client containers
+        `client` and `probe`, all reachable. Reproduce a partial failure and capture it.
+
+        1. Cut the network between `client` and `svc` only, with `netsim partition`, leaving `probe`
+           alone.
+        2. From `client`, request `http://svc/` with a short timeout. It will fail. Capture the outcome as
+           event `reach_client` with field `ok=0` on failure (and `ok=1` if it unexpectedly succeeds).
+        3. From `probe`, request `http://svc/` the same way. It will succeed. Capture it as `reach_probe`
+           with `ok=1` on success (`ok=0` on failure).
+        4. Heal the network again with `netsim heal`.
+
+        The result each client saw is transient, so capture it to evidence with `cap` rather than leaving
+        the checks to race the live network.
+      hints:
+        - "`netsim partition client svc` cuts both directions between just those two containers; probe is untouched."
+        - "`docker exec client wget -q -T 3 -O- http://svc/ >/dev/null 2>&1 && cap reach_client ok=1 || cap reach_client ok=0` records whichever happened."
+        - "Heal with `netsim heal client svc` at the end so the service is reachable for the final check."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f svc client probe >/dev/null 2>&1
+        docker network rm cell >/dev/null 2>&1
+        docker network create cell >/dev/null
+        docker run -d --name svc --network cell -w /www alpine:3.21 \
+          sh -c 'echo "svc alive" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name client --network cell alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name probe  --network cell alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec probe wget -q -T 2 -O- http://svc/" --timeout 30
+      checks:
+        - name: "client recorded svc as unreachable during the partition"
+          run: assert-evidence reach_client --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "probe recorded svc as reachable at the same time"
+          run: assert-evidence reach_probe --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "svc itself was never down -- it still serves now"
+          run: docker exec probe wget -q -T 3 -O- http://svc/
+          expect: svc alive
+          within: 15
+      solution: |
+        netsim partition client svc
+        docker exec client wget -q -T 3 -O- http://svc/ >/dev/null 2>&1 && cap reach_client ok=1 || cap reach_client ok=0
+        docker exec probe  wget -q -T 3 -O- http://svc/ >/dev/null 2>&1 && cap reach_probe ok=1 || cap reach_probe ok=0
+        netsim heal client svc
+
+    - id: p-coord-pays-rtt
+      title: "Pay for the round trip"
+      goal: |
+        The setup has built a network `repl`, a replica `rc` that answers over HTTP, and a primary `pc`,
+        with `netsim link pc rc --delay 150` already applied so a round trip to the replica costs about
+        300 ms.
+
+        Measure the cost of coordination and capture the proof:
+
+        1. Time a **local** operation on `pc` that does no network work (`docker exec pc sh -c ':'`), in
+           milliseconds.
+        2. Time a **coordinated** operation on `pc` that waits for the replica
+           (`docker exec pc wget -q -T 8 -O- http://rc/`), in milliseconds.
+        3. Capture both raw numbers: `cap latency where=local ms=<L>` and
+           `cap latency where=coordinated ms=<C>`.
+        4. Compute the difference and capture the verdict: if the coordinated write took at least 200 ms
+           longer than the local one, `cap coord_cost paid_rtt=1`, otherwise `cap coord_cost paid_rtt=0`.
+
+        You assert the verdict, not the raw milliseconds, because the raw value drifts with load while
+        the invariant does not.
+      hints:
+        - "`s=$(date +%s%N); <cmd>; e=$(date +%s%N); ms=$(( (e-s)/1000000 ))` gives the elapsed milliseconds of <cmd>."
+        - "Run both measurements through one `docker exec` each so the exec overhead is identical and cancels in the difference."
+        - "The link delay is already injected by the setup -- do not add your own; just measure."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pc rc >/dev/null 2>&1
+        docker network rm repl >/dev/null 2>&1
+        docker network create repl >/dev/null
+        docker run -d --name rc --network repl -w /www alpine:3.21 \
+          sh -c 'echo "r ack" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name pc --network repl alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec pc wget -q -T 2 -O- http://rc/" --timeout 30
+        netsim link pc rc --delay 150
+      checks:
+        - name: "the coordinated write paid the injected round trip"
+          run: assert-evidence coord_cost --where paid_rtt=1 >/dev/null && echo PAID
+          expect: PAID
+        - name: "the raw latency was recorded for the local path"
+          run: assert-evidence latency --where where=local >/dev/null && echo RECORDED
+          expect: RECORDED
+        - name: "the raw latency was recorded for the coordinated path"
+          run: assert-evidence latency --where where=coordinated >/dev/null && echo RECORDED
+          expect: RECORDED
+      solution: |
+        s=$(date +%s%N); docker exec pc sh -c ':'; e=$(date +%s%N); L=$(( (e-s)/1000000 ))
+        s=$(date +%s%N); docker exec pc wget -q -T 8 -O- http://rc/ >/dev/null; e=$(date +%s%N); C=$(( (e-s)/1000000 ))
+        cap latency where=local ms=$L
+        cap latency where=coordinated ms=$C
+        if [ $(( C - L )) -ge 200 ]; then cap coord_cost paid_rtt=1; else cap coord_cost paid_rtt=0; fi

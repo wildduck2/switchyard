@@ -1,0 +1,415 @@
+id: rewrites-and-redirects-exam
+title: "[[rewrites-and-redirects]] exam: Rewrites and redirects"
+intro: |
+  The theory part asks about return and the redirect codes, how nginx completes a redirect, rewrite and its flags, the query string, the ten-cycle limit and the phases, if and its pitfalls, map in place of if, and converting Apache rules. The practical part asks you to move an API with redirects and an internal rewrite, take an if out of a location, and convert a set of Apache rules.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-return-url
+    question: 'Which `return` line sends a 302?'
+    options:
+      - text: '`return https://www.example.test/;`'
+        correct: true
+      - '`return 200 https://www.example.test/;`'
+      - '`return /new;`'
+      - '`return 301 /new;`'
+    explain: 'A URL alone, starting with http://, https:// or $scheme, is a 302. return /new is refused: a lone parameter must be a URL.'
+
+  - id: e-return-text
+    question: 'The server has `error_page 410 /gone.html;`. A location has `return 410 "gone\n";`. What is the body?'
+    options:
+      - text: '`gone`, the return''s text'
+        correct: true
+      - 'The page /gone.html'
+      - 'nginx''s own 410 page'
+      - 'Nothing'
+    explain: 'A return with text sends the text; only a bare error code goes to error_page.'
+
+  - id: e-444
+    question: 'What does a client see for `return 444;`?'
+    options:
+      - 'An HTTP status 444'
+      - text: 'The connection closes with no response at all'
+        correct: true
+      - 'A 400 page'
+      - 'A redirect'
+    explain: 'curl reports error 52, Empty reply from server; the access log records 444.'
+
+  - id: e-307
+    question: 'A form POSTs to a URL that must redirect temporarily, and the target must receive the POST. Which code?'
+    options:
+      - '301'
+      - '302'
+      - '303'
+      - text: '307'
+        correct: true
+    explain: '307 and 308 must keep the method; 302 may be followed with a GET, and 303 always is.'
+
+  - id: e-port
+    question: 'nginx listens on 8092 and a client sends `Host: shop.test:9000`. With the defaults, what does `return 301 /new;` put in Location?'
+    options:
+      - '`http://shop.test:9000/new`'
+      - text: '`http://shop.test:8092/new`'
+        correct: true
+      - '`http://shop.test/new`'
+      - '`/new`'
+    explain: 'The host comes from Host without its port, and the port from the connection.'
+
+  - id: e-absolute-off
+    question: 'nginx sits behind a TLS terminator that passes plain HTTP to it. Its directory redirects send clients to http://. What is the simplest fix in nginx?'
+    options:
+      - '`port_in_redirect off;`'
+      - '`server_name_in_redirect on;`'
+      - text: '`absolute_redirect off;`'
+        correct: true
+      - '`msie_refresh on;`'
+    explain: 'A relative Location is resolved by the client against the URL it used, https included.'
+
+  - id: e-msie
+    question: 'What does `msie_refresh on;` change?'
+    options:
+      - 'It pads error pages for Internet Explorer'
+      - text: 'For a client whose User-Agent says MSIE, it answers nginx''s 301 and 302 with a 200 page that refreshes to the target'
+        correct: true
+      - 'It turns every redirect into a refresh page'
+      - 'It makes Location headers relative for old browsers'
+    explain: 'No current browser sends MSIE, so it does nothing for real traffic.'
+
+  - id: e-rewrite-subject
+    question: 'What does `rewrite` match its expression against?'
+    options:
+      - 'The request line'
+      - '`$request_uri`, with the query'
+      - text: '`$uri`: the decoded, normalized path, without the query'
+        correct: true
+      - 'The Host and the path'
+    explain: 'To test the query, use $args or $arg_name.'
+
+  - id: e-noflag
+    question: 'At server level: `rewrite ^/a/(.*)$ /b/$1;` and then `rewrite ^/b/(.*)$ /c/$1;`. A client asks for `/a/x`. Which URI does nginx search the locations with?'
+    options:
+      - '`/a/x`'
+      - '`/b/x`'
+      - text: '`/c/x`'
+        correct: true
+      - 'Neither: rewrites without a flag only redirect'
+    explain: 'Without a flag the list goes on, and the second rewrite sees /b/x.'
+
+  - id: e-break
+    question: 'Inside `location /media/`, a rewrite turns `/media/a.ogg` into `/media/ogg/a.ogg`, a file. Which flag serves it, and which loops?'
+    options:
+      - text: '`break` serves it; `last` searches again, matches /media/ and rewrites again until the 500'
+        correct: true
+      - '`last` serves it; `break` returns 403'
+      - 'Both serve it'
+      - '`permanent` serves it without a redirect'
+    explain: 'In a location, a result that belongs to the same location takes break.'
+
+  - id: e-query
+    question: 'A client asks for `/s/wool?page=3`. What query does `rewrite ^/s/(.*)$ /find?q=$1? last;` leave?'
+    options:
+      - text: '`q=wool`'
+        correct: true
+      - '`q=wool&page=3`'
+      - '`page=3`'
+      - '`q=wool?`'
+    explain: 'The final ? stops nginx from appending the client''s query.'
+
+  - id: e-cycle
+    question: 'What does nginx do when a request''s URI keeps changing in a loop?'
+    options:
+      - 'It loops until the client gives up'
+      - text: 'After 10 internal redirects it answers 500 and logs "rewrite or internal redirection cycle"'
+        correct: true
+      - 'It answers 508 Loop Detected'
+      - 'It serves the last URI'
+    explain: 'The limit is per request, and rewrites, try_files, index and error_page share it.'
+
+  - id: e-before-deny
+    question: '`location /admin/ { deny all; return 200 "ok\n"; }` answers 200 to everyone. Why?'
+    options:
+      - 'deny does not apply to return'
+      - text: 'return runs in the rewrite phase, before the access phase in which deny works'
+        correct: true
+      - 'deny all needs an allow first'
+      - 'The location is never chosen'
+    explain: 'Answer after the access phase, with try_files and a named location, or with real content.'
+
+  - id: e-plus
+    question: 'What is `internal_redirect`?'
+    options:
+      - 'The flag that makes rewrite internal'
+      - text: 'An NGINX Plus directive that redirects internally after the limit and access checks'
+        correct: true
+      - 'An open-source directive added in 1.31.5'
+      - 'Another name for error_page'
+    explain: 'Open source gets the same order with try_files and a named location.'
+
+  - id: e-if-server
+    question: 'Which of these is allowed inside an `if` at server level?'
+    options:
+      - '`add_header`'
+      - '`proxy_pass`'
+      - text: '`set`'
+        correct: true
+      - 'Another `if`'
+    explain: 'A server-level if accepts only the rewrite module''s directives, and no if accepts another if.'
+
+  - id: e-if-headers
+    question: 'In a location with `add_header X-A 1;`, the requests that make an `if ($arg_b) { add_header X-B 1; }` true get which headers?'
+    options:
+      - 'X-A and X-B'
+      - text: 'Only X-B'
+        correct: true
+      - 'Only X-A'
+      - 'None'
+    explain: 'The if''s configuration has its own add_header, so it inherits none from the location.'
+
+  - id: e-if-tryfiles
+    question: 'Why does `try_files` stop working for requests that make an `if` in its location true?'
+    options:
+      - 'if runs after try_files'
+      - text: 'The request takes the if''s configuration, and try_files is never inherited into it'
+        correct: true
+      - 'try_files does not run for internal requests'
+      - 'It only happens when the if is empty'
+    explain: 'Even an empty if does it.'
+
+  - id: e-map-empty
+    question: 'How can a `map` turn a header off for some requests?'
+    options:
+      - 'By mapping to `off`'
+      - text: 'By mapping to an empty value: `add_header` adds nothing when the value is empty'
+        correct: true
+      - 'By mapping to `-`'
+      - 'It cannot; an if is needed'
+    explain: 'The headers filter adds a field only when its value is not empty.'
+
+  - id: e-predicate
+    question: 'Why is a predicate location (1.31.5) a poor home for a redirect table read from a map?'
+    options:
+      - 'Predicate locations cannot return'
+      - text: 'Predicates are checked only when no regex location matched, so requests a regex location takes skip the redirect'
+        correct: true
+      - 'Predicate locations are NGINX Plus only'
+      - 'A map variable cannot be a predicate'
+    explain: 'A server-level if around a return sees every request.'
+
+  - id: e-apache-qsa
+    question: 'Apache: `RewriteRule ^/p/(.*)$ /page?id=$1 [L]`, with no QSA. Which is the faithful nginx rule?'
+    options:
+      - '`rewrite ^/p/(.*)$ /page?id=$1 last;`'
+      - text: '`rewrite ^/p/(.*)$ /page?id=$1? last;`'
+        correct: true
+      - '`rewrite p/(.*)$ /page?id=$1 break;`'
+      - '`return 301 /page?id=$1;`'
+    explain: 'Apache drops the client''s query when its target has one; nginx appends it unless the replacement ends with ?.'
+
+  - id: e-cmd-permanent
+    kind: command
+    question: 'Write the server-level directive that permanently redirects `/old/ANYTHING` to `/new/ANYTHING` with `rewrite`, using `(.*)` for the rest of the path.'
+    accept:
+      - 'rewrite ^/old/(.*)$ /new/$1 permanent;'
+    pattern: '^rewrite \^/old/\(\.\*\)\$ /new/\$1 permanent;$'
+    explain: 'permanent is the 301 flag.'
+
+  - id: e-cmd-https
+    kind: command
+    question: 'Write the `return` that sends every request on to https for good, with the same host, and the path and query as the client sent them.'
+    accept:
+      - 'return 301 https://$host$request_uri;'
+    pattern: '^return 30[18] https://\$host\$request_uri;$'
+    explain: '$request_uri keeps the path and query as sent; 308 would do too, keeping the method.'
+
+practical:
+  intro: |
+    Each task starts from the stock configuration and writes its own file in `/etc/nginx/conf.d/`. Test with `sudo nginx -t` as often as you like, and reload when a task says so.
+  tasks:
+    - id: p-api-moves
+      title: Move an API
+      goal: |
+        Write `/etc/nginx/conf.d/exam-api.conf`, a server for `api.example.test` with `root /home/learner/lab/exam-api` (the setup puts `manual/start.txt` there) and `default_type text/plain`, whose redirects carry a relative `Location`:
+
+        - any `/v1/PATH` redirects to `/v2/PATH`, keeping the method and the client's query, temporarily;
+        - any `/v2/PATH` answers 200 with `v2: ` followed by the path, a space, `args=` and the query: `return 200 "v2: $uri args=$args\n";`;
+        - `/docs/NAME` serves the file `/manual/NAME.txt`, rewritten inside nginx;
+        - `/manual/...` asked for directly gets 404.
+
+        Reload.
+      setup: |
+        mkdir -p /home/learner/lab/exam-api/manual
+        printf 'start here\n' > /home/learner/lab/exam-api/manual/start.txt
+      hints:
+        - '`absolute_redirect off;` keeps the Location relative; the temporary, method-keeping code is 307.'
+        - '`location ~ ^/v1/(.*)$ { return 307 /v2/$1$is_args$args; }`'
+        - 'A `location /manual/ { internal; }` is reachable through a rewrite: `rewrite ^/docs/([a-z]+)$ /manual/$1.txt last;`.'
+      checks:
+        - name: /docs/start serves the manual page
+          run: curl -sS -m 10 http://api.example.test/docs/start 2>&1 | head -c 200
+          expect: start here
+          within: 30
+        - name: a POST to /v1/users?limit=5 gets 307 to /v2/users?limit=5
+          run: curl -sS -m 10 -X POST -o /dev/null -w '%{http_code} %header{location}' 'http://api.example.test/v1/users?limit=5' 2>&1
+          expect: 307 /v2/users?limit=5
+        - name: /v2/users?limit=5 answers with its path and query
+          run: curl -sS -m 10 'http://api.example.test/v2/users?limit=5' 2>&1 | head -c 200
+          expect: 'v2: /v2/users args=limit=5'
+        - name: /manual/start.txt asked for directly is a 404
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://api.example.test/manual/start.txt 2>&1
+          expect: "404"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+            root /home/learner/lab/exam-api;
+            default_type text/plain;
+            absolute_redirect off;
+
+            rewrite ^/docs/([a-z]+)$ /manual/$1.txt last;
+
+            location ~ ^/v1/(.*)$ {
+                return 307 /v2/$1$is_args$args;
+            }
+            location /v2/ {
+                return 200 "v2: $uri args=$args\n";
+            }
+            location /manual/ {
+                internal;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-no-if
+      title: Headers by file type, with no if
+      goal: |
+        The setup writes `/etc/nginx/conf.d/exam-spa.conf`, a single-page application on `static.example.test` served from `/home/learner/lab/exam-spa`. Its `location /` sets headers in an `if`, and JavaScript files lose `X-Frame-Options`. Rewrite the file, with a `map` and no `if` anywhere in it, so that:
+
+        - every answer carries `X-Frame-Options: DENY`;
+        - answers for files ending in `.js` carry `Cache-Control: max-age=3600`, and all others `Cache-Control: no-store`;
+        - paths that are not files, `/account/settings` say, get `index.html`.
+
+        Reload.
+      setup: |
+        mkdir -p /home/learner/lab/exam-spa
+        printf 'exam spa\n' > /home/learner/lab/exam-spa/index.html
+        printf 'console.log(1);\n' > /home/learner/lab/exam-spa/app.js
+        sudo tee /etc/nginx/conf.d/exam-spa.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-spa;
+
+            location / {
+                add_header X-Frame-Options DENY;
+                add_header Cache-Control no-store;
+                try_files $uri /index.html;
+                if ($uri ~ \.js$) {
+                    add_header Cache-Control "max-age=3600";
+                }
+            }
+        }
+        EOF
+        sudo nginx -t -q && sudo nginx -s reload
+      hints:
+        - 'A `map $uri $cache_control` with a `~\.js$` line and a `default` gives the value; it is read when the headers go out, after try_files has picked the file.'
+        - '`add_header Cache-Control $cache_control;` beside `add_header X-Frame-Options DENY;` in the location.'
+      checks:
+        - name: /account/settings gets the index page
+          run: curl -sS -m 10 http://static.example.test/account/settings 2>&1 | head -c 200
+          expect: exam spa
+          within: 30
+        - name: /app.js carries max-age and DENY
+          run: |
+            curl -sS -m 10 -D - -o /dev/null http://static.example.test/app.js 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep -E '^(cache-control|x-frame-options):' | sort
+          expect: |
+            cache-control: max-age=3600
+            x-frame-options: deny
+        - name: /account/settings carries no-store and DENY
+          run: |
+            curl -sS -m 10 -D - -o /dev/null http://static.example.test/account/settings 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep -E '^(cache-control|x-frame-options):' | sort
+          expect: |
+            cache-control: no-store
+            x-frame-options: deny
+        - name: no if in the file
+          run: sudo grep -c -E '(^|[^a-z_])if *\(' /etc/nginx/conf.d/exam-spa.conf 2>&1
+          expect: "0"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-spa.conf > /dev/null <<'EOF'
+        map $uri $cache_control {
+            ~\.js$    "max-age=3600";
+            default   no-store;
+        }
+
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam-spa;
+
+            location / {
+                add_header X-Frame-Options DENY;
+                add_header Cache-Control $cache_control;
+                try_files $uri /index.html;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-convert
+      title: Convert Apache rules
+      goal: |
+        A shop moves from Apache httpd to nginx. Its virtual host for `shop.example.test` had these rules, in server context (so the patterns start with `/`):
+
+        - `RewriteCond %{QUERY_STRING} ^id=([0-9]+)$` and then `RewriteRule ^/product\.php$ /products/%1? [R=301,L]`
+        - `RewriteRule ^/cart - [F]`
+        - `RewriteRule ^/(about|contact)$ /pages/$1.html [L]`
+
+        Write `/etc/nginx/conf.d/exam-shop.conf`, a server for `shop.example.test` with `root /home/learner/lab/exam-shop` (the setup puts `pages/about.html` and `pages/contact.html` there), that does the same: `/product.php?id=42` redirects for good to `/products/42` with no query, a `/product.php` whose query is not a numeric `id` is not redirected (and, as there is no such file, gets 404), anything under `/cart` is forbidden, and `/about` and `/contact` serve their pages without a redirect. Reload.
+      setup: |
+        mkdir -p /home/learner/lab/exam-shop/pages
+        printf 'about page\n' > /home/learner/lab/exam-shop/pages/about.html
+        printf 'contact page\n' > /home/learner/lab/exam-shop/pages/contact.html
+      hints:
+        - '`%1` is a RewriteCond capture: test `$args` with an `if` that holds only a `return`, in `location = /product.php`.'
+        - 'A trailing `?` in the Apache target drops the query; `return 301 /products/$1;` adds none.'
+        - '`[F]` is `return 403;`, and `[L]` at server level is `rewrite ... last;`.'
+      checks:
+        - name: /about serves its page
+          run: curl -sS -m 10 http://shop.example.test/about 2>&1 | head -c 200
+          expect: about page
+          within: 30
+        - name: /contact is a 200 with no Location
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %header{location}' http://shop.example.test/contact 2>&1
+          expect: "200"
+        - name: /product.php?id=42 redirects to /products/42
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %header{location}' 'http://shop.example.test/product.php?id=42' 2>&1
+          expect: 301 http://shop.example.test/products/42
+        - name: /product.php?id=abc is a 404
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' 'http://shop.example.test/product.php?id=abc' 2>&1
+          expect: "404"
+        - name: /cart/items is forbidden
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://shop.example.test/cart/items 2>&1
+          expect: "403"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /home/learner/lab/exam-shop;
+
+            rewrite ^/(about|contact)$ /pages/$1.html last;
+
+            location = /product.php {
+                if ($args ~ ^id=([0-9]+)$) {
+                    return 301 /products/$1;
+                }
+            }
+            location /cart {
+                return 403;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

@@ -1,0 +1,559 @@
+id: distributed-transactions-done-right-exam
+title: "[[distributed-transactions-done-right]] exam: Distributed transactions done right"
+intro: |
+  This module's lessons run a change across services as a saga of local transactions with a durable log,
+  undo a failed saga with compensations in reverse, and weigh a saga against two-phase commit on
+  blocking, consistency and complexity. The practical part rebuilds those Postgres labs: run the
+  order-payment-inventory saga step by committed step, fail it at inventory and compensate with an
+  idempotent refund, and watch a prepared 2PC transaction block and isolate while a saga step commits and
+  shows.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-not-acid
+    question: 'Why can''t the order-payment-inventory operation be a single ACID transaction once each concern lives in its own service database?'
+    options:
+      - text: 'No single statement commits across three separate databases; the only protocol that gives atomic commit across them is 2PC, which holds locks across the network and blocks if the coordinator dies in the in-doubt window'
+        correct: true
+      - 'ACID transactions are not supported by PostgreSQL across multiple tables'
+      - 'The three databases would deadlock on every order, so transactions are disabled across them'
+      - 'A single transaction would be too slow, but it would still be atomic if you waited'
+    explain: 'A local transaction is atomic within one database only. Spanning three needs an atomic commit protocol, and 2PC keeps every participant locked in the prepared state for the whole exchange and freezes all of them if the coordinator is lost before it delivers the decision. A saga sidesteps that by not having a global transaction at all.'
+
+  - id: e-saga-def
+    question: 'What is a saga?'
+    options:
+      - text: 'A sequence of local transactions, one in each service''s own database, each committed on its own the moment it finishes, driven forward by an orchestrator or by events, with its progress written to a durable log'
+        correct: true
+      - 'One global transaction that spans every service and commits them all at once'
+      - 'A two-phase commit with a longer timeout on the prepare phase'
+      - 'A queue of requests that the services drain in order with no durability'
+    explain: 'There is no global transaction and no global lock. Each step commits in its own database, the sequence is driven by an orchestrator or by events, and a durable saga log records how far it got so a recovery process can carry on after a crash.'
+
+  - id: e-local-commits
+    question: 'What is true the moment step T2 (capture_payment) commits but before T3 (reserve_stock) runs?'
+    options:
+      - text: 'The money is permanently gone and visible to everyone, the stock is not yet reserved, and there is no enclosing transaction that could roll the debit back'
+        correct: true
+      - 'The debit is held in a prepared state and is invisible until the whole saga commits'
+      - 'Nothing is visible yet, because the saga commits all steps together at the end'
+      - 'The debit is automatically undone if T3 has not run within a timeout'
+    explain: 'Each saga step is its own committed local transaction. After T2 commits, the debit is durable and visible immediately -- no outer transaction holds it, no prepared state, no automatic undo. That is why the system genuinely passes through the intermediate state, and why undoing a committed step later needs a new compensating transaction rather than a rollback.'
+
+  - id: e-orch-vs-choreo
+    question: 'What is the main difference between an orchestrated saga and a choreographed one?'
+    options:
+      - text: 'Orchestration puts the sequence in one component you can read and recover from a single log; choreography has each service react to events with no central brain, so the flow is implicit and scattered across services'
+        correct: true
+      - 'Orchestration uses local transactions and choreography uses one global transaction'
+      - 'Choreography is atomic and orchestration is not'
+      - 'Orchestration cannot be recovered after a crash, but choreography always can'
+    explain: 'Both run the same local-transaction mechanics; only what decides the next step changes. An orchestrator holds the sequence and its progress in the saga log, which is easy to read and recover. Choreography removes the central component by having each service subscribe to events and emit its own, which decouples the services but scatters the workflow.'
+
+  - id: e-no-isolation
+    question: 'A reporting query runs against the order service while the saga is between T1 and T4. What does it see, and whose problem is it?'
+    options:
+      - text: 'It can see the order in its pending intermediate state because T1 already committed; a saga provides no isolation, so making intermediate states safe to observe is the designer''s job, not the database''s'
+        correct: true
+      - 'It sees nothing, because the saga holds a lock on the order until it completes'
+      - 'It sees the final confirmed order, because the database serialises the saga for readers'
+      - 'It errors out, because reading a row inside an active saga is forbidden'
+    explain: 'Every saga step commits its change, so each intermediate state is immediately visible to any other reader -- there is no isolation boundary around the saga. The report sees the order as pending, a real committed state, and part of designing a saga is making every intermediate state meaningful and safe to observe.'
+
+  - id: e-no-atomicity
+    question: 'What does it mean that a saga has no atomicity while it runs?'
+    options:
+      - text: 'Between two steps the system is in a real, committed half-done state -- money gone, stock not yet reserved -- and if the driver crashes there, a human or recovery process must finish or undo it; the transaction never had that state, the saga lives in it'
+        correct: true
+      - 'The saga sometimes loses a step entirely, so the final state is random'
+      - 'The database silently rolls the saga back if any step is slow'
+      - 'Atomicity is preserved; "no atomicity" only means the steps run in parallel'
+    explain: 'A single ACID transaction never exposes a half-done state because a lock hides it until the simultaneous commit. A saga commits each step, so the half-done state between steps is genuine and durable, which is exactly why a mid-saga failure leaves work for compensation or forward recovery.'
+
+  - id: e-what-gained
+    question: 'What did you get in exchange for giving up the database''s atomicity and isolation?'
+    options:
+      - text: 'No lock is held across a network, no service waits on another''s availability for the whole operation, and a slow or briefly-down service delays a step rather than freezing the lot -- availability and loose coupling, at the cost of handling the half-done states yourself'
+        correct: true
+      - 'Strictly stronger guarantees than a single transaction, for free'
+      - 'Lower latency on every step, because commits are batched'
+      - 'Nothing; a saga is purely worse than an ACID transaction'
+    explain: 'You traded the database''s guarantees for availability and loose coupling: steps proceed independently and a failing participant delays a step instead of locking three services across the network. The obligation you take on is to handle the half-done states -- compensation and idempotency -- yourself.'
+
+  - id: e-saga-log-purpose
+    question: 'What is the saga log for?'
+    options:
+      - text: 'A durable, ordered record of how far the operation got, which a recovery process reads after a crash to decide whether to continue or to compensate'
+        correct: true
+      - 'A performance cache of the most recent step, to skip re-reading the databases'
+      - 'A lock table that prevents two sagas from running at once'
+      - 'A copy of every service database, so the saga can roll back by restoring it'
+    explain: 'Orchestration''s whole point is that the sequence and its progress live in one place. If the driver held the sequence only in memory and crashed, nobody would know how far it got. Each committed step is written to the durable log before moving on, so recovery can read it and finish the job.'
+
+  - id: e-no-rollback
+    question: 'The inventory step fails after the order and payment steps have committed. Why can''t the saga just roll back?'
+    options:
+      - text: 'The earlier steps are already committed and durable in other databases, visible to everyone; there is no pending transaction to discard, so the only way back is to commit new compensating transactions that reverse their effects'
+        correct: true
+      - 'Rollback would work, but PostgreSQL disables it across multiple databases'
+      - 'The steps can be rolled back, but only within 30 seconds of committing'
+      - 'Rollback is possible; the saga simply chooses not to for performance'
+    explain: 'A rollback discards uncommitted changes held behind a lock. In a saga the earlier steps committed the instant they finished, in databases that do not know they are part of a saga. Nothing is pending to discard, so backward recovery runs a compensating transaction -- a new commit -- for each committed step, in reverse order.'
+
+  - id: e-reverse-order
+    question: 'Forward steps ran T1 (create order), T2 (capture payment), then T3 (reserve stock) failed. Which compensations run, and in what order?'
+    options:
+      - text: 'C2 (refund) then C1 (cancel order) -- only the committed steps, in reverse order; T3 never committed so it has nothing to compensate'
+        correct: true
+      - 'C1 then C2 then C3, all three, in forward order'
+      - 'C3 then C2 then C1, all three, in reverse order'
+      - 'Only C3, because that is the step that failed'
+    explain: 'T3''s guarded update changed zero rows, so it never committed and has nothing to undo. The committed steps are T1 and T2, compensated in reverse: C2 refunds the payment, then C1 cancels the order. Reversing the order unwinds the most recent commitments first, the safe default whenever the steps are not independent.'
+
+  - id: e-idempotent-comp
+    question: 'Why must a compensating transaction be idempotent, and how do you make a refund idempotent?'
+    options:
+      - text: 'A recovery process re-runs steps it is unsure about, so a compensation can fire twice; key the refund on the order with a uniquely-inserted row and guard the balance change on that insert, both in one local transaction, so a second run is a no-op'
+        correct: true
+      - 'Idempotency makes it faster; you achieve it by adding an index on the accounts table'
+      - 'It need not be idempotent, because the orchestrator guarantees each compensation runs exactly once'
+      - 'You make it idempotent by running it inside a 2PC transaction across both databases'
+    explain: 'The saga log exists so recovery can re-run anything it cannot confirm completed, so a compensation may run more than once. A plain balance + 30 run twice refunds twice. Insert a row keyed on the order id with ON CONFLICT DO NOTHING and guard the balance change on that insert, both in one local transaction, so running it twice equals running it once.'
+
+  - id: e-detect-fail
+    question: 'In the lab, how is the failed inventory step detected -- what signals that T3 did not commit?'
+    options:
+      - text: 'The guarded `UPDATE stock SET qty = qty - 1 WHERE sku = ''widget'' AND qty >= 1` changes zero rows (UPDATE 0) because stock is sold out, so nothing was reserved and there is nothing to compensate'
+        correct: true
+      - 'PostgreSQL raises an exception that aborts the whole saga automatically'
+      - 'The orchestrator times out waiting for the inventory service to reply'
+      - 'The order row flips itself to failed when stock runs out'
+    explain: 'The reservation guards itself in the statement: `AND qty >= 1`. When stock is 0 the update matches no rows and changes nothing -- UPDATE 0 -- which is how the step reports failure. Because it never committed, it has no effect to undo, so only the committed prefix (T1, T2) is compensated.'
+
+  - id: e-not-delete
+    question: 'Why does the order-cancel compensation set the status to `cancelled` instead of deleting the order row?'
+    options:
+      - text: 'A cancelled order is a fact worth keeping -- deleting it throws away the evidence that any of this happened; the compensation records the reversal and keeps the history so audits and support can see the saga ran and was undone'
+        correct: true
+      - 'Deleting a row is slower than updating it'
+      - 'PostgreSQL forbids deleting a row that another database referenced'
+      - 'The row must stay so its primary key cannot be reused'
+    explain: 'Compensation is not erasure. A cancelled order on the books says the saga ran and was undone; a deleted order is a hole. Keeping the row with a cancelling state preserves the history that auditing and support rely on.'
+
+  - id: e-comp-must-succeed
+    question: 'Why must a compensation be designed to always eventually succeed?'
+    options:
+      - text: 'There is no compensation for a compensation -- if refunding the money fails and you give up, you are back to a customer charged for nothing with no step left to fix it -- so compensations are retried until they land, made idempotent so retries are safe, and aimed at resources you control'
+        correct: true
+      - 'Because a failed compensation automatically retries the whole saga forward'
+      - 'Because the database rolls back the original steps if a compensation fails'
+      - 'It need not always succeed; a failed compensation is simply logged and ignored'
+    explain: 'A compensation is the last line of defence, and nothing stands behind it. If it can fail permanently you are left with the half-done state it was meant to clean up. So it is retried until it succeeds, made idempotent so the retries are safe, and targeted at your own databases, which you control well enough to guarantee the retry lands.'
+
+  - id: e-not-time-travel
+    question: 'In what sense is a compensated saga not the same as a saga that never ran?'
+    options:
+      - text: 'Compensation is semantic undo via new commits, not time travel: there was a real window where the intermediate state was visible and acted on, and some effects (an email sent, a box shipped) cannot be undone, only counteracted with a further effect'
+        correct: true
+      - 'They are identical; compensation restores the exact prior state including all observers'
+      - 'A compensated saga leaves the databases corrupted, unlike one that never ran'
+      - 'There is no difference in the data, but compensation is slower'
+    explain: 'Each forward step committed a visible change, and each compensation commits a new change that counteracts it -- but between the two, the intermediate state was real and observable, and downstream systems may have reacted (a fraud check, a confirmation email). Compensation reverses the balance; it cannot un-send the email. Irreversible effects are only apologised for with a further effect.'
+
+  - id: e-forward-recovery
+    question: 'What is forward recovery, and when do you use it instead of compensating backward?'
+    options:
+      - text: 'For a step that must happen and cannot sensibly be undone, you do not compensate the saga backward at all -- you retry the stuck step until it succeeds; real sagas mix the two, with a pivot step dividing the backward-compensating part from the roll-forward part'
+        correct: true
+      - 'Forward recovery re-runs the entire saga from the first step on any failure'
+      - 'Forward recovery is compensation done in forward order instead of reverse'
+      - 'Forward recovery deletes the saga log and starts a brand-new saga'
+    explain: 'Some steps must complete rather than undo. For those you retry the stuck step until it lands instead of unwinding the saga. A pivot step divides the saga into an early part that compensates backward on failure and a later part that only ever rolls forward.'
+
+  - id: e-why-2pc-blocks
+    question: 'Why does 2PC block while a saga does not?'
+    options:
+      - text: '2PC holds locks on every participant from prepare until one coordinator delivers the decision, so losing the coordinator freezes all of them; a saga commits and releases each step''s locks before the next, so no lock is held across a service and no participant waits on another'
+        correct: true
+      - '2PC uses slower disks than a saga, so its transactions take longer'
+      - 'A saga blocks too, just for a shorter time'
+      - '2PC blocks only in PostgreSQL; other databases make it non-blocking'
+    explain: 'The prepared state is the trap: a prepared participant holds its locks, has made its change durable, and cannot decide for itself -- it waits for the coordinator''s single decision. If the coordinator dies in that window, every prepared participant stays locked with no safe way to proceed. A saga has no prepared state and no cross-service lock.'
+
+  - id: e-2pc-isolation
+    question: 'In the demonstration, a prepared (but not committed) 2PC transaction had debited alice, yet a concurrent reader saw 100, not 50. What does that show?'
+    options:
+      - text: '2PC provides isolation: the prepared change is invisible to others until the joint commit, which is exactly the guarantee a saga gives up by committing each step immediately'
+        correct: true
+      - 'The debit failed, which is why the reader saw the original balance'
+      - 'PostgreSQL lost the prepared transaction, so the change was discarded'
+      - 'The reader was querying a stale replica'
+    explain: 'A prepared transaction''s change is durable and locked but not yet visible -- other sessions read the pre-change value until COMMIT PREPARED makes it visible, at which instant the lock also releases. That invisibility is 2PC''s isolation; a saga does the opposite, committing each step so a reader between steps sees the intermediate state.'
+
+  - id: e-saga-visible
+    question: 'In the same demonstration, after a plain committed `UPDATE` debited alice, a reader saw the new balance at once and a concurrent writer was not blocked. What does that show about a saga step?'
+    options:
+      - text: 'A saga step is a plain committed transaction: its change is durable and visible immediately (no isolation, the saga''s cost) and it releases its lock when it commits, so a concurrent writer goes straight through (no blocking, the saga''s benefit)'
+        correct: true
+      - 'The saga step failed to take a lock, which is a bug'
+      - 'The saga step is actually a prepared transaction that committed early'
+      - 'The reader and writer were talking to different databases'
+    explain: 'The same two lines -- a conflicting write and a read -- give opposite results under the two schemes. Under 2PC the write blocked and the read saw the old value; under a saga the write succeeded and the read saw the new one. That single contrast is the whole trade: 2PC trades availability for isolation, a saga trades isolation for availability.'
+
+  - id: e-complexity-location
+    question: 'Both 2PC and sagas are complex. Where does each put the complexity?'
+    options:
+      - text: '2PC puts it in the protocol and infrastructure -- prepare/commit-capable resources and a coordinator with a durable decision log -- while application code stays a plain transaction; a saga puts it in the application -- compensations, idempotency, and intermediate states safe to observe'
+        correct: true
+      - '2PC is complex and sagas are simple with no added complexity'
+      - 'Both put all their complexity in the database engine; application code is identical'
+      - 'Sagas are complex only because they are slower'
+    explain: 'They are complex in different places. 2PC needs resource managers that speak a prepare/commit protocol and a coordinator that durably records the decision, but the application just runs a transaction. A saga needs a correct, idempotent compensation for every step and an intermediate state safe for others to observe. A saga moves the burden from infrastructure you buy to code you own.'
+
+  - id: e-choosing-saga
+    question: 'You must coordinate a reservation across your own seat database and a third-party payment API, keep the booking flow available when payment is slow, and the API has no prepare/commit support. Saga or 2PC?'
+    options:
+      - text: 'A saga: 2PC is impossible because the payment API cannot prepare, and you need availability when a participant is slow, which a cross-participant lock would destroy -- so commit each step locally and compensate on failure'
+        correct: true
+      - '2PC, because a booking plus payment must be perfectly atomic and only 2PC can do that'
+      - '2PC, because the third-party API will support XA if you ask'
+      - 'Neither; such an operation cannot be coordinated at all'
+    explain: '2PC requires every participant to speak prepare/commit, and a third-party API that only exposes charge and refund cannot hold a prepared state, so 2PC is off the table before you weigh anything else. You also need the flow to stay up when payment is slow, which a cross-participant lock would ruin. Reserve the seat locally, call charge, and compensate on failure.'
+
+  - id: e-choosing-2pc
+    question: 'When is 2PC a reasonable choice over a saga?'
+    options:
+      - text: 'When the change is short, touches few participants, lives inside one trust and latency domain, and the participants speak a real prepare/commit protocol -- you accept a short in-doubt window for strong consistency and simple application code'
+        correct: true
+      - 'Whenever the operation involves money, regardless of the participants'
+      - 'Whenever there are more than three services to coordinate'
+      - 'Never; a saga is always the better choice'
+    explain: 'A booking that must atomically reserve a seat and take payment against two databases you own, completing in milliseconds, is a reasonable 2PC: the in-doubt window is short, recovery is fast, and you get strong consistency with plain application code. The requirement is XA-capable resources in one trust and latency domain.'
+
+  - id: e-prepared-state
+    question: 'What is the in-doubt (prepared) state that makes 2PC''s blocking risk real?'
+    options:
+      - text: 'After `PREPARE TRANSACTION`, a participant''s change is durable and its locks are held, but it cannot decide for itself -- it waits for the coordinator''s commit-or-abort, and if the coordinator is lost it stays frozen with no safe way to break the freeze'
+        correct: true
+      - 'A brief pause while the coordinator chooses which participant commits first'
+      - 'The moment before any participant has taken a lock'
+      - 'A read-only snapshot the coordinator takes before deciding'
+    explain: 'PREPARE TRANSACTION is the end of phase one: durable, locked, and unable to self-decide. That is the state every 2PC participant sits in, and it is exactly what blocks -- a coordinator crash in that window freezes every prepared participant until the coordinator or its decision log returns.'
+
+  - id: e-tradeoff-summary
+    question: 'What is the honest summary of choosing between 2PC and a saga?'
+    options:
+      - text: 'Neither removes the fundamental tension: a change across independent failure domains cannot be both perfectly consistent and perfectly available while the network can fail underneath it, so you choose which half to give up, deliberately, per interaction'
+        correct: true
+      - 'A saga is always correct and 2PC is always wrong, so prefer sagas everywhere'
+      - '2PC is the modern replacement for sagas and should always be used now'
+      - 'The two are interchangeable, so the choice never matters'
+    explain: '2PC keeps the hard part in the protocol and gives strong consistency with simple code, paying in blocking and lower availability; a saga keeps the hard part in your code and gives availability and loose coupling, paying in eventual consistency and the compensations you write. The design skill is placing each interaction on that trade, not preferring one forever.'
+
+  - id: e-cmd-run-bank
+    kind: command
+    question: 'Start the Postgres container for the saga lab in the background, named `bank`, with trust auth, from the `postgres:17-alpine` image.'
+    accept:
+      - docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+    pattern: '^docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine$'
+    explain: 'One Postgres instance holds the three service databases plus the saga log; -d detaches so the command returns while the server keeps running.'
+
+  - id: e-cmd-run-bank-prepared
+    kind: command
+    question: 'Start `bank` the same way but allowing prepared transactions, by passing `max_prepared_transactions=10` to the server, so `PREPARE TRANSACTION` works.'
+    accept:
+      - docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10
+    pattern: '^docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10$'
+    explain: 'Prepared transactions are off by default; the 2PC demo needs them to hold a transaction in the prepared, in-doubt state that blocks a conflicting write.'
+
+  - id: e-cmd-wait-bank
+    kind: command
+    question: 'Wait up to 60 seconds for `bank` to accept connections, polling with `pg_isready`.'
+    accept:
+      - 'wait-for "docker exec bank pg_isready -U postgres" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec bank pg_isready -U postgres"'
+    pattern: '^wait-for ("docker exec bank pg_isready -U postgres" --timeout 60|--timeout 60 "docker exec bank pg_isready -U postgres")$'
+    explain: 'A fixed sleep is a bet on startup time; wait-for polls pg_isready and gives up loudly on timeout instead of querying a server that is not up.'
+
+  - id: e-cmd-create-dbs
+    kind: command
+    question: 'Create the four databases the saga lab uses -- `order_svc`, `payment_svc`, `inventory_svc` and `saga` -- in a single quiet psql call.'
+    accept:
+      - 'docker exec bank psql -U postgres -q -c "CREATE DATABASE order_svc" -c "CREATE DATABASE payment_svc" -c "CREATE DATABASE inventory_svc" -c "CREATE DATABASE saga"'
+    pattern: '^docker exec bank psql -U postgres -q -c "CREATE DATABASE order_svc" -c "CREATE DATABASE payment_svc" -c "CREATE DATABASE inventory_svc" -c "CREATE DATABASE saga"$'
+    explain: 'Each service owns its own database, and the orchestrator''s log lives in a fourth, `saga`; a statement in one cannot see or lock a table in another, which makes each saga step a genuinely local transaction.'
+
+  - id: e-cmd-saga-log
+    kind: command
+    question: 'After the create_order step commits, record it in the saga log: insert `(''s42'', ''create_order'', ''committed'')` into `saga_log` in the `saga` database.'
+    accept:
+      - 'docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES (''s42'', ''create_order'', ''committed'')"'
+      - 'docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES (''s42'',''create_order'',''committed'')"'
+    pattern: '^docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES \(''s42'', ?''create_order'', ?''committed''\)"$'
+    explain: 'The orchestrator writes each committed step to the durable saga log so a recovery process can read how far the operation got and decide whether to continue or compensate.'
+
+  - id: e-cmd-read-balance
+    kind: command
+    question: 'Read alice''s balance from the `payment_svc` database (bare value).'
+    accept:
+      - 'docker exec bank psql -U postgres -d payment_svc -tAc "SELECT balance FROM accounts WHERE name=''alice''"'
+    pattern: '^docker exec bank psql -U postgres -d payment_svc -tAc "SELECT balance FROM accounts WHERE name=''alice''"$'
+    explain: 'The balance in payment_svc is how you observe a debit, a refund or an idempotent no-op; -tA prints just the number.'
+
+  - id: e-cmd-commit-prepared
+    kind: command
+    question: 'Deliver the decision to the prepared 2PC transaction named `p1`, committing it.'
+    accept:
+      - 'docker exec bank psql -U postgres -c "COMMIT PREPARED ''p1''"'
+    pattern: '^docker exec bank psql -U postgres -c "COMMIT PREPARED ''p1''"$'
+    explain: 'COMMIT PREPARED is the coordinator''s decision arriving: the prepared change becomes visible and its lock releases at the same instant, ending the in-doubt window.'
+
+  - id: e-cmd-cap-step
+    kind: command
+    question: 'Capture a committed saga step as evidence: event `saga_step`, field `ok=1`.'
+    accept:
+      - cap saga_step ok=1
+    pattern: '^cap saga_step ok=1$'
+    explain: 'cap appends one JSON line per committed step to /tmp/evidence.jsonl, so the check asserts on a stable record rather than racing the saga as it runs.'
+
+  - id: e-cmd-assert-steps
+    kind: command
+    question: 'Assert that all four committed saga steps were recorded (event `saga_step`, field `ok=1`).'
+    accept:
+      - assert-evidence saga_step --where ok=1 --count 4
+    pattern: '^assert-evidence saga_step --where ok=1 --count 4$'
+    explain: 'assert-evidence reads the evidence file and checks that exactly four committed-step records exist, exiting non-zero and printing what it saw if the count is wrong.'
+
+  - id: e-cmd-rm-bank
+    kind: command
+    question: 'Tear down the lab by removing the Postgres container `bank`.'
+    accept:
+      - docker rm -f bank
+    pattern: '^docker rm -f bank$'
+    explain: 'Each lesson puts its one heavy system away before the next; -f removes the running container.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's Postgres labs -- the order-payment-inventory saga across four
+    databases, the same saga failed at inventory and compensated, and a prepared 2PC transaction beside a
+    saga step on one table -- and captures each committed step or outcome with `cap` so the checks assert
+    an invariant rather than racing the saga.
+  setup: docker pull -q postgres:17-alpine
+  tasks:
+    - id: p-run-saga
+      title: "Run an order saga as local transactions and read its steps"
+      goal: |
+        The setup has built one PostgreSQL container `bank` holding four databases: `order_svc`,
+        `payment_svc`, `inventory_svc` and `saga`. The customer `alice` has a balance of 100 in
+        `payment_svc`; there are 5 `widget` in `inventory_svc`; `order_svc` is empty; the `saga_log` table
+        in `saga` is empty. `/tmp/evidence.jsonl` is truncated.
+
+        Run the saga for order 42 (customer alice, one widget, amount 30) as four independent local
+        transactions, one database each, recording each committed step to the saga log:
+
+        1. In `order_svc`, insert order 42 with status `pending`. Then
+           `INSERT INTO saga_log VALUES ('s42','create_order','committed')` in `saga` and capture
+           `cap saga_step ok=1`.
+        2. In `payment_svc`, debit alice by 30 (only if the balance covers it). Record `capture_payment`
+           and capture `cap saga_step ok=1`.
+        3. In `inventory_svc`, reserve one widget (only if qty allows). Record `reserve_stock` and capture
+           `cap saga_step ok=1`.
+        4. In `order_svc`, set order 42 to `confirmed`. Record `confirm_order` and capture
+           `cap saga_step ok=1`.
+
+        Each step commits on its own; there is no transaction around the four.
+      hints:
+        - "Each step is one `docker exec bank psql -U postgres -d <service_db> -c \"...\"` followed by the matching insert into the saga log in `-d saga`."
+        - "Guard the money and the stock in the statement itself: `UPDATE accounts SET balance = balance - 30 WHERE name='alice' AND balance >= 30`."
+        - "`cap saga_step ok=1` after each committed step writes one JSON line; `assert-evidence saga_step --where ok=1 --count 4` checks all four were recorded."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bank >/dev/null 2>&1 || true
+        docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+        wait-for "docker exec bank pg_isready -U postgres" --timeout 60
+        docker exec bank psql -U postgres -q -c "CREATE DATABASE order_svc" -c "CREATE DATABASE payment_svc" -c "CREATE DATABASE inventory_svc" -c "CREATE DATABASE saga" >/dev/null
+        docker exec bank psql -U postgres -d payment_svc -q -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100);" >/dev/null
+        docker exec bank psql -U postgres -d inventory_svc -q -c "CREATE TABLE stock (sku text primary key, qty int); INSERT INTO stock VALUES ('widget', 5);" >/dev/null
+        docker exec bank psql -U postgres -d order_svc -q -c "CREATE TABLE orders (id int primary key, customer text, sku text, amount int, status text);" >/dev/null
+        docker exec bank psql -U postgres -d saga -q -c "CREATE TABLE saga_log (saga_id text, step text, status text, at timestamptz default now());" >/dev/null
+      checks:
+        - name: "four committed steps were recorded"
+          run: assert-evidence saga_step --where ok=1 --count 4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the saga log holds the four steps in order"
+          run: docker exec bank psql -U postgres -d saga -tAc "SELECT string_agg(step, ',' ORDER BY at) FROM saga_log WHERE saga_id='s42'"
+          expect: "create_order,capture_payment,reserve_stock,confirm_order"
+          within: 15
+        - name: "payment was debited exactly once"
+          run: docker exec bank psql -U postgres -d payment_svc -tAc "SELECT balance FROM accounts WHERE name='alice'"
+          expect: "70"
+          within: 15
+        - name: "stock was reserved exactly once"
+          run: docker exec bank psql -U postgres -d inventory_svc -tAc "SELECT qty FROM stock WHERE sku='widget'"
+          expect: "4"
+          within: 15
+        - name: "the order ends confirmed"
+          run: docker exec bank psql -U postgres -d order_svc -tAc "SELECT status FROM orders WHERE id=42"
+          expect: "confirmed"
+          within: 15
+      solution: |
+        docker exec bank psql -U postgres -d order_svc -c "INSERT INTO orders VALUES (42,'alice','widget',30,'pending')"
+        docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES ('s42','create_order','committed')" && cap saga_step ok=1
+        docker exec bank psql -U postgres -d payment_svc -c "UPDATE accounts SET balance = balance - 30 WHERE name='alice' AND balance >= 30"
+        docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES ('s42','capture_payment','committed')" && cap saga_step ok=1
+        docker exec bank psql -U postgres -d inventory_svc -c "UPDATE stock SET qty = qty - 1 WHERE sku='widget' AND qty >= 1"
+        docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES ('s42','reserve_stock','committed')" && cap saga_step ok=1
+        docker exec bank psql -U postgres -d order_svc -c "UPDATE orders SET status='confirmed' WHERE id=42"
+        docker exec bank psql -U postgres -d saga -c "INSERT INTO saga_log VALUES ('s42','confirm_order','committed')" && cap saga_step ok=1
+
+    - id: p-fail-and-compensate
+      title: "Fail a saga at inventory and compensate in reverse"
+      goal: |
+        The setup has built `bank` with three databases. Alice has 100 in `payment_svc`; inventory is sold
+        out (`widget` qty 0) in `inventory_svc`; `order_svc` is empty. There is a `refunds` table in
+        `payment_svc` keyed on `order_id` for idempotent refunds. `/tmp/evidence.jsonl` is truncated.
+
+        Run the saga for order 43 (alice, one widget, amount 30), fail at the inventory step, and
+        compensate:
+
+        1. In `order_svc`, create order 43 with status `pending`. Capture `cap step name=create ok=1`.
+        2. In `payment_svc`, debit alice by 30 (guarded by `balance >= 30`). Capture `cap step name=pay ok=1`.
+        3. In `inventory_svc`, try to reserve one widget with `UPDATE stock SET qty = qty - 1 WHERE sku='widget' AND qty >= 1`.
+           It changes zero rows because stock is 0. Capture the failure: `cap step name=reserve ok=0`.
+        4. Compensate the committed steps in reverse. First the refund, made idempotent in one transaction
+           (insert the order id into `refunds` with ON CONFLICT DO NOTHING and guard the balance change on
+           that insert). Capture `cap comp name=refund ok=1`.
+        5. Then cancel the order: set order 43 to `cancelled` (do not delete it). Capture `cap comp name=cancel ok=1`.
+
+        Run the refund a second time to prove it is idempotent: the balance must not move past 100.
+      hints:
+        - "Detect the failed reserve by the guard changing zero rows: stock is 0, so `qty >= 1` matches nothing. Count the affected rows with `WITH u AS (UPDATE ... RETURNING 1) SELECT count(*) FROM u`."
+        - "The idempotent refund guards the balance change on a one-time insert: `WITH ins AS (INSERT INTO refunds VALUES (43) ON CONFLICT DO NOTHING RETURNING order_id) UPDATE accounts SET balance = balance + 30 WHERE name='alice' AND EXISTS (SELECT 1 FROM ins)`; a second run hits ON CONFLICT and the balance stays put."
+        - "Cancel with `UPDATE orders SET status='cancelled' WHERE id=43`; keep the row so the cancellation is on the books. `assert-evidence comp --where ok=1 --count 2` checks both compensations ran."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bank >/dev/null 2>&1 || true
+        docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+        wait-for "docker exec bank pg_isready -U postgres" --timeout 60
+        docker exec bank psql -U postgres -q -c "CREATE DATABASE order_svc" -c "CREATE DATABASE payment_svc" -c "CREATE DATABASE inventory_svc" >/dev/null
+        docker exec bank psql -U postgres -d payment_svc -q -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100); CREATE TABLE refunds (order_id int primary key);" >/dev/null
+        docker exec bank psql -U postgres -d inventory_svc -q -c "CREATE TABLE stock (sku text primary key, qty int); INSERT INTO stock VALUES ('widget', 0);" >/dev/null
+        docker exec bank psql -U postgres -d order_svc -q -c "CREATE TABLE orders (id int primary key, customer text, sku text, amount int, status text);" >/dev/null
+      checks:
+        - name: "the reserve step was recorded as failed"
+          run: assert-evidence step --where name=reserve >/dev/null && assert-evidence step --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both compensations were recorded"
+          run: assert-evidence comp --where ok=1 --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the money was refunded exactly once -- balance back to 100"
+          run: docker exec bank psql -U postgres -d payment_svc -tAc "SELECT balance FROM accounts WHERE name='alice'"
+          expect: "100"
+          within: 15
+        - name: "the order ends cancelled, not deleted"
+          run: docker exec bank psql -U postgres -d order_svc -tAc "SELECT status FROM orders WHERE id=43"
+          expect: "cancelled"
+          within: 15
+        - name: "no stock was reserved"
+          run: docker exec bank psql -U postgres -d inventory_svc -tAc "SELECT qty FROM stock WHERE sku='widget'"
+          expect: "0"
+          within: 15
+      solution: |
+        docker exec bank psql -U postgres -d order_svc -c "INSERT INTO orders VALUES (43,'alice','widget',30,'pending')" && cap step name=create ok=1
+        docker exec bank psql -U postgres -d payment_svc -c "UPDATE accounts SET balance = balance - 30 WHERE name='alice' AND balance >= 30" && cap step name=pay ok=1
+        reserved=$(docker exec bank psql -U postgres -d inventory_svc -tAc "WITH u AS (UPDATE stock SET qty = qty - 1 WHERE sku='widget' AND qty >= 1 RETURNING 1) SELECT count(*) FROM u")
+        if [ "$reserved" = "0" ]; then
+          cap step name=reserve ok=0
+          docker exec -i bank psql -U postgres -d payment_svc <<'SQL'
+        BEGIN;
+        WITH ins AS (INSERT INTO refunds VALUES (43) ON CONFLICT DO NOTHING RETURNING order_id)
+        UPDATE accounts SET balance = balance + 30 WHERE name='alice' AND EXISTS (SELECT 1 FROM ins);
+        COMMIT;
+        SQL
+          cap comp name=refund ok=1
+          docker exec bank psql -U postgres -d order_svc -c "UPDATE orders SET status='cancelled' WHERE id=43" && cap comp name=cancel ok=1
+        fi
+        docker exec -i bank psql -U postgres -d payment_svc <<'SQL'
+        BEGIN;
+        WITH ins AS (INSERT INTO refunds VALUES (43) ON CONFLICT DO NOTHING RETURNING order_id)
+        UPDATE accounts SET balance = balance + 30 WHERE name='alice' AND EXISTS (SELECT 1 FROM ins);
+        COMMIT;
+        SQL
+
+    - id: p-block-vs-commit
+      title: "2PC blocks and isolates; a saga commits and shows"
+      goal: |
+        The setup has built a PostgreSQL container `bank` that allows prepared transactions
+        (`max_prepared_transactions=10`), with a single account `alice` at balance 100.
+        `/tmp/evidence.jsonl` is truncated. Demonstrate the two halves of the trade and capture each
+        outcome as evidence.
+
+        Part A -- 2PC blocks and isolates:
+
+        1. Prepare (do not commit) a transaction that debits alice by 50, with global id `p1`
+           (`BEGIN; UPDATE ...; PREPARE TRANSACTION 'p1';`).
+        2. From another session, run `SET lock_timeout='2s'; UPDATE accounts SET balance = balance + 1 WHERE name='alice';`.
+           It is blocked by the prepared transaction's lock and fails with a lock timeout. Capture
+           `cap tpc name=conflict blocked=1` on failure.
+        3. Read the balance from another session: it is still 100, because the prepared change is isolated.
+           Capture `cap tpc name=isolated balance=100` if the read is 100.
+        4. `COMMIT PREPARED 'p1'` to release. Alice is now 50.
+
+        Part B -- a saga commits, shows, and locks nothing:
+
+        5. Run a plain committed `UPDATE accounts SET balance = balance - 50 WHERE name='alice'` (alice -> 0).
+        6. Read the balance from another session immediately: it is 0 -- visible at once, no isolation.
+           Capture `cap saga name=visible balance=0` if the read is 0.
+        7. From another session run `SET lock_timeout='2s'; UPDATE accounts SET balance = balance + 1 WHERE name='alice';`.
+           It succeeds -- nothing is locked -- taking alice to 1. Capture `cap saga name=nonblocking ok=1` on success.
+      hints:
+        - "A prepared transaction holds its row lock until COMMIT PREPARED or ROLLBACK PREPARED; a conflicting UPDATE with lock_timeout fails rather than hanging."
+        - "Detect the blocked write by its non-zero exit: run it and `cap tpc name=conflict blocked=1` in the failure branch."
+        - "After COMMIT PREPARED, a plain UPDATE is a saga step: it commits and releases its lock at once, so the next read sees the new value and the next writer is not blocked."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f bank >/dev/null 2>&1 || true
+        docker run -d --name bank -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine -c max_prepared_transactions=10 >/dev/null
+        wait-for "docker exec bank pg_isready -U postgres" --timeout 60
+        docker exec bank psql -U postgres -q -c "CREATE TABLE accounts (name text primary key, balance int); INSERT INTO accounts VALUES ('alice', 100);" >/dev/null
+      checks:
+        - name: "the conflicting write was blocked by the prepared 2PC transaction"
+          run: assert-evidence tpc --where blocked=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the prepared change was isolated -- a reader saw 100"
+          run: assert-evidence tpc --where name=isolated --where balance=100 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the saga step's change was visible immediately -- a reader saw 0"
+          run: assert-evidence saga --where name=visible --where balance=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the saga step locked nothing -- a concurrent write succeeded"
+          run: assert-evidence saga --where name=nonblocking --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the final balance reflects debit 50, debit 50, then +1"
+          run: docker exec bank psql -U postgres -tAc "SELECT balance FROM accounts WHERE name='alice'"
+          expect: "1"
+          within: 15
+      solution: |
+        docker exec -i bank psql -U postgres <<'SQL'
+        BEGIN;
+        UPDATE accounts SET balance = balance - 50 WHERE name = 'alice';
+        PREPARE TRANSACTION 'p1';
+        SQL
+        if docker exec bank psql -U postgres -c "SET lock_timeout='2s'; UPDATE accounts SET balance = balance + 1 WHERE name='alice';" >/dev/null 2>&1; then
+          cap tpc name=conflict blocked=0
+        else
+          cap tpc name=conflict blocked=1
+        fi
+        iso=$(docker exec bank psql -U postgres -tAc "SELECT balance FROM accounts WHERE name='alice'")
+        [ "$iso" = "100" ] && cap tpc name=isolated balance=100
+        docker exec bank psql -U postgres -c "COMMIT PREPARED 'p1'"
+        docker exec bank psql -U postgres -c "UPDATE accounts SET balance = balance - 50 WHERE name='alice'"
+        vis=$(docker exec bank psql -U postgres -tAc "SELECT balance FROM accounts WHERE name='alice'")
+        [ "$vis" = "0" ] && cap saga name=visible balance=0
+        if docker exec bank psql -U postgres -c "SET lock_timeout='2s'; UPDATE accounts SET balance = balance + 1 WHERE name='alice';" >/dev/null 2>&1; then
+          cap saga name=nonblocking ok=1
+        else
+          cap saga name=nonblocking ok=0
+        fi

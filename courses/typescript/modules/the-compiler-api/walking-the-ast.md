@@ -1,7 +1,7 @@
 ---
 id: walking-the-ast
 title: "Walking the AST"
-summary: "The compiler turns source text into an abstract syntax tree — one node per construct, each tagged with a `SyntaxKind` — and the whole classic API for reading it is a handful of calls: `createSourceFile` parses a string into a tree, `forEachChild` walks it, and the `isX` type guards tell you what each node is while narrowing its TypeScript type so you can reach `node.name.text` safely; this lesson walks a small file and pulls out every declaration's name."
+summary: "The compiler turns source text into an abstract syntax tree (one node per construct, each tagged with a `SyntaxKind`) and the whole classic API for reading it is a handful of calls: `createSourceFile` parses a string into a tree, `forEachChild` walks it, and the `isX` type guards tell you what each node is while narrowing its TypeScript type so you can reach `node.name.text` safely; this lesson walks a small file and pulls out every declaration's name."
 minutes: 24
 objectives:
   - "Parse a string into a `SourceFile` with `createSourceFile`"
@@ -26,9 +26,9 @@ resources:
 
 ## Source text becomes a tree
 
-The first thing the compiler does with a file is parse it into an **abstract syntax tree** — a tree of nodes where every construct in the language is a node. `const answer = 42` is a `VariableStatement` node, holding a `VariableDeclarationList`, holding a `VariableDeclaration`, whose `name` is an `Identifier` and whose `initializer` is a `NumericLiteral`. Every node carries a `kind`, a number from the `SyntaxKind` enum, that says what it is. Reading code with the compiler always comes down to walking this tree and asking each node what kind it is.
+The first thing the compiler does with a file is parse it into an **abstract syntax tree**: a tree of nodes where every construct in the language is a node. `const answer = 42` is a `VariableStatement` node, holding a `VariableDeclarationList`, holding a `VariableDeclaration`, whose `name` is an `Identifier` and whose `initializer` is a `NumericLiteral`. Every node carries a `kind`, a number from the `SyntaxKind` enum, that says what it is. Reading code with the compiler always comes down to walking this tree and asking each node what kind it is.
 
-You do not need a whole `Program` to get a tree. `createSourceFile` parses one string on its own, with no type information and no other files — perfect for reading or rewriting a single file's shape. Here it is pulling every declaration name out of a small file:
+You do not need a whole `Program` to get a tree. `createSourceFile` parses one string on its own, with no type information and no other files, perfect for reading or rewriting a single file's shape. Here it is pulling every declaration name out of a small file:
 
 ```console runnable
 $ cat > walk.ts <<'EOF'
@@ -69,17 +69,17 @@ class Box
 
 ## Reading the pieces
 
-`createSourceFile` takes four arguments: a file name (any string — it is a label on the node, not a path to read), the source text, a language-version target, and a `setParentNodes` flag. That last `true` makes the parser set each node's `parent` pointer, which you need the moment you want to walk *up* the tree; leave it `false` and `node.parent` is `undefined`. The call returns a `SourceFile`, which is itself a node — the root of the tree.
+`createSourceFile` takes four arguments: a file name (any string, since it is a label on the node, not a path to read), the source text, a language-version target, and a `setParentNodes` flag. That last `true` makes the parser set each node's `parent` pointer, which you need the moment you want to walk *up* the tree; leave it `false` and `node.parent` is `undefined`. The call returns a `SourceFile`, which is itself a node, the root of the tree.
 
-`forEachChild(node, callback)` calls the callback once for each *direct* child of `node`, and only the real syntax children — it skips punctuation tokens like commas and braces, which is usually what you want. It does not recurse; the recursion here is `walk` calling itself through `forEachChild`, so `walk` reaches every node in the tree depth-first.
+`forEachChild(node, callback)` calls the callback once for each *direct* child of `node`, and only the real syntax children: it skips punctuation tokens like commas and braces, which is usually what you want. It does not recurse; the recursion here is `walk` calling itself through `forEachChild`, so `walk` reaches every node in the tree depth-first.
 
-The three `isX` calls are the heart of it. `ts.isFunctionDeclaration(node)` returns a boolean, but it is typed as a **type guard** (`node is ts.FunctionDeclaration`), so inside the `if` the compiler knows `node` is a `FunctionDeclaration` and lets you read `node.name` — a field that only exists on that node type. Without the guard, `node` is the wide `ts.Node` type and `node.name` would not type-check. There is one guard per node kind, and the AST Viewer names the exact one for whatever you paste.
+The three `isX` calls are the heart of it. `ts.isFunctionDeclaration(node)` returns a boolean, but it is typed as a **type guard** (`node is ts.FunctionDeclaration`), so inside the `if` the compiler knows `node` is a `FunctionDeclaration` and lets you read `node.name`, a field that only exists on that node type. Without the guard, `node` is the wide `ts.Node` type and `node.name` would not type-check. There is one guard per node kind, and the AST Viewer names the exact one for whatever you paste.
 
-Notice `class Box<T>` came through as `class Box` — the guard read `node.name.text`, which is just the identifier, and ignored the type parameter. And `const answer = 40 + 2` matched `isVariableDeclaration`, not a statement guard, because the name lives on the declaration inside the statement, one level down. Walking the tree means knowing which level a thing lives on; the viewer is how you learn that without guessing.
+Notice `class Box<T>` came through as `class Box`: the guard read `node.name.text`, which is just the identifier, and ignored the type parameter. And `const answer = 40 + 2` matched `isVariableDeclaration`, not a statement guard, because the name lives on the declaration inside the statement, one level down. Walking the tree means knowing which level a thing lives on; the viewer is how you learn that without guessing.
 
 ## SyntaxKind and the guards are two views of the same thing
 
-Every guard is a check on `node.kind`. `ts.isIdentifier(node)` is `node.kind === ts.SyntaxKind.Identifier` with the type narrowing attached. You could write the `kind` comparison yourself, and sometimes you do — for kinds without a dedicated guard — but the guards are safer because they narrow the type too. The previous lesson's probe already touched this enum from the native side: `SyntaxKind.CallExpression` was `214`. The numbers are an implementation detail that shifts between versions; never hard-code one. Compare against `ts.SyntaxKind.CallExpression` by name, or use the guard.
+Every guard is a check on `node.kind`. `ts.isIdentifier(node)` is `node.kind === ts.SyntaxKind.Identifier` with the type narrowing attached. You could write the `kind` comparison yourself, and sometimes you do (for kinds without a dedicated guard) but the guards are safer because they narrow the type too. The previous lesson's probe already touched this enum from the native side: `SyntaxKind.CallExpression` was `214`. The numbers are an implementation detail that shifts between versions; never hard-code one. Compare against `ts.SyntaxKind.CallExpression` by name, or use the guard.
 
 ```quiz
 id: ca-ast-type-guard
@@ -95,7 +95,7 @@ explain: "The `isX` functions are declared as type predicates. The boolean they 
 
 ```quiz
 id: ca-ast-setparent
-question: "What does the fourth argument to `createSourceFile` — `setParentNodes` — control?"
+question: "What does the fourth argument to `createSourceFile` (`setParentNodes`) control?"
 options:
   - text: "Whether each node gets its `parent` pointer set, which you need to walk up the tree or ask a node for its enclosing function or class."
     correct: true
@@ -130,7 +130,7 @@ goal: |
   ```
 
   Walk the tree and print, one per line and in source order, the name of every
-  `FunctionDeclaration` and `ClassDeclaration` — but not the variable. The
+  `FunctionDeclaration` and `ClassDeclaration`, but not the variable. The
   output must be exactly:
 
   ```

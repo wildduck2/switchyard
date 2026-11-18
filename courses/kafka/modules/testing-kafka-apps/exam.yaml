@@ -1,0 +1,425 @@
+id: testing-kafka-apps-exam
+title: "[[testing-kafka-apps]] exam: Testing Kafka applications"
+intro: |
+  The theory part asks about test layers, flaky broker tests, mocks, the Streams test driver, integration tests, Kafka's verifiable tools and failure tests. The practical part asks you to write a Java unit test with MockConsumer, a Node integration test that cleans up after itself, and a loss check with the verifiable producer and consumer.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-layer
+    question: 'Which test is the cheapest way to check that a handler sends records with a negative amount to the dead-letter topic?'
+    options:
+      - text: 'A unit test that calls the handler with such a record and checks its decision'
+        correct: true
+      - 'An integration test against the lab node'
+      - 'A soak test with the verifiable producer'
+      - 'A Trogdor workload'
+    explain: 'The decision is plain logic; keep it in a function that needs no broker.'
+
+  - id: e-latest
+    question: 'A test produces records, then reads them with a consumer in a brand-new group with default settings, and sometimes reads nothing. What fixes it deterministically?'
+    options:
+      - 'A longer sleep before reading'
+      - text: 'Reading from the beginning of a topic the test owns (auto.offset.reset=earliest, fromBeginning: true)'
+        correct: true
+      - 'Retrying the test'
+      - 'More partitions'
+    explain: 'A new group starts at latest by default, after records written before it joined.'
+
+  - id: e-sleep
+    question: 'What should replace a fixed `sleep` before an assertion in a broker test?'
+    options:
+      - text: 'A check for the needed state in a loop with a bound, failing with a message when the bound is reached'
+        correct: true
+      - 'A longer sleep'
+      - 'Nothing'
+      - 'A sleep in the producer'
+    explain: 'Fast when the state is there, bounded when it never comes.'
+
+  - id: e-names
+    question: 'Why does every integration test run create its own topic and group names? Choose all that apply.'
+    options:
+      - text: 'So records from another run cannot reach its assertions'
+        correct: true
+      - text: 'So old committed offsets cannot move its start position'
+        correct: true
+      - 'Because Kafka limits topics per hour'
+      - 'Because group names expire'
+    explain: 'Shared names leak state between runs and between parallel jobs.'
+
+  - id: e-cleanup
+    question: 'Where does a node:test integration test delete its topic so that a failed assertion still cleans up?'
+    options:
+      - 'At the end of the test function'
+      - text: 'In an `after` hook'
+        correct: true
+      - 'In a `before` hook'
+      - 'It does not need to; Kafka deletes test topics'
+    explain: 'after runs whether the tests passed or failed.'
+
+  - id: e-strip
+    question: 'What does Node 24 do with the types in `node --test orders.test.mts`?'
+    options:
+      - 'Checks them and fails on an error'
+      - text: 'Strips them and runs the rest as JavaScript, without checking them'
+        correct: true
+      - 'Needs tsx to run the file'
+      - 'Refuses .mts files'
+    explain: 'Type checking is a separate tsc step.'
+
+  - id: e-mockproducer
+    question: 'A MockProducer is created with autoComplete = false. How does a test make the oldest pending send fail?'
+    options:
+      - text: '`errorNext(exception)`'
+        correct: true
+      - '`completeNext()`'
+      - '`flush()`'
+      - '`close()`'
+    explain: 'errorNext fails it and runs its callback with the exception; completeNext succeeds it; flush completes all.'
+
+  - id: e-history
+    question: 'Which MockProducer method lists the records the code sent?'
+    options:
+      - text: '`history()`'
+        correct: true
+      - '`sent()`'
+      - '`records()`'
+      - '`flushed()`'
+    explain: 'The records come back in the order they were sent.'
+
+  - id: e-mockconsumer
+    question: 'A test assigns a partition to `new MockConsumer<>("earliest")`, adds records and polls, and the poll fails. What did it forget?'
+    options:
+      - 'subscribe()'
+      - text: '`updateBeginningOffsets(...)` for the partition'
+        correct: true
+      - 'A group id'
+      - 'A broker'
+    explain: 'With no committed offset, the poll resets to the beginning, which must be defined.'
+
+  - id: e-mock-limits
+    question: 'Which fault can a MockConsumer test NOT catch?'
+    options:
+      - 'The consumer commits before it processes'
+      - 'A failed poll is swallowed'
+      - text: 'The real topic has a different partition count than the code expects'
+        correct: true
+      - 'The totals are computed wrongly'
+    explain: 'A mock has only the partitions the test gives it.'
+
+  - id: e-ttd-jar
+    question: 'Where does TopologyTestDriver come from?'
+    options:
+      - text: 'The kafka-streams-test-utils jar, which Kafka publishes and ships in libs'
+        correct: true
+      - 'The kafka-streams jar'
+      - 'Testcontainers'
+      - 'JUnit'
+    explain: 'A project adds it as a test dependency.'
+
+  - id: e-ttd-sync
+    question: 'Why does a TopologyTestDriver test need no waits?'
+    options:
+      - text: 'pipeInput sends the record through the whole topology and commits before it returns'
+        correct: true
+      - 'The output topic blocks on read'
+      - 'The driver retries reads'
+      - 'It runs a broker in memory'
+    explain: 'There are no stream threads in the driver.'
+
+  - id: e-ttd-time
+    question: 'How does a driver test check a one-hour window in milliseconds?'
+    options:
+      - text: 'It gives the input records timestamps, which move stream time'
+        correct: true
+      - 'It sets commit.interval.ms to 0'
+      - 'It cannot'
+      - 'It sleeps for a scaled-down hour'
+    explain: 'Wall-clock punctuations move with advanceWallClockTime.'
+
+  - id: e-order
+    question: 'An integration test reads six records from a 3-partition topic. Which assertion is reliable?'
+    options:
+      - 'The overall order equals the send order'
+      - text: 'Each key''s records arrive in the order they were sent'
+        correct: true
+      - 'Each partition has two records'
+      - 'The first record read is the first sent'
+    explain: 'Order is per partition, and the key picks the partition.'
+
+  - id: e-native
+    question: 'What does the Kafka project say the apache/kafka-native image is for?'
+    options:
+      - text: 'Local development and testing only; it is experimental and not for production'
+        correct: true
+      - 'Production clusters on small machines'
+      - 'Running ZooKeeper'
+      - 'Kafka Connect workers'
+    explain: 'It is the broker compiled ahead of time with GraalVM.'
+
+  - id: e-lost
+    question: 'In a check of the verifiable producer against the verifiable consumer, which records are lost?'
+    options:
+      - text: 'Values acknowledged to the producer and never read'
+        correct: true
+      - 'Values reported as producer_send_error'
+      - 'Values read twice'
+      - 'Values read but never acknowledged'
+    explain: 'Send errors were never promised; read-but-unacknowledged ones are writes whose reply was lost.'
+
+  - id: e-prefix
+    question: 'Why give each run of the verifiable producer its own `--value-prefix`?'
+    options:
+      - text: 'Its counter restarts at 0, so a second run on the same topic would look like duplicates'
+        correct: true
+      - 'It sets the keys'
+      - 'It turns on idempotence'
+      - 'The broker rejects repeated values'
+    explain: 'The check compares values, so they must identify a run.'
+
+  - id: e-dups
+    question: 'A consumer is killed with SIGKILL after reading 900 records; its group had committed 850. The next member reads the rest. How many duplicates should the check report?'
+    options:
+      - '0'
+      - text: '50'
+        correct: true
+      - '850'
+      - '900'
+    explain: 'The records after the last commit are read again: at-least-once.'
+
+  - id: e-emulators
+    question: 'Which statements about cloud emulators are true? Choose all that apply.'
+    options:
+      - text: 'LocalStack needs an auth token since its 2026.03.0 release'
+        correct: true
+      - text: 'The Pub/Sub emulator keeps all messages and does not support configurable retention'
+        correct: true
+      - 'The Event Hubs emulator supports every Kafka API, Streams included'
+      - 'An emulator reproduces the service''s throttling and failure behaviour'
+    explain: 'The Event Hubs emulator supports only the producer and consumer APIs over Kafka; emulators model the API, not the limits.'
+
+  - id: e-cmd-latency
+    kind: command
+    question: 'Measure the end-to-end latency of 2000 records of 100 bytes with acks=all on the topic `lat`, against localhost:9092, with the named options of Kafka 4.2 and later.'
+    accept:
+      - kafka-e2e-latency.sh --bootstrap-server localhost:9092 --topic lat --num-records 2000 --producer-acks all --record-size 100
+    pattern: '^kafka-e2e-latency\.sh( --bootstrap-server localhost:9092| --topic lat| --num-records 2000| --producer-acks all| --record-size 100){5}$'
+    placeholder: kafka-e2e-latency.sh …
+
+  - id: e-cmd-vconsumer
+    kind: command
+    question: 'Run the verifiable consumer on topic `soak` in group `g1` against localhost:9092, stopping after 500 records, printing one event per record.'
+    accept:
+      - kafka-verifiable-consumer.sh --bootstrap-server localhost:9092 --topic soak --group-id g1 --max-messages 500 --verbose
+    pattern: '^kafka-verifiable-consumer\.sh( --bootstrap-server localhost:9092| --topic soak| --group-id g1| --max-messages 500| --verbose){5}$'
+    placeholder: kafka-verifiable-consumer.sh …
+
+practical:
+  intro: |
+    The setup of each task prepares its folder and topics. Java tests compile with `javac -cp '/opt/kafka/libs/*'` and run with `java -cp "/opt/kafka/libs/*:<out>"`; Node tests run with `node --test`; consumer reads always have a hard stop.
+  tasks:
+    - id: p-mockconsumer
+      title: A MockConsumer test
+      goal: |
+        The setup writes `~/lab/exam/Counter.java`: a class `Counter(Consumer<String, String> consumer)` with a method `int pollOnce()` that polls once, counts the records whose value is `error`, commits, and returns the count.
+
+        Write `~/lab/exam/CounterTest.java`, a public class `CounterTest` whose `main` gives a `MockConsumer` assigned to `logs` partition 0 the records `ok`, `error`, `error`, `ok` at offsets 0 to 3, checks that `pollOnce()` returns 2 and that offset 4 was committed, and exits 0 when both checks pass and 1 otherwise. Compile both into `~/lab/exam/out`.
+      folder: /home/learner/lab/exam
+      setup: |
+        rm -rf /home/learner/lab/exam
+        mkdir -p /home/learner/lab/exam/mutants
+        cat > /home/learner/lab/exam/Counter.java <<'EOF'
+        import org.apache.kafka.clients.consumer.Consumer;
+        import org.apache.kafka.clients.consumer.ConsumerRecord;
+
+        import java.time.Duration;
+
+        public class Counter {
+            private final Consumer<String, String> consumer;
+
+            public Counter(Consumer<String, String> consumer) {
+                this.consumer = consumer;
+            }
+
+            public int pollOnce() {
+                int errors = 0;
+                for (ConsumerRecord<String, String> r : consumer.poll(Duration.ofMillis(100))) {
+                    if (r.value().equals("error")) errors++;
+                }
+                consumer.commitSync();
+                return errors;
+            }
+        }
+        EOF
+        sed 's/consumer.commitSync();//' /home/learner/lab/exam/Counter.java > /home/learner/lab/exam/mutants/Counter.java
+      hints:
+        - "`MockConsumer<String, String> mock = new MockConsumer<>(\"earliest\"); TopicPartition tp = new TopicPartition(\"logs\", 0); mock.assign(List.of(tp)); mock.updateBeginningOffsets(Map.of(tp, 0L));`"
+        - "`mock.addRecord(new ConsumerRecord<>(\"logs\", 0, 0L, null, \"ok\"));` and so on; `mock.committed(Set.of(tp)).get(tp)` is null when nothing was committed."
+      checks:
+        - name: CounterTest passes against Counter
+          run: d=$(mktemp -d) && cd /home/learner/lab/exam && javac -cp '/opt/kafka/libs/*' -d "$d" Counter.java CounterTest.java 2>/dev/null && java -cp "/opt/kafka/libs/*:$d" CounterTest >/dev/null 2>&1; echo $?
+          expect: "0"
+        - name: it fails against a Counter that never commits
+          run: d=$(mktemp -d) && cp /home/learner/lab/exam/CounterTest.java /home/learner/lab/exam/mutants/Counter.java "$d/" && cd "$d" && javac -cp '/opt/kafka/libs/*' -d out Counter.java CounterTest.java 2>/dev/null && java -cp "/opt/kafka/libs/*:$d/out" CounterTest >/dev/null 2>&1; echo $?
+          expect: "1"
+        - name: the classes are in ~/lab/exam/out
+          run: ls /home/learner/lab/exam/out/CounterTest.class /home/learner/lab/exam/out/Counter.class >/dev/null 2>&1 && echo yes
+          expect: "yes"
+      solution: |
+        cat > ~/lab/exam/CounterTest.java <<'EOF'
+        import org.apache.kafka.clients.consumer.ConsumerRecord;
+        import org.apache.kafka.clients.consumer.MockConsumer;
+        import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+        import org.apache.kafka.common.TopicPartition;
+
+        import java.util.List;
+        import java.util.Map;
+        import java.util.Set;
+
+        public class CounterTest {
+            static int failed = 0;
+
+            static void check(boolean ok, String name) {
+                System.out.println((ok ? "ok   " : "FAIL ") + name);
+                if (!ok) failed++;
+            }
+
+            public static void main(String[] args) {
+                MockConsumer<String, String> mock = new MockConsumer<>("earliest");
+                TopicPartition tp = new TopicPartition("logs", 0);
+                mock.assign(List.of(tp));
+                mock.updateBeginningOffsets(Map.of(tp, 0L));
+                String[] values = {"ok", "error", "error", "ok"};
+                for (int i = 0; i < values.length; i++) {
+                    mock.addRecord(new ConsumerRecord<>("logs", 0, (long) i, null, values[i]));
+                }
+                check(new Counter(mock).pollOnce() == 2, "two errors counted");
+                OffsetAndMetadata c = mock.committed(Set.of(tp)).get(tp);
+                check(c != null && c.offset() == 4L, "offset 4 committed");
+                System.exit(failed == 0 ? 0 : 1);
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/exam/out ~/lab/exam/Counter.java ~/lab/exam/CounterTest.java
+        java -cp "/opt/kafka/libs/*:$HOME/lab/exam/out" CounterTest
+
+    - id: p-integration
+      title: An integration test that cleans up
+      goal: |
+        Write `~/lab/exam/count.test.mts`, a `node:test` integration test with `@confluentinc/kafka-javascript` against `localhost:9092` that, in `before`, creates a topic named `it-count-` plus a random UUID with 2 partitions; produces the five records keyed `k1` to `k5` with values `1` to `5`; reads them back from the beginning within 20 seconds; asserts that the values add up to 15; and, in `after`, deletes its group and its topic and disconnects. Its client must not create topics automatically, so the topic stays deleted. Run it once.
+      folder: /home/learner/lab/exam
+      setup: |
+        @include shared/testing.sh
+        drop_prefix it-count-
+        lab_dir exam
+      hints:
+        - "Start from `orders.test.mts` and its `readAll` helper in the integration-tests lesson; the exam starts on a reset node, so copy it from the lesson page."
+        - "Build the messages with `[1, 2, 3, 4, 5].map((n) => ({ key: 'k' + n, value: String(n) }))`."
+        - "`new Kafka({ 'allow.auto.create.topics': false, kafkaJS: { ... } })`: without it a producer or consumer can create the topic again just after `after` deletes it."
+      checks:
+        - name: the test passes
+          run: cd /home/learner/lab/exam && node --test --test-timeout=25000 --test-force-exit count.test.mts >/dev/null 2>&1; echo $?
+          expect: "0"
+        - name: it creates a unique it-count- topic and deletes it
+          run: f=/home/learner/lab/exam/count.test.mts; grep -q 'it-count-' "$f" && grep -q 'deleteTopics' "$f" && echo yes || echo no
+          expect: "yes"
+        - name: no it-count- topic is left on the node
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -c '^it-count-'
+          expect: "0"
+          within: 30
+      solution: |
+        mkdir -p ~/lab/exam
+        cat > ~/lab/exam/count.test.mts <<'EOF'
+        import { test, before, after } from 'node:test';
+        import assert from 'node:assert/strict';
+        import { randomUUID } from 'node:crypto';
+        import kafka from '@confluentinc/kafka-javascript';
+
+        const { Kafka, logLevel } = kafka.KafkaJS;
+        const run = randomUUID();
+        const topic = `it-count-${run}`;
+        const groupId = `it-count-${run}`;
+        const client = new Kafka({ 'allow.auto.create.topics': false, kafkaJS: { brokers: ['localhost:9092'], logLevel: logLevel.NOTHING } });
+        const admin = client.admin();
+
+        before(async () => {
+          await admin.connect();
+          await admin.createTopics({ topics: [{ topic, numPartitions: 2 }] });
+        });
+
+        after(async () => {
+          await admin.deleteGroups([groupId]).catch(() => {});
+          await admin.deleteTopics({ topics: [topic] });
+          await admin.disconnect();
+        });
+
+        test('five values add up to 15', async () => {
+          const producer = client.producer();
+          await producer.connect();
+          await producer.send({ topic, messages: [1, 2, 3, 4, 5].map((n) => ({ key: `k${n}`, value: String(n) })) });
+          await producer.disconnect();
+
+          const consumer = client.consumer({ kafkaJS: { groupId, fromBeginning: true } });
+          const values: number[] = [];
+          await consumer.connect();
+          await consumer.subscribe({ topic });
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const timer = setTimeout(() => reject(new Error(`only ${values.length} of 5 records`)), 20000);
+              consumer.run({
+                eachMessage: async ({ message }) => {
+                  values.push(Number(message.value!.toString()));
+                  if (values.length >= 5) {
+                    clearTimeout(timer);
+                    resolve();
+                  }
+                },
+              }).catch(reject);
+            });
+          } finally {
+            await consumer.disconnect();
+          }
+          assert.equal(values.reduce((a, b) => a + b, 0), 15);
+        });
+        EOF
+        cd ~/lab/exam && node --test --test-timeout=60000 --test-force-exit count.test.mts
+        cd
+
+    - id: p-losscheck
+      title: A loss check
+      goal: |
+        The setup creates the topic `ledger` with 3 partitions. Send 1200 records to it with the verifiable producer, value prefix `9`, events to `~/lab/exam/produced.json`. Read them with the verifiable consumer in the group `ledger-check`, one event per record, with a hard stop, events to `~/lab/exam/consumed.json`. Then write `~/lab/exam/report.txt` with the line `acked 1200 lost 0 duplicated 0`, the numbers computed from the two files.
+      folder: /home/learner/lab/exam
+      setup: |
+        @include shared/testing.sh
+        drop_group ledger-check
+        fresh_topic ledger 3
+        lab_dir exam
+      hints:
+        - "`kafka-verifiable-producer.sh --bootstrap-server localhost:9092 --topic ledger --max-messages 1200 --value-prefix 9 > ~/lab/exam/produced.json 2>/dev/null`"
+        - "`timeout 60 kafka-verifiable-consumer.sh ... --group-id ledger-check --max-messages 1200 --verbose`"
+        - "`jq -r 'select(.name == \"record_data\") | .value'`, `sort`, `comm -23` and `uniq -d`."
+      checks:
+        - name: 1200 acknowledgements with prefix 9
+          run: jq -rR 'fromjson? | select(.name == "producer_send_success") | .value' /home/learner/lab/exam/produced.json | sort -u | grep -c '^9\.'
+          expect: "1200"
+        - name: 1200 record_data events with prefix 9
+          run: jq -rR 'fromjson? | select(.name == "record_data") | .value' /home/learner/lab/exam/consumed.json | grep -c '^9\.'
+          expect: "1200"
+        - name: the group committed all 1200
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger-check 2>/dev/null | awk '$2 == "ledger" {s += $4} END {print s + 0}'
+          expect: "1200"
+        - name: the report
+          run: cat /home/learner/lab/exam/report.txt
+          expect: acked 1200 lost 0 duplicated 0
+      solution: |
+        mkdir -p ~/lab/exam && cd ~/lab/exam
+        kafka-verifiable-producer.sh --bootstrap-server localhost:9092 --topic ledger --max-messages 1200 --value-prefix 9 > produced.json 2>/dev/null
+        timeout 60 kafka-verifiable-consumer.sh --bootstrap-server localhost:9092 --topic ledger --group-id ledger-check --max-messages 1200 --verbose > consumed.json 2>/dev/null
+        jq -r 'select(.name == "producer_send_success") | .value' produced.json | sort > acked.txt
+        jq -r 'select(.name == "record_data") | .value' consumed.json | sort > seen.txt
+        sort -u seen.txt > seen-once.txt
+        echo "acked $(wc -l < acked.txt) lost $(comm -23 acked.txt seen-once.txt | wc -l) duplicated $(uniq -d seen.txt | wc -l)" > report.txt
+        cat report.txt
+        cd

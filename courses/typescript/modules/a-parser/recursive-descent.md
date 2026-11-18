@@ -1,7 +1,7 @@
 ---
 id: recursive-descent
 title: "Recursive descent"
-summary: "Recursive descent is the parsing technique where every rule in the grammar becomes one function, and a function calls the functions for the rules it mentions — so the call stack mirrors the shape of the tree being built. This lesson sets up the token cursor the parser reads through, writes the small vocabulary of helpers every rule leans on — `peek`, `advance`, `check`, `match`, `expect` — and uses them to parse the head of a `SELECT`: its columns, the `FROM`, and the table name, returning a real typed node."
+summary: "Recursive descent is the parsing technique where every rule in the grammar becomes one function, and a function calls the functions for the rules it mentions, so the call stack mirrors the shape of the tree being built. This lesson sets up the token cursor the parser reads through, writes the small vocabulary of helpers every rule leans on (`peek`, `advance`, `check`, `match`, `expect`), and uses them to parse the head of a `SELECT`: its columns, the `FROM`, and the table name, returning a real typed node."
 minutes: 27
 objectives:
   - "Explain recursive descent: one function per grammar rule, calling each other"
@@ -29,7 +29,7 @@ resources:
 
 ## One function per rule
 
-The grammar from the last lesson has seven rules. **Recursive descent** turns each one into a function whose body follows the rule left to right, and whenever the rule names another rule, the function calls that rule's function. `select` mentions `columns`, so `parseSelect` calls `parseColumns`; `columns` mentions `Ident`, so `parseColumns` consumes identifier tokens. The functions call each other the way the rules refer to each other, and because the grammar is recursive — `primary` can contain an `expr`, which eventually reaches `primary` again — the functions recurse too. That is the whole idea, and it is why a grammar with a rule per level turns into a parser you can read top to bottom.
+The grammar from the last lesson has seven rules. **Recursive descent** turns each one into a function whose body follows the rule left to right, and whenever the rule names another rule, the function calls that rule's function. `select` mentions `columns`, so `parseSelect` calls `parseColumns`; `columns` mentions `Ident`, so `parseColumns` consumes identifier tokens. The functions call each other the way the rules refer to each other, and because the grammar is recursive (`primary` can contain an `expr`, which eventually reaches `primary` again), the functions recurse too. That is the whole idea, and it is why a grammar with a rule per level turns into a parser you can read top to bottom.
 
 Each rule's function has one job: consume the tokens its rule describes, and return the AST node for that piece. `parseColumns` returns a `Column[]`; `parseSelect` returns a `SelectStatement`. The return types are the AST types from the previous lesson, so the compiler checks that each function builds exactly the node its rule is responsible for.
 
@@ -81,13 +81,13 @@ class Parser {
 
 Five methods, and every rule is written in terms of them:
 
-- **`peek`** returns the next token without consuming it — the parser's one-token lookahead, how a rule decides which alternative it is looking at.
+- **`peek`** returns the next token without consuming it: the parser's one-token lookahead, how a rule decides which alternative it is looking at.
 - **`advance`** consumes the next token and returns it, stepping the cursor forward. It stops at `EOF` so a buggy rule cannot run off the end of the array.
-- **`check`** asks "is the next token this type?" without consuming — `peek` plus a type comparison.
+- **`check`** asks "is the next token this type?" without consuming: `peek` plus a type comparison.
 - **`match`** consumes the next token **only if** it is the given type, returning whether it did. This is the workhorse for optional and repeated parts: `while (match("Comma"))` eats commas as long as they are there.
-- **`expect`** consumes a token that **must** be a given type, and throws if it is not. This is how a rule enforces required tokens — the `FROM` keyword, the closing `)`. The error handling is stubbed with a plain `throw` for now; a later lesson gives it positions and a real error type.
+- **`expect`** consumes a token that **must** be a given type, and throws if it is not. This is how a rule enforces required tokens: the `FROM` keyword, the closing `)`. The error handling is stubbed with a plain `throw` for now; a later lesson gives it positions and a real error type.
 
-The one token that makes this safe is `EOF`, the end-of-input marker the lexer appends. `peek` always returns a token — never `undefined` — because `EOF` sits at the end, so a rule can always ask "what's next?" and get an answer. `advance` refuses to step past it. Both are what let the parser be written without a single bounds check.
+The one token that makes this safe is `EOF`, the end-of-input marker the lexer appends. `peek` always returns a token, never `undefined`, because `EOF` sits at the end, so a rule can always ask "what's next?" and get an answer. `advance` refuses to step past it. Both are what let the parser be written without a single bounds check.
 
 ```quiz
 id: rd-match-vs-expect
@@ -122,7 +122,7 @@ Seven tokens, ending in `EOF`. The parser's job is to walk left to right over ex
 
 ## Parsing the columns
 
-The `columns` rule is `"*" | Ident ( "," Ident )*` — either a single star, or a comma-separated list of names. That maps straight onto the cursor helpers:
+The `columns` rule is `"*" | Ident ( "," Ident )*`: either a single star, or a comma-separated list of names. That maps straight onto the cursor helpers:
 
 ```ts
 parseColumns(): Column[] {
@@ -135,11 +135,11 @@ parseColumns(): Column[] {
 }
 ```
 
-Read it against the rule. `match("Star")` tries the first alternative: if the next token is `*`, consume it and return the single `Star` node — done. Otherwise it is the list: `expect("Ident", ...)` demands the first name (a comma-list must have at least one), and then `while (match("Comma"))` loops, eating a comma and demanding the name after it, for as long as commas keep appearing. The `( "," Ident )*` repetition in the grammar is exactly that `while (match("Comma"))`. Each name becomes a `{ kind: "Named", name }` node, and `.text` pulls the identifier's spelling off the token `expect` returned.
+Read it against the rule. `match("Star")` tries the first alternative: if the next token is `*`, consume it and return the single `Star` node, done. Otherwise it is the list: `expect("Ident", ...)` demands the first name (a comma-list must have at least one), and then `while (match("Comma"))` loops, eating a comma and demanding the name after it, for as long as commas keep appearing. The `( "," Ident )*` repetition in the grammar is exactly that `while (match("Comma"))`. Each name becomes a `{ kind: "Named", name }` node, and `.text` pulls the identifier's spelling off the token `expect` returned.
 
 ## Parsing the head of a SELECT
 
-`parseSelect` follows its rule the same way — the keyword, the columns, the keyword, the table:
+`parseSelect` follows its rule the same way (the keyword, the columns, the keyword, the table):
 
 ```ts
 parseSelect(): SelectStatement {
@@ -151,7 +151,7 @@ parseSelect(): SelectStatement {
 }
 ```
 
-`expect("Select", ...)` demands the opening keyword. `parseColumns()` — a call to the other rule's function — consumes the column list and hands back the `Column[]`. `expect("From", ...)` demands `FROM`. `expect("Ident", ...)` demands the table name and `.text` reads it. The result is a `SelectStatement` node with no `where` yet; the optional `WHERE` clause and the expressions inside it are the next two lessons. A top-level `parse` wraps the class so callers never touch it:
+`expect("Select", ...)` demands the opening keyword. `parseColumns()` (a call to the other rule's function) consumes the column list and hands back the `Column[]`. `expect("From", ...)` demands `FROM`. `expect("Ident", ...)` demands the table name and `.text` reads it. The result is a `SelectStatement` node with no `where` yet; the optional `WHERE` clause and the expressions inside it are the next two lessons. A top-level `parse` wraps the class so callers never touch it:
 
 ```ts
 export function parse(tokens: Token[]): SelectStatement {
@@ -179,7 +179,7 @@ $ tsx rd.ts
 }
 ```
 
-Two named columns and the table, built from a flat list of tokens by two functions that each did one rule's worth of work. That is recursive descent — the rest of the module is more rules, written the same way.
+Two named columns and the table, built from a flat list of tokens by two functions that each did one rule's worth of work. That is recursive descent: the rest of the module is more rules, written the same way.
 
 ```quiz
 id: rd-while-match-comma
@@ -190,13 +190,13 @@ options:
   - "`check` is not allowed inside a loop"
   - "They behave identically here"
   - "`match` returns the comma token, which the loop needs"
-explain: "`match` both tests and consumes: it eats the comma and returns true, so the next `expect(\"Ident\")` reads the name after it and the cursor moves on. `check` only tests without consuming — the comma would still be next on every iteration, and the loop would never terminate."
+explain: "`match` both tests and consumes: it eats the comma and returns true, so the next `expect(\"Ident\")` reads the name after it and the cursor moves on. `check` only tests without consuming; the comma would still be next on every iteration, and the loop would never terminate."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Peeking where you mean to consume.** Using `check` or `peek` in a loop condition without an `advance`/`match` leaves the cursor parked on the same token forever. A rule that consumes nothing cannot make progress — every loop needs something that moves `pos`.
+- **Peeking where you mean to consume.** Using `check` or `peek` in a loop condition without an `advance`/`match` leaves the cursor parked on the same token forever. A rule that consumes nothing cannot make progress: every loop needs something that moves `pos`.
 - **Reading `.text` off the wrong token.** `expect` returns the token it consumed; read its `.text` right there. Calling `peek().text` after an `advance` reads the *next* token instead of the one you just matched.
 - **Letting `advance` run past the end.** Without the `EOF` guard, a rule that keeps advancing walks off the array and `peek` returns `undefined`, turning a clean parse error into a `Cannot read properties of undefined` crash. Keep the `if (t.type !== "EOF")` check.
 - **Forgetting the first element of a comma list.** `Ident ( "," Ident )*` has one mandatory name before the repetition. Starting with an empty array and only pushing inside the `while` drops the first column.
@@ -209,7 +209,7 @@ explain: "`match` both tests and consumes: it eats the comma and returns true, s
 id: rd-complete-columns
 title: Complete the columns rule
 goal: |
-  Work in `~/lab/a-parser`. The setup provides `tokens.ts`, `ast.ts`, `lex.ts`, and a `parser.ts` whose `parseColumns` only handles `*` — the named-list branch is missing (it throws). Finish `parseColumns` so it also parses a comma-separated list of column names into `{ kind: "Named", name }` nodes.
+  Work in `~/lab/a-parser`. The setup provides `tokens.ts`, `ast.ts`, `lex.ts`, and a `parser.ts` whose `parseColumns` only handles `*`: the named-list branch is missing (it throws). Finish `parseColumns` so it also parses a comma-separated list of column names into `{ kind: "Named", name }` nodes.
 
   Then `tsx run.ts` (provided) parses `SELECT id, email, age FROM people` and prints the number of columns, which must be `3`.
 setup: |

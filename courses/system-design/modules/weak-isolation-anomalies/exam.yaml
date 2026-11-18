@@ -1,0 +1,524 @@
+id: weak-isolation-anomalies-exam
+title: "[[weak-isolation-anomalies]] exam: Weak isolation and its anomalies"
+intro: |
+  This module's lessons make databases misbehave on purpose: a real dirty read on MySQL that PostgreSQL
+  refuses to produce, a lost update the write lock cannot stop, read skew that a snapshot kills, and
+  write skew that only serializable isolation refuses. The practical part rebuilds those labs -- a dirty
+  read captured before the rollback erases it, a deposit overwritten, and two doctors who both go off
+  call -- and asserts the invariant on captured evidence rather than the live race.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dirty-read-def
+    question: 'What makes a read a dirty read?'
+    options:
+      - text: 'It returns another transaction''s write that has not committed yet, so the value may be rolled back and turn out never to have existed'
+        correct: true
+      - 'It returns a committed value that is older than the latest commit, from a stale snapshot'
+      - 'It reads a row while another transaction holds a lock on it'
+      - 'It returns a value that violates a CHECK constraint'
+    explain: 'A dirty read is a read of uncommitted state. The writer can still roll back, and then the value the reader saw and acted on was never real. An older committed value is a stale or non-repeatable read, not a dirty one.'
+
+  - id: e-dirty-write-def
+    question: 'What is a dirty write?'
+    options:
+      - text: 'One transaction overwrites another transaction''s uncommitted write, so the row ends up a splice of two half-finished changes that is neither transaction''s intended end state'
+        correct: true
+      - 'A transaction writes a value that is immediately rolled back by a constraint'
+      - 'Two transactions read the same row and one overwrites the other''s committed change'
+      - 'A transaction writes a value another transaction can read before it commits'
+    explain: 'A dirty write is writing on top of an uncommitted write. It also makes rollback ill-defined: undoing one writer may silently discard the other. It is distinct from a lost update, where both read first.'
+
+  - id: e-dirty-write-prevented
+    question: 'Why do you almost never see a dirty write, even at READ UNCOMMITTED?'
+    options:
+      - text: 'A write takes an exclusive row lock held until commit, so a second writer of the same row blocks until the first ends and then writes against the settled value'
+        correct: true
+      - 'The database detects the overlap and aborts both transactions'
+      - 'Writes are batched and applied atomically at commit, so they cannot interleave'
+      - 'The second write is silently discarded to protect the first'
+    explain: 'The row lock every writer takes is the cheapest correct locking there is, and it rules out dirty writes at every level. It does not stop a read-modify-write race where both read before writing -- that is the lost update.'
+
+  - id: e-pg-read-uncommitted
+    question: 'You set a PostgreSQL session to READ UNCOMMITTED and expect to see another transaction''s uncommitted write. What happens?'
+    options:
+      - text: 'You see only committed data: PostgreSQL treats READ UNCOMMITTED as READ COMMITTED, so a dirty read cannot happen there at all'
+        correct: true
+      - 'You see the uncommitted write, because you asked for the lowest level'
+      - 'The statement errors, because PostgreSQL rejects READ UNCOMMITTED as unsupported'
+      - 'You see the uncommitted write only if the other session shares your connection'
+    explain: 'PostgreSQL has no mechanism to serve an uncommitted row version to another transaction, so READ UNCOMMITTED is satisfied by READ COMMITTED. The standard allows running stricter than asked.'
+
+  - id: e-mysql-literal-ru
+    question: 'The lesson runs the same interleaving on MySQL''s InnoDB at READ UNCOMMITTED and T2 reads 200 while T1''s write is uncommitted. What does that show?'
+    options:
+      - text: 'InnoDB implements READ UNCOMMITTED literally, returning the latest row version committed or not, so the dirty read is real and 200 is a value no one ever committed'
+        correct: true
+      - 'InnoDB returned 200 because T1 had already committed by the time T2 read'
+      - 'InnoDB returned a cached copy of the row from before T1 began'
+      - 'InnoDB always returns 200 for any SELECT during an open transaction'
+    explain: 'MySQL is the right place to watch a real dirty read because InnoDB actually serves uncommitted rows at READ UNCOMMITTED. After T1 rolls back the committed balance is 100, so the 200 T2 recorded was never real.'
+
+  - id: e-levels-forbid
+    question: 'Isolation levels in the SQL standard are defined by which anomalies they forbid. What follows from that?'
+    options:
+      - text: 'A database may always run a transaction at a stricter level than requested, since forbidding more anomalies is a legal substitute -- which is why PostgreSQL can answer READ UNCOMMITTED with READ COMMITTED'
+        correct: true
+      - 'A database must implement every level exactly, so READ UNCOMMITTED must permit dirty reads everywhere'
+      - 'A stricter level permits more anomalies, so SERIALIZABLE is the loosest'
+      - 'The level names guarantee identical behaviour across all databases'
+    explain: 'Levels are lower bounds on strictness, defined by the anomalies they must prevent. Providing a stricter level is always allowed, which is exactly why the same level name behaves differently on MySQL and PostgreSQL.'
+
+  - id: e-capture-why
+    question: 'The dirty-read lab records the value T2 saw into evidence and asserts on that record afterward, instead of checking the balance live during the interleaving. Why?'
+    options:
+      - text: 'The dirty value exists only in the instant before T1 rolls back; a live check would race that instant, so capturing what T2 actually saw makes a stable record to assert against'
+        correct: true
+      - 'Reading evidence is faster than reading a single row, so it saves time'
+      - 'The check is not permitted to open its own database connection'
+      - 'Recording to evidence is what causes the dirty read to occur'
+    explain: 'The 200 is visible only between T1''s uncommitted update and its rollback; after the rollback the balance is 100 with no trace. A live check would almost always see 100 and grade at random, so the lab asserts the stable invariant on the capture.'
+
+  - id: e-nonrepeatable-def
+    question: 'What is a non-repeatable read?'
+    options:
+      - text: 'A transaction reads a row, another transaction commits an update to it, and the same query in the same transaction returns a different value the second time -- both values were committed, at different instants'
+        correct: true
+      - 'A transaction reads a value another transaction never committed'
+      - 'Two transactions write the same row and one write is lost'
+      - 'A transaction cannot repeat a write because the row is locked'
+    explain: 'The read was not repeatable: same row, same transaction, two answers, both committed. Unlike a dirty read, no uncommitted data crossed the boundary.'
+
+  - id: e-rc-per-statement
+    question: 'At READ COMMITTED, why can one transaction read the same row twice and get two different values?'
+    options:
+      - text: 'Each statement takes a fresh snapshot of committed state as of the moment it runs, so a commit by another transaction between the two reads is visible to the second but not the first'
+        correct: true
+      - 'The second read returns uncommitted data the first did not'
+      - 'READ COMMITTED caches the first read and invalidates it on any write anywhere'
+      - 'The transaction is silently restarted between the two statements'
+    explain: 'READ COMMITTED forbids dirty reads but snapshots per statement, not per transaction, so two reads can straddle someone else''s commit. REPEATABLE READ snapshots once at transaction start and removes the effect.'
+
+  - id: e-read-skew-def
+    question: 'Two accounts hold 500 each. A reader reads account 1 (500), a transfer of 100 from account 1 to account 2 commits, then the reader reads account 2 (600) and reports 1100. What has gone wrong, given the transfer was a correct atomic transaction?'
+    options:
+      - text: 'The reader''s two reads straddled the transfer, so it saw account 1 before and account 2 after and computed a total of 1100 the database never actually held'
+        correct: true
+      - 'The transfer was not atomic, since the total briefly became 1100'
+      - 'The reader performed a dirty read of the transfer''s uncommitted state'
+      - 'Account 2 was double-counted because of a missing lock'
+    explain: 'This is read skew, the two-row non-repeatable read. The transfer kept the total at 1000 at every instant; the error is entirely in the reader, whose two reads came from different snapshots. No single-row check would catch it.'
+
+  - id: e-rr-fixes-skew
+    question: 'How does REPEATABLE READ (snapshot isolation) prevent read skew?'
+    options:
+      - text: 'The transaction takes one snapshot at its start and reads everything from it, so commits by others after that point are invisible and all its reads describe one consistent instant'
+        correct: true
+      - 'It locks every row the transaction reads until it commits'
+      - 'It re-runs the transaction until two consecutive reads agree'
+      - 'It forbids other transactions from committing while this one is open'
+    explain: 'Snapshot isolation freezes the read view at transaction start, without locking readers against writers. Other transactions keep committing; their work is simply not visible here.'
+
+  - id: e-dirty-vs-nonrepeatable
+    question: 'What distinguishes a non-repeatable read from a dirty read?'
+    options:
+      - text: 'A dirty read returns uncommitted data that may be rolled back; a non-repeatable read returns two values that were both committed, at different instants'
+        correct: true
+      - 'A non-repeatable read returns uncommitted data; a dirty read returns stale data'
+      - 'They are the same anomaly under two names'
+      - 'A dirty read only happens at REPEATABLE READ; a non-repeatable read only at SERIALIZABLE'
+    explain: 'The difference is whether the data you saw was ever committed. READ COMMITTED forbids the dirty read and permits the non-repeatable one.'
+
+  - id: e-lost-update-def
+    question: 'What is a lost update?'
+    options:
+      - text: 'Two transactions each read a value, compute a new value from it, and write back; the second write overwrites the first, so one transaction''s change silently disappears'
+        correct: true
+      - 'A transaction reads a value another transaction never committed'
+      - 'A transaction''s write is rolled back because it violated a constraint'
+      - 'A transaction reads the same row twice and gets two different values'
+    explain: 'A lost update is a read-modify-write race. Both read the same starting value; the second write, computed from a value the first already moved past, clobbers the first''s change. Nothing errors.'
+
+  - id: e-lost-update-why-lock
+    question: 'The row write lock prevents dirty writes. Why does it not prevent a lost update?'
+    options:
+      - text: 'Both transactions read the value before either wrote, so by the time the second write blocks on the lock it has already computed its new value from the stale read; the lock serialises the writes but not the earlier reads'
+        correct: true
+      - 'The write lock is taken only for INSERT, not UPDATE'
+      - 'The lock is released before commit, so the second writer never waits'
+      - 'Read-modify-write disables row locking automatically'
+    explain: 'The lock orders the writes but cannot retract a decision made from a value that is now out of date. The damage is decided in the read, before either write happens.'
+
+  - id: e-lost-update-120
+    question: 'Two deposits of 10 and 20 arrive against a starting balance of 100, and the final balance is 120 instead of 130. Why 120?'
+    options:
+      - text: 'Both transactions read 100; one wrote 110 and the other, having also read 100, wrote 120 on top after the first committed, so the deposit of 10 was overwritten'
+        correct: true
+      - 'The database dropped one deposit when a lock expired'
+      - 'The deposits were applied as 100 + 20 = 120 and the 10 was never received'
+      - 'The write lock discarded the smaller deposit to protect the larger'
+    explain: 'Classic lost update. The 120 writer computed from the stale 100 it read, not from the committed 110, so it buried the 10. A correct serialisation would reach 130.'
+
+  - id: e-atomic-fix
+    question: 'Why does rewriting the deposit as UPDATE account SET balance = balance + 20 prevent the lost update?'
+    options:
+      - text: 'The read of the current balance and the write of the new one happen as one statement under the row lock, so balance + 20 is evaluated against the committed value at write time, with no earlier stale read to build on'
+        correct: true
+      - 'It runs at a higher isolation level automatically'
+      - 'Addition is commutative, so write order no longer matters'
+      - 'It avoids taking a lock, so the two writes never contend'
+    explain: 'The cure removes the gap between read and write. When the second transaction unblocks, balance + 20 re-reads the committed 110 under the lock and yields 130.'
+
+  - id: e-si-not-lost-update
+    question: 'Why does plain snapshot isolation not, by itself, prevent a lost update?'
+    options:
+      - text: 'A snapshot governs what a transaction reads, not how its write interacts with another''s; plain snapshot isolation as defined lets two blind read-modify-writes both commit and lose one'
+        correct: true
+      - 'Snapshot isolation permits dirty reads, which cause the lost update'
+      - 'Snapshot isolation locks every row read, which forces the lost update'
+      - 'A lost update cannot occur under snapshot isolation at all'
+    explain: 'The lost update is a write problem wearing a read problem''s clothes. PostgreSQL happens to detect it and abort one writer, but the level name alone is not a guarantee across databases -- rely on an atomic update, a row lock, or a tested serializable mode.'
+
+  - id: e-write-skew-def
+    question: 'What distinguishes write skew from a lost update?'
+    options:
+      - text: 'In write skew the two transactions write different rows whose combination breaks an invariant, so there is no single row to lock; a lost update is two writes to the same row'
+        correct: true
+      - 'Write skew involves uncommitted data, a lost update only committed data'
+      - 'Write skew happens only at READ COMMITTED, a lost update only at REPEATABLE READ'
+      - 'A lost update breaks an invariant across rows, write skew overwrites a single value'
+    explain: 'Write skew generalises the lost update: each transaction reads a set, checks an invariant, and writes a different row, and the two writes together break the invariant. Disjoint writes mean no write-write lock is ever contended, which is why it survives snapshot isolation.'
+
+  - id: e-phantom-def
+    question: 'What is a phantom, in the sense that makes write skew hard to prevent?'
+    options:
+      - text: 'A write in one transaction -- an insert, a delete, or a move in or out of a range -- that changes the result of a search another transaction already ran, so locking the rows that query returned cannot prevent it'
+        correct: true
+      - 'A row that appears briefly during a dirty read and disappears on rollback'
+      - 'A deadlock between two transactions that both time out'
+      - 'A cached query result served after the underlying rows changed'
+    explain: 'A phantom alters which rows match a predicate another transaction has already evaluated. In the booking example each insert is a phantom to the other''s count query, and FOR UPDATE locks nothing because zero rows matched.'
+
+  - id: e-for-update-cant
+    question: 'Why can SELECT ... FOR UPDATE not fix a write-skew or phantom bug?'
+    options:
+      - text: 'FOR UPDATE locks the rows a query returned, but in write skew the dangerous write is to a row the other transaction did not read, and in a phantom the dangerous row does not exist at read time, so there is nothing to lock'
+        correct: true
+      - 'FOR UPDATE only works inside a stored procedure'
+      - 'FOR UPDATE takes a shared lock, which does not block writers'
+      - 'FOR UPDATE is disabled at REPEATABLE READ'
+    explain: 'You need a predicate or range lock, a materialised conflict row both transactions lock, or SERIALIZABLE. Locking existing read rows is not enough when the harm comes from a row that was never in the result.'
+
+  - id: e-serializable-40001
+    question: 'At SERIALIZABLE, the booking race leaves one booking and the second committer gets SQLSTATE 40001. What happened, and what must the application do?'
+    options:
+      - text: 'PostgreSQL''s serializable snapshot isolation detected that the interleaving had no equivalent serial order and aborted one transaction; the application catches the serialization failure and retries, and the retry sees the first booking and declines'
+        correct: true
+      - 'The second INSERT violated a unique constraint, which should be added to the schema'
+      - 'The second transaction deadlocked and should lower its isolation level'
+      - 'SERIALIZABLE locked the table and the second transaction timed out'
+    explain: 'SSI runs transactions optimistically while tracking read-write dependencies and aborts one with "could not serialize access due to read/write dependencies among transactions" when they form a non-serializable pattern. The contract is to retry on 40001.'
+
+  - id: e-write-skew-vs-lost-detect
+    question: 'Why does the lost-update defence in PostgreSQL REPEATABLE READ fire for a lost update but not for write skew?'
+    options:
+      - text: 'The lost-update defence keys on a write landing on a row changed after the snapshot; write skew writes a different row than the other transaction changed, so no such collision occurs and the defence never triggers'
+        correct: true
+      - 'Write skew writes uncommitted data, which the defence ignores'
+      - 'The defence only runs at SERIALIZABLE, which write skew avoids'
+      - 'Write skew does not write at all, so there is nothing to detect'
+    explain: 'A lost update overwrites the same row, which the snapshot-conflict check catches. Write skew''s writes are to disjoint rows, so nothing collides; the conflict lives in the reads, which plain snapshot isolation does not track.'
+
+  - id: e-doctors-outcome
+    question: 'Two on-call doctors each run a transaction at REPEATABLE READ that counts the doctors on call, sees 2, and takes itself off call. What is the result, and why?'
+    options:
+      - text: 'Both commit and the count is 0: each read a snapshot where the count was 2, each concluded one would remain, and the two writes to different rows broke an invariant neither broke alone'
+        correct: true
+      - 'One transaction is aborted, so exactly one doctor stays on call'
+      - 'Both block on the same row lock until one gives up'
+      - 'The database refuses the second update because it would break the invariant'
+    explain: 'Snapshot isolation guarantees a stable read view, not that your premises hold at commit. Each wrote its own row, so nothing collided, and the rule that at least one doctor stays on call is violated with no error.'
+
+  - id: e-booking-outcome
+    question: 'Two people book room 1 at 10:00 concurrently at REPEATABLE READ, each first checking that no booking exists. What happens, and what is the engine of the bug?'
+    options:
+      - text: 'Both checks find zero matching rows from their own snapshots, both insert, and the room is double-booked; the engine is the phantom -- each insert changed the result of the other''s "is it free?" query'
+        correct: true
+      - 'The second insert blocks on the first''s row lock until it commits'
+      - 'The unique constraint rejects the second booking automatically'
+      - 'One transaction is aborted with a serialization failure'
+    explain: 'At REPEATABLE READ nothing watches the read-write dependency, and the inserted rows did not exist to be locked, so both land. Only SERIALIZABLE, a predicate or range lock, or a unique constraint prevents it.'
+
+  - id: e-cmd-run-mysql
+    kind: command
+    question: 'Start the MySQL 8.4 server named `my` with the root password `rootpass`, detached.'
+    accept:
+      - docker run -d --name my -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4
+    pattern: '^docker run -d --name my -e MYSQL_ROOT_PASSWORD=rootpass mysql:8\.4$'
+    explain: 'The dirty-read lab uses MySQL because InnoDB implements READ UNCOMMITTED literally; -d detaches so the command returns.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start the PostgreSQL server named `pg` with password `pw`, from the `postgres:17-alpine` image, detached.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+    pattern: '^docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine$'
+    explain: 'The lost-update, read-skew and write-skew labs all run on this same Postgres image.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for the Postgres `pg` to accept connections, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -q -U postgres"'
+    pattern: '^wait-for ("docker exec pg pg_isready -q -U postgres" --timeout 60|--timeout 60 "docker exec pg pg_isready -q -U postgres")$'
+    explain: 'pg_isready polls readiness; a fixed sleep is a bet on startup time, while wait-for proceeds the instant the server answers.'
+
+  - id: e-cmd-read-balance
+    kind: command
+    question: 'Read the committed balance of account 1 from `pg`, printing just the value (tuples-only, unaligned).'
+    accept:
+      - docker exec pg psql -U postgres -tAc "SELECT balance FROM account WHERE id=1"
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT balance FROM account WHERE id=1"$'
+    explain: 'The -tAc flags give a bare value with no header or alignment, which is what the captures and checks compare against.'
+
+  - id: e-cmd-read-sum
+    kind: command
+    question: 'Read the sum of all balances from `pg`, which stays 1000 across a transfer, printing just the number.'
+    accept:
+      - docker exec pg psql -U postgres -tAc "SELECT sum(balance) FROM account"
+    pattern: '^docker exec pg psql -U postgres -tAc "SELECT sum\(balance\) FROM account"$'
+    explain: 'The read-skew lesson shows the database total is 1000 the whole time, even while the reader stitches two instants into an impossible 1100.'
+
+  - id: e-cmd-concurrent-update
+    kind: command
+    question: 'From a one-shot connection, commit an update of account 1''s balance to 200 on `pg` (quiet mode).'
+    accept:
+      - docker exec pg psql -U postgres -q -c "UPDATE account SET balance=200 WHERE id=1"
+    pattern: '^docker exec pg psql -U postgres -q -c "UPDATE account SET balance=200 WHERE id=1"$'
+    explain: 'In the non-repeatable-read lesson this concurrent commit lands between T1''s two reads and is what makes its second read differ from its first.'
+
+  - id: e-cmd-mysql-read
+    kind: command
+    question: 'Read account 1''s balance from the `app` database inside MySQL `my`, suppressing the password warning and printing just the value.'
+    accept:
+      - docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e "SELECT balance FROM account WHERE id=1"
+    pattern: '^docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e "SELECT balance FROM account WHERE id=1"$'
+    explain: 'After T1 rolls back, this reads the committed 100, proving the 200 T2 saw was never real; -N drops the column header.'
+
+  - id: e-cmd-cap
+    kind: command
+    question: 'Record to evidence that T2''s dirty read saw 200, as event `sawT2` with field `val`.'
+    accept:
+      - cap sawT2 val=200
+    pattern: '^cap sawT2 val=200$'
+    explain: 'cap appends one JSON line to /tmp/evidence.jsonl, turning the fleeting dirty value into a stable record to assert on.'
+
+  - id: e-cmd-assert
+    kind: command
+    question: 'Assert from the evidence that the committed balance recorded as event `committed` is 100.'
+    accept:
+      - assert-evidence committed --where val=100
+    pattern: '^assert-evidence committed --where val=100$'
+    explain: 'assert-evidence reads the record back and checks the invariant, rather than racing the live interleaving.'
+
+  - id: e-cmd-teardown
+    kind: command
+    question: 'Tear down both lab servers, the MySQL `my` and the Postgres `pg`, in one command.'
+    accept:
+      - docker rm -f my pg
+    pattern: '^docker rm -f my pg$'
+    explain: 'The dirty-read lesson removes both servers at the end so the next lesson starts clean.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own anomaly labs -- a MySQL dirty read, a PostgreSQL lost
+    update, and the on-call-doctors write skew -- and captures the transient moment with `cap` so the
+    checks assert an invariant instead of racing it.
+  setup: docker pull -q postgres:17-alpine && docker pull -q mysql:8.4
+  tasks:
+    - id: p-dirty-read
+      title: "Catch a dirty read and prove it was never committed"
+      goal: |
+        The setup has started a MySQL server `my` with database `app` containing `account (id int primary
+        key, balance int)` holding `(1, 100)` and an empty `seen (who varchar(8), step varchar(8), val
+        int)` table, and has truncated `/tmp/evidence.jsonl`.
+
+        Reproduce a dirty read, record it, and prove the value was never committed.
+
+        1. Open a persistent transaction T1 that updates `balance` to `200` and does NOT commit. Confirm
+           the uncommitted write is in place by polling a fresh READ UNCOMMITTED connection until it sees
+           `200` -- do not sleep.
+        2. In a separate READ UNCOMMITTED connection, read `balance` and record it into `seen` as who
+           `T2`. Capture what T2 saw with `cap sawT2 val=<the value>`.
+        3. Roll T1 back. Read the now-committed `balance` and capture it with `cap committed val=<value>`.
+
+        The dirty value is gone the instant T1 rolls back, so capture it while T1 is still open and assert
+        on the evidence rather than on the live balance.
+      hints:
+        - "Feed T1 through a FIFO so it stays open across T2's read: `mkfifo /tmp/t1; docker exec -i my mysql -uroot -prootpass app 2>/dev/null >/dev/null </tmp/t1 & exec 7>/tmp/t1`, then `printf '%s\\n' 'SET autocommit=0;' 'START TRANSACTION;' 'UPDATE account SET balance=200 WHERE id=1;' >&7`."
+        - "Poll before T2 reads: `wait-for \"docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e 'SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SELECT balance FROM account WHERE id=1' | grep -qx 200\" --timeout 15`."
+        - "T2 records and you cap it: INSERT the READ UNCOMMITTED value into `seen`, then `v=$(docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e \"SELECT val FROM seen WHERE who='T2'\"); cap sawT2 val=$v`. Roll back with `printf 'ROLLBACK;\\n' >&7; exec 7>&-`."
+      setup: |
+        docker rm -f my >/dev/null 2>&1 || true
+        docker run -d --name my -e MYSQL_ROOT_PASSWORD=rootpass mysql:8.4 >/dev/null
+        wait-for "docker exec my mysql -uroot -prootpass 2>/dev/null -e 'SELECT 1'" --timeout 120
+        docker exec my mysql -uroot -prootpass 2>/dev/null -e "CREATE DATABASE app"
+        docker exec my mysql -uroot -prootpass 2>/dev/null app -e "CREATE TABLE account (id int PRIMARY KEY, balance int); INSERT INTO account VALUES (1,100); CREATE TABLE seen (who varchar(8), step varchar(8), val int);"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "T2 saw the uncommitted 200"
+          run: assert-evidence sawT2 --where val=200 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the committed value is 100 -- the 200 was never real"
+          run: assert-evidence committed --where val=100 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "T2's recorded dirty read is in the seen table as 200"
+          run: docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e "SELECT val FROM seen WHERE who='T2'"
+          expect: "200"
+          within: 15
+      solution: |
+        mkfifo /tmp/t1
+        docker exec -i my mysql -uroot -prootpass app 2>/dev/null >/dev/null </tmp/t1 &
+        exec 7>/tmp/t1
+        printf '%s\n' "SET autocommit=0;" "START TRANSACTION;" "UPDATE account SET balance=200 WHERE id=1;" >&7
+        wait-for "docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e 'SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; SELECT balance FROM account WHERE id=1' | grep -qx 200" --timeout 15
+        docker exec my mysql -uroot -prootpass 2>/dev/null app -e "SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; INSERT INTO seen SELECT 'T2','read',balance FROM account WHERE id=1;"
+        v=$(docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e "SELECT val FROM seen WHERE who='T2'")
+        cap sawT2 val=$v
+        printf '%s\n' "ROLLBACK;" >&7
+        exec 7>&-
+        c=$(docker exec my mysql -uroot -prootpass 2>/dev/null app -N -e "SELECT balance FROM account WHERE id=1")
+        cap committed val=$c
+
+    - id: p-lost-update
+      title: "Lose a deposit, then capture the overwrite"
+      goal: |
+        The setup has started a PostgreSQL server `pg` with `account (id int primary key, balance int)`
+        holding `(1, 100)` and an empty `seen (who text, step text, val int)` table, and has truncated
+        `/tmp/evidence.jsonl`.
+
+        Two deposits arrive at once: 10 and 20. Done correctly the balance ends at 130. Reproduce a lost
+        update that ends it at 120, and capture the overwrite.
+
+        1. Open two persistent transactions A and B. Each reads `balance` for id 1 and records what it saw
+           into `seen` as step `read`. Poll until each read is done -- do not sleep.
+        2. A writes `110` (its 100 + 10) and takes the row lock. B writes `120` (its 100 + 20); it will
+           block on A's lock -- poll `pg_stat_activity` until B is waiting on a lock.
+        3. Commit A, let B's write land on top, commit B.
+        4. Read the final balance and capture it with `cap final bal=<value>`. Capture whether an update
+           was lost with `cap lost missing=<130 minus final>`.
+
+        The intermediate 110 exists only for an instant before B overwrites it, so record the reads and
+        the final balance and assert on the record.
+      hints:
+        - "Two FIFOs, two sessions: `mkfifo /tmp/a /tmp/b; docker exec -i -e PGAPPNAME=A pg psql -U postgres -q >/dev/null 2>&1 </tmp/a & docker exec -i -e PGAPPNAME=B pg psql -U postgres -q >/dev/null 2>&1 </tmp/b & exec 7>/tmp/a 8>/tmp/b`."
+        - "Write literal values (110, 120) computed from each session's read, not balance + n -- the whole point is that each writes a value derived from its own stale read."
+        - "Detect B blocking with `wait-for \"docker exec pg psql -U postgres -tAc \\\"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND wait_event_type='Lock'\\\" | grep -qx 1\" --timeout 15`, then after both commit `fin=$(docker exec pg psql -U postgres -tAc 'SELECT balance FROM account WHERE id=1'); cap final bal=$fin; cap lost missing=$((130-fin))`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE account (id int PRIMARY KEY, balance int)" -c "INSERT INTO account VALUES (1,100)" -c "CREATE TABLE seen (who text, step text, val int)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "the final balance is 120 -- one deposit was overwritten"
+          run: assert-evidence final --where bal=120 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "exactly 10 went missing (the lost deposit)"
+          run: assert-evidence lost --where missing=10 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the database's committed balance really is 120"
+          run: docker exec pg psql -U postgres -tAc "SELECT balance FROM account WHERE id=1"
+          expect: "120"
+          within: 20
+      solution: |
+        mkfifo /tmp/a /tmp/b
+        docker exec -i -e PGAPPNAME=A pg psql -U postgres -q >/dev/null 2>&1 </tmp/a &
+        docker exec -i -e PGAPPNAME=B pg psql -U postgres -q >/dev/null 2>&1 </tmp/b &
+        exec 7>/tmp/a 8>/tmp/b
+        printf '%s\n' "BEGIN;" "INSERT INTO seen SELECT 'A','read',balance FROM account WHERE id=1 /*step=a1*/;" >&7
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='A' AND state='idle in transaction' AND query LIKE '%step=a1%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "BEGIN;" "INSERT INTO seen SELECT 'B','read',balance FROM account WHERE id=1 /*step=b1*/;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND state='idle in transaction' AND query LIKE '%step=b1%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "UPDATE account SET balance=110 WHERE id=1 /*step=a2*/;" >&7
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='A' AND state='idle in transaction' AND query LIKE '%step=a2%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "UPDATE account SET balance=120 WHERE id=1 /*step=b2*/;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND wait_event_type='Lock'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "COMMIT;" >&7
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND state='idle in transaction' AND query LIKE '%step=b2%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "COMMIT;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND state='idle'\" | grep -qx 1" --timeout 15
+        exec 7>&- 8>&-
+        fin=$(docker exec pg psql -U postgres -tAc "SELECT balance FROM account WHERE id=1")
+        cap final bal=$fin
+        cap lost missing=$((130-fin))
+
+    - id: p-write-skew
+      title: "Send both doctors home"
+      goal: |
+        The setup has started a PostgreSQL server `pg` with `doctors (name text primary key, on_call
+        bool)` holding `('alice', true)` and `('bob', true)`, and an empty `seen (who text, cnt int)`
+        table, and has truncated `/tmp/evidence.jsonl`. The rule is that at least one doctor stays on call.
+
+        Reproduce write skew at REPEATABLE READ: both transactions check the count, both decide it is safe
+        to leave, both leave, and the invariant breaks.
+
+        1. Open two persistent transactions A and B at REPEATABLE READ. Each reads the count of on-call
+           doctors and records it into `seen` (A as who `A`, B as who `B`). Poll until each read is done.
+        2. A takes alice off call; B takes bob off call. These are different rows and will not block.
+        3. Commit both.
+        4. Capture the final on-call count with `cap oncall n=<count>` and each read with
+           `cap sawA n=<A's count>` and `cap sawB n=<B's count>`.
+
+        The broken state is stable once both commit, but each transaction's reasoning lives only in the
+        seen record, so capture from there and assert on the record.
+      hints:
+        - "Two FIFOs, two sessions at REPEATABLE READ: `BEGIN ISOLATION LEVEL REPEATABLE READ;` then the recorded read `INSERT INTO seen SELECT 'A', count(*) FROM doctors WHERE on_call /*step=a1*/;`."
+        - "Tag each statement with a /*step=...*/ comment and poll pg_stat_activity for `state='idle in transaction' AND query LIKE '%step=a1%'`."
+        - "The two updates hit different rows, so neither blocks: `UPDATE doctors SET on_call=false WHERE name='alice'` in A and `name='bob'` in B; after both commit, `n=$(docker exec pg psql -U postgres -tAc 'SELECT count(*) FROM doctors WHERE on_call'); cap oncall n=$n`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec pg pg_isready -q -U postgres" --timeout 60
+        docker exec pg psql -U postgres -q -c "CREATE TABLE doctors (name text PRIMARY KEY, on_call bool)" -c "INSERT INTO doctors VALUES ('alice',true),('bob',true)" -c "CREATE TABLE seen (who text, cnt int)"
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "zero doctors are on call -- the invariant is broken"
+          run: assert-evidence oncall --where n=0 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "transaction A had seen 2 on call when it decided to leave"
+          run: assert-evidence sawA --where n=2 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "transaction B had also seen 2 on call"
+          run: assert-evidence sawB --where n=2 >/dev/null 2>&1 && echo CONFIRMED
+          expect: "CONFIRMED"
+        - name: "the database really has no one on call"
+          run: docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call"
+          expect: "0"
+          within: 20
+      solution: |
+        mkfifo /tmp/a /tmp/b
+        docker exec -i -e PGAPPNAME=A pg psql -U postgres -q >/dev/null 2>&1 </tmp/a &
+        docker exec -i -e PGAPPNAME=B pg psql -U postgres -q >/dev/null 2>&1 </tmp/b &
+        exec 7>/tmp/a 8>/tmp/b
+        printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ;" "INSERT INTO seen SELECT 'A', count(*) FROM doctors WHERE on_call /*step=a1*/;" >&7
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='A' AND state='idle in transaction' AND query LIKE '%step=a1%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ;" "INSERT INTO seen SELECT 'B', count(*) FROM doctors WHERE on_call /*step=b1*/;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND state='idle in transaction' AND query LIKE '%step=b1%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "UPDATE doctors SET on_call=false WHERE name='alice' /*step=a2*/;" >&7
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='A' AND state='idle in transaction' AND query LIKE '%step=a2%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "UPDATE doctors SET on_call=false WHERE name='bob' /*step=b2*/;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name='B' AND state='idle in transaction' AND query LIKE '%step=b2%'\" | grep -qx 1" --timeout 15
+        printf '%s\n' "COMMIT;" >&7
+        printf '%s\n' "COMMIT;" >&8
+        wait-for "docker exec pg psql -U postgres -tAc \"SELECT count(*) FROM pg_stat_activity WHERE application_name IN ('A','B') AND state='idle'\" | grep -qx 2" --timeout 15
+        exec 7>&- 8>&-
+        n=$(docker exec pg psql -U postgres -tAc "SELECT count(*) FROM doctors WHERE on_call")
+        a=$(docker exec pg psql -U postgres -tAc "SELECT cnt FROM seen WHERE who='A'")
+        b=$(docker exec pg psql -U postgres -tAc "SELECT cnt FROM seen WHERE who='B'")
+        cap oncall n=$n
+        cap sawA n=$a
+        cap sawB n=$b

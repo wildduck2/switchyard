@@ -79,7 +79,7 @@ $ docker run --rm ctx:ign ls -1 /usr/share/doc/app
 reference.md
 ```
 
-And the same line in the **main** context's `.dockerignore` instead — `app/.dockerignore` — filters nothing from `docs`:
+And the same line in the **main** context's `.dockerignore` instead (`app/.dockerignore`) filters nothing from `docs`:
 
 ```console runnable
 $ cat app/.dockerignore
@@ -133,7 +133,7 @@ $ docker run --rm ctx:git head -1 /buildx.md
 # buildx
 ```
 
-Nothing was cloned on the client — no `.git` anywhere near the build — and the fetch took about nine seconds for the tag and subdirectory named. The `#v0.33.0:docs` suffix is two things joined: a ref before the colon, a subdirectory after it.
+Nothing was cloned on the client (no `.git` anywhere near the build) and the fetch took about nine seconds for the tag and subdirectory named. The `#v0.33.0:docs` suffix is two things joined: a ref before the colon, a subdirectory after it.
 
 An **OCI layout** is the other source worth seeing, because it is how a build consumes an artifact that never went to a registry. Export one, then use it:
 
@@ -158,7 +158,7 @@ $ docker build -q --build-context lay=oci-layout:///root/lab/mp/nbc/layout -t ct
 from the named context
 ```
 
-The reference documents the `@sha256:…` form, and on this BuildKit the digest is **optional**: without it the layout's single `org.opencontainers.image.ref.name` annotation is enough to resolve. Pass the digest anyway in anything that matters — a layout can hold more than one image, and then there is nothing for it to guess.
+The reference documents the `@sha256:…` form, and on this BuildKit the digest is **optional**: without it the layout's single `org.opencontainers.image.ref.name` annotation is enough to resolve. Pass the digest anyway in anything that matters: a layout can hold more than one image, and then there is nothing for it to guess.
 
 The path must be absolute, as `oci-layout://` has no notion of the working directory.
 
@@ -285,7 +285,7 @@ $ docker compose config --format json | jq -c '.services.app.build.additional_co
 {"base":"service:base"}
 ```
 
-`built as a service` is the `base` service's image talking, through the same `COPY --from=base` that said `from the stage` earlier. Note that `additional_contexts` survives into the resolved model as the literal string `service:base` — Compose resolves it when it builds, not when it reads the file, so `config` is no help in checking that the reference is valid.
+`built as a service` is the `base` service's image talking, through the same `COPY --from=base` that said `from the stage` earlier. Note that `additional_contexts` survives into the resolved model as the literal string `service:base`. Compose resolves it when it builds, not when it reads the file, so `config` is no help in checking that the reference is valid.
 
 ```mistakes
 - **A typo in a context name.** The Dockerfile's name then means an image on Docker Hub, and the error says `not found` about an image you never meant.

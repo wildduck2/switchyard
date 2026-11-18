@@ -1,7 +1,7 @@
 ---
 id: publishing-the-sdk
 title: "Publishing the SDK"
-summary: "The SDK works in the lab, but a package others install is a different artifact — it ships compiled JavaScript and the `.d.ts` declaration files that give consumers the very types this module built, wired through `package.json` so both the runtime and the compiler find the right entry; this lesson compiles the client with `tsc` emitting declarations, writes the `exports`, `main`, and `types` fields that point at them, inspects the exact tarball with `npm pack --dry-run`, and proves a consumer importing the built package catches a typo against the shipped types."
+summary: "The SDK works in the lab, but a package others install is a different artifact; it ships compiled JavaScript and the `.d.ts` declaration files that give consumers the very types this module built, wired through `package.json` so both the runtime and the compiler find the right entry; this lesson compiles the client with `tsc` emitting declarations, writes the `exports`, `main`, and `types` fields that point at them, inspects the exact tarball with `npm pack --dry-run`, and proves a consumer importing the built package catches a typo against the shipped types."
 minutes: 28
 objectives:
   - "Compile the SDK to JavaScript and emit `.d.ts` declarations with `tsc`"
@@ -29,9 +29,9 @@ resources:
 
 ## A package is not the source
 
-Everything this module built — the surface, the wrapper, the validation, the typed errors — runs in the lab as `.ts` files. A package someone installs from a registry is a different thing. It ships **JavaScript**, because that is what runs, and it ships **`.d.ts` declaration files** — the subject of [[declaration-files]] — because that is what carries the types to the consumer's compiler. The `.ts` source stays in the repository; the package is the compiled output plus its declarations, described by a `package.json` that tells both Node and TypeScript where each entry is.
+Everything this module built (the surface, the wrapper, the validation, the typed errors) runs in the lab as `.ts` files. A package someone installs from a registry is a different thing. It ships **JavaScript**, because that is what runs, and it ships **`.d.ts` declaration files** (the subject of [[declaration-files]]) because that is what carries the types to the consumer's compiler. The `.ts` source stays in the repository; the package is the compiled output plus its declarations, described by a `package.json` that tells both Node and TypeScript where each entry is.
 
-Get that description wrong and the symptom is specific: the package imports and runs, but the consumer gets no types — every call is `any`, and the entire point of a *typed* SDK is lost. So the last job is packaging it so the types arrive.
+Get that description wrong and the symptom is specific: the package imports and runs, but the consumer gets no types, every call is `any`, and the entire point of a *typed* SDK is lost. So the last job is packaging it so the types arrive.
 
 ## Compile to JavaScript and declarations
 
@@ -86,7 +86,7 @@ $ cat > tsconfig.json <<'EOF'
 EOF
 ```
 
-The config's three key lines are `declaration: true` — emit a `.d.ts` beside each `.js` — and `outDir`/`rootDir`, which put the output in `dist` mirroring `src`. Build it:
+The config's three key lines are `declaration: true` (emit a `.d.ts` beside each `.js`) and `outDir`/`rootDir`, which put the output in `dist` mirroring `src`. Build it:
 
 ```console runnable
 $ tsc -p tsconfig.json
@@ -96,7 +96,7 @@ index.d.ts
 index.js
 ```
 
-Two files. `index.js` is what runs; `index.d.ts` is the types, generated from the source — not written by hand, so it cannot drift from the code:
+Two files. `index.js` is what runs; `index.d.ts` is the types, generated from the source, not written by hand, so it cannot drift from the code:
 
 ```console runnable
 $ cat dist/index.d.ts
@@ -117,7 +117,7 @@ export declare function createClient(options: ClientOptions): {
 };
 ```
 
-Every exported type and signature is there, bodies stripped. `createClient`'s return type was inferred in the source and written out in full in the declaration — a consumer sees `getUser(id: string): Promise<User>` exactly.
+Every exported type and signature is there, bodies stripped. `createClient`'s return type was inferred in the source and written out in full in the declaration. A consumer sees `getUser(id: string): Promise<User>` exactly.
 
 ## Point package.json at the output
 
@@ -142,7 +142,7 @@ $ cat > package.json <<'EOF'
 EOF
 ```
 
-`main` is the legacy entry Node falls back to; `types` is where TypeScript looks for declarations; and `exports` is the modern map that supersedes both — its `types` condition points the compiler at the `.d.ts`, its `import` condition points the runtime at the `.js`. The `types` condition must come **first** in each entry, because conditions are matched in order and TypeScript's is the one that has to win. `files: ["dist"]` is the allowlist: only `dist` is packed, so the `src`, the `tsconfig.json`, and anything else stay out of the tarball.
+`main` is the legacy entry Node falls back to; `types` is where TypeScript looks for declarations; and `exports` is the modern map that supersedes both; its `types` condition points the compiler at the `.d.ts`, its `import` condition points the runtime at the `.js`. The `types` condition must come **first** in each entry, because conditions are matched in order and TypeScript's is the one that has to win. `files: ["dist"]` is the allowlist: only `dist` is packed, so the `src`, the `tsconfig.json`, and anything else stay out of the tarball.
 
 ## Inspect the tarball before publishing
 
@@ -163,7 +163,7 @@ npm notice
 acme-blog-sdk-1.0.0.tgz
 ```
 
-Three files: the declaration, the JavaScript, and the manifest. No `src`, no config — `files` kept them out. This is the check that catches the two classic mistakes: shipping your source by forgetting `files`, or shipping *no* `.d.ts` because you forgot `declaration: true`. If `index.d.ts` is not in this list, the package has no types. (The real publish is `npm publish`, covered in [[publishing-a-package]]; this lesson stops at the dry run, since publishing to a registry is a one-way action.)
+Three files: the declaration, the JavaScript, and the manifest. No `src`, no config: `files` kept them out. This is the check that catches the two classic mistakes: shipping your source by forgetting `files`, or shipping *no* `.d.ts` because you forgot `declaration: true`. If `index.d.ts` is not in this list, the package has no types. (The real publish is `npm publish`, covered in [[publishing-a-package]]; this lesson stops at the dry run, since publishing to a registry is a one-way action.)
 
 ## Prove the types reach a consumer
 
@@ -196,14 +196,14 @@ $ cat > consumer/tsconfig.json <<'EOF'
 EOF
 ```
 
-The app imports `createClient` from `../dist/index.js` — the built JavaScript — and TypeScript resolves the sibling `index.d.ts` for its types. The deliberate typo `user.nmae` is the test:
+The app imports `createClient` from `../dist/index.js`, the built JavaScript, and TypeScript resolves the sibling `index.d.ts` for its types. The deliberate typo `user.nmae` is the test:
 
 ```console
 $ tsc -p consumer/tsconfig.json
 consumer/app.ts(6,20): error TS2339: Property 'nmae' does not exist on type 'User'.
 ```
 
-`TS2339`, from a package the consumer imported rather than wrote. The `User` type travelled from `src/index.ts`, through the generated `dist/index.d.ts`, across the `exports` map, into the consumer's compile — which is exactly the path every type in this SDK now takes to the people who install it. The surface designed in the first lesson is a typed contract all the way to its callers.
+`TS2339`, from a package the consumer imported rather than wrote. The `User` type travelled from `src/index.ts`, through the generated `dist/index.d.ts`, across the `exports` map, into the consumer's compile, which is exactly the path every type in this SDK now takes to the people who install it. The surface designed in the first lesson is a typed contract all the way to its callers.
 
 ```quiz
 id: pub-ships-dts
@@ -226,7 +226,7 @@ options:
   - "Whether the package name is already taken on npm"
   - "The TypeScript errors in the package"
   - "How many people have downloaded the package"
-explain: "`npm pack --dry-run` resolves the `files` allowlist and reports the tarball's contents locally. It is the pre-flight check that your `dist` (and its `.d.ts`) ships and your source does not — run it before every publish."
+explain: "`npm pack --dry-run` resolves the `files` allowlist and reports the tarball's contents locally. It is the pre-flight check that your `dist` (and its `.d.ts`) ships and your source does not. Run it before every publish."
 ```
 
 ```mistakes

@@ -18,7 +18,7 @@ bunx switchyard-runner --origin https://switchyard-gentleduck.vercel.app
 It prints a pairing link and a code. Open the link, or paste the code into the course's
 Sandbox page, and the terminal there is a shell in the sandbox.
 
-Running the course locally instead? `bunx switchyard-runner` on its own — `localhost` is
+Running the course locally instead? `bunx switchyard-runner` on its own: `localhost` is
 always accepted, so no `--origin` is needed.
 
 ## Options

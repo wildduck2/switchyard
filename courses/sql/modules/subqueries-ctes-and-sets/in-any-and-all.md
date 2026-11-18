@@ -23,8 +23,8 @@ resources:
 ---
 
 `IN` is the first thing most people learn after `=`, and it is also the source of the most
-expensive null bug in SQL. This lesson covers the whole family — `IN`, `NOT IN`, `ANY`, `ALL` and
-their synonym `SOME` — what each one means, what each returns when the set is empty, what happens
+expensive null bug in SQL. This lesson covers the whole family: `IN`, `NOT IN`, `ANY`, `ALL` and
+their synonym `SOME`: what each one means, what each returns when the set is empty, what happens
 when the set contains a null, and what the planner turns each of them into.
 
 The short version, which the rest of the lesson earns: use `IN` freely, never use `NOT IN` against a
@@ -103,7 +103,7 @@ $ psql -tA -F '|' -c "select id, sku from item where sku in (select sku from fla
 4|dd
 ```
 
-Two rows, which is correct — `bb` and `dd` are flagged. The null in `flagged` did nothing here. Now
+Two rows, which is correct: `bb` and `dd` are flagged. The null in `flagged` did nothing here. Now
 negate it.
 
 ## NOT IN, and the row that disappears
@@ -143,7 +143,7 @@ row is discarded. Every row is discarded the same way, except one that actually 
 member, and that one is discarded because the condition is false.
 
 The positive form survives because `OR` behaves differently. `x IN (a, b, c)` is
-`x = a OR x = b OR x = c`, and true OR unknown is true — a real match wins over an unknown:
+`x = a OR x = b OR x = c`, and true OR unknown is true. A real match wins over an unknown:
 
 ```console runnable
 $ psql -tA -F '|' -c "select 'aa' in ('bb', null), ('aa' in ('bb', null)) is null, 'bb' in ('bb', null), 'aa' not in ('bb', null) is null"
@@ -176,7 +176,7 @@ $ psql -tA -F '|' -c "select id, sku from item i where not exists (select 1 from
 ```
 
 `NOT EXISTS` asks whether any row satisfied the correlated condition. A null in `flagged.sku` makes
-the inner comparison unknown, so that inner row does not match, so it contributes nothing — and
+the inner comparison unknown, so that inner row does not match, so it contributes nothing, and
 contributing nothing is precisely what you want from a row with no code. The condition is about the
 existence of rows rather than about a chain of ANDed comparisons, so three-valued logic never gets
 the chance to poison the result.
@@ -242,7 +242,7 @@ f|t|t|f
 Reading across: `IN` an empty set is false, `NOT IN` an empty set is true, `> ALL` an empty set is
 **true**, and `> ANY` an empty set is false.
 
-The `ALL` result is vacuous truth — every member of an empty set satisfies any condition you like,
+The `ALL` result is vacuous truth: every member of an empty set satisfies any condition you like,
 because there is no member to violate it. The same holds for the other operators:
 
 ```console runnable
@@ -272,8 +272,8 @@ $ psql -tA -F '|' -c "select i.id, i.sku from item i where i.sku in (select sku 
 4|dd
 ```
 
-Three rows against two. The join is not wrong — it is answering a different question, namely which
-pairs exist — but if the goal was to filter `item`, the duplicate is a bug that `SELECT DISTINCT`
+Three rows against two. The join is not wrong. It is answering a different question, namely which
+pairs exist, but if the goal was to filter `item`, the duplicate is a bug that `SELECT DISTINCT`
 would then have to paper over. `IN` and `EXISTS` stop at the first match by construction.
 
 ## What the planner builds
@@ -326,7 +326,7 @@ Seq Scan on item i
 ```
 
 A scan with a filter and a hashed subplan. The planner cannot use an anti join here precisely
-because of the null semantics — an anti join would emit the rows that found no match, and `NOT IN`
+because of the null semantics: an anti join would emit the rows that found no match, and `NOT IN`
 has to emit nothing at all if a null is present, which is not what an anti join does. The
 correctness requirement that makes `NOT IN` surprising is the same one that makes it slow. More on
 reading these nodes in [[explain-and-the-planner]], and on the joins themselves in [[joins]].
@@ -517,7 +517,7 @@ goal: |
   3. Write `empty.txt`: one line, `a|b|c|d`, the results of asking whether one is in an empty set,
      not in an empty set, greater than all of an empty set, and greater than any of an empty set.
      Build the empty set with a subquery whose WHERE is false.
-  4. Write `truth.txt`: one line, `a|b|c|d` — whether the text ax being in the list of bx and null
+  4. Write `truth.txt`: one line, `a|b|c|d`, whether the text ax being in the list of bx and null
      is unknown, whether bx being in that same list is true, whether ax not being in it is unknown,
      and whether the same question asked with equals ANY over an array is unknown.
 folder: /home/learner/lab/subqueries/anyall

@@ -1,7 +1,7 @@
 id: capstone-cli-exam
 title: "[[capstone-cli]] exam: a command-line tool"
 intro: |
-  The questions are about `logq`: its spec, the library under it, the clap layer, the exit statuses, the tests and the release. The practical part asks you to add an option and a format to the tool you built, in both halves — the library and the command — with the tests and the lint to match.
+  The questions are about `logq`: its spec, the library under it, the clap layer, the exit statuses, the tests and the release. The practical part asks you to add an option and a format to the tool you built, in both halves (the library and the command), with the tests and the lint to match.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -20,7 +20,7 @@ questions:
   - id: sd-library-and-binary
     question: "Why does the spec put the work in a library and leave `main` thin?"
     options:
-      - text: "The library can be tested without starting a process, and `main` is left with arguments, files and reporting — the parts that need one"
+      - text: "The library can be tested without starting a process, and `main` is left with arguments, files and reporting: the parts that need one"
         correct: true
       - "A binary crate can't have unit tests"
       - "Because `clap` can only be used from a library"
@@ -30,7 +30,7 @@ questions:
   - id: sd-level-order
     question: "`-l warn` keeps `warn` and `error`. What makes that comparison work?"
     options:
-      - text: "`Level` derives `PartialOrd` and `Ord`, and an enum's derived order is the order its variants are declared in — `Trace` first, `Error` last"
+      - text: "`Level` derives `PartialOrd` and `Ord`, and an enum's derived order is the order its variants are declared in: `Trace` first, `Error` last"
         correct: true
       - "`Level` implements `FromStr`, which parses them in order"
       - "The filter compares the levels' names as text"
@@ -40,7 +40,7 @@ questions:
   - id: cl-untyped-json
     question: "Why does `Record::parse` read the line into a `serde_json::Value` instead of deriving `Deserialize` for a struct?"
     options:
-      - text: "A record may have any other fields, of any JSON type, and the tool has to keep them all — a struct would have to name them"
+      - text: "A record may have any other fields, of any JSON type, and the tool has to keep them all: a struct would have to name them"
         correct: true
       - "`serde_json` can't derive `Deserialize` for a struct with a `BTreeMap` in it"
       - "Deriving it would need the `derive` feature, which the project doesn't have"
@@ -110,7 +110,7 @@ questions:
   - id: cli-dash
     question: "What does `logq -l warn - app.jsonl` read?"
     options:
-      - text: "Standard input first, then `app.jsonl` — a FILE of `-` is standard input, and the files are read in order"
+      - text: "Standard input first, then `app.jsonl`: a FILE of `-` is standard input, and the files are read in order"
         correct: true
       - "`app.jsonl` only: the `-` is a flag with no name and is ignored"
       - "Nothing: `-` is a usage error"
@@ -118,14 +118,14 @@ questions:
     explain: "The spec: with no FILE, or for a FILE that's `-`, it reads standard input. The errors for those lines are reported against the name `-`."
 
   - id: ec-broken-pipe
-    question: "`logq big.jsonl | head -n 1` — what does `logq` do when `head` has its line and closes the pipe?"
+    question: "`logq big.jsonl | head -n 1`, what does `logq` do when `head` has its line and closes the pipe?"
     options:
       - text: "It stops, prints nothing more, and exits 0: a reader that goes away early is not an error"
         correct: true
       - "It exits 2, because a write failed"
       - "It keeps reading the file to the end, writing into a closed pipe"
       - "It is killed by `SIGPIPE` before it can decide"
-    explain: "Rust ignores `SIGPIPE`, so the write returns `ErrorKind::BrokenPipe` and the program decides — here, to stop quietly."
+    explain: "Rust ignores `SIGPIPE`, so the write returns `ErrorKind::BrokenPipe` and the program decides (here, to stop quietly)."
 
   - id: ec-full-disk
     question: "`logq app.jsonl > /dev/full` fails to write. What does the spec ask for?"
@@ -200,12 +200,12 @@ questions:
   - id: rp-exclude
     question: "`exclude = [\"*.jsonl\"]` took `app.jsonl` out of `cargo package --list`. What else does it change?"
     options:
-      - text: "Nothing: the file stays in the folder and the build still ignores it — `exclude` is about what a publish sends"
+      - text: "Nothing: the file stays in the folder and the build still ignores it. `exclude` is about what a publish sends"
         correct: true
       - "The build: Cargo no longer watches the excluded files for changes"
       - "The folder: Cargo moves the excluded files into `target/package`"
       - "The tests: an excluded file can't be opened by a test"
-    explain: "`include` is the same key from the other end — the only files to package — which is the safer one for a folder with a lot of scratch in it."
+    explain: "`include` is the same key from the other end (the only files to package), which is the safer one for a folder with a lot of scratch in it."
 
   - id: rp-install-profile
     question: "`cargo install --registry sy logq` took 13 seconds and said `release profile`. Why so long, and with which settings?"
@@ -215,7 +215,7 @@ questions:
       - "It downloads a binary, and the seconds are the download"
       - "It builds from source with the default release profile, because a profile isn't published"
       - "It builds twice, once to verify the package and once to install it"
-    explain: "A profile in a dependency's manifest is ignored, but an installed tool is the root package — so the profile is the author's, not the installer's."
+    explain: "A profile in a dependency's manifest is ignored, but an installed tool is the root package, so the profile is the author's, not the installer's."
 
   - id: rp-immutable
     question: "`cargo publish` of `logq 0.1.0` a second time is an error. Why can't a version be replaced?"
@@ -228,7 +228,7 @@ questions:
     explain: "`cargo yank` is the nearest thing: it keeps the files and tells new resolutions to pass the version by."
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `logq` as lesson 6 left it — library, binary, tests, README and manifest — with the spec's sample log beside it.
+  intro: Starting resets the sandbox, which empties `~/lab`. Each folder holds `logq` as lesson 6 left it (library, binary, tests, README and manifest), with the spec's sample log beside it.
   tasks:
     - id: p-msg
       title: One more way to filter
@@ -313,7 +313,7 @@ practical:
     - id: p-tsv
       title: One more way to print
       goal: |
-        `~/lab/exam_logq_tsv` is the finished tool. Add one more format to it: `-f tsv` prints a line for each record with three fields separated by tab characters — the `ts`, the level in capitals and not padded, and the `msg`. The other fields are left out.
+        `~/lab/exam_logq_tsv` is the finished tool. Add one more format to it: `-f tsv` prints a line for each record with three fields separated by tab characters (the `ts`, the level in capitals and not padded, and the `msg`). The other fields are left out.
 
         - The format goes in the library's `Format` and `render`, and the command's `-f` takes it as a fourth value, after `count`.
         - `logq -f tsv app.jsonl` printed through `tr '\t' '|'` starts with `2026-10-16T08:00:01Z|INFO|server started`.

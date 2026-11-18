@@ -1,7 +1,7 @@
 ---
 id: aliases-and-shell-extensions
 title: "Aliases and shell extensions"
-summary: "An alias is a name for a command you type too often, and Git has two kinds: one that expands into another Git command, and one beginning with an exclamation mark that runs a shell command instead. Beside them sits a third way to add a command — a program called git-something on your PATH. This lesson builds all three, watches the expansion happen, meets the trap that catches every shell alias once, and lists what Git thinks it can run."
+summary: "An alias is a name for a command you type too often, and Git has two kinds: one that expands into another Git command, and one beginning with an exclamation mark that runs a shell command instead. Beside them sits a third way to add a command: a program called git-something on your PATH. This lesson builds all three, watches the expansion happen, meets the trap that catches every shell alias once, and lists what Git thinks it can run."
 minutes: 65
 objectives:
   - "Define a plain alias with git config set alias.<name> and see extra arguments appended to it"
@@ -81,7 +81,7 @@ $ git --list-cmds=alias
 lg
 ```
 
-`git lg` is now `git log --oneline --no-decorate`, and anything typed after the alias is appended to the expansion. That is the whole rule for a plain alias: textual substitution at the front, your arguments at the back. It means an alias can set the options and leave the subject to you, which is what makes `lg` worth having — `git lg -1`, `git lg --author=... -- stalls.md` and `git lg --graph` all work without being written down anywhere.
+`git lg` is now `git log --oneline --no-decorate`, and anything typed after the alias is appended to the expansion. That is the whole rule for a plain alias: textual substitution at the front, your arguments at the back. It means an alias can set the options and leave the subject to you, which is what makes `lg` worth having: `git lg -1`, `git lg --author=... -- stalls.md` and `git lg --graph` all work without being written down anywhere.
 
 The value is stored as plain text, so `git config get` reads it back as it was written, and `--show-origin` says which file it came from.
 
@@ -136,7 +136,7 @@ autumn
 $ git co -q main
 ```
 
-Setting `alias.log` does nothing at all. Git looks for a built-in command first, finds `log`, and never consults the alias — no warning, no error, just a setting that sits in the file doing nothing. If an alias seems to be ignored, the first question is whether its name is already a command.
+Setting `alias.log` does nothing at all. Git looks for a built-in command first, finds `log`, and never consults the alias: no warning, no error, just a setting that sits in the file doing nothing. If an alias seems to be ignored, the first question is whether its name is already a command.
 
 Shortening a command is fine, because the short name is not taken: `co` for `switch` works, and so would `co` for `checkout`. What you cannot do is change what an existing name means.
 
@@ -152,7 +152,7 @@ $ GIT_TRACE=1 git lg -1 2>&1 | head -6
 09:40:52.038654 run-command.c:765       trace: start_command: /usr/lib/git-core/git log --oneline --no-decorate -1
 ```
 
-`GIT_TRACE=1` prints what Git does to run your command. The interesting line is the third: Git first tries to run `git-lg`, fails to find it, expands the alias, and then runs the real command with your arguments on the end. The order is the explanation for everything above — the expansion happens after the built-in lookup, which is why an alias cannot shadow one.
+`GIT_TRACE=1` prints what Git does to run your command. The interesting line is the third: Git first tries to run `git-lg`, fails to find it, expands the alias, and then runs the real command with your arguments on the end. The order is the explanation for everything above: the expansion happens after the built-in lookup, which is why an alias cannot shadow one.
 
 ## The shell kind
 
@@ -181,7 +181,7 @@ Two things to notice.
 
 The `!` is not part of the command; it is the marker that says "shell, not Git". Everything after it is a shell command line, so pipes, `&&`, semicolons and variables all work.
 
-The shell command runs from the top of the working tree, not from where you were standing. That is deliberate — it makes an alias behave the same wherever it is run from — but it means a relative path typed on the command line will not point where the learner meant. `GIT_PREFIX` is the way back: Git sets it to the path from the top of the tree down to the directory you ran the command in, with a trailing slash, and empty when you were already at the top.
+The shell command runs from the top of the working tree, not from where you were standing. That is deliberate (it makes an alias behave the same wherever it is run from) but it means a relative path typed on the command line will not point where the learner meant. `GIT_PREFIX` is the way back: Git sets it to the path from the top of the tree down to the directory you ran the command in, with a trailing slash, and empty when you were already at the top.
 
 ## The trap
 
@@ -204,7 +204,7 @@ $ git config get alias.lastof
 !f() { git log --oneline --no-decorate -1 -- "$1"; }; f
 ```
 
-Every shell alias meets this once. Arguments are available as `$1`, `$2` and so on — and they are *also* appended to the end of the command line, exactly as they are for a plain alias. So `$1` is read once in the middle and the same word arrives again at the end.
+Every shell alias meets this once. Arguments are available as `$1`, `$2` and so on, and they are *also* appended to the end of the command line, exactly as they are for a plain alias. So `$1` is read once in the middle and the same word arrives again at the end.
 
 The fix is the idiom in the second alias: define a shell function, then call it. The function consumes the appended arguments as its own parameters, nothing is left over to land at the end, and `$1` means what it looks like it means.
 
@@ -292,7 +292,7 @@ git-annotate
 git-apply
 ```
 
-Before the directory is on `PATH`, `git stalls` is an unknown command — with a suggestion, because Git guesses at what was meant. After, it is a Git command like any other, and the script itself is three lines of shell.
+Before the directory is on `PATH`, `git stalls` is an unknown command, with a suggestion, because Git guesses at what was meant. After, it is a Git command like any other, and the script itself is three lines of shell.
 
 Note where it runs. A shell alias is moved to the top of the working tree; an external command is not, and `git stalls` run from `notes` reports `from notes`. An external command is an ordinary program that Git happened to start, with the repository's environment set up around it, so it behaves like an ordinary program.
 
@@ -361,7 +361,7 @@ $ git status --short --branch
 
 Seven aliases, one external command and a repository that is exactly as it started. The aliases are in `.git/config` and travel nowhere; the one global alias has been taken out again.
 
-A closing thought on how many of these to keep. An alias is a private vocabulary: it makes your own typing shorter and makes your commands unreadable to anybody looking over your shoulder, and it hides what you are actually running from yourself. The ones that earn their place are the ones that spell out options you would otherwise forget — `lg` with its format, `unstage` with its `--staged` — rather than the ones that save three letters. [[debugging-and-automation]] goes further into scripting Git, where a shell function in a file beats an alias in a config.
+A closing thought on how many of these to keep. An alias is a private vocabulary: it makes your own typing shorter and makes your commands unreadable to anybody looking over your shoulder, and it hides what you are actually running from yourself. The ones that earn their place are the ones that spell out options you would otherwise forget (`lg` with its format, `unstage` with its `--staged`) rather than the ones that save three letters. [[debugging-and-automation]] goes further into scripting Git, where a shell function in a file beats an alias in a config.
 
 ```quiz
 id: alias-argument-append
@@ -433,7 +433,7 @@ goal: |
 
   `unstage`, belonging to the account rather than to any repository, must mean `restore --staged`.
 
-  Then show both of them working: write the output of `git lg -1` into `../one.txt`, and use `unstage` to take the file `spare.md` — which you should create and stage first — back out of the index, leaving it in the working tree.
+  Then show both of them working: write the output of `git lg -1` into `../one.txt`, and use `unstage` to take the file `spare.md` (which you should create and stage first) back out of the index, leaving it in the working tree.
 hints:
   - 'Two scopes, two flags: one of them writes `.git/config` and the other writes `~/.gitconfig`.'
   - 'An alias is a configuration setting, so the command that makes one is `git config set`.'
@@ -551,15 +551,15 @@ solution: |
 id: alias-chain-and-shadow
 title: Chain one alias, and fail to shadow a command
 goal: |
-  In the lab's `book`, set three local aliases: `lg` meaning `log --oneline --no-decorate`, `recent` meaning `lg -2` — an alias written in terms of the first one — and `log` meaning `log --format=nonsense`.
+  In the lab's `book`, set three local aliases: `lg` meaning `log --oneline --no-decorate`, `recent` meaning `lg -2` (an alias written in terms of the first one) and `log` meaning `log --format=nonsense`.
 
   Then write three files beside the repository:
 
-  `../names.txt` — every alias name Git can see from there, from the one command that lists them.
+  `../names.txt`: every alias name Git can see from there, from the one command that lists them.
 
-  `../recent.txt` — what `git recent` prints.
+  `../recent.txt`: what `git recent` prints.
 
-  `../shadow.txt` — what `git log -1 --oneline --no-decorate` prints, which is the evidence for what the third alias did.
+  `../shadow.txt`: what `git log -1 --oneline --no-decorate` prints, which is the evidence for what the third alias did.
 hints:
   - 'One alias may expand into another; Git keeps expanding until it reaches a real command.'
   - '`git --list-cmds=alias` is the list, and it prints names in the order the configuration file holds them.'

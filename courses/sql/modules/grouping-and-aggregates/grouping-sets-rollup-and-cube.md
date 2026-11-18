@@ -23,7 +23,7 @@ resources:
 ---
 
 A `GROUP BY` produces one level of detail. `GROUP BY region, channel` gives you a row per
-region-and-channel pair, and nothing else — no per-region line, no total at the bottom. A report
+region-and-channel pair, and nothing else: no per-region line, no total at the bottom. A report
 usually wants all three, and the obvious way to get them is to run the query once per level and
 staple the results together.
 
@@ -56,7 +56,7 @@ $ psql -c "select * from sale order by id"
 (7 rows)
 ```
 
-Row 7 is the interesting one. Its channel is null — not unknown as a label, actually null — and that
+Row 7 is the interesting one. Its channel is null (not unknown as a label, actually null) and that
 single row is going to make a point later that no amount of careful reading of the output can
 rescue.
 
@@ -110,7 +110,7 @@ Append
 ```
 
 Three `Seq Scan` nodes. On seven rows that costs nothing; on a hundred million rows it is three
-times the work, and a report with five levels is five times. Hold that plan in mind — the whole
+times the work, and a report with five levels is five times. Hold that plan in mind: the whole
 point of the clause below is that it collapses to one.
 
 ## GROUPING SETS
@@ -135,7 +135,7 @@ $ psql -c "select region, channel, sum(amount) from sale group by grouping sets 
 ```
 
 Three sets, so three levels of detail in one result. `(region, channel)` is the detail, `(region)`
-is the per-region subtotal, and `()` — the empty set, grouping by nothing at all — is the grand
+is the per-region subtotal, and `()` (the empty set, grouping by nothing at all) is the grand
 total. The columns a given set does not group by come back null in that set's rows, which is how
 the three shapes fit into one result set.
 
@@ -145,7 +145,7 @@ one grand total.
 ## ROLLUP
 
 A hierarchy of subtotals is the common case, so it has a shorthand. `ROLLUP (a, b, c)` means the
-grouping sets `(a, b, c)`, `(a, b)`, `(a)` and `()` — drop one column from the right each time,
+grouping sets `(a, b, c)`, `(a, b)`, `(a)` and `()`: drop one column from the right each time,
 down to the empty set. With two columns it is exactly the three sets written out above:
 
 ```console runnable
@@ -162,12 +162,12 @@ south||100
 ```
 
 Same nine rows. `ROLLUP` over *n* columns always gives *n + 1* grouping sets, and the order of the
-columns matters — rolling up region then channel gives regional subtotals, and rolling up channel
+columns matters: rolling up region then channel gives regional subtotals, and rolling up channel
 then region would give per-channel ones instead.
 
 ## CUBE
 
-`CUBE (a, b)` gives *every* combination of the columns, present or absent — the sets `(a, b)`,
+`CUBE (a, b)` gives *every* combination of the columns, present or absent: the sets `(a, b)`,
 `(a)`, `(b)` and `()`. Over *n* columns that is 2 to the power of *n* sets:
 
 ```console runnable
@@ -186,8 +186,8 @@ south||100
 ||320
 ```
 
-Twelve rows. The three extra lines over the rollup are the per-channel totals — `shop` across all
-regions is 60, `web` is 220 — and `||40`, which is the total for the rows whose channel is null,
+Twelve rows. The three extra lines over the rollup are the per-channel totals: `shop` across all
+regions is 60, `web` is 220, and `||40`, which is the total for the rows whose channel is null,
 also across all regions. The one row in that set is row 7, so the total is its own amount.
 
 The row counts line up with the arithmetic:
@@ -198,7 +198,7 @@ $ psql -tA -F '|' -c "select (select count(*) from (select region, channel from 
 ```
 
 Five, nine, twelve. The cube over three columns would be eight sets, and over six columns
-sixty-four — `CUBE` grows fast enough that it is worth counting before you run it on a wide table.
+sixty-four. `CUBE` grows fast enough that it is worth counting before you run it on a wide table.
 
 ## One scan
 
@@ -241,7 +241,7 @@ east||40
 east||40
 ```
 
-Two identical lines. One of them is the detail row for `(east, channel is null)` — row 7, whose
+Two identical lines. One of them is the detail row for `(east, channel is null)`, row 7, whose
 channel was never recorded. The other is the east subtotal, where the channel column is null
 *because this grouping set does not group by channel at all*. They mean completely different things
 and the output cannot tell you which is which. Their relative order is not even defined, since
@@ -271,7 +271,7 @@ south||0|1|1|100
 
 Now the two east rows are distinguishable. The first has `grouping(channel)` of 1, so it is the
 subtotal. The second has 0, so it is a real group whose channel value is null. Everything else
-follows the same rule — a `north` subtotal is `0|1`, and the grand total is `1|1`.
+follows the same rule: a `north` subtotal is `0|1`, and the grand total is `1|1`.
 
 The third flag column is `GROUPING` given several arguments, which returns one integer whose bits
 are the individual flags, leftmost argument in the most significant bit. With two arguments there
@@ -408,7 +408,7 @@ $ psql -tA -F '|' -c "select region, channel, sum(amount) from sale group by cub
 ||320
 ```
 
-Four rows, all of them from the sets that do not group by region — the three per-channel totals
+Four rows, all of them from the sets that do not group by region: the three per-channel totals
 including the null channel, and the grand total. That is a different and cheaper thing than running
 a second query, because the aggregation already computed these rows; `HAVING` just discards the
 rest.
@@ -428,7 +428,7 @@ south|web|70
 ||320
 ```
 
-Two sets, not three — the detail and the grand total, with no regional subtotal, because the inner
+Two sets, not three: the detail and the grand total, with no regional subtotal, because the inner
 parentheses made `(region, channel)` a single element of the rollup.
 
 Repeating a set repeats its rows. Nothing deduplicates:
@@ -443,7 +443,7 @@ south|100
 south|100
 ```
 
-And ordinary grouping columns can sit beside a grouping set, which multiplies out — this is a
+And ordinary grouping columns can sit beside a grouping set, which multiplies out: this is a
 rollup of channel performed separately within each region, with no grand total, because `region` is
 grouped by unconditionally:
 
@@ -477,7 +477,7 @@ explain: "Grouping by nothing puts every row in a single group, which is exactly
 id: gs-rollup-vs-cube
 question: "How many grouping sets does `ROLLUP (a, b, c)` produce, and how many does `CUBE (a, b, c)`?"
 options:
-  - text: "Four and eight — rollup drops one column from the right at a time, cube takes every combination"
+  - text: "Four and eight: rollup drops one column from the right at a time, cube takes every combination"
     correct: true
   - text: "Three and six, one per column in each case"
   - text: "Eight and eight, since both enumerate all the combinations"
@@ -501,7 +501,7 @@ explain: "The placeholder for a column this set does not group by is null, and a
 id: gs-grouping-meaning
 question: "What does `GROUPING(channel)` return for a row that comes from a grouping set which does not include channel?"
 options:
-  - text: "1 — the flag is 1 when the column is absent from the set, and 0 when it is present"
+  - text: "1: the flag is 1 when the column is absent from the set, and 0 when it is present"
     correct: true
   - text: "0, since the column's value is null in that row"
   - text: "null, matching the column"
@@ -513,12 +513,12 @@ explain: "It is a flag about the grouping set, not about the data. One means thi
 id: gs-bitmask
 question: "In a cube over `(region, channel)`, `GROUPING(region, channel)` returns 2 for a row. What kind of row is it?"
 options:
-  - text: "A per-channel total — channel is grouped and region is not, so only the high bit is set"
+  - text: "A per-channel total: channel is grouped and region is not, so only the high bit is set"
     correct: true
   - text: "A per-region total, since the high bit belongs to the leftmost column and that column is region"
   - text: "The grand total, where both columns are absent"
   - text: "A detail row, since 2 is the number of columns being grouped"
-explain: "The leftmost argument takes the most significant bit, so 2 is binary 10 — region absent, channel present. That makes it one of the per-channel rows that a cube produces and a rollup of the same two columns never does."
+explain: "The leftmost argument takes the most significant bit, so 2 is binary 10, region absent, channel present. That makes it one of the per-channel rows that a cube produces and a rollup of the same two columns never does."
 ```
 
 ```quiz
@@ -571,8 +571,8 @@ goal: |
   In `/home/learner/lab/grouping/sets`, the setup has created `trip (id, depot, mode, miles)` with
   seven rows across three depots and two modes. One trip has no mode recorded.
 
-  Every file in this task is ordered the same way — by `grouping(depot)`, then `depot`, then
-  `grouping(mode)`, then `mode` — except the first, which uses the plain column order.
+  Every file in this task is ordered the same way: by `grouping(depot)`, then `depot`, then
+  `grouping(mode)`, then `mode`, except the first, which uses the plain column order.
 
   1. Write `plain.txt`: one line per depot and mode pair, `depot|mode|miles`, ordered by depot then
      mode.
@@ -649,12 +649,12 @@ goal: |
   depot's one trip has no mode, so a rollup produces two gamma lines that print identically.
 
   1. Write `flags.txt`: the rollup of depot and mode with three extra columns between the mode and
-     the total — `grouping(depot)`, `grouping(mode)`, and `grouping` of both together as one
+     the total: `grouping(depot)`, `grouping(mode)`, and `grouping` of both together as one
      integer. Order by `grouping(depot)`, `depot`, `grouping(mode)`, `mode`.
   2. Write `amb.txt`: the gamma depot only, `depot|mode|flag|miles`, where the flag is
      `grouping(mode)`, ordered by `grouping(depot)` then `grouping(mode)`. Three lines, all
      totalling the same number, all with an empty mode.
-  3. Write `label.txt`: the same rollup as the first file, but with no bare nulls — a column the
+  3. Write `label.txt`: the same rollup as the first file, but with no bare nulls, a column the
      grouping set left out reads `ALL`, and a mode that is genuinely missing reads `unknown`.
      Same ordering, three columns only.
   4. Write `err.txt`: run a rollup that asks for `grouping(miles)`, send both streams to the file

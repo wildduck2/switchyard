@@ -1,0 +1,1820 @@
+id: system-design
+title: System Design & Distributed Systems
+icon: system-design
+status: published
+order: 9
+tagline: Build, break and measure real distributed systems.
+level: Intermediate to advanced
+# the topics the catalog card shows under the course's name
+tags: ["Distributed systems", "Replication & consensus", "Scalability"]
+description: >-
+  The one subject where almost every other resource is a whiteboard: here you build it, break it and
+  measure it on a real machine. A "cluster" is a set of containers on your sandbox box, and a helper
+  turns the network between them into a dial: add latency, drop packets, cut a clean partition, heal
+  it. Every concept is run, not drawn. You drive real systems end to end -- Postgres and MySQL,
+  Redis, Kafka, etcd, nginx, Vitess -- replicate and shard them, cut the network under them and watch
+  what happens; and you build the core mechanisms from scratch in Rust -- a log-structured store, a
+  replicated key-value store, a Raft that elects a new leader after you kill the old one, a
+  consistent-hash ring, a token-bucket limiter, a windowed stream operator -- until a check proves the
+  distributed behaviour. It follows Designing Data-Intensive Applications end to end and fills every
+  gap it leaves from the primary papers, and it ends with capstones and a design dojo: scaled-down but
+  runnable versions of the systems a senior engineer is asked to design, graded by building and
+  measuring, not drawing. Assumes you are fluent in Rust and SQL; it teaches distributed systems, not
+  the language. Each module ends with an exam, a timed theory part and a practical part graded in the
+  sandbox.
+# the course default; modules that shape the network or run a from-scratch Rust lab add `netsim` once
+# that add-on ships. One heavy real system per lesson, torn down before the next.
+sandbox: { profile: linux, addons: [docker, docker-tools, netsim], nodes: 1 }
+resources:
+  - title: "Designing Data-Intensive Applications, 2nd edition"
+    url: https://dataintensive.net/
+    kind: book
+    note: "Kleppmann & Riccomini (O'Reilly, 2026). The skeleton of this course: every chapter maps to a part."
+  - title: "Database Internals"
+    url: https://www.databass.dev/
+    kind: book
+    note: "Petrov. Storage engines (B-trees and LSM-trees) and the distributed systems half, behind Parts 2, 4, 7 and 8."
+  - title: "High Performance MySQL, 4th edition"
+    url: https://www.oreilly.com/library/view/high-performance-mysql/9781492080503/
+    kind: book
+    note: "Replication, high availability and scaling with Vitess and ProxySQL, behind Parts 4 and 5."
+  - title: "Streaming Systems"
+    url: https://www.oreilly.com/library/view/streaming-systems/9781491983867/
+    kind: book
+    note: "Akidau, Chernyak & Lax. Event time, windowing and watermarks, behind Part 11."
+  - title: "Kafka: The Definitive Guide, 2nd edition"
+    url: https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/
+    kind: book
+    note: "The log, delivery semantics, partitions and consumer groups, behind Part 10."
+  - title: "Designing Event-Driven Systems"
+    url: https://www.oreilly.com/library/view/designing-event-driven-systems/9781492038252/
+    kind: book
+    note: "Stopford. The log as the backbone of services, behind Parts 10 and 14."
+  - title: "Release It!, 2nd edition"
+    url: https://pragprog.com/titles/mnee2/release-it-second-edition/
+    kind: book
+    note: "Nygard. Stability patterns: timeouts, circuit breakers, bulkheads, behind Part 12."
+  - title: "Site Reliability Engineering"
+    url: https://sre.google/books/
+    kind: book
+    note: "Google. Percentiles, SLIs/SLOs, load shedding and observability, behind Parts 1, 12 and 13."
+  - title: "Building Microservices, 2nd edition"
+    url: https://www.oreilly.com/library/view/building-microservices-2nd/9781492034018/
+    kind: book
+    note: "Newman. Decomposition, contracts and service boundaries, behind Part 14."
+  - title: "Software Architecture: The Hard Parts"
+    url: https://www.oreilly.com/library/view/software-architecture-the/9781492086888/
+    kind: book
+    note: "Ford et al. Distributed data, sagas and the hard trade-offs, behind Part 14."
+  - title: "System Design Interview, volumes 1 and 2"
+    url: https://bytebytego.com/
+    kind: book
+    note: "Xu. The design-interview systems, behind Parts 9 and 16, here built and measured rather than drawn."
+  - title: "The papers behind the labs"
+    url: https://dataintensive.net/references.html
+    kind: reference
+    note: "Dynamo, Spanner, Raft, Paxos, GFS, MapReduce, Bigtable, Dataflow, CAP/PACELC, FLP, Lamport clocks: the primary sources for Parts 7, 8 and 11."
+  - title: "Jepsen analyses"
+    url: https://jepsen.io/analyses
+    kind: reference
+    note: "How real systems broke under partition, woven into Parts 4, 6 and 8 and reproduced where feasible."
+
+modules:
+  # ---------------------------------------------------------------------------
+  # Part 0 -- The sandbox as a cluster (enabling). Built with the learner so the
+  # tools are understood before they are used. netsim-dependent lessons are
+  # authored once the netsim add-on ships.
+  # ---------------------------------------------------------------------------
+  - id: containers-as-nodes
+    title: "Containers as nodes"
+    part: "The sandbox as a cluster"
+    outcome: "Run a multi-container cluster on one sandbox box and reason about each container as a machine with a name, an IP and a role."
+    lessons:
+      - id: one-box-many-nodes
+        title: "One box, many nodes"
+        objective: "Explain the model this course runs on: a cluster is N Docker containers on one sandbox node, what they share (the kernel, the disk) and what they do not."
+      - id: a-bridge-network-of-your-own
+        title: "A bridge network of your own"
+        objective: "Create a user-defined bridge network, give containers stable names and addresses, and reach one from another by name."
+      - id: roles-and-a-compose-cluster
+        title: "Roles and a Compose cluster"
+        objective: "Stand up a named cluster with Compose, give each container a role, and read its place in the cluster from the outside."
+  - id: the-network-is-a-dial
+    title: "The network is a dial"
+    part: "The sandbox as a cluster"
+    outcome: "Shape and cut the network between named containers with netsim, and heal it, so chaos is a command rather than a story."
+    lessons:
+      - id: latency-and-loss-on-demand
+        title: "Latency and loss on demand"
+        objective: "Add latency and loss between two containers with netsim and measure the change in round-trip time."
+      - id: a-clean-partition
+        title: "A clean partition"
+        objective: "Cut a clean partition between two containers, confirm it with a failed request, then heal it."
+      - id: asymmetric-and-one-way-faults
+        title: "Asymmetric and one-way faults"
+        objective: "Inject a one-way drop and show why a node can believe a peer is alive while the peer sees it as gone."
+  - id: readiness-and-capture
+    title: "Readiness and capture"
+    part: "The sandbox as a cluster"
+    outcome: "Wait for readiness instead of sleeping, and capture transient evidence to a file the checks assert on."
+    lessons:
+      - id: wait-for-not-sleep
+        title: "Wait, do not sleep"
+        objective: "Poll for a readiness signal with a timeout and a printed state on give-up, and say why a fixed sleep is a bet on load."
+      - id: the-evidence-contract
+        title: "The evidence contract"
+        objective: "Record events to /tmp/evidence.jsonl with cap, one JSON object per line, and read them back."
+      - id: asserting-on-the-capture
+        title: "Asserting on the capture"
+        objective: "Assert an invariant on captured evidence by event name and field predicate with assert-evidence, not on a live race."
+  - id: the-fake-clock
+    title: "The fake clock"
+    part: "The sandbox as a cluster"
+    outcome: "Move a single container's clock without touching the host, to induce skew and pauses safely."
+    lessons:
+      - id: libfaketime-per-container
+        title: "libfaketime, per container"
+        objective: "Shift the clock one container sees with libfaketime and LD_PRELOAD, leaving every other clock alone."
+      - id: skew-and-pauses
+        title: "Skew and pauses"
+        objective: "Induce clock skew between two containers and a long pause in one, and watch what each does."
+      - id: why-never-the-host-clock
+        title: "Why never the host clock"
+        objective: "Explain why moving the VM clock is forbidden here, and what holds full capabilities in the sandbox."
+  - id: measuring-latency-throughput-percentiles
+    title: "Measuring latency, throughput and percentiles"
+    part: "The sandbox as a cluster"
+    outcome: "Measure latency, throughput and tail percentiles, and read a histogram, so every later claim is measured."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: throughput-and-concurrency
+        title: "Throughput and concurrency"
+        objective: "Drive load at a service and measure throughput against concurrency."
+      - id: the-tail-p50-p99-p999
+        title: "The tail: p50, p99, p99.9"
+        objective: "Measure p50, p99 and p99.9 and explain why the mean hides the tail."
+      - id: reading-a-histogram
+        title: "Reading a histogram"
+        objective: "Read a latency histogram and its bucket boundaries, and say what a percentile does and does not promise."
+
+  # ---------------------------------------------------------------------------
+  # Part 1 -- Foundations. DDIA 1-2; SRE; Vitillo.
+  # ---------------------------------------------------------------------------
+  - id: what-distributed-means
+    title: "What distributed means"
+    part: "Foundations"
+    outcome: "Define what makes a system distributed, and why anyone accepts the cost."
+    lessons:
+      - id: one-machine-to-many
+        title: "One machine to many"
+        objective: "Say what a distributed system is, and the three reasons to build one: scale, fault tolerance and latency."
+      - id: partial-failure
+        title: "Partial failure"
+        objective: "Explain partial failure as the defining property, and why a half-failed system is harder than a dead one."
+      - id: the-cost-of-coordination
+        title: "The cost of coordination"
+        objective: "Weigh what coordination between nodes costs, so 'just add a node' is never taken as free."
+  - id: the-fallacies
+    title: "The fallacies of distributed computing"
+    part: "Foundations"
+    outcome: "Name the fallacies of distributed computing and show each one biting a running system."
+    lessons:
+      - id: the-network-is-reliable
+        title: "The network is reliable"
+        objective: "Lose a request to a partition and show why 'the network is reliable' is the first fallacy."
+      - id: latency-and-bandwidth-are-not-zero
+        title: "Latency and bandwidth are not zero"
+        objective: "Measure the latency and bandwidth a call across nodes really pays."
+      - id: topology-and-trust-change
+        title: "Topology and trust change"
+        objective: "Show why 'topology doesn't change', 'there is one administrator' and 'the network is secure' all fail in practice."
+  - id: reliability-scalability-maintainability
+    title: "Reliability, scalability, maintainability"
+    part: "Foundations"
+    outcome: "Reason about the three properties DDIA opens with, in measurable terms rather than slogans."
+    lessons:
+      - id: reliability-and-faults
+        title: "Reliability and faults"
+        objective: "Tell a fault from a failure, and measure a system tolerating a fault you inject."
+      - id: scalability-as-a-question
+        title: "Scalability as a question"
+        objective: "Frame scalability as 'scaled along which axis, under which load', not a yes-or-no property."
+      - id: maintainability
+        title: "Maintainability"
+        objective: "Name operability, simplicity and evolvability, and what each costs a system when it is missing."
+  - id: load-throughput-tail-latency
+    title: "Load, throughput and tail latency"
+    part: "Foundations"
+    outcome: "Describe load with the right parameters and reason about tail latency and its amplification across a fan-out."
+    sandbox: { profile: linux, addons: [netsim, rust], nodes: 1 }
+    lessons:
+      - id: describing-load
+        title: "Describing load"
+        objective: "Pick the load parameters that matter for a system: request rate, fan-out, read/write ratio, payload size."
+      - id: response-time-vs-throughput
+        title: "Response time vs throughput"
+        objective: "Separate response time from throughput, and measure both as load rises."
+      - id: the-tail-at-scale
+        title: "The tail at scale"
+        objective: "Show tail-latency amplification across a fan-out, and name hedged requests and the tail-tolerant techniques from 'The Tail at Scale'."
+  - id: back-of-envelope-and-littles-law
+    title: "Back of the envelope and Little's law"
+    part: "Foundations"
+    outcome: "Size a system on paper with Little's law and the latency numbers by feel, then check the estimate against a measurement."
+    lessons:
+      - id: littles-law
+        title: "Little's law"
+        objective: "Apply L = lambda * W to size a queue and a connection pool, and check it against a measurement."
+      - id: the-latency-numbers
+        title: "The latency numbers"
+        objective: "Carry the latency numbers every engineer should know by feel, from a cache hit to a cross-region round trip."
+      - id: back-of-the-envelope
+        title: "Back of the envelope"
+        objective: "Size storage, bandwidth and QPS for a system before building it, and sanity-check the estimate."
+
+  # ---------------------------------------------------------------------------
+  # Part 2 -- Data models & storage internals. DDIA 3-4; Database Internals pt1.
+  # ---------------------------------------------------------------------------
+  - id: relational-document-graph
+    title: "Relational, document, graph"
+    part: "Data models and storage internals"
+    outcome: "Pick a data model for a workload and say what each one makes easy and what it makes hard."
+    lessons:
+      - id: the-relational-model
+        title: "The relational model"
+        objective: "Say what the relational model promises and the workloads it fits, with real schemas and queries."
+      - id: document-data
+        title: "Document data"
+        objective: "Model a document and show where the locality helps and where the missing joins hurt."
+      - id: graph-data
+        title: "Graph data"
+        objective: "Model data as vertices and edges, and show the queries a graph makes cheap that a join makes dear."
+      - id: which-model-fits
+        title: "Which model fits"
+        objective: "Choose a model for a given access pattern and defend the choice against the other two."
+  - id: query-languages
+    title: "Query languages"
+    part: "Data models and storage internals"
+    outcome: "Reason about declarative versus imperative querying and the query language a model implies."
+    lessons:
+      - id: declarative-vs-imperative
+        title: "Declarative vs imperative"
+        objective: "Tell a declarative query from an imperative traversal, and say what the declarative form lets the engine do."
+      - id: querying-documents
+        title: "Querying documents"
+        objective: "Query nested document data and show where it is awkward compared with the relational form."
+      - id: querying-graphs
+        title: "Querying graphs"
+        objective: "Walk a graph with a recursive query and a graph query language, and compare the two."
+  - id: btrees-vs-lsm
+    title: "B-trees vs LSM-trees"
+    part: "Data models and storage internals"
+    outcome: "Explain how B-trees and LSM-trees store and find rows, and the write, read and space trade-off between them."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: the-b-tree
+        title: "The B-tree"
+        objective: "Trace a read and a write down a B-tree, and say why it is the default for an update-heavy store."
+      - id: the-lsm-tree
+        title: "The LSM-tree"
+        objective: "Trace a write into a memtable and a read across levels, and say why an LSM favours writes."
+      - id: write-and-read-amplification
+        title: "Write and read amplification"
+        objective: "Measure write, read and space amplification, and show the trade-off each engine makes."
+      - id: when-each-wins
+        title: "When each wins"
+        objective: "Choose B-tree or LSM for a workload from its read/write mix and defend it with the amplification numbers."
+  - id: wal-and-buffer-pool
+    title: "The WAL and the buffer pool"
+    part: "Data models and storage internals"
+    outcome: "Explain how a write survives a crash and how the buffer pool hides the disk from the query."
+    lessons:
+      - id: the-write-ahead-log
+        title: "The write-ahead log"
+        objective: "Show how a write is durable before the page is, and what the log replays after a crash."
+      - id: the-buffer-pool
+        title: "The buffer pool"
+        objective: "Show the buffer pool serving a read from memory, and what eviction and dirty pages cost."
+      - id: checkpoints-and-recovery
+        title: "Checkpoints and recovery"
+        objective: "Trigger a checkpoint and a crash recovery, and read what each did from the log."
+  - id: page-layout-and-indexes
+    title: "Page layout and indexes"
+    part: "Data models and storage internals"
+    outcome: "Read a data page and reason about primary versus secondary indexes and clustering."
+    lessons:
+      - id: the-page
+        title: "The page"
+        objective: "Read the layout of a single page: the header, the row pointers and the rows."
+      - id: heap-vs-clustered
+        title: "Heap vs clustered"
+        objective: "Tell a heap table from a clustered one and show what each costs a lookup and a range scan."
+      - id: secondary-indexes
+        title: "Secondary indexes"
+        objective: "Build a secondary index and show the extra hop it adds and the scan it saves."
+      - id: covering-indexes
+        title: "Covering indexes"
+        objective: "Make an index cover a query and measure the read it removes."
+  - id: row-vs-column-stores
+    title: "Row vs column stores"
+    part: "Data models and storage internals"
+    outcome: "Tell a row store from a column store and say which query each one serves, with compression and vectorization."
+    lessons:
+      - id: row-oriented-storage
+        title: "Row-oriented storage"
+        objective: "Show why a row store serves a point read and a transaction well."
+      - id: column-oriented-storage
+        title: "Column-oriented storage"
+        objective: "Show why a column store serves a scan-and-aggregate over billions of rows well."
+      - id: compression-and-vectorization
+        title: "Compression and vectorization"
+        objective: "Measure column compression and the vectorized scan it enables."
+  - id: build-a-tiny-lsm
+    title: "Build a tiny LSM store"
+    part: "Data models and storage internals"
+    outcome: "Build a log-structured key-value store in Rust whose unit tests and integration check pass."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: a-memtable-and-a-wal
+        title: "A memtable and a WAL"
+        objective: "Implement the in-memory table and the write-ahead log, and prove a write survives a restart."
+      - id: sstables-on-disk
+        title: "SSTables on disk"
+        objective: "Flush the memtable to a sorted table on disk and read a key back from it."
+      - id: compaction
+        title: "Compaction"
+        objective: "Merge tables to reclaim space and bound reads, and measure the amplification you traded."
+      - id: reads-across-levels
+        title: "Reads across levels"
+        objective: "Serve a read that checks the memtable then the tables newest-first, and prove it returns the latest value."
+
+  # ---------------------------------------------------------------------------
+  # Part 3 -- Encoding & evolution. DDIA 5.
+  # ---------------------------------------------------------------------------
+  - id: serialization-formats
+    title: "Serialization formats"
+    part: "Encoding and evolution"
+    outcome: "Choose an encoding for data on the wire or at rest, and read its bytes."
+    lessons:
+      - id: language-specific-formats
+        title: "Language-specific formats"
+        objective: "Show why a language's built-in serialization is a trap across services and versions."
+      - id: json-and-friends
+        title: "JSON, XML and CSV"
+        objective: "Read the strengths and the sharp edges of the textual formats, with real payloads."
+      - id: binary-encodings
+        title: "Binary encodings"
+        objective: "Encode the same record in a binary format and measure the size and parse cost against JSON."
+  - id: schema-evolution
+    title: "Schema evolution"
+    part: "Encoding and evolution"
+    outcome: "Change a schema without breaking readers and writers running old and new code at once."
+    lessons:
+      - id: backward-and-forward-compatibility
+        title: "Backward and forward compatibility"
+        objective: "Define backward and forward compatibility and show a change that keeps or breaks each."
+      - id: adding-and-removing-fields
+        title: "Adding and removing fields"
+        objective: "Add and remove a field safely, and show the rule that makes a rename dangerous."
+  - id: avro-protobuf-thrift
+    title: "Avro, Protobuf, Thrift"
+    part: "Encoding and evolution"
+    outcome: "Compare the three schema systems and their evolution rules, and encode with each."
+    lessons:
+      - id: protobuf
+        title: "Protocol Buffers"
+        objective: "Encode a message with Protobuf and show how field tags carry compatibility."
+      - id: thrift
+        title: "Thrift"
+        objective: "Encode with Thrift and compare its approach to Protobuf's."
+      - id: avro-and-the-writers-schema
+        title: "Avro and the writer's schema"
+        objective: "Encode with Avro and show how the reader resolves against the writer's schema."
+  - id: dataflow-and-a-schema-evolving-service
+    title: "Dataflow and a schema-evolving service"
+    part: "Encoding and evolution"
+    outcome: "Build a Rust service whose schema evolves across versions without breaking its clients, backed by a schema registry."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: dataflow-through-services-dbs-messages
+        title: "Dataflow through services, databases and messages"
+        objective: "Trace how an encoded record flows through a service, a database and a message, and where compatibility is tested."
+      - id: a-versioned-service-in-rust
+        title: "A versioned service in Rust"
+        objective: "Build a service that reads and writes two schema versions at once and keeps both clients working."
+      - id: the-schema-registry
+        title: "The schema registry"
+        objective: "Register schemas and enforce a compatibility rule so an incompatible change is rejected before it ships."
+
+  # ---------------------------------------------------------------------------
+  # Part 4 -- Replication. DDIA 6; Database Internals pt2; High Performance MySQL;
+  # Postgres docs; Jepsen. (gap: multi-region / geo-distribution.)
+  # ---------------------------------------------------------------------------
+  - id: single-leader
+    title: "Single-leader replication"
+    part: "Replication"
+    outcome: "Run single-leader replication and reason about what it guarantees and what it does not."
+    lessons:
+      - id: the-leader-and-its-followers
+        title: "The leader and its followers"
+        objective: "Stand up a leader and two followers, write to the leader and read from a follower."
+      - id: synchronous-and-asynchronous-followers
+        title: "Synchronous and asynchronous followers"
+        objective: "Compare a synchronous and an asynchronous follower, and the durability and latency each buys."
+      - id: adding-a-follower
+        title: "Adding a follower"
+        objective: "Add a follower from a snapshot and a log position without stopping the leader."
+  - id: multi-leader
+    title: "Multi-leader replication"
+    part: "Replication"
+    outcome: "Run multi-leader replication and resolve the write conflicts it creates."
+    lessons:
+      - id: why-multi-leader
+        title: "Why multi-leader"
+        objective: "Say when a second leader is worth its cost: multi-datacenter, offline clients, collaborative edits."
+      - id: write-conflicts
+        title: "Write conflicts"
+        objective: "Induce a write conflict between two leaders and capture both versions."
+      - id: conflict-resolution-strategies
+        title: "Conflict resolution"
+        objective: "Resolve conflicts with last-write-wins, a merge and a CRDT, and show what each loses."
+  - id: leaderless
+    title: "Leaderless replication"
+    part: "Replication"
+    outcome: "Run leaderless replication with quorums, read repair and anti-entropy."
+    lessons:
+      - id: quorum-reads-and-writes
+        title: "Quorum reads and writes"
+        objective: "Set R, W and N and show when R + W > N does and does not give you the latest write."
+      - id: read-repair-and-anti-entropy
+        title: "Read repair and anti-entropy"
+        objective: "Repair a stale replica on read and in the background, and measure the window of staleness."
+      - id: sloppy-quorums-and-hinted-handoff
+        title: "Sloppy quorums and hinted handoff"
+        objective: "Keep writing through a partition with a sloppy quorum, and show what hinted handoff heals and what it risks."
+  - id: sync-vs-async-and-lag-anomalies
+    title: "Replication lag and its anomalies"
+    part: "Replication"
+    outcome: "Induce and name the replication-lag anomalies, and the reads that prevent each."
+    lessons:
+      - id: replication-lag
+        title: "Replication lag"
+        objective: "Measure replication lag under load and capture the window where a follower is behind."
+      - id: read-your-writes
+        title: "Read-your-writes"
+        objective: "Reproduce a user not seeing their own write, then prevent it with read-your-writes consistency."
+      - id: monotonic-reads
+        title: "Monotonic reads"
+        objective: "Reproduce time going backwards across two reads, then prevent it with monotonic reads."
+      - id: consistent-prefix-reads
+        title: "Consistent prefix reads"
+        objective: "Reproduce an answer arriving before its question, then prevent it with consistent-prefix reads."
+  - id: failover-and-its-failure-modes
+    title: "Failover and its failure modes"
+    part: "Replication"
+    outcome: "Fail a leader over and show the ways failover loses data or splits the brain."
+    lessons:
+      - id: promoting-a-follower
+        title: "Promoting a follower"
+        objective: "Kill the leader, promote the most up-to-date follower and resume writes."
+      - id: lost-writes-and-split-brain
+        title: "Lost writes and split brain"
+        objective: "Reproduce a lost write on failover and a split brain with two leaders, and capture both."
+      - id: fencing-the-old-leader
+        title: "Fencing the old leader"
+        objective: "Fence a returning old leader so its late writes are refused."
+  - id: postgres-streaming-and-logical
+    title: "Postgres streaming and logical replication"
+    part: "Replication"
+    outcome: "Run Postgres streaming and logical replication and measure the lag and what each carries."
+    lessons:
+      - id: streaming-replication
+        title: "Streaming replication"
+        objective: "Set up streaming replication with a replication slot and read the follower's position."
+      - id: replication-slots-and-lag
+        title: "Replication slots and lag"
+        objective: "Measure the LSN lag between primary and standby, and show what a slot keeps and what it risks."
+      - id: logical-replication-and-decoding
+        title: "Logical replication and decoding"
+        objective: "Replicate a single table with logical replication and read the decoded change stream."
+  - id: mysql-replication-and-proxysql
+    title: "MySQL replication and ProxySQL"
+    part: "Replication"
+    outcome: "Run MySQL replication behind ProxySQL and route reads to replicas by lag."
+    lessons:
+      - id: mysql-binlog-replication
+        title: "MySQL binlog replication"
+        objective: "Set up binlog replication with GTIDs and read a replica's position."
+      - id: read-write-split-with-proxysql
+        title: "Read/write split with ProxySQL"
+        objective: "Route writes to the primary and reads to replicas through ProxySQL."
+      - id: replica-lag-and-routing
+        title: "Replica lag and routing"
+        objective: "Keep a lagging replica out of the read pool and prove a stale read is avoided."
+  - id: geo-distribution
+    title: "Geo-distribution and residency"
+    part: "Replication"
+    outcome: "Reason about replication across regions: read-local write-global, data residency and conflict under a WAN."
+    lessons:
+      - id: read-local-write-global
+        title: "Read-local, write-global"
+        objective: "Serve local reads from a regional replica while writes go to a home region, and measure the latency each pays."
+      - id: data-residency
+        title: "Data residency"
+        objective: "Keep a user's data in its region and show what that forbids a global query."
+      - id: conflict-under-a-wan
+        title: "Conflict under a WAN"
+        objective: "Cut a cross-region link, take writes on both sides and resolve the conflict when it heals."
+  - id: build-a-replicated-kv
+    title: "Build a replicated key-value store"
+    part: "Replication"
+    outcome: "Build a leader-follower replicated key-value store in Rust that stays consistent and survives a follower loss."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: a-replication-log
+        title: "A replication log"
+        objective: "Record every write to an ordered log the followers will consume."
+      - id: shipping-the-log-to-followers
+        title: "Shipping the log to followers"
+        objective: "Stream the log to followers and have them apply it in order."
+      - id: reads-from-a-follower
+        title: "Reads from a follower"
+        objective: "Serve reads from a follower and expose the staleness with a captured lag window."
+      - id: surviving-a-follower-loss
+        title: "Surviving a follower loss"
+        objective: "Drop a follower with netsim, reattach it, and prove it catches up from the log."
+
+  # ---------------------------------------------------------------------------
+  # Part 5 -- Sharding / partitioning. DDIA 7; High Performance MySQL (Vitess).
+  # (gap: rendezvous and jump hash.)
+  # ---------------------------------------------------------------------------
+  - id: hash-vs-range
+    title: "Hash vs range partitioning"
+    part: "Sharding and partitioning"
+    outcome: "Partition by hash or by range and show the hot spot each one invites."
+    lessons:
+      - id: range-partitioning
+        title: "Range partitioning"
+        objective: "Partition by key range for good scans, and reproduce the hot partition it invites."
+      - id: hash-partitioning
+        title: "Hash partitioning"
+        objective: "Partition by hash for even load, and show the range scan it gives up."
+      - id: hot-spots-and-skew
+        title: "Hot spots and skew"
+        objective: "Reproduce a celebrity hot spot and spread it with a compound key."
+  - id: consistent-hashing-and-the-ring
+    title: "Consistent hashing and the ring"
+    part: "Sharding and partitioning"
+    outcome: "Explain consistent hashing and the ring, and why it moves only a fraction of keys when a node joins."
+    lessons:
+      - id: the-ring
+        title: "The ring"
+        objective: "Place nodes and keys on a hash ring and read which node owns a key."
+      - id: virtual-nodes
+        title: "Virtual nodes"
+        objective: "Add virtual nodes and measure the balance they buy over plain consistent hashing."
+      - id: why-not-mod-n
+        title: "Why not mod N"
+        objective: "Show how many keys move when a node joins, for mod-N versus the ring."
+  - id: rebalancing-and-its-cost
+    title: "Rebalancing and its cost"
+    part: "Sharding and partitioning"
+    outcome: "Rebalance partitions and measure the data moved and the load it adds."
+    lessons:
+      - id: rebalancing-strategies
+        title: "Rebalancing strategies"
+        objective: "Compare fixed-count, dynamic and proportional partitioning and when each rebalances."
+      - id: the-cost-of-moving-data
+        title: "The cost of moving data"
+        objective: "Trigger a rebalance and capture the bytes moved and the latency it added."
+  - id: routing-and-request-paths
+    title: "Routing a request to its partition"
+    part: "Sharding and partitioning"
+    outcome: "Route a request to the right partition three ways and rebalance without downtime."
+    lessons:
+      - id: who-knows-the-routing
+        title: "Who knows the routing"
+        objective: "Compare routing at the client, at a routing tier and at the node, and the trade-off each makes."
+      - id: a-routing-tier
+        title: "A routing tier"
+        objective: "Put a routing tier in front of partitions and keep its map current."
+      - id: rebalancing-without-downtime
+        title: "Rebalancing without downtime"
+        objective: "Move a partition while serving reads and writes, and prove no request was dropped."
+  - id: partitioned-secondary-indexes
+    title: "Partitioned secondary indexes"
+    part: "Sharding and partitioning"
+    outcome: "Build local and global secondary indexes over partitions and show the cost of each."
+    lessons:
+      - id: local-indexes-scatter-gather
+        title: "Local indexes and scatter-gather"
+        objective: "Build a local secondary index and show the scatter-gather a query pays."
+      - id: global-indexes
+        title: "Global indexes"
+        objective: "Build a global secondary index and read a term from one partition."
+      - id: the-write-amplification-of-global
+        title: "The write amplification of global"
+        objective: "Measure the extra writes a global index adds and when it is worth it."
+  - id: rendezvous-and-jump-hash
+    title: "Rendezvous and jump hash"
+    part: "Sharding and partitioning"
+    outcome: "Place keys with rendezvous (HRW) hashing and jump hash, and compare them with the ring."
+    lessons:
+      - id: rendezvous-hashing
+        title: "Rendezvous hashing"
+        objective: "Place a key by highest random weight, and show the balance and movement it gives."
+      - id: jump-hash
+        title: "Jump hash"
+        objective: "Place a key with jump consistent hash, and show its memory and speed against the ring."
+      - id: choosing-a-placement
+        title: "Choosing a placement"
+        objective: "Choose a placement scheme for a workload from balance, movement and the need for weights."
+  - id: vitess-over-mysql
+    title: "Vitess over MySQL"
+    part: "Sharding and partitioning"
+    outcome: "Shard MySQL with Vitess and route a query across shards."
+    lessons:
+      - id: vitess-topology
+        title: "The Vitess topology"
+        objective: "Stand up a Vitess cluster over MySQL and read its keyspace and shards."
+      - id: sharding-a-table
+        title: "Sharding a table"
+        objective: "Shard a table by a vindex and show where a row lands."
+      - id: cross-shard-queries
+        title: "Cross-shard queries"
+        objective: "Run a query that spans shards and show what the gateway scatters and gathers."
+  - id: build-a-consistent-hash-ring-and-router
+    title: "Build a consistent-hash ring and router"
+    part: "Sharding and partitioning"
+    outcome: "Build a consistent-hash ring and a sharded router in Rust that adds a node live with little key movement."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: the-ring-in-rust
+        title: "The ring in Rust"
+        objective: "Implement the ring and the owner lookup for a key."
+      - id: virtual-nodes-and-balance
+        title: "Virtual nodes and balance"
+        objective: "Add virtual nodes and prove the load spreads within a bound."
+      - id: the-router
+        title: "The router"
+        objective: "Route a request to its node across real containers and capture where each key landed."
+      - id: adding-a-node-live
+        title: "Adding a node live"
+        objective: "Add a node to the running ring and prove only its share of keys moved."
+
+  # ---------------------------------------------------------------------------
+  # Part 6 -- Transactions. DDIA 8; Database Internals; Jepsen.
+  # ---------------------------------------------------------------------------
+  - id: acid
+    title: "ACID, and what it promises"
+    part: "Transactions"
+    outcome: "Say what ACID actually promises and what it leaves open, so the word means something."
+    lessons:
+      - id: what-acid-means
+        title: "What ACID means"
+        objective: "Define atomicity, consistency, isolation and durability, and show where the marketing word hides the hard one."
+      - id: atomicity-and-durability
+        title: "Atomicity and durability"
+        objective: "Crash a transaction mid-write and show it left no half-change, and that a committed one survived."
+      - id: the-isolation-question
+        title: "The isolation question"
+        objective: "Frame isolation as the real question: what can one transaction see of another's in-flight work."
+  - id: weak-isolation-anomalies
+    title: "Weak isolation and its anomalies"
+    part: "Transactions"
+    outcome: "Reproduce the read and write anomalies that weak isolation levels allow."
+    lessons:
+      - id: dirty-reads-and-writes
+        title: "Dirty reads and writes"
+        objective: "Reproduce a dirty read and a dirty write, and capture the value that should never have been seen."
+      - id: read-skew-non-repeatable
+        title: "Read skew"
+        objective: "Reproduce a non-repeatable read where a row changes under a transaction."
+      - id: lost-updates
+        title: "Lost updates"
+        objective: "Reproduce two read-modify-writes losing one update, and capture the overwrite."
+      - id: write-skew-and-phantoms
+        title: "Write skew and phantoms"
+        objective: "Reproduce write skew and a phantom, and show why they are harder than a lost update."
+  - id: snapshot-isolation-and-mvcc
+    title: "Snapshot isolation and MVCC"
+    part: "Transactions"
+    outcome: "Explain snapshot isolation and how multi-version concurrency control gives it."
+    lessons:
+      - id: a-consistent-snapshot
+        title: "A consistent snapshot"
+        objective: "Show a transaction reading a frozen snapshot while others commit around it."
+      - id: how-mvcc-works
+        title: "How MVCC works"
+        objective: "Read the row versions and the visibility rule that decides which one a transaction sees."
+      - id: what-si-still-allows
+        title: "What snapshot isolation still allows"
+        objective: "Reproduce write skew under snapshot isolation, and show why it is not serializable."
+  - id: two-phase-locking
+    title: "Two-phase locking"
+    part: "Transactions"
+    outcome: "Explain two-phase locking and the serializability and the cost it buys."
+    lessons:
+      - id: shared-and-exclusive-locks
+        title: "Shared and exclusive locks"
+        objective: "Watch readers and writers block under 2PL and read the lock table."
+      - id: predicate-and-index-range-locks
+        title: "Predicate and range locks"
+        objective: "Show how a range lock stops the phantom that row locks cannot."
+      - id: the-cost-of-2pl
+        title: "The cost of 2PL"
+        objective: "Measure the throughput and the deadlocks 2PL costs under contention."
+  - id: serializable-snapshot-isolation
+    title: "Serializable snapshot isolation"
+    part: "Transactions"
+    outcome: "Explain serializable snapshot isolation and why it is optimistic rather than blocking."
+    lessons:
+      - id: optimistic-serializability
+        title: "Optimistic serializability"
+        objective: "Show SSI letting transactions run then aborting one that would break serializability."
+      - id: detecting-a-dangerous-structure
+        title: "Detecting a dangerous structure"
+        objective: "Show how SSI spots the read-write dependency that makes a cycle, and aborts."
+      - id: when-ssi-wins
+        title: "When SSI wins"
+        objective: "Compare SSI and 2PL throughput under low and high contention and say which to pick."
+  - id: demonstrate-and-prevent-each-anomaly-on-postgres
+    title: "Every anomaly on Postgres, then prevented"
+    part: "Transactions"
+    outcome: "Reproduce each anomaly on Postgres, then prevent it with the right isolation level or lock."
+    lessons:
+      - id: the-anomaly-harness
+        title: "The anomaly harness"
+        objective: "Build a two-session harness that reliably reproduces an isolation anomaly and captures it."
+      - id: lost-update-prevented
+        title: "A lost update, prevented"
+        objective: "Reproduce a lost update, then prevent it with SELECT FOR UPDATE and with a higher isolation level."
+      - id: write-skew-prevented
+        title: "Write skew, prevented"
+        objective: "Reproduce write skew, then prevent it with serializable isolation and show the abort it costs."
+      - id: choosing-an-isolation-level
+        title: "Choosing an isolation level"
+        objective: "Choose an isolation level for a workload from the anomalies it must forbid and the throughput it can spare."
+
+  # ---------------------------------------------------------------------------
+  # Part 7 -- The trouble with distributed systems. DDIA 9; Lamport. Heavy netsim.
+  # (gaps: hybrid logical clocks; distributed locks done wrong / the Redlock debate.)
+  # (Final check of the ch9 title against the O'Reilly TOC when authoring this part.)
+  # ---------------------------------------------------------------------------
+  - id: unreliable-networks
+    title: "Unreliable networks"
+    part: "The trouble with distributed systems"
+    outcome: "Show the network failures a distributed system must assume, and why you cannot tell a slow node from a dead one."
+    lessons:
+      - id: the-faults-a-network-has
+        title: "The faults a network has"
+        objective: "Reproduce a dropped, delayed and reordered message with netsim and name each fault."
+      - id: detecting-a-dead-node
+        title: "Detecting a dead node"
+        objective: "Show why a timeout cannot tell a dead node from a slow one, and what that forces."
+      - id: timeouts-and-their-tuning
+        title: "Timeouts and their tuning"
+        objective: "Tune a timeout against measured latency and show the cost of too short and too long."
+  - id: partial-and-gray-failure
+    title: "Partial and gray failure"
+    part: "The trouble with distributed systems"
+    outcome: "Reason about partial failure and the gray failure a health check misses."
+    lessons:
+      - id: partial-failure-in-depth
+        title: "Partial failure in depth"
+        objective: "Reproduce a node that answers some requests and not others, and show why it is the hard case."
+      - id: gray-failure
+        title: "Gray failure"
+        objective: "Reproduce a node that passes its health check while failing real work, and detect it from the outside."
+      - id: the-two-generals
+        title: "The two generals"
+        objective: "Show the two-generals impossibility and what it means for 'did my message arrive'."
+  - id: unreliable-clocks-and-skew
+    title: "Unreliable clocks and skew"
+    part: "The trouble with distributed systems"
+    outcome: "Show why wall clocks lie, what monotonic clocks fix, and why ordering by a clock is dangerous."
+    lessons:
+      - id: wall-vs-monotonic
+        title: "Wall vs monotonic clocks"
+        objective: "Show a wall clock jumping and a monotonic clock not, and which to use for a duration."
+      - id: ntp-and-skew
+        title: "NTP and skew"
+        objective: "Induce clock skew between nodes with the fake clock and measure it."
+      - id: clocks-for-ordering-are-dangerous
+        title: "Ordering by a clock is dangerous"
+        objective: "Reproduce a last-write-wins losing a write because two clocks disagreed."
+  - id: process-pauses
+    title: "Process pauses"
+    part: "The trouble with distributed systems"
+    outcome: "Show a GC or scheduler pause breaking an assumption a node was sure of."
+    lessons:
+      - id: the-stop-the-world-pause
+        title: "The stop-the-world pause"
+        objective: "Induce a long pause in a node and show the rest of the system move on without it."
+      - id: a-pause-breaks-a-lease
+        title: "A pause breaks a lease"
+        objective: "Reproduce a paused leader acting on a lease that expired while it was asleep."
+      - id: bounding-and-tolerating-pauses
+        title: "Bounding and tolerating pauses"
+        objective: "Show the two ways out: bound the pause, or assume it and fence the work."
+  - id: knowledge-truth-and-lies
+    title: "Knowledge, truth and lies"
+    part: "The trouble with distributed systems"
+    outcome: "Use a majority and fencing tokens so a paused or lying node cannot corrupt state."
+    lessons:
+      - id: truth-is-defined-by-majority
+        title: "Truth is defined by majority"
+        objective: "Show why a node cannot trust its own view, and a majority decides what is true."
+      - id: a-lease-is-not-enough
+        title: "A lease is not enough"
+        objective: "Reproduce a stale leaseholder writing after it lost the lease."
+      - id: fencing-tokens
+        title: "Fencing tokens"
+        objective: "Add a fencing token so the resource refuses the stale writer, and prove it."
+  - id: hybrid-logical-clocks
+    title: "Logical and hybrid clocks"
+    part: "The trouble with distributed systems"
+    outcome: "Place wall, monotonic, Lamport and hybrid logical clocks, and say where each fits."
+    lessons:
+      - id: lamport-clocks
+        title: "Lamport clocks"
+        objective: "Order events with Lamport timestamps and show what they can and cannot tell you."
+      - id: vector-clocks
+        title: "Vector clocks"
+        objective: "Detect concurrency with vector clocks and show their cost as the cluster grows."
+      - id: hybrid-logical-clocks-hlc
+        title: "Hybrid logical clocks"
+        objective: "Use an HLC to get close-to-wall timestamps that still respect causality."
+  - id: distributed-locks-done-wrong
+    title: "Distributed locks done wrong"
+    part: "The trouble with distributed systems"
+    outcome: "Show why a distributed lock needs fencing, through the Redlock debate."
+    lessons:
+      - id: a-lock-that-is-not-safe
+        title: "A lock that is not safe"
+        objective: "Reproduce two clients both holding a lock after a pause, and the corruption it causes."
+      - id: the-redlock-debate
+        title: "The Redlock debate"
+        objective: "Lay out the Kleppmann-versus-antirez argument and what each side is actually claiming."
+      - id: fencing-as-the-fix
+        title: "Fencing as the fix"
+        objective: "Add a fencing token to the lock and prove the late holder is refused."
+
+  # ---------------------------------------------------------------------------
+  # Part 8 -- Consistency & consensus. DDIA 10; Raft, Paxos Made Simple, Dynamo,
+  # Spanner, Chubby, FLP, CAP/PACELC; Jepsen. (gaps: deterministic simulation
+  # testing; membership & failure detection.)
+  # ---------------------------------------------------------------------------
+  - id: linearizability-and-its-cost
+    title: "Linearizability and its cost"
+    part: "Consistency and consensus"
+    outcome: "Define linearizability, test for it, and measure what it costs under a partition."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: what-linearizable-means
+        title: "What linearizable means"
+        objective: "Define linearizability as one copy you can reason about, and show a non-linearizable history."
+      - id: testing-for-linearizability
+        title: "Testing for linearizability"
+        objective: "Record a history of reads and writes and check it for a linearizable order."
+      - id: the-cost-of-linearizability
+        title: "The cost of linearizability"
+        objective: "Partition a linearizable store and show it must refuse writes on the minority side."
+  - id: causal-consistency-and-happens-before
+    title: "Causal consistency and happens-before"
+    part: "Consistency and consensus"
+    outcome: "Order events by happens-before and get causal consistency, the strongest a partition allows."
+    lessons:
+      - id: happens-before
+        title: "Happens-before"
+        objective: "Build the happens-before relation over events and tell causal from concurrent."
+      - id: causal-consistency
+        title: "Causal consistency"
+        objective: "Serve causal consistency and show it keeps a reply after its question under a partition."
+      - id: causal-vs-linearizable
+        title: "Causal vs linearizable"
+        objective: "Show what causal gives up that linearizable keeps, and the availability it wins."
+  - id: quorums-and-their-limits
+    title: "Quorums and their limits"
+    part: "Consistency and consensus"
+    outcome: "Show where R + W > N is enough and the cases where a quorum still returns a stale or lost value."
+    lessons:
+      - id: the-quorum-condition
+        title: "The quorum condition"
+        objective: "Derive R + W > N and show the overlap that makes a read see a write."
+      - id: where-quorums-fail
+        title: "Where quorums fail"
+        objective: "Reproduce a quorum returning stale data after a concurrent write and a failed write."
+      - id: quorums-are-not-linearizable
+        title: "Quorums are not linearizable"
+        objective: "Show a quorum store is not linearizable without read repair or a sync phase."
+  - id: cap-and-pacelc
+    title: "CAP and PACELC"
+    part: "Consistency and consensus"
+    outcome: "State CAP and PACELC precisely and place real systems on them, past the slogans."
+    lessons:
+      - id: cap-stated-precisely
+        title: "CAP, stated precisely"
+        objective: "State CAP in its real terms and show why 'pick two' is a caricature."
+      - id: pacelc
+        title: "PACELC"
+        objective: "Extend CAP to the no-partition case with PACELC's latency-versus-consistency choice."
+      - id: placing-real-systems
+        title: "Placing real systems"
+        objective: "Place Postgres, Dynamo-style stores and a consensus store on CAP and PACELC, and defend it."
+  - id: total-order-broadcast
+    title: "Total-order broadcast"
+    part: "Consistency and consensus"
+    outcome: "Show total-order broadcast is equivalent to consensus, and build a linearizable store on it."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: total-order-broadcast-defined
+        title: "Total-order broadcast defined"
+        objective: "Define total-order broadcast and show why every node delivers the same messages in the same order."
+      - id: broadcast-equals-consensus
+        title: "Broadcast equals consensus"
+        objective: "Show total-order broadcast and consensus are reducible to each other."
+      - id: building-on-broadcast
+        title: "Building on broadcast"
+        objective: "Build a linearizable key-value register on top of total-order broadcast."
+  - id: two-phase-commit-and-blocking
+    title: "Two-phase commit and its blocking"
+    part: "Consistency and consensus"
+    outcome: "Run two-phase commit across services and reproduce the coordinator failure that blocks it."
+    lessons:
+      - id: the-2pc-protocol
+        title: "The 2PC protocol"
+        objective: "Run prepare and commit across two resource managers and read each phase."
+      - id: the-coordinator-fails
+        title: "The coordinator fails"
+        objective: "Kill the coordinator between prepare and commit and show the participants stuck holding locks."
+      - id: why-2pc-blocks
+        title: "Why 2PC blocks"
+        objective: "Explain why 2PC cannot make progress without the coordinator, and what consensus adds."
+  - id: build-a-raft
+    title: "Build a Raft"
+    part: "Consistency and consensus"
+    outcome: "Build a Raft in Rust with leader election, log replication and the safety guarantees, whose tests pass."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: leader-election
+        title: "Leader election"
+        objective: "Implement terms, votes and election timeouts so exactly one leader is elected per term."
+      - id: log-replication
+        title: "Log replication"
+        objective: "Replicate log entries from the leader and advance the commit index on a majority."
+      - id: safety-and-commitment
+        title: "Safety and commitment"
+        objective: "Implement the election restriction and commit rule so a committed entry is never lost."
+      - id: persistence-and-restart
+        title: "Persistence and restart"
+        objective: "Persist term, vote and log so a node rejoins correctly after a crash."
+  - id: kill-the-leader
+    title: "Kill the leader"
+    part: "Consistency and consensus"
+    outcome: "Run your Raft across containers and prove it elects a new leader and keeps committed entries through kills and partitions."
+    lessons:
+      - id: a-three-node-raft
+        title: "A three-node Raft"
+        objective: "Run three Raft nodes in containers and read the elected leader and the replicated log."
+      - id: kill-the-leader-lab
+        title: "Kill the leader"
+        objective: "Kill the leader, capture the term change, and prove a new leader is elected and serves."
+      - id: partition-the-leader
+        title: "Partition the leader"
+        objective: "Partition the leader into the minority with netsim and show the majority elects a new one while the old one cannot commit."
+      - id: a-committed-entry-survives
+        title: "A committed entry survives"
+        objective: "Commit an entry, then kill and partition nodes, and prove the entry is never lost."
+  - id: etcd-and-zookeeper
+    title: "etcd and ZooKeeper"
+    part: "Consistency and consensus"
+    outcome: "Use a real consensus store for the coordination you should not build yourself."
+    lessons:
+      - id: etcd-as-a-consensus-store
+        title: "etcd as a consensus store"
+        objective: "Run a three-node etcd cluster and watch it keep a consistent key through a node loss."
+      - id: leader-election-with-a-lease
+        title: "Leader election with a lease"
+        objective: "Elect a leader among clients with an etcd lease and show it move when the holder dies."
+      - id: watches-and-coordination
+        title: "Watches and coordination"
+        objective: "Coordinate work with watches and show the ordering guarantee they give."
+  - id: spanner-and-truetime
+    title: "Spanner and TrueTime"
+    part: "Consistency and consensus"
+    outcome: "Explain TrueTime and how Spanner uses a bounded clock uncertainty to make external consistency cheap."
+    lessons:
+      - id: truetime-and-uncertainty
+        title: "TrueTime and uncertainty"
+        objective: "Explain TrueTime as an interval, not an instant, and what the uncertainty bound means."
+      - id: commit-wait
+        title: "Commit-wait"
+        objective: "Show how waiting out the uncertainty bound gives globally consistent commit order."
+      - id: what-truetime-buys
+        title: "What TrueTime buys"
+        objective: "Say what a tight clock bound buys Spanner that a looser one would not."
+  - id: dynamo-style-quorums
+    title: "Dynamo-style quorum systems"
+    part: "Consistency and consensus"
+    outcome: "Reason about a Dynamo-style quorum store: versioning, read repair and anti-entropy."
+    lessons:
+      - id: the-dynamo-design
+        title: "The Dynamo design"
+        objective: "Lay out Dynamo's consistent hashing, quorums and eventual consistency from the paper."
+      - id: versioning-with-vector-clocks
+        title: "Versioning with vector clocks"
+        objective: "Track concurrent versions with vector clocks and surface a conflict to the client."
+      - id: merkle-anti-entropy
+        title: "Merkle anti-entropy"
+        objective: "Reconcile two replicas with a Merkle tree and show the data it avoided sending."
+  - id: testing-distributed-systems
+    title: "Testing distributed systems"
+    part: "Consistency and consensus"
+    outcome: "Test a distributed system with fault injection and deterministic simulation, beyond a single Jepsen run."
+    lessons:
+      - id: fault-injection-beyond-jepsen
+        title: "Fault injection beyond Jepsen"
+        objective: "Inject partitions, pauses and clock skew under a property check and find a violation."
+      - id: deterministic-simulation-testing
+        title: "Deterministic simulation testing"
+        objective: "Explain the FoundationDB and TigerBeetle style: one seed, a simulated world, a reproducible failure."
+      - id: a-simulation-test-for-your-raft
+        title: "A simulation test for your Raft"
+        objective: "Drive your Raft with a seeded, simulated network and replay a failing seed to the exact bug."
+  - id: membership-and-failure-detection
+    title: "Membership and failure detection"
+    part: "Consistency and consensus"
+    outcome: "Build cluster membership and failure detection with gossip, SWIM and a phi-accrual detector."
+    lessons:
+      - id: gossip-and-anti-entropy
+        title: "Gossip and anti-entropy"
+        objective: "Spread membership with gossip and show it converge after a node joins and leaves."
+      - id: swim-and-phi-accrual
+        title: "SWIM and phi-accrual"
+        objective: "Detect a failed node with SWIM pings and a phi-accrual suspicion level rather than a hard timeout."
+      - id: suspicion-and-false-positives
+        title: "Suspicion and false positives"
+        objective: "Tune the detector against a flaky network and measure the false-positive rate you trade for speed."
+
+  # ---------------------------------------------------------------------------
+  # Part 9 -- Caching & load balancing. System Design Interview; SRE.
+  # ---------------------------------------------------------------------------
+  - id: reverse-proxies
+    title: "Reverse proxies"
+    part: "Caching and load balancing"
+    outcome: "Run a reverse proxy and read what it adds in front of a service."
+    lessons:
+      - id: what-a-reverse-proxy-does
+        title: "What a reverse proxy does"
+        objective: "Put nginx in front of a backend and show the requests it terminates, rewrites and forwards."
+      - id: tls-termination-and-headers
+        title: "TLS termination and headers"
+        objective: "Terminate TLS at the proxy and pass the client identity on in the right headers."
+      - id: connection-handling
+        title: "Connection handling"
+        objective: "Show keep-alive, buffering and upstream pooling, and what each costs the backend."
+  - id: lb-algorithms-and-health-checks
+    title: "Load balancing and health checks"
+    part: "Caching and load balancing"
+    outcome: "Balance load across backends, drain an unhealthy one, and measure the spread."
+    lessons:
+      - id: round-robin-least-conn-hash
+        title: "Round-robin, least-conn, hash"
+        objective: "Compare round-robin, least-connections and consistent-hash balancing and the workload each fits."
+      - id: health-checks-and-draining
+        title: "Health checks and draining"
+        objective: "Drop a failing backend on a health check and drain one for deploy without dropping a request."
+      - id: measuring-the-spread
+        title: "Measuring the spread"
+        objective: "Measure how evenly load spread across backends and capture the imbalance."
+  - id: cache-patterns
+    title: "Cache patterns"
+    part: "Caching and load balancing"
+    outcome: "Apply cache-aside, read-through and write-behind, and know the risk of each."
+    lessons:
+      - id: cache-aside
+        title: "Cache-aside"
+        objective: "Implement cache-aside with Redis and show the staleness window it opens."
+      - id: read-through-and-write-through
+        title: "Read-through and write-through"
+        objective: "Compare read-through and write-through and the consistency each buys."
+      - id: write-behind-and-its-risk
+        title: "Write-behind and its risk"
+        objective: "Show write-behind's throughput and the data loss a crash can cause."
+  - id: eviction-policies
+    title: "Eviction policies"
+    part: "Caching and load balancing"
+    outcome: "Compare LRU, LFU and TTL and measure the hit rate each gives a workload."
+    lessons:
+      - id: lru-and-lfu
+        title: "LRU and LFU"
+        objective: "Run LRU and LFU against the same trace and compare their hit rates."
+      - id: ttl-and-expiry
+        title: "TTL and expiry"
+        objective: "Set TTLs and show the trade between freshness and hit rate."
+      - id: measuring-hit-rate
+        title: "Measuring hit rate"
+        objective: "Measure hit rate under a realistic access pattern and capture it."
+  - id: the-stampede-and-its-fixes
+    title: "The stampede and its fixes"
+    part: "Caching and load balancing"
+    outcome: "Reproduce a cache stampede and fix it with coalescing and stale-while-revalidate."
+    lessons:
+      - id: the-thundering-herd
+        title: "The thundering herd"
+        objective: "Expire a hot key and capture the herd of requests that hit the backend at once."
+      - id: request-coalescing
+        title: "Request coalescing"
+        objective: "Coalesce concurrent misses into one backend call and prove the herd is gone."
+      - id: stale-while-revalidate
+        title: "Stale-while-revalidate"
+        objective: "Serve stale while refreshing in the background and measure the latency saved."
+  - id: cdns-and-edge
+    title: "CDNs and the edge"
+    part: "Caching and load balancing"
+    outcome: "Reason about CDN caching, cache keys and invalidation, and what belongs at the edge."
+    lessons:
+      - id: what-a-cdn-caches
+        title: "What a CDN caches"
+        objective: "Show which responses a CDN can cache and the headers that decide it."
+      - id: cache-keys-and-invalidation
+        title: "Cache keys and invalidation"
+        objective: "Design a cache key and invalidate it, and show why invalidation is the hard part."
+      - id: the-edge
+        title: "The edge"
+        objective: "Reason about what computation belongs at the edge and what must stay at the origin."
+
+  # ---------------------------------------------------------------------------
+  # Part 10 -- Messaging, queues & the log. DDIA 11-12; Kafka: The Definitive
+  # Guide; Designing Event-Driven Systems. (gaps: backpressure / flow control;
+  # idempotency & end-to-end exactly-once via the outbox/inbox.)
+  # (Check the ch11-12 titles against the O'Reilly TOC when authoring this part.)
+  # ---------------------------------------------------------------------------
+  - id: brokers-vs-the-log
+    title: "Brokers vs the log"
+    part: "Messaging, queues and the log"
+    outcome: "Tell a message-queue broker from a log, and pick the right one for a job."
+    lessons:
+      - id: the-message-queue
+        title: "The message queue"
+        objective: "Show a queue broker delivering and acking a message, and deleting it when done."
+      - id: the-log
+        title: "The log"
+        objective: "Show a log keeping messages by offset so many consumers read at their own pace."
+      - id: which-one-when
+        title: "Which one, when"
+        objective: "Choose a queue or a log for a workload and defend it against the other."
+  - id: delivery-semantics
+    title: "Delivery semantics"
+    part: "Messaging, queues and the log"
+    outcome: "Show at-most-once, at-least-once and what exactly-once really means."
+    lessons:
+      - id: at-most-and-at-least-once
+        title: "At-most and at-least-once"
+        objective: "Reproduce a lost message and a duplicated one, and capture each."
+      - id: duplicates-and-idempotency
+        title: "Duplicates and idempotency"
+        objective: "Make a consumer idempotent so a redelivery has no second effect."
+      - id: exactly-once-in-context
+        title: "Exactly-once in context"
+        objective: "Show exactly-once is exactly-once effect, not exactly-once delivery, and what it needs."
+  - id: ordering-and-partitions
+    title: "Ordering and partitions"
+    part: "Messaging, queues and the log"
+    outcome: "Get ordering within a partition and show why there is no cheap total order."
+    lessons:
+      - id: ordering-within-a-partition
+        title: "Ordering within a partition"
+        objective: "Show Kafka ordering holds within a partition and read the offsets."
+      - id: partition-keys
+        title: "Partition keys"
+        objective: "Choose a partition key so related messages stay ordered, and show a bad key breaking it."
+      - id: no-total-order
+        title: "No total order"
+        objective: "Show why ordering across partitions costs you parallelism, and when you must pay it."
+  - id: consumer-groups-offsets
+    title: "Consumer groups and offsets"
+    part: "Messaging, queues and the log"
+    outcome: "Scale consumers with groups and manage offsets through a rebalance."
+    lessons:
+      - id: consumer-groups
+        title: "Consumer groups"
+        objective: "Scale a consumer group across partitions and show the parallelism it buys."
+      - id: offsets-and-commits
+        title: "Offsets and commits"
+        objective: "Commit offsets and show how commit timing decides at-least versus at-most-once."
+      - id: rebalancing-consumers
+        title: "Rebalancing consumers"
+        objective: "Trigger a rebalance by adding a consumer and capture the partitions that moved."
+  - id: backpressure-and-dlq
+    title: "Backpressure and dead letters"
+    part: "Messaging, queues and the log"
+    outcome: "Handle a slow consumer with flow control and route poison messages to a dead-letter queue."
+    lessons:
+      - id: a-slow-consumer
+        title: "A slow consumer"
+        objective: "Reproduce a consumer falling behind and capture the growing lag."
+      - id: credit-based-flow-control
+        title: "Credit-based flow control"
+        objective: "Apply backpressure with bounded buffers and credits so a slow consumer slows the producer, not crashes it."
+      - id: dead-letter-queues
+        title: "Dead-letter queues"
+        objective: "Route a repeatedly failing message to a dead-letter queue and keep the stream moving."
+  - id: the-outbox-pattern
+    title: "The outbox pattern"
+    part: "Messaging, queues and the log"
+    outcome: "Get exactly-once effects across a database and a broker with the transactional outbox and inbox."
+    lessons:
+      - id: the-dual-write-problem
+        title: "The dual-write problem"
+        objective: "Reproduce a database commit succeeding and its event publish failing, leaving the two out of step."
+      - id: the-transactional-outbox
+        title: "The transactional outbox"
+        objective: "Write the event in the same transaction as the data and relay it, so neither is lost."
+      - id: the-inbox-and-idempotency
+        title: "The inbox and idempotency"
+        objective: "Dedupe on the consumer with an inbox so a redelivered event has one effect."
+  - id: build-an-append-only-log-and-offsets
+    title: "Build an append-only log"
+    part: "Messaging, queues and the log"
+    outcome: "Build a segmented append-only log with consumer-group offsets in Rust."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: the-segmented-log
+        title: "The segmented log"
+        objective: "Append records to segments on disk and look one up by offset."
+      - id: produce-and-fetch
+        title: "Produce and fetch"
+        objective: "Serve produce and fetch over the network across containers."
+      - id: consumer-offsets
+        title: "Consumer offsets"
+        objective: "Store and commit a consumer's offset so it resumes where it left off."
+      - id: a-consumer-group
+        title: "A consumer group"
+        objective: "Split partitions across a group and rebalance when a member joins, with captured evidence."
+
+  # ---------------------------------------------------------------------------
+  # Part 11 -- Batch & stream processing. DDIA 11-13; Streaming Systems; Dataflow
+  # and MapReduce papers. (gap: event sourcing & CQRS in depth.)
+  # ---------------------------------------------------------------------------
+  - id: mapreduce-and-dataflow
+    title: "MapReduce and the dataflow model"
+    part: "Batch and stream processing"
+    outcome: "Express a computation as MapReduce and as a dataflow, and see the shuffle between them."
+    lessons:
+      - id: the-mapreduce-model
+        title: "The MapReduce model"
+        objective: "Write a map and a reduce over a dataset and read the stages run."
+      - id: the-dataflow-model
+        title: "The dataflow model"
+        objective: "Express the same job as a dataflow of operators and compare it with MapReduce."
+      - id: the-shuffle
+        title: "The shuffle"
+        objective: "Show the shuffle moving data between stages and why it dominates the cost."
+  - id: batch-joins
+    title: "Batch joins"
+    part: "Batch and stream processing"
+    outcome: "Join large datasets with sort-merge and broadcast joins, and handle skew."
+    lessons:
+      - id: sort-merge-join
+        title: "Sort-merge join"
+        objective: "Join two large datasets by sorting and merging, and show when it wins."
+      - id: broadcast-hash-join
+        title: "Broadcast hash join"
+        objective: "Broadcast a small side and hash-join it, and show the size where it stops working."
+      - id: skew-in-joins
+        title: "Skew in joins"
+        objective: "Reproduce a skewed key dominating a join and spread it."
+  - id: stream-processing-basics
+    title: "Stream processing basics"
+    part: "Batch and stream processing"
+    outcome: "Process an unbounded stream, stateless and stateful, including a stream-stream join."
+    lessons:
+      - id: unbounded-data
+        title: "Unbounded data"
+        objective: "Show why an unbounded stream changes the questions batch could answer at the end."
+      - id: stateless-vs-stateful
+        title: "Stateless vs stateful"
+        objective: "Build a stateless map and a stateful aggregation and show where the state lives."
+      - id: stream-stream-joins
+        title: "Stream-stream joins"
+        objective: "Join two streams within a time bound and show what falls outside it."
+  - id: event-time-vs-processing-time
+    title: "Event time vs processing time"
+    part: "Batch and stream processing"
+    outcome: "Distinguish event time from processing time and handle data that arrives late."
+    lessons:
+      - id: the-two-times
+        title: "The two times"
+        objective: "Show event time and processing time diverging and why the difference matters."
+      - id: the-watermark
+        title: "The watermark"
+        objective: "Define a watermark as the system's belief about event-time progress."
+      - id: late-data
+        title: "Late data"
+        objective: "Reproduce data arriving after its watermark and show the choices for handling it."
+  - id: windowing-and-watermarks
+    title: "Windowing and watermarks"
+    part: "Batch and stream processing"
+    outcome: "Window a stream and close windows with watermarks, triggers and allowed lateness."
+    lessons:
+      - id: tumbling-sliding-session
+        title: "Tumbling, sliding, session"
+        objective: "Window the same stream three ways and compare the results."
+      - id: triggers
+        title: "Triggers"
+        objective: "Fire a window early and on time with triggers, and show the trade-off."
+      - id: allowed-lateness
+        title: "Allowed lateness"
+        objective: "Keep a window open for late data within a bound and update its result."
+  - id: exactly-once-and-checkpointing
+    title: "Exactly-once and checkpointing"
+    part: "Batch and stream processing"
+    outcome: "Get exactly-once in a stream processor with checkpointed state and idempotent sinks."
+    lessons:
+      - id: checkpointing-state
+        title: "Checkpointing state"
+        objective: "Checkpoint operator state and show a recovery restoring it."
+      - id: exactly-once-sinks
+        title: "Exactly-once sinks"
+        objective: "Make a sink transactional or idempotent so a replay does not double-write."
+      - id: recovering-from-a-checkpoint
+        title: "Recovering from a checkpoint"
+        objective: "Kill a stream job, recover from its last checkpoint, and prove no result was lost or doubled."
+  - id: change-data-capture-and-materialized-views
+    title: "CDC, materialized views and event sourcing"
+    part: "Batch and stream processing"
+    outcome: "Turn the database inside out: capture changes, build materialized views, and reason about event sourcing and CQRS."
+    lessons:
+      - id: change-data-capture
+        title: "Change data capture"
+        objective: "Capture a database's change stream and feed it downstream."
+      - id: materialized-views-from-a-log
+        title: "Materialized views from a log"
+        objective: "Build a materialized view from the change log and keep it current."
+      - id: event-sourcing-and-cqrs
+        title: "Event sourcing and CQRS"
+        objective: "Store state as a log of events and serve reads from a separate view, and weigh what that costs."
+  - id: build-a-windowed-stream-operator
+    title: "Build a windowed stream operator"
+    part: "Batch and stream processing"
+    outcome: "Build a windowed stream operator with watermarks in Rust that handles late data correctly."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: the-operator-and-its-state
+        title: "The operator and its state"
+        objective: "Implement an operator that keeps per-window state over an input stream."
+      - id: windows-and-watermarks-in-rust
+        title: "Windows and watermarks"
+        objective: "Assign records to windows and close them on a watermark."
+      - id: emitting-and-late-data
+        title: "Emitting and late data"
+        objective: "Emit window results and route late records within the allowed lateness, with captured evidence."
+
+  # ---------------------------------------------------------------------------
+  # Part 12 -- Resilience in production. Release It!; SRE.
+  # ---------------------------------------------------------------------------
+  - id: timeouts-everywhere
+    title: "Timeouts everywhere"
+    part: "Resilience in production"
+    outcome: "Put a timeout on every call and a deadline across a chain, and show a missing one hang."
+    lessons:
+      - id: a-missing-timeout-hangs
+        title: "A missing timeout hangs"
+        objective: "Reproduce a call with no timeout hanging on a stalled dependency with netsim."
+      - id: setting-timeouts
+        title: "Setting timeouts"
+        objective: "Set a timeout from measured latency and show the failure it turns a hang into."
+      - id: deadlines-across-calls
+        title: "Deadlines across calls"
+        objective: "Propagate a deadline across a chain of calls so the whole request gives up together."
+  - id: retries-jitter-and-retry-storms
+    title: "Retries, jitter and retry storms"
+    part: "Resilience in production"
+    outcome: "Retry safely with backoff and jitter, and reproduce the retry storm that takes a system down."
+    lessons:
+      - id: safe-retries
+        title: "Safe retries"
+        objective: "Retry only idempotent work and show a retry doubling a non-idempotent effect."
+      - id: backoff-and-jitter
+        title: "Backoff and jitter"
+        objective: "Add exponential backoff with jitter and show it spread a thundering retry."
+      - id: the-retry-storm
+        title: "The retry storm"
+        objective: "Reproduce a retry storm amplifying a small failure, and capture the load multiplier."
+  - id: circuit-breakers
+    title: "Circuit breakers"
+    part: "Resilience in production"
+    outcome: "Add a circuit breaker that sheds a failing dependency and recovers when it heals."
+    lessons:
+      - id: the-circuit-breaker
+        title: "The circuit breaker"
+        objective: "Trip a breaker on a failing dependency and show it fail fast instead of piling up."
+      - id: half-open-and-recovery
+        title: "Half-open and recovery"
+        objective: "Probe recovery with a half-open state and close the breaker when the dependency returns."
+      - id: tuning-the-breaker
+        title: "Tuning the breaker"
+        objective: "Tune the thresholds against a flaky dependency and show the false-trip trade-off."
+  - id: bulkheads
+    title: "Bulkheads"
+    part: "Resilience in production"
+    outcome: "Isolate failure with bulkheads so one overloaded path cannot sink the rest."
+    lessons:
+      - id: the-bulkhead
+        title: "The bulkhead"
+        objective: "Separate work into pools so a saturated pool does not starve the others."
+      - id: a-failure-contained
+        title: "A failure contained"
+        objective: "Overload one bulkhead and prove the other paths keep serving, with captured evidence."
+  - id: build-a-rate-limiter
+    title: "Build a rate limiter"
+    part: "Resilience in production"
+    outcome: "Build a token-bucket and leaky-bucket rate limiter in Rust that returns 429 past the limit, local and distributed."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: the-token-bucket
+        title: "The token bucket"
+        objective: "Implement a token bucket and prove it allows a burst then settles to the rate."
+      - id: the-leaky-bucket
+        title: "The leaky bucket"
+        objective: "Implement a leaky bucket and compare its shape with the token bucket."
+      - id: distributed-rate-limiting
+        title: "Distributed rate limiting"
+        objective: "Share a limit across instances with Redis and show the race it must avoid."
+      - id: the-429-check
+        title: "The 429 check"
+        objective: "Drive load past the limit across containers and assert the 429 count on captured evidence."
+  - id: load-shedding-and-backpressure
+    title: "Load shedding and backpressure"
+    part: "Resilience in production"
+    outcome: "Shed load and apply backpressure under overload, and degrade gracefully."
+    lessons:
+      - id: load-shedding
+        title: "Load shedding"
+        objective: "Shed low-priority work under overload and show the system stay up for the rest."
+      - id: backpressure-end-to-end
+        title: "Backpressure end to end"
+        objective: "Push backpressure from an overloaded stage back to the caller instead of buffering without bound."
+      - id: graceful-degradation
+        title: "Graceful degradation"
+        objective: "Serve a reduced answer when a dependency is down rather than failing the whole request."
+  - id: chaos-drills-with-netsim
+    title: "Chaos drills with netsim"
+    part: "Resilience in production"
+    outcome: "Run a chaos drill combining faults on a real system and measure how well it holds."
+    lessons:
+      - id: a-chaos-drill
+        title: "A chaos drill"
+        objective: "Define a hypothesis, inject a single fault, and confirm or refute it with evidence."
+      - id: combining-faults
+        title: "Combining faults"
+        objective: "Combine latency, loss and a partition and show the failure none caused alone."
+      - id: measuring-resilience
+        title: "Measuring resilience"
+        objective: "Measure error rate and recovery time under the drill and capture them."
+
+  # ---------------------------------------------------------------------------
+  # Part 13 -- Observability. SRE; DDIA. (gap: OpenTelemetry end to end,
+  # exemplars, eBPF-based tracing.)
+  # ---------------------------------------------------------------------------
+  - id: metrics-red-use
+    title: "Metrics: RED and USE"
+    part: "Observability"
+    outcome: "Instrument RED and USE metrics with Prometheus and build a dashboard that answers a question."
+    lessons:
+      - id: red-and-use
+        title: "RED and USE"
+        objective: "Instrument rate, errors and duration for a service and utilization, saturation and errors for a resource."
+      - id: instrumenting-with-prometheus
+        title: "Instrumenting with Prometheus"
+        objective: "Expose and scrape metrics with Prometheus and query them."
+      - id: dashboards-that-matter
+        title: "Dashboards that matter"
+        objective: "Build a dashboard that answers 'is it healthy' at a glance, and cut the noise."
+  - id: structured-logs
+    title: "Structured logs"
+    part: "Observability"
+    outcome: "Emit structured logs and correlate them across a request, and know when a log beats a metric."
+    lessons:
+      - id: structured-logging
+        title: "Structured logging"
+        objective: "Emit logs as structured events you can query, not lines you grep."
+      - id: correlation-ids
+        title: "Correlation IDs"
+        objective: "Thread a correlation ID through a request and follow it across services."
+      - id: logs-vs-metrics
+        title: "Logs vs metrics vs traces"
+        objective: "Say which question each of logs, metrics and traces answers, and when to reach for which."
+  - id: distributed-tracing-across-services
+    title: "Distributed tracing"
+    part: "Observability"
+    outcome: "Trace a request across services with OpenTelemetry, link it to metrics, and see where eBPF tracing fits."
+    lessons:
+      - id: a-trace-across-services
+        title: "A trace across services"
+        objective: "Follow one request as a trace of spans across three services and read the latency breakdown."
+      - id: opentelemetry-end-to-end
+        title: "OpenTelemetry end to end"
+        objective: "Instrument services with OpenTelemetry and export traces, metrics and logs through one collector."
+      - id: exemplars-and-ebpf
+        title: "Exemplars and eBPF"
+        objective: "Link a slow metric to its trace with an exemplar, and see what eBPF traces without changing the code."
+  - id: tail-latency-and-histograms
+    title: "Tail latency and histograms"
+    part: "Observability"
+    outcome: "Measure tail latency with histograms and quantiles in production, and read a heatmap."
+    lessons:
+      - id: histograms-and-quantiles
+        title: "Histograms and quantiles"
+        objective: "Record latency as a histogram and compute quantiles, and show why you cannot average percentiles."
+      - id: the-tail-in-production
+        title: "The tail in production"
+        objective: "Find the slow tail of a real service and tie it to a cause."
+      - id: heatmaps
+        title: "Heatmaps"
+        objective: "Read a latency heatmap and spot a bimodal distribution a percentile hides."
+  - id: slis-slos-and-error-budgets
+    title: "SLIs, SLOs and error budgets"
+    part: "Observability"
+    outcome: "Define SLIs and SLOs, spend an error budget, and alert on the budget rather than on noise."
+    lessons:
+      - id: slis-and-slos
+        title: "SLIs and SLOs"
+        objective: "Pick an SLI that reflects the user and set an SLO that is defensible."
+      - id: error-budgets
+        title: "Error budgets"
+        objective: "Turn an SLO into an error budget and show what spending it allows and forbids."
+      - id: alerting-on-slos
+        title: "Alerting on SLOs"
+        objective: "Alert on burn rate so a page means a real problem, and show it catch a regression."
+
+  # ---------------------------------------------------------------------------
+  # Part 14 -- Services & architecture. Building Microservices; The Hard Parts.
+  # (gap: service mesh & zero-trust comms -- its own module.)
+  # ---------------------------------------------------------------------------
+  - id: monolith-to-services
+    title: "Monolith to services"
+    part: "Services and architecture"
+    outcome: "Split a monolith with the strangler pattern and be honest about what you gained and paid."
+    lessons:
+      - id: why-split
+        title: "Why split"
+        objective: "Name the real reasons to split a monolith, and the ones that are cargo-culted."
+      - id: the-strangler-fig
+        title: "The strangler fig"
+        objective: "Carve one service out of a monolith behind a facade without a big-bang rewrite."
+      - id: what-you-pay
+        title: "What you pay"
+        objective: "Show the network, the failure modes and the operational cost a split adds."
+  - id: decomposition-and-boundaries
+    title: "Decomposition and boundaries"
+    part: "Services and architecture"
+    outcome: "Find service boundaries that minimize coupling, and avoid the shared-database trap."
+    lessons:
+      - id: finding-boundaries
+        title: "Finding boundaries"
+        objective: "Draw boundaries around what changes together, not around nouns."
+      - id: coupling-and-cohesion
+        title: "Coupling and cohesion"
+        objective: "Measure coupling between two services and show a change rippling across a bad boundary."
+      - id: the-shared-database-trap
+        title: "The shared-database trap"
+        objective: "Show two services sharing a database coupling at the worst layer, and how to break it."
+  - id: sync-vs-async-contracts
+    title: "Sync vs async contracts"
+    part: "Services and architecture"
+    outcome: "Choose between REST or gRPC and asynchronous messaging for a service contract."
+    lessons:
+      - id: rest-and-grpc
+        title: "REST and gRPC"
+        objective: "Compare REST and gRPC for a synchronous contract and the coupling each sets."
+      - id: async-messaging
+        title: "Async messaging"
+        objective: "Replace a synchronous call with an event and show the coupling it removes and the complexity it adds."
+      - id: choosing-a-contract
+        title: "Choosing a contract"
+        objective: "Choose sync or async for an interaction from its latency, coupling and failure needs."
+  - id: service-discovery
+    title: "Service discovery"
+    part: "Services and architecture"
+    outcome: "Discover services and route to them, and deregister a dead one."
+    lessons:
+      - id: service-registry
+        title: "The service registry"
+        objective: "Register and look up a service, and show how clients find a moving target."
+      - id: client-vs-server-discovery
+        title: "Client vs server discovery"
+        objective: "Compare client-side and server-side discovery and the trade-off each makes."
+      - id: health-and-deregistration
+        title: "Health and deregistration"
+        objective: "Deregister an unhealthy instance so traffic stops going to it, and prove it."
+  - id: idempotency-keys
+    title: "Idempotency keys"
+    part: "Services and architecture"
+    outcome: "Make a write API idempotent with keys so a retry is safe across the network."
+    lessons:
+      - id: the-idempotency-key
+        title: "The idempotency key"
+        objective: "Accept an idempotency key on a write and return the same result for a repeat."
+      - id: storing-and-matching-keys
+        title: "Storing and matching keys"
+        objective: "Store keys and results so a concurrent retry collapses to one effect."
+      - id: idempotent-across-retries
+        title: "Idempotent across retries"
+        objective: "Fire a retry storm at the API and prove exactly one charge happened, on captured evidence."
+  - id: distributed-transactions-done-right
+    title: "Distributed transactions done right"
+    part: "Services and architecture"
+    outcome: "Coordinate a change across services with sagas, the outbox and compensation, rather than blocking 2PC."
+    lessons:
+      - id: sagas
+        title: "Sagas"
+        objective: "Run a multi-service change as a saga of local transactions and read its steps."
+      - id: compensation
+        title: "Compensation"
+        objective: "Fail a saga midway and run the compensations that undo the earlier steps."
+      - id: saga-vs-2pc
+        title: "Saga vs 2PC"
+        objective: "Compare a saga with two-phase commit on blocking, consistency and complexity."
+  - id: api-versioning-and-compatibility
+    title: "API versioning and compatibility"
+    part: "Services and architecture"
+    outcome: "Version an API and deprecate a field without breaking live clients."
+    lessons:
+      - id: versioning-strategies
+        title: "Versioning strategies"
+        objective: "Compare URL, header and schema versioning and the coupling each sets."
+      - id: breaking-vs-nonbreaking
+        title: "Breaking vs non-breaking"
+        objective: "Classify changes as breaking or not and roll out a non-breaking one safely."
+      - id: deprecation
+        title: "Deprecation"
+        objective: "Deprecate a field with a window and prove no client broke when it went."
+  - id: service-mesh-and-zero-trust
+    title: "Service mesh and zero trust"
+    part: "Services and architecture"
+    outcome: "Run a service mesh with mTLS and propagate identity across services under a zero-trust model."
+    lessons:
+      - id: the-sidecar-and-the-mesh
+        title: "The sidecar and the mesh"
+        objective: "Put a sidecar proxy beside each service and show the mesh it forms."
+      - id: mtls-and-identity
+        title: "mTLS and identity"
+        objective: "Give each service an identity and require mTLS, and show an unauthenticated call refused."
+      - id: token-exchange-and-propagation
+        title: "Token exchange and propagation"
+        objective: "Propagate a caller's identity across a chain with token exchange, not a shared secret."
+
+  # ---------------------------------------------------------------------------
+  # Part 15 -- Doing the right thing. DDIA 14.
+  # ---------------------------------------------------------------------------
+  - id: correctness-and-integrity
+    title: "Correctness and integrity"
+    part: "Doing the right thing"
+    outcome: "Reason about the correctness and integrity of a data system, and audit it."
+    lessons:
+      - id: integrity-vs-timeliness
+        title: "Integrity vs timeliness"
+        objective: "Separate integrity (no wrong data) from timeliness (no stale data) and show which matters where."
+      - id: end-to-end-correctness
+        title: "End-to-end correctness"
+        objective: "Argue correctness end to end with idempotence and checks, not trust in each hop."
+      - id: auditing-integrity
+        title: "Auditing integrity"
+        objective: "Add a check that catches silent corruption and prove it fires on a planted error."
+  - id: privacy-and-data-ethics
+    title: "Privacy and data ethics"
+    part: "Doing the right thing"
+    outcome: "Reason about privacy, consent and minimization, and the cost of getting a data system wrong."
+    lessons:
+      - id: data-as-a-liability
+        title: "Data as a liability"
+        objective: "Treat collected data as a liability, not only an asset, and show what that changes."
+      - id: consent-and-minimization
+        title: "Consent and minimization"
+        objective: "Collect the minimum with clear consent, and show a design that does and one that does not."
+      - id: the-cost-of-getting-it-wrong
+        title: "The cost of getting it wrong"
+        objective: "Walk a real data harm and trace it back to a design decision."
+  - id: provenance-and-auditability
+    title: "Provenance and auditability"
+    part: "Doing the right thing"
+    outcome: "Build provenance and an audit trail into a data system so a decision can be reproduced."
+    lessons:
+      - id: provenance
+        title: "Provenance"
+        objective: "Track where a derived value came from so you can explain it later."
+      - id: audit-logs
+        title: "Audit logs"
+        objective: "Keep a tamper-evident audit log and show it catching an unauthorized change."
+      - id: reproducing-a-decision
+        title: "Reproducing a decision"
+        objective: "Replay inputs through a pipeline and reproduce a past decision exactly."
+
+  # ---------------------------------------------------------------------------
+  # Part 16 -- Capstones & the design dojo. System Design Interview vol 1-2;
+  # everything above. Graded by building and measuring, not drawing.
+  # (gap: real-time fan-out at scale, in the chat capstone.)
+  # ---------------------------------------------------------------------------
+  - id: sharded-url-shortener
+    title: "Capstone: a sharded URL shortener"
+    part: "Capstones and the design dojo"
+    outcome: "Build a rate-limited, cached, sharded URL shortener that still serves reads when a shard is down."
+    lessons:
+      - id: the-design
+        title: "The design"
+        objective: "Design the shortener end to end: key generation, sharding, cache and limits, with a budget."
+      - id: sharding-and-routing
+        title: "Sharding and routing"
+        objective: "Shard the store and route reads and writes to the right shard."
+      - id: cache-and-rate-limit
+        title: "Cache and rate limit"
+        objective: "Put the cache and the rate limiter in front and measure the load they remove."
+      - id: graceful-shard-down
+        title: "Graceful shard-down"
+        objective: "Take a shard down and prove reads for the other shards keep serving, on captured evidence."
+  - id: replicated-kv-on-your-raft
+    title: "Capstone: a replicated KV on your Raft"
+    part: "Capstones and the design dojo"
+    outcome: "Build a replicated key-value store on the Raft you wrote, with linearizable reads, that survives a leader kill."
+    lessons:
+      - id: wiring-the-raft
+        title: "Wiring the Raft"
+        objective: "Put a key-value state machine behind your Raft log and apply committed entries."
+      - id: the-client-and-linearizable-reads
+        title: "The client and linearizable reads"
+        objective: "Serve linearizable reads through the leader and redirect a client off a follower."
+      - id: surviving-a-leader-kill
+        title: "Surviving a leader kill"
+        objective: "Kill the leader mid-write and prove the store stays consistent and available, on captured evidence."
+  - id: exactly-once-stream-pipeline-over-kafka
+    title: "Capstone: an exactly-once stream pipeline"
+    part: "Capstones and the design dojo"
+    outcome: "Build an exactly-once stream pipeline over Kafka that survives a restart without losing or doubling a result."
+    lessons:
+      - id: the-pipeline
+        title: "The pipeline"
+        objective: "Design and build a producer, a windowed processor and a sink over Kafka."
+      - id: exactly-once-end-to-end
+        title: "Exactly-once end to end"
+        objective: "Make the pipeline exactly-once with transactions and idempotent sinks."
+      - id: replay-and-recovery
+        title: "Replay and recovery"
+        objective: "Kill the processor mid-stream and prove recovery lost and doubled nothing, on captured evidence."
+  - id: chat-fan-out-with-presence
+    title: "Capstone: chat fan-out with presence"
+    part: "Capstones and the design dojo"
+    outcome: "Build a real-time chat fan-out with presence that survives the reconnect herd after a drop."
+    lessons:
+      - id: websockets-and-fan-out
+        title: "WebSockets and fan-out"
+        objective: "Fan a message out to many connected clients over WebSockets or SSE and measure the delivery."
+      - id: presence
+        title: "Presence"
+        objective: "Track who is online and show presence converge as clients come and go."
+      - id: the-reconnect-herd
+        title: "The reconnect herd"
+        objective: "Drop every connection with netsim and prove the reconnect herd does not take the system down, on captured evidence."
+  - id: metrics-monitoring-system
+    title: "Capstone: a metrics monitoring system"
+    part: "Capstones and the design dojo"
+    outcome: "Build a metrics monitoring system end to end: ingest, store, query and alert."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: ingestion-and-storage
+        title: "Ingestion and storage"
+        objective: "Ingest metrics at rate and store them in a time-series layout you can scan."
+      - id: queries-and-alerts
+        title: "Queries and alerts"
+        objective: "Query the series and fire an alert on a burn rate, and prove it catches a planted regression."
+  - id: design-dojo-newsfeed-and-typeahead
+    title: "Design dojo: news feed and typeahead"
+    part: "Capstones and the design dojo"
+    outcome: "Build scaled-down but runnable versions of a news feed and a typeahead, and grade them by measuring."
+    sandbox: { profile: linux, addons: [docker, docker-tools, netsim, rust], nodes: 1 }
+    lessons:
+      - id: news-feed-fan-out
+        title: "News feed fan-out"
+        objective: "Build a feed with fan-out on write and on read, and measure which fits a follower graph."
+      - id: typeahead
+        title: "Typeahead"
+        objective: "Build a prefix typeahead and measure its latency and memory against a trie and an n-gram index."
+      - id: measuring-not-drawing
+        title: "Measuring, not drawing"
+        objective: "State the design as numbers under load and defend it with the measurement, not a diagram."
+  - id: design-dojo-nearby-friends-and-queue
+    title: "Design dojo: nearby friends and a message queue"
+    part: "Capstones and the design dojo"
+    outcome: "Build scaled-down nearby-friends and a distributed message queue, and finish with a design review."
+    lessons:
+      - id: nearby-friends
+        title: "Nearby friends"
+        objective: "Build a location fan-out with a geospatial index and measure the update rate it holds."
+      - id: a-distributed-message-queue
+        title: "A distributed message queue"
+        objective: "Build a partitioned, replicated queue and prove its delivery and ordering guarantees."
+      - id: the-final-design-review
+        title: "The final design review"
+        objective: "Present one capstone as a design under constraints, with the measurements that back every claim."

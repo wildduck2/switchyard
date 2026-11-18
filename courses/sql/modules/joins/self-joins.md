@@ -1,7 +1,7 @@
 ---
 id: self-joins
 title: "Self joins"
-summary: "One table, two aliases: the join that walks a hierarchy one level at a time, the left join that keeps the person at the top, the chain that reaches a grandparent, the anti-join that finds the leaves, the neighbour comparison that quietly skips a gap and the window function that does not, and the three conditions for pairing rows within a group — one of which returns each pair twice and one of which pairs every row with itself."
+summary: "One table, two aliases: the join that walks a hierarchy one level at a time, the left join that keeps the person at the top, the chain that reaches a grandparent, the anti-join that finds the leaves, the neighbour comparison that quietly skips a gap and the window function that does not, and the three conditions for pairing rows within a group, one of which returns each pair twice and one of which pairs every row with itself."
 minutes: 22
 objectives:
   - Join a table to itself with two aliases and explain why the aliases are required
@@ -86,7 +86,7 @@ $ psql -c "select e.name, m.name as manager from staff e join staff m on e.manag
 (5 rows)
 ```
 
-Five rows for six people: Ana has no manager, so her `manager_id` is null, and an inner join drops her. That is the outer-join lesson's rule arriving in a table joined to itself — and the fix is the same:
+Five rows for six people: Ana has no manager, so her `manager_id` is null, and an inner join drops her. That is the outer-join lesson's rule arriving in a table joined to itself, and the fix is the same:
 
 ```console runnable
 $ psql -c "select e.name, coalesce(m.name,'(none)') as manager from staff e left join staff m on e.manager_id = m.id order by e.name"
@@ -134,7 +134,7 @@ Six rows and the depth of each, from a query that does not know how deep the tre
 
 ## The top and the bottom
 
-The root of the tree is a null link, and the leaves are an anti-join — the pattern from the outer-joins lesson, with both sides being the same table:
+The root of the tree is a null link, and the leaves are an anti-join, the pattern from the outer-joins lesson, with both sides being the same table:
 
 ```console runnable
 $ psql -c "select s.name from staff s left join staff c on c.manager_id = s.id where c.id is null order by s.name"
@@ -197,7 +197,7 @@ $ psql -tA -F '|' -c "select a.day, a.value - b.value from readings a join readi
 2024-03-06|11
 ```
 
-Four rows and the same deltas as `lag`, at the cost of a correlated subquery per row. That cost is the general argument: a neighbour comparison written as a self join does work proportional to the table twice over, where a window function sorts once. When both express the question, prefer the window function — [[window-functions]] is the module for it.
+Four rows and the same deltas as `lag`, at the cost of a correlated subquery per row. That cost is the general argument: a neighbour comparison written as a self join does work proportional to the table twice over, where a window function sorts once. When both express the question, prefer the window function. [[window-functions]] is the module for it.
 
 ## Pairing rows within a group
 
@@ -264,7 +264,7 @@ options:
   - text: "A table cannot be joined to itself without a recursive query"
   - text: "The ON clause must name the primary key for a self join to be allowed"
   - text: "The second occurrence must be a subquery rather than the table name"
-explain: "A self join is an ordinary join whose two sides happen to be the same table, and the only requirement is that each side can be named unambiguously. Aliases that describe the role — e for employee, m for manager — make the condition read as the sentence it is."
+explain: "A self join is an ordinary join whose two sides happen to be the same table, and the only requirement is that each side can be named unambiguously. Aliases that describe the role (e for employee, m for manager) make the condition read as the sentence it is."
 ```
 
 ```quiz
@@ -295,12 +295,12 @@ explain: "With rows playing symmetric roles, <> keeps both (x, y) and (y, x), an
 id: self-neighbour-gap
 question: "A self join on `b.day = a.day + 1` over five daily readings with one missing day returns three rows, while `lag(value) over (order by day)` returns five. Which is right?"
 options:
-  - text: "Both — the join asks for the calendar next day and the window function asks for the next row, and the gap is where they differ"
+  - text: "Both: the join asks for the calendar next day and the window function asks for the next row, and the gap is where they differ"
     correct: true
   - text: "The window function; the self join is missing rows because it needs a LEFT JOIN"
   - text: "The self join; lag invents a delta across the gap that does not exist"
   - text: "Neither; a gap requires a generated date series before either can work"
-explain: "Each answers a different question. If the report must show a line per reading, lag is right. If it must compare consecutive calendar days and show nothing where a day is missing, the join is right — and a generated date series plus a left join is how you show the gap itself."
+explain: "Each answers a different question. If the report must show a line per reading, lag is right. If it must compare consecutive calendar days and show nothing where a day is missing, the join is right, and a generated date series plus a left join is how you show the gap itself."
 ```
 
 ```quiz
@@ -406,7 +406,7 @@ id: self-the-neighbour
 title: "The next day and the next row"
 goal: |
   In `/home/learner/lab/joins/neighbour`, the setup has created `readings (day, value)` with five
-  rows covering 1, 2, 3, 4 and 6 March 2024 — the fifth of March is missing.
+  rows covering 1, 2, 3, 4 and 6 March 2024. The fifth of March is missing.
 
   1. Write `nextday.txt`: one line per pair of consecutive calendar days,
      `day|value|next|delta`, from a self join whose condition is that the second day is the first

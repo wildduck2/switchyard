@@ -1,7 +1,7 @@
 ---
 id: well-known-symbols
 title: "Well-known symbols"
-summary: "The language keeps a handful of symbols of its own — the well-known symbols — and reads them off your objects to decide how built-in operations behave. Put a method under `Symbol.iterator` and `for...of` and spread work on your object; put one under `Symbol.asyncIterator` and `for await` works; put one under `Symbol.hasInstance` and you control `instanceof`. This lesson implements all three against real objects and watches the built-in syntax pick them up."
+summary: "The language keeps a handful of symbols of its own, the well-known symbols, and reads them off your objects to decide how built-in operations behave. Put a method under `Symbol.iterator` and `for...of` and spread work on your object; put one under `Symbol.asyncIterator` and `for await` works; put one under `Symbol.hasInstance` and you control `instanceof`. This lesson implements all three against real objects and watches the built-in syntax pick them up."
 minutes: 26
 objectives:
   - "Explain what a well-known symbol is and how the runtime uses it"
@@ -29,9 +29,9 @@ resources:
 
 ## Symbols the language itself uses
 
-So far your symbols have been private keys. The runtime has its own set of symbols — the **well-known symbols** — that it reads off your objects to decide how built-in operations behave. They live as static properties on `Symbol`: `Symbol.iterator`, `Symbol.asyncIterator`, `Symbol.hasInstance`, `Symbol.toPrimitive`, `Symbol.toStringTag`, and a few more. You never create them; you *implement* them. Define a method under one of these keys and you are hooking directly into the language's machinery.
+So far your symbols have been private keys. The runtime has its own set of symbols, the **well-known symbols**, that it reads off your objects to decide how built-in operations behave. They live as static properties on `Symbol`: `Symbol.iterator`, `Symbol.asyncIterator`, `Symbol.hasInstance`, `Symbol.toPrimitive`, `Symbol.toStringTag`, and a few more. You never create them; you *implement* them. Define a method under one of these keys and you are hooking directly into the language's machinery.
 
-The most important is `Symbol.iterator`. An object is **iterable** — usable with `for...of`, spread `[...x]`, and destructuring — if it has a method under the `Symbol.iterator` key that returns an iterator. Implement it and the built-in syntax lights up:
+The most important is `Symbol.iterator`. An object is **iterable** (usable with `for...of`, spread `[...x]`, and destructuring) if it has a method under the `Symbol.iterator` key that returns an iterator. Implement it and the built-in syntax lights up:
 
 ```console runnable
 $ mkdir -p ~/lab/symbols-and-well-known-symbols/wellknown
@@ -72,7 +72,7 @@ $ node iterable.ts
 [ 1, 2, 3, 4 ]
 ```
 
-`Span` is not an array, yet `for...of` walks it `1 2 3 4` and spread collects `[ 1, 2, 3, 4 ]`. Nothing about `for...of` is array-specific — it looks for `[Symbol.iterator]`, calls it, and drives the returned iterator. The full iterator/iterable protocol is the subject of [[iterators-and-generators]]; here the point is that a well-known symbol is the hook, and defining a method under it is how you opt your own type into core syntax.
+`Span` is not an array, yet `for...of` walks it `1 2 3 4` and spread collects `[ 1, 2, 3, 4 ]`. Nothing about `for...of` is array-specific: it looks for `[Symbol.iterator]`, calls it, and drives the returned iterator. The full iterator/iterable protocol is the subject of [[iterators-and-generators]]; here the point is that a well-known symbol is the hook, and defining a method under it is how you opt your own type into core syntax.
 
 ```quiz
 id: wks-iterator
@@ -83,12 +83,12 @@ options:
   - "Being an instance of `Array`"
   - "Having a numeric `length` property"
   - "A method named `iterate`"
-explain: "`for...of`, spread and destructuring all look up the well-known symbol `Symbol.iterator` on the value and call it to get an iterator. Any object with that method is iterable, array or not — the name `iterate` or a `length` property does nothing."
+explain: "`for...of`, spread and destructuring all look up the well-known symbol `Symbol.iterator` on the value and call it to get an iterator. Any object with that method is iterable, array or not. The name `iterate` or a `length` property does nothing."
 ```
 
 ## Async iteration with Symbol.asyncIterator
 
-The asynchronous twin is `Symbol.asyncIterator`, which `for await...of` reads. A method there returns an async iterator — one whose `next()` returns a promise. A generator method marked `async *` is the easiest way to supply one:
+The asynchronous twin is `Symbol.asyncIterator`, which `for await...of` reads. A method there returns an async iterator: one whose `next()` returns a promise. A generator method marked `async *` is the easiest way to supply one:
 
 ```console runnable
 $ cat > asynciter.ts <<'EOF'
@@ -115,7 +115,7 @@ set
 go
 ```
 
-`for await...of ticker` pulls each value, awaiting it, and prints `ready set go` in order. The `run()` wrapper is there because `for await` is only legal inside an `async` function — there is no top-level `await` in a plain script. This is the exact mechanism streams use to deliver chunks over time, which [[async-iterators-and-streams]] builds into real I/O.
+`for await...of ticker` pulls each value, awaiting it, and prints `ready set go` in order. The `run()` wrapper is there because `for await` is only legal inside an `async` function. There is no top-level `await` in a plain script. This is the exact mechanism streams use to deliver chunks over time, which [[async-iterators-and-streams]] builds into real I/O.
 
 ## Customising instanceof with Symbol.hasInstance
 
@@ -144,7 +144,7 @@ false
 false
 ```
 
-`isEven(4)` is `true`, `isEven(7)` is `false`, `isEven("x")` is `false` — decided entirely by the `Symbol.hasInstance` method, with no instances of `EvenNumber` anywhere. Notice the left-hand side is wrapped in a function whose parameter is typed `unknown`. That is deliberate: TypeScript's static check for `instanceof` wants the left side to be an object, and a *bare primitive* on the left is a type error even though the runtime handles it fine:
+`isEven(4)` is `true`, `isEven(7)` is `false`, `isEven("x")` is `false`, decided entirely by the `Symbol.hasInstance` method, with no instances of `EvenNumber` anywhere. Notice the left-hand side is wrapped in a function whose parameter is typed `unknown`. That is deliberate: TypeScript's static check for `instanceof` wants the left side to be an object, and a *bare primitive* on the left is a type error even though the runtime handles it fine:
 
 ```console
 $ cat > bad.ts <<'EOF'
@@ -178,7 +178,7 @@ explain: "`x instanceof C` calls `C[Symbol.hasInstance](x)` when that static met
 - **Thinking `for...of` needs an array.** It needs `[Symbol.iterator]`. Any object with that method is iterable.
 - **Using `for await` at the top level.** It is only legal inside an `async` function. Wrap it, as the `ticker` example does.
 - **Putting a bare primitive on the left of `instanceof`.** `4 instanceof C` is `TS2358` even with `Symbol.hasInstance`. Route the value through an `unknown` or `any`-typed binding.
-- **Making `[Symbol.hasInstance]` an instance method.** It must be `static` — `instanceof` reads it off the constructor, not an instance.
+- **Making `[Symbol.hasInstance]` an instance method.** It must be `static`: `instanceof` reads it off the constructor, not an instance.
 ```
 
 ## Practice

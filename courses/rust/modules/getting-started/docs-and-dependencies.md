@@ -835,7 +835,7 @@ explain: The sandbox publishes ports 8080 to 8089, to servers that listen on eve
 id: where-crates-live
 question: "What are the three folders under `~/.cargo/registry`?"
 options:
-  - text: "`index`, the index lines Cargo read; `cache`, the compressed `.crate` files it downloaded; and `src`, the same crates unpacked — shared by every project on the machine"
+  - text: "`index`, the index lines Cargo read; `cache`, the compressed `.crate` files it downloaded; and `src`, the same crates unpacked: shared by every project on the machine"
     correct: true
   - text: "One per registry, one per crate and one per version"
     why: "The split is by kind of file, not by crate: every registry's index lives under `index`, every download under `cache`."

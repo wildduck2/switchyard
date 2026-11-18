@@ -98,7 +98,7 @@ $ cat ../keys/signing.pub
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7YGCCfZ1vt4SwfceHbq5ItHf4j6+LfjoOsQRZeRcyW day@yard.example
 ```
 
-Two files. `signing` is the private half, which `ssh-keygen` writes readable only by you; `signing.pub` is the public half, a single line of three fields: the algorithm, the key itself, and the comment. The comment is the string passed to `-C`, and it is only a comment — nothing checks it.
+Two files. `signing` is the private half, which `ssh-keygen` writes readable only by you; `signing.pub` is the public half, a single line of three fields: the algorithm, the key itself, and the comment. The comment is the string passed to `-C`, and it is only a comment: nothing checks it.
 
 The randomart block is a picture of the fingerprint. It exists so a person can notice at a glance that a key changed, and nothing reads it.
 
@@ -118,7 +118,7 @@ $ git config get user.signingKey
 
 `gpg.format` has three possible values: `openpgp`, which is the default and what the previous lesson used; `ssh`; and `x509`. Setting it to `ssh` makes Git call `ssh-keygen -Y sign` instead of `gpg`.
 
-`user.signingKey` is the path to the **public** half. That reads oddly — signing needs the private half — but Git hands the public key to `ssh-keygen`, which finds the matching private key beside it or in the agent. Git expanded the tilde when it stored the value, which is why reading it back gives the full path.
+`user.signingKey` is the path to the **public** half. That reads oddly (signing needs the private half) but Git hands the public key to `ssh-keygen`, which finds the matching private key beside it or in the agent. Git expanded the tilde when it stored the value, which is why reading it back gives the full path.
 
 A literal key is allowed too: setting `user.signingKey` to the text of the public key, starting with the algorithm name, works just as well as a path and is sometimes easier to put in a configuration file.
 
@@ -219,7 +219,7 @@ tagger Day Baker <day@yard.example> 1792500113 +0000
 The first opening.
 ```
 
-`git tag -s` signs the tag object. `git tag -v` verifies it and then prints it, which is the opposite order from the GPG lesson — there, `gpg` wrote its verdict to the error stream after Git had printed the object. Here `ssh-keygen` answers first.
+`git tag -s` signs the tag object. `git tag -v` verifies it and then prints it, which is the opposite order from the GPG lesson: there, `gpg` wrote its verdict to the error stream after Git had printed the object. Here `ssh-keygen` answers first.
 
 The tag object is unchanged in shape: object, type, tag, tagger, a blank line, the message, and then the signature after it.
 
@@ -237,7 +237,7 @@ $ git log --format="%h %G? [%GS]" -1
 051a579 G [night@yard.example]
 ```
 
-Nothing about the commit changed. The signature is the same bytes, made by the same key, over the same object. Only the allowed signers file changed — and now Git reports that the commit was signed by `night@yard.example`.
+Nothing about the commit changed. The signature is the same bytes, made by the same key, over the same object. Only the allowed signers file changed, and now Git reports that the commit was signed by `night@yard.example`.
 
 What `git verify-commit` answers is: *this key made this signature, and my file says this key belongs to that principal.* It never says *the person in the author line signed this.* Comparing the principal against the commit's author is a separate check, and it is one the hosting service or a hook has to make. [[hooks-and-policy]] is where that check would live.
 
@@ -256,7 +256,7 @@ $ git log --format="%h %G? [%GS]" -1
 051a579 U []
 ```
 
-Two lines, and they say different things. `Good "git" signature with ED25519 key SHA256:…` — no principal this time — means the signature itself is intact: these bytes really were signed by the key whose fingerprint that is. `No principal matched.` means that key is not in the file, so Git has nobody to attribute it to. The exit status is 1.
+Two lines, and they say different things. `Good "git" signature with ED25519 key SHA256:…` (no principal this time) means the signature itself is intact: these bytes really were signed by the key whose fingerprint that is. `No principal matched.` means that key is not in the file, so Git has nobody to attribute it to. The exit status is 1.
 
 `%G?` is `U`, which the previous lesson met as *good signature, unknown validity*. For SSH it means exactly this case: the mathematics is fine, the trust is missing.
 
@@ -283,7 +283,7 @@ $ echo "day@yard.example $(cat ../keys/signing.pub)" > ../keys/allowed_signers
 
 With `namespaces="git"` the commit verifies exactly as before. With `namespaces="file"` the same key, the same signature and the same commit give `Could not verify signature.` and a line naming the file, the line number and the reason: the key is not permitted in the namespace `git`.
 
-Several namespaces go on one line, comma-separated inside the quotes. Other options exist — `cert-authority` for a key that signs other keys, and `valid-after` and `valid-before` for a key that was only in use for a while, which the next lesson uses.
+Several namespaces go on one line, comma-separated inside the quotes. Other options exist: `cert-authority` for a key that signs other keys, and `valid-after` and `valid-before` for a key that was only in use for a while, which the next lesson uses.
 
 ## Signing everything
 
@@ -476,7 +476,7 @@ goal: |
 
   Write the short name, the signature character and the signer in square brackets for that commit into `../mine.txt`.
 
-  Then make a second key pair called `keys/other`, with the comment `night@yard.example` and no passphrase, and replace the allowed signers file with a single line giving **that** key to `night@yard.example` — so the key that actually signed is no longer listed at all.
+  Then make a second key pair called `keys/other`, with the comment `night@yard.example` and no passphrase, and replace the allowed signers file with a single line giving **that** key to `night@yard.example`, so the key that actually signed is no longer listed at all.
 
   Write the same one-line summary into `../unknown.txt`, and what `git verify-commit HEAD` prints into `../error.txt`.
 hints:

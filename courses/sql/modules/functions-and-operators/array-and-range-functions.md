@@ -49,7 +49,7 @@ $ psql -tAc "select array_lower(array[1,2,3],1), array_upper(array[1,2,3],1), ar
 1|3|3|2|4
 ```
 
-`array_length` is per dimension; `cardinality` is the total number of elements across all of them, which is 4 for a two-by-two. The one-based start is a convention and not a rule — an array can be built with any lower bound, and then your loops are wrong:
+`array_length` is per dimension; `cardinality` is the total number of elements across all of them, which is 4 for a two-by-two. The one-based start is a convention and not a rule. An array can be built with any lower bound, and then your loops are wrong:
 
 ```console runnable
 $ psql -tAc "select array_dims(array[1,2,3]), array_dims('[5:7]={1,2,3}'::int[]), array_lower('[5:7]={1,2,3}'::int[],1)"
@@ -74,7 +74,7 @@ $ psql -tAc "select array_append(array[1,2],3)::text, array_prepend(0,array[1,2]
 {1,2,3}|{0,1,2}|{1,2,3}|{1,2,3}|{0,1,2}|{1,2}
 ```
 
-The `||` operator does all three jobs — element on the right, element on the left, or two arrays — and works out which from the types. Nothing is modified in place; each call returns a new array, which matters when the array is a column and you are writing an `UPDATE`.
+The `||` operator does all three jobs (element on the right, element on the left, or two arrays) and works out which from the types. Nothing is modified in place; each call returns a new array, which matters when the array is a column and you are writing an `UPDATE`.
 
 ```console runnable
 $ psql -tAc "select array_remove(array[1,2,2,3],2)::text, array_replace(array[1,2,2,3],2,9)::text, array_remove(array[1,null,3],null)::text"
@@ -150,7 +150,7 @@ $ psql -c "select * from unnest(array['a','b','c']) with ordinality as t(letter,
 (3 rows)
 ```
 
-That is not the same as the subscript when the array has a non-standard lower bound — ordinality always counts from 1. For the real subscripts, `generate_subscripts`:
+That is not the same as the subscript when the array has a non-standard lower bound: ordinality always counts from 1. For the real subscripts, `generate_subscripts`:
 
 ```console runnable
 $ psql -tAc "select generate_subscripts(array['a','b','c'], 1) as i"
@@ -255,14 +255,14 @@ $ psql -tAc "select lower('[1,5)'::int4range), upper('[1,5)'::int4range), lower_
 1|5|t|f|t|f
 ```
 
-`[1,1)` is empty — no integer is at least 1 and below 1 — and an empty range is a value in its own right, contained in everything and overlapping nothing. An end can be left out entirely, meaning unbounded:
+`[1,1)` is empty (no integer is at least 1 and below 1) and an empty range is a value in its own right, contained in everything and overlapping nothing. An end can be left out entirely, meaning unbounded:
 
 ```console runnable
 $ psql -tAc "select lower('(,5)'::int4range) is null, upper_inf('[1,)'::int4range), lower_inf('(,5)'::int4range)"
 t|t|t
 ```
 
-Note that `lower()` of an unbounded range is null, which is also what `lower()` of an empty range gives — `lower_inf` and `isempty` are how you tell those two apart.
+Note that `lower()` of an unbounded range is null, which is also what `lower()` of an empty range gives: `lower_inf` and `isempty` are how you tell those two apart.
 
 ## What ranges are for
 
@@ -271,7 +271,7 @@ $ psql -tAc "select '[1,5)'::int4range @> 3 as contains_element, '[1,5)'::int4ra
 t|t|t|t|f
 ```
 
-`@>` does double duty — an element on the right or another range. `&&` overlaps. `-|-` is adjacency, and it is exactly true when the two ranges touch without overlapping, which is the test you would otherwise write as four comparisons and get wrong. The ordering operators compare position rather than value:
+`@>` does double duty: an element on the right or another range. `&&` overlaps. `-|-` is adjacency, and it is exactly true when the two ranges touch without overlapping, which is the test you would otherwise write as four comparisons and get wrong. The ordering operators compare position rather than value:
 
 ```console runnable
 $ psql -tAc "select '[1,5)'::int4range << '[6,9)'::int4range as left_, '[6,9)'::int4range >> '[1,5)'::int4range as right_, '[1,5)'::int4range &< '[4,9)'::int4range as no_right"
@@ -363,7 +363,7 @@ $ mysql learner -N -B -e "select find_in_set('b','a,b,c') as a, substring_index(
 2	a,b
 ```
 
-For ranges, both engines store two columns and write the overlap test by hand — `a.start < b.end and b.start < a.end` — which works and cannot be indexed as one thing, cannot be constrained against overlap, and is written out four times in a schema before someone gets one of the comparisons the wrong way round.
+For ranges, both engines store two columns and write the overlap test by hand (`a.start < b.end and b.start < a.end`), which works and cannot be indexed as one thing, cannot be constrained against overlap, and is written out four times in a schema before someone gets one of the comparisons the wrong way round.
 
 ```quiz
 id: arr-subscript-miss
@@ -381,7 +381,7 @@ explain: "PostgreSQL is forgiving at both ends: an out-of-range subscript is nul
 id: arr-bounds
 question: "Why should code that walks an array use generate_subscripts or array_lower rather than counting from 1?"
 options:
-  - text: "An array's lower bound need not be 1 — a literal can set any bound, and then a loop from 1 reads nothing"
+  - text: "An array's lower bound need not be 1: a literal can set any bound, and then a loop from 1 reads nothing"
     correct: true
   - text: "Subscripts are zero-based in PostgreSQL, so counting from 1 skips the first element"
   - text: "array_length counts from 0 while subscripts count from 1"
@@ -393,12 +393,12 @@ explain: "Subscripts start at 1 by convention, not by rule: '[5:7]={1,2,3}'::int
 id: arr-empty-any-all
 question: "A filter is built as col <> ALL (:selected) where :selected is an array the user chose. The user chooses nothing. What does the filter match?"
 options:
-  - text: "Every row — ALL over an empty array is true, because nothing failed"
+  - text: "Every row: ALL over an empty array is true, because nothing failed"
     correct: true
-  - text: "No rows — ALL over an empty array is false"
-  - text: "No rows — the comparison is null, and WHERE drops nulls"
+  - text: "No rows: ALL over an empty array is false"
+  - text: "No rows: the comparison is null, and WHERE drops nulls"
   - text: "An error, because an empty array has no type to compare against"
-explain: "The vacuous cases: over an empty array, = ANY is false and <> ALL is true. An empty selection therefore switches the filter off rather than filtering everything out, which may be what you wanted — but it should be a decision, not a surprise."
+explain: "The vacuous cases: over an empty array, = ANY is false and <> ALL is true. An empty selection therefore switches the filter off rather than filtering everything out, which may be what you wanted, but it should be a decision, not a surprise."
 ```
 
 ```quiz
@@ -410,7 +410,7 @@ options:
   - text: "Both are normalised; numrange would print as [1.0,6.0)"
   - text: "The display is normalised but the stored value keeps the original brackets"
   - text: "int4range always adds one to the upper bound to leave room for an exclusion constraint"
-explain: "A discrete range's element type has a next value, so every way of writing the same set can be reduced to one canonical form — [lower, upper). That is what makes two equal sets compare equal. numeric has no next value, so numrange keeps whatever brackets it was given."
+explain: "A discrete range's element type has a next value, so every way of writing the same set can be reduced to one canonical form, [lower, upper). That is what makes two equal sets compare equal. numeric has no next value, so numrange keeps whatever brackets it was given."
 ```
 
 ```quiz
@@ -429,7 +429,7 @@ explain: "A range is one pair of bounds and cannot represent a gap, so the union
 id: arr-daterange-nights
 question: "A booking is stored as daterange('2026-03-01','2026-03-08'). Does a booking starting on 2026-03-08 overlap it, and how many nights is it?"
 options:
-  - text: "No overlap, and seven nights — the upper bound is excluded by the normalised half-open form"
+  - text: "No overlap, and seven nights: the upper bound is excluded by the normalised half-open form"
     correct: true
   - text: "They overlap on the 8th, and it is eight nights"
   - text: "No overlap, and eight nights, because both bounds are counted"
@@ -459,7 +459,7 @@ goal: |
   In `/home/learner/lab/functions-and-operators/arrays`, exercise the array functions.
 
   1. Write `shape.txt`: one line, `lower|upper|length|ndims|cardinality`, for the array
-     `array[[1,2],[3,4]]` — the lower and upper bound and the length of dimension 1, the number of
+     `array[[1,2],[3,4]]`: the lower and upper bound and the length of dimension 1, the number of
      dimensions, and the total element count.
   2. Write `reach.txt`: one line, `a|b|c|d`, holding element 2 of `array[10,20,30]`, the slice
      `[2:3]` of it, whether element 5 is null, and the slice `[2:9]`. Print the arrays in their

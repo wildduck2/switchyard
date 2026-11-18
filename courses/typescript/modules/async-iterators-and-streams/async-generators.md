@@ -69,11 +69,11 @@ beat 3
 done
 ```
 
-`main` prints `start`, then the loop pulls the generator: it runs up to the first `await delay(10)`, waits, yields `beat 1`, and suspends. Each loop turn resumes it to the next `yield`. After the third beat the `while` ends, the generator finishes, and `done` prints. The `await` inside the generator is the whole point — the sequence is produced *over time*, and the consumer's loop waits for each value exactly as if it were reading from a slow source.
+`main` prints `start`, then the loop pulls the generator: it runs up to the first `await delay(10)`, waits, yields `beat 1`, and suspends. Each loop turn resumes it to the next `yield`. After the third beat the `while` ends, the generator finishes, and `done` prints. The `await` inside the generator is the whole point: the sequence is produced *over time*, and the consumer's loop waits for each value exactly as if it were reading from a slow source.
 
 ## The type the compiler infers
 
-Leave the yield type off and the compiler works it out, just as for a sync generator — and just as precisely. Emit a declaration and read it:
+Leave the yield type off and the compiler works it out, just as for a sync generator, and just as precisely. Emit a declaration and read it:
 
 ```console runnable
 $ cat > counts.ts <<'EOF'
@@ -89,7 +89,7 @@ $ cat counts.d.ts
 export declare function counts(): AsyncGenerator<1 | 2, void, unknown>;
 ```
 
-The inferred type is `AsyncGenerator<1 | 2, void, unknown>`. Read the three parameters: `Y` (what it yields) is `1 | 2`, a union of the literal types that actually leave the generator — not widened to `number`. `R` (its return type) is `void`, because the body never `return`s a value. `N` (the type `next(x)` accepts) is `unknown`, because the body never reads a `yield` result. These are the same `Y, R, N` positions as a sync `Generator`, with `Async` on the front.
+The inferred type is `AsyncGenerator<1 | 2, void, unknown>`. Read the three parameters: `Y` (what it yields) is `1 | 2`, a union of the literal types that actually leave the generator, not widened to `number`. `R` (its return type) is `void`, because the body never `return`s a value. `N` (the type `next(x)` accepts) is `unknown`, because the body never reads a `yield` result. These are the same `Y, R, N` positions as a sync `Generator`, with `Async` on the front.
 
 ```quiz
 id: ag-infer
@@ -100,12 +100,12 @@ options:
   - "`AsyncGenerator<number, void, unknown>`"
   - "`Promise<number[]>`"
   - "`AsyncIterable<any>`"
-explain: "The yield type is inferred as a union of the literal types actually yielded — `1 | 2`, not the wide `number`. Return type is `void` (no `return` value), and the `next()` channel is `unknown` (no `yield` result is read). It widens to `number` only if the yielded expressions are themselves typed `number`."
+explain: "The yield type is inferred as a union of the literal types actually yielded (`1 | 2`, not the wide `number`). Return type is `void` (no `return` value), and the `next()` channel is `unknown` (no `yield` result is read). It widens to `number` only if the yielded expressions are themselves typed `number`."
 ```
 
 ## Chaining generators into a pipeline
 
-Because an async generator both consumes (`for await`) and produces (`yield`), one can wrap another — a filter or a map that is itself an async iterable. Stack them and you have a streaming pipeline where each stage pulls from the one before, one value at a time:
+Because an async generator both consumes (`for await`) and produces (`yield`), one can wrap another: a filter or a map that is itself an async iterable. Stack them and you have a streaming pipeline where each stage pulls from the one before, one value at a time:
 
 ```console runnable
 $ cat > compose.ts <<'EOF'
@@ -144,7 +144,7 @@ $ node compose.ts
 40
 ```
 
-`source` yields `1, 2, 3, 4`. `evens` pulls each and re-yields only `2` and `4`. `times10` pulls those and yields `20` and `40`. Nothing is buffered into an array in between — each stage holds one value at a time and asks the previous stage for the next only when its own consumer asks. That is the shape every stream library is built from: small transforms composed by iteration, not by collecting whole lists.
+`source` yields `1, 2, 3, 4`. `evens` pulls each and re-yields only `2` and `4`. `times10` pulls those and yields `20` and `40`. Nothing is buffered into an array in between: each stage holds one value at a time and asks the previous stage for the next only when its own consumer asks. That is the shape every stream library is built from: small transforms composed by iteration, not by collecting whole lists.
 
 ## A typed yield catches a wrong value
 
@@ -170,17 +170,17 @@ badyield.ts(3,9): error TS2322: Type 'string' is not assignable to type 'number'
 id: ag-yield-error
 question: "In `async function* nums(): AsyncGenerator<number>`, the line `yield \"two\"` gives which error?"
 options:
-  - text: "`TS2322` — `string` is not assignable to `number`"
+  - text: "`TS2322`: `string` is not assignable to `number`"
     correct: true
   - "`TS2504`"
   - "`TS2345`"
   - "No error; `yield` accepts any value"
-explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string is `TS2322`, the same assignability error seen for variables and returns — now guarding the generator's yield channel."
+explain: "The annotated yield type `number` makes the compiler check every `yield`. A yielded string is `TS2322`, the same assignability error seen for variables and returns, now guarding the generator's yield channel."
 ```
 
 ```mistakes
 - **Forgetting the `*` and writing a plain `async function`.** `async function f()` returns a single `Promise`; `async function* f()` returns an async iterable you `for await`. The star is what makes it a generator.
-- **Spreading an async generator with `[...gen()]`.** Spread uses the *synchronous* iterator, which an async generator does not have — `TS2488`. Collect an async iterable with a `for await` loop that pushes, or an `Array.fromAsync` where available.
+- **Spreading an async generator with `[...gen()]`.** Spread uses the *synchronous* iterator, which an async generator does not have: `TS2488`. Collect an async iterable with a `for await` loop that pushes, or an `Array.fromAsync` where available.
 - **Expecting `await` to batch values.** `await` inside a generator pauses this one producer; it does not gather the sequence. Each `yield` still emits exactly one value.
 - **Blocking the loop with a synchronous wait.** A busy `while` loop between yields freezes the event loop and nothing else runs. Pace a generator with `await delay(...)`, never a spin loop.
 ```

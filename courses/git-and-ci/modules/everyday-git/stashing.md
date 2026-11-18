@@ -29,7 +29,7 @@ resources:
 
 ## A shelf, not a filing cabinet
 
-Something urgent arrives while your work is half done. You cannot commit it — it does not work yet, and a commit saying `wip` is a commit someone will have to read later. You cannot leave it either, because the urgent thing needs a clean tree.
+Something urgent arrives while your work is half done. You cannot commit it: it does not work yet, and a commit saying `wip` is a commit someone will have to read later. You cannot leave it either, because the urgent thing needs a clean tree.
 
 `git stash` records your uncommitted changes, resets the tree to HEAD, and keeps what it took in a list you can restore from. It is a shelf: the right place for something you intend to pick up within the hour, and the wrong place for anything you want to still recognize next month. A stash entry has no branch, no name of its own and no connection to the work it belongs to, so a list of nine of them is nine mysteries. If the interruption is big enough that you will forget, make a branch and commit.
 
@@ -113,7 +113,7 @@ seven until two
 
 `git stash push` took the staged change and the unstaged change and left the untracked file alone. Both tracked files are back to their committed content, and `git status --short` now shows only `specials.txt`.
 
-The entry is named **`stash@{0}`**, and the message Git wrote for it — **`WIP on main: f9e9ab5 Publish the first price list`** — records the branch and the commit the work was sitting on. That is all the context an automatic message can give you, which is why the next section is about writing your own.
+The entry is named **`stash@{0}`**, and the message Git wrote for it (**`WIP on main: f9e9ab5 Publish the first price list`**) records the branch and the commit the work was sitting on. That is all the context an automatic message can give you, which is why the next section is about writing your own.
 
 Three spellings do the same thing: `git stash`, `git stash push` and the older `git stash save`. `push` is the one the documentation treats as current, and the only one that takes a pathspec.
 
@@ -368,11 +368,11 @@ recipes.txt
 specials.txt
 ```
 
-The first push left `?? specials.txt` behind, as before. The second, with **`-u`**, took it too: `git status --short` prints nothing at all, and `ls` confirms the file is off the disk. That is the one dangerous moment in this lesson — a `-u` push moves a file you have no committed copy of into a stash entry, so dropping that entry destroys it.
+The first push left `?? specials.txt` behind, as before. The second, with **`-u`**, took it too: `git status --short` prints nothing at all, and `ls` confirms the file is off the disk. That is the one dangerous moment in this lesson: a `-u` push moves a file you have no committed copy of into a stash entry, so dropping that entry destroys it.
 
 `git stash show` hides untracked files by default; **`--include-untracked`** adds them, and `specials.txt` appears as a `new file` with its contents.
 
-The last line before the pop explains why. `git show --no-patch --format='%h %p %s'` prints an entry's own name, then its parents, then its subject, and this entry has **three** parents: `f9e9ab5` is the commit you were on, `5458ce2` holds the index as it was, and `f3021ad` holds the untracked files. A stash entry is an ordinary commit — unreachable from any branch, which is why `git stash list` reads the reflog of `refs/stash` to find them. [[undo-and-recovery]] uses that fact to rescue an entry dropped by mistake.
+The last line before the pop explains why. `git show --no-patch --format='%h %p %s'` prints an entry's own name, then its parents, then its subject, and this entry has **three** parents: `f9e9ab5` is the commit you were on, `5458ce2` holds the index as it was, and `f3021ad` holds the untracked files. A stash entry is an ordinary commit, unreachable from any branch, which is why `git stash list` reads the reflog of `refs/stash` to find them. [[undo-and-recovery]] uses that fact to rescue an entry dropped by mistake.
 
 ```quiz
 id: stash-untracked
@@ -558,7 +558,7 @@ Git merged the entry into the tree, hit the rye line, and left conflict markers 
 - **The entry was not dropped.** `git stash list` still has it, and the message says so in as many words. A failed pop behaves like an apply, so nothing is lost while you decide.
 - **The command exited nonzero**, which is what a script should check.
 
-From here you resolve the file like any merge conflict — `git restore --staged --worktree` to abandon the attempt, as above, or edit the markers out and `git add` the result. [[merge-engine]] is the full treatment.
+From here you resolve the file like any merge conflict: `git restore --staged --worktree` to abandon the attempt, as above, or edit the markers out and `git add` the result. [[merge-engine]] is the full treatment.
 
 ## Turn the entry into a branch
 
@@ -620,7 +620,7 @@ $ git log --oneline -1
 54709e4 Raise the rye order
 ```
 
-Read the last command carefully, because it is the whole point. `main` is at `9cf1502`, but the new branch's tip is **`54709e4`** — the commit that was HEAD when the entry was pushed. Git went back there to apply the entry, so there was nothing to conflict with.
+Read the last command carefully, because it is the whole point. `main` is at `9cf1502`, but the new branch's tip is **`54709e4`**, the commit that was HEAD when the entry was pushed. Git went back there to apply the entry, so there was nothing to conflict with.
 
 The staging came back too, including `A  specials.txt` for the file that was staged and new. From here the work is on a branch with a name, and you can commit it, rebase it onto `main` later, or throw the branch away.
 
@@ -701,7 +701,7 @@ title: Restore an entry exactly as it was
 goal: |
   The repository at `~/lab/everyday-git/stashing/restore` has a clean tree and one entry, `On main: evening prices`. When it was pushed, the edit to `hours.txt` was staged and the edit to `recipes.txt` was not.
 
-  Bring the work back with that split intact — `hours.txt` staged, `recipes.txt` not — and leave the stash list empty, without making a commit.
+  Bring the work back with that split intact (`hours.txt` staged, `recipes.txt` not) and leave the stash list empty, without making a commit.
 setup: |
   STASH_DIR=/home/learner/lab/everyday-git/stashing/restore
   STASH_SHAPE=stashed

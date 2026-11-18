@@ -1,0 +1,384 @@
+id: nginx-in-containers-exam
+title: "[[nginx-in-containers]] exam: nginx in containers"
+intro: |
+  The theory part asks about the official image and its tags, the entrypoint and its templates, running and reloading a container, PID 1 and signals, least privilege, building images and running nginx with Compose. The practical part asks you to lock down a container of the official image, build an image whose configuration test fails, and keep long downloads alive through a stop.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-moving
+    question: 'Which reference to the official image names exactly the same image next month as today?'
+    options:
+      - text: '`nginx:1.31.8@sha256:...`, a tag with its digest'
+        correct: true
+      - '`nginx:1.31.8`'
+      - '`nginx:mainline`'
+      - '`nginx:latest`'
+    explain: 'Every tag can move, `1.31.8` too, when the image is rebuilt on a fixed base. A digest names one image and never changes.'
+
+  - id: e-slim
+    question: 'What does `nginx:1.31.8-alpine-slim` leave out that `nginx:1.31.8-alpine` has?'
+    options:
+      - text: 'The extra module packages (njs, image-filter, xslt, geoip, acme) and curl'
+        correct: true
+      - 'The entrypoint scripts'
+      - 'The nginx user'
+      - 'The log links to standard output and error'
+    explain: 'alpine-slim has nginx, the envsubst tool and time zones; the Alpine image adds the modules, curl and CA certificates on top of it.'
+
+  - id: e-logs
+    question: 'How do the official image''s logs reach `docker logs`?'
+    options:
+      - text: '`/var/log/nginx/access.log` is a link to `/dev/stdout`, and `error.log` to `/dev/stderr`'
+        correct: true
+      - 'nginx is built with `error_log stderr` and no access log'
+      - 'Docker reads the files in /var/log/nginx'
+      - 'A syslog daemon inside the image forwards them'
+    explain: 'The configuration still names the usual files; the links send what nginx writes there to the container''s two output streams.'
+
+  - id: e-entry
+    question: '`docker run --rm nginx:1.31.8 cat /etc/nginx/conf.d/default.conf` prints the file without the IPv6 listen line. Why?'
+    options:
+      - text: 'The entrypoint runs the /docker-entrypoint.d scripts only when the command is nginx or nginx-debug'
+        correct: true
+      - 'cat runs before the entrypoint'
+      - 'The IPv6 script runs only on Alpine'
+      - 'The line is added by nginx at start, not to the file'
+    explain: 'With any other command the entrypoint goes straight to `exec "$@"`.'
+
+  - id: e-envsh
+    question: 'You add `/docker-entrypoint.d/25-defaults.envsh`, executable, which exports `SITE_ENV=dev`. Which processes see the variable?'
+    options:
+      - text: 'The entrypoint scripts that run after it, but not nginx'
+        correct: true
+      - 'nginx and its workers'
+      - 'Only the scripts that run before it'
+      - 'None; .envsh files are ignored'
+    explain: 'It is sourced into the loop, which runs in a subshell that ends before `exec`.'
+
+  - id: e-ipv6
+    question: 'Your image copies its own `default.conf` into conf.d. What does the IPv6 listen script do with it?'
+    options:
+      - text: 'Nothing: its checksum differs from the packaged file''s'
+        correct: true
+      - 'Adds `listen [::]:80;` after the first listen line'
+      - 'Replaces it with the packaged file'
+      - 'Stops the container with an error'
+    explain: 'It edits only the packaged file, unchanged; add the IPv6 listen yourself if you want it.'
+
+  - id: e-template
+    question: 'A template uses `${SITE_COLOR}`, and the container has no such variable. What happens?'
+    options:
+      - text: 'The placeholder stays, and nginx stops with `unknown "SITE_COLOR" variable`'
+        correct: true
+      - 'envsubst replaces it with an empty string, and nginx starts'
+      - 'The template step skips the file'
+      - 'The entrypoint asks for the value'
+    explain: 'The step replaces only variables defined in the environment, so nginx sees `${SITE_COLOR}` as one of its own variables.'
+
+  - id: e-env
+    question: 'njs reads `process.env.API_URL`, and the container was started with `-e API_URL=...`. The value is undefined. What fixes it?'
+    options:
+      - text: '`env API_URL;` in the main context of nginx.conf'
+        correct: true
+      - 'An `.envsh` script that exports it'
+      - '`--init`'
+      - '`js_engine qjs;`'
+    explain: 'nginx removes every inherited environment variable except TZ; `env` keeps one, or sets one.'
+
+  - id: e-inode
+    question: '`nginx.conf` is mounted into a container as a single file. You edit it on the host with `sed -i` and reload, and nothing changes. Why?'
+    options:
+      - text: '`sed -i` replaced the file with a new inode; the container still sees the old one'
+        correct: true
+      - 'Reloads do not reread nginx.conf'
+      - 'Bind mounts are copied when the container starts'
+      - 'The mount is read-only'
+    explain: 'Mount the folder, or write the file in place, and recreate the container once.'
+
+  - id: e-rotate
+    question: 'Which statement about Docker''s default json-file logging is true?'
+    options:
+      - text: 'It never rotates the file until `max-size` is set'
+        correct: true
+      - 'It keeps 10 MB per container'
+      - 'It rotates when nginx receives USR1'
+      - 'It discards the error stream'
+    explain: 'Set `--log-opt max-size=... --log-opt max-file=...`, or `log-opts` in daemon.json.'
+
+  - id: e-upgrade
+    question: 'How is nginx upgraded in a container?'
+    options:
+      - text: 'By starting a container from the new image and stopping the old one gracefully'
+        correct: true
+      - 'By sending USR2 to PID 1'
+      - 'By `docker exec` running apt-get upgrade'
+      - 'By `nginx -s reload` after copying a new binary in'
+    explain: 'A master in the foreground ignores USR2, and the FAQ says a non-stop upgrade is not an option with daemon off.'
+
+  - id: e-daemon
+    question: 'A container started with the command `nginx` alone exits a moment later with code 0. Why?'
+    options:
+      - text: 'nginx forked into the background and the first process exited, ending the container'
+        correct: true
+      - 'nginx found no configuration'
+      - 'The entrypoint refused the command'
+      - 'Docker stopped it for having no published port'
+    explain: 'The image''s command is `nginx -g ''daemon off;''` for this reason.'
+
+  - id: e-137
+    question: 'A container exits with code 137 after `docker stop` took ten seconds. Which explanations fit? Choose all that apply.'
+    options:
+      - text: 'A request outlasted the graceful shutdown, and Docker sent SIGKILL when its timeout ran out'
+        correct: true
+      - text: 'PID 1 was a shell script that ignored the stop signal'
+        correct: true
+      - 'nginx received SIGTERM and finished a fast shutdown'
+      - 'The configuration had an error'
+    explain: '137 is 128 + 9, SIGKILL. A fast shutdown and a graceful one that finishes in time both exit 0; a configuration error at start exits 1.'
+
+  - id: e-quit
+    question: 'Why does the official image set `STOPSIGNAL SIGQUIT`?'
+    options:
+      - text: 'SIGQUIT is nginx''s graceful shutdown; Docker''s default SIGTERM is its fast shutdown, which cuts requests'
+        correct: true
+      - 'nginx ignores SIGTERM'
+      - 'SIGQUIT cannot be ignored by PID 1'
+      - 'So that docker stop never needs SIGKILL'
+    explain: 'The graceful shutdown can still end in SIGKILL if it outlasts the timeout.'
+
+  - id: e-exec
+    question: 'A wrapper script prepares a file and then runs `nginx -g ''daemon off;''`. Every stop takes ten seconds. What is the fix?'
+    options:
+      - text: 'Run nginx with `exec`, so that it replaces the shell as PID 1'
+        correct: true
+      - 'Add `--init`'
+      - 'Set `STOPSIGNAL SIGTERM`'
+      - 'Add `trap "" QUIT` to the script'
+    explain: 'With --init the shell still stands between docker-init and nginx, and docker-init signals only its direct child.'
+
+  - id: e-user
+    question: '`docker run --user 101:101 nginx:1.31.8` exits. Which error ends it?'
+    options:
+      - text: 'mkdir() "/var/cache/nginx/client_temp" failed (13: Permission denied)'
+        correct: true
+      - 'bind() to 0.0.0.0:80 failed (13: Permission denied)'
+      - 'the "user" directive makes sense only if the master process runs with super-user privileges'
+      - 'setuid(101) failed'
+    explain: 'The user line only warns, and Docker lets any process bind any port. The unprivileged image moves the temporary paths and the pid file to /tmp.'
+
+  - id: e-caps
+    question: 'With `--cap-drop ALL`, which capabilities must be added back for the official image to serve on port 80 under Docker?'
+    options:
+      - text: 'CHOWN, SETGID and SETUID'
+        correct: true
+      - 'NET_BIND_SERVICE'
+      - 'CHOWN only'
+      - 'SYS_ADMIN'
+    explain: 'CHOWN gives the temporary folders to the nginx user, SETGID and SETUID let the workers switch to it. Docker sets net.ipv4.ip_unprivileged_port_start to 0 in containers.'
+
+  - id: e-bnd
+    question: 'A container of the unprivileged image already has `CapEff: 0000000000000000`. What does adding `--cap-drop ALL` change?'
+    options:
+      - text: 'CapBnd, the bounding set, becomes empty, so nothing in the container can ever gain a capability'
+        correct: true
+      - 'Nothing at all'
+      - 'nginx can no longer bind 8080'
+      - 'The root file system becomes read-only'
+    explain: 'With no-new-privileges as well, even a setuid program cannot raise privileges.'
+
+  - id: e-health
+    question: 'A container''s HEALTHCHECK has failed three times in a row. What does Docker do by itself?'
+    options:
+      - text: 'Marks it unhealthy and nothing more'
+        correct: true
+      - 'Restarts it'
+      - 'Stops it with its stop signal'
+      - 'Removes it from its networks'
+    explain: 'Compose''s depends_on, Swarm and orchestrators act on health; restart policies react only to exits.'
+
+  - id: e-resolve
+    question: 'nginx in Compose proxies to an app whose replicas come and go. Which upstream follows them?'
+    options:
+      - text: '`zone app 64k;`, `resolver 127.0.0.11 valid=5s;` and `server app:8080 resolve;`'
+        correct: true
+      - '`server app:8080;` with `depends_on`'
+      - '`server app:8080 max_fails=0;`'
+      - '`proxy_pass http://app:8080;` with `keepalive 16;`'
+    explain: '`resolve` is open source since 1.27.3. Without `valid=`, nginx would keep Docker''s 600-second answers.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Reload nginx in the running container `web` by running nginx''s own command inside it.'
+    accept:
+      - docker exec web nginx -s reload
+      - docker container exec web nginx -s reload
+    pattern: '^docker (container )?exec web nginx -s reload$'
+    explain: '`docker kill -s HUP web` sends the same signal from outside; neither tests the configuration, so run `nginx -t` first.'
+
+  - id: e-cmd-test
+    kind: command
+    question: 'Test the configuration of the running container `web` and print the configuration it would load, by running nginx inside it.'
+    accept:
+      - docker exec web nginx -T
+      - docker container exec web nginx -T
+    pattern: '^docker (container )?exec web nginx -T$'
+    explain: '`-T` tests like `-t` and prints every file it read, includes and rendered templates too.'
+
+practical:
+  intro: |
+    Three tasks with Docker on the node, each from its own starting point. Every container publishes its port on 127.0.0.1 only.
+  tasks:
+    - id: p-edge
+      title: Lock down the official image
+      goal: |
+        Run a container named `edge` from `nginx:1.31.8`, published on `127.0.0.1:8099` (container port 80), that serves `~/lab/edge/html` read-only as its site. Lock it down: a read-only root file system with tmpfs mounts only where nginx writes, and every capability dropped except the three this image's master needs.
+      setup: |
+        @include shared/nginx-image.sh
+        docker rm -f edge > /dev/null 2>&1
+        mkdir -p /home/learner/lab/edge/html
+        echo "edge ok" > /home/learner/lab/edge/html/index.html
+        chmod 644 /home/learner/lab/edge/html/index.html
+      hints:
+        - "nginx writes its temporary folders to /var/cache/nginx and its pid file to /run."
+        - "The master gives the temporary folders to the nginx user, and the workers switch to it: CHOWN, SETGID, SETUID."
+        - "`docker logs edge` shows the first error; `docker rm -f edge` before trying again."
+      checks:
+        - name: 127.0.0.1:8099 answers edge ok
+          run: curl -sS -m 5 http://127.0.0.1:8099/ 2>&1
+          expect: edge ok
+          within: 30
+        - name: edge runs nginx:1.31.8
+          run: docker inspect -f '{{.Config.Image}}' edge 2>&1
+          expect: nginx:1.31.8
+        - name: The root file system is read-only
+          run: docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' edge 2>&1
+          expect: "true"
+        - name: The master holds CHOWN, SETGID and SETUID and nothing else
+          run: docker exec edge awk '/^CapBnd:/ {print $2}' /proc/1/status 2>&1
+          expect: "00000000000000c1"
+        - name: The site is a read-only mount of ~/lab/edge/html
+          run: docker inspect -f '{{range .Mounts}}{{if eq .Destination "/usr/share/nginx/html"}}{{.Source}} rw={{.RW}}{{end}}{{end}}' edge 2>&1
+          expect: /home/learner/lab/edge/html rw=false
+      solution: |
+        docker run -d --name edge -p 127.0.0.1:8099:80 --read-only --tmpfs /var/cache/nginx --tmpfs /run --cap-drop ALL --cap-add CHOWN --cap-add SETGID --cap-add SETUID -v ~/lab/edge/html:/usr/share/nginx/html:ro nginx:1.31.8
+
+    - id: p-image
+      title: An image that tests itself
+      goal: |
+        `~/lab/web2` holds a Dockerfile, a `site.conf` and a site. The Dockerfile tests the configuration with `RUN nginx -t`, and the build fails. Fix `site.conf` (not the Dockerfile), build the image `lab/web:2`, and run it as a container named `web2` on `127.0.0.1:8095` (container port 80) until Docker reports it healthy.
+      setup: |
+        @include shared/nginx-image.sh
+        docker rm -f web2 > /dev/null 2>&1
+        docker image rm lab/web:2 > /dev/null 2>&1
+        mkdir -p /home/learner/lab/web2/html
+        echo "web2" > /home/learner/lab/web2/html/index.html
+        tee /home/learner/lab/web2/site.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name _;
+            root /usr/share/nginx/html;
+
+            location = /health {
+                access_log off;
+                defualt_type text/plain;
+                return 200 "ok\n";
+            }
+        }
+        EOF
+        tee /home/learner/lab/web2/Dockerfile > /dev/null <<'EOF'
+        FROM nginx:1.31.8
+        COPY site.conf /etc/nginx/conf.d/default.conf
+        COPY html/ /usr/share/nginx/html/
+        RUN nginx -t
+        HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --start-interval=1s \
+            CMD curl -fsS -m 2 -o /dev/null http://127.0.0.1/health || exit 1
+        EOF
+        cp /home/learner/lab/web2/Dockerfile /home/learner/lab/.web2-dockerfile
+      hints:
+        - "`docker build --progress=plain -t lab/web:2 ~/lab/web2` shows nginx's error."
+        - "A directive name is misspelled in the /health location."
+        - "`docker run -d --name web2 -p 127.0.0.1:8095:80 lab/web:2`, then `docker ps` shows (healthy) after a second or two."
+      checks:
+        - name: The Dockerfile is unchanged
+          run: cmp -s /home/learner/lab/web2/Dockerfile /home/learner/lab/.web2-dockerfile && echo unchanged || echo "the Dockerfile was changed"
+          expect: unchanged
+        - name: The image lab/web:2 exists and was built with RUN nginx -t
+          run: docker history --no-trunc --format '{{.CreatedBy}}' lab/web:2 2>&1 | grep -q 'nginx -t' && echo "built with nginx -t" || echo "no image lab/web:2 with a nginx -t step"
+          expect: built with nginx -t
+        - name: web2 runs lab/web:2 and answers web2
+          run: |
+            img=$(docker inspect -f '{{.Config.Image}}' web2 2>&1)
+            body=$(curl -sS -m 5 http://127.0.0.1:8095/ 2>&1)
+            echo "$img $body"
+          expect: lab/web:2 web2
+          within: 30
+        - name: web2 is healthy
+          run: docker inspect -f '{{.State.Health.Status}}' web2 2>&1
+          expect: healthy
+          within: 60
+      solution: |
+        sed -i 's/defualt_type/default_type/' ~/lab/web2/site.conf
+        docker build -q -t lab/web:2 ~/lab/web2
+        docker run -d --name web2 -p 127.0.0.1:8095:80 lab/web:2
+
+    - id: p-stop
+      title: Downloads that survive a stop
+      goal: |
+        The container `long` serves `~/lab/long` with its own `nginx.conf`, which sends files under `/files/` at 100 KB a second, so a download of `2m.bin` takes about twenty seconds. It was started with the wrong stop settings: every `docker stop long` cuts the downloads in progress. Recreate `long`, with the same image, mount, command and port (`127.0.0.1:8096`), so that a plain `docker stop long` lets downloads of up to 25 seconds finish.
+      setup: |
+        @include shared/nginx-image.sh
+        docker rm -f long > /dev/null 2>&1
+        mkdir -p /home/learner/lab/long/html/files
+        echo "long" > /home/learner/lab/long/html/index.html
+        [ -s /home/learner/lab/long/html/files/2m.bin ] || head -c 2097152 /dev/zero > /home/learner/lab/long/html/files/2m.bin
+        tee /home/learner/lab/long/nginx.conf > /dev/null <<'EOF'
+        worker_processes 1;
+        error_log /var/log/nginx/error.log notice;
+
+        events {
+            worker_connections 1024;
+        }
+
+        http {
+            access_log /var/log/nginx/access.log;
+
+            server {
+                listen 80;
+                root /long/html;
+
+                location /files/ {
+                    limit_rate 100k;
+                }
+            }
+        }
+        EOF
+        docker run -d --name long --stop-signal SIGTERM -p 127.0.0.1:8096:80 -v /home/learner/lab/long:/long:ro nginx:1.31.8 nginx -c /long/nginx.conf -g 'daemon off;' > /dev/null
+        i=0; until curl -s -m 2 -o /dev/null http://127.0.0.1:8096/ || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+      hints:
+        - "`docker inspect -f '{{.Config.StopSignal}} {{.Config.StopTimeout}}' long` shows the stop settings."
+        - "Leave the stop signal to the image (SIGQUIT, a graceful shutdown) and give Docker more than 25 seconds before SIGKILL."
+        - "`docker rm -f long`, then `docker run -d --name long --stop-timeout 30 ...` with the same mount and command."
+      checks:
+        - name: long answers on 127.0.0.1:8096
+          run: curl -sS -m 5 http://127.0.0.1:8096/ 2>&1
+          expect: long
+          within: 30
+        - name: long keeps the same command and mount
+          run: docker inspect -f '{{join .Config.Cmd " "}} | {{range .Mounts}}{{.Source}}:{{.Destination}}{{end}}' long 2>&1
+          expect: "nginx -c /long/nginx.conf -g daemon off; | /home/learner/lab/long:/long"
+        - name: The stop signal is SIGQUIT, a graceful shutdown
+          run: docker inspect -f '{{.Config.StopSignal}}' long 2>&1
+          expect: SIGQUIT
+        - name: Docker waits at least 25 seconds before SIGKILL
+          run: |
+            t=$(docker inspect -f '{{if .Config.StopTimeout}}{{.Config.StopTimeout}}{{else}}10{{end}}' long 2>/dev/null)
+            [ -n "$t" ] && [ "$t" -ge 25 ] 2>/dev/null && echo "timeout of 25 s or more" || echo "stop timeout is ${t:-unknown} s"
+          expect: timeout of 25 s or more
+        - name: nginx is PID 1
+          run: docker exec long cat /proc/1/comm 2>&1
+          expect: nginx
+      solution: |
+        docker rm -f long
+        docker run -d --name long --stop-timeout 30 -p 127.0.0.1:8096:80 -v ~/lab/long:/long:ro nginx:1.31.8 nginx -c /long/nginx.conf -g 'daemon off;'

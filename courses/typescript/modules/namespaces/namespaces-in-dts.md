@@ -1,7 +1,7 @@
 ---
 id: namespaces-in-dts
 title: "Namespaces in .d.ts"
-summary: "You will rarely write a namespace, but you will read them constantly in declaration files — `declare namespace` groups the types a library exposes, and the compiler even emits that form when it writes a `.d.ts` for a namespace of your own. This lesson generates a declaration file from a namespace to see the shape, then reads an ambient `declare namespace` that types a global API, confirming that the `.d.ts` must be part of the compilation for its names to resolve. The goal is fluent reading: recognising the construct and knowing what it promises."
+summary: "You will rarely write a namespace, but you will read them constantly in declaration files: `declare namespace` groups the types a library exposes, and the compiler even emits that form when it writes a `.d.ts` for a namespace of your own. This lesson generates a declaration file from a namespace to see the shape, then reads an ambient `declare namespace` that types a global API, confirming that the `.d.ts` must be part of the compilation for its names to resolve. The goal is fluent reading: recognising the construct and knowing what it promises."
 minutes: 25
 objectives:
   - "Emit a `.d.ts` from a namespace and read the `declare namespace` it produces"
@@ -10,17 +10,17 @@ objectives:
   - "Include an ambient `.d.ts` in a compilation so its names resolve"
   - "Recognise why a missing declaration file raises `TS2304`"
 sources:
-  - title: "TypeScript Handbook: Declaration Files — Library Structures"
+  - title: "TypeScript Handbook: Declaration Files (Library Structures)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/library-structures.html
   - title: "TypeScript Handbook: Namespaces"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html
-  - title: "TypeScript Handbook: Declaration Files — Deep Dive"
+  - title: "TypeScript Handbook: Declaration Files (Deep Dive)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/deep-dive.html
 resources:
-  - title: "TypeScript Handbook: Declaration File Templates — Global .d.ts"
+  - title: "TypeScript Handbook: Declaration File Templates (Global .d.ts)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/templates/global-d-ts.html
     kind: docs
-    note: "The template for a library that exposes a global. It uses `declare namespace` to group the global's members — the exact shape this lesson reads. Writing these in full is the subject of the declaration-files module."
+    note: "The template for a library that exposes a global. It uses `declare namespace` to group the global's members, the exact shape this lesson reads. Writing these in full is the subject of the declaration-files module."
   - title: "DefinitelyTyped repository"
     url: https://github.com/DefinitelyTyped/DefinitelyTyped
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## The compiler writes namespaces too
 
-When TypeScript emits a declaration file for a namespace, it uses `declare namespace` — the same form you read in library typings. Write a small namespace and ask the compiler for its `.d.ts`:
+When TypeScript emits a declaration file for a namespace, it uses `declare namespace`, the same form you read in library typings. Write a small namespace and ask the compiler for its `.d.ts`:
 
 ```console runnable
 $ mkdir -p ~/lab/namespaces/dts
@@ -70,13 +70,13 @@ declare namespace Money {
 }
 ```
 
-Read the `.d.ts` closely, because this is the form you meet in the wild. `declare namespace Money` says "a value called `Money` exists; here is its shape." The `declare` keyword marks it as **ambient** — a description of something that exists elsewhere, with no body and no runtime code. Inside, `function format(a: Amount): string;` has a signature and a semicolon but no implementation, and `const zero: Amount;` names a constant with no value. A declaration file is types only: it tells the compiler what is there, and promises nothing runs. The members are not marked `export` here because, inside an ambient `declare namespace`, everything declared is visible on the namespace — the generated form drops the keyword.
+Read the `.d.ts` closely, because this is the form you meet in the wild. `declare namespace Money` says "a value called `Money` exists; here is its shape." The `declare` keyword marks it as **ambient**: a description of something that exists elsewhere, with no body and no runtime code. Inside, `function format(a: Amount): string;` has a signature and a semicolon but no implementation, and `const zero: Amount;` names a constant with no value. A declaration file is types only: it tells the compiler what is there, and promises nothing runs. The members are not marked `export` here because, inside an ambient `declare namespace`, everything declared is visible on the namespace. The generated form drops the keyword.
 
 ```quiz
 id: nid-what-is-declare
 question: "In a `.d.ts`, what does `declare namespace Money { function format(a: Amount): string; }` provide?"
 options:
-  - text: "A type-only description of a `Money` value and its `format` member — no implementation, no runtime code"
+  - text: "A type-only description of a `Money` value and its `format` member: no implementation, no runtime code"
     correct: true
   - "A runnable namespace that builds a `Money` object when imported"
   - "A class named `Money` with a static `format` method"
@@ -86,7 +86,7 @@ explain: "A declaration file carries types only. `declare namespace` describes t
 
 ## Reading an ambient namespace that types a global
 
-The most common reason a library ships `declare namespace` is to type a **global** — an object that exists at runtime (loaded by a script tag, injected by a host, polyfilled) but has no `import`. The declaration file describes that global's API. Here is a stand-in: a `.d.ts` that says a global `Legacy` exists with a `connect` function and an `Options` type.
+The most common reason a library ships `declare namespace` is to type a **global**: an object that exists at runtime (loaded by a script tag, injected by a host, polyfilled) but has no `import`. The declaration file describes that global's API. Here is a stand-in: a `.d.ts` that says a global `Legacy` exists with a `connect` function and an `Options` type.
 
 ```console runnable
 $ cat > legacy.d.ts <<'EOF'
@@ -105,7 +105,7 @@ console.log(line.length)
 EOF
 ```
 
-`consumer.ts` uses `Legacy` as if it were a global in scope — no import, just `Legacy.connect(...)`. The types come entirely from the declaration file. Type-check the two together and the compiler is satisfied, because the ambient namespace tells it `Legacy.connect` takes a URL and an `Options` and returns a `string`:
+`consumer.ts` uses `Legacy` as if it were a global in scope, with no import, just `Legacy.connect(...)`. The types come entirely from the declaration file. Type-check the two together and the compiler is satisfied, because the ambient namespace tells it `Legacy.connect` takes a URL and an `Options` and returns a `string`:
 
 ```console runnable
 $ tsc --noEmit legacy.d.ts consumer.ts
@@ -114,7 +114,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean, exit 0. The `.d.ts` supplied the shape; `{ retries: 3 }` matched `Options`, and `dsn` was typed `string`, so assigning it to `line: string` was fine. No code ran — this is a pure type-check, which is exactly how you consume a global API that something else provides at runtime.
+Clean, exit 0. The `.d.ts` supplied the shape; `{ retries: 3 }` matched `Options`, and `dsn` was typed `string`, so assigning it to `line: string` was fine. No code ran. This is a pure type-check, which is exactly how you consume a global API that something else provides at runtime.
 
 ## The declaration must be in the compilation
 
@@ -125,7 +125,7 @@ $ tsc --noEmit consumer.ts
 consumer.ts(1,13): error TS2304: Cannot find name 'Legacy'.
 ```
 
-`TS2304: Cannot find name 'Legacy'` is the compiler saying the name is nowhere in scope. A real project pulls the declaration in through its `tsconfig` — the `include` globs, the `types`/`typeRoots` settings, or a package's bundled typings — so you do not pass files by hand. But the principle is the one shown here: an ambient `declare namespace` is only as present as the compilation that includes it. When a global type is "missing" despite the `.d.ts` existing, the fix is almost always to get that file into the program, not to change the declaration. (The mechanics of including declaration files belong to [[tsconfig-in-depth]] and [[module-resolution]].)
+`TS2304: Cannot find name 'Legacy'` is the compiler saying the name is nowhere in scope. A real project pulls the declaration in through its `tsconfig` (the `include` globs, the `types`/`typeRoots` settings, or a package's bundled typings), so you do not pass files by hand. But the principle is the one shown here: an ambient `declare namespace` is only as present as the compilation that includes it. When a global type is "missing" despite the `.d.ts` existing, the fix is almost always to get that file into the program, not to change the declaration. (The mechanics of including declaration files belong to [[tsconfig-in-depth]] and [[module-resolution]].)
 
 ```quiz
 id: nid-2304
@@ -140,9 +140,9 @@ explain: "An ambient `declare namespace` resolves only when its `.d.ts` is in th
 ```
 
 ```mistakes
-- **Expecting a `.d.ts` to run.** A declaration file is types only — signatures and `declare`d shapes, no bodies. The runtime value it describes comes from somewhere else.
+- **Expecting a `.d.ts` to run.** A declaration file is types only: signatures and `declare`d shapes, no bodies. The runtime value it describes comes from somewhere else.
 - **Adding an `import` for an ambient global.** A global typed by `declare namespace` is already in scope once its `.d.ts` is in the compilation. Importing it is wrong; include the declaration instead.
-- **Reading `declare` as an error.** `declare` is correct and required in ambient contexts; it marks "this exists elsewhere". Its absence inside a generated `declare namespace` is also correct — members there are visible without the `export` keyword.
+- **Reading `declare` as an error.** `declare` is correct and required in ambient contexts; it marks "this exists elsewhere". Its absence inside a generated `declare namespace` is also correct: members there are visible without the `export` keyword.
 - **Assuming a missing global type means the typings are broken.** Usually the `.d.ts` is fine but not included. Check the compilation (`include`, `types`) before suspecting the declaration.
 ```
 
@@ -198,7 +198,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/namespaces/ambient
 hints:
-  - 'The `.d.ts` holds `declare namespace Sdk { function version(): string }` — a signature, no body.'
+  - 'The `.d.ts` holds `declare namespace Sdk { function version(): string }`: a signature, no body.'
   - '`use.ts` uses `Sdk.version()` with no import; the type comes from the `.d.ts`.'
   - 'Checking `use.ts` alone raises `TS2304: Cannot find name ''Sdk''`.'
 checks:

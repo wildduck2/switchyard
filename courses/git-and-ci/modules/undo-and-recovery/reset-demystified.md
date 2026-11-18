@@ -144,7 +144,7 @@ Thursday: ?
 $ cd ..
 ```
 
-The branch is one commit back and that is all that happened. The index still holds what it held, so the Wednesday line that was in the commit we just stepped off is now a staged change — `rota.md` shows `MM`, modified in the index and modified again in the worktree. The staged diff grew to include it.
+The branch is one commit back and that is all that happened. The index still holds what it held, so the Wednesday line that was in the commit we just stepped off is now a staged change: `rota.md` shows `MM`, modified in the index and modified again in the worktree. The staged diff grew to include it.
 
 This is the mode behind the idiom for redoing a commit: `git reset --soft HEAD~1` leaves everything staged exactly as the commit had it, ready to be committed again with a different message or with more work added.
 
@@ -229,7 +229,7 @@ The branch, the index and the files all moved. The staged Rye line is gone, the 
 
 `--merge` and `--keep` both exist to move the branch without throwing away what you are in the middle of. They are the modes to reach for when you have work in progress and still need to move. They differ in one case, and the difference is worth knowing before you need it.
 
-`--merge` resets the index, updates the files that differ between the two commits, and keeps the difference between your index and your worktree — which is another way of saying it keeps unstaged edits and nothing else.
+`--merge` resets the index, updates the files that differ between the two commits, and keeps the difference between your index and your worktree, which is another way of saying it keeps unstaged edits and nothing else.
 
 ```console runnable
 $ cp -r yard merge
@@ -281,7 +281,7 @@ $ cd ..
 
 Two runs, two outcomes. In the first, `rota.md` has an unstaged edit and is also one of the files that differ between the two commits, so the reset refuses: the entry is not up to date, and the index could not be reset. The first line is the complaint and the second says nothing was done. Status is exactly as it was.
 
-In the second copy the unstaged edit is dropped first, leaving only the staged Rye line. Now the reset runs — and the Rye line is gone. It was in the index and in the worktree with nothing between them, so by the rule above there was no unstaged difference to preserve, and the index was reset. A staged change that `--merge` does not consider local work is deleted without a word.
+In the second copy the unstaged edit is dropped first, leaving only the staged Rye line. Now the reset runs, and the Rye line is gone. It was in the index and in the worktree with nothing between them, so by the rule above there was no unstaged difference to preserve, and the index was reset. A staged change that `--merge` does not consider local work is deleted without a word.
 
 ## --keep, which refuses rather than overwrite
 
@@ -572,7 +572,7 @@ Ten copies, each showing what one mode did, and the original still holding the s
 
 `git reset -- <path>` sets index entries from a commit and never moves the branch. `git reset` alone unstages everything. There is no `--hard` with paths.
 
-A reset writes `ORIG_HEAD` and a reflog entry, so `git reset --hard ORIG_HEAD` undoes it — but only the commits. Uncommitted work that a `--hard` removed was never recorded anywhere.
+A reset writes `ORIG_HEAD` and a reflog entry, so `git reset --hard ORIG_HEAD` undoes it, but only the commits. Uncommitted work that a `--hard` removed was never recorded anywhere.
 
 `git reset --merge` with no commit abandons a conflicted merge, which is what `git merge --abort` does.
 
@@ -676,7 +676,7 @@ title: Unstage one file out of two
 goal: |
   In `~/lab/undo-and-recovery/both/yard` two files are staged: the Rye line in `loaves.md` and the Thursday line in `rota.md`.
 
-  The rota change is ready to commit. The loaves change is not — it should stay in the file but come out of the staging area.
+  The rota change is ready to commit. The loaves change is not: it should stay in the file but come out of the staging area.
 
   Take `loaves.md` out of the index without moving the branch and without changing a single file.
 hints:
@@ -718,7 +718,7 @@ solution: |
 id: reset-keep-your-edits
 title: Step back a commit without losing the edit
 goal: |
-  `~/lab/undo-and-recovery/careful/yard` is on `Add Wednesday`, and the Rye line in `loaves.md` is staged. The Wednesday commit turned out to be wrong and the branch has to go back one commit — but the Rye line is real work and has to survive.
+  `~/lab/undo-and-recovery/careful/yard` is on `Add Wednesday`, and the Rye line in `loaves.md` is staged. The Wednesday commit turned out to be wrong and the branch has to go back one commit, but the Rye line is real work and has to survive.
 
   Move the branch back to `Add Tuesday and the loaves` with the mode that keeps what you have changed and would have refused rather than overwrite it.
 

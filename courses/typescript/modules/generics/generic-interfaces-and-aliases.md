@@ -1,7 +1,7 @@
 ---
 id: generic-interfaces-and-aliases
 title: Generic interfaces and aliases
-summary: "A type parameter is not only for functions — an interface or a type alias can take one too, so a single declaration describes a family of shapes. A `Box<T>` holds a value of whatever type you name; a `Pair<A, B>` is a tuple of two; a `Result<T>` is a success carrying a `T` or a failure carrying a message. This lesson writes generic interfaces and generic aliases, reads them back in a declaration file, and meets the error you get when you use a generic type but forget to supply its argument."
+summary: "A type parameter is not only for functions: an interface or a type alias can take one too, so a single declaration describes a family of shapes. A `Box<T>` holds a value of whatever type you name; a `Pair<A, B>` is a tuple of two; a `Result<T>` is a success carrying a `T` or a failure carrying a message. This lesson writes generic interfaces and generic aliases, reads them back in a declaration file, and meets the error you get when you use a generic type but forget to supply its argument."
 minutes: 23
 objectives:
   - "Declare a generic interface like `Box<T>` and use it with a type argument"
@@ -71,7 +71,7 @@ declare const numBox: Box<number>;
 declare const strBox: Box<string>;
 ```
 
-`Box<T>` is one interface that works for any `T`. When you *use* it you supply the argument: `Box<number>` is the box whose `value` is a `number` and whose `get()` returns a `number`; `Box<string>` is the string version. The two uses share one declaration but are checked as distinct types — assign a string to `numBox.value` and the compiler complains. Run it to confirm the runtime is ordinary objects:
+`Box<T>` is one interface that works for any `T`. When you *use* it you supply the argument: `Box<number>` is the box whose `value` is a `number` and whose `get()` returns a `number`; `Box<string>` is the string version. The two uses share one declaration but are checked as distinct types: assign a string to `numBox.value` and the compiler complains. Run it to confirm the runtime is ordinary objects:
 
 ```console runnable
 $ node box.ts
@@ -81,7 +81,7 @@ duck
 
 ## A generic alias: tuples and unions
 
-A type alias takes a type parameter the same way, and because an alias can name *any* type — not just an object — a generic alias can describe a tuple or a union that an interface cannot. Here are two: a `Pair` tuple and a `Result` union that is either a success carrying a value or a failure carrying a message:
+A type alias takes a type parameter the same way, and because an alias can name *any* type, not just an object, a generic alias can describe a tuple or a union that an interface cannot. Here are two: a `Pair` tuple and a `Result` union that is either a success carrying a value or a failure carrying a message:
 
 ```console runnable
 $ cat > alias.ts <<'EOF'
@@ -107,7 +107,7 @@ $ node alias.ts
 { ok: false, error: 'not found' }
 ```
 
-`Pair<A, B>` names the tuple type `[A, B]` — two type parameters, filled in as `Pair<number, number>`. `ApiResult<T>` names a union whose success branch carries a `T`; `ApiResult<{ id: number }>` is a result that, when `ok`, holds a `{ id: number }`. This is the shape of almost every typed API wrapper you will write, and it is a generic alias because the payload type changes from call to call.
+`Pair<A, B>` names the tuple type `[A, B]`: two type parameters, filled in as `Pair<number, number>`. `ApiResult<T>` names a union whose success branch carries a `T`; `ApiResult<{ id: number }>` is a result that, when `ok`, holds a `{ id: number }`. This is the shape of almost every typed API wrapper you will write, and it is a generic alias because the payload type changes from call to call.
 
 ```quiz
 id: gia-alias-union
@@ -138,7 +138,7 @@ $ tsc --noEmit requiresarg.ts
 requiresarg.ts(5,12): error TS2314: Generic type 'Box<T>' requires 1 type argument(s).
 ```
 
-`TS2314` is the "you forgot the type argument" error: `Box` on its own is incomplete, and the fix is to write `Box<number>` (or whatever the value is). The exception is a type parameter with a *default*, which lets you omit the argument — the subject of a later lesson in this module. Until a type has a default, name its argument every time you use it.
+`TS2314` is the "you forgot the type argument" error: `Box` on its own is incomplete, and the fix is to write `Box<number>` (or whatever the value is). The exception is a type parameter with a *default*, which lets you omit the argument, the subject of a later lesson in this module. Until a type has a default, name its argument every time you use it.
 
 ```quiz
 id: gia-requires-arg
@@ -153,7 +153,7 @@ explain: "A generic type needs its argument when you use it, unless the paramete
 ```
 
 ```mistakes
-- **Referring to a generic type with no argument.** `Box`, `Pair`, `ApiResult` alone are TS2314. Write `Box<number>`, `Pair<string, number>` — the argument is part of using the type.
+- **Referring to a generic type with no argument.** `Box`, `Pair`, `ApiResult` alone are TS2314. Write `Box<number>`, `Pair<string, number>`: the argument is part of using the type.
 - **Reaching for an interface to name a union.** A union or tuple is not an object shape, so it has to be a type alias. Use an interface for an object, an alias for the rest.
 - **Confusing declaring with using.** `interface Box<T>` *declares* the parameter; `Box<number>` *supplies* it. The `<T>` on the declaration is a placeholder; the `<number>` at the use is the real type.
 - **Forgetting the payload type can be generic too.** A `Result` with a fixed `data` of `unknown` throws away the type. Make the payload a type parameter so each result remembers what it carries.
@@ -171,7 +171,7 @@ goal: |
   42
   ```
 
-  Then emit a declaration file and confirm the result is typed `Box<number>` — the type parameter flowed from the argument into the interface.
+  Then emit a declaration file and confirm the result is typed `Box<number>`: the type parameter flowed from the argument into the interface.
 setup: |
   mkdir -p /home/learner/lab/generics
 hints:

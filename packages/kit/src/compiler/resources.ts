@@ -2,6 +2,7 @@ import type { Resource, ResourceKind, Source } from "../types"
 import { RESOURCE_KINDS } from "../types"
 import { ContentError } from "./errors"
 import { frontmatter } from "./frontmatter"
+import { linkProse, noEmDash } from "./prose"
 import { list, type Obj, str, yamlAt } from "./yaml"
 
 function url(v: string, file: string, what: string) {
@@ -49,5 +50,7 @@ export function lessonLinks(src: string, file: string): { sources: Source[]; res
 
 /** course-wide resources from course.yaml */
 export function courseResources(src: string, file: string): Resource[] {
-  return resources(yamlAt(src, file, 1), file)
+  const r = resources(yamlAt(src, file, 1), file)
+  noEmDash(linkProse(r), src, file)
+  return r
 }

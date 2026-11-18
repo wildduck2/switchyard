@@ -55,7 +55,7 @@ ref: refs/heads/main	HEAD
 
 The lab has a bare repository under `srv`, a clone of it in `work`, and a `git daemon` listening on `127.0.0.1:9420` with that `srv` directory as its base path. Nothing leaves the machine: the daemon is bound to the loopback address, which is what makes it safe to poke at. [[hosting-and-transports]] sets the daemon up properly; here it is only a mouth to listen to.
 
-`git ls-remote` over `git://` prints five lines — `HEAD`, two branches, the tag `v1` and the commit that tag points at. `--symref` adds one more line at the top saying `HEAD` is `refs/heads/main`. Both of those answers arrived in the same handful of bytes, and the rest of this lesson is about those bytes.
+`git ls-remote` over `git://` prints five lines: `HEAD`, two branches, the tag `v1` and the commit that tag points at. `--symref` adds one more line at the top saying `HEAD` is `refs/heads/main`. Both of those answers arrived in the same handful of bytes, and the rest of this lesson is about those bytes.
 
 ## The exchange, one packet at a time
 
@@ -76,9 +76,9 @@ ls-remote> 0000
 
 `GIT_TRACE_PACKET=1` prints every packet Git sends or receives. Each line starts with a timestamp, the source file that logged it, the word `packet:`, the name of the program doing the talking, and then `>` for sent or `<` for received. The first command shows a line in full; from here on the output is trimmed to the part that matters with a `sed` that throws away everything up to `packet:` and a `cut` that keeps the first fifty-eight columns.
 
-Read the trimmed exchange from the top. The client sends one packet — the service name, the path, and a `host` parameter, with the `\0` in the trace standing for a NUL byte that separates them. The server answers with six packets: five ref lines and a `0000`. Then the client sends `0000` of its own and hangs up, because `ls-remote` wanted nothing but the list.
+Read the trimmed exchange from the top. The client sends one packet: the service name, the path, and a `host` parameter, with the `\0` in the trace standing for a NUL byte that separates them. The server answers with six packets: five ref lines and a `0000`. Then the client sends `0000` of its own and hangs up, because `ls-remote` wanted nothing but the list.
 
-Two things are worth noticing. The first server packet is longer than the others — the `\0` after `HEAD` is where the capability list starts, and the trimmed view cuts it off. And the `0000` is not an empty line; it is a packet whose length field is zero, which is how one side says *that is the end of this list*.
+Two things are worth noticing. The first server packet is longer than the others: the `\0` after `HEAD` is where the capability list starts, and the trimmed view cuts it off. And the `0000` is not an empty line; it is a packet whose length field is zero, which is how one side says *that is the end of this list*.
 
 ## What the server said it can do
 
@@ -161,13 +161,13 @@ $ tail -c 4 adv.bin; print
 0000
 ```
 
-Nothing about this requires Git on the client side. The request is one packet: the payload is `git-upload-pack /yard.git`, a NUL, `host=127.0.0.1`, another NUL — forty-one bytes — so the length field is forty-five, which is `002d` in hexadecimal. Send that down a socket with `nc`, follow it with a `0000` so the server knows the conversation is over, and the whole advertisement comes back: five hundred and fourteen bytes.
+Nothing about this requires Git on the client side. The request is one packet: the payload is `git-upload-pack /yard.git`, a NUL, `host=127.0.0.1`, another NUL (forty-one bytes), so the length field is forty-five, which is `002d` in hexadecimal. Send that down a socket with `nc`, follow it with a `0000` so the server knows the conversation is over, and the whole advertisement comes back: five hundred and fourteen bytes.
 
-Now take it apart. The first four bytes are `0109`, which is 265 in decimal, so the first packet is 265 bytes including those four. Reading 265 bytes and skipping the length field gives a payload that splits on its NUL into the `HEAD` ref line and the capability list from the previous block. Everything after byte 265 is the rest of the advertisement, and because each ref packet ends with a line feed, `cut` reads them as lines: four prefixes — `003d`, `0041`, `003a`, `003d` — and a final `0000`.
+Now take it apart. The first four bytes are `0109`, which is 265 in decimal, so the first packet is 265 bytes including those four. Reading 265 bytes and skipping the length field gives a payload that splits on its NUL into the `HEAD` ref line and the capability list from the previous block. Everything after byte 265 is the rest of the advertisement, and because each ref packet ends with a line feed, `cut` reads them as lines: four prefixes (`003d`, `0041`, `003a`, `003d`) and a final `0000`.
 
 Check one of those by hand. `003d` is 61, and the packet it labels is four bytes of length, forty of object name, one space, fifteen of `refs/heads/main` and one line feed: sixty-one. The prefix counts itself.
 
-Cutting the prefixes off the front prints the four ref lines, followed by one empty line — the flush packet, which has a length and nothing else. The last four bytes of the file are `0000`, which is where the advertisement ends.
+Cutting the prefixes off the front prints the four ref lines, followed by one empty line, the flush packet, which has a length and nothing else. The last four bytes of the file are `0000`, which is where the advertisement ends.
 
 ## What the specification promises
 
@@ -196,7 +196,7 @@ $ MANWIDTH=78 git help protocol-common | col -bx | grep -c "65516"
 2
 ```
 
-None of that was folklore. `git help protocol-common` is the pkt-line format, installed with Git, and it says the four leading bytes are the total length in hexadecimal *including* the four bytes that hold it — the thing we just measured. The grammar underneath is four lines long: a pkt-line is a data packet or a flush packet, a data packet is a length followed by length-minus-four bytes, and a flush packet is the literal `0000`.
+None of that was folklore. `git help protocol-common` is the pkt-line format, installed with Git, and it says the four leading bytes are the total length in hexadecimal *including* the four bytes that hold it, the thing we just measured. The grammar underneath is four lines long: a pkt-line is a data packet or a flush packet, a data packet is a length followed by length-minus-four bytes, and a flush packet is the literal `0000`.
 
 The page is careful about one distinction that catches people out: a flush packet is not an empty packet. `0000` is a signal; `0004` would be a packet with a zero-byte payload, and the page says implementations should not send one. The maximum payload is 65516 bytes, mentioned twice on the page, which is why a long side-band stream arrives as many packets rather than one enormous one.
 
@@ -228,7 +228,7 @@ SYMREF
        master. This capability can be repeated to represent multiple symrefs.
 ```
 
-`git help protocol-capabilities` has one section per capability, and the section headers alone are a useful index. Look up `ofs-delta` and the answer is three lines: the pack may contain deltas that refer to their base by position in the pack rather than by object name — the `OBJ_OFS_DELTA` encoding from [[packs-and-performance]]. Look up `symref` and the page explains the parameter format and says servers should include it for `HEAD`.
+`git help protocol-capabilities` has one section per capability, and the section headers alone are a useful index. Look up `ofs-delta` and the answer is three lines: the pack may contain deltas that refer to their base by position in the pack rather than by object name, the `OBJ_OFS_DELTA` encoding from [[packs-and-performance]]. Look up `symref` and the page explains the parameter format and says servers should include it for `HEAD`.
 
 This is the habit worth taking from the lesson. A capability name in a trace is a lookup, not a guess: the page is on the machine, it is one command away, and it is the same text the people implementing the other end of the connection are reading.
 
@@ -266,7 +266,7 @@ include-tag
 
 Fetching talks to `git-upload-pack`. Pushing talks to `git-receive-pack`, which advertises its refs the same way and its own set of capabilities. A dry-run push to the bare repository shows it: three ref packets, a flush, and then the same packets read back by the `push` process on the other side of the pipe.
 
-Sorting both capability lists and comparing them separates three groups. Only `receive-pack` offers `atomic`, `delete-refs`, `quiet`, `report-status` and `report-status-v2` — all of them about applying updates and reporting what happened to each ref. Both offer `ofs-delta`, `side-band-64k`, `object-format=sha1` and the agent string, because pack encoding and multiplexing are the same problem in both directions. Everything else — `deepen-not`, `deepen-relative`, `deepen-since`, `include-tag` and the rest — belongs to fetching, where the client is choosing how much history to ask for.
+Sorting both capability lists and comparing them separates three groups. Only `receive-pack` offers `atomic`, `delete-refs`, `quiet`, `report-status` and `report-status-v2`, all of them about applying updates and reporting what happened to each ref. Both offer `ofs-delta`, `side-band-64k`, `object-format=sha1` and the agent string, because pack encoding and multiplexing are the same problem in both directions. Everything else (`deepen-not`, `deepen-relative`, `deepen-since`, `include-tag` and the rest) belongs to fetching, where the client is choosing how much history to ask for.
 
 The shape of the conversation is identical. Only the vocabulary changes with the direction.
 
@@ -284,7 +284,7 @@ status 128
 
 Ask the daemon for a repository it does not have. The request goes out as usual, and the answer is a single packet beginning with `ERR`, which Git turns into `fatal: remote error:` and an exit status of 128. The text after `ERR` is only that informative because the daemon was started with `--informative-errors`; without it the server is deliberately vague, so that a stranger cannot map which repositories exist by probing names.
 
-That is the whole protocol in miniature: one framing rule, a list of what each side can do, and packets all the way down — including the ones that carry bad news.
+That is the whole protocol in miniature: one framing rule, a list of what each side can do, and packets all the way down, including the ones that carry bad news.
 
 ## Practice
 
@@ -484,13 +484,13 @@ solution: |
 id: pkt-what-the-length-counts
 question: "A packet begins with the four bytes `003d`. How many bytes of payload follow the length field?"
 options:
-  - text: "57 — the length is 61 and it counts the four bytes of the length field itself"
+  - text: "57: the length is 61 and it counts the four bytes of the length field itself"
     correct: true
-  - text: "61 — the length field counts only what comes after it"
+  - text: "61: the length field counts only what comes after it"
   - text: "3d in hexadecimal, so 61 bytes of payload plus a line feed the length does not count"
   - text: "It depends on the capability in use; `side-band-64k` changes how the length is read"
 explain: |
-  `gitprotocol-common` is explicit: the pkt-len is the total length of the line in hexadecimal, and it includes the four bytes used to hold it. `003d` is 61 bytes on the wire, of which four are the prefix and 57 are payload — for a ref line, that is the forty-character object name, a space, the ref name and a trailing line feed.
+  `gitprotocol-common` is explicit: the pkt-len is the total length of the line in hexadecimal, and it includes the four bytes used to hold it. `003d` is 61 bytes on the wire, of which four are the prefix and 57 are payload. For a ref line, that is the forty-character object name, a space, the ref name and a trailing line feed.
 ```
 
 ```quiz
@@ -503,14 +503,14 @@ options:
   - text: "`0000` ends the connection, while `0004` ends the current list and keeps the connection open"
   - text: "`0004` is the flush packet in protocol v2, and `0000` is the v0 spelling"
 explain: |
-  The manual draws this line itself: a pkt-line with a length field of zero is a special case that must be handled differently from an empty pkt-line, and implementations should not send `0004`. A flush ends a list — the ref advertisement, a section of a v2 response — and the connection usually carries on afterwards.
+  The manual draws this line itself: a pkt-line with a length field of zero is a special case that must be handled differently from an empty pkt-line, and implementations should not send `0004`. A flush ends a list (the ref advertisement, a section of a v2 response) and the connection usually carries on afterwards.
 ```
 
 ```quiz
 id: pkt-capability-direction
 question: "A trace shows the server advertising `report-status-v2` and `delete-refs`, and no `deepen-since`. Which service is on the other end?"
 options:
-  - text: "`git-receive-pack` — those capabilities are about applying ref updates and reporting the result, which is the push side"
+  - text: "`git-receive-pack`: those capabilities are about applying ref updates and reporting the result, which is the push side"
     correct: true
   - text: "`git-upload-pack` with shallow support turned off in the configuration"
   - text: "Either one; the capability set depends on the transport rather than the service"

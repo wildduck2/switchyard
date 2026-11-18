@@ -1,7 +1,7 @@
 ---
 id: what-namespaces-are
 title: "What namespaces are"
-summary: "A namespace is TypeScript's own pre-module way to group code under one name: the `namespace` keyword wraps declarations in a block, their `export`ed members hang off a single object, and that object is built at runtime by an emitted function — TypeScript calls these *internal modules*, and they predate the `import`/`export` modules the language now shares with JavaScript. This lesson writes a namespace, runs it, compiles it to read the function TypeScript emits, and explains why ES modules replaced namespaces for almost everything you write today."
+summary: "A namespace is TypeScript's own pre-module way to group code under one name: the `namespace` keyword wraps declarations in a block, their `export`ed members hang off a single object, and that object is built at runtime by an emitted function. TypeScript calls these *internal modules*, and they predate the `import`/`export` modules the language now shares with JavaScript. This lesson writes a namespace, runs it, compiles it to read the function TypeScript emits, and explains why ES modules replaced namespaces for almost everything you write today."
 minutes: 24
 objectives:
   - "Define a namespace and access its `export`ed members through a dotted path"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
     kind: docs
-    note: "The modern, file-based system that replaced namespaces. The next lessons keep pointing back here, because the answer to 'should I use a namespace?' is almost always 'use a module instead' — covered in depth by the modules module."
+    note: "The modern, file-based system that replaced namespaces. The next lessons keep pointing back here, because the answer to 'should I use a namespace?' is almost always 'use a module instead', covered in depth by the modules module."
   - title: "MDN: JavaScript modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A name for a group of code
 
-Before JavaScript had modules, a program that spanned many files had one shared space for names: the global scope. Two files that both declared `format` collided. The usual fix was to hang everything off one global object — `MyApp.format`, `MyApp.parse` — so each library occupied a single name. TypeScript baked that pattern into the language with the `namespace` keyword. A namespace is a named block; the declarations you mark `export` inside it become members you reach through a dotted path.
+Before JavaScript had modules, a program that spanned many files had one shared space for names: the global scope. Two files that both declared `format` collided. The usual fix was to hang everything off one global object (`MyApp.format`, `MyApp.parse`) so each library occupied a single name. TypeScript baked that pattern into the language with the `namespace` keyword. A namespace is a named block; the declarations you mark `export` inside it become members you reach through a dotted path.
 
 ```console runnable
 $ mkdir -p ~/lab/namespaces/intro
@@ -58,13 +58,13 @@ $ tsx geometry.ts
 9
 ```
 
-`Geometry` is one name holding three exported members — `pi`, `circleArea`, `squareArea` — reached as `Geometry.circleArea(2)`. Inside the block, exported members see each other without the prefix: `circleArea` calls the bare `pi`, and `squareArea` calls the bare `squared`. That `squared` is **not** exported, and that distinction matters in a moment.
+`Geometry` is one name holding three exported members (`pi`, `circleArea`, `squareArea`), reached as `Geometry.circleArea(2)`. Inside the block, exported members see each other without the prefix: `circleArea` calls the bare `pi`, and `squareArea` calls the bare `squared`. That `squared` is **not** exported, and that distinction matters in a moment.
 
-TypeScript's own name for a namespace is an *internal module* — "internal" because, unlike a file-based module, it does not correspond to a file; you can reopen the same namespace in as many files as you like and they all contribute to one object. The keyword used to be `module` itself; `namespace` was added later to stop the confusion with ES modules, and it is the spelling to use.
+TypeScript's own name for a namespace is an *internal module*: "internal" because, unlike a file-based module, it does not correspond to a file; you can reopen the same namespace in as many files as you like and they all contribute to one object. The keyword used to be `module` itself; `namespace` was added later to stop the confusion with ES modules, and it is the spelling to use.
 
 ## It is a value, built at runtime
 
-An interface or a type alias is erased: it exists only while the compiler runs and leaves no trace in the output. A namespace is different. It is a **value** — a real object that has to exist when the program runs — so TypeScript emits code to build it. Compile the file and read what comes out:
+An interface or a type alias is erased: it exists only while the compiler runs and leaves no trace in the output. A namespace is different. It is a **value** (a real object that has to exist when the program runs), so TypeScript emits code to build it. Compile the file and read what comes out:
 
 ```console runnable
 $ tsc geometry.ts
@@ -90,7 +90,7 @@ console.log(Geometry.circleArea(2));
 console.log(Geometry.squareArea(3));
 ```
 
-There is the whole mechanism. A `var Geometry` is declared, then a function runs immediately and receives that variable (or a fresh `{}` if it is undefined — `Geometry || (Geometry = {})`). Inside, each `export`ed declaration is assigned onto the object: `Geometry.pi`, `Geometry.circleArea`, `Geometry.squareArea`. The unexported `squared` is just a local function in that scope — it is never assigned to `Geometry`, so nothing outside the block can reach it. That is the rule made concrete: **export puts a member on the object; no export keeps it private.** The `Geometry || (Geometry = {})` at the bottom is what lets the same namespace be reopened — a second block for `Geometry` would receive the object the first one built, and add to it.
+There is the whole mechanism. A `var Geometry` is declared, then a function runs immediately and receives that variable (or a fresh `{}` if it is undefined: `Geometry || (Geometry = {})`). Inside, each `export`ed declaration is assigned onto the object: `Geometry.pi`, `Geometry.circleArea`, `Geometry.squareArea`. The unexported `squared` is just a local function in that scope: it is never assigned to `Geometry`, so nothing outside the block can reach it. That is the rule made concrete: **export puts a member on the object; no export keeps it private.** The `Geometry || (Geometry = {})` at the bottom is what lets the same namespace be reopened: a second block for `Geometry` would receive the object the first one built, and add to it.
 
 ```quiz
 id: wna-what-emits
@@ -98,7 +98,7 @@ question: "You compile a file containing `namespace Geometry { ... }`. What appe
 options:
   - text: "A function that runs immediately and assigns the exported members onto a `Geometry` object"
     correct: true
-  - "Nothing — a namespace is a type and erases like an interface"
+  - "Nothing: a namespace is a type and erases like an interface"
   - "A class named `Geometry` with static methods"
   - "An `import` statement pulling `Geometry` from another file"
 explain: "A namespace is a value, so the compiler emits code to build it: a `var` plus an immediately-invoked function that assigns each exported member onto the object. Only types erase; a namespace leaves real runtime code behind."
@@ -106,7 +106,7 @@ explain: "A namespace is a value, so the compiler emits code to build it: a `var
 
 ## Why it needs a compile step
 
-Because a namespace emits runtime code, a tool that only *strips* types cannot handle it. Node's built-in TypeScript support is exactly such a tool — it deletes annotations and runs what is left, emitting nothing of its own — so it refuses a namespace outright:
+Because a namespace emits runtime code, a tool that only *strips* types cannot handle it. Node's built-in TypeScript support is exactly such a tool (it deletes annotations and runs what is left, emitting nothing of its own), so it refuses a namespace outright:
 
 ```console runnable
 $ node geometry.ts
@@ -123,7 +123,7 @@ $ node geometry.js
 9
 ```
 
-The compiled `geometry.js` runs anywhere, because it is plain JavaScript with the namespace already built. Throughout this module, reach for `tsx` whenever a file contains a `namespace` — a plain `node file.ts` will reject it.
+The compiled `geometry.js` runs anywhere, because it is plain JavaScript with the namespace already built. Throughout this module, reach for `tsx` whenever a file contains a `namespace`, a plain `node file.ts` will reject it.
 
 ```quiz
 id: wna-why-tsx
@@ -139,15 +139,15 @@ explain: "Node's type-stripping removes annotations and emits nothing. A namespa
 
 ## Why modules replaced them
 
-Namespaces solved the global-collision problem, but ES modules solve it better, and they are part of JavaScript rather than a TypeScript invention. With modules, each file is its own scope: names are private unless `export`ed, and you pull in exactly what you need with `import`. There is no shared global object to append to, so there are no accidental collisions, and a bundler can see precisely which exports a file uses and drop the rest — tree-shaking that a single growing namespace object defeats. Tooling across the whole ecosystem, from Node to browsers to every bundler, speaks modules natively.
+Namespaces solved the global-collision problem, but ES modules solve it better, and they are part of JavaScript rather than a TypeScript invention. With modules, each file is its own scope: names are private unless `export`ed, and you pull in exactly what you need with `import`. There is no shared global object to append to, so there are no accidental collisions, and a bundler can see precisely which exports a file uses and drop the rest, which is tree-shaking that a single growing namespace object defeats. Tooling across the whole ecosystem, from Node to browsers to every bundler, speaks modules natively.
 
-So the modern guidance is blunt: for code you write, use modules, which the [[modules]] module covers in full. Namespaces have not disappeared — you will still read them in declaration files and older codebases, and there are a few niches where they genuinely fit — but they are something you *recognise and occasionally maintain*, not the tool you reach for to organise a new project. The rest of this module teaches you to read them fluently, merge them when that is the right call, and convert them to modules when it is not.
+So the modern guidance is blunt: for code you write, use modules, which the [[modules]] module covers in full. Namespaces have not disappeared (you will still read them in declaration files and older codebases, and there are a few niches where they genuinely fit), but they are something you *recognise and occasionally maintain*, not the tool you reach for to organise a new project. The rest of this module teaches you to read them fluently, merge them when that is the right call, and convert them to modules when it is not.
 
 ```mistakes
 - **Thinking a namespace is just a type.** It is a value with runtime code behind it. That is why `node file.ts` rejects it and why it shows up in the emitted `.js`.
 - **Expecting unexported members to be reachable.** Only `export`ed declarations attach to the namespace object. An unexported `function squared` is private to the block, exactly as the emit shows.
 - **Reaching for a namespace to organise new code.** Use an ES module. A namespace is for reading legacy code and a few declaration-file patterns, not for structuring a fresh project.
-- **Confusing `namespace` with the old `module` keyword.** They mean the same internal-module construct; `namespace` is the current spelling. The word `module` in modern TypeScript means an ES module — a different thing.
+- **Confusing `namespace` with the old `module` keyword.** They mean the same internal-module construct; `namespace` is the current spelling. The word `module` in modern TypeScript means an ES module, a different thing.
 ```
 
 ## Practice
@@ -200,7 +200,7 @@ solution: |
 id: wna-read-the-emit
 title: See what a namespace emits
 goal: |
-  Still in `~/lab/namespaces/temps`, compile `temps.ts` with `tsc` and confirm the emitted `temps.js` builds a runtime object — it should contain the immediately-invoked `(function (Temp) { ... })(Temp || (Temp = {}))` wrapper that marks a namespace emit.
+  Still in `~/lab/namespaces/temps`, compile `temps.ts` with `tsc` and confirm the emitted `temps.js` builds a runtime object: it should contain the immediately-invoked `(function (Temp) { ... })(Temp || (Temp = {}))` wrapper that marks a namespace emit.
 setup: |
   mkdir -p /home/learner/lab/namespaces/temps
 hints:

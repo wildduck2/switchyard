@@ -1,0 +1,808 @@
+id: data-structures-exam
+title: "[[data-structures]] exam: Data structures"
+intro: |
+  The theory part asks you to trace programs that use stacks, queues, priority queues, linked lists, binary search trees and graphs, and to choose a structure by what it costs. The practical part asks you to finish a browser's back and forward buttons with two stacks, two functions on a binary search tree, and a breadth-first search that finds every place within a number of steps.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-stack-pops
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut books = vec!["atlas", "bible"];
+      books.push("cookbook");
+      let a = books.pop();
+      books.push("diary");
+      let b = books.pop();
+      let c = books.pop();
+      println!("{a:?} {b:?} {c:?} {books:?}");
+      ```
+    options:
+      - text: "`Some(\"cookbook\") Some(\"diary\") Some(\"bible\") [\"atlas\"]`"
+        correct: true
+      - "`Some(\"atlas\") Some(\"bible\") Some(\"cookbook\") [\"diary\"]`"
+      - "`Some(\"cookbook\") Some(\"diary\") Some(\"atlas\") [\"bible\"]`"
+      - "`Some(\"cookbook\") Some(\"bible\") Some(\"atlas\") [\"diary\"]`"
+    explain: "Each `pop` takes the item pushed most recently. The cookbook comes off first, then the diary that replaced it on top, then the bible, leaving the atlas."
+
+  - id: e-empty-stack
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut plates: Vec<&str> = Vec::new();
+      plates.push("blue");
+      plates.pop();
+      println!("{:?} {:?} {}", plates.pop(), plates.last(), plates.len());
+      ```
+    options:
+      - text: "`None None 0`"
+        correct: true
+      - "`Some(\"blue\") None 0`"
+      - It panics, because the stack is empty
+      - "`None Some(\"blue\") 1`"
+    explain: "The first `pop` took the only plate. Popping or peeking an empty `Vec` gives `None` instead of panicking."
+
+  - id: e-brackets
+    question: The lesson's bracket checker pushes every opening bracket and pops for every closing one. Which of these does it say is balanced?
+    options:
+      - text: "`{ ( [ ] ) [ ] }`"
+        correct: true
+      - "`( [ ) ]`"
+      - "`( ( ) ) )`"
+      - "`[ { }`"
+    explain: "In `{ ( [ ] ) [ ] }` every closing bracket pops its own partner, and the stack is empty at the end. `( [ ) ]` pops `[` for the `)`; `( ( ) ) )` finds the stack empty; `[ { }` leaves `[` on it."
+
+  - id: e-postfix
+    question: "What is the postfix sum `5 2 - 3 *` worked out with a stack?"
+    options:
+      - text: "9"
+        correct: true
+      - "-3"
+      - "-1"
+      - "1"
+    explain: "Push 5 and 2. `-` pops 2 then 5 and pushes 5 - 2 = 3. Push 3. `*` pops 3 and 3 and pushes 9. The first number popped is the right-hand one."
+
+  - id: e-queue-order
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut line = VecDeque::new();
+      for name in ["Ana", "Bo"] {
+          line.push_back(name);
+      }
+      let first = line.pop_front();
+      line.push_back("Cy");
+      line.push_back("Dee");
+      let second = line.pop_front();
+      println!("{first:?} {second:?} {line:?}");
+      ```
+    options:
+      - text: "`Some(\"Ana\") Some(\"Bo\") [\"Cy\", \"Dee\"]`"
+        correct: true
+      - "`Some(\"Bo\") Some(\"Dee\") [\"Ana\", \"Cy\"]`"
+      - "`Some(\"Ana\") Some(\"Cy\") [\"Bo\", \"Dee\"]`"
+      - "`Some(\"Ana\") Some(\"Dee\") [\"Bo\", \"Cy\"]`"
+    explain: "A queue serves in arrival order. Bo was waiting before Cy and Dee joined, so Bo is served second."
+
+  - id: e-deque-ends
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut d = VecDeque::from([5, 6]);
+      d.push_front(4);
+      d.push_back(7);
+      d.pop_back();
+      d.push_front(3);
+      println!("{d:?} {:?} {:?}", d.front(), d.back());
+      ```
+    options:
+      - text: "`[3, 4, 5, 6] Some(3) Some(6)`"
+        correct: true
+      - "`[4, 3, 5, 6] Some(4) Some(6)`"
+      - "`[3, 4, 5, 6, 7] Some(3) Some(7)`"
+      - "`[5, 6, 4, 3] Some(5) Some(3)`"
+    explain: "`push_front` adds before the front, so 4 and then 3 go in front of 5. The 7 pushed at the back is popped off again."
+
+  - id: e-ring
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut ring = VecDeque::with_capacity(3);
+      for n in [1, 2, 3] {
+          ring.push_back(n);
+      }
+      ring.pop_front();
+      ring.push_back(4);
+      println!("{:?} {}", ring.as_slices(), ring.capacity());
+      ```
+    options:
+      - text: "`([2, 3], [4]) 3`"
+        correct: true
+      - "`([2, 3, 4], []) 3`"
+      - "`([2, 3, 4], []) 6`"
+      - "`([4], [2, 3]) 3`"
+    explain: "The block holds 3 items. Taking 1 from the front frees the first box, and 4 wraps round into it, so the queue is the run 2, 3 at the end of the block and then 4 at its start. Nothing moved, and the capacity stayed 3."
+
+  - id: e-heap-pops
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut heap = BinaryHeap::from([3, 11, 7]);
+      heap.push(9);
+      let x = heap.pop();
+      let y = heap.pop();
+      println!("{x:?} {y:?} {:?}", heap.peek());
+      ```
+    options:
+      - text: "`Some(11) Some(9) Some(7)`"
+        correct: true
+      - "`Some(9) Some(11) Some(7)`"
+      - "`Some(3) Some(7) Some(9)`"
+      - "`Some(11) Some(9) Some(3)`"
+    explain: "A `BinaryHeap` always gives the largest item: 11, then 9. Of the 3 and 7 left, `peek` shows the larger, 7."
+
+  - id: e-heap-reverse
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut soon = BinaryHeap::new();
+      for minutes in [12, 3, 8] {
+          soon.push(Reverse(minutes));
+      }
+      soon.push(Reverse(1));
+      soon.pop();
+      let Some(Reverse(next)) = soon.pop() else { return };
+      println!("{next} {}", soon.len());
+      ```
+    options:
+      - text: "`3 2`"
+        correct: true
+      - "`1 3`"
+      - "`8 2`"
+      - "`12 2`"
+    explain: "With `Reverse`, the heap gives the smallest first. The first `pop` takes 1, the second takes 3, and 12 and 8 are left."
+
+  - id: e-heap-debug
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut h = BinaryHeap::new();
+      for n in [2, 7, 4] {
+          h.push(n);
+      }
+      println!("{h:?}");
+      ```
+    options:
+      - text: "`[7, 2, 4]`"
+        correct: true
+      - "`[2, 4, 7]`"
+      - "`[7, 4, 2]`"
+      - "`[2, 7, 4]`"
+    explain: "`{:?}` shows the heap's `Vec` in row order. 7 went in at the end and swapped up past its parent, 2, to the root. Then 4 went in as the root's second child, and 4 is smaller than 7, so it stayed."
+
+  - id: e-heap-ties
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut jobs = BinaryHeap::new();
+      jobs.push((1, "zip"));
+      jobs.push((2, "copy"));
+      jobs.push((2, "print"));
+      jobs.push((1, "scan"));
+      let mut order = Vec::new();
+      while let Some((_, job)) = jobs.pop() {
+          order.push(job);
+      }
+      println!("{order:?}");
+      ```
+    options:
+      - text: "`[\"print\", \"copy\", \"zip\", \"scan\"]`"
+        correct: true
+      - "`[\"copy\", \"print\", \"zip\", \"scan\"]`"
+      - "`[\"copy\", \"print\", \"scan\", \"zip\"]`"
+      - "`[\"zip\", \"copy\", \"print\", \"scan\"]`"
+    explain: "Tuples compare their first items, then on a tie their second. The 2s come first, and between them \"print\" is larger than \"copy\" in dictionary order; then \"zip\" before \"scan\"."
+
+  - id: e-why-box
+    question: "`struct Item { name: String, next: Option<Item> }` gives E0072, recursive type has infinite size. What fixes it?"
+    options:
+      - text: "`next: Option<Box<Item>>`, so that an item holds only the address of the next"
+        correct: true
+      - "`next: Item`, without the `Option`"
+      - "`#[derive(Debug)]` on the struct"
+      - "Making `name` a `&str` instead of a `String`"
+    explain: "A box is a fixed-size pointer to a value on the heap, so the size of an `Item` is known: a `String` and 8 bytes."
+
+  - id: e-take
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut slot = Some(3);
+      let mut total = 0;
+      for _ in 0..3 {
+          if let Some(n) = slot.take() {
+              total += n;
+          }
+      }
+      println!("{total} {slot:?}");
+      ```
+    options:
+      - text: "`3 None`"
+        correct: true
+      - "`9 None`"
+      - "`9 Some(3)`"
+      - "`3 Some(3)`"
+    explain: "The first `take` hands over the 3 and leaves `None`, so the next two find nothing to take."
+
+  - id: e-list-walk
+    question: |
+      `Item` is a node with a `name` and a `next` link. What does this program print?
+
+      ```rust
+      let mut head: Option<Box<Item>> = None;
+      for name in ["milk", "eggs", "jam"] {
+          head = Some(Box::new(Item { name: name.to_string(), next: head }));
+      }
+      let mut current = &head;
+      let mut count = 0;
+      while let Some(item) = current {
+          count += 1;
+          if count == 2 {
+              print!("{} ", item.name);
+          }
+          current = &item.next;
+      }
+      println!("{count}");
+      ```
+    options:
+      - text: "`eggs 3`"
+        correct: true
+      - "`jam 3`"
+      - "`milk 3`"
+      - "`eggs 2`"
+    explain: "Each item went in front of the list, so it reads jam, eggs, milk. The second visited is eggs, and the walk goes on to the end: 3 items."
+
+  - id: e-list-or-vec
+    question: Which job is a singly linked list faster at than a Vec?
+    options:
+      - text: Adding an item at the front
+        correct: true
+      - Reading the item at position 500
+      - Adding an item at the end
+      - Walking all the items in order
+    explain: "Adding at the front of a linked list changes one link, O(1); a `Vec` moves every item. Reaching position 500 takes 500 steps in a list and one in a `Vec`, and a `Vec`'s items side by side are faster to walk."
+
+  - id: e-bst-traversals
+    question: |
+      With the lesson's `insert`, `print_in_order` and `print_pre_order`, what does this print?
+
+      ```rust
+      let mut t: Tree = None;
+      for key in [40, 25, 60, 10, 30, 50] {
+          insert(&mut t, key);
+      }
+      print_in_order(&t);
+      print!("| ");
+      print_pre_order(&t);
+      ```
+    options:
+      - text: "`10 25 30 40 50 60 | 40 25 10 30 60 50`"
+        correct: true
+      - "`40 25 60 10 30 50 | 40 25 10 30 60 50`"
+      - "`10 25 30 40 50 60 | 10 25 30 40 50 60`"
+      - "`10 25 30 40 50 60 | 40 25 60 10 30 50`"
+    explain: "In-order gives the keys sorted. Pre-order visits each node before its subtrees: 40, then all of its left side, 25, 10, 30, then its right side, 60, 50."
+
+  - id: e-bst-steps
+    question: |
+      `t` is the lesson's binary search tree with the keys 40, 25, 60, 10, 30 and 50 inserted in that order, and `steps` is the lesson's function that counts the nodes a search visits. What does this print?
+
+      ```rust
+      println!("{} {} {}", steps(&t, 30), steps(&t, 55), steps(&t, 40));
+      ```
+    options:
+      - text: "`3 3 1`"
+        correct: true
+      - "`5 6 4`"
+      - "`3 0 1`"
+      - "`2 2 0`"
+    explain: "30: 40, 25, 30. 55: 40, 60, 50, and then 50's right subtree is empty, so 3 nodes are visited. 40 is the root: 1."
+
+  - id: e-bst-shape
+    question: Keys arrive in increasing order, such as the dates of new orders, into a binary search tree that does not balance itself. What happens?
+    options:
+      - text: Every key goes right of the last, the tree becomes a line, and searches take O(n) steps
+        correct: true
+      - The tree stays about log₂ n high, as any binary tree does
+      - The insert panics, because the keys are already sorted
+      - The tree turns the order around, so searches stay fast
+    explain: "A plain binary search tree is only fast when it is bushy. A balanced tree, such as the B-tree inside BTreeMap, rearranges itself to stay about log₂ n high."
+
+  - id: e-graph-degree
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut g: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+      for (a, b) in [("p", "q"), ("q", "r"), ("r", "p"), ("r", "s"), ("s", "t")] {
+          g.entry(a).or_insert(Vec::new()).push(b);
+          g.entry(b).or_insert(Vec::new()).push(a);
+      }
+      let mut total = 0;
+      for (_, next) in &g {
+          total += next.len();
+      }
+      println!("{:?} {:?} {}", g["r"], g["t"], total);
+      ```
+    options:
+      - text: "`[\"q\", \"p\", \"s\"] [\"s\"] 10`"
+        correct: true
+      - "`[\"p\", \"s\"] [\"s\"] 5`"
+      - "`[\"q\", \"p\", \"s\"] [] 10`"
+      - "`[\"p\", \"q\", \"s\"] [\"s\"] 5`"
+    explain: "r is in three edges, and its list keeps the order they were added: q, p, s. Every edge is stored at both ends, so the lists hold 2 × 5 = 10 entries."
+
+  - id: e-directed
+    question: |
+      What does this program print?
+
+      ```rust
+      let mut one_way: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+      for (from, to) in [("p", "q"), ("q", "r"), ("r", "p")] {
+          one_way.entry(from).or_insert(Vec::new()).push(to);
+      }
+      println!("{:?} {:?}", one_way.get("p"), one_way.get("q"));
+      ```
+    options:
+      - text: "`Some([\"q\"]) Some([\"r\"])`"
+        correct: true
+      - "`Some([\"q\", \"r\"]) Some([\"p\", \"r\"])`"
+      - "`Some([\"q\"]) Some([\"p\", \"r\"])`"
+      - "`Some([\"r\"]) Some([\"p\"])`"
+    explain: "Each edge is added only from its start, so the graph is directed: p leads to q, and q to r. The three edges make a cycle, p, q, r, p."
+
+  - id: e-matrix-or-list
+    question: A graph has 10,000 vertices and about 3 edges at each. Why is an adjacency list a better fit than an adjacency matrix?
+    options:
+      - text: The matrix would have 100 million cells, almost all false, and reading a vertex's neighbours would read a whole row of 10,000
+        correct: true
+      - A matrix cannot store a graph with cycles
+      - A list answers "is there an edge from a to b?" in one step and a matrix does not
+      - A matrix can only store directed graphs
+    explain: "The graph is sparse. A list stores about 30,000 neighbour entries, and visiting a vertex's neighbours reads only its 3. A matrix is the one that checks a single edge in one step."
+
+  - id: e-bfs-order
+    question: |
+      The lesson's breadth-first program runs on a graph whose adjacency list is below, started at `home`. In what order are the places visited?
+
+      ```text
+      home:   park, shop
+      park:   home, lake
+      shop:   home, lake, school
+      lake:   park, shop, hill
+      hill:   lake
+      school: shop
+      ```
+    options:
+      - text: "home, park, shop, lake, school, hill"
+        correct: true
+      - "home, park, lake, shop, school, hill"
+      - "home, park, shop, lake, hill, school"
+      - "home, shop, park, school, lake, hill"
+    explain: "Visiting home queues park and shop; park queues lake; shop queues school, as lake is already seen; lake queues hill. The queue gives them back in that order."
+
+  - id: e-dfs-order
+    question: |
+      The lesson's depth-first program runs on a graph whose adjacency list is below, started at `home`. In what order are the places visited?
+
+      ```text
+      home:   park, shop
+      park:   home, lake
+      shop:   home, lake, school
+      lake:   park, shop, hill
+      hill:   lake
+      school: shop
+      ```
+    options:
+      - text: "home, park, lake, shop, school, hill"
+        correct: true
+      - "home, park, shop, lake, school, hill"
+      - "home, park, lake, hill, shop, school"
+      - "home, shop, school, lake, hill, park"
+    explain: "From home to park, from park to lake, from lake to its first unseen neighbour, shop, and from shop to school. Then it backs up to lake, whose last unseen neighbour is hill."
+
+  - id: e-fewest-stops
+    question: |
+      On the graph below, what is the fewest number of stops from `home` to `hill`, and which search is sure to find a route with that many?
+
+      ```text
+      home:   park, shop
+      park:   home, lake
+      shop:   home, lake, school
+      lake:   park, shop, hill
+      hill:   lake
+      school: shop
+      ```
+    options:
+      - text: 3, found by breadth-first search
+        correct: true
+      - 4, found by depth-first search
+      - 3, found by depth-first search
+      - 2, found by breadth-first search
+    explain: "home, park, lake, hill. Breadth-first search visits in rings of distance, so the first way it finds to a place has the fewest stops. Depth-first search can reach a place the long way round first."
+
+  - id: e-push-back
+    kind: command
+    question: "Type the line that adds `ticket` to the back of the `VecDeque` called `line`."
+    accept: ["line.push_back(ticket);", "line.push_back(ticket)"]
+    placeholder: line.…
+
+practical:
+  intro: Starting the practical part resets the sandbox, which empties `~/lab`. Each task's **Prepare the sandbox for this task** button makes its package in `~/lab/data-structures/exam`, and the checks build your code without a network, as in the lessons.
+  tasks:
+    - id: p-browser
+      title: Back and forward
+      goal: |
+        `~/lab/data-structures/exam/browser` is a library package with a `Browser` that keeps its history on two stacks. `new`, and `current`, which gives the page on the screen, are written. Replace the three `todo!(...)`s:
+
+        - `visit(page)`: the page on the screen goes on the `back` stack, `page` becomes the page on the screen, and the `forward` stack is emptied, since a new page starts a new history.
+        - `back()`: if there is a page to go back to, the page on the screen goes on the `forward` stack, the newest page from `back` becomes the page on the screen, and it gives `true`. Otherwise it changes nothing and gives `false`.
+        - `forward()`: the same, the other way round, from `forward` to `back`.
+
+        For example, a browser started at `home` that visits `news`, `sport` and `weather`, then goes back twice, shows `news`; going forward once shows `sport`; visiting `maps` then leaves nothing to go forward to.
+      hints:
+        - "`visit` is three lines: `self.back.push(self.current.clone());`, then the new page, then `self.forward.clear();`."
+        - "In `back`, `match self.back.pop()` gives `None` when there is nothing to go back to. In the `Some(page)` arm, push the current page on `forward` before you replace it."
+      folder: /home/learner/lab/data-structures/exam/browser
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Back and forward move through the history
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/browser <<'RS'
+            use browser::Browser;
+            #[test]
+            fn back_and_forward() {
+                let mut b = Browser::new("home");
+                b.visit("news");
+                b.visit("sport");
+                b.visit("weather");
+                assert_eq!(b.current(), "weather");
+                assert!(b.back());
+                assert!(b.back());
+                assert_eq!(b.current(), "news");
+                assert!(b.forward());
+                assert_eq!(b.current(), "sport");
+                assert!(b.forward());
+                assert_eq!(b.current(), "weather");
+                assert!(b.back());
+                assert!(b.back());
+                assert!(b.back());
+                assert_eq!(b.current(), "home");
+            }
+            RS
+          expect: ok
+        - name: Nothing to go back or forward to changes nothing, and a visit forgets the forward pages
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/browser <<'RS'
+            use browser::Browser;
+            #[test]
+            fn at_the_ends() {
+                let mut b = Browser::new("home");
+                assert!(!b.back());
+                assert!(!b.forward());
+                assert_eq!(b.current(), "home");
+            }
+            #[test]
+            fn visit_clears_forward() {
+                let mut b = Browser::new("home");
+                b.visit("news");
+                b.visit("sport");
+                assert!(b.back());
+                b.visit("maps");
+                assert!(!b.forward());
+                assert_eq!(b.current(), "maps");
+                assert!(b.back());
+                assert_eq!(b.current(), "news");
+                assert!(b.back());
+                assert_eq!(b.current(), "home");
+                assert!(!b.back());
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/data-structures/exam/browser
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/data-structures/exam/browser
+        cat > src/lib.rs <<'RS'
+        // A web browser's history, kept on two stacks: the pages you can go back to, and the pages you
+        // can go forward to again after going back.
+        pub struct Browser {
+            back: Vec<String>,
+            forward: Vec<String>,
+            current: String,
+        }
+
+        impl Browser {
+            // A browser showing its home page, with nothing to go back or forward to.
+            pub fn new(home: &str) -> Browser {
+                Browser { back: Vec::new(), forward: Vec::new(), current: home.to_string() }
+            }
+
+            // The page on the screen.
+            pub fn current(&self) -> &str {
+                &self.current
+            }
+
+            // Opens a new page. The page that was on the screen can be gone back to, and the pages that
+            // could be gone forward to are forgotten.
+            pub fn visit(&mut self, page: &str) {
+                self.back.push(self.current.clone());
+                self.current = page.to_string();
+                self.forward.clear();
+            }
+
+            // Goes back one page and gives true, or gives false and stays put when there is nothing to
+            // go back to.
+            pub fn back(&mut self) -> bool {
+                match self.back.pop() {
+                    None => false,
+                    Some(page) => {
+                        self.forward.push(self.current.clone());
+                        self.current = page;
+                        true
+                    }
+                }
+            }
+
+            // Goes forward one page and gives true, or gives false and stays put when there is nothing
+            // to go forward to.
+            pub fn forward(&mut self) -> bool {
+                match self.forward.pop() {
+                    None => false,
+                    Some(page) => {
+                        self.back.push(self.current.clone());
+                        self.current = page;
+                        true
+                    }
+                }
+            }
+        }
+        RS
+
+    - id: p-shelf-range
+      title: The smallest key and a range of keys
+      goal: |
+        `~/lab/data-structures/exam/shelf_range` is a library package with the lesson's binary search tree: `Node`, `Tree` and `insert`. Replace the two `todo!(...)`s:
+
+        - `smallest(tree)` gives the smallest key, or `None` for an empty tree. In a binary search tree, it is the node you reach by going left until there is no left child.
+        - `keys_between(tree, low, high)` gives every key from `low` to `high`, both included, smallest first. For the keys 50, 30, 70, 20, 40, 60 and 80, `keys_between(&tree, 35, 65)` is `[40, 50, 60]`.
+      hints:
+        - "For `smallest`: an empty tree has none; a node whose `left` is `None` is the smallest; otherwise the answer is the smallest of its left subtree."
+        - "For `keys_between`, do an in-order walk with a helper, as the lesson's task did, and push only the keys with `low <= node.key && node.key <= high`."
+      folder: /home/learner/lab/data-structures/exam/shelf_range
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: smallest finds the leftmost key
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/shelf_range <<'RS'
+            use shelf_range::{insert, smallest, Tree};
+            fn build(keys: &[u32]) -> Tree {
+                let mut tree: Tree = None;
+                for key in keys {
+                    insert(&mut tree, *key);
+                }
+                tree
+            }
+            #[test]
+            fn finds_it() {
+                assert_eq!(smallest(&build(&[50, 30, 70, 20, 40, 60, 80])), Some(20));
+                assert_eq!(smallest(&build(&[5, 9, 7])), Some(5));
+                assert_eq!(smallest(&build(&[9, 8, 7, 6])), Some(6));
+                assert_eq!(smallest(&None), None);
+            }
+            RS
+          expect: ok
+        - name: keys_between gives the keys in the range, smallest first
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/shelf_range <<'RS'
+            use shelf_range::{insert, keys_between, Tree};
+            fn build(keys: &[u32]) -> Tree {
+                let mut tree: Tree = None;
+                for key in keys {
+                    insert(&mut tree, *key);
+                }
+                tree
+            }
+            #[test]
+            fn ranges() {
+                let t = build(&[50, 30, 70, 20, 40, 60, 80]);
+                assert_eq!(keys_between(&t, 35, 65), vec![40, 50, 60]);
+                assert_eq!(keys_between(&t, 20, 30), vec![20, 30]);
+                assert_eq!(keys_between(&t, 0, 100), vec![20, 30, 40, 50, 60, 70, 80]);
+                assert_eq!(keys_between(&t, 51, 59), Vec::<u32>::new());
+                assert_eq!(keys_between(&None, 0, 100), Vec::<u32>::new());
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/data-structures/exam/shelf_range
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/data-structures/exam/shelf_range
+        cat > src/lib.rs <<'RS'
+        #[derive(Debug)]
+        pub struct Node {
+            key: u32,
+            left: Tree,
+            right: Tree,
+        }
+
+        // A binary search tree: smaller keys to the left, larger to the right.
+        pub type Tree = Option<Box<Node>>;
+
+        // Puts `key` in its place in the tree; a key that is already there is left alone.
+        pub fn insert(tree: &mut Tree, key: u32) {
+            match tree {
+                None => *tree = Some(Box::new(Node { key, left: None, right: None })),
+                Some(node) => {
+                    if key < node.key {
+                        insert(&mut node.left, key);
+                    } else if key > node.key {
+                        insert(&mut node.right, key);
+                    }
+                }
+            }
+        }
+
+        // The smallest key in the tree, or None for an empty tree.
+        pub fn smallest(tree: &Tree) -> Option<u32> {
+            match tree {
+                None => None,
+                Some(node) => {
+                    if node.left.is_none() {
+                        Some(node.key)
+                    } else {
+                        smallest(&node.left)
+                    }
+                }
+            }
+        }
+
+        // The keys from `low` to `high`, both included, smallest first.
+        pub fn keys_between(tree: &Tree, low: u32, high: u32) -> Vec<u32> {
+            let mut keys = Vec::new();
+            collect(tree, low, high, &mut keys);
+            keys
+        }
+
+        // an in-order walk that skips a subtree when every key in it is out of the range
+        fn collect(tree: &Tree, low: u32, high: u32, keys: &mut Vec<u32>) {
+            if let Some(node) = tree {
+                if low < node.key {
+                    collect(&node.left, low, high, keys);
+                }
+                if low <= node.key && node.key <= high {
+                    keys.push(node.key);
+                }
+                if node.key < high {
+                    collect(&node.right, low, high, keys);
+                }
+            }
+        }
+        RS
+
+    - id: p-nearby
+      title: Every place within a few steps
+      goal: |
+        `~/lab/data-structures/exam/nearby` is a library package. Replace the `todo!(...)` in `within(graph, start, hops)` so that it gives every place that can be reached from `start` in at most `hops` steps, `start` included, in alphabetical order, with a breadth-first search.
+
+        On the graph of the theory questions (home to park and shop, park to lake, shop to lake and school, lake to hill, all both ways), `within(&graph, "home", 1)` is home, park and shop, and `within(&graph, "home", 2)` adds lake and school. `within(&graph, "home", 0)` is only home, and a `start` that is not in the graph gives an empty list.
+      hints:
+        - "Count the stops as the lesson's `metro_route` does, in a `BTreeMap<&str, u32>`, which is in alphabetical order. Only look at the neighbours of a place whose count is less than `hops`."
+        - "A depth-first search with a limit can reach a place the long way first and stop before going on from it, so it misses places. Breadth-first finds each place by its fewest steps."
+        - "At the end, push each key of the map, as a `String`, into the list."
+      folder: /home/learner/lab/data-structures/exam/nearby
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: It finds the places within 0 to 3 steps
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/nearby <<'RS'
+            use std::collections::BTreeMap;
+            use nearby::within;
+            fn town() -> BTreeMap<&'static str, Vec<&'static str>> {
+                let mut graph = BTreeMap::new();
+                for (a, b) in [("home", "park"), ("home", "shop"), ("park", "lake"), ("shop", "lake"), ("lake", "hill"), ("shop", "school")] {
+                    graph.entry(a).or_insert(Vec::new()).push(b);
+                    graph.entry(b).or_insert(Vec::new()).push(a);
+                }
+                graph
+            }
+            #[test]
+            fn rings() {
+                let g = town();
+                assert_eq!(within(&g, "home", 0), vec!["home"]);
+                assert_eq!(within(&g, "home", 1), vec!["home", "park", "shop"]);
+                assert_eq!(within(&g, "home", 2), vec!["home", "lake", "park", "school", "shop"]);
+                assert_eq!(within(&g, "home", 3), vec!["hill", "home", "lake", "park", "school", "shop"]);
+                assert_eq!(within(&g, "hill", 1), vec!["hill", "lake"]);
+            }
+            RS
+          expect: ok
+        - name: It counts the fewest steps, and an unknown start gives nothing
+          run: |
+            sy-test /home/learner/lab/data-structures/exam/nearby <<'RS'
+            use std::collections::BTreeMap;
+            use nearby::within;
+            #[test]
+            fn fewest_steps() {
+                let mut g = BTreeMap::new();
+                for (a, b) in [("a", "b"), ("b", "c"), ("c", "d"), ("a", "c"), ("x", "y")] {
+                    g.entry(a).or_insert(Vec::new()).push(b);
+                    g.entry(b).or_insert(Vec::new()).push(a);
+                }
+                assert_eq!(within(&g, "a", 2), vec!["a", "b", "c", "d"]);
+                assert_eq!(within(&g, "a", 10), vec!["a", "b", "c", "d"]);
+                assert!(within(&g, "zed", 2).is_empty());
+            }
+            RS
+          expect: ok
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/data-structures/exam/nearby
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/data-structures/exam/nearby
+        cat > src/lib.rs <<'RS'
+        use std::collections::{BTreeMap, VecDeque};
+
+        // A graph maps every place to its neighbours. Gives every place that can be reached from
+        // `start` in at most `hops` steps, `start` included, in alphabetical order; an empty list when
+        // `start` is not in the graph.
+        pub fn within(graph: &BTreeMap<&str, Vec<&str>>, start: &str, hops: u32) -> Vec<String> {
+            let mut found = Vec::new();
+            if !graph.contains_key(start) {
+                return found;
+            }
+            // the fewest steps to each place reached, kept in alphabetical order
+            let mut stops: BTreeMap<&str, u32> = BTreeMap::new();
+            let mut queue = VecDeque::new();
+            stops.insert(start, 0);
+            queue.push_back(start);
+            while let Some(place) = queue.pop_front() {
+                if stops[place] == hops {
+                    continue;
+                }
+                for next in &graph[place] {
+                    if !stops.contains_key(next) {
+                        stops.insert(*next, stops[place] + 1);
+                        queue.push_back(*next);
+                    }
+                }
+            }
+            for (place, _) in &stops {
+                found.push(place.to_string());
+            }
+            found
+        }
+        RS

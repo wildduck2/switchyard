@@ -15,7 +15,7 @@ Courses say which profile and add-ons they need (see [authoring.md](authoring.md
 
 ## Running the runner
 
-The runner is published as [`switchyard-runner`](https://www.npmjs.com/package/switchyard-runner), which is how a learner runs it — the package carries `sandboxes/` with it, so no clone is involved:
+The runner is published as [`switchyard-runner`](https://www.npmjs.com/package/switchyard-runner), which is how a learner runs it. The package carries `sandboxes/` with it, so no clone is involved:
 
 ```sh
 bunx switchyard-runner                                       # the app on localhost

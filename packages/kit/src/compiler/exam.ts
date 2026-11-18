@@ -2,6 +2,7 @@ import type { SandboxReq } from "../protocol"
 import type { Exam } from "../types"
 import { ContentError } from "./errors"
 import { compileChecklist, compileCommand, compileQuiz, compileTask } from "./items"
+import { examProse, noEmDash } from "./prose"
 import { boundItem } from "./sandbox"
 import { list, type Obj, str, yamlAt } from "./yaml"
 
@@ -54,7 +55,7 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
     const line = src.split("\n").findIndex((l) => l.includes(m[0])) + 1
     throw new ContentError(file, line || null, `the intro says ${said(m[1])}, but the exam ${real}`)
   }
-  return {
+  const exam: Exam = {
     id: str(o, "id", file, null),
     title: str(o, "title", file, null),
     intro,
@@ -69,4 +70,6 @@ export function compileExam(src: string, file: string, opts: { sandbox?: Sandbox
       ...(checklist ? { checklist } : {}),
     },
   }
+  noEmDash(examProse(exam), src, file)
+  return exam
 }

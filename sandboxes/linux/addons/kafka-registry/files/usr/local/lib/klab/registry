@@ -1,0 +1,22 @@
+#!/bin/sh
+# klab registry start|stop|status: Apicurio Registry on localhost:8081, schemas kept in memory
+set -u
+R=/opt/apicurio-registry
+L=/var/lib/klab/registry
+up() { curl -fs -o /dev/null http://localhost:8081/apis/ccompat/v7/subjects; }
+case ${1:-} in
+  start)
+    pgrep -f "$R/quarkus-run.jar" >/dev/null && { echo "klab: the registry is already running" >&2; exit 1; }
+    mkdir -p "$L"
+    nohup java -Xmx192m -Xms128m -Dquarkus.http.port=8081 -Dquarkus.http.host=127.0.0.1 -jar "$R/quarkus-run.jar" >"$L/registry.log" 2>&1 &
+    i=0
+    until up; do i=$((i + 1)); [ $i -ge 240 ] && { echo "klab: the registry did not come up in 120 s" >&2; tail -5 "$L/registry.log" >&2; exit 1; }; sleep 0.5; done
+    echo "registry up: http://localhost:8081/apis/ccompat/v7"
+    ;;
+  stop)
+    pkill -f "$R/quarkus-run.jar" 2>/dev/null || true
+    i=0
+    while pgrep -f "$R/quarkus-run.jar" >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.2; done
+    ;;
+  status) pgrep -f "$R/quarkus-run.jar" >/dev/null && echo "registry: http://localhost:8081/apis/ccompat/v7" ;;
+esac

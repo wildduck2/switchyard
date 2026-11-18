@@ -1,0 +1,490 @@
+id: correctness-and-integrity-exam
+title: "[[correctness-and-integrity]] exam: Correctness and integrity"
+intro: |
+  This module''s lessons split consistency into timeliness and integrity and show that a lag heals
+  itself while corruption persists, argue that an integrity property belongs at the endpoints that
+  care about it, and audit data at rest so silent corruption is caught and named. The practical part
+  rebuilds those labs: a view that lags then heals beside a duplicate that stays wrong, a two-hop
+  pipeline whose per-hop checksums pass while an end-to-end digest fires, and an auditor that catches a
+  planted one-byte corruption.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-timeliness-vs-integrity
+    question: 'A replica is 4 seconds behind the leader, so a client reads a value overwritten 4 seconds ago. Which promise is bent, and what fixes it?'
+    options:
+      - text: 'Timeliness is bent; nothing needs doing -- the replica heals itself as it applies the pending writes'
+        correct: true
+      - 'Integrity is bent; an operator must run a repair job to remove the corruption'
+      - 'Both are bent, and only a full restore from backup fixes either'
+      - 'Neither is bent, because a replica may serve any value it likes'
+    explain: 'A stale read is a timeliness violation: the data is correct, just not current. It is temporary and self-healing -- the replica catches up and the staleness disappears with no intervention, which is the defining difference from an integrity violation.'
+
+  - id: e-asymmetry
+    question: 'What is the asymmetry between a timeliness violation and an integrity violation?'
+    options:
+      - text: 'A timeliness violation is temporary and self-healing; an integrity violation is permanent, is baked into the state, and compounds into every value derived from it'
+        correct: true
+      - 'A timeliness violation is permanent; an integrity violation heals as more writes arrive'
+      - 'Both heal on their own, just on different timescales'
+      - 'Neither can be fixed once it occurs'
+    explain: 'Staleness has a half-life; corruption has descendants. A stale read ends when replication catches up, but a duplicated event stays wrong no matter how many more writes you apply, and every derived value inherits the error.'
+
+  - id: e-eventual-consistency
+    question: 'A teammate says eventual consistency means the system is sometimes wrong. What is the precise correction?'
+    options:
+      - text: 'It relaxes timeliness, not integrity: reads may be temporarily stale but every replica converges on the same correct value, so it suits data that tolerates staleness but not corruption'
+        correct: true
+      - 'It guarantees fresh reads but may lose writes, trading integrity for timeliness'
+      - 'It means each replica permanently holds a different value, so it is never safe'
+      - 'There is no difference from strong consistency except latency'
+    explain: 'Eventual consistency is a bounded timeliness relaxation: reads can lag, but no write is lost or duplicated and all replicas converge. Integrity is preserved; only freshness is traded, which is why a ledger''s cross-system settlement can tolerate minutes of lag but zero lost money.'
+
+  - id: e-exactly-once
+    question: 'Why is exactly-once an integrity property rather than a timeliness one?'
+    options:
+      - text: 'It is about how many times an effect happened -- no duplicate, no loss -- which is integrity; a pipeline can be minutes behind and still be exactly-once'
+        correct: true
+      - 'It means the effect happens immediately, which is timeliness'
+      - 'It guarantees the freshest read, so it is timeliness'
+      - 'It is neither; it is only about latency'
+    explain: 'Exactly-once does not mean fast; it means no duplicate effect and no lost effect. The count of times an operation happened is integrity, and when you can see it is timeliness, so a slow stream can still be exactly-once.'
+
+  - id: e-which-negotiable
+    question: 'You are designing a real-time game leaderboard. Which tolerance should you set loose, and why is it the opposite of a bank ledger?'
+    options:
+      - text: 'Loosen integrity (approximate counts are fine) and keep timeliness tight, because a stale leaderboard is useless while a single miscounted event is invisible -- the reverse of a ledger'
+        correct: true
+      - 'Loosen timeliness and keep integrity tight, exactly as a bank does'
+      - 'Keep both tight, since a leaderboard is a financial-grade system'
+      - 'Loosen both, because games have no correctness requirements'
+    explain: 'A leaderboard''s value is freshness, so timeliness stays tight and a double-counted point among millions is noise. A ledger inverts both: a late transfer is routine but miscounted money is catastrophic. The two tolerances are independent knobs.'
+
+  - id: e-ledger
+    question: 'Why does a bank ledger run happily on asynchronous, eventually-consistent settlement between systems?'
+    options:
+      - text: 'Integrity is non-negotiable but timeliness is loose: a transfer landing seconds or minutes late is normal, so the effort goes into reconciliation, not sub-second freshness'
+        correct: true
+      - 'A ledger needs neither integrity nor timeliness'
+      - 'A ledger needs tight timeliness, so it cannot be eventually consistent'
+      - 'Banks accept occasional lost money in exchange for speed'
+    explain: 'Money must not appear, vanish, or be counted twice, ever -- that is integrity, and it is absolute. But a transfer settling a little late is fine, so banks spend enormously on reconciliation, an integrity check, and almost nothing on freshness.'
+
+  - id: e-give-up-timeliness
+    question: 'Under a network partition, why do you give up timeliness rather than integrity?'
+    options:
+      - text: 'Serving a slightly stale read is sound because the staleness ends when the partition does; serving a wrong value is never sound because the wrongness does not end'
+        correct: true
+      - 'Integrity is cheaper to recover than timeliness'
+      - 'Timeliness violations compound while integrity violations heal'
+      - 'You can buy availability with corruption but not with staleness'
+    explain: 'You can always buy availability with staleness, because a lag is recovered by the machine. You can never buy it with corruption, because an integrity error is unrecoverable without human intervention.'
+
+  - id: e-lab-heal-persist
+    question: 'In the lab you make a view lag and then catch up, and separately apply one event twice. What is the invariant the task asserts?'
+    options:
+      - text: 'The lag healed once the remaining writes were applied, but the duplicated record persisted because there is nothing left to apply that would remove it'
+        correct: true
+      - 'Both faults healed once the view caught up to the source'
+      - 'Neither fault was observable because the counts matched'
+      - 'The duplicate healed and the lag persisted'
+    explain: 'Copying the whole source closes a lag on its own. The duplicate adds a record that corresponds to no distinct event, and catching up is a no-op, so the phantom stays -- the timeliness mechanism cannot touch an integrity error.'
+
+  - id: e-end-to-end-argument
+    question: 'Every link is checksummed and every service verifies the checksum it receives. Why is an end-to-end checksum still necessary?'
+    options:
+      - text: 'A hop can corrupt the payload in its own processing and then re-certify it with a fresh valid checksum, so only a check at the endpoints -- over the data as the application means it -- catches corruption introduced by a hop'
+        correct: true
+      - 'End-to-end checksums are faster to compute, so they replace per-hop ones'
+      - 'Per-hop checksums only detect network errors, and networks never err'
+      - 'If every hop''s checksum passed, the result is guaranteed correct'
+    explain: 'A per-hop checksum certifies the bytes on one link, computed by the hop after its own processing. A bug in a hop corrupts the payload and wraps it in a brand-new valid checksum, so every local check passes and the result is still wrong. Only a digest minted at the source and verified at the sink sees across all the hops.'
+
+  - id: e-hop-vs-against-hop
+    question: 'The lesson says a per-hop checksum protects a hop but cannot protect against a hop. What does that mean?'
+    options:
+      - text: 'Each hop''s checksum is computed after that hop''s processing, so a hop that corrupts the payload then signs its own corrupted output, and the corruption sails through every local check'
+        correct: true
+      - 'A hop''s checksum protects the next hop but not the previous one'
+      - 'A checksum protects the body but not the headers'
+      - 'Per-hop checksums protect against hops but not against the network'
+    explain: 'The corruption is computed into the payload between verifying the incoming checksum and framing the outgoing one, by the component that did the damage. The hop certifies its own bad output, so a defence built from per-hop guarantees cannot catch it.'
+
+  - id: e-e2e-fix
+    question: 'What is the fix for the corruption that every per-hop checksum waves through?'
+    options:
+      - text: 'The client mints a digest of the real payload and the sink verifies that digest against what it actually received, as end-to-end metadata no hop recomputes'
+        correct: true
+      - 'Add a stronger checksum at each hop'
+      - 'Have each hop call back to the client to confirm the bytes'
+      - 'Encrypt every link so no hop can read the payload'
+    explain: 'The digest no hop is supposed to touch is the one check the corrupting hop cannot forge. The sink hashes the bytes it holds and compares to the client''s digest, so the mismatch is undeniable even when every hop checksum was green.'
+
+  - id: e-retry-duplicate
+    question: 'A write succeeds at the sink but the ack is lost, so the client retries, and TCP, the load balancer and the broker all deliver it correctly. Why is the effect still applied twice unless something is added?'
+    options:
+      - text: 'Each hop sees only bytes, not the operation, so none can tell the retry from a new request; only a client-minted operation id carried unchanged and deduplicated at the sink makes the second arrival a no-op'
+        correct: true
+      - 'TCP should have detected the duplicate with the right retransmission window'
+      - 'The broker must be set to at-most-once delivery to prevent the double effect'
+      - 'The load balancer should pin the retry to the same server to deduplicate it'
+    explain: 'Duplication is an end-to-end property about whether a business operation happened once, which no transport or middlebox can see. The cure is the end-to-end token: the client mints an operation id once, it rides unchanged through every hop, and the sink collapses a repeat to the stored result.'
+
+  - id: e-op-id
+    question: 'How is the operation id to duplication what the end-to-end checksum is to corruption?'
+    options:
+      - text: 'Both are a single token created at one end and checked at the other, that no intermediate hop needs to understand and none can forge'
+        correct: true
+      - 'Both are recomputed at every hop so the guarantee accumulates'
+      - 'Both are enforced by the transport layer, not the application'
+      - 'Both depend on synchronized clocks across the hops'
+    explain: 'The guarantee is anchored to something the application means -- this file, this operation -- not to something a layer can see. A layer sees bytes and packets, so the property belongs at the ends where the meaning lives.'
+
+  - id: e-trust-but-verify
+    question: 'What stance does trust-but-verify take toward a system''s own stored data?'
+    options:
+      - text: 'It treats its own storage as an untrusted dependency and continuously proves, rather than presumes, that the bytes it holds are the bytes it accepted'
+        correct: true
+      - 'It trusts the disk because it was correct when written'
+      - 'It verifies new writes once and never re-examines data at rest'
+      - 'It assumes corruption is impossible and skips the audit'
+    explain: 'An unaudited system assumes stored data is correct because nothing is supposed to have changed it, which is exactly the assumption silent corruption violates. A self-auditing system assumes nothing and checks.'
+
+  - id: e-silent-corruption
+    question: 'Why can an end-to-end check on incoming writes not catch data that has silently corrupted at rest, and what does?'
+    options:
+      - text: 'A write-path check only sees data as it enters; corruption at rest happens to data already accepted and never re-examined, so only an audit that goes back and recomputes checksums over stored data catches it'
+        correct: true
+      - 'End-to-end checks do catch it, given a strong enough algorithm'
+      - 'Nothing can catch silent corruption; it is undetectable by definition'
+      - 'Only the disk firmware can catch it, so it is not an application concern'
+    explain: 'Bit rot, a misdirected write, a replication bug or a bad migration happens after the write path is done and raises no error. The only mechanism that re-opens the question is a scheduled audit that rehashes each record and compares to the stored checksum.'
+
+  - id: e-root-digest
+    question: 'You store a checksum per record and one root digest over all of them. What does the root buy you that the per-record checksums alone do not?'
+    options:
+      - text: 'A one-value answer to is the whole dataset intact: any single changed byte changes one record''s checksum and therefore the root, so one comparison detects corruption anywhere, and you descend into the record checksums only to localise it'
+        correct: true
+      - 'It lets you skip storing the per-record checksums'
+      - 'It makes corruption impossible because the root is signed'
+      - 'It speeds up writes, since only the root is updated per change'
+    explain: 'The root depends on every record checksum, so a change anywhere propagates up to it -- a cheap, constant-size check for the whole dataset. When it mismatches, the per-record checksums still tell you which record carries the corruption.'
+
+  - id: e-merkle
+    question: 'The root-over-record-checksums design is a one-level Merkle tree. Where else does the same idea appear?'
+    options:
+      - text: 'Git names a commit by a hash folding in its tree and parents; Dynamo-style stores use Merkle trees to find which keys differ between replicas; Certificate Transparency publishes a Merkle log of issued certificates'
+        correct: true
+      - 'Only in cryptocurrencies, and nowhere else in systems'
+      - 'Only in filesystems, as a replacement for journaling'
+      - 'It is a theoretical idea with no real systems using it'
+    explain: 'The mechanism is always a hash that depends on everything below it, so a change anywhere is visible at the top and cheap to localise below -- which is why a tampered Git history fails to reproduce the commit id and a misissued certificate cannot be hidden from an auditor.'
+
+  - id: e-scrub-cadence
+    question: 'A ZFS scrub walks every block and rechecks its checksum on a schedule. Why is the cadence a design choice?'
+    options:
+      - text: 'Scrub too rarely and corruption sits long enough to be replicated into every backup, leaving nothing clean to restore; scrub often enough and you catch the bad block while a good copy still exists'
+        correct: true
+      - 'A faster scrub uses less disk, so cadence is only about cost'
+      - 'The cadence sets how fresh reads are, which is timeliness'
+      - 'Cadence is irrelevant; one scrub at install is enough'
+    explain: 'The worst failure mode is the one where more copies make you less safe: a corruption propagates into followers, snapshots and backups, each looking healthy. A frequent scrub re-opens the question before every copy is wrong.'
+
+  - id: e-more-copies-less-safe
+    question: 'Without an audit, why can having more copies of the data make you less safe?'
+    options:
+      - text: 'A corruption propagates -- replicated to followers, rolled into snapshots, carried into backups -- and each copy looks healthy because its own it-was-fine-when-written assumption holds, so by the time you notice every copy is wrong'
+        correct: true
+      - 'More copies cost more, so there is less budget for correctness'
+      - 'More copies always diverge, so none can be trusted'
+      - 'More copies slow the audit so it never finishes'
+    explain: 'Each copy''s own write-time assumption holds, so no copy raises an error while the corruption spreads. The audit is the only thing that re-opens the question across the copies.'
+
+  - id: e-audit-is-a-verb
+    question: 'Why does a checksum stored in a column do nothing on its own?'
+    options:
+      - text: 'The audit is the act of recomputing and comparing, which has to run on a schedule against data at rest; an unchecked checksum is a hope, not a guarantee'
+        correct: true
+      - 'A stored checksum is automatically compared on every read'
+      - 'A checksum in a column corrupts the data it describes'
+      - 'The database verifies all checksums at startup, so no schedule is needed'
+    explain: 'Keeping integrity is a verb. A checksum sitting unused proves nothing; only the scheduled recompute-and-compare, against data already accepted, catches the corruption that never announced itself.'
+
+  - id: e-lab-audit-catch
+    question: 'In the audit lab you run the auditor clean, then overwrite data/r3 without touching the stored manifest, then re-audit. What does the re-audit show?'
+    options:
+      - text: 'The recomputed line for r3 differs from the stored manifest, so the audit fires and names r3, and the recomputed root no longer matches the stored root'
+        correct: true
+      - 'The audit still passes, because the root was not recomputed'
+      - 'The audit fires but cannot say which record changed'
+      - 'The manifest updates itself, so no mismatch is seen'
+    explain: 'Overwriting r3 while leaving the stored checksums describing the old bytes is exactly what bit rot does. The one line that differs is r3, and because the root is computed from every checksum, a single changed byte is visible both at the record and at the top.'
+
+  - id: e-change-visible-at-top
+    question: 'Why is a single flipped byte in one record visible in the root digest?'
+    options:
+      - text: 'That record''s checksum changes, and the root is a hash over all the record checksums, so any change below it propagates up to the root'
+        correct: true
+      - 'The root stores a copy of every record, so it changes with them'
+      - 'The root is recomputed from the data, not the checksums, every second'
+      - 'Only a flipped byte in the first record reaches the root'
+    explain: 'A change in one record alters its hash, and the root folds in every hash, so the root changes too. That is what gives you one value to compare for the whole dataset.'
+
+  - id: e-crdt
+    question: 'How is a conflict-free replicated data type (CRDT) an integrity-preserving design under weak timeliness?'
+    options:
+      - text: 'Its merge is defined so no update is lost and the result does not depend on arrival order, so replicas can lag (weak timeliness) yet converge on the same correct value (integrity kept)'
+        correct: true
+      - 'It keeps every replica perfectly fresh, so timeliness is never relaxed'
+      - 'It drops conflicting updates, trading integrity for availability'
+      - 'It requires synchronized clocks to order updates'
+    explain: 'The whole point of the machinery is to bend timeliness as far as it goes without letting integrity bend: concurrent updates merge without loss and independent of order, so stale replicas still reach the same right answer.'
+
+  - id: e-cmd-wc
+    kind: command
+    question: 'Print just the number of lines in `src.log` (read from the file, so no filename is printed).'
+    accept:
+      - wc -l < src.log
+    pattern: '^wc -l < src\.log$'
+    explain: 'Reading from the redirected file makes wc print only the count, which is safe to use directly in a numeric test of how far a view lags.'
+
+  - id: e-cmd-head
+    kind: command
+    question: 'Make a lagging view by applying only the first three events of `src.log` into `applied.log`.'
+    accept:
+      - head -n 3 src.log > applied.log
+    pattern: '^head -n 3 src\.log > applied\.log$'
+    explain: 'A view that has applied only some events is behind the source -- a timeliness violation and nothing more.'
+
+  - id: e-cmd-cp
+    kind: command
+    question: 'Let the lagging view catch up by copying the whole source into `applied.log`.'
+    accept:
+      - cp src.log applied.log
+    pattern: '^cp src\.log applied\.log$'
+    explain: 'Applying the rest of the events closes the gap on its own, which is how a timeliness violation heals with no repair.'
+
+  - id: e-cmd-distinct
+    kind: command
+    question: 'Count the number of distinct events in `src.log`.'
+    accept:
+      - sort -u src.log | wc -l
+    pattern: '^sort -u src\.log \| wc -l$'
+    explain: 'The number of distinct events is the integrity baseline; a duplicated view has one more line than this, a record corresponding to no distinct event.'
+
+  - id: e-cmd-sha-e2e
+    kind: command
+    question: 'As the client, mint the end-to-end digest of the payload into `e2e.sha` -- the sha256 of `payload_src.txt`, hash only, no filename.'
+    accept:
+      - sha256sum payload_src.txt | cut -d' ' -f1 > e2e.sha
+    pattern: '^sha256sum payload_src\.txt \| cut -d'' '' -f1 > e2e\.sha$'
+    explain: 'cut -d'' '' -f1 drops the filename so you store just the hash, the end-to-end digest the sink later compares against what it received.'
+
+  - id: e-cmd-tr
+    kind: command
+    question: 'Simulate the relay''s corruption bug: rewrite every digit to 9 in `relay_in.txt`, writing the result to `relay_out.txt`.'
+    accept:
+      - tr '0-9' '9' < relay_in.txt > relay_out.txt
+    pattern: '^tr ''0-9'' ''9'' < relay_in\.txt > relay_out\.txt$'
+    explain: 'The relay verifies its incoming checksum, then this tr corrupts the payload, and the relay frames a fresh valid checksum over its own bad output -- exactly what a re-framing proxy does.'
+
+  - id: e-cmd-cmp
+    kind: command
+    question: 'Quietly test whether the source payload and the sink payload are byte-for-byte identical, with cmp.'
+    accept:
+      - cmp -s payload_src.txt payload_sink.txt
+    pattern: '^cmp -s payload_src\.txt payload_sink\.txt$'
+    explain: 'cmp -s exits non-zero when the files differ, which is how you confirm the payload really was altered between source and sink.'
+
+  - id: e-cmd-diff
+    kind: command
+    question: 'Run a clean audit: quietly compare the stored `manifest.sha` to the freshly recomputed `fresh.manifest`.'
+    accept:
+      - diff -q manifest.sha fresh.manifest
+    pattern: '^diff -q manifest\.sha fresh\.manifest$'
+    explain: 'With nothing corrupted the two manifests are identical, so diff -q succeeds; a mismatch is the audit firing.'
+
+  - id: e-cmd-root
+    kind: command
+    question: 'Compute the root digest over the manifest into `root.sha` -- the sha256 of `manifest.sha`, hash only, no filename.'
+    accept:
+      - sha256sum manifest.sha | cut -d' ' -f1 > root.sha
+    pattern: '^sha256sum manifest\.sha \| cut -d'' '' -f1 > root\.sha$'
+    explain: 'The root is a hash over all the record checksums, so any single changed byte changes a record checksum and therefore this one-line summary of the whole dataset.'
+
+  - id: e-cmd-recompute
+    kind: command
+    question: 'Recompute the manifest from the current files in `data/`, in the setup''s order, into `fresh.manifest`.'
+    accept:
+      - ( cd data && sha256sum r1 r2 r3 r4 r5 ) > fresh.manifest
+    pattern: '^\( cd data && sha256sum r1 r2 r3 r4 r5 \) > fresh\.manifest$'
+    explain: 'The auditor rehashes each record in the same order the stored manifest used; comparing this to manifest.sha is the audit.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module as plain files under `/home/learner/lab/exam-*` and
+    captures each verdict with `cap` so the checks assert the invariant -- a lag heals while corruption
+    persists, hops pass while the end-to-end check fires, an audit catches a planted error -- rather
+    than re-deriving the numbers.
+  tasks:
+    - id: p-heal-and-persist
+      title: "One heals, the other does not"
+      goal: |
+        Work in `/home/learner/lab/exam-ivt`. The setup has written `src.log`, a source of five distinct
+        events (`e1`..`e5`), and truncated `/tmp/evidence.jsonl`. Produce a derived view and record what
+        happens to it under two faults.
+
+        1. Make a lagging view: apply only the first three events of `src.log` into `applied.log`.
+           Compare its line count to the source. If the view is behind, capture event `lag_observed`
+           with `ok=1` (otherwise `ok=0`).
+        2. Let it catch up: copy the whole source into `applied.log`. If the view now equals the source,
+           capture `timeliness_healed` with `ok=1` (otherwise `ok=0`).
+        3. Corrupt a fresh view: copy `src.log` into `derived.log`, then append the first event again.
+           Compare the derived line count to the number of distinct events. If they differ, capture
+           `integrity_broken` with `ok=1`.
+        4. Try to heal it the timeliness way -- there is nothing left to apply, so just re-measure. If
+           the derived count still differs from the distinct count, capture `integrity_persists` with
+           `ok=1`.
+
+        Capture each outcome with `cap` so the checks assert the invariant rather than re-deriving it.
+      folder: /home/learner/lab/exam-ivt
+      hints:
+        - "`wc -l < file` prints just the number, so `view=$(wc -l < applied.log)` is safe in a numeric test."
+        - "`sort -u src.log | wc -l` is the number of distinct events; the duplicated view has one more line than that."
+        - "`[ \"$a\" -lt \"$b\" ] && cap lag_observed ok=1 || cap lag_observed ok=0` records whichever actually happened."
+      setup: |
+        mkdir -p /home/learner/lab/exam-ivt
+        rm -f /home/learner/lab/exam-ivt/*.log
+        : > /tmp/evidence.jsonl
+        printf 'e1\ne2\ne3\ne4\ne5\n' > /home/learner/lab/exam-ivt/src.log
+      checks:
+        - name: "a stale read was observed while the view lagged"
+          run: assert-evidence lag_observed --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the lag healed on its own once the writes were applied"
+          run: assert-evidence timeliness_healed --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the duplicate broke integrity"
+          run: assert-evidence integrity_broken --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the integrity error stayed wrong -- catching up did not heal it"
+          run: assert-evidence integrity_persists --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-ivt
+        head -n 3 src.log > applied.log
+        view=$(wc -l < applied.log); src=$(wc -l < src.log)
+        [ "$view" -lt "$src" ] && cap lag_observed ok=1 || cap lag_observed ok=0
+        cp src.log applied.log
+        view=$(wc -l < applied.log)
+        [ "$view" -eq "$src" ] && cap timeliness_healed ok=1 || cap timeliness_healed ok=0
+        cp src.log derived.log
+        head -n 1 src.log >> derived.log
+        derived=$(wc -l < derived.log); distinct=$(sort -u src.log | wc -l)
+        [ "$derived" -ne "$distinct" ] && cap integrity_broken ok=1 || cap integrity_broken ok=0
+        derived=$(wc -l < derived.log)
+        [ "$derived" -ne "$distinct" ] && cap integrity_persists ok=1 || cap integrity_persists ok=0
+
+    - id: p-e2e-catch
+      title: "Catch what the hops wave through"
+      goal: |
+        Work in `/home/learner/lab/exam-e2e`. The setup has truncated `/tmp/evidence.jsonl` and cleared
+        the folder. Push a payload through a two-hop pipeline (client to relay to sink) in which the
+        relay has a corruption bug, and show the per-hop checksums all pass while an end-to-end checksum
+        catches the damage.
+
+        1. As the client, write a payload to `payload_src.txt` and mint its end-to-end digest into
+           `e2e.sha` (the sha256 of the payload, hash only).
+        2. Hop 1 (client to relay): the relay verifies the per-hop checksum against `payload_src.txt`. It
+           matches, so capture `hop_ok` with `stage=relay ok=1`.
+        3. The relay corrupts the payload -- run `tr '0-9' '9'` over it into `payload_sink.txt` -- and
+           computes a fresh per-hop checksum over its output.
+        4. Hop 2 (relay to sink): the sink verifies that fresh per-hop checksum against
+           `payload_sink.txt`. It matches, so capture `hop_ok` with `stage=sink ok=1`.
+        5. The sink runs the end-to-end check: hash `payload_sink.txt` and compare to `e2e.sha`. They
+           differ, so capture `e2e_mismatch` with `ok=1`.
+
+        Capture with `cap` so the checks assert the invariant -- hops green, end-to-end red.
+      folder: /home/learner/lab/exam-e2e
+      hints:
+        - "`sha256sum f | cut -d' ' -f1` gives the hash with no filename, which is what you store and compare."
+        - "A per-hop check is `[ \"$(sha256sum file | cut -d' ' -f1)\" = \"$stored\" ]` -- it passes because each hop signs the bytes it passes on."
+        - "`tr '0-9' '9' < in > out` turns `100` into `999` and `42` into `99`, so the payload and its hash change."
+      setup: |
+        mkdir -p /home/learner/lab/exam-e2e
+        rm -f /home/learner/lab/exam-e2e/*.txt /home/learner/lab/exam-e2e/*.sha
+        : > /tmp/evidence.jsonl
+      checks:
+        - name: "both hops reported their local checksum valid"
+          run: assert-evidence hop_ok --where ok=1 --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the end-to-end check caught the corruption the hops missed"
+          run: assert-evidence e2e_mismatch --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the payload really was altered between source and sink"
+          run: cd /home/learner/lab/exam-e2e && cmp -s payload_src.txt payload_sink.txt && echo SAME || echo CHANGED
+          expect: CHANGED
+      solution: |
+        cd /home/learner/lab/exam-e2e
+        printf 'transfer 100 to account 42\n' > payload_src.txt
+        sha256sum payload_src.txt | cut -d' ' -f1 > e2e.sha
+        cp payload_src.txt relay_in.txt
+        hop1=$(sha256sum payload_src.txt | cut -d' ' -f1)
+        [ "$(sha256sum relay_in.txt | cut -d' ' -f1)" = "$hop1" ] && cap hop_ok stage=relay ok=1 || cap hop_ok stage=relay ok=0
+        tr '0-9' '9' < relay_in.txt > payload_sink.txt
+        hop2=$(sha256sum payload_sink.txt | cut -d' ' -f1)
+        [ "$(sha256sum payload_sink.txt | cut -d' ' -f1)" = "$hop2" ] && cap hop_ok stage=sink ok=1 || cap hop_ok stage=sink ok=0
+        [ "$(sha256sum payload_sink.txt | cut -d' ' -f1)" != "$(cat e2e.sha)" ] && cap e2e_mismatch ok=1 || cap e2e_mismatch ok=0
+
+    - id: p-audit-catch
+      title: "Audit catches a planted corruption"
+      goal: |
+        Work in `/home/learner/lab/exam-audit`. The setup has written five records under `data/`
+        (`r1`..`r5`), a `manifest.sha` of their sha256 checksums, a `root.sha` holding the root digest,
+        and truncated `/tmp/evidence.jsonl`. Run the auditor twice: once clean, once after planting a
+        silent corruption.
+
+        1. Clean audit: recompute the manifest from the current files in `data/` into `fresh.manifest`
+           and compare it to the stored `manifest.sha`. If identical, capture `audit_clean` with `ok=1`.
+        2. Plant a silent corruption: overwrite `data/r3` with different bytes, and do NOT touch
+           `manifest.sha` or `root.sha`.
+        3. Re-audit: recompute `fresh.manifest` again and find the record whose line differs from the
+           stored manifest. Capture `audit_detected` with `record=<that record> ok=1`.
+
+        Capture the verdicts with `cap` so the checks assert that the audit passed clean and then fired
+        on the planted error, naming the record.
+      folder: /home/learner/lab/exam-audit
+      hints:
+        - "Recompute in the same order the setup used: `( cd data && sha256sum r1 r2 r3 r4 r5 ) > fresh.manifest`."
+        - "A clean audit is just `diff -q manifest.sha fresh.manifest` returning success."
+        - "After corrupting r3, the changed line in `diff manifest.sha fresh.manifest` starts with `>` and its filename is the third field: `diff manifest.sha fresh.manifest | awk '/^>/{print $3}' | head -1`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-audit/data
+        rm -f /home/learner/lab/exam-audit/data/* /home/learner/lab/exam-audit/*.sha /home/learner/lab/exam-audit/*.manifest
+        : > /tmp/evidence.jsonl
+        for i in 1 2 3 4 5; do printf 'record %s payload\n' "$i" > /home/learner/lab/exam-audit/data/r$i; done
+        ( cd /home/learner/lab/exam-audit/data && sha256sum r1 r2 r3 r4 r5 ) > /home/learner/lab/exam-audit/manifest.sha
+        sha256sum /home/learner/lab/exam-audit/manifest.sha | cut -d' ' -f1 > /home/learner/lab/exam-audit/root.sha
+      checks:
+        - name: "the audit passed clean before any corruption"
+          run: assert-evidence audit_clean --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the audit fired on the planted corruption"
+          run: assert-evidence audit_detected --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the audit named the corrupted record r3"
+          run: assert-evidence audit_detected --where record=r3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "a single flipped byte changed the root digest too"
+          run: cd /home/learner/lab/exam-audit && [ "$(sha256sum fresh.manifest | cut -d' ' -f1)" != "$(cat root.sha)" ] && echo DIFFERS || echo SAME
+          expect: DIFFERS
+      solution: |
+        cd /home/learner/lab/exam-audit
+        ( cd data && sha256sum r1 r2 r3 r4 r5 ) > fresh.manifest
+        diff -q manifest.sha fresh.manifest >/dev/null && cap audit_clean ok=1 || cap audit_clean ok=0
+        printf 'record 3 TAMPERED\n' > data/r3
+        ( cd data && sha256sum r1 r2 r3 r4 r5 ) > fresh.manifest
+        bad=$(diff manifest.sha fresh.manifest | awk '/^>/{print $3}' | head -1)
+        [ -n "$bad" ] && cap audit_detected record=$bad ok=1 || cap audit_detected ok=0

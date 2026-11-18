@@ -1,0 +1,545 @@
+id: knowledge-truth-and-lies-exam
+title: "[[knowledge-truth-and-lies]] exam: Knowledge, truth and lies"
+intro: |
+  This module's lessons show why a node cannot judge its own state, why a majority is the only
+  authority a cluster can act on, and why a lease alone cannot protect a resource from a paused holder
+  until a fencing token is added at the resource. The practical part rebuilds the quorum lab, the
+  lease with no fence, and the fence that refuses the ghost, and captures each transient outcome so
+  the checks assert an invariant rather than racing the partition or the pause.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-self-judge
+    question: 'Why can a node not be trusted to decide whether it is up?'
+    options:
+      - text: 'Because "up" for a distributed system means up-and-reachable-and-participating, a fact about the node''s relationship to every other node, and the node sees only its own internals'
+        correct: true
+      - 'Because its clock is unreliable, so it cannot timestamp its own health accurately'
+      - 'Because a busy node is too loaded to run its own health check'
+      - 'Because a node is always right about itself and only slow to report it'
+    explain: 'A node sees its own CPU, logs and health check, none of which reveals whether anyone else can hear it. The question that matters is about its relationship to the group, which the node is in the worst position to assess, so the group decides instead.'
+
+  - id: e-one-way-fault
+    question: 'A node''s inbound link works but its outbound link silently drops packets. What does each side conclude, and who is right to act?'
+    options:
+      - text: 'From inside the node everything looks healthy -- it processes requests and its logs are green -- while every peer times out on it and concludes it is dead; the cluster must act on the peers'' verdict'
+        correct: true
+      - 'The node is right that it is healthy, so the cluster should keep routing to it'
+      - 'Both views are wrong and the cluster must halt until the link is fixed'
+      - 'The peers are misconfigured, since a running process is always reachable'
+    explain: 'With outbound dropped the node receives and replies, but the replies vanish, so it is a black hole that feels perfectly alive. Each side built an honest picture from the messages that reached it, and the system has to act on the one that keeps it consistent -- the majority of peers who get nothing.'
+
+  - id: e-why-majority
+    question: 'Why must a quorum be a majority (more than half) rather than any agreed-on group?'
+    options:
+      - text: 'Because any two majorities of the same set share at least one member, and that shared member cannot have voted for two conflicting decisions, so two conflicting decisions cannot both reach a majority'
+        correct: true
+      - 'Because a majority is faster to assemble than a smaller quorum'
+      - 'Because a majority guarantees every node is reachable at all times'
+      - 'Because the standard simply requires an odd number of votes'
+    explain: 'Overlap is the whole mechanism: above half, every pair of quorums collides in at least one node, and that node is the referee that cannot ratify two contradictory decisions. Below half you can form two disjoint groups that ratify opposite outcomes.'
+
+  - id: e-below-half
+    question: 'With five nodes, why is a threshold of two votes (not a majority) unsafe?'
+    options:
+      - text: 'You can form two disjoint groups like {1,2} and {3,4} that never share a member, so both can ratify opposite decisions at once -- split brain by construction'
+        correct: true
+      - 'Two votes is too slow to collect under load'
+      - 'Two votes can only ever elect one leader, which starves the rest of the cluster'
+      - 'Two votes is fine; only a threshold of one is unsafe'
+    explain: 'Only once the threshold crosses half does every pair of quorums collide in a shared node. A threshold at or below half lets two groups that share no member each approve a different outcome, which is exactly the contradiction a quorum exists to prevent.'
+
+  - id: e-even-nodes
+    question: 'Why do clusters tend to use an odd number of nodes?'
+    options:
+      - text: 'An even count buys nothing over the odd number below it: six still need four for a majority and tolerate one failure, exactly like five, so the extra node only raises the quorum'
+        correct: true
+      - 'An even number cannot form a majority at all'
+      - 'Odd numbers make leader election mathematically faster'
+      - 'An odd number is required so every node can be both a voter and a tie-breaker'
+    explain: 'Six nodes need four for a majority and survive one failure, the same as five, so the sixth node costs you a higher quorum for no extra fault tolerance. The next odd number down gives the same resilience more cheaply.'
+
+  - id: e-partition-one-side
+    question: 'When a network splits a cluster in two, how many sides may make progress, and why?'
+    options:
+      - text: 'At most one side, because a partitioned group can assemble a quorum only if it already holds more than half; the other side, however healthy its nodes feel, must refuse to act'
+        correct: true
+      - 'Both sides, as long as each has at least one node that feels healthy'
+      - 'Neither side, until the partition heals and every node agrees'
+      - 'Whichever side has the most recent write, regardless of its size'
+    explain: 'Only one side of a split can contain a majority, and only that side is allowed to commit. The losing side is not broken, just outvoted, and outvoted is the operational definition of wrong.'
+
+  - id: e-four-facts
+    question: 'A partition leaves `xc` serving requests to itself and to `v3` while `v1` and `v2` time out and vote it dead. What is the truth the cluster acts on?'
+    options:
+      - text: 'Dead -- the majority verdict is the truth the system acts on, so it revokes `xc`''s work and leases; `xc` feeling alive and `v3` agreeing does not change that'
+        correct: true
+      - '`xc` is authoritative about itself, so the cluster treats it as alive and ignores `v1` and `v2`'
+      - 'The cluster is in an undefined state and must halt until every node agrees'
+      - '`v1` and `v2` are faulty, since a running service cannot be unreachable'
+    explain: 'All four views are honest -- some packets were delivered, some dropped. The system has to act as one, so it takes the vote: two of three say dead, a majority, and the cluster treats `xc` as dead. The majority is the only verdict that stops two sides acting as though each is in charge.'
+
+  - id: e-outvoted-wrong
+    question: 'A node that the group has voted dead still feels completely alive. What must it do, and why?'
+    options:
+      - text: 'Accept the verdict, step down and stop issuing writes, because a removed node that keeps acting is how split brain and corruption happen'
+        correct: true
+      - 'Keep serving, since it is the only node that truly knows its own state'
+      - 'Serve reads but refuse writes until it can re-contact one peer'
+      - 'Shut down its process entirely, since a dead node must not run'
+    explain: 'The rule inside every consensus system is that a node removed by the group must stop acting as a member -- continuing is what lets two realities each issue writes. Being outvoted, not being crashed, is what makes it wrong.'
+
+  - id: e-lease-def
+    question: 'What does the expiry on a lease buy you, and what does it cost?'
+    options:
+      - text: 'It buys recovery from a crashed holder -- the lock frees itself instead of hanging forever -- and it costs a check-then-act gap, because the holder must verify the deadline has not passed before acting, and a pause can land between the check and the act'
+        correct: true
+      - 'It buys stronger exclusivity than a plain lock and costs nothing, since the lock service enforces the deadline'
+      - 'It buys faster acquisition and costs extra round trips to renew'
+      - 'It buys nothing a plain lock does not already provide'
+    explain: 'A plain lock held by a crashed client hangs forever; a lease expires so the next client can take it. The price is that "do I hold it" becomes "do I hold it and is it still before the deadline", and a stop-the-world pause can freeze the holder between checking and acting.'
+
+  - id: e-monotonic-defence
+    question: 'Why does a perfect monotonic clock on the client not prevent the stale write?'
+    options:
+      - text: 'A paused process executes nothing, so it measures no elapsed time; it resumes already past its lease check, pointed at the write, so even a flawless clock read on resume comes after the decision to write'
+        correct: true
+      - 'Monotonic clocks drift faster than wall clocks and report the lease as still valid'
+      - 'docker pause resets the monotonic clock to zero, losing the elapsed time'
+      - 'It does prevent it, as long as the client reads the clock often enough'
+    explain: 'The defect is not an inaccurate clock; it is that checking the lease and acting on it are two steps and a pause can land between them. A frozen process runs no instructions, so it cannot notice time passed, and it continues from after the check straight into the write.'
+
+  - id: e-check-then-act
+    question: 'In the lease reproduction, where exactly is the hole that lets a stale client write?'
+    options:
+      - text: 'In the gap between checking the lease (still valid) and performing the write: a pause there long enough for the lease to expire frees it, a second client legitimately takes it, and the first thaws and completes the write it was already pointed at'
+        correct: true
+      - 'In the acquire logic, which can grant the lease to two clients at once'
+      - 'In the storage append, which is not atomic so two writes interleave'
+      - 'There is no hole as long as the TTL is longer than the work usually takes'
+    explain: 'The acquire grants to exactly one holder; the hole is in time. A pause in the window after the lease check lets the deadline pass, and the frozen holder resumes past its own check with the CPU aimed at the write.'
+
+  - id: e-lease-whose-fault
+    question: 'The storage ends holding the stale client''s write on top of the legitimate holder''s. Who is at fault?'
+    options:
+      - text: 'No single component: the lock service granted, expired and reassigned correctly; the frozen client could not act in the gap; the storage accepted both because nobody gave it a way to recognise a stale writer -- the leak is between the lease and the resource'
+        correct: true
+      - 'The lock service, for reassigning the lease while the first client still held it'
+      - 'The first client, for not reading its clock after unpausing'
+      - 'The second client, for writing before the first client''s lease fully expired'
+    explain: 'Each part behaved as designed. The lease governs clients and says nothing to the resource, so the failure lives in that gap and cannot be fixed on the client side -- it has to be plugged at the resource.'
+
+  - id: e-storage-trusts
+    question: 'Why does the no-fencing storage accept the ghost''s write at all?'
+    options:
+      - text: 'It appends whatever it is handed with no idea who should be allowed, because it was never given a way to tell a current holder from a reassigned one'
+        correct: true
+      - 'It checks the lease on every write but the lease had not yet expired'
+      - 'It calls back to the lock service, which wrongly confirmed the ghost'
+      - 'It deduplicates by client id and the ghost used a new id'
+    explain: 'The storage trusts its caller because it was never told writers come and go. That trust is the villain of the lesson, and it is why the fix is to give the resource a question it can ask on every write.'
+
+  - id: e-fix-at-resource
+    question: 'Why must the fix for the stale write live at the resource rather than in the client?'
+    options:
+      - text: 'The failure is a pause that removes the client''s ability to act at the critical instant, so no client-side check can be trusted to run; the resource is the one component always in a position to validate each write as it arrives'
+        correct: true
+      - 'Clients are untrusted code, so all logic must run server-side for security'
+      - 'The client cannot read its own token, so only the resource can'
+      - 'A client-side check would add a round trip and be too slow'
+    explain: 'A client-side recheck is exactly what the pause defeats. The resource sees every write at the moment it is applied and can compare against its own state with no dependence on the client being awake, which is why the guard belongs there and nowhere else.'
+
+  - id: e-fence-mechanism
+    question: 'How does a fencing token stop a paused client''s stale write?'
+    options:
+      - text: 'The lock service stamps each grant with a strictly increasing number; the resource remembers the highest token it has accepted and refuses any write with a token less than or equal to it, so a thawed client presenting its old, smaller token is rejected'
+        correct: true
+      - 'The token is a timestamp, and the resource refuses any write whose token is older than a few seconds'
+      - 'The token is a password re-checked against the lock service on every write'
+      - 'The resource pauses incoming writes until the lock service confirms the current holder'
+    explain: 'The token is a counter that goes up with every grant. The resource keeps one number -- the highest accepted -- and compares each write: higher is accepted and becomes the new high, lower-or-equal is refused. No re-check or round trip is needed; the comparison is local to the resource.'
+
+  - id: e-cannot-bump
+    question: 'Why does a paused client wake holding the same token it had before the pause?'
+    options:
+      - text: 'The token is fetched once, at acquire time, before the freeze, and a frozen process runs nothing, so it cannot fetch a new one; meanwhile a newer holder ran the counter up to a strictly larger value'
+        correct: true
+      - 'The lock service re-issues the original token on unpause to preserve ordering'
+      - 'The token is derived from the client id, so it is the same every acquisition'
+      - 'The token is incremented while the client sleeps, but to an even smaller value'
+    explain: 'A token is granted at acquire, and the pause falls after that, so the client has nothing to run and keeps its number. The newer holder, running normally, bumped the counter higher, which is what lets the resource tell them apart.'
+
+  - id: e-ghost-no-knowledge
+    question: 'Does the fence require the thawed client to realise it has been superseded?'
+    options:
+      - text: 'No: the ghost writes with full confidence, and the resource refuses it purely by comparing its token to the high-water mark -- no clock, recheck or cooperation from the ghost is needed'
+        correct: true
+      - 'Yes: the resource signals the ghost, which must re-read the lease and abort'
+      - 'Yes: the ghost must compare its token to the current counter before writing'
+      - 'No, but only because the lease already expired, which the ghost detects on resume'
+    explain: 'That the ghost needs to know nothing is the point. The ordering of the numbers carries all the information the resource needs; the thawed client has no idea a newer holder exists, and the token alone catches it.'
+
+  - id: e-token-monotonic-majority
+    question: 'Why does issuing fencing tokens safely depend on the majority idea from the start of the module?'
+    options:
+      - text: 'The token must be strictly increasing and never repeat across failures, which a single lock-service node cannot promise if it crashes and restarts; only a majority-backed group that agrees each increment can mint a globally ordered counter that survives failure'
+        correct: true
+      - 'The majority is needed to count votes on whether each write should be accepted'
+      - 'The token is the number of nodes in the majority, so it tracks cluster size'
+      - 'It does not depend on the majority; any counter in a file is sufficient'
+    explain: 'Fencing rests entirely on the token being monotonic. A lone node that restarts could hand out a number twice or reset it, breaking the guard. A counter is trustworthy across failure only when a majority agrees each increment and the value persists, which is the quorum from the first lesson.'
+
+  - id: e-production-tokens
+    question: 'Which real mechanisms are production fencing tokens, minted by a consensus group and validated at the resource?'
+    options:
+      - text: 'ZooKeeper''s zxid and per-znode version, etcd''s revision, and Chubby''s sequencer'
+        correct: true
+      - 'A UUID generated on the client, a TLS session id, and an HTTP ETag'
+      - 'The Redis TTL, the lease deadline, and the system wall clock'
+      - 'A Kafka consumer group id, a random nonce, and a request id'
+    explain: 'Each of zxid, etcd''s revision and Chubby''s sequencer is a monotonic number a consensus group stands behind, which is exactly the fencing token the lesson builds by hand -- the majority''s truth turned into a number the resource can check.'
+
+  - id: e-fence-output
+    question: 'After the pause, the thawed c1 writes token 1 to a resource whose highest accepted token is 2. What is the result and the resource''s final state?'
+    options:
+      - text: 'The write is refused -- REFUSED writer=c1 token=1 <= max=2 -- and the storage log holds only writer=c2 token=2 with its high-water mark at 2'
+        correct: true
+      - 'The write is accepted because c1 acquired first, and the log ends with both writes'
+      - 'The write overwrites c2, since token 1 was issued earlier'
+      - 'The write blocks until c1 fetches a fresh token, then lands as token 3'
+    explain: 'Token 1 is less than or equal to the high-water mark of 2, so the guard refuses it. The log keeps the single line writer=c2 token=2 and the mark stays 2 -- the opposite of the previous lesson, where the same pause left c1''s stale write on top.'
+
+  - id: e-capture-vs-race
+    question: 'Why do the tasks capture each vote or write with `cap` and assert on the record rather than observing the live cluster?'
+    options:
+      - text: 'The outcome of a probe or a write depends on the exact instant it runs relative to the partition or the pause, so a live read races the schedule and grades on luck; capturing each outcome makes a stable record to assert an invariant against'
+        correct: true
+      - 'cap is the only command permitted to run docker or netsim'
+      - 'The live cluster cannot be read while any container is paused or partitioned'
+      - 'Capturing is faster, which keeps the check inside its time budget'
+    explain: 'Whether a given request fails right now is timing-dependent, so observing it live is a race. The evidence contract records each transient view as one JSON line as it happens, then asserts a stable invariant over the record, which does not move after the fact.'
+
+  - id: e-min-2-majority
+    question: 'In the quorum task, why does the check assert `vote --where up=0 --min 2`?'
+    options:
+      - text: 'It encodes the majority directly: the check passes only when at least two of the three voters recorded the target as dead, which is the majority verdict the lesson is about'
+        correct: true
+      - 'It waits for two votes to arrive before timing out'
+      - 'It requires two voters to be partitioned before the check runs'
+      - 'It counts two because the target plus one voter must agree'
+    explain: 'Two of three is the majority in a three-voter set, so `--min 2` is the quorum written as an assertion: the invariant holds exactly when a majority saw the target dead, regardless of which two voters they were.'
+
+  - id: e-healthy-to-itself
+    question: 'In the sharp version of the quorum lesson, which four facts are held in one moment?'
+    options:
+      - text: '`xc` serves its own request, `v3` reaches `xc`, and `v1` and `v2` both time out on `xc` -- all honest, and the cluster must collapse them into one verdict'
+        correct: true
+      - 'All three voters and `xc` agree `xc` is dead'
+      - 'All three voters reach `xc` while `xc` cannot serve itself'
+      - '`xc` is down and only `v3`''s stale cache makes it look alive'
+    explain: 'The partition cuts `xc` from `v1` and `v2` but leaves `v3` and `xc`''s own loopback intact, so four true-from-where-they-stand facts coexist. The point is that no single picture is authoritative; the majority turns four honest views into one decision.'
+
+  - id: e-arc
+    question: 'What is the through-line that ties the three lessons together?'
+    options:
+      - text: 'A node cannot trust its own view, so a majority decides what is true; a lease carries a slice of that truth to a client but a pause can freeze it past the moment the truth changed; a fencing token turns the majority''s truth into a number the resource can check'
+        correct: true
+      - 'Every distributed problem is solved by raising the lease TTL until pauses cannot exceed it'
+      - 'The client is always the component that must be made more careful'
+      - 'A faster network removes the need for both quorums and fencing tokens'
+    explain: 'The arc moves from "whose view counts" (majority) to "how a client acts on a stale truth" (the lease gap) to "how the resource catches the ghost" (the fence). Each lesson is the previous one''s unfinished business, and the fencing token is the majority''s ordered truth made checkable at the resource.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `quorum` that the target `xc` and the three voters share.'
+    accept:
+      - docker network create quorum
+    pattern: '^docker network create quorum$'
+    explain: 'The target and voters go on one user-defined network so each voter can reach `xc` by name and `netsim` can cut the links between them.'
+
+  - id: e-cmd-run-voter
+    kind: command
+    question: 'Start voter `v1` in the background on the `quorum` network, with NET_ADMIN so `netsim` can shape it, from `nicolaka/netshoot:v0.13`, idling with `sleep infinity`.'
+    accept:
+      - docker run -d --name v1 --network quorum --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name v1 --network quorum --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries `tc` and `iptables`, which `netsim` needs inside each container; NET_ADMIN lets it install the drop rules, and `sleep infinity` keeps the voter alive to probe from.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before probing, wait up to 30 seconds for the target `xc` to answer from `v3`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec v3 curl -fsS http://xc/'
+      - 'wait-for --timeout 30 -- docker exec v3 curl -fsS http://xc'
+    pattern: '^wait-for --timeout 30 -- docker exec v3 curl -fsS http://xc/?$'
+    explain: 'A fixed sleep bets on how fast the server starts; wait-for polls the condition and gives up loudly if it never becomes true instead of hanging.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the target `xc` away from voter `v1` in both directions.'
+    accept:
+      - netsim partition xc v1
+    pattern: '^netsim partition xc v1$'
+    explain: 'netsim partition drops traffic both ways between the named pair, so `v1` loses `xc` while the other voters still reach it.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Heal every cut `netsim` has made and restore the whole network.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'netsim reset removes all the drop rules at once, so `xc` rejoins on the terms the majority set rather than its own.'
+
+  - id: e-cmd-vol-lease
+    kind: command
+    question: 'Create the Docker volume `leasevol` that the two lease clients share at `/shared`.'
+    accept:
+      - docker volume create leasevol
+    pattern: '^docker volume create leasevol$'
+    explain: 'The lease file, the storage log and the two scripts live on one shared volume so both clients reach them, which is how the lab models a lock service and a resource.'
+
+  - id: e-cmd-acquire-lease
+    kind: command
+    question: 'From `c1`, acquire the lease for 5 seconds by running the lock service''s grant script on the shared volume.'
+    accept:
+      - docker exec c1 sh /shared/acquire.sh c1 5
+    pattern: '^docker exec c1 sh /shared/acquire\.sh c1 5$'
+    explain: 'acquire.sh grants if the lease is free or expired and records the owner and deadline; a 5-second TTL is short enough that the pause outlasts it.'
+
+  - id: e-cmd-pause
+    kind: command
+    question: 'Freeze client `c1` so its process stops without being killed, the way the lesson triggers the pause.'
+    accept:
+      - docker pause c1
+    pattern: '^docker pause c1$'
+    explain: 'docker pause freezes every thread in the container through the freezer cgroup -- frozen, not dead -- which is the state a lease cannot survive.'
+
+  - id: e-cmd-fence-write
+    kind: command
+    question: 'From `c1`, write to the fencing storage presenting the stale token 1.'
+    accept:
+      - docker exec c1 sh /shared/write.sh c1 1
+    pattern: '^docker exec c1 sh /shared/write\.sh c1 1$'
+    explain: 'write.sh compares the presented token against the highest it has accepted and refuses anything less than or equal, so the ghost''s old token 1 bounces off a resource that has already seen token 2.'
+
+  - id: e-cmd-read-log
+    kind: command
+    question: 'From `c1`, print the storage log the resource keeps at `/shared/storage.log`.'
+    accept:
+      - docker exec c1 cat /shared/storage.log
+    pattern: '^docker exec c1 cat /shared/storage\.log$'
+    explain: 'The log is the resource''s record of accepted writes; reading it shows whether the ghost''s write landed on top or was refused.'
+
+practical:
+  intro: |
+    Each task rebuilds the lab from one of the module's lessons -- a quorum of voters around a target,
+    a lease with no fence, and a fence that refuses the ghost -- and captures the transient moment with
+    `cap` so the checks assert an invariant rather than racing the partition or the pause.
+  setup: |
+    docker pull -q alpine:3.21
+    docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-majority-verdict
+      title: "The majority outvotes the node's own view"
+      goal: |
+        The setup has built a network `quorum` with a healthy HTTP target `xc` and three voter
+        containers `v1`, `v2`, `v3`, all reachable, plus `xc` able to serve its own `http://localhost/`.
+
+        Reproduce the split where a majority declares `xc` dead while `xc` and one voter still see it
+        alive, and capture every view.
+
+        1. Cut `xc` away from `v1` and from `v2` with `netsim partition`, leaving `v3` untouched.
+        2. From each voter, request `http://xc/` with a short timeout and capture the result as event
+           `vote` with field `node=<name>` and `up=1` on success or `up=0` on failure.
+        3. From `xc`, request `http://localhost/` and capture it as event `selfview` with `up=1` on
+           success (`up=0` on failure).
+        4. Heal everything with `netsim reset`.
+
+        Each view is transient, so capture it with `cap` rather than leaving the checks to race the
+        network.
+      hints:
+        - "`netsim partition xc v1` then `netsim partition xc v2` cuts both majority voters while `v3` keeps `xc`."
+        - "`docker exec v1 curl -fsS -o /dev/null --max-time 3 http://xc/ >/dev/null 2>&1 && cap vote node=v1 up=1 || cap vote node=v1 up=0` records whichever happened."
+        - "`xc` serves itself: `docker exec xc curl -fsS -o /dev/null --max-time 3 http://localhost/ >/dev/null 2>&1 && cap selfview up=1 || cap selfview up=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f xc v1 v2 v3 >/dev/null 2>&1 || true
+        docker network rm quorum >/dev/null 2>&1 || true
+        docker network create quorum >/dev/null
+        docker run -d --name xc --network quorum --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo "x alive" > index.html && python3 -m http.server 80' >/dev/null
+        docker run -d --name v1 --network quorum --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name v2 --network quorum --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name v3 --network quorum --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec v3 curl -fsS http://xc/
+      checks:
+        - name: "a majority of voters recorded x as dead"
+          run: assert-evidence vote --where up=0 --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "at least one voter still reached x"
+          run: assert-evidence vote --where up=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "x's own view was that it is alive"
+          run: assert-evidence selfview --where up=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "x was never actually down -- it serves again now"
+          run: docker exec v3 curl -fsS --max-time 3 http://xc/
+          expect: x alive
+          within: 15
+      solution: |
+        netsim partition xc v1
+        netsim partition xc v2
+        docker exec v1 curl -fsS -o /dev/null --max-time 3 http://xc/ >/dev/null 2>&1 && cap vote node=v1 up=1 || cap vote node=v1 up=0
+        docker exec v2 curl -fsS -o /dev/null --max-time 3 http://xc/ >/dev/null 2>&1 && cap vote node=v2 up=1 || cap vote node=v2 up=0
+        docker exec v3 curl -fsS -o /dev/null --max-time 3 http://xc/ >/dev/null 2>&1 && cap vote node=v3 up=1 || cap vote node=v3 up=0
+        docker exec xc  curl -fsS -o /dev/null --max-time 3 http://localhost/ >/dev/null 2>&1 && cap selfview up=1 || cap selfview up=0
+        netsim reset
+
+    - id: p-stale-leaseholder
+      title: "The ghost writes last"
+      goal: |
+        The setup has built a shared volume `leasevol` mounted at `/shared` into two client containers
+        `c1` and `c2`, with `/shared/acquire.sh` (the lock service's grant rule) and `/shared/write.sh`
+        (storage with no fencing) installed. The storage log `/shared/storage.log` is empty.
+
+        Reproduce a stale leaseholder corrupting the resource and capture the write order.
+
+        1. From `c1`, acquire the lease for 5 seconds: `sh /shared/acquire.sh c1 5`.
+        2. Freeze `c1` with `docker pause c1`.
+        3. `wait-for` the lease to expire by polling the deadline from `c2`.
+        4. From `c2`, acquire the lease (`sh /shared/acquire.sh c2 20`) and write (`sh /shared/write.sh c2`).
+           Capture the write as event `wrote_c2` with `seq=1`.
+        5. Thaw `c1` with `docker unpause c1`, then from `c1` write (`sh /shared/write.sh c1`) -- it never
+           rechecks the lease. Capture it as event `wrote_c1` with `seq=2`.
+
+        The write order is transient, so capture each write with `cap` and let the check assert the
+        corruption, not a live read of the race.
+      hints:
+        - "`docker pause c1` freezes every thread in the container; you cannot `docker exec` into it until `docker unpause c1`."
+        - "Poll the expiry from the host against the running client: `wait-for --timeout 30 -- docker exec c2 sh -c 'now=$(date +%s); exp=$(sed -n \"s/.*exp=\\([0-9]*\\).*/\\1/p\" /shared/lease); [ \"$now\" -ge \"$exp\" ]'`."
+        - "Give each writer its own event: `docker exec c2 sh /shared/write.sh c2 && cap wrote_c2 seq=1`, then capture c1's as `wrote_c1 seq=2` after unpause."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f c1 c2 >/dev/null 2>&1 || true
+        docker volume rm leasevol >/dev/null 2>&1 || true
+        docker volume create leasevol >/dev/null
+        docker run -d --name c1 -v leasevol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name c2 -v leasevol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec -i c1 sh -c 'cat > /shared/acquire.sh' <<'EOF'
+        id="$1"; ttl="$2"; now=$(date +%s)
+        if [ -f /shared/lease ]; then
+          exp=$(sed -n 's/.*exp=\([0-9]*\).*/\1/p' /shared/lease)
+          owner=$(sed -n 's/owner=\([^ ]*\).*/\1/p' /shared/lease)
+          if [ "$now" -lt "$exp" ] && [ "$owner" != "$id" ]; then
+            echo "DENIED held by $owner until $exp"; exit 1
+          fi
+        fi
+        echo "owner=$id exp=$((now + ttl))" > /shared/lease
+        echo "GRANTED owner=$id exp=$((now + ttl))"
+        EOF
+        docker exec -i c1 sh -c 'cat > /shared/write.sh' <<'EOF'
+        echo "writer=$1" >> /shared/storage.log
+        echo "WROTE writer=$1"
+        EOF
+        docker exec c1 sh -c ': > /shared/storage.log'
+      checks:
+        - name: "the legitimate holder c2 wrote first"
+          run: assert-evidence wrote_c2 --where seq=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the stale client c1 wrote last -- the corruption"
+          run: assert-evidence wrote_c1 --where seq=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the storage really holds c1's write on top of c2's"
+          run: docker exec c1 sh -c 'tail -n1 /shared/storage.log'
+          expect: writer=c1
+          within: 15
+      solution: |
+        docker exec c1 sh /shared/acquire.sh c1 5
+        docker pause c1
+        wait-for --timeout 30 -- docker exec c2 sh -c 'now=$(date +%s); exp=$(sed -n "s/.*exp=\([0-9]*\).*/\1/p" /shared/lease); [ "$now" -ge "$exp" ]'
+        docker exec c2 sh /shared/acquire.sh c2 20
+        docker exec c2 sh /shared/write.sh c2 && cap wrote_c2 seq=1
+        docker unpause c1
+        docker exec c1 sh /shared/write.sh c1 && cap wrote_c1 seq=2
+
+    - id: p-fence-refuses
+      title: "The fence refuses the stale write"
+      goal: |
+        The setup has built a shared volume `fencevol` mounted at `/shared` into two clients `c1` and
+        `c2`, with `/shared/acquire.sh` (a lock service that issues a fencing token) and
+        `/shared/write.sh` (storage that refuses any token not strictly greater than the highest it has
+        accepted). The storage log, the token counter, and the high-water mark all start empty.
+
+        Rerun the stale-leaseholder pause and prove the fence catches it.
+
+        1. From `c1`, acquire the lease for 5 seconds; keep the token it returns.
+        2. Freeze `c1` with `docker pause c1`.
+        3. `wait-for` the lease to expire by polling the deadline from `c2`.
+        4. From `c2`, acquire the lease (token 2) and write with that token. Capture the result as event
+           `write_c2` with `ok=1` if the write was accepted (`ok=0` if refused).
+        5. Thaw `c1` with `docker unpause c1`, then from `c1` write with its old token. Capture it as
+           event `write_c1` with `ok=1` if accepted or `ok=0` if refused.
+
+        The write results are transient, so capture them with `cap` and let the checks assert the
+        fencing invariant, not a live read.
+      hints:
+        - "Grab c1's token from the acquire output: `T1=$(docker exec c1 sh /shared/acquire.sh c1 5 | sed -n 's/.*token=\\([0-9]*\\).*/\\1/p')`."
+        - "Poll the expiry from the host against c2: `wait-for --timeout 30 -- docker exec c2 sh -c 'now=$(date +%s); exp=$(sed -n \"s/.*exp=\\([0-9]*\\).*/\\1/p\" /shared/lease); [ \"$now\" -ge \"$exp\" ]'`."
+        - "write.sh exits non-zero when it refuses, so `docker exec c1 sh /shared/write.sh c1 \"$T1\" && cap write_c1 ok=1 || cap write_c1 ok=0` records the right outcome; give each writer its own event."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f c1 c2 >/dev/null 2>&1 || true
+        docker volume rm fencevol >/dev/null 2>&1 || true
+        docker volume create fencevol >/dev/null
+        docker run -d --name c1 -v fencevol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name c2 -v fencevol:/shared alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec -i c1 sh -c 'cat > /shared/acquire.sh' <<'EOF'
+        id="$1"; ttl="$2"; now=$(date +%s)
+        if [ -f /shared/lease ]; then
+          exp=$(sed -n 's/.*exp=\([0-9]*\).*/\1/p' /shared/lease)
+          owner=$(sed -n 's/owner=\([^ ]*\).*/\1/p' /shared/lease)
+          if [ "$now" -lt "$exp" ] && [ "$owner" != "$id" ]; then
+            echo "DENIED held by $owner until $exp"; exit 1
+          fi
+        fi
+        seq=$(cat /shared/token_seq 2>/dev/null); [ -z "$seq" ] && seq=0
+        tok=$((seq + 1)); echo "$tok" > /shared/token_seq
+        echo "owner=$id exp=$((now + ttl)) token=$tok" > /shared/lease
+        echo "GRANTED owner=$id exp=$((now + ttl)) token=$tok"
+        EOF
+        docker exec -i c1 sh -c 'cat > /shared/write.sh' <<'EOF'
+        id="$1"; tok="$2"
+        max=$(cat /shared/storage_max_token 2>/dev/null); [ -z "$max" ] && max=0
+        if [ "$tok" -le "$max" ]; then
+          echo "REFUSED writer=$id token=$tok <= max=$max"; exit 1
+        fi
+        echo "$tok" > /shared/storage_max_token
+        echo "writer=$id token=$tok" >> /shared/storage.log
+        echo "ACCEPTED writer=$id token=$tok"
+        EOF
+        docker exec c1 sh -c ': > /shared/storage.log'
+      checks:
+        - name: "the legitimate holder c2's write was accepted"
+          run: assert-evidence write_c2 --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the stale holder c1's write was refused"
+          run: assert-evidence write_c1 --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the storage never recorded a write from the ghost"
+          run: docker exec c1 sh -c 'grep -c "writer=c1" /shared/storage.log'
+          expect: "0"
+          within: 15
+        - name: "the storage holds the legitimate write"
+          run: docker exec c1 sh -c 'grep -c "writer=c2" /shared/storage.log'
+          expect: "1"
+          within: 15
+      solution: |
+        T1=$(docker exec c1 sh /shared/acquire.sh c1 5 | sed -n 's/.*token=\([0-9]*\).*/\1/p')
+        docker pause c1
+        wait-for --timeout 30 -- docker exec c2 sh -c 'now=$(date +%s); exp=$(sed -n "s/.*exp=\([0-9]*\).*/\1/p" /shared/lease); [ "$now" -ge "$exp" ]'
+        T2=$(docker exec c2 sh /shared/acquire.sh c2 20 | sed -n 's/.*token=\([0-9]*\).*/\1/p')
+        docker exec c2 sh /shared/write.sh c2 "$T2" && cap write_c2 ok=1 || cap write_c2 ok=0
+        docker unpause c1
+        docker exec c1 sh /shared/write.sh c1 "$T1" && cap write_c1 ok=1 || cap write_c1 ok=0

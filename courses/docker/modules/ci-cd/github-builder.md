@@ -847,7 +847,7 @@ const gitContextAttrs = GitHub.context.ref.startsWith('refs/tags/') ? {checksum:
 const buildContext = await new Build().gitContext({subdir: inpContext, attrs: gitContextAttrs});
 ```
 
-For a branch or pull request it is `<server>/<owner>/<repo>.git?ref=<the event's ref>&checksum=<the event's commit>&fetch-by-commit=true`, plus `&subdir=<context>` when `context` is not `.`. `checksum` is the commit the fetched source must be; `fetch-by-commit=true` makes BuildKit fetch that commit by its hash instead of whatever the ref points at by then, so a newer push to the branch cannot change what this run builds. For a tag, the URL carries `ref=refs/tags/<tag>&checksum=<commit>`. The README states it as a guarantee: "the build is tied to the repository contents as checked in—no additional CI step can silently swap out what is being built" (from the README).
+For a branch or pull request it is `<server>/<owner>/<repo>.git?ref=<the event's ref>&checksum=<the event's commit>&fetch-by-commit=true`, plus `&subdir=<context>` when `context` is not `.`. `checksum` is the commit the fetched source must be; `fetch-by-commit=true` makes BuildKit fetch that commit by its hash instead of whatever the ref points at by then, so a newer push to the branch cannot change what this run builds. For a tag, the URL carries `ref=refs/tags/<tag>&checksum=<commit>`. The README states it as a guarantee: "the build is tied to the repository contents as checked in, no additional CI step can silently swap out what is being built" (from the README).
 
 A commit that exists only on the runner therefore does not build. Commit in the lab repository without pushing, and run again:
 

@@ -1,7 +1,7 @@
 ---
 id: job-services-and-containers
 title: "Job containers and service containers"
-summary: "A job can run inside an image instead of on the runner, and it can be given companion containers — a database, a cache, a web server — that it reaches by the name it gave them. This lesson runs both locally and takes the engine apart while a run is in flight: two containers, one network named after the job, each container answering to a name. It also finds the one place where the local runner quietly disagrees with the hosted one: a job that declares services without a container gets no services at all, and passes. The lesson ends with four rules over the metadata, because that disagreement is only catchable by reading the file."
+summary: "A job can run inside an image instead of on the runner, and it can be given companion containers (a database, a cache, a web server) that it reaches by the name it gave them. This lesson runs both locally and takes the engine apart while a run is in flight: two containers, one network named after the job, each container answering to a name. It also finds the one place where the local runner quietly disagrees with the hosted one: a job that declares services without a container gets no services at all, and passes. The lesson ends with four rules over the metadata, because that disagreement is only catchable by reading the file."
 minutes: 115
 objectives:
   - "Run a job inside an image with `container:`, and say what its workspace holds before a checkout"
@@ -61,7 +61,7 @@ $ act push -W extra/inside.yml --pull=false --bind 2>/dev/null | grep -E "^\[[^]
 
 `container:` moves the job off the runner and into an image. The job's steps then run inside that container, not on the machine, and everything the steps can see is what the image provides. `extra/inside.yml` asks four questions of the inside.
 
-The first two answers are the point of the feature: the distribution is Alpine, not the Ubuntu of the runner, and the user is root. A job container is how you pin the toolchain a job needs without installing anything on the machine that runs it — the image is the environment, and two jobs in the same workflow can use different ones.
+The first two answers are the point of the feature: the distribution is Alpine, not the Ubuntu of the runner, and the user is root. A job container is how you pin the toolchain a job needs without installing anything on the machine that runs it: the image is the environment, and two jobs in the same workflow can use different ones.
 
 The third answer is the one that catches people. `GITHUB_WORKSPACE` is still the repository path, and the working directory is still that path, but the directory is empty: listing the workflows fails with no such file or directory. On the hosted runner that is also true until a checkout step has run, which is why nearly every real container job begins with one. Locally there is no checkout action, so the lesson's second run passes `--bind`, which mounts the working directory into the container at the same path instead of handing it an empty one. The workflow files appear, and the same job that failed to list them lists them.
 
@@ -103,7 +103,7 @@ $ act push -W extra/mapped.yml --pull=false 2>/dev/null | grep -E "^\[[^]]+\] +\
 
 `extra/mapped.yml` is the same service with `ports: 8080:80` added, and its job tries both ways of reaching it. The service label works and returns the welcome title. The mapped port, from inside the job container, is refused: nothing is listening on that container's own loopback address.
 
-This is the one piece of service syntax that reads as though it were for the job and is not. Publishing a port binds it on the host running the engine — the runner machine on GitHub, this sandbox here — and makes the service reachable from processes on that machine. A job in a container is not a process on that machine; it is a container with its own loopback and its own address on the job network. For it, the mapping is decoration.
+This is the one piece of service syntax that reads as though it were for the job and is not. Publishing a port binds it on the host running the engine (the runner machine on GitHub, this sandbox here) and makes the service reachable from processes on that machine. A job in a container is not a process on that machine; it is a container with its own loopback and its own address on the job network. For it, the mapping is decoration.
 
 So the rule has two halves, and which half applies depends on where the job runs. A job inside a container talks to a service by its name and ignores the mapping entirely. A job on the runner itself has no name to use, because it is not on the job network, and must use a published port on the loopback address. Two shapes, one per kind of job, and a workflow that mixes them up fails in a way that reads like a broken service.
 
@@ -141,13 +141,13 @@ bridge host none
 
 Everything above is inference from inside the job. Here it is from outside, while a run is in flight.
 
-`tools/inflight.sh` starts a workflow in the background and returns as soon as the job prints the line it was told to wait for — the workflow's last step prints that line and then holds the job open for a few seconds. It is a wait for a line and not a sleep, it gives up after a minute and says so, and that shape matters more than it looks: a fixed sleep is a bet on how fast this machine is today.
+`tools/inflight.sh` starts a workflow in the background and returns as soon as the job prints the line it was told to wait for: the workflow's last step prints that line and then holds the job open for a few seconds. It is a wait for a line and not a sleep, it gives up after a minute and says so, and that shape matters more than it looks: a fixed sleep is a bet on how fast this machine is today.
 
-With the job held open, the engine answers plainly. Two containers are running: the job's `alpine:3.22` with no published ports, and `nginx:alpine` with 8080 published on every address. One network exists besides the three the engine always has, and its name is built from the workflow, the job, a per-run hash and the job again — the hash is why two concurrent runs of the same job cannot collide. `tools/members.sh` lists what is attached: both containers, with the names they answer to on that network. The service answers to `web`, which is the key from the workflow; the job container answers to `probe`, which is its job id.
+With the job held open, the engine answers plainly. Two containers are running: the job's `alpine:3.22` with no published ports, and `nginx:alpine` with 8080 published on every address. One network exists besides the three the engine always has, and its name is built from the workflow, the job, a per-run hash and the job again. The hash is why two concurrent runs of the same job cannot collide. `tools/members.sh` lists what is attached: both containers, with the names they answer to on that network. The service answers to `web`, which is the key from the workflow; the job container answers to `probe`, which is its job id.
 
 Then the published port, from the sandbox itself rather than from inside the job: the welcome title, served on 8080. The mapping was never broken. It simply does not point where a job container looks.
 
-When the run ends, the cleanup lines say what it did in the order it did it: the container, the services, the network. They appear twice because act logs the teardown as the job finishes and again as the run unwinds. Afterwards nothing is left — no containers at all, and the three networks the engine was born with.
+When the run ends, the cleanup lines say what it did in the order it did it: the container, the services, the network. They appear twice because act logs the teardown as the job finishes and again as the run unwinds. Afterwards nothing is left: no containers at all, and the three networks the engine was born with.
 
 ## The silence that looks like success
 
@@ -170,7 +170,7 @@ lines above mention the service image
 
 `extra/hostjob.yml` declares the same nginx service on a job with no `container:`, so the job runs on the runner. Its step asks the engine what exists and then tries to reach the service.
 
-Nothing exists. No containers are running, the networks are the original three, the service name does not resolve, the job gives up after three tries — and the job succeeds. Searching the entire run for the name of the service image finds zero lines: there was no pull, no create, no start, no warning. The local runner does not implement services for a job that runs on itself, and it says nothing about it.
+Nothing exists. No containers are running, the networks are the original three, the service name does not resolve, the job gives up after three tries, and the job succeeds. Searching the entire run for the name of the service image finds zero lines: there was no pull, no create, no start, no warning. The local runner does not implement services for a job that runs on itself, and it says nothing about it.
 
 That is the most important sentence in this lesson. On the hosted runner that same workflow gets a real service and reaches it on `127.0.0.1:8080`; here it gets nothing and a green tick. A pipeline whose integration tests skip themselves when they cannot find a database, or whose readiness loop breaks out instead of failing, will be green locally for a reason that has nothing to do with the code. The fix in a fixture is to put the job in a container, which is what the hosted shape and the local shape agree on; the fix in a repository full of workflows you did not write is a check that reads the metadata, which is the last block of this lesson.
 
@@ -190,11 +190,11 @@ $ act push -W .github/workflows/health.yml --pull=false 2>&1 | grep -E "^\[[^]]+
 [health/cache]   | blue
 ```
 
-A service entry may carry `options:`, a string of flags passed through to the container as it is created. `health.yml` gives the redis service a health command that runs the redis client's ping, an interval, a timeout and a retry count — the same four flags the engine takes.
+A service entry may carry `options:`, a string of flags passed through to the container as it is created. `health.yml` gives the redis service a health command that runs the redis client's ping, an interval, a timeout and a retry count, the same four flags the engine takes.
 
 The runner uses them. It reports the service as starting and then as healthy, naming the container and its image, and only then runs the first step. The step, inside a redis image of its own, pings the service by name, sets a key and reads it back: three round trips to a container the workflow brought up for it. The job container also shows the use of `container.env`, which sets variables inside the job rather than in a step.
 
-Two cautions. First, health options are only as good as the command: a check that tests whether the port is open says nothing about whether the service finished loading its data. Second, and more often the problem, an image with no health command of its own and no options in the workflow is never reported unhealthy — the runner starts it and moves on. That is the usual case, which is why the next block exists.
+Two cautions. First, health options are only as good as the command: a check that tests whether the port is open says nothing about whether the service finished loading its data. Second, and more often the problem, an image with no health command of its own and no options in the workflow is never reported unhealthy: the runner starts it and moves on. That is the usual case, which is why the next block exists.
 
 ## Wait for the port, not for the clock
 
@@ -218,9 +218,9 @@ $ act push -W .github/workflows/app.yml --pull=false 2>/dev/null | grep -E "answ
 
 The first step of `app.yml` is nine lines of shell with no cleverness in it. Try the service's port. If it is not open, count, give up after thirty tries with a message and a non-zero status, otherwise wait a second and try again. When it answers, say how many tries it took.
 
-It took none, which is the whole argument. On this machine, in this run, the service was ready before the job's first step started, so a reader could reasonably conclude the loop was unnecessary — and that is exactly the reasoning that produces pipelines which fail one morning a month. The loop costs nothing when the service is ready and saves the run when it is not, and because it reports its own count, a job that suddenly needs eleven tries tells you something changed before it tells you by failing.
+It took none, which is the whole argument. On this machine, in this run, the service was ready before the job's first step started, so a reader could reasonably conclude the loop was unnecessary, and that is exactly the reasoning that produces pipelines which fail one morning a month. The loop costs nothing when the service is ready and saves the run when it is not, and because it reports its own count, a job that suddenly needs eleven tries tells you something changed before it tells you by failing.
 
-What the loop must not be is `sleep 10`. A fixed sleep is a bet that the service starts in under ten seconds on the busiest machine that will ever run it, and it pays for that bet on every run that did not need it. Wait for the condition, bound the wait, and print the state when you give up — the loop here prints a message and fails rather than carrying on with a service that never came up.
+What the loop must not be is `sleep 10`. A fixed sleep is a bet that the service starts in under ten seconds on the busiest machine that will ever run it, and it pays for that bet on every run that did not need it. Wait for the condition, bound the wait, and print the state when you give up: the loop here prints a message and fails rather than carrying on with a service that never came up.
 
 ## What a killed run leaves behind
 
@@ -243,7 +243,7 @@ act containers left: 0
 networks left: bridge host none
 ```
 
-Cleanup happens when the run ends. If the run does not end — a terminal closed, a laptop lid, a signal that allows no handler — nothing cleans up.
+Cleanup happens when the run ends. If the run does not end (a terminal closed, a laptop lid, a signal that allows no handler), nothing cleans up.
 
 The lesson proves it: start a run, hold it open, kill it outright. Both containers are still running, the job network is still there, and the next run of the same workflow will build its own network with its own hash beside it. Nothing is broken, but a machine that does this for a week has a long list of containers holding ports and addresses.
 
@@ -284,7 +284,7 @@ $ act push -W .github/workflows/two.yml --pull=false 2>/dev/null | grep -E "^\[[
 
 `two.yml` has two jobs: `cache`, which runs in a container with a redis service, and `plain`, which runs in a container with no services. Listing shows both at stage 0, meaning nothing depends on anything and the runner is free to run them in either order.
 
-`--job plain` runs only that job, and the redis image is never created: searching the run for it finds zero lines. That is the loop you want while developing — a job with services is the slow one in any workflow, and not paying for it while you iterate on a job that does not use it is most of the speed you can get locally. Running the whole file runs both, and because their output interleaves, the lesson sorts it to read.
+`--job plain` runs only that job, and the redis image is never created: searching the run for it finds zero lines. That is the loop you want while developing: a job with services is the slow one in any workflow, and not paying for it while you iterate on a job that does not use it is most of the speed you can get locally. Running the whole file runs both, and because their output interleaves, the lesson sorts it to read.
 
 The jobs are independent here, so [[testing-in-pipelines]] is where ordering between jobs that do depend on each other gets its own treatment, along with the integration case this lesson's mechanics exist to support: a database service, a migration that fails, and a cleanup that has to happen either way.
 
@@ -331,11 +331,11 @@ $ sh ../tools/contract.sh
 
 `tools/services.py` is four rules, one per mistake this lesson has demonstrated. A job that declares services without a container, because locally it gets none. A service image with no tag, because the version it starts is then whatever the machine happens to hold. A service with neither a health command nor a wait for it in the job, because the first step will race it. And a published port on a service whose job runs in a container, because that mapping cannot be what the job meant.
 
-`extra/bare.yml` collects two of them: an untagged image and no wait. `extra/hostmapped.yml` collects the other pair in its own way — a job with no container, and a service nobody waits for — and note which rule does not fire there, because the port mapping on a job that is not in a container is the one case where publishing is the right answer.
+`extra/bare.yml` collects two of them: an untagged image and no wait. `extra/hostmapped.yml` collects the other pair in its own way (a job with no container, and a service nobody waits for) and note which rule does not fire there, because the port mapping on a job that is not in a container is the one case where publishing is the right answer.
 
-Then the table. Nine lines, each a file and the number of problems it should have; four of them are zeroes, which are the files meant to work locally. The suite agrees with all nine and exits 0. Delete the `container:` block from the good workflow — the edit someone makes when a job container looks like unnecessary ceremony — and the suite names the file, says it wanted 0 and got 1, and exits 1. Restoring the file restores the count.
+Then the table. Nine lines, each a file and the number of problems it should have; four of them are zeroes, which are the files meant to work locally. The suite agrees with all nine and exits 0. Delete the `container:` block from the good workflow (the edit someone makes when a job container looks like unnecessary ceremony) and the suite names the file, says it wanted 0 and got 1, and exits 1. Restoring the file restores the count.
 
-That suite belongs in the hook from [[ci-fundamentals]]: it reads files, runs no containers, and takes a second. It is the only thing in this lesson that catches the silent case, where the run is green because nothing ran. [[delivery]] takes up the jobs where the services are real and the failure is expensive; the next lesson stays local and finishes this module with the parts of a workflow that decide whether a step runs at all — conditions, cancellation and what the verbose log shows when the answer surprises you.
+That suite belongs in the hook from [[ci-fundamentals]]: it reads files, runs no containers, and takes a second. It is the only thing in this lesson that catches the silent case, where the run is green because nothing ran. [[delivery]] takes up the jobs where the services are real and the failure is expensive; the next lesson stays local and finishes this module with the parts of a workflow that decide whether a step runs at all: conditions, cancellation and what the verbose log shows when the answer surprises you.
 ```task
 id: services-reach-the-service
 title: Reach a service from a job, and from a job that cannot
@@ -444,7 +444,7 @@ goal: |
 
   Write `extra/mine.yml`, triggered by `push`, with one job `probe` on `ubuntu-latest` running inside `alpine:3.22` and two services: `site` from `nginx:alpine` with nothing else declared, and `cache` from `redis:alpine` carrying health options that run the redis client's ping every second, time out after two seconds and retry up to ten times.
 
-  Give the job one step that waits for each service's port in turn — 80 for the web server, 6379 for the cache — saying how many tries each wait took, and then prints one line per service it reached.
+  Give the job one step that waits for each service's port in turn (80 for the web server, 6379 for the cache), saying how many tries each wait took, and then prints one line per service it reached.
 
   Run it into a log. Then check the file with the checker, which should have nothing to say about it: the images are tagged, the job is in a container, the service without health options is waited for in the script, and neither service publishes a port it cannot use.
 
@@ -650,7 +650,7 @@ options:
   - text: "It maps the port into the job container, but only once the service reports itself healthy"
   - text: "It renames the service so that the job must use the published port instead of the name"
 explain: |
-  Publishing binds the port on the host of the engine — the runner machine on GitHub, the sandbox here — so processes on that machine can reach the service. The lesson proves it both ways in one run: from inside the job container the mapped port is refused, and from the machine itself the same port serves the welcome page. The job container has its own loopback address and its own address on the network the runner made for this job, and on that network the service answers to the key it was given, which is why the name works. So which half of the rule applies depends on where the job runs: a job in a container uses the service name and ignores the mapping, and a job on the runner itself has no name to use and must use the published port. Answer **b** is the tempting overcorrection — the mapping is not useless, it is simply not for a containerised job, and a runner-hosted job depends on it. Answer **c** invents a relationship between health and networking that does not exist: health gates when the first step starts, not what the job can reach.
+  Publishing binds the port on the host of the engine (the runner machine on GitHub, the sandbox here) so processes on that machine can reach the service. The lesson proves it both ways in one run: from inside the job container the mapped port is refused, and from the machine itself the same port serves the welcome page. The job container has its own loopback address and its own address on the network the runner made for this job, and on that network the service answers to the key it was given, which is why the name works. So which half of the rule applies depends on where the job runs: a job in a container uses the service name and ignores the mapping, and a job on the runner itself has no name to use and must use the published port. Answer **b** is the tempting overcorrection: the mapping is not useless, it is simply not for a containerised job, and a runner-hosted job depends on it. Answer **c** invents a relationship between health and networking that does not exist: health gates when the first step starts, not what the job can reach.
 ```
 ```quiz
 id: services-silent-on-the-local-runner
@@ -662,7 +662,7 @@ options:
   - text: "It was skipped with a warning that the local runner does not support services"
   - text: "It was created but left unreachable, so the job passed only because its requests were retried"
 explain: |
-  The local runner implements services for a job that runs in a container and does nothing for a job that runs on itself: no pull, no create, no network, and no message. Searching an entire run of such a workflow for the name of the service image finds zero lines, the engine has no containers, and the job finishes green. That matters more than any other fact in this lesson, because it is the one place where a green local run and a green hosted run do not mean the same thing. On GitHub that job gets a real service and reaches it through the published port; locally it gets nothing, and any test that quietly skips itself when it cannot find a database — or any readiness loop that breaks out instead of failing — will report success for a reason unrelated to the code. There are two defences. Put a job that needs a service in a container, which is the shape both runners agree on, and keep a check over the metadata that refuses the other shape, because the mistake is invisible in the log and obvious in the file.
+  The local runner implements services for a job that runs in a container and does nothing for a job that runs on itself: no pull, no create, no network, and no message. Searching an entire run of such a workflow for the name of the service image finds zero lines, the engine has no containers, and the job finishes green. That matters more than any other fact in this lesson, because it is the one place where a green local run and a green hosted run do not mean the same thing. On GitHub that job gets a real service and reaches it through the published port; locally it gets nothing, and any test that quietly skips itself when it cannot find a database (or any readiness loop that breaks out instead of failing) will report success for a reason unrelated to the code. There are two defences. Put a job that needs a service in a container, which is the shape both runners agree on, and keep a check over the metadata that refuses the other shape, because the mistake is invisible in the log and obvious in the file.
 ```
 ```quiz
 id: services-health-and-the-wait
@@ -674,7 +674,7 @@ options:
   - text: "It starts immediately, because health options describe the container and not the job"
   - text: "It starts once the second service exits its starting state, which an image without a health command does at once"
 explain: |
-  Health options are passed through to the container, so the runner can poll them: the lesson's log shows a service reported as starting and then as healthy, and only then does the first step run. A service with no health command is never reported unhealthy, because there is nothing to report — the runner starts the container and moves on. The practical consequence is that the first step races every service that has no check, which is why the fixture waits for the service's port in a loop that counts, bounds itself and fails loudly rather than carrying on. Answer **d** is the subtle one: the starting state exists only for containers that have a health command, so an image without one has no state to leave and provides no gate at all. Two further cautions are worth keeping. A health command is only as good as what it asks: a port probe says nothing about whether a database finished loading its data. And a fixed sleep is not a substitute for either mechanism — it is a bet about the slowest machine that will ever run the job, paid for on every run that did not need it.
+  Health options are passed through to the container, so the runner can poll them: the lesson's log shows a service reported as starting and then as healthy, and only then does the first step run. A service with no health command is never reported unhealthy, because there is nothing to report: the runner starts the container and moves on. The practical consequence is that the first step races every service that has no check, which is why the fixture waits for the service's port in a loop that counts, bounds itself and fails loudly rather than carrying on. Answer **d** is the subtle one: the starting state exists only for containers that have a health command, so an image without one has no state to leave and provides no gate at all. Two further cautions are worth keeping. A health command is only as good as what it asks: a port probe says nothing about whether a database finished loading its data. And a fixed sleep is not a substitute for either mechanism: it is a bet about the slowest machine that will ever run the job, paid for on every run that did not need it.
 ```
 ```quiz
 id: services-cleanup-and-what-survives
@@ -686,5 +686,5 @@ options:
   - text: "The service container only, because the job container stops when its step is interrupted"
   - text: "Both containers, stopped but not removed, and no network"
 explain: |
-  Cleanup is something the runner does as a run unwinds — it logs removing the job container, then the services, then the network, and after a run that was allowed to finish the engine has no containers and only the three networks it was born with. A run that is killed never reaches that code, and containers are not children of the process that created them: they are the engine's, so they keep running. The lesson shows exactly that, and then sweeps up with a script worth copying for its precision rather than its cleverness — it removes containers and networks whose names carry the runner's own prefix and nothing else, because a machine usually has other containers on it that someone is using, and a cleanup that removes everything is a cleanup that will one day remove something that mattered. The per-run hash in the network name is why leftovers are harmless to the next run and still worth clearing: each run builds its own network beside the orphans, so nothing collides, and the only cost is a growing list of containers holding ports and addresses.
+  Cleanup is something the runner does as a run unwinds: it logs removing the job container, then the services, then the network, and after a run that was allowed to finish the engine has no containers and only the three networks it was born with. A run that is killed never reaches that code, and containers are not children of the process that created them: they are the engine's, so they keep running. The lesson shows exactly that, and then sweeps up with a script worth copying for its precision rather than its cleverness: it removes containers and networks whose names carry the runner's own prefix and nothing else, because a machine usually has other containers on it that someone is using, and a cleanup that removes everything is a cleanup that will one day remove something that mattered. The per-run hash in the network name is why leftovers are harmless to the next run and still worth clearing: each run builds its own network beside the orphans, so nothing collides, and the only cost is a growing list of containers holding ports and addresses.
 ```

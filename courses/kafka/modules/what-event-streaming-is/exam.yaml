@@ -1,0 +1,312 @@
+id: what-event-streaming-is-exam
+title: "[[what-event-streaming-is]] exam: What event streaming is"
+intro: |
+  The theory part asks about events and logs, queues and logs, Kafka's history and the landscape around it. The practical part asks you to write and read a log, show two consumer groups reading one topic in full, and give a topic its own retention.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-event
+    question: 'What is an event?'
+    options:
+      - 'An instruction for a service to do something'
+      - text: 'A record that something happened'
+        correct: true
+      - 'The current value of a row'
+      - 'A connection between a producer and a consumer'
+    explain: 'Events describe the past, so they are facts and do not change.'
+
+  - id: e-parts
+    question: 'Which are parts of a Kafka event?'
+    options:
+      - text: 'Key'
+        correct: true
+      - text: 'Value'
+        correct: true
+      - text: 'Timestamp'
+        correct: true
+      - text: 'Headers'
+        correct: true
+      - 'Acknowledgement flag'
+    explain: 'Key, value, timestamp and optional headers.'
+
+  - id: e-log
+    question: 'Which describes a log in Kreps'' sense?'
+    options:
+      - 'A random-access table updated in place'
+      - text: 'An append-only, totally ordered sequence of records, each with a sequential number'
+        correct: true
+      - 'A FIFO queue that deletes on read'
+      - 'A file of error messages'
+    explain: 'In Kafka the sequential number is the offset.'
+
+  - id: e-duality
+    question: 'What is the tables-and-events duality?'
+    options:
+      - 'Every topic is backed by a database table'
+      - text: 'A table is the current state; a log is every change. Replaying the log rebuilds the table'
+        correct: true
+      - 'Tables and topics share a storage format'
+      - 'Events can only be stored in tables'
+    explain: '"Tables support data at rest and logs capture change."'
+
+  - id: e-smr
+    question: 'Two identical, deterministic processes start in the same state and read the same log in the same order. What follows?'
+    options:
+      - 'They may end in different states'
+      - text: 'They produce the same output and end in the same state'
+        correct: true
+      - 'Only the first one may write'
+      - 'They must share memory'
+    explain: 'The state machine replication principle, the reason replaying a log rebuilds state.'
+
+  - id: e-queue-ack
+    question: 'What happens to a message in a RabbitMQ quorum queue when its consumer acknowledges it?'
+    options:
+      - 'It stays until retention removes it'
+      - text: 'It is deleted'
+        correct: true
+      - 'It is copied to every other consumer'
+      - 'It moves back to the end of the queue'
+    explain: 'Queues have destructive consume behaviour.'
+
+  - id: e-kafka-read
+    question: 'What does reading a Kafka topic in a consumer group change on the broker?'
+    options:
+      - 'It deletes the events read'
+      - text: 'Only the group''s own state: its committed offsets'
+        correct: true
+      - 'It marks each event as consumed'
+      - 'Nothing at all, not even offsets'
+    explain: 'Events leave a topic only through retention.'
+
+  - id: e-position
+    question: 'How does Kafka represent a consumer group''s position in one partition?'
+    options:
+      - 'A bitmap of acknowledged messages'
+      - text: 'One integer: the offset of the next message to read'
+        correct: true
+      - 'The timestamp of the last message read'
+      - 'A list of message ids'
+    explain: 'Cheap to store, and it makes rewinding possible.'
+
+  - id: e-pull
+    question: 'Why did Kafka choose pull over push for consumers?'
+    options:
+      - text: 'A consumer that falls behind simply catches up when it can, and it can fetch large batches'
+        correct: true
+      - 'Push cannot carry keys'
+      - 'Pull uses no network'
+      - 'Brokers cannot open connections'
+    explain: 'A slow consumer is never flooded.'
+
+  - id: e-two-groups
+    question: 'Group `a` has read all 20 events of a topic. Group `b` reads it for the first time with `--from-beginning`. What does `b` get?'
+    options:
+      - 'Nothing'
+      - text: 'All 20 events'
+        correct: true
+      - 'Only the events `a` has not acknowledged'
+      - 'An error, because the events are consumed'
+    explain: 'Each group has its own offsets.'
+
+  - id: e-from-beginning
+    question: 'A group has committed offset 7 on a one-partition topic. It starts again with `--from-beginning`. Where does it read from?'
+    options:
+      - 'Offset 0'
+      - text: 'Offset 7'
+        correct: true
+      - 'The log end'
+      - 'Offset 6'
+    explain: '`--from-beginning` only sets where a group with no committed offset starts.'
+
+  - id: e-order
+    question: 'What ordering does a Kafka topic guarantee?'
+    options:
+      - 'Total order across all partitions'
+      - text: 'Order within each partition'
+        correct: true
+      - 'Order by key across topics'
+      - 'None'
+    explain: 'Events with the same key go to the same partition.'
+
+  - id: e-end-offset
+    question: 'A one-partition topic created empty has had 8 events written. What is its log end offset?'
+    options:
+      - '7'
+      - text: '8'
+        correct: true
+      - '0'
+      - '9'
+    explain: 'The offset the next event will get, one past the last.'
+
+  - id: e-paper
+    question: 'Which of these were in the 2011 NetDB paper on Kafka?'
+    options:
+      - text: 'Consumers pull and track offsets'
+        correct: true
+      - text: 'Retention by time, typically 7 days'
+        correct: true
+      - 'Exactly-once delivery'
+      - 'KRaft'
+    explain: 'The paper promised at-least-once delivery; KRaft became production-ready in the 3.x releases and the only mode in 4.0.'
+
+  - id: e-kraft
+    question: 'What did Kafka 4.0 remove?'
+    options:
+      - 'Consumer groups'
+      - text: 'ZooKeeper: metadata lives in a KRaft log kept by controllers'
+        correct: true
+      - 'The console tools'
+      - 'Partitions'
+    explain: '4.0 was the first major release without ZooKeeper.'
+
+  - id: e-share
+    question: 'What do share groups add to Kafka?'
+    options:
+      - 'Replication across clusters'
+      - text: 'Queue-style consumption: members take individual records and acknowledge each one'
+        correct: true
+      - 'A SQL interface'
+      - 'Deletion of records once acknowledged'
+    explain: 'Production-ready since 4.2; the records stay in the log.'
+
+  - id: e-kafka-api
+    question: 'Which of these accept Kafka clients?'
+    options:
+      - text: 'Redpanda'
+        correct: true
+      - text: 'Azure Event Hubs on the Standard tier'
+        correct: true
+      - 'Amazon Kinesis Data Streams'
+      - 'Amazon SQS'
+    explain: 'Kinesis and SQS have their own APIs.'
+
+  - id: e-jetstream
+    question: 'Which NATS JetStream retention policy keeps messages until a size, age or count limit, like a log?'
+    options:
+      - text: '`Limits`'
+        correct: true
+      - '`WorkQueue`'
+      - '`Interest`'
+      - 'Core NATS'
+    explain: '`Limits` is the default; the other two delete once read.'
+
+  - id: e-diskless
+    question: 'Why do diskless Kafka designs write to object storage?'
+    options:
+      - 'Object storage is faster than local disk'
+      - text: 'It is already replicated across zones, which avoids paying for cross-zone replication traffic'
+        correct: true
+      - 'Kafka 4.4 requires it'
+      - 'It removes the need for partitions'
+    explain: 'The price is higher produce latency.'
+
+  - id: e-not-kafka
+    question: 'A team needs a work queue for image resizing with retries, delays and priorities, at a few hundred jobs an hour. What is the best first choice?'
+    options:
+      - 'A Kafka topic read by a consumer group'
+      - text: 'A queue broker such as RabbitMQ or SQS, or share groups if Kafka is already in place'
+        correct: true
+      - 'A Kafka topic with one partition per job'
+      - 'Kafka Streams'
+    explain: 'Per-message handling at low volume is a queue''s job.'
+
+  - id: e-cmd-read
+    kind: command
+    question: 'Read the topic `audit` on `localhost:9092` from the oldest event kept, stopping after 10 events.'
+    accept:
+      - kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic audit --from-beginning --max-messages 10
+    pattern: '^kafka-console-consumer\.sh(?=.* --bootstrap-server localhost:9092( |$))(?=.* --topic audit( |$))(?=.* --from-beginning( |$))(?=.* --max-messages 10( |$))( --bootstrap-server localhost:9092| --topic audit| --from-beginning| --max-messages 10){4}$'
+    explain: 'Without `--max-messages` the consumer waits for new events for ever.'
+
+  - id: e-cmd-end
+    kind: command
+    question: 'Print the log end offset of every partition of the topic `audit` on `localhost:9092`.'
+    accept:
+      - kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic audit --time -1
+      - kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic audit
+    pattern: '^kafka-get-offsets\.sh(?=.* --bootstrap-server localhost:9092( |$))(?=.* --topic audit( |$))( --bootstrap-server localhost:9092| --topic audit| --time -1){2,3}$'
+    explain: '`--time -1` (latest) is the default; `--time -2` gives the earliest.'
+
+practical:
+  intro: |
+    Each task prepares its own topics and groups when you start it. Every console consumer you run needs a limit, so it returns.
+  tasks:
+    - id: p-log
+      title: A log of payments
+      goal: |
+        Create the topic `exam-payments` with one partition, and write four events to it, in this order, each with a key: `acct-1` with the value `paid`, `acct-2` with `paid`, `acct-1` with `refunded`, `acct-3` with `paid`. Then save the keys and values, read from the beginning, to `/home/learner/lab/exam-streaming/payments.txt` as one `key:value` per line, in log order.
+      setup: |
+        @include shared/reset.sh
+        reset_topic exam-payments
+        mkdir -p /home/learner/lab/exam-streaming
+        rm -f /home/learner/lab/exam-streaming/payments.txt
+      folder: /home/learner/lab/exam-streaming
+      hints:
+        - "The console producer takes `--reader-property parse.key=true --reader-property key.separator=:`."
+        - "The console consumer prints keys with `--formatter-property print.key=true` and separates them with `--formatter-property key.separator=:`."
+      checks:
+        - name: four events in exam-payments
+          run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-payments --time -1 2>/dev/null
+          expect: "exam-payments:0:4"
+        - name: payments.txt lists the events in order
+          run: cat /home/learner/lab/exam-streaming/payments.txt
+          expect: |
+            acct-1:paid
+            acct-2:paid
+            acct-1:refunded
+            acct-3:paid
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-payments --partitions 1
+        printf 'acct-1:paid\nacct-2:paid\nacct-1:refunded\nacct-3:paid\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-payments --reader-property parse.key=true --reader-property key.separator=:
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-payments --from-beginning --max-messages 4 --timeout-ms 10000 --formatter-property print.key=true --formatter-property key.separator=: > ~/lab/exam-streaming/payments.txt
+
+    - id: p-fanout
+      title: Fan-out without copies
+      goal: |
+        The topic `exam-orders` holds five events. Read all of them as the consumer group `exam-audit`, and again as the consumer group `exam-search`, so that each group has committed offset 5. The topic must still start at offset 0.
+      setup: |
+        @include shared/reset.sh
+        reset_group exam-audit
+        reset_group exam-search
+        reset_topic exam-orders
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic exam-orders --partitions 1 >/dev/null 2>&1
+        printf 'a\nb\nc\nd\ne\n' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-orders >/dev/null 2>&1
+      hints:
+        - "`--group exam-audit --from-beginning --max-messages 5`, then the same with `exam-search`."
+      checks:
+        - name: exam-orders still runs from 0 to 5
+          run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-orders --time -2 2>/dev/null; /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-orders --time -1 2>/dev/null
+          expect: |
+            exam-orders:0:0
+            exam-orders:0:5
+        - name: exam-audit has committed offset 5
+          run: /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-audit 2>/dev/null | awk '$2 == "exam-orders" { print $4 }'
+          expect: "5"
+        - name: exam-search has committed offset 5
+          run: /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-search 2>/dev/null | awk '$2 == "exam-orders" { print $4 }'
+          expect: "5"
+      solution: |
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-orders --group exam-audit --from-beginning --max-messages 5 --timeout-ms 10000
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-orders --group exam-search --from-beginning --max-messages 5 --timeout-ms 10000
+
+    - id: p-retention
+      title: Three days of metrics
+      goal: |
+        Create the topic `exam-metrics` with one partition that keeps events for three days (259200000 milliseconds), set on the topic itself.
+      setup: |
+        @include shared/reset.sh
+        reset_topic exam-metrics
+      hints:
+        - "`kafka-topics.sh --create ... --config retention.ms=259200000`"
+      checks:
+        - name: exam-metrics exists with one partition
+          run: /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-metrics --time -1 2>/dev/null
+          expect: "exam-metrics:0:0"
+        - name: retention.ms is set on the topic to three days
+          run: /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-metrics --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:retention\.ms=[0-9-]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:retention.ms=259200000"
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-metrics --partitions 1 --config retention.ms=259200000

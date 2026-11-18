@@ -26,7 +26,7 @@ resources:
     note: "Where CROSS JOIN, JOIN and INNER JOIN are documented as synonyms, which is why a forgotten ON is silent there."
 ---
 
-A cross join has no condition. Every row of the left table is paired with every row of the right, and the result is the product — in the arithmetic sense, which is where the other name, Cartesian product, comes from.
+A cross join has no condition. Every row of the left table is paired with every row of the right, and the result is the product, in the arithmetic sense, which is where the other name, Cartesian product, comes from.
 
 It is the only join that can be written by accident, and the only one that can turn a fast query into one that never finishes. It is also genuinely useful about once a week, which is the part people miss.
 
@@ -76,7 +76,7 @@ $ psql -tA -F '|' -c "select (select count(*) from authors, books) = (select cou
 t|t
 ```
 
-Two facts in one line. The comma form `FROM authors, books` **is** a cross join — that is all a comma has ever meant — and a cross join with a `WHERE` **is** an inner join, which is the definition the last lesson started from.
+Two facts in one line. The comma form `FROM authors, books` **is** a cross join (that is all a comma has ever meant) and a cross join with a `WHERE` **is** an inner join, which is the definition the last lesson started from.
 
 So `CROSS JOIN` adds nothing a comma could not do. What it adds is intent: a reader who sees `CROSS JOIN` knows the product is deliberate, and a reader who sees a comma has to scan the `WHERE` clause to find out. Writing products as `CROSS JOIN` and joins as `JOIN … ON` is the whole convention, and it is what makes the accidental ones visible.
 
@@ -113,7 +113,7 @@ $ psql -c "select a.name, r.region, coalesce(sum(s.qty),0) as qty from authors a
 
 Six lines for three authors and two regions, every one of them present whether or not anything was sold. Three pieces do the work, and each is from this module:
 
-- the `CROSS JOIN` makes the grid — every author against every region;
+- the `CROSS JOIN` makes the grid: every author against every region;
 - the `LEFT JOIN`s attach the facts without dropping a grid row that has none;
 - `s.region = r.region` is in the `ON` clause, not the `WHERE`, because a region filter in `WHERE` would delete the empty rows, exactly as the last lesson showed.
 
@@ -192,7 +192,7 @@ $ psql -c "explain (costs off) select * from authors a cross join books b"
 (4 rows)
 ```
 
-No `Hash Cond`, no `Join Filter` — a bare `Nested Loop` over two scans is what a product looks like. An inner join has a condition line:
+No `Hash Cond`, no `Join Filter`: a bare `Nested Loop` over two scans is what a product looks like. An inner join has a condition line:
 
 ```console runnable
 $ psql -c "explain (costs off) select * from authors a join books b on b.author_id = a.id"
@@ -265,7 +265,7 @@ $ psql -tA -c "select count(*) from generate_series(1,1000) a cross join generat
 1000000
 ```
 
-That one is fast because the rows are narrow and nothing is stored. Two real tables of a million rows each would be a trillion rows — more than any disk — and the query does not fail, it simply runs, filling temporary space, until somebody cancels it. There is no safety limit; `LIMIT` does not help, because the rows are produced as they are consumed only in some plans and not others.
+That one is fast because the rows are narrow and nothing is stored. Two real tables of a million rows each would be a trillion rows (more than any disk) and the query does not fail, it simply runs, filling temporary space, until somebody cancels it. There is no safety limit; `LIMIT` does not help, because the rows are produced as they are consumed only in some plans and not others.
 
 This is why a missing join condition is treated as an emergency rather than a bug: an inner join that is wrong returns wrong answers, and a product that is wrong takes the machine with it.
 
@@ -292,7 +292,7 @@ Three spellings, one meaning. PostgreSQL agrees about the first two and rejects 
 id: cross-row-count
 question: "A query over three tables of 200, 50 and 10 rows returns 100000 rows. What does that number tell you?"
 options:
-  - text: "It is 200 × 50 × 10, so no condition joined any of them — the query is a full product"
+  - text: "It is 200 × 50 × 10, so no condition joined any of them, and the query is a full product"
     correct: true
   - text: "The tables have duplicate keys, which multiplied the matches"
   - text: "One join was an outer join, which added the unmatched rows"
@@ -328,7 +328,7 @@ explain: "This is the outer-join trap in its most common habitat. A condition on
 id: cross-plan-signature
 question: "What does an accidental product look like in `explain (costs off)` output?"
 options:
-  - text: "A join node — usually a Nested Loop — with no Hash Cond, Join Filter or similar condition line under it"
+  - text: "A join node (usually a Nested Loop) with no Hash Cond, Join Filter or similar condition line under it"
     correct: true
   - text: "A node literally named Cartesian Product"
   - text: "A Materialize node, which only appears for products"
@@ -340,7 +340,7 @@ explain: "PostgreSQL has no special node for a product: it is a join node with n
 id: cross-empty-side
 question: "A grid query that normally returns 600 rows suddenly returns none. What should you check first?"
 options:
-  - text: "Whether one side of the cross join came back empty — anything times zero is zero"
+  - text: "Whether one side of the cross join came back empty, since anything times zero is zero"
     correct: true
   - text: "Whether the left joins became inner joins"
   - text: "Whether coalesce returned null"
@@ -352,7 +352,7 @@ explain: "A product with an empty input is empty, and a grid built from a filter
 id: cross-comma
 question: "What is the difference between `FROM a, b WHERE a.id = b.a_id` and `FROM a JOIN b ON a.id = b.a_id`?"
 options:
-  - text: "None in the result — the comma is a cross join and the WHERE filters it — but the second says what it means, so a missing condition is visible"
+  - text: "None in the result (the comma is a cross join and the WHERE filters it), but the second says what it means, so a missing condition is visible"
     correct: true
   - text: "The comma form is an outer join in some engines"
   - text: "The comma form cannot use an index on the join key"
@@ -443,8 +443,8 @@ goal: |
 
   1. Write `sparse.txt`: one line per group, `name|region|qty`, summing the quantities over the
      inner join of the three tables, grouped by name and region and ordered by both.
-  2. Write `dense.txt`: the same report built on a grid — every author crossed with the two
-     regions, with the books and sales attached by left joins and the sum zero-filled — one line
+  2. Write `dense.txt`: the same report built on a grid, every author crossed with the two
+     regions, with the books and sales attached by left joins and the sum zero-filled, one line
      per grid cell, `name|region|qty`, ordered by name then region.
   3. Write `gaps.txt`: the number of grid cells in that report whose quantity is zero.
   4. Write `days.txt`: one line per pair, `day|region`, of each day from 1 to 3 January 2024

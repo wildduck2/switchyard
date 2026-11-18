@@ -1,7 +1,7 @@
 ---
 id: the-compiler-and-the-runtime
 title: The compiler and the runtime
-summary: "tsc does two jobs that happen to live in one command: it checks types, and it emits JavaScript. Separating them is the key idea. You will see how to check without emitting, how to emit without a type being safe, and how one compiler option — the target — changes the JavaScript that comes out, turning a modern operator into the older code an older engine understands."
+summary: "tsc does two jobs that happen to live in one command: it checks types, and it emits JavaScript. Separating them is the key idea. You will see how to check without emitting, how to emit without a type being safe, and how one compiler option, the target, changes the JavaScript that comes out, turning a modern operator into the older code an older engine understands."
 minutes: 25
 objectives:
   - "Separate tsc's two jobs: type-checking and emitting JavaScript"
@@ -10,7 +10,7 @@ objectives:
   - See a modern operator down-levelled into older JavaScript, and left alone at a high enough target
   - Know that TypeScript 7 removed the ES5 target and outFile
 sources:
-  - title: "TypeScript Handbook: The Basics — Emitting with Errors"
+  - title: "TypeScript Handbook: The Basics (Emitting with Errors)"
     url: https://www.typescriptlang.org/docs/handbook/2/basic-types.html
   - title: "tsconfig reference: target"
     url: https://www.typescriptlang.org/tsconfig/#target
@@ -29,7 +29,7 @@ resources:
 
 ## Two jobs, one command
 
-`tsc` does two separable things. It **type-checks**: it reads your annotations and the structure of your code and reports anything inconsistent. And it **emits**: it writes out JavaScript with the types stripped. The last lesson showed both happening at once, and showed that they are not actually tied together — a type error did not stop the emit. This lesson pulls them fully apart, because almost everything you will do with TypeScript is one job or the other, rarely both.
+`tsc` does two separable things. It **type-checks**: it reads your annotations and the structure of your code and reports anything inconsistent. And it **emits**: it writes out JavaScript with the types stripped. The last lesson showed both happening at once, and showed that they are not actually tied together: a type error did not stop the emit. This lesson pulls them fully apart, because almost everything you will do with TypeScript is one job or the other, rarely both.
 
 Start with a small, correct file:
 
@@ -47,7 +47,7 @@ EOF
 
 ## Checking without emitting
 
-Most of the time you run `tsc` not to produce JavaScript but to ask *is this code sound?* — in an editor, in a pre-commit hook, in CI. The `--noEmit` flag does exactly that: check everything, write nothing.
+Most of the time you run `tsc` not to produce JavaScript but to ask *is this code sound?* (in an editor, in a pre-commit hook, in CI). The `--noEmit` flag does exactly that: check everything, write nothing.
 
 ```console runnable
 $ tsc --noEmit demo.ts
@@ -59,7 +59,7 @@ $ ls
 demo.ts
 ```
 
-No output and exit status 0 mean the file type-checks. And `ls` shows only `demo.ts`: **no `demo.js` was written.** `--noEmit` is the type-checker with the emit turned off. This is how a project with hundreds of files answers "does it all still type-check?" in one command, while a separate tool — a bundler, or `node` itself — handles turning the code into something that runs. You will meet that split properly in [[building-and-bundling]]; for now, hold onto the idea that *checking* and *building* can be two different commands run by two different tools.
+No output and exit status 0 mean the file type-checks. And `ls` shows only `demo.ts`: **no `demo.js` was written.** `--noEmit` is the type-checker with the emit turned off. This is how a project with hundreds of files answers "does it all still type-check?" in one command, while a separate tool (a bundler, or `node` itself) handles turning the code into something that runs. You will meet that split properly in [[building-and-bundling]]; for now, hold onto the idea that *checking* and *building* can be two different commands run by two different tools.
 
 Now emit for real, to have the output to look at:
 
@@ -84,7 +84,7 @@ options:
     correct: true
   - The file is empty
   - tsc could not find the file
-explain: "`--noEmit` runs the type-checker and suppresses output. Silence and a zero exit mean the types are sound; the lack of an `app.js` is the point of the flag. This is the mode editors and CI use — they want the verdict, not the build."
+explain: "`--noEmit` runs the type-checker and suppresses output. Silence and a zero exit mean the types are sound; the lack of an `app.js` is the point of the flag. This is the mode editors and CI use: they want the verdict, not the build."
 ```
 
 ```quiz
@@ -96,12 +96,12 @@ options:
     correct: true
   - It bundles the code into a single file for the browser
   - It converts JavaScript into TypeScript
-explain: "tsc never runs your program — a runtime does that. Its two jobs are checking types and emitting JavaScript, and they are separable: `--noEmit` checks without emitting, and a bundler can emit without tsc's checker. Bundling many files into one is a bundler's job, not tsc's."
+explain: "tsc never runs your program. A runtime does that. Its two jobs are checking types and emitting JavaScript, and they are separable: `--noEmit` checks without emitting, and a bundler can emit without tsc's checker. Bundling many files into one is a bundler's job, not tsc's."
 ```
 
 ## The target changes the output
 
-The second job — emit — is not fixed. The `target` option says which version of JavaScript to emit, and the compiler rewrites anything newer than that into code the target understands. This matters when your code must run on an older engine that has not caught up to the newest syntax.
+The second job, emit, is not fixed. The `target` option says which version of JavaScript to emit, and the compiler rewrites anything newer than that into code the target understands. This matters when your code must run on an older engine that has not caught up to the newest syntax.
 
 Here is a file using the nullish-coalescing operator `??`, which returns its right side only when the left is `null` or `undefined`. That operator was added to JavaScript in the ES2020 edition:
 
@@ -148,7 +148,7 @@ $ tsc --outFile bundle.js nc.ts
 error TS5102: Option 'outFile' has been removed. Please remove it from your configuration.
 ```
 
-`TS5108` and `TS5102` are the codes for *this option is gone*. The reasoning is that the engines that needed ES5 output are no longer worth supporting, and bundling is a bundler's job. The lowest target now is `es2015` (also spelled `es6`), and when you have no old engines to reach — a server you control, a modern browser — the right answer is a high target, or `esnext`, which means *the newest the compiler knows*. [[tsconfig-in-depth]] goes through the whole list and what each one turns on.
+`TS5108` and `TS5102` are the codes for *this option is gone*. The reasoning is that the engines that needed ES5 output are no longer worth supporting, and bundling is a bundler's job. The lowest target now is `es2015` (also spelled `es6`), and when you have no old engines to reach (a server you control, a modern browser) the right answer is a high target, or `esnext`, which means *the newest the compiler knows*. [[tsconfig-in-depth]] goes through the whole list and what each one turns on.
 
 ```quiz
 id: compiler-target-down-level
@@ -166,7 +166,7 @@ explain: "Down-levelling rewrites newer syntax into equivalent older code the ta
 - **Thinking `--noEmit` is a lesser compile.** It is a full type-check; it just suppresses the output. Editors and CI run exactly this. The emit is the optional half.
 - **Assuming the output looks like the source.** At a low target the compiler rewrites modern syntax heavily. If the emitted JavaScript surprises you, check the target.
 - **Reaching for `--target es5`.** It is gone in TypeScript 7. The floor is `es2015`. If a tutorial tells you to use es5, it predates the native compiler.
-- **Using `outFile` to make one bundle.** Also gone. Bundling is a bundler's job — esbuild, Rollup, tsup — covered in [[building-and-bundling]].
+- **Using `outFile` to make one bundle.** Also gone. Bundling is a bundler's job (esbuild, Rollup, tsup) covered in [[building-and-bundling]].
 ```
 
 ## Practice
@@ -177,14 +177,14 @@ title: Check a whole directory without building
 goal: |
   Work in `~/lab/running-typescript/compiler-and-runtime`.
 
-  Write two files. `ok.ts` should type-check cleanly — any small correct program. `broken.ts` should contain a type error (for example, a `number`-typed variable assigned a string).
+  Write two files. `ok.ts` should type-check cleanly: any small correct program. `broken.ts` should contain a type error (for example, a `number`-typed variable assigned a string).
 
   Then run a single `tsc --noEmit` over both files at once so the compiler reports the error in `broken.ts`, and confirm no `.js` files were written for either.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/compiler-and-runtime
 hints:
   - 'You can pass several files to tsc at once: `tsc --noEmit ok.ts broken.ts`.'
-  - 'A clean file can be as small as `export const n: number = 1` — the `export` keeps it from clashing with other files''s names.'
+  - 'A clean file can be as small as `export const n: number = 1`. The `export` keeps it from clashing with other files''s names.'
   - 'After running, `ls *.js` should find nothing; `--noEmit` writes no output.'
 checks:
   - name: Both source files exist
@@ -205,7 +205,7 @@ solution: |
 id: compiler-target-diff
 title: Make the target show in the output
 goal: |
-  Still in `~/lab/running-typescript/compiler-and-runtime`, write `optional.ts` that uses optional chaining `?.` — for example reading a property off a value that might be `null`. Optional chaining, like `??`, was added in ES2020.
+  Still in `~/lab/running-typescript/compiler-and-runtime`, write `optional.ts` that uses optional chaining `?.`, for example reading a property off a value that might be `null`. Optional chaining, like `??`, was added in ES2020.
 
   Compile it twice: once with `--target es2019 --outDir low` and once with `--target es2020 --outDir high`. The low output must have rewritten the `?.` away; the high output must still contain `?.`.
 setup: |

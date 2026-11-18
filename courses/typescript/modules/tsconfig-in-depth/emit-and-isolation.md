@@ -1,7 +1,7 @@
 ---
 id: emit-and-isolation
 title: "Emit and isolation"
-summary: "Most build pipelines no longer hand whole programs to `tsc` — a bundler like esbuild or swc, and TypeScript 7's own transpile path, convert one file at a time with no view of the others. Three flags make your code safe for that: `isolatedModules` forbids constructs a single-file transpiler cannot resolve, `verbatimModuleSyntax` makes import and export elision predictable, and `erasableSyntaxOnly` bans the TypeScript features that emit real runtime code. This lesson triggers each one, reads its error, and applies the fix that makes the file transpile cleanly."
+summary: "Most build pipelines no longer hand whole programs to `tsc`. A bundler like esbuild or swc, and TypeScript 7's own transpile path, convert one file at a time with no view of the others. Three flags make your code safe for that: `isolatedModules` forbids constructs a single-file transpiler cannot resolve, `verbatimModuleSyntax` makes import and export elision predictable, and `erasableSyntaxOnly` bans the TypeScript features that emit real runtime code. This lesson triggers each one, reads its error, and applies the fix that makes the file transpile cleanly."
 minutes: 28
 objectives:
   - "Explain why single-file transpilers need isolation guarantees"
@@ -20,7 +20,7 @@ sources:
 
 ## Why isolation matters
 
-`tsc` sees your whole program at once — every file, every type — so it always knows whether `Account` is a type or a value and can emit accordingly. A single-file transpiler cannot. Tools like esbuild and swc, and TypeScript 7's own fast transpile-only path, convert each file alone, with no knowledge of the others. That is what makes them fast, but it means they have to decide each file's output from that file's text alone. Some TypeScript constructs are impossible to get right under that rule, and three flags exist to keep your code inside what a single-file transpiler can handle. Turn them on and the full compiler flags, ahead of time, anything that would break in a faster tool.
+`tsc` sees your whole program at once (every file, every type) so it always knows whether `Account` is a type or a value and can emit accordingly. A single-file transpiler cannot. Tools like esbuild and swc, and TypeScript 7's own fast transpile-only path, convert each file alone, with no knowledge of the others. That is what makes them fast, but it means they have to decide each file's output from that file's text alone. Some TypeScript constructs are impossible to get right under that rule, and three flags exist to keep your code inside what a single-file transpiler can handle. Turn them on and the full compiler flags, ahead of time, anything that would break in a faster tool.
 
 ## isolatedModules and re-exported types
 
@@ -50,7 +50,7 @@ $ tsc
 reexport.ts(2,10): error TS1205: Re-exporting a type when 'isolatedModules' is enabled requires using 'export type'.
 ```
 
-`Account` is an `interface` — a pure type with nothing at runtime — so a single-file transpiler looking only at `reexport.ts` cannot tell that `export { Account }` should be erased rather than emitted as a real export. `TS1205` makes you spell it out. The fix is to mark both the import and the export as type-only:
+`Account` is an `interface` (a pure type with nothing at runtime), so a single-file transpiler looking only at `reexport.ts` cannot tell that `export { Account }` should be erased rather than emitted as a real export. `TS1205` makes you spell it out. The fix is to mark both the import and the export as type-only:
 
 ```console runnable
 $ cat > reexport.ts <<'EOF'
@@ -80,7 +80,7 @@ explain: "`isolatedModules` guarantees each file transpiles in isolation. A re-e
 
 ## verbatimModuleSyntax and type-only imports
 
-`verbatimModuleSyntax` is the stronger, more modern sibling. It makes the compiler emit imports and exports exactly as written — no silent elision — which again means a type you import for use only in type positions must be marked `type`, so the transpiler knows to drop it rather than emit a runtime `import`:
+`verbatimModuleSyntax` is the stronger, more modern sibling. It makes the compiler emit imports and exports exactly as written (no silent elision), which again means a type you import for use only in type positions must be marked `type`, so the transpiler knows to drop it rather than emit a runtime `import`:
 
 ```console runnable
 $ mkdir -p ~/lab/tsconfig-in-depth/verbatim
@@ -127,11 +127,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-The inline `type` keyword on `Account` tells every tool "this one is a type, erase it," while `makeId` stays a real runtime import. This is the recommended modern setting — it removes all the guesswork about which imports survive into the output.
+The inline `type` keyword on `Account` tells every tool "this one is a type, erase it," while `makeId` stays a real runtime import. This is the recommended modern setting: it removes all the guesswork about which imports survive into the output.
 
 ## erasableSyntaxOnly bans runtime-emitting syntax
 
-The last flag goes further still. Most of TypeScript is *erasable*: delete the type annotations and you have valid JavaScript. But a few old features — `enum`, parameter properties, and namespaces with runtime content — are not; they emit real JavaScript of their own. A single-file transpiler that only strips types cannot produce that code. `erasableSyntaxOnly` forbids those features so that erasing types is all any tool ever has to do:
+The last flag goes further still. Most of TypeScript is *erasable*: delete the type annotations and you have valid JavaScript. But a few old features (`enum`, parameter properties, and namespaces with runtime content) are not; they emit real JavaScript of their own. A single-file transpiler that only strips types cannot produce that code. `erasableSyntaxOnly` forbids those features so that erasing types is all any tool ever has to do:
 
 ```console runnable
 $ mkdir -p ~/lab/tsconfig-in-depth/erase
@@ -165,7 +165,7 @@ colors.ts(1,6): error TS1294: This syntax is not allowed when 'erasableSyntaxOnl
 colors.ts(8,15): error TS1294: This syntax is not allowed when 'erasableSyntaxOnly' is enabled.
 ```
 
-Two features tripped it. The `enum Color` (line 1) compiles to a real runtime object, and the `constructor(private color: Color)` parameter property (line 8) secretly generates `this.color = color` — both are non-erasable. The fix is to write them as plain JavaScript shapes the compiler only needs to strip types from: a `const` object with an accompanying union type instead of the enum, and an explicit field with an ordinary constructor assignment instead of the parameter property.
+Two features tripped it. The `enum Color` (line 1) compiles to a real runtime object, and the `constructor(private color: Color)` parameter property (line 8) secretly generates `this.color = color`. Both are non-erasable. The fix is to write them as plain JavaScript shapes the compiler only needs to strip types from: a `const` object with an accompanying union type instead of the enum, and an explicit field with an ordinary constructor assignment instead of the parameter property.
 
 ```console runnable
 $ cat > colors.ts <<'EOF'
@@ -196,7 +196,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Now every construct in the file is pure type annotation plus plain JavaScript, so stripping the types is enough. This is the same style the module [[enums-and-const]] recommends on its own merits — `erasableSyntaxOnly` turns that preference into a rule the compiler enforces.
+Now every construct in the file is pure type annotation plus plain JavaScript, so stripping the types is enough. This is the same style the module [[enums-and-const]] recommends on its own merits. `erasableSyntaxOnly` turns that preference into a rule the compiler enforces.
 
 ```quiz
 id: emit-erasable
@@ -207,7 +207,7 @@ options:
   - "All class syntax, because classes cannot be erased"
   - "Type annotations, which it replaces with runtime checks"
   - "Imports and exports, which must be type-only"
-explain: "Most TypeScript is erasable — remove the types and you have JavaScript. `enum`, parameter properties, and runtime namespaces are not; they generate code. The flag bans them so a single-file transpiler only ever needs to erase types."
+explain: "Most TypeScript is erasable. Remove the types and you have JavaScript. `enum`, parameter properties, and runtime namespaces are not; they generate code. The flag bans them so a single-file transpiler only ever needs to erase types."
 ```
 
 ```mistakes

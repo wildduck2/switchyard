@@ -1,7 +1,7 @@
 ---
 id: packfiles-and-gc
 title: "Packfiles and garbage collection"
-summary: "A hundred and twenty-four loose files holding four hundred and ninety-six kilobytes become one packfile of thirteen, and this lesson watches it happen with `git count-objects -v` on both sides. Then it opens the pack with `git show-index` and `git verify-pack -v` to see deltas, chain lengths and offsets, and finds out what `git gc` does about an unreachable commit — which is nothing at all, until the reflog that still names it is expired."
+summary: "A hundred and twenty-four loose files holding four hundred and ninety-six kilobytes become one packfile of thirteen, and this lesson watches it happen with `git count-objects -v` on both sides. Then it opens the pack with `git show-index` and `git verify-pack -v` to see deltas, chain lengths and offsets, and finds out what `git gc` does about an unreachable commit, which is nothing at all, until the reflog that still names it is expired."
 minutes: 90
 objectives:
   - "Read loose and packed counts from `git count-objects -v` and `-vH`"
@@ -17,7 +17,7 @@ sources:
     url: https://git-scm.com/docs/git-gc
   - title: "git-verify-pack(1)"
     url: https://git-scm.com/docs/git-verify-pack
-  - title: "Git Internals — Packfiles (Pro Git, chapter 10.4)"
+  - title: "Git Internals: Packfiles (Pro Git, chapter 10.4)"
     url: https://git-scm.com/book/en/v2/Git-Internals-Packfiles
 resources:
   - title: "git-count-objects(1)"
@@ -32,7 +32,7 @@ resources:
 
 ## A file each is fine until it is not
 
-Every object Git writes starts life as its own file: one zlib-compressed file per blob, tree, commit and tag, named after its hash. That format is simple, it is safe against concurrent writers, and it is hopeless at scale — a file system block each for objects that are often a few dozen bytes, and no sharing at all between forty versions of the same file.
+Every object Git writes starts life as its own file: one zlib-compressed file per blob, tree, commit and tag, named after its hash. That format is simple, it is safe against concurrent writers, and it is hopeless at scale: a file system block each for objects that are often a few dozen bytes, and no sharing at all between forty versions of the same file.
 
 The fix is the **packfile**: many objects in one file, with the ones that resemble each other stored as deltas against a chosen base. `git gc` is the command that makes one, along with the other housekeeping a repository wants.
 
@@ -56,7 +56,7 @@ $ du -sh .git/objects
 916K	.git/objects
 ```
 
-A hundred and twenty-four objects, four hundred and ninety-six kilobytes by Git's own count, and nine hundred and sixteen on the disk — the difference is the file system rounding every object up to a block.
+A hundred and twenty-four objects, four hundred and ninety-six kilobytes by Git's own count, and nine hundred and sixteen on the disk: the difference is the file system rounding every object up to a block.
 
 ## What loose storage looks like
 
@@ -110,7 +110,7 @@ $ du -sh .git/objects
 44K	.git/objects
 ```
 
-Nothing is printed, and everything has moved. `count` is zero, all one hundred and twenty-four objects are `in-pack`, there is one pack, and it is **13.37 KiB** — against 496.00 KiB loose. The directory on disk went from 916K to 44K.
+Nothing is printed, and everything has moved. `count` is zero, all one hundred and twenty-four objects are `in-pack`, there is one pack, and it is **13.37 KiB**, against 496.00 KiB loose. The directory on disk went from 916K to 44K.
 
 Nothing was lost to get that. Every object is still there, byte for byte; it is stored differently.
 
@@ -137,7 +137,7 @@ A pack is three files that share a name:
 - **`.idx`** is the index: a sorted table from object name to offset in the pack, so a lookup is a binary search rather than a scan;
 - **`.rev`** is the reverse: from pack position back to object name, which is what makes "what is at this offset" fast.
 
-The name after `pack-` is a hash of the pack's contents, so yours will not be the one shown here — and running `git gc` twice on the same repository does not even produce the same name twice, for a reason the next few blocks make clear.
+The name after `pack-` is a hash of the pack's contents, so yours will not be the one shown here, and running `git gc` twice on the same repository does not even produce the same name twice, for a reason the next few blocks make clear.
 
 `.git/objects/info/` also gained a `commit-graph`, because `git gc` writes one, and the two-character directories are gone: three directories left, for `pack`, `info` and `objects` itself.
 
@@ -153,7 +153,7 @@ $ git show-index < .git/objects/pack/*.idx | wc -l
 124
 ```
 
-`git show-index` prints the index as a table: the offset into the packfile, the object's name, and the CRC of its packed data. A hundred and twenty-four rows, sorted by object name — which is what makes a lookup cheap, and why the `.idx` is a third the size of the `.pack` here.
+`git show-index` prints the index as a table: the offset into the packfile, the object's name, and the CRC of its packed data. A hundred and twenty-four rows, sorted by object name, which is what makes a lookup cheap, and why the `.idx` is a third the size of the `.pack` here.
 
 ## Reading the pack
 
@@ -167,7 +167,7 @@ bc64135044c30e07ba51f1f2286e409b28344a60 commit 229 157 645
 bbc2b3b23ef3a986165110bb54e260b08bc8aadb commit 229 157 802
 ```
 
-`git verify-pack -v` prints a row per object: name, type, the object's real size, the number of bytes it occupies in the pack, and its offset. For these commits the two sizes are close — 229 bytes of commit stored in about 158 — because a commit is short text with nothing to delta against.
+`git verify-pack -v` prints a row per object: name, type, the object's real size, the number of bytes it occupies in the pack, and its offset. For these commits the two sizes are close (229 bytes of commit stored in about 158) because a commit is short text with nothing to delta against.
 
 ```console runnable
 $ git verify-pack -v .git/objects/pack/*.idx | tail -5
@@ -194,7 +194,7 @@ blob 2016 18 67d939351fcb1419b67548b593e6b483784772f4
 
 `%(objectsize)` is the object's real size; `%(objectsize:disk)` is what it takes in the pack; `%(deltabase)` is the object it was stored against, or forty zeroes for one stored whole.
 
-The largest blob — the final version of the file, 2184 bytes — is stored whole in 165 bytes, which is ordinary zlib compression. The version before it is 2128 bytes and takes **eighteen**, because it is stored as "the big one, minus the last line". That is the entire trick, and it is why a repository's history of a text file costs so much less than the sum of its versions.
+The largest blob (the final version of the file, 2184 bytes) is stored whole in 165 bytes, which is ordinary zlib compression. The version before it is 2128 bytes and takes **eighteen**, because it is stored as "the big one, minus the last line". That is the entire trick, and it is why a repository's history of a text file costs so much less than the sum of its versions.
 
 Note the direction: the newest version is the base, and the older ones are deltas against it. Git prefers it that way because recent objects are read most often, and reading a base is cheaper than walking a chain. [[packs-and-performance]] is where that preference becomes a setting.
 
@@ -217,7 +217,7 @@ $ git cat-file -s af5a9e3
 
 `git fsck --unreachable` prints nothing, which is already the lesson: by default `git fsck` treats reflog entries as reachable, and the deleted branch's commit is named by the HEAD reflog.
 
-`--no-reflogs` asks the stricter question, and there they are: a commit, its tree, and the one blob that was only ever on that branch. The commit is readable, it has a type and a size, and it is sitting in the pack we just made — `git gc` packed it along with everything else.
+`--no-reflogs` asks the stricter question, and there they are: a commit, its tree, and the one blob that was only ever on that branch. The commit is readable, it has a type and a size, and it is sitting in the pack we just made: `git gc` packed it along with everything else.
 
 ## Pruning, and why it does nothing yet
 
@@ -236,7 +236,7 @@ commit
 
 `git gc --prune=now` says "drop unreachable objects immediately, no grace period". It ran, and the count did not move: still one hundred and twenty-four objects, and the commit still has a type.
 
-That is not a bug. The reflog names it, the reflog is part of reachability, and `gc` will not delete something a reflog entry points at. The default reflog expiry windows are ninety days for reachable entries and thirty for unreachable ones, so a commit you orphaned this morning survives `git gc --prune=now` this afternoon — a safety net [[undo-and-recovery]] depends on completely.
+That is not a bug. The reflog names it, the reflog is part of reachability, and `gc` will not delete something a reflog entry points at. The default reflog expiry windows are ninety days for reachable entries and thirty for unreachable ones, so a commit you orphaned this morning survives `git gc --prune=now` this afternoon, a safety net [[undo-and-recovery]] depends on completely.
 
 ## Expiring the reflog first
 
@@ -255,7 +255,7 @@ $ git cat-file -t af5a9e3
 fatal: Not a valid object name af5a9e3
 ```
 
-`git reflog expire --expire-unreachable=now --all` drops the reflog entries that point at objects nothing else reaches. Now `git gc --prune=now` has nothing holding the commit, and it goes: **121** objects in the pack instead of 124 — the commit, its tree and its blob — and `git cat-file -t` fails with exit status 128.
+`git reflog expire --expire-unreachable=now --all` drops the reflog entries that point at objects nothing else reaches. Now `git gc --prune=now` has nothing holding the commit, and it goes: **121** objects in the pack instead of 124 (the commit, its tree and its blob) and `git cat-file -t` fails with exit status 128.
 
 Those two commands together are the real "delete it" button, and they are irreversible in a way almost nothing else in Git is. [[maintenance-and-integrity]] is where to put them on a schedule; this lesson is where to learn not to type them casually.
 
@@ -278,7 +278,7 @@ $ find .git/objects -type f -path "*/??/*" | wc -l
 3
 ```
 
-One commit, and there are three loose objects: a blob, a tree and the commit. Git did not touch the pack — appending to a packfile would mean rewriting its index, and the index is what makes the pack fast — so new work is always loose first.
+One commit, and there are three loose objects: a blob, a tree and the commit. Git did not touch the pack (appending to a packfile would mean rewriting its index, and the index is what makes the pack fast), so new work is always loose first.
 
 This is the steady state of a working repository: one or more packs holding the history, and a handful of loose objects on top from the last few minutes of work. `git gc --auto`, which runs behind `git commit` and friends, counts those loose objects and only packs when there are enough of them.
 
@@ -295,7 +295,7 @@ $ ls .git/objects/pack/*.pack
 .git/objects/pack/pack-14445075782950900cb865e91c6e46f524a9add9.pack
 ```
 
-Packing again folds the three into the pack: 124 objects — the 121 that survived the prune plus the three new ones — and a new pack name, because it is a different pack.
+Packing again folds the three into the pack: 124 objects (the 121 that survived the prune plus the three new ones) and a new pack name, because it is a different pack.
 
 ## Where that leaves us
 
@@ -319,7 +319,7 @@ $ git log --oneline | wc -l
 
 Forty-one commits, one pack, no loose objects, and 44K on disk for a repository whose objects came to 916K unpacked.
 
-Two ideas are worth taking away. First, `git gc` is not a cleanup of damage — a repository is not broken for having loose objects, and packing is a storage decision, not a repair. Second, nothing here changed a single object: every hash in this lesson is the same hash it was at the start, because an object's name is its contents and packing only changes where the bytes live.
+Two ideas are worth taking away. First, `git gc` is not a cleanup of damage: a repository is not broken for having loose objects, and packing is a storage decision, not a repair. Second, nothing here changed a single object: every hash in this lesson is the same hash it was at the start, because an object's name is its contents and packing only changes where the bytes live.
 
 ## Practice
 
@@ -329,7 +329,7 @@ title: Pack a repository and account for it
 goal: |
   Work in `~/lab/git-internals/pack-gc/book`, which has never been packed.
 
-  Write the number of loose objects, as `git count-objects -v` reports it, into `~/lab/git-internals/pack-gc/before.txt` — the number alone, no label. Then pack the repository.
+  Write the number of loose objects, as `git count-objects -v` reports it, into `~/lab/git-internals/pack-gc/before.txt`, the number alone, no label. Then pack the repository.
 hints:
   - '`git count-objects -v` prints `count: <n>` on its first line.'
   - '`cut -d" " -f2` or `awk` will get the number out of it.'
@@ -364,7 +364,7 @@ title: Read the pack without asking Git for a count
 goal: |
   Work in `~/lab/git-internals/pack-read/book`, which has one pack.
 
-  Using the pack's own index and contents — not `git count-objects` — write three files into `~/lab/git-internals/pack-read`: `objects.txt` with the number of objects the pack holds, `commits.txt` with how many of them are commits, and `packname.txt` with the pack's name, meaning the `pack-<hash>` part with no directory and no extension.
+  Using the pack's own index and contents (not `git count-objects`), write three files into `~/lab/git-internals/pack-read`: `objects.txt` with the number of objects the pack holds, `commits.txt` with how many of them are commits, and `packname.txt` with the pack's name, meaning the `pack-<hash>` part with no directory and no extension.
 hints:
   - '`git show-index` reads an index file on standard input and prints a row per object.'
   - '`git verify-pack -v` prints the type of each object in the second column.'
@@ -398,7 +398,7 @@ solution: |
 id: pack-prune-the-unreachable
 title: Make the repository forget a commit
 goal: |
-  Work in `~/lab/git-internals/pack-prune/book`. The commit `af5a9e33c6dc699906f9f07ad18a8efda12184a5` was on a branch that was deleted, and nothing reaches it any more — except the reflog.
+  Work in `~/lab/git-internals/pack-prune/book`. The commit `af5a9e33c6dc699906f9f07ad18a8efda12184a5` was on a branch that was deleted, and nothing reaches it any more, except the reflog.
 
   Remove it from the repository for good, together with the tree and blob that only it used, and leave the forty commits of real history alone.
 hints:
@@ -437,7 +437,7 @@ title: Watch a commit land loose, then pack it
 goal: |
   Work in `~/lab/git-internals/pack-again/book`, which has one pack and no loose objects.
 
-  Create a file `orchard.md` holding the single line `The orchard is quiet.` and commit it with the message `book: the orchard`. Record the loose object count straight after the commit — the number alone — in `~/lab/git-internals/pack-again/loose.txt`. Then pack the repository again.
+  Create a file `orchard.md` holding the single line `The orchard is quiet.` and commit it with the message `book: the orchard`. Record the loose object count straight after the commit (the number alone) in `~/lab/git-internals/pack-again/loose.txt`. Then pack the repository again.
 hints:
   - 'A commit writes a blob, a tree and the commit itself.'
   - 'Record the count before you pack, or it will be zero.'
@@ -481,7 +481,7 @@ options:
   - text: "Only unreferenced objects are renamed during packing"
   - text: "The names change, but `git rev-parse` hides it by reading the `.rev` file"
 explain: |
-  Storage and identity are separate. The name is computed from the object's type, length and content, and a packed object has the same type, length and content as it did loose — it just lives at an offset inside a bigger file, possibly as a delta that has to be reconstructed first. Nothing above the object store can tell the difference, which is exactly why the format can change.
+  Storage and identity are separate. The name is computed from the object's type, length and content, and a packed object has the same type, length and content as it did loose. It just lives at an offset inside a bigger file, possibly as a delta that has to be reconstructed first. Nothing above the object store can tell the difference, which is exactly why the format can change.
 ```
 
 ```quiz
@@ -520,5 +520,5 @@ options:
   - text: "The pack name includes a timestamp"
   - text: "The repository is corrupt; identical input must give an identical pack"
 explain: |
-  The packer sorts objects by type, path and size, then searches a window of nearby candidates for a good base — and it does that search in parallel, so which candidate wins can depend on thread timing. The result is always correct and always the same set of objects; the bytes are just arranged differently, and the pack's name, being a hash of those bytes, follows.
+  The packer sorts objects by type, path and size, then searches a window of nearby candidates for a good base, and it does that search in parallel, so which candidate wins can depend on thread timing. The result is always correct and always the same set of objects; the bytes are just arranged differently, and the pack's name, being a hash of those bytes, follows.
 ```

@@ -1,0 +1,409 @@
+id: repetition-exam
+title: "[[repetition]] exam: Repetition"
+intro: |
+  Most questions show a short loop and ask what it prints: trace it by hand, turn by turn, before you answer. The practical part asks you to count and add up across a loop, to search for the first match, and to stop a loop that runs away.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-loop-sum
+    question: "`let mut total = 0; let mut n = 1; loop { total += n; n += 1; if n > 4 { break; } } println!(\"{}\", total);` What does it print?"
+    options:
+      - text: "`10`"
+        correct: true
+      - "`6`"
+      - "`15`"
+      - "`4`"
+    explain: "The body adds 1, 2, 3 and 4. After adding 4, `n` becomes 5, `5 > 4` is true, and the loop breaks: 1 + 2 + 3 + 4 = 10."
+
+  - id: e-while-halve
+    question: "`let mut n = 64; let mut steps = 0; while n > 1 { n /= 2; steps += 1; } println!(\"{}\", steps);` What does it print?"
+    options:
+      - text: "`6`"
+        correct: true
+      - "`5`"
+      - "`7`"
+      - "`32`"
+    explain: "`n` goes 64, 32, 16, 8, 4, 2, 1: six halvings. At 1 the condition `1 > 1` is false."
+
+  - id: e-while-zero
+    question: "`let mut tank = 0; while tank > 0 { tank -= 1; println!(\"drip\"); } println!(\"tank: {}\", tank);` What does it print?"
+    options:
+      - text: "`tank: 0` only"
+        correct: true
+      - "`drip`, then `tank: 0`"
+      - "`drip` forever"
+      - "`tank: -1`"
+    explain: "The first check, `0 > 0`, is false, so the body runs zero times."
+
+  - id: e-range-exclusive
+    question: "`for i in 3..7 { print!(\"{} \", i); }` What does it print?"
+    options:
+      - text: "`3 4 5 6`"
+        correct: true
+      - "`3 4 5 6 7`"
+      - "`4 5 6`"
+      - "`4 5 6 7`"
+    explain: "A range includes its start and stops before its end."
+
+  - id: e-range-inclusive-count
+    question: "How many times does the body of `for _ in 0..=10 { ... }` run?"
+    options:
+      - text: "11"
+        correct: true
+      - "10"
+      - "9"
+    explain: "`a..=b` runs `b - a + 1` times: the numbers 0 to 10 are eleven numbers."
+
+  - id: e-rev
+    question: "`for n in (1..4).rev() { print!(\"{}\", n); }` What does it print?"
+    options:
+      - text: "`321`"
+        correct: true
+      - "`4321`"
+      - "`123`"
+      - "Nothing, because the range counts up"
+    explain: "`1..4` is 1, 2 and 3; `rev` gives them in reverse order."
+
+  - id: e-step
+    question: "`for n in (5..20).step_by(5) { print!(\"{} \", n); }` What does it print?"
+    options:
+      - text: "`5 10 15`"
+        correct: true
+      - "`5 10 15 20`"
+      - "`10 15 20`"
+      - "`0 5 10 15`"
+    explain: "`step_by(5)` starts at the range's first number, 5, and takes every fifth one. 20 is the end of `5..20`, which is left out."
+
+  - id: e-nested-count
+    question: "`let mut count = 0; for _ in 0..3 { for _ in 0..4 { count += 1; } } println!(\"{}\", count);` What does it print?"
+    options:
+      - text: "`12`"
+        correct: true
+      - "`7`"
+      - "`4`"
+      - "`20`"
+    explain: "The inner loop runs all 4 of its turns for each of the outer loop's 3: 3 x 4 = 12."
+
+  - id: e-break-value
+    question: "`let mut n = 0; let x = loop { n += 7; if n > 20 { break n; } }; println!(\"{}\", x);` What does it print?"
+    options:
+      - text: "`21`"
+        correct: true
+      - "`20`"
+      - "`14`"
+      - "`3`"
+    explain: "`n` goes 7, 14, 21. 21 is the first over 20, and `break n` makes it the loop's value."
+
+  - id: e-continue
+    question: "`let mut total = 0; for n in 1..=6 { if n == 2 || n == 5 { continue; } total += n; } println!(\"{}\", total);` What does it print?"
+    options:
+      - text: "`14`"
+        correct: true
+      - "`21`"
+      - "`7`"
+      - "`1`"
+    explain: "`continue` skips the adding for 2 and 5, so the total is 1 + 3 + 4 + 6 = 14."
+
+  - id: e-last-match
+    question: "`let mut found = 0; for n in 1..=20 { if n % 6 == 0 { found = n; } } println!(\"{}\", found);` What does it print?"
+    options:
+      - text: "`18`"
+        correct: true
+      - "`6`"
+      - "`20`"
+      - "`3`"
+    explain: "There is no `break`, so each match replaces the one before: 6, 12, then 18."
+
+  - id: e-first-match
+    question: "`let mut found = 0; for n in 1..=20 { if n % 6 == 0 { found = n; break; } } println!(\"{}\", found);` What does it print?"
+    options:
+      - text: "`6`"
+        correct: true
+      - "`18`"
+      - "`0`"
+      - "`1`"
+    explain: "`break` leaves the loop at the first match, 6."
+
+  - id: e-inner-break
+    question: "`let mut tries = 0; for _ in 0..4 { for b in 0..10 { tries += 1; if b == 1 { break; } } } println!(\"{}\", tries);` What does it print?"
+    options:
+      - text: "`8`"
+        correct: true
+      - "`2`"
+      - "`40`"
+      - "`4`"
+    explain: "A plain `break` leaves only the inner loop, after 2 tries (`b` is 0, then 1). The outer loop runs 4 times: 4 x 2 = 8."
+
+  - id: e-labeled-break
+    question: "`let mut tries = 0; 'outer: for a in 1..=5 { for b in 1..=5 { tries += 1; if a * b == 6 { break 'outer; } } } println!(\"{}\", tries);` What does it print?"
+    options:
+      - text: "`8`"
+        correct: true
+      - "`3`"
+      - "`25`"
+      - "`6`"
+    explain: "With `a` = 1 no product is 6, which takes 5 tries. With `a` = 2, `b` = 3 gives 6 on the third try, and `break 'outer` leaves both loops: 5 + 3 = 8."
+
+  - id: e-accumulator-inside
+    question: "A program makes `let mut total = 0;` inside a `for` loop's body, adds to it there, and prints `total` after the loop. What happens?"
+    options:
+      - text: "It does not build: `total` does not exist after the loop's `}` (E0425)"
+        correct: true
+      - It builds and prints the sum of every turn
+      - It builds and prints the last turn's value
+      - It builds and prints 0
+    explain: "A variable made inside a pair of braces lives only until the closing `}`, and it starts again on every turn. Make an accumulator before the loop."
+
+  - id: e-product-start
+    question: "A loop computes `ways *= people` for `people` from 1 to 5, with `let mut ways = 0;` before it. What is `ways` after the loop?"
+    options:
+      - text: "0"
+        correct: true
+      - "120"
+      - "15"
+      - "It does not build"
+    explain: "0 times anything is 0. A running product starts at 1."
+
+  - id: e-missing-mut
+    question: "`let count = 0;` and then a `loop` whose body does `count += 1;`. What does rustc say?"
+    options:
+      - text: "error[E0384]: cannot assign twice to immutable variable `count`, with help to add `mut`"
+        correct: true
+      - "Nothing; a loop may change any variable"
+      - "warning: unreachable statement"
+      - "error[E0571]: `break` with value from a `while` loop"
+    explain: "A variable a loop changes needs `let mut`."
+
+  - id: e-while-value
+    question: "`let x = while n < 5 { n += 1; if n == 3 { break n; } };` What does rustc say?"
+    options:
+      - text: "error[E0571]: `break` with value from a `while` loop"
+        correct: true
+      - "Nothing; `x` is 3"
+      - "Nothing; `x` is 5"
+      - "error[E0268]: `break` outside of a loop or labeled block"
+    explain: "A `while` can also end because its condition is false, with no value to hand out. Only `loop` can `break` with a value."
+
+  - id: e-unreachable
+    question: "`let mut n = 0; loop { n += 1; } println!(\"{}\", n);` What does rustc say when it builds this?"
+    options:
+      - text: "warning: unreachable statement, because the loop has no `break`"
+        correct: true
+      - "Nothing; it prints how many turns the loop made"
+      - "error[E0384]: cannot assign twice to immutable variable `n`"
+      - "error: the loop never ends"
+    explain: "With no way out, the code after the loop can never run, and rustc warns about it. When it runs, the loop goes on until `n` overflows and the program panics."
+
+  - id: e-never-ends
+    question: "Each loop starts with `n` at 0. Which one never ends?"
+    options:
+      - text: "`while n != 20 { n += 3; }`"
+        correct: true
+      - "`while n < 20 { n += 3; }`"
+      - "`while n <= 20 { n += 3; }`"
+      - "`for _ in 0..20 { n += 3; }`"
+    explain: "`n` goes 0, 3, ..., 18, 21 and is never exactly 20. Stop on `<`, `<=`, `>` or `>=`, not on an exact value."
+
+  - id: e-unsigned-countdown
+    question: "`let mut n: u32 = 2; while n >= 0 { println!(\"{}\", n); n -= 1; }` What happens?"
+    options:
+      - text: "A warning that the comparison is useless; it prints 2, 1 and 0, then panics with attempt to subtract with overflow"
+        correct: true
+      - "It prints 2, 1 and 0, then the loop ends"
+      - "It prints 2, 1, 0, -1 and on forever"
+      - "It does not build"
+    explain: "A `u32` is never below 0, so `n >= 0` is always true. The loop can only end when `n -= 1` tries to go below 0."
+
+  - id: e-fencepost
+    question: "A fence is 30 metres long with a post every 10 metres, one at each end included. How many posts? (`for _ in (0..=30).step_by(10)` counts them.)"
+    options:
+      - text: "4"
+        correct: true
+      - "3"
+      - "30"
+      - "31"
+    explain: "Posts at 0, 10, 20 and 30 metres: three gaps and four posts."
+
+  - id: e-ctrl-c
+    question: "A program in the terminal prints the same line over and over and never stops. What do you press to stop it?"
+    options:
+      - text: "Ctrl+C"
+        correct: true
+      - "Ctrl+V"
+      - "Nothing; wait, since every loop ends in the end"
+      - "Enter"
+    explain: "Ctrl+C stops the program running in the terminal; the terminal shows `^C` and gives you the prompt back."
+
+  - id: e-quiet-run
+    question: "Build and run the project in the current folder, showing only what the program prints and none of Cargo's own lines."
+    accept: [cargo run -q, cargo run --quiet]
+    pattern: '^cargo run (-q|--quiet)$'
+    placeholder: cargo …
+    explain: "`-q`, or `--quiet`, hides the `Compiling`, `Finished` and `Running` lines."
+
+practical:
+  intro: The checks build and run your programs, as the lessons' checks did. If a program runs away, press Ctrl+C to stop it.
+  tasks:
+    - id: p-training
+      title: A training plan
+      goal: |
+        A runner trains for 8 weeks: 10 km in week 1, and 3 km more each week after that. `~/lab/repetition/exam/training` has only a `TODO`. Make it print each week's distance, from `week 1: 10 km` to `week 8: 31 km`, then `Total: 164 km`, then `Weeks over 20 km: 4`. Use a loop over the weeks, and keep the line `let weeks = 8;`: a check changes it to try a shorter plan. No warnings.
+      hints:
+        - "Week `w` is `10 + (w - 1) * 3` km."
+        - "Two accumulators, made before the loop: a running total, and a counter that goes up only when the week's distance is over 20."
+      folder: /home/learner/lab/repetition/exam/training
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the 8 weeks, the total and the long weeks
+          run: timeout 10 sy-run /home/learner/lab/repetition/exam/training | head -n 40
+          expect: |-
+            week 1: 10 km
+            week 2: 13 km
+            week 3: 16 km
+            week 4: 19 km
+            week 5: 22 km
+            week 6: 25 km
+            week 7: 28 km
+            week 8: 31 km
+            Total: 164 km
+            Weeks over 20 km: 4
+        - name: It works for a 4-week plan too
+          run: |
+            rm -rf /tmp/repetition-exam-training
+            cp -r /home/learner/lab/repetition/exam/training /tmp/repetition-exam-training
+            sed -i 's/let weeks = 8;/let weeks = 4;/' /tmp/repetition-exam-training/src/main.rs
+            timeout 10 sy-run /tmp/repetition-exam-training | head -n 40
+          expect: |-
+            week 1: 10 km
+            week 2: 13 km
+            week 3: 16 km
+            week 4: 19 km
+            Total: 58 km
+            Weeks over 20 km: 0
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/repetition/exam/training
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/repetition/exam/training
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // a training plan: 10 km in week 1, and 3 km more each week after that
+            let weeks = 8;
+            let mut total = 0;
+            let mut long_weeks = 0;
+
+            for week in 1..=weeks {
+                let km = 10 + (week - 1) * 3;
+                println!("week {}: {} km", week, km);
+                total += km;
+                if km > 20 {
+                    long_weeks += 1;
+                }
+            }
+
+            println!("Total: {} km", total);
+            println!("Weeks over 20 km: {}", long_weeks);
+        }
+        RS
+        cargo run
+
+    - id: p-first-square
+      title: The first square past a target
+      goal: |
+        `~/lab/repetition/exam/first_square` should find the smallest whole number whose square is **more than** `target`, 2026, and print `46 is the first number whose square is more than 2026: 2116`. For now `first` is always 0. Replace the `TODO` with a loop that finds it and stops at the first match. Keep the line `let target = 2026;`: a check changes it to try other targets. No warnings.
+      hints:
+        - "45 x 45 is 2025, which is not more than 2026. Be careful with the edge."
+        - "`let first = loop { ... break n; };` hands the match out of the loop."
+      folder: /home/learner/lab/repetition/exam/first_square
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program finds 46 for 2026
+          run: timeout 10 sy-run /home/learner/lab/repetition/exam/first_square | head -n 20
+          expect: "46 is the first number whose square is more than 2026: 2116"
+        - name: It finds the right number for 100 and for 0
+          run: |
+            for t in 100 0; do
+              rm -rf /tmp/repetition-exam-square
+              cp -r /home/learner/lab/repetition/exam/first_square /tmp/repetition-exam-square
+              sed -i "s/let target = 2026;/let target = $t;/" /tmp/repetition-exam-square/src/main.rs
+              timeout 10 sy-run /tmp/repetition-exam-square | head -n 20
+            done
+          expect: |-
+            11 is the first number whose square is more than 100: 121
+            1 is the first number whose square is more than 0: 1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/repetition/exam/first_square
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/repetition/exam/first_square
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let target = 2026;
+
+            let mut n = 0;
+            let first = loop {
+                n += 1;
+                if n * n > target {
+                    break n;
+                }
+            };
+
+            println!("{} is the first number whose square is more than {}: {}", first, target, first * first);
+        }
+        RS
+        cargo run
+
+    - id: p-goal
+      title: A savings goal that is never reached
+      goal: |
+        `~/lab/repetition/exam/goal` should put 15 aside every week until the goal of 100 is reached, printing the amount saved at the end of each week, from `week 1: 15 saved` to `week 7: 105 saved`, then `The goal of 100 is reached after 7 weeks, with 105 saved.` It runs away instead. Find out why and fix it, with no warnings.
+      hints:
+        - "Which variable does the condition `saved < goal` read, and which line in the body changes it?"
+        - "Add the week's 15 before the `println!`, so each line shows the amount at the end of that week."
+      folder: /home/learner/lab/repetition/exam/goal
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program stops when the goal is reached
+          run: timeout 10 sy-run /home/learner/lab/repetition/exam/goal | head -n 40
+          expect: |-
+            week 1: 15 saved
+            week 2: 30 saved
+            week 3: 45 saved
+            week 4: 60 saved
+            week 5: 75 saved
+            week 6: 90 saved
+            week 7: 105 saved
+            The goal of 100 is reached after 7 weeks, with 105 saved.
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/repetition/exam/goal
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/repetition/exam/goal
+        cat > src/main.rs <<'RS'
+        fn main() {
+            // put 15 aside every week until the goal is reached
+            let goal = 100;
+            let mut saved = 0;
+            let mut weeks = 0;
+
+            while saved < goal {
+                weeks += 1;
+                saved += 15;
+                println!("week {}: {} saved", weeks, saved);
+            }
+
+            println!("The goal of {} is reached after {} weeks, with {} saved.", goal, weeks, saved);
+        }
+        RS
+        cargo run

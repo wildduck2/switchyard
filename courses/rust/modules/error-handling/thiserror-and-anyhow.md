@@ -455,7 +455,7 @@ root cause: No such file or directory (os error 2)
 
 - `e.is::<StartError>()` is `true`, and `e.is::<ConfigError>()` is `false`. `is` "Returns true if E is the type held by this error object.", and with a context, it "returns true if E matches the type of the context C or the type of the error on which the context has been attached." A downcast reaches those two, not the errors under them.
 - `e.chain()` is "An iterator of the chain of source errors contained by this Error.": the error first, here the context, then each `source` in turn. Each one is a `&dyn Error`, so `cause.is::<ConfigError>()` is lesson 5's `is`, and it is `true` for the third.
-- `e.root_cause()` is "The lowest level cause of this error — this error’s cause’s cause’s cause etc.", the last one `chain` gives: the `io::Error`.
+- `e.root_cause()` is "The lowest level cause of this error, this error’s cause’s cause’s cause etc.", the last one `chain` gives: the `io::Error`.
 - `{:<5}` pads each `bool` to five characters, so the messages line up.
 
 ## Which one where

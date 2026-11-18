@@ -60,7 +60,7 @@ The daemon tries each mirror in turn for Docker Hub images, then Hub itself; oth
 
 ### Running one
 
-Any registry can be a mirror. The `registry` image becomes one when `REGISTRY_PROXY_REMOTEURL` is set — `https://registry-1.docker.io` to cache Docker Hub, or any other registry's URL. Two of them, one in front of the other, show what the caching actually is. The upstream holds an image; the cache in front of it holds nothing:
+Any registry can be a mirror. The `registry` image becomes one when `REGISTRY_PROXY_REMOTEURL` is set (`https://registry-1.docker.io` to cache Docker Hub, or any other registry's URL). Two of them, one in front of the other, show what the caching actually is. The upstream holds an image; the cache in front of it holds nothing:
 
 ```console runnable
 $ docker run -d --name up-reg --network regdemo -p 127.0.0.1:5000:5000 registry:3
@@ -92,7 +92,7 @@ $ curl -s http://127.0.0.1:5001/v2/demo/busybox/tags/list
 {"name":"demo/busybox","tags":["1"]}
 ```
 
-Both ports are on `127.0.0.1`, which is why plain HTTP works without any `insecure-registries` entry — see the next section. The cache's tag list holds only the tag it has been asked for, not everything the upstream has: it is a cache, not a copy.
+Both ports are on `127.0.0.1`, which is why plain HTTP works without any `insecure-registries` entry. See the next section. The cache's tag list holds only the tag it has been asked for, not everything the upstream has: it is a cache, not a copy.
 
 A proxy cache is read-only, and says so rather than quietly accepting writes:
 
@@ -134,7 +134,7 @@ $ docker info -f '{{json .RegistryConfig.InsecureRegistryCIDRs}}'
 ["::1/128","127.0.0.0/8"]
 ```
 
-Those two ranges are compiled in, not configured — nothing in `daemon.json` put them there. So a registry on `localhost:5000` works over plain HTTP; the same registry by another name does not:
+Those two ranges are compiled in, not configured: nothing in `daemon.json` put them there. So a registry on `localhost:5000` works over plain HTTP; the same registry by another name does not:
 
 ```console runnable
 $ docker push node1:5000/tools/alpine:1
@@ -169,7 +169,7 @@ $ dockerd --validate --config-file /home/learner/cfgtest/daemon.json
 configuration OK
 ```
 
-It checks types, not just whether the JSON parses. Here the same setting is given one mirror instead of a list of them — valid JSON, and still not a config the daemon can take:
+It checks types, not just whether the JSON parses. Here the same setting is given one mirror instead of a list of them. Valid JSON, and still not a config the daemon can take:
 
 ```json
 {

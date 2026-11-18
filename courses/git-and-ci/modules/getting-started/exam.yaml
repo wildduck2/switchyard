@@ -45,7 +45,7 @@ questions:
       - "`git log`"
       - "`git commit`"
       - "`git diff HEAD~5`"
-    explain: "Only the commands that move objects between repositories — clone, fetch, pull, push — need the network. Everything else reads the local object database."
+    explain: "Only the commands that move objects between repositories (clone, fetch, pull, push) need the network. Everything else reads the local object database."
 
   - id: e-why-git-written
     question: "Why was Git written in 2005?"
@@ -416,7 +416,7 @@ practical:
     - id: p-init
       title: A folder that is not a repository yet
       goal: |
-        `~/lab/exam-init` holds three files and no repository. Make it one, with `main` as its first and only branch, and record a single commit holding `prices.txt` and `hours.txt` and nothing else — `notes.tmp` is scratch and must still be untracked when you are done.
+        `~/lab/exam-init` holds three files and no repository. Make it one, with `main` as its first and only branch, and record a single commit holding `prices.txt` and `hours.txt` and nothing else: `notes.tmp` is scratch and must still be untracked when you are done.
 
         That commit must be authored by `Ada Lovelace <ada@yard.example>`, set for this repository only, and its message must be exactly `first prices and hours`.
       hints:
@@ -542,9 +542,9 @@ practical:
       goal: |
         `~/lab/exam-areas` has `menu.txt` with one line, `sourdough`, committed. Build the state the three areas make possible, prove it, then take it apart again.
 
-        First get to where HEAD has one line, the index has two — `sourdough` and `rye` — and the working file has three, with `spelt` last. While you are standing there, write the three versions out as evidence, each read from where it lives rather than copied from another file: HEAD's into `evidence-head.txt`, the index's into `evidence-index.txt`, the working tree's into `evidence-work.txt`. Leave all three untracked.
+        First get to where HEAD has one line, the index has two (`sourdough` and `rye`) and the working file has three, with `spelt` last. While you are standing there, write the three versions out as evidence, each read from where it lives rather than copied from another file: HEAD's into `evidence-head.txt`, the index's into `evidence-index.txt`, the working tree's into `evidence-work.txt`. Leave all three untracked.
 
-        Then commit, so that the snapshot holds the two lines the index was holding and your third line survives in the working tree. Finally stage `spelt` and take it back out again without losing it, so that when you finish nothing is staged, the working file still has all three lines, and the repository has exactly two commits — of `menu.txt` alone, with no evidence file in either of them.
+        Then commit, so that the snapshot holds the two lines the index was holding and your third line survives in the working tree. Finally stage `spelt` and take it back out again without losing it, so that when you finish nothing is staged, the working file still has all three lines, and the repository has exactly two commits, of `menu.txt` alone, with no evidence file in either of them.
       hints:
         - Staging copies the file as it is at that moment. Edit, stage, then edit again.
         - '`git show HEAD:menu.txt` reads the commit and `git show :menu.txt` reads the index, neither of them touching your file.'

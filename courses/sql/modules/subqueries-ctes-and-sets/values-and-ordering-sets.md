@@ -23,7 +23,7 @@ resources:
 ---
 
 A `VALUES` list is a table written out in the query. You have used it after `INSERT` since the
-beginning; it is the same construct, and it works anywhere a table can appear — in a `FROM` clause,
+beginning; it is the same construct, and it works anywhere a table can appear: in a `FROM` clause,
 as a branch of a `UNION`, as the right-hand side of an `IN`, as the source of an `UPDATE`. It is how
 you get a handful of rows into a query without creating anything.
 
@@ -90,7 +90,7 @@ LINE 1: values (1,'a'),(2)
                         ^
 ```
 
-Each column gets one type, resolved across all the rows the same way a `UNION`'s columns are — the
+Each column gets one type, resolved across all the rows the same way a `UNION`'s columns are: the
 wider type wins, not the first one:
 
 ```console runnable
@@ -106,7 +106,7 @@ $ psql -c "select pg_typeof(column1) from (values (1),(2)) v limit 1"
 (1 row)
 ```
 
-A quoted literal has no type of its own, so it is coerced to whatever the other rows settled on —
+A quoted literal has no type of its own, so it is coerced to whatever the other rows settled on,
 and that is where a mixed column fails:
 
 ```console runnable
@@ -128,7 +128,7 @@ $ psql -c "select pg_typeof(column1) from (values ('a'),('b')) v limit 1"
 (1 row)
 ```
 
-So put a cast on the first row when you need something else — one cast is enough, and the rest of
+So put a cast on the first row when you need something else: one cast is enough, and the rest of
 the column follows it:
 
 ```console runnable
@@ -245,10 +245,10 @@ Seq Scan on ticket
 
 The array is a scalar expression the filter evaluates per row; the list is a relation the planner
 joins to. For a filter alone the array is simpler and can drive an index; the list is what you want
-as soon as the extra columns matter — a label to display, a priority to sort by, a replacement
+as soon as the extra columns matter: a label to display, a priority to sort by, a replacement
 value to write.
 
-A list can also stand on the right of a row-valued `IN`, which compares two columns at once — the
+A list can also stand on the right of a row-valued `IN`, which compares two columns at once: the
 list's rows are the pairs you will accept:
 
 ```console runnable
@@ -331,7 +331,7 @@ $ psql -c "select * from depot"
 
 The rule from the previous two lessons still holds: a trailing `ORDER BY` applies to the whole
 statement and may name only output columns or their ordinals. The useful consequence is that a
-column you add to every branch becomes a sort key — so a tag saying which branch a row came from
+column you add to every branch becomes a sort key, so a tag saying which branch a row came from
 gives you a grouped listing:
 
 ```console runnable
@@ -459,7 +459,7 @@ $ psql -c "select name, kind from site order by array_position(array['store','sh
 (3 rows)
 ```
 
-Both work on a set operation too, once the union is inside a `FROM` clause — which is the shape to
+Both work on a set operation too, once the union is inside a `FROM` clause, which is the shape to
 reach for when the required order is a list of keys:
 
 ```console runnable
@@ -486,7 +486,7 @@ Sort
 ```
 
 The whole union was hashed and the four-row list drove the join. Note that an inner join here also
-*filters* — a name not in the list would be dropped — so use a left join if the list is only meant
+*filters* (a name not in the list would be dropped), so use a left join if the list is only meant
 to order.
 
 ## How a list scales
@@ -596,12 +596,12 @@ explain: "Give them names with an alias that lists them: (values ...) as part (i
 id: vo-types
 question: "Why does `values (1),('x')` fail, and with what kind of error?"
 options:
-  - text: "The column resolved to integer from the first row, and x cannot be coerced to an integer — it is an input-syntax error"
+  - text: "The column resolved to integer from the first row, and x cannot be coerced to an integer, so it is an input-syntax error"
     correct: true
   - text: "A VALUES list may hold only one type per statement"
   - text: "The rows have different lengths"
   - text: "Quoted literals are not allowed in a VALUES list"
-explain: "Each column gets one type resolved over all the rows, exactly as a UNION's columns do. A quoted literal has no type of its own, so it is coerced to whatever the other entries decided — and here it cannot be."
+explain: "Each column gets one type resolved over all the rows, exactly as a UNION's columns do. A quoted literal has no type of its own, so it is coerced to whatever the other entries decided, and here it cannot be."
 ```
 
 ```quiz
@@ -644,7 +644,7 @@ explain: "The list joins to the table in the FROM clause and supplies both the k
 id: vo-order-branch-tag
 question: "How do you list a UNION ALL's rows grouped by which branch they came from?"
 options:
-  - text: "Add a constant column to every branch and order by it — a number if you want to choose the group order"
+  - text: "Add a constant column to every branch and order by it: a number if you want to choose the group order"
     correct: true
   - text: "Order by the branch's table name"
   - text: "It is impossible once the rows are combined"
@@ -747,7 +747,7 @@ goal: |
   with five rows, all in state `q`.
 
   1. Set jobs 2 and 4 to `r` and job 5 to `d` with a single UPDATE that reads a VALUES list, and
-     write `updated.txt`: one line, the number of rows it changed — count them with a RETURNING
+     write `updated.txt`: one line, the number of rows it changed, and count them with a RETURNING
      clause rather than reading the command tag.
   2. Write `after.txt`: `id|state` for every job, ordered by id.
   3. Add jobs 6 and 7 in states `q` and `d` with a single INSERT that reads a VALUES list through a

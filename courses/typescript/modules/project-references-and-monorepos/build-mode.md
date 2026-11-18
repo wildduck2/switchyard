@@ -10,7 +10,7 @@ objectives:
   - "Preview, clean, and force a build with `--dry`, `--clean`, and `--force`"
   - "Explain how `.tsbuildinfo` makes a second build incremental"
 sources:
-  - title: "TypeScript Handbook: Project References — Build Mode"
+  - title: "TypeScript Handbook: Project References (Build Mode)"
     url: https://www.typescriptlang.org/docs/handbook/project-references.html#build-mode-for-typescript
   - title: "TSConfig Reference: tsBuildInfoFile"
     url: https://www.typescriptlang.org/tsconfig/#tsBuildInfoFile
@@ -27,7 +27,7 @@ resources:
 
 ## A build orchestrator, not just a compiler
 
-An ordinary `tsc -p tsconfig.json` compiles one project: it reads the files, checks them, emits output, and stops. It does not look at `references`. Build mode is different — the compiler's own help says it plainly:
+An ordinary `tsc -p tsconfig.json` compiles one project: it reads the files, checks them, emits output, and stops. It does not look at `references`. Build mode is different, the compiler's own help says it plainly:
 
 ```console runnable
 $ tsc --build --help
@@ -40,7 +40,7 @@ compiler. This is used to trigger building composite projects which you can
 learn more about at https://aka.ms/tsc-composite-builds
 ```
 
-An **orchestrator** does three things a plain compile does not: it reads a project's references and builds its dependencies first, it builds them in dependency order, and it skips any project whose `.tsbuildinfo` shows it is already up to date. You reach for it whenever a project has references — which, in a monorepo, is every project.
+An **orchestrator** does three things a plain compile does not: it reads a project's references and builds its dependencies first, it builds them in dependency order, and it skips any project whose `.tsbuildinfo` shows it is already up to date. You reach for it whenever a project has references, which, in a monorepo, is every project.
 
 ## A root that references everything
 
@@ -87,7 +87,7 @@ $ cat > tsconfig.json <<'EOF'
 EOF
 ```
 
-Now a single `tsc -b` at the root builds everything. The order of the references does not have to be correct — the compiler sorts by the actual dependency graph — but listing them all is what lets one command reach the whole repo.
+Now a single `tsc -b` at the root builds everything. The order of the references does not have to be correct (the compiler sorts by the actual dependency graph), but listing them all is what lets one command reach the whole repo.
 
 ## Watching the order with --verbose
 
@@ -111,7 +111,7 @@ $ tsc -b --verbose
 6:14:12 PM - Building project 'packages/app/tsconfig.json'...
 ```
 
-Read it top to bottom. The build contains three projects — `core`, `app`, and the root solution. `core` is out of date "because output file … does not exist" (nothing has been built yet), so it builds first. Then `app`, which references `core`, builds. The root solution has no files of its own, so there is nothing to build for it. The app runs:
+Read it top to bottom. The build contains three projects: `core`, `app`, and the root solution. `core` is out of date "because output file … does not exist" (nothing has been built yet), so it builds first. Then `app`, which references `core`, builds. The root solution has no files of its own, so there is nothing to build for it. The app runs:
 
 ```console runnable
 $ node packages/app/dist/index.js
@@ -136,7 +136,7 @@ $ tsc -b --verbose
 6:14:20 PM - Project 'packages/app/tsconfig.json' is up to date because newest input 'packages/app/src/index.ts' is older than output 'packages/app/dist/index.js'
 ```
 
-Nothing was built. Each project is "up to date because newest input … is older than output …" — the compiler compared the timestamps of the project's sources against its `.tsbuildinfo` and its emitted files, found the outputs newer, and skipped the work. That comparison is what `composite` bought you: the `.tsbuildinfo` records the inputs so build mode can answer "has anything changed?" without re-checking the code. Edit one file in `core` and only `core` and `app` rebuild; edit nothing and the whole build is a timestamp check.
+Nothing was built. Each project is "up to date because newest input … is older than output …": the compiler compared the timestamps of the project's sources against its `.tsbuildinfo` and its emitted files, found the outputs newer, and skipped the work. That comparison is what `composite` bought you: the `.tsbuildinfo` records the inputs so build mode can answer "has anything changed?" without re-checking the code. Edit one file in `core` and only `core` and `app` rebuild; edit nothing and the whole build is a timestamp check.
 
 ```quiz
 id: bm-up-to-date
@@ -154,7 +154,7 @@ explain: "Build mode is incremental through `.tsbuildinfo`, which `composite` ma
 
 Three more build-mode flags round out the day-to-day:
 
-`--dry` shows what a build *would* do without doing it — useful before a big rebuild:
+`--dry` shows what a build *would* do without doing it, which is useful before a big rebuild:
 
 ```console runnable
 $ tsc -b --dry
@@ -164,7 +164,7 @@ $ tsc -b --dry
 6:14:28 PM - Project '/home/learner/lab/project-references-and-monorepos/build/packages/app/tsconfig.json' is up to date
 ```
 
-`--clean` deletes every output the build produced — the `dist` folders and the `.tsbuildinfo` files — and leaves the source untouched:
+`--clean` deletes every output the build produced (the `dist` folders and the `.tsbuildinfo` files) and leaves the source untouched:
 
 ```console runnable
 $ tsc -b --clean
@@ -172,7 +172,7 @@ $ tsc -b --clean
 $ find packages -name '*.js' -o -name '*.tsbuildinfo' | sort
 ```
 
-The `find` printed nothing: the outputs are gone. `--force` rebuilds every project from scratch, ignoring the up-to-date check — the thing to reach for when you suspect the incremental state is wrong:
+The `find` printed nothing: the outputs are gone. `--force` rebuilds every project from scratch, ignoring the up-to-date check, the thing to reach for when you suspect the incremental state is wrong:
 
 ```console runnable
 $ tsc -b --force --verbose
@@ -201,7 +201,7 @@ It holds the terminal open until you stop it with `Ctrl-C`; the module [[buildin
 
 ## Build mode versus a plain compile
 
-It is worth seeing the difference directly. A plain `tsc -p` compiles one project and does **not** build its dependencies. With `core` already built, it works — `app`'s import resolves to the existing declaration:
+It is worth seeing the difference directly. A plain `tsc -p` compiles one project and does **not** build its dependencies. With `core` already built, it works, `app`'s import resolves to the existing declaration:
 
 ```console runnable
 $ tsc -b
@@ -221,7 +221,7 @@ $ tsc -p packages/app
 packages/app/src/index.ts(1,25): error TS2307: Cannot find module '../../core/dist/index.js' or its corresponding type declarations.
 ```
 
-`TS2307` — the module is not found, because `core`'s `dist` no longer exists and `tsc -p` will not build it. Build mode, pointed at the same project, builds `core` first and the error never happens. That is the whole reason build mode exists: in a referenced codebase, you build with `tsc -b`, not `tsc -p`.
+`TS2307`: the module is not found, because `core`'s `dist` no longer exists and `tsc -p` will not build it. Build mode, pointed at the same project, builds `core` first and the error never happens. That is the whole reason build mode exists: in a referenced codebase, you build with `tsc -b`, not `tsc -p`.
 
 ```mistakes
 - **Building a referenced project with `tsc -p`.** A plain compile ignores `references` and never builds dependencies. In a monorepo the build command is `tsc -b` (or `tsc --build`).

@@ -1,0 +1,512 @@
+id: timeouts-everywhere-exam
+title: "[[timeouts-everywhere]] exam: Timeouts everywhere"
+intro: |
+  This module's lessons show why a call with no timeout against a silent dependency hangs effectively
+  forever, how to derive a timeout from the dependency's measured tail latency, and why a chain of
+  per-call timeouts leaks work that a single propagated deadline suppresses. The practical part rebuilds
+  the netsim labs to make a no-timeout call hang and a bounded one return, to prove a tuned timeout does
+  both halves of its job, and to stop a leaf doing work for a request the chain already abandoned.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-no-timeout-forever
+    question: 'A service calls a dependency over TCP with no application-level timeout. The dependency accepts the connection and then goes silent -- deadlocked, not crashed. How long does the caller''s blocking read wait?'
+    options:
+      - text: 'Effectively forever: an idle ESTABLISHED connection is indistinguishable from a healthy one, TCP keepalive is off by default (and waits about two hours where it is on), so the read blocks until something outside intervenes'
+        correct: true
+      - 'A few seconds, because the OS imposes a default socket read timeout'
+      - 'About 200 ms, until the next TCP retransmit times out'
+      - 'It returns at once with a connection-reset error, because the peer stopped replying'
+    explain: 'A reset (RST) is the easy case -- a peer that refuses or crashes gives a prompt error. The hard case is a peer that accepts and then goes quiet: the connection stays ESTABLISHED, carries no traffic, and looks idle-but-healthy. Nothing notices, because keepalive is off unless you enabled it, so the read blocks for the kernel''s full retry budget at best and without end against an accepted-then-stalled peer.'
+
+  - id: e-rst-easy-case
+    question: 'A different dependency crashes and its kernel sends a TCP reset the moment you call it. Why is that the easy failure, and what is the hard one?'
+    options:
+      - text: 'A reset is a prompt, explicit error the caller gets at once and can handle; the hard failure is a peer that accepts the connection and then goes silent, which is indistinguishable from a healthy idle one and gives no error at all'
+        correct: true
+      - 'A reset hangs the caller forever, while a silent peer returns an immediate error'
+      - 'Both are equally easy, since TCP reports every failure the same way'
+      - 'The hard case is the reset, because a reset packet can be lost and retransmitted for hours'
+    explain: 'A reset (RST) is the connection being refused or torn down, and it surfaces as a fast, named error the caller can act on -- the easy case. The failure this lesson is about is the opposite: a peer that accepts your request and then stops responding without crashing the connection. That looks exactly like a healthy idle connection, so nothing in the stack notices, and a no-timeout read waits on it without end.'
+
+  - id: e-exit-124
+    question: 'To demonstrate the hang, the lesson runs the no-timeout call under `timeout 5` and checks for exit code 124. What is that actually measuring?'
+    options:
+      - text: 'That the call was still running after five seconds -- the bound is on the observation, not the call; 124 is the shell killing a command that had no intention of stopping'
+        correct: true
+      - 'That the call itself was configured with a five-second timeout and fired it'
+      - 'That the dependency replied in exactly five seconds'
+      - 'That curl retried 124 times before giving up'
+    explain: 'curl was given no --max-time, so it would have blocked far longer than five seconds. `timeout 5` is the observer''s patience, not the caller''s: it kills the probe and leaves exit 124 to say the command was still alive at the deadline. A call that was going to succeed would have returned in milliseconds with exit 0, so 124 is a proxy for "this hung" without having to wait forever.'
+
+  - id: e-exit-28
+    question: 'The bounded probe against the silent dependency returns with curl exit code 28. What does 28 mean, and how does it differ from the 124 the no-timeout probe produced?'
+    options:
+      - text: 'Exit 28 is curl''s own code for "the timeout fired" -- the call gave up on its own --max-time; exit 124 was the GNU timeout wrapper killing a call that had no limit of its own and would not stop'
+        correct: true
+      - 'Both 28 and 124 mean the same thing: the dependency replied late'
+      - 'Exit 28 means the connection was refused, and 124 means it succeeded'
+      - 'Exit 28 is the number of retries curl made before the 124th gave up'
+    explain: 'The two codes come from two different things. 124 is the GNU `timeout` wrapper reporting that it killed a command still running at its deadline -- the no-timeout call had no intention of stopping. 28 is curl itself reporting that its own `--max-time` budget elapsed: the call bounded itself and handed back a named failure. Same broken dependency, but one call stopped on its own schedule and one had to be killed.'
+
+  - id: e-pool-drain
+    question: 'Why does a single stalled dependency with no timeout take down requests that never call that dependency at all?'
+    options:
+      - text: 'Each hung call pins a worker or connection from a bounded pool and never releases it; once the pool drains, every new request -- even unrelated ones -- waits for a free worker that never comes'
+        correct: true
+      - 'The stalled dependency corrupts shared memory that the other requests read'
+      - 'The operating system reassigns the unrelated requests to the broken dependency'
+      - 'It does not; only requests to the broken dependency are affected'
+    explain: 'Concurrency is finite -- threads, goroutines, and especially connection-pool slots are bounded. A hung call holds its slot for as long as it hangs, which with no timeout is forever, so a trickle of requests to the broken dependency drains the pool. After that the exhausted resource is generic, a worker, so the next request queues behind the blocked ones whatever it wanted. The failure stops being shaped like the broken dependency and becomes a total outage.'
+
+  - id: e-partition-not-stop
+    question: 'The lab makes the dependency go silent with `netsim partition app dep` rather than stopping the container. Why does that specific move reproduce the hang?'
+    options:
+      - text: 'A partition drops every packet both ways, so the dependency is unreachable with no reply and no error -- the silence a no-timeout read waits on; a stopped or refusing container would send a prompt reset instead'
+        correct: true
+      - 'Stopping the container is slower, so the partition just reproduces the same refusal faster'
+      - 'A partition keeps the dependency answering, which is what makes the call hang'
+      - 'netsim partition sets a two-hour timeout on the socket, which is what causes the wait'
+    explain: 'The hang needs the one failure mode you cannot tell from slowness: a peer that neither answers nor refuses. A partition gives exactly that -- packets vanish in both directions, so the caller''s read sits waiting for a reply that is not coming. A crashed or refusing peer returns a reset, which is a fast, handleable error, not the open-ended wait the lesson is about.'
+
+  - id: e-bound-converts
+    question: 'The identical call against the silent dependency, now with `--max-time 2`, returns in two seconds with curl exit 28. What has the bound fundamentally given the caller?'
+    options:
+      - text: 'Control: a prompt, named failure the caller can act on -- return an error, serve a cached value, try another replica -- whereas a hang never returns control at all'
+        correct: true
+      - 'A repaired dependency, since the timeout fixes whatever stalled it'
+      - 'A guarantee the call will eventually succeed if retried'
+      - 'Nothing useful; a failure at two seconds is no better than a hang for the user'
+    explain: 'The dependency is just as broken; nothing you do on the caller side repairs it. What the bound does is end the wait on your schedule and hand back a catchable failure, and that failure is the hinge every other resilience move hangs on. A hang offers none of them because it never returns. Converting an open-ended wait into a bounded, named event is the whole reason a timeout exists.'
+
+  - id: e-assert-not-seconds
+    question: 'The lesson captures a verdict and asserts `result=no_timeout_hung` instead of grading on how many seconds the call took. Why?'
+    options:
+      - text: 'The exact seconds move with the machine and the kernel''s retry settings, but the relationship the setup guarantees -- a no-timeout call is still running when a bounded observer gives up -- holds on any hardware'
+        correct: true
+      - 'assert-evidence cannot read a clock, so the seconds have to be dropped'
+      - 'Counting is faster than timing, which keeps the check under its deadline'
+      - 'The seconds are the invariant, but capturing them is easier than reading them live'
+    explain: 'Grading on a wall-clock time ties the check to one run''s accidents and to the box it ran on. The construction guarantees a relationship instead: against a partitioned dependency the no-timeout call is always still running at the observer''s deadline (it hung) and the bounded one is always finished before then (it returned a failure). Those are invariants, true on any machine, which is what you assert.'
+
+  - id: e-p99-not-mean
+    question: 'A dependency has a 50 ms mean latency and a 500 ms p99. You want roughly one healthy call in a hundred or fewer to fail on the timeout. Which statistic should the timeout be built from?'
+    options:
+      - text: 'The p99 plus margin -- around 500 ms is the latency one honest call in a hundred legitimately takes, and the timeout must clear it or those calls fail though nothing is wrong'
+        correct: true
+      - 'The mean, 50 ms, since that is the typical case the timeout should optimize for'
+      - 'Half the mean, 25 ms, to fail fast on anything slower than usual'
+      - 'A fixed 30 seconds, which is safely above both'
+    explain: 'Latency is a distribution and a timeout is a line across it: everything to the right of the line fails. Draw it at the mean and roughly half of all healthy calls fall to its right and fail. Draw it above the tail you are willing to serve -- the p99 plus margin -- and about one healthy call in a hundred or fewer is cut off. The mean says nothing about the tail, and the tail is the only part the timeout interacts with.'
+
+  - id: e-too-low
+    question: 'You set a timeout to 200 ms but the dependency''s real p99 under load is 400 ms. What goes wrong, and why can it get worse in a system with retries?'
+    options:
+      - text: 'Healthy calls that legitimately take 400 ms are cut off at 200 ms and fail; with retries, each manufactured failure comes back as more load on a dependency that was only slow, pushing it slower'
+        correct: true
+      - 'Nothing -- a 200 ms timeout simply waits until the 400 ms response arrives'
+      - 'The dependency is correctly marked overloaded and given more time on the next call'
+      - 'The timeout raises itself to 400 ms after the first failure'
+    explain: '200 ms is below the honest 400 ms latency, so the timeout fires on calls that would have succeeded -- failures you created by drawing the line too low. A fixed timeout does not learn or back off. Worse, those failures are often retried, and a retry is another request to a dependency that was merely slow, so a too-low timeout can turn transient slowness into a self-inflicted load spike.'
+
+  - id: e-derive-not-round
+    question: 'With a measured healthy latency of about 400 ms, the lesson lands on a timeout near one second rather than a round 5 or 30 seconds. What is the reasoning?'
+    options:
+      - text: 'A timeout of roughly two to three times the observed tail gives comfortable headroom for variation while still catching a hang in about a second; a round 30 seconds sits so far above any healthy latency that it barely improves on no timeout'
+        correct: true
+      - 'A round number is always safer because it leaves the most margin for the dependency'
+      - 'One second is the maximum curl allows for --max-time, so it is the natural ceiling'
+      - 'The timeout must equal the mean exactly, and the mean here was one second'
+    explain: 'Take the measured tail, add margin for the variation you did not sample, and you land near a second -- about 2.5x the healthy latency here. That is enough headroom to absorb normal jitter and short enough that a hang is caught in a second, not thirty. Every millisecond of extra headroom is detection you give away, so a round 30 seconds is "safe for the dependency''s feelings and dangerous for your service".'
+
+  - id: e-bare-bridge-trap
+    question: 'Why does the lesson shape the link with `netsim link app dep --delay 200` before measuring latency, instead of measuring on the bare bridge network?'
+    options:
+      - text: 'On a bare bridge the round trip is a fraction of a millisecond, so a timeout tuned there ships into a real world of cross-region and under-load links and fails honest traffic; the shaped delay models a realistic healthy latency to tune against'
+        correct: true
+      - 'netsim link makes the dependency unhealthy, which is the only state worth timing'
+      - 'The bare bridge has no latency at all, so curl cannot measure a time there'
+      - 'The shaping is only cosmetic; the measured numbers are identical either way'
+    explain: 'Measuring on a quiet network and shipping the timeout into a real one is the trap. A bare bridge adds almost nothing, so a timeout tuned there is far too tight for a production link. The 200 ms one-way delay models the few-hundred-millisecond round trip a cross-region or loaded call actually has -- and crucially a completely healthy one -- which is the number every timeout below is measured against.'
+
+  - id: e-not-failure-detector
+    question: 'The lesson is careful to say the tuned timeout is not acting as a failure detector. What distinction is it drawing?'
+    options:
+      - text: 'Bounding the wait to protect the caller and produce a handleable failure wants a timeout on every call tuned from latency; using a timeout''s exact value to tell a dead node from a slow one is a separate problem the unreliable-networks part handles with adaptive detectors'
+        correct: true
+      - 'A failure detector needs no timeout at all, so the two ideas never overlap'
+      - 'The timeout here is a failure detector, and the lesson is only renaming it'
+      - 'A failure detector is always more accurate, so a fixed timeout should never be used'
+    explain: 'Both use a timeout, but the jobs differ. Here the job is narrow and universal: bound the wait, protect resources, hand back a failure you can act on, on every call. Tuning a timeout precisely enough to distinguish a crashed node from a merely slow one, without failing healthy ones, is the harder failure-detection problem -- which adaptive detectors address elsewhere. Keeping this lesson in its lane is deliberate.'
+
+  - id: e-additive
+    question: 'Every hop in a four-deep call chain sets its own fresh one-second timeout. In the worst case, how long can the user wait, and why?'
+    options:
+      - text: 'Up to four seconds -- each hop starts its own clock when the hop above finally calls it, so the per-call timeouts add up, and nobody actually chose four seconds'
+        correct: true
+      - 'One second, because the top-level timeout caps the whole chain'
+      - 'One second, because the timeouts run in parallel'
+      - 'Unbounded, because per-call timeouts never compose'
+    explain: 'A per-call timeout is local: each hop''s clock begins when it is called, not when the request entered the system, so four independent one-second timeouts have a four-second worst case. The number the user feels is the sum, and it emerged from four people each making a locally reasonable choice. A single shared deadline fixes this by making every hop race the same absolute clock.'
+
+  - id: e-wasted-work
+    question: 'The root abandoned a request at its one-second timeout, but the leaf service still did a full unit of work for it. How did that happen with per-call timeouts, and why does a propagated deadline prevent it?'
+    options:
+      - text: 'The leaf received a fresh timeout and had no idea the root had quit; a propagated deadline lets each hop see the budget is spent and skip the downstream call entirely'
+        correct: true
+      - 'The leaf was slow; a propagated deadline makes the leaf faster'
+      - 'The root''s timeout was too short; a propagated deadline just makes every timeout longer'
+      - 'The leaf cached the result, so a deadline invalidates the cache'
+    explain: 'With per-call timeouts the deadline never travels, so a downstream hop sees only a brand-new call with a brand-new budget and does the work even though the request is already dead at the top. Propagating an absolute deadline lets every hop compute remaining = deadline - now and refuse to start work the budget cannot cover, so the leaf is never called once the budget is spent. The deadline does not make anything faster; it stops effort spent on answers no one will read.'
+
+  - id: e-absolute-instant
+    question: 'Why is a deadline expressed as an absolute point in time rather than a duration of milliseconds?'
+    options:
+      - text: 'An absolute instant means the same thing to every hop no matter how long it took to arrive, so the budget shrinks correctly as it propagates; a duration restarts at each hop and cannot be shared'
+        correct: true
+      - 'Absolute times are cheaper to serialize than integers'
+      - 'Durations cannot be negative, so they cannot express an expired budget'
+      - 'There is no difference; the two are interchangeable in a chain'
+    explain: 'A duration is naturally read as "you have this long starting now", which is exactly the per-call behaviour that adds up and leaks work. An absolute instant -- finish by T -- is invariant under propagation: a hop that receives it computes its own remaining budget as T minus the current time, automatically smaller the later the call arrives, and passes the same T onward. Everyone shares one clock, which is why gRPC deadlines and Go''s context both carry an absolute deadline.'
+
+  - id: e-skip-cannot-finish
+    question: 'A propagated deadline reaches a hop with 50 ms of budget left, and the downstream call it would make typically needs 300 ms. What should the hop do?'
+    options:
+      - text: 'Fail immediately without making the call, because the budget is already spent and no answer it could get would arrive in time'
+        correct: true
+      - 'Make the call with a fresh 300 ms timeout, since the downstream work needs that long'
+      - 'Make the call and extend the deadline by 250 ms to cover the shortfall'
+      - 'Make the call; the deadline only applies to the root, not to intermediate hops'
+    explain: 'No hop starts work it cannot finish. With 50 ms left and a call that needs 300, the request is already out of time, so dispatching the call would only spend the leaf''s capacity on an answer the deadline has already passed on. The hop fails at once, and the wasted downstream work disappears at its source -- which matters most under load, where that capacity is exactly what you cannot spare.'
+
+  - id: e-chain-together
+    question: 'One of the three things a propagated deadline buys is that "the chain gives up together." What does that mean in practice?'
+    options:
+      - text: 'When the deadline passes, every hop that checks it abandons at once -- there is one shared moment of truth instead of a cascade of independent stopwatches each expiring at its own time'
+        correct: true
+      - 'Every hop waits for the slowest hop to finish before any of them returns'
+      - 'The hops retry in lockstep until one of them succeeds'
+      - 'The deadline is recomputed fresh at each hop, so each gives up one second after the last'
+    explain: 'With per-call timeouts each hop runs its own clock and they expire at different moments, so the request dies in a staggered cascade. A single absolute deadline is shared by every hop, so the instant it passes, every hop that checks it gives up together. There is one moment of truth for the whole request, which is what makes the worst case the budget rather than the sum.'
+
+  - id: e-grpc-go-deadline
+    question: 'The lesson says propagated deadlines are how production RPC systems are built. How do gRPC and Go''s context package implement the idea?'
+    options:
+      - text: 'gRPC carries a deadline on every call and a server checks it before expensive work; Go threads a context.Context with an absolute Deadline through the request path, and cancelling or expiring it unwinds the whole subtree'
+        correct: true
+      - 'Both start a fresh per-call timeout at every hop, which is why the idea works at scale'
+      - 'gRPC uses durations and Go uses instants, so they cannot interoperate on a deadline'
+      - 'Neither propagates anything; each relies on the client retrying until it succeeds'
+    explain: 'This is not a niche trick. gRPC puts a deadline on every call and a well-behaved server checks it before doing costly work; Go''s context carries an absolute Deadline through every function in the request path, and expiring or cancelling it tears down the whole downstream subtree. The absolute-time framing is deliberate, because an instant means the same thing to everyone who holds it regardless of how long it took to arrive.'
+
+  - id: e-timeout-vs-deadline
+    question: 'The module summarizes the difference between a timeout and a deadline in one line. What is it?'
+    options:
+      - text: 'A timeout bounds a call; a deadline bounds a request'
+        correct: true
+      - 'A timeout bounds a request; a deadline bounds a call'
+      - 'They are the same thing measured in different units'
+      - 'A timeout is for clients and a deadline is for servers, but both bound a single call'
+    explain: 'A timeout is local to one call and starts fresh at each hop, which is why a chain of them inflates its wait with depth and leaks work into abandoned requests. A deadline is a single absolute instant decided once at the top and propagated with a shrinking budget, so the whole request -- however deep -- is done by the budget and no hop starts work it cannot afford. Timeout per call, deadline per request.'
+
+  - id: e-log-on-arrival
+    question: 'The leaf server writes one line to its hit log the instant a request arrives, before its 1.2-second sleep. Why log on arrival rather than after the work completes?'
+    options:
+      - text: 'The log counts work started, which is the thing being measured: if the leaf was hit it did the work, whether or not anyone ever reads the answer'
+        correct: true
+      - 'Logging after the sleep would be faster and keep the check under its deadline'
+      - 'The leaf crashes during the sleep, so a later log line would never be written'
+      - 'Logging on arrival is the only way to measure the request''s latency'
+    explain: 'The whole point of the experiment is wasted work -- effort spent on a request no one awaits. Recording the hit the moment the request arrives counts work started, which is exactly what a propagated deadline is supposed to prevent and a per-call timeout leaks. Whether the caller reads the eventual answer is irrelevant; the leaf doing the work at all is the cost being measured.'
+
+  - id: e-generous-budget
+    question: 'When the propagated deadline is given a generous five-second budget, the leaf is called and answers normally -- one legitimate hit. What does this show about a propagated deadline?'
+    options:
+      - text: 'It suppresses only work that could never have paid off; with budget to spare the deadline does not get in the way, and the leaf is called within the shrunk-but-ample remainder'
+        correct: true
+      - 'A propagated deadline always skips the leaf, so the hit here is a bug in the experiment'
+      - 'The deadline only works when the budget is tight; a generous budget disables it'
+      - 'Five seconds is below the leaf''s work time, so the hit was a coincidence'
+    explain: 'A deadline is not a blanket suppressor of downstream calls. After the 1.2-second middle hop there is still plenty of a five-second budget left, so the remaining time is positive and the leaf is called with the shrunk remainder and answers. The deadline suppresses a call only when the budget is already spent -- work that could never have been read in time -- and otherwise stays out of the way.'
+
+  - id: e-capture-from-log
+    question: 'Both deadline experiments decide "leaf called" or "leaf skipped" by reading the hit count from the log rather than by timing the chain. Why?'
+    options:
+      - text: 'The 1.2-second step always overruns the one-second budget, so the leaf is always hit under naive timeouts and the remaining budget is always negative under the deadline; those are invariants read from the log, not a race against the live chain'
+        correct: true
+      - 'The log is the only place a check is allowed to read'
+      - 'Timing the chain would be more accurate but too slow to run'
+      - 'The hit count varies with the box, so it is safer to grade than the timing'
+    explain: 'The step and the budget are chosen so the relationship holds on any machine: the middle hop always overruns the one-second budget, so under naive per-call timeouts the leaf is always hit, and under a propagated deadline the remaining budget is always negative, so the leaf is never hit. Those are the invariants, and the hit count in the log records them without any check racing the live chain.'
+
+  - id: e-release-it-first
+    question: 'Release It! calls the missing timeout the first and most important of the stability patterns. Why does bounding the wait come before circuit breakers and bulkheads?'
+    options:
+      - text: 'Those later patterns are all built on the assumption that the wait is already bounded; without a timeout a single silent dependency pins the whole service, so the bound is the precondition for every other resilience move'
+        correct: true
+      - 'A timeout is the hardest pattern to implement, so it is tackled first to get it out of the way'
+      - 'Circuit breakers and bulkheads replace timeouts, so the timeout only matters until they are added'
+      - 'The ordering is alphabetical and carries no engineering meaning'
+    explain: 'A hung call never returns control, and every other pattern needs control back to do its job -- a breaker cannot fail fast, a bulkhead cannot shed load, a fallback cannot fire, if the call simply never returns. So bounding the wait on every call is the foundation the rest of the part is built on, which is why Release It! ranks the missing timeout first among the stability patterns.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker bridge network `tnet` that the dependency and the caller share.'
+    accept:
+      - docker network create tnet
+    pattern: '^docker network create tnet$'
+    explain: 'The lab puts `dep` and `app` on one user-defined network so the caller can reach the dependency by the name `dep`.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Make the dependency go silent to the caller: drop every packet both ways between `app` and `dep` with the netsim helper.'
+    accept:
+      - netsim partition app dep
+    pattern: '^netsim partition app dep$'
+    explain: 'A partition drops traffic in both directions, so from `app` the dependency is unreachable with no reply and no error -- the silence that a no-timeout call waits on forever.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Restore the link between `app` and `dep` after the partition.'
+    accept:
+      - netsim heal app dep
+    pattern: '^netsim heal app dep$'
+    explain: 'Healing the partition lets packets flow again, so the final reachability check can reach the dependency.'
+
+  - id: e-cmd-observe-hang
+    kind: command
+    question: 'Observe the no-timeout hang without waiting forever: probe `http://dep/` from `app` with curl given no `--max-time`, discarding its output, under an observation bound of five seconds.'
+    accept:
+      - timeout 5 docker exec app curl -s -o /dev/null http://dep/
+      - timeout 5 docker exec app curl -o /dev/null -s http://dep/
+    pattern: '^timeout 5 docker exec app curl (-s -o /dev/null|-o /dev/null -s) http://dep/?$'
+    explain: 'The five seconds bound the observation, not the call: curl has no limit of its own and would block far longer, so it is killed with exit 124, the proxy for "this hung".'
+
+  - id: e-cmd-bounded-call
+    kind: command
+    question: 'Bound the call itself: probe `http://dep/` from `app` with curl, discarding output, giving curl its own two-second limit.'
+    accept:
+      - docker exec app curl -s -o /dev/null --max-time 2 http://dep/
+      - docker exec app curl -s -o /dev/null -m 2 http://dep/
+    pattern: '^docker exec app curl -s -o /dev/null (--max-time 2|-m 2) http://dep/?$'
+    explain: 'With --max-time the call gives up on its own schedule and returns curl exit 28 in two seconds, turning the hang into a prompt, handleable failure.'
+
+  - id: e-cmd-cap-hang
+    kind: command
+    question: 'Record the hang verdict as the event `hang` with field `result=no_timeout_hung`, the way the lesson captures an invariant for later assertion.'
+    accept:
+      - cap hang result=no_timeout_hung
+    pattern: '^cap hang result=no_timeout_hung$'
+    explain: 'cap appends the verdict to the evidence file so a check can assert the invariant later, rather than racing the live network to observe the hang itself.'
+
+  - id: e-cmd-link-delay
+    kind: command
+    question: 'Give the link a realistic healthy latency: shape `app` to `dep` with a one-way delay of 200 ms using netsim.'
+    accept:
+      - netsim link app dep --delay 200
+    pattern: '^netsim link app dep --delay 200$'
+    explain: 'A 200 ms one-way delay is a round trip of about 400 ms -- a realistic healthy cross-region latency to measure a timeout against, instead of the sub-millisecond bare bridge.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Before driving the dependency, wait up to 30 seconds for `app` to fetch `http://dep/` successfully, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 30 -- docker exec app curl -fsS http://dep/'
+      - 'wait-for "docker exec app curl -fsS http://dep/" --timeout 30'
+    pattern: '^wait-for (--timeout 30 -- docker exec app curl -fsS http://dep/?|"docker exec app curl -fsS http://dep/?" --timeout 30)$'
+    explain: 'A fixed sleep is a bet on how fast the container started; wait-for polls the readiness condition and fails loudly if it never becomes true instead of hanging.'
+
+  - id: e-cmd-assert-fail-fast
+    kind: command
+    question: 'Assert that the tuned-timeout experiment captured the stalled dependency failing fast: the event `tmo` has a record where `result=failed_fast`.'
+    accept:
+      - assert-evidence tmo --where result=failed_fast
+    pattern: '^assert-evidence tmo --where result=failed_fast$'
+    explain: 'The assertion reads the captured verdict and confirms the invariant -- the tuned timeout turned the stall into a prompt failure -- without naming any millisecond.'
+
+  - id: e-cmd-now-ms
+    kind: command
+    question: 'Print the current time as milliseconds since the Unix epoch, the way the deadline math reads "now".'
+    accept:
+      - date +%s%3N
+    pattern: '^date \+%s%3N$'
+    explain: 'The chain computes an absolute deadline and the remaining budget in milliseconds with `date +%s%3N`, so every hop can compute remaining = deadline - now against the same clock.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a netsim-partitioned HTTP dependency, a latency-shaped
+    link, or a two-hop chain with a slow leaf -- and captures the transient moment with `cap` so the
+    checks assert an invariant rather than racing a live stopwatch.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-hang-vs-bound
+      title: "Make a call hang, then bound it"
+      goal: |
+        The setup has built a bridge network `tnet`, a healthy HTTP dependency `dep` on port 80, and a
+        caller `app`, both launched with `--cap-add NET_ADMIN` and reachable now.
+
+        Reproduce the hang and its cure, capturing each verdict in `/tmp/evidence.jsonl` with `cap`,
+        guarded by the probe's real exit status.
+
+        1. Make the dependency go silent: `netsim partition app dep`.
+        2. No timeout: probe `http://dep/` from `app` with `curl` and no `--max-time`, under an
+           observation bound of `timeout 5`. If it is still running at five seconds (exit 124), it hung:
+           `cap hang result=no_timeout_hung`; otherwise `cap hang result=no_timeout_returned`.
+        3. Bounded: probe `http://dep/` again with `curl --max-time 2`. It will fail within the budget;
+           on any non-zero exit `cap hang result=bounded_returned`; on success `cap hang result=bounded_succeeded`.
+        4. Heal the link: `netsim heal app dep`.
+
+        Whether a given call has returned at the instant a check looks is timing-dependent, so capture the
+        verdict as it happens rather than letting a check race the live network.
+      hints:
+        - "`netsim partition app dep` drops traffic both ways, so the dependency goes silent rather than refusing -- exactly the case that hangs."
+        - "`timeout 5 docker exec app curl -s -o /dev/null http://dep/ ; [ \"$?\" -eq 124 ] && cap hang result=no_timeout_hung || cap hang result=no_timeout_returned` bounds the observation, not the call."
+        - "A bounded call fails non-zero (curl uses 28 for a timeout): `docker exec app curl -s -o /dev/null --max-time 2 http://dep/ ; [ \"$?\" -ne 0 ] && cap hang result=bounded_returned || cap hang result=bounded_succeeded`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f dep app >/dev/null 2>&1 || true
+        docker network rm tnet >/dev/null 2>&1 || true
+        docker network create tnet >/dev/null
+        docker run -d --name dep --network tnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo "dep alive" > index.html && python3 -m http.server 80' >/dev/null
+        docker run -d --name app --network tnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec app curl -fsS http://dep/
+      checks:
+        - name: "the no-timeout call hung against the silent dependency"
+          run: assert-evidence hang --where result=no_timeout_hung >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the bounded call returned a failure instead of hanging"
+          run: assert-evidence hang --where result=bounded_returned >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the dependency is reachable again after healing"
+          run: docker exec app curl -fsS http://dep/
+          expect: "dep alive"
+          within: 15
+      solution: |
+        netsim partition app dep
+        timeout 5 docker exec app curl -s -o /dev/null http://dep/ ; [ "$?" -eq 124 ] && cap hang result=no_timeout_hung || cap hang result=no_timeout_returned
+        docker exec app curl -s -o /dev/null --max-time 2 http://dep/ ; [ "$?" -ne 0 ] && cap hang result=bounded_returned || cap hang result=bounded_succeeded
+        docker exec app pkill -f curl 2>/dev/null || true
+        netsim heal app dep
+
+    - id: p-tune-timeout
+      title: "Prove both halves of a tuned timeout"
+      goal: |
+        The setup has built a bridge network `tnet`, a healthy HTTP dependency `dep` on port 80, and a
+        caller `app`, both launched with `--cap-add NET_ADMIN` and reachable now.
+
+        Give the link a realistic latency, then show a timeout derived from it doing both halves of its
+        job, capturing each outcome in `/tmp/evidence.jsonl` with `cap`, guarded by the probe's real exit
+        status.
+
+        1. Shape the link: `netsim link app dep --delay 200`, so a healthy round trip is about 400 ms and
+           a `--max-time 1` sits comfortably above it.
+        2. Healthy passes: probe `http://dep/` with `--max-time 1`. It will succeed. On success
+           `cap tmo case=healthy result=passed`; on failure `cap tmo case=healthy result=failed_wrongly`.
+        3. Stalled fails fast: `netsim heal app dep` then `netsim partition app dep`, and probe again with
+           `--max-time 1`. It will fail within the budget. On failure `cap tmo case=stalled result=failed_fast`;
+           on success `cap tmo case=stalled result=succeeded_wrongly`.
+        4. Heal the link: `netsim heal app dep`.
+
+        Whether a call has returned when a check looks is timing-dependent, so capture the verdict as it
+        happens rather than racing the live network.
+      hints:
+        - "A 200 ms one-way delay is a ~400 ms round trip, so `--max-time 1` is above the healthy latency and below any hang -- the band you want."
+        - "`docker exec app curl -fsS -o /dev/null --max-time 1 http://dep/ && cap tmo case=healthy result=passed || cap tmo case=healthy result=failed_wrongly` records whichever happened."
+        - "Switch from slow-but-healthy to stalled by healing the delay then partitioning: `netsim heal app dep` then `netsim partition app dep`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f dep app >/dev/null 2>&1 || true
+        docker network rm tnet >/dev/null 2>&1 || true
+        docker network create tnet >/dev/null
+        docker run -d --name dep --network tnet --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'echo "dep alive" > index.html && python3 -m http.server 80' >/dev/null
+        docker run -d --name app --network tnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for --timeout 30 -- docker exec app curl -fsS http://dep/
+      checks:
+        - name: "the tuned timeout let the healthy slow call succeed"
+          run: assert-evidence tmo --where result=passed >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the tuned timeout turned the stall into a prompt failure"
+          run: assert-evidence tmo --where result=failed_fast >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the dependency is reachable again after healing"
+          run: docker exec app curl -fsS http://dep/
+          expect: "dep alive"
+          within: 15
+      solution: |
+        netsim link app dep --delay 200
+        docker exec app curl -fsS -o /dev/null --max-time 1 http://dep/ && cap tmo case=healthy result=passed || cap tmo case=healthy result=failed_wrongly
+        netsim heal app dep
+        netsim partition app dep
+        docker exec app curl -fsS -o /dev/null --max-time 1 http://dep/ && cap tmo case=stalled result=succeeded_wrongly || cap tmo case=stalled result=failed_fast
+        netsim heal app dep
+
+    - id: p-deadline-leak
+      title: "Propagate a deadline and stop the wasted work"
+      goal: |
+        The setup has built a network `dnet`, a slow leaf service `svc_c` that logs every request it
+        receives to `/tmp/hits` and then works for 1.2 seconds, and a client `app`. The leaf is reachable.
+
+        Model a two-hop chain two ways and capture, in `/tmp/evidence.jsonl` with `cap`, whether the leaf
+        was called in each -- guarded by the real hit count, not by timing.
+
+        1. Naive per-call timeouts: reset the log (`docker exec svc_c sh -c ': > /tmp/hits'`), spend the
+           middle hop's own latency (`sleep 1.2`, which overruns a one-second request budget), then call
+           `http://svc_c/` from `app` with a fresh `--max-time 3`. Count the hits. If the leaf was hit
+           (`> 0`), `cap deadline result=naive_called_leaf`; otherwise `cap deadline result=naive_skipped_leaf`.
+        2. Propagated deadline: reset the log, fix an absolute deadline of now + 1000 ms
+           (`deadline=$(( $(date +%s%3N) + 1000 ))`), spend the `sleep 1.2`, then compute
+           `remaining=$(( deadline - $(date +%s%3N) ))`. Only call the leaf if `remaining` is greater than
+           0; otherwise skip it. Count the hits. If the leaf was hit, `cap deadline result=budget_called_leaf`;
+           otherwise `cap deadline result=budget_skipped_leaf`.
+
+        Whether the leaf was hit is the invariant; capture it from the log rather than letting a check race
+        the chain.
+      hints:
+        - "The `sleep 1.2` always overruns the one-second budget, so under naive timeouts the leaf is always called, and under the deadline `remaining` is always negative so it is skipped."
+        - "Count hits with `h=$(docker exec svc_c sh -c 'wc -l < /tmp/hits' | tr -d ' ')` and branch with `[ \"$h\" -gt 0 ]`."
+        - "Compute the deadline and remaining in milliseconds with `date +%s%3N`; guard the leaf call with `if [ \"$remaining\" -gt 0 ]; then ... ; fi`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f svc_c app >/dev/null 2>&1 || true
+        docker network rm dnet >/dev/null 2>&1 || true
+        docker network create dnet >/dev/null
+        docker run -d --name svc_c --network dnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name app --network dnet nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -i svc_c sh -c 'cat > /leaf.py' <<'PY'
+        import http.server, time
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                with open("/tmp/hits", "a") as f:
+                    f.write("hit\n")
+                time.sleep(1.2)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"c-done\n")
+            def log_message(self, *args):
+                return
+        http.server.ThreadingHTTPServer(("", 80), H).serve_forever()
+        PY
+        docker exec -d svc_c python3 /leaf.py
+        wait-for --timeout 40 -- docker exec app curl -fsS http://svc_c/
+      checks:
+        - name: "under naive per-call timeouts the leaf was called for an abandoned request"
+          run: assert-evidence deadline --where result=naive_called_leaf >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "under a propagated deadline the leaf was skipped"
+          run: assert-evidence deadline --where result=budget_skipped_leaf >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec svc_c sh -c ': > /tmp/hits'
+        sleep 1.2
+        docker exec app curl -s -o /dev/null --max-time 3 http://svc_c/ || true
+        h=$(docker exec svc_c sh -c 'wc -l < /tmp/hits' | tr -d ' ') ; [ "$h" -gt 0 ] && cap deadline result=naive_called_leaf || cap deadline result=naive_skipped_leaf
+        docker exec svc_c sh -c ': > /tmp/hits'
+        deadline=$(( $(date +%s%3N) + 1000 ))
+        sleep 1.2
+        remaining=$(( deadline - $(date +%s%3N) ))
+        if [ "$remaining" -gt 0 ]; then docker exec app curl -s -o /dev/null --max-time "$(awk "BEGIN{print $remaining/1000}")" http://svc_c/ || true; fi
+        h=$(docker exec svc_c sh -c 'wc -l < /tmp/hits' | tr -d ' ') ; [ "$h" -gt 0 ] && cap deadline result=budget_called_leaf || cap deadline result=budget_skipped_leaf

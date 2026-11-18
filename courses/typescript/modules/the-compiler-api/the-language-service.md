@@ -1,7 +1,7 @@
 ---
 id: the-language-service
 title: "The language service"
-summary: "Every editor feature — hover types, completions, go-to-definition, the red squiggles, rename — comes from one API, the language service, which wraps the checker in a layer built for editors: it tracks file versions so it can answer fast as you type, and it answers by position in the file rather than by node; this lesson stands up a language service over an in-memory file and asks it for a hover and the diagnostics, the same two calls an editor makes constantly."
+summary: "Every editor feature (hover types, completions, go-to-definition, the red squiggles, rename) comes from one API, the language service, which wraps the checker in a layer built for editors: it tracks file versions so it can answer fast as you type, and it answers by position in the file rather than by node; this lesson stands up a language service over an in-memory file and asks it for a hover and the diagnostics, the same two calls an editor makes constantly."
 minutes: 25
 objectives:
   - "Explain what the language service adds over the raw checker"
@@ -9,7 +9,7 @@ objectives:
   - "Ask for hover info with `getQuickInfoAtPosition`"
   - "Read editor diagnostics with `getSemanticDiagnostics`"
 sources:
-  - title: "Using the Compiler API — the Language Service"
+  - title: "Using the Compiler API: the Language Service"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API#incremental-build-support-using-the-language-services
   - title: "Using the Compiler API (TypeScript wiki)"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
@@ -26,9 +26,9 @@ resources:
 
 ## The API editors actually use
 
-A code editor asks the compiler thousands of questions a minute: what is the type under the cursor, what can I complete here, where is this defined, what is wrong on this line — and it asks again on every keystroke. The raw `Program` is the wrong shape for that: it is a snapshot, and rebuilding it from scratch on every edit would be far too slow. The **language service** is the compiler packaged for this job. It keeps programs warm between edits, answers queries by **position** (a character offset) rather than by node, and is the single source behind every editor feature. typescript-eslint's type-aware rules, your editor's hovers, and "rename symbol" all go through it.
+A code editor asks the compiler thousands of questions a minute: what is the type under the cursor, what can I complete here, where is this defined, what is wrong on this line, and it asks again on every keystroke. The raw `Program` is the wrong shape for that: it is a snapshot, and rebuilding it from scratch on every edit would be far too slow. The **language service** is the compiler packaged for this job. It keeps programs warm between edits, answers queries by **position** (a character offset) rather than by node, and is the single source behind every editor feature. typescript-eslint's type-aware rules, your editor's hovers, and "rename symbol" all go through it.
 
-To use it you give it a **host** — an object that tells the service how to find files, what version each file is on, and what compiler options to use. Here is a service over one in-memory file, answering a hover and reporting a type error:
+To use it you give it a **host**: an object that tells the service how to find files, what version each file is on, and what compiler options to use. Here is a service over one in-memory file, answering a hover and reporting a type error:
 
 ```console runnable
 $ cat > service.ts <<'EOF'
@@ -80,9 +80,9 @@ TS2322: Type 'string' is not assignable to type 'number'.
 
 ## The two answers
 
-`getQuickInfoAtPosition("app.ts", pos)` is the hover. It took a file name and a character offset — the index of `greeting` on line 2 — and returned the quick-info the editor shows in the tooltip: `const greeting: "hello"`, the declaration and its inferred literal type. The text comes back as an array of `displayParts` (each a piece tagged with whether it is a keyword, a type, punctuation, so the editor can colour it), and `displayPartsToString` joins them into the plain string.
+`getQuickInfoAtPosition("app.ts", pos)` is the hover. It took a file name and a character offset (the index of `greeting` on line 2) and returned the quick-info the editor shows in the tooltip: `const greeting: "hello"`, the declaration and its inferred literal type. The text comes back as an array of `displayParts` (each a piece tagged with whether it is a keyword, a type, punctuation, so the editor can colour it), and `displayPartsToString` joins them into the plain string.
 
-`getSemanticDiagnostics("app.ts")` is the red squiggles. It returned the one type error in the file — `const n: number = "oops"` — as a `Diagnostic` with a numeric `code` (`2322`, the same `TS2322` you see in the terminal and your editor) and a `messageText`. The message can be a nested chain for complex errors, so `flattenDiagnosticMessageText` collapses it to one string. These are the identical diagnostics `tsc` produces; the service just computes them per file, on demand.
+`getSemanticDiagnostics("app.ts")` is the red squiggles. It returned the one type error in the file (`const n: number = "oops"`) as a `Diagnostic` with a numeric `code` (`2322`, the same `TS2322` you see in the terminal and your editor) and a `messageText`. The message can be a nested chain for complex errors, so `flattenDiagnosticMessageText` collapses it to one string. These are the identical diagnostics `tsc` produces; the service just computes them per file, on demand.
 
 ## The host and the version numbers
 
@@ -97,11 +97,11 @@ The `LanguageServiceHost` is the interface you implement. Most of its methods he
 id: ca-service-what
 question: "What does the language service give you that calling the `Program`/checker directly does not?"
 options:
-  - text: "Position-based queries (hover, completions, diagnostics at an offset) and version tracking that reuses unchanged files, so it answers fast on every edit — the model editors need."
+  - text: "Position-based queries (hover, completions, diagnostics at an offset) and version tracking that reuses unchanged files, so it answers fast on every edit: the model editors need."
     correct: true
   - "Access to types; the raw checker cannot report types."
   - "The ability to emit JavaScript, which the Program cannot do."
-  - "Nothing — it is the same object under a different name."
+  - "Nothing: it is the same object under a different name."
 explain: "The service wraps the checker for editor use: it answers by character position and tracks file versions so it only reparses what changed, which is what makes per-keystroke queries affordable."
 ```
 

@@ -1,7 +1,7 @@
 ---
 id: blocking-the-loop
 title: "Blocking the loop"
-summary: "Because there is one thread and one stack, any long-running synchronous work freezes the entire runtime: no timer fires, no promise resolves, no I/O completes, and in a browser the page stops responding — all of it waits for that work to return. This lesson makes a zero-delay timer wait behind a busy loop, shows that a promise microtask is stuck just the same because the stack never clears, and names the real fix: never do long synchronous work on this thread — chunk it, defer it, or move it off-thread."
+summary: "Because there is one thread and one stack, any long-running synchronous work freezes the entire runtime: no timer fires, no promise resolves, no I/O completes, and in a browser the page stops responding, all of it waits for that work to return. This lesson makes a zero-delay timer wait behind a busy loop, shows that a promise microtask is stuck just the same because the stack never clears, and names the real fix: never do long synchronous work on this thread. Chunk it, defer it, or move it off-thread."
 minutes: 25
 objectives:
   - "Explain why long synchronous work blocks timers, promises and I/O alike"
@@ -11,7 +11,7 @@ objectives:
 sources:
   - title: "Node.js: Don't block the event loop"
     url: https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop
-  - title: "MDN: The event loop — never blocking"
+  - title: "MDN: The event loop (never blocking)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#never_blocking
   - title: "MDN: Web Workers API"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API
@@ -19,7 +19,7 @@ resources:
   - title: "Node.js: Worker threads"
     url: https://nodejs.org/api/worker_threads.html
     kind: reference
-    note: "Node's way to move CPU-heavy work off the main thread so it cannot block the loop — the server-side counterpart to a browser Web Worker. The offloading fix named at the end of this lesson."
+    note: "Node's way to move CPU-heavy work off the main thread so it cannot block the loop, the server-side counterpart to a browser Web Worker. The offloading fix named at the end of this lesson."
   - title: "MDN: Optimizing long tasks"
     url: https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Long_tasks
     kind: docs
@@ -28,7 +28,7 @@ resources:
 
 ## One thread means one thing blocks everything
 
-The runtime's strength — one thread, no data races, callbacks that never interrupt each other — is also its one sharp edge. The thread can do exactly one thing at a time, so if your code is *in the middle of* a long synchronous computation, nothing else can happen. Timers that are due cannot fire. Promises that have resolved cannot run their callbacks. I/O that has finished cannot report back. In a browser, the page cannot even repaint or respond to a click. Everything is queued behind the work that holds the stack.
+The runtime's strength (one thread, no data races, callbacks that never interrupt each other) is also its one sharp edge. The thread can do exactly one thing at a time, so if your code is *in the middle of* a long synchronous computation, nothing else can happen. Timers that are due cannot fire. Promises that have resolved cannot run their callbacks. I/O that has finished cannot report back. In a browser, the page cannot even repaint or respond to a click. Everything is queued behind the work that holds the stack.
 
 Watch a zero-delay timer, which "should" run as soon as possible, wait behind a loop that busies the thread for about 50 milliseconds:
 
@@ -55,7 +55,7 @@ $ node block.ts
 2: timer set for 0 ms
 ```
 
-The timer was scheduled for `0` milliseconds, but its callback printed **last** — after the busy loop and all the synchronous code. A task can only run between tasks, when the stack is empty, and the `while` loop never lets the stack empty until it finishes. For those 50 milliseconds the runtime is frozen: that is a blocked loop.
+The timer was scheduled for `0` milliseconds, but its callback printed **last**, after the busy loop and all the synchronous code. A task can only run between tasks, when the stack is empty, and the `while` loop never lets the stack empty until it finishes. For those 50 milliseconds the runtime is frozen: that is a blocked loop.
 
 ```quiz
 id: bl-why
@@ -71,7 +71,7 @@ explain: "There is one thread. While the synchronous loop runs, the stack is nev
 
 ## Promises are stuck too
 
-It is tempting to think a promise, being higher priority, could slip in — but priority only decides the order *once the stack is empty*. A promise microtask also runs only between the thread's turns, so it is blocked by synchronous work exactly like a timer:
+It is tempting to think a promise, being higher priority, could slip in, but priority only decides the order *once the stack is empty*. A promise microtask also runs only between the thread's turns, so it is blocked by synchronous work exactly like a timer:
 
 ```console runnable
 $ cat > block-promise.ts <<'EOF'
@@ -89,7 +89,7 @@ $ node block-promise.ts
 2: promise, after the block
 ```
 
-The promise resolved immediately, but its callback still waited for the busy loop, because microtasks — like macrotasks — run only when the stack is clear. Blocking is not a queue-priority problem; it is a *the-thread-is-busy* problem, and no queue can jump a thread that never yields. The lesson: the microtask/macrotask priority you learned matters only between turns, and long synchronous work is what stops the turns from happening.
+The promise resolved immediately, but its callback still waited for the busy loop, because microtasks, like macrotasks, run only when the stack is clear. Blocking is not a queue-priority problem; it is a *the-thread-is-busy* problem, and no queue can jump a thread that never yields. The lesson: the microtask/macrotask priority you learned matters only between turns, and long synchronous work is what stops the turns from happening.
 
 ## The fix: don't hold the thread
 
@@ -97,7 +97,7 @@ You cannot make the thread do two things at once, so the fix is to never hold it
 
 - **Chunk it.** Split a big loop into slices and `setTimeout`/`queueMicrotask` the next slice, so the loop yields between slices and the runtime can service other callbacks and (in a browser) repaint.
 - **Defer it.** If the work is not urgent, schedule it as a task so it runs after the current important work, not in the middle of it.
-- **Offload it.** Move genuinely CPU-heavy work off this thread entirely — a browser **Web Worker** or a Node **worker thread** runs it in parallel and posts back a result, leaving the main loop responsive.
+- **Offload it.** Move genuinely CPU-heavy work off this thread entirely: a browser **Web Worker** or a Node **worker thread** runs it in parallel and posts back a result, leaving the main loop responsive.
 
 The one rule behind all three: keep each turn of the event loop short. A callback that runs for a long time is a callback that freezes everything else until it returns.
 
@@ -116,7 +116,7 @@ explain: "Blocking is caused by long synchronous work holding the one thread. Wr
 ```mistakes
 - **Thinking `setTimeout(heavyWork, 0)` unblocks it.** It only delays when `heavyWork` starts; once it starts, it runs synchronously on the same thread and blocks just as hard.
 - **Expecting a promise to run during a synchronous loop.** Microtasks run only when the stack is empty. A busy loop blocks promises and timers alike.
-- **Measuring responsiveness by the timer delay.** A `0 ms` timer that fires 50 ms late is not a slow timer — it is a blocked loop. Look for long synchronous work.
+- **Measuring responsiveness by the timer delay.** A `0 ms` timer that fires 50 ms late is not a slow timer: it is a blocked loop. Look for long synchronous work.
 - **Offloading trivial work.** A worker has setup and messaging cost. Reserve it for genuinely heavy CPU work; for light work, chunking is enough.
 ```
 

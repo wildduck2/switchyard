@@ -1,7 +1,7 @@
 ---
 id: buffers-and-streams
 title: "Buffers and streams"
-summary: "Node handles raw binary data with `Buffer` — a typed subclass of the web-standard `Uint8Array` — and handles data that arrives in pieces with streams, which you read with a `for await` loop. This lesson builds a Buffer from text, converts it to and from hex and base64, lets the compiler reject a mistyped encoding name through the `BufferEncoding` union, and then collects a readable stream chunk by chunk — the same async-iteration pattern you already know, applied to I/O."
+summary: "Node handles raw binary data with `Buffer` (a typed subclass of the web-standard `Uint8Array`) and handles data that arrives in pieces with streams, which you read with a `for await` loop. This lesson builds a Buffer from text, converts it to and from hex and base64, lets the compiler reject a mistyped encoding name through the `BufferEncoding` union, and then collects a readable stream chunk by chunk, the same async-iteration pattern you already know, applied to I/O."
 minutes: 26
 objectives:
   - "Create a `Buffer` from a string and read its byte length"
@@ -20,7 +20,7 @@ resources:
   - title: "MDN: TextDecoder"
     url: https://developer.mozilla.org/en-US/docs/Web/API/TextDecoder
     kind: reference
-    note: "The cross-runtime way to turn bytes into text — it works the same in Node and the browser, unlike `Buffer`, which is Node-only."
+    note: "The cross-runtime way to turn bytes into text. It works the same in Node and the browser, unlike `Buffer`, which is Node-only."
   - title: "Node.js: Web Streams API"
     url: https://nodejs.org/api/webstreams.html
     kind: reference
@@ -57,11 +57,11 @@ back to text: TS
 is Uint8Array: true
 ```
 
-The two characters `TS` are two bytes. `toString("hex")` shows them as `5453` — `0x54` is `T`, `0x53` is `S`. `toString("base64")` is the same two bytes in base64, and `toString("utf8")` decodes them back to the original text. The last line is the important one for types: `buf instanceof Uint8Array` is `true`, because `Buffer` is a *subclass* of the web-standard `Uint8Array`. That is why a Buffer slots into any API typed for `Uint8Array`, in Node or in the browser.
+The two characters `TS` are two bytes. `toString("hex")` shows them as `5453`: `0x54` is `T`, `0x53` is `S`. `toString("base64")` is the same two bytes in base64, and `toString("utf8")` decodes them back to the original text. The last line is the important one for types: `buf instanceof Uint8Array` is `true`, because `Buffer` is a *subclass* of the web-standard `Uint8Array`. That is why a Buffer slots into any API typed for `Uint8Array`, in Node or in the browser.
 
 ## The encoding name is a type, not a free string
 
-`toString` and `Buffer.from` do not take just any string for the encoding — they take a `BufferEncoding`, a union of the names Node actually supports (`"utf8"`, `"hex"`, `"base64"`, `"ascii"`, and a handful more). Mistype one and the compiler stops you before Node ever throws:
+`toString` and `Buffer.from` do not take just any string for the encoding: they take a `BufferEncoding`, a union of the names Node actually supports (`"utf8"`, `"hex"`, `"base64"`, `"ascii"`, and a handful more). Mistype one and the compiler stops you before Node ever throws:
 
 ```console runnable
 $ cat > badenc.ts <<'EOF'
@@ -79,7 +79,7 @@ badenc.ts(2,26): error TS2345: Argument of type '"utf-99"' is not assignable to 
 id: bs-buffer-uint8
 question: "The line `buf instanceof Uint8Array` prints `true`. Why does that matter for typing?"
 options:
-  - text: "`Buffer` is a subclass of `Uint8Array`, so a Buffer is accepted anywhere a `Uint8Array` is expected — including web-standard byte APIs"
+  - text: "`Buffer` is a subclass of `Uint8Array`, so a Buffer is accepted anywhere a `Uint8Array` is expected: including web-standard byte APIs"
     correct: true
   - "It means a Buffer and a string are the same type"
   - "It means `Buffer` only exists in the browser"
@@ -89,7 +89,7 @@ explain: "Node's `Buffer` extends the standard `Uint8Array`. Structurally and no
 
 ## Streams arrive in pieces
 
-A file small enough to hold in memory you can read in one call. Larger data — a big download, a request body, a child process's output — arrives in *chunks* over time, and that is a **stream**. A Node `Readable` is an async iterable, so you consume it with the same `for await` loop you learned for [[async-iterators-and-streams]]. Because that loop uses top-level `await`, give the file the `.mts` extension:
+A file small enough to hold in memory you can read in one call. Larger data (a big download, a request body, a child process's output) arrives in *chunks* over time, and that is a **stream**. A Node `Readable` is an async iterable, so you consume it with the same `for await` loop you learned for [[async-iterators-and-streams]]. Because that loop uses top-level `await`, give the file the `.mts` extension:
 
 ```console runnable
 $ cat > collect.mts <<'EOF'
@@ -110,13 +110,13 @@ collected: one two three
 length: 13
 ```
 
-`Readable.from(["one ", "two ", "three"])` makes a stream that yields those three strings in order — standing in for data that would really trickle in from a file or a socket. The `for await` loop pulls one chunk at a time and the loop body runs once per chunk; here it concatenates them into `"one two three"`, whose length is 13. The type annotation `stream: Readable` documents what you are iterating, and the compiler knows a `Readable` is async-iterable, so the loop type-checks. Real streams deliver `Buffer` chunks unless you set an encoding — same loop, you just decode each chunk or collect them.
+`Readable.from(["one ", "two ", "three"])` makes a stream that yields those three strings in order, standing in for data that would really trickle in from a file or a socket. The `for await` loop pulls one chunk at a time and the loop body runs once per chunk; here it concatenates them into `"one two three"`, whose length is 13. The type annotation `stream: Readable` documents what you are iterating, and the compiler knows a `Readable` is async-iterable, so the loop type-checks. Real streams deliver `Buffer` chunks unless you set an encoding: same loop, you just decode each chunk or collect them.
 
 ```quiz
 id: bs-stream-forawait
 question: "How do you read every chunk of a Node `Readable` stream in modern TypeScript?"
 options:
-  - text: "A `for await (const chunk of stream)` loop — a `Readable` is an async iterable"
+  - text: "A `for await (const chunk of stream)` loop, since a `Readable` is an async iterable"
     correct: true
   - "A plain `for (const chunk of stream)` loop, with no `await`"
   - "Call `stream.readAll()` once"

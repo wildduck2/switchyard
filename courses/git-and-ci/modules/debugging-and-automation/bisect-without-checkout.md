@@ -72,7 +72,7 @@ $ git rev-list --count v1..main
 
 The atlas service keeps its limits in `conf/limits.yml`. Somewhere in the sixteen commits since `v1`, a `retries` key appeared, and the question is which commit added it.
 
-Two things make this different from the searches in the previous lessons. The first is in `git status`: `conf/limits.yml` is modified and not committed. Somebody — you, an hour ago — was trying a `queue` setting, and `cat` shows four keys in the working tree where the committed version at `main` has three.
+Two things make this different from the searches in the previous lessons. The first is in `git status`: `conf/limits.yml` is modified and not committed. Somebody (you, an hour ago) was trying a `queue` setting, and `cat` shows four keys in the working tree where the committed version at `main` has three.
 
 The second is that the test does not need a working tree at all. There is nothing to build and nothing to run: the whole question is whether one file at one commit contains one line. Reading a file at a commit is something Git can do without moving anything, and this lesson is about saying so.
 
@@ -95,7 +95,7 @@ $ git status --short
 
 An ordinary bisect starts by checking out a commit in the middle, and that is where this one stops. `error: Your local changes to the following files would be overwritten by checkout: conf/limits.yml`. The session is not half-started: `git bisect log` says we are not bisecting at all, and the tree is exactly as it was. Git declined cleanly.
 
-The usual advice at this point is to commit the work or stash it. Both are real answers and both are irritating: committing half-finished configuration to find out when a key arrived is backwards, and a stash is one more thing to remember to restore — [[undo-and-recovery]] has the whole catalogue of ways a forgotten stash goes wrong.
+The usual advice at this point is to commit the work or stash it. Both are real answers and both are irritating: committing half-finished configuration to find out when a key arrived is backwards, and a stash is one more thing to remember to restore. [[undo-and-recovery]] has the whole catalogue of ways a forgotten stash goes wrong.
 
 The better answer is that the search does not need the tree. If the test reads objects, nothing has to be checked out, and nothing has to be put away first.
 
@@ -134,11 +134,11 @@ fatal: ambiguous argument 'BISECT_HEAD': unknown revision or path not in the wor
 
 Three lines of logic, and not one of them looks at a file on disk.
 
-`git cat-file -e <rev>:<path>` asks whether that path exists in that commit and answers with its exit status alone — no output, nothing written. If it does, `git show <rev>:<path>` prints the file as it was at that commit, straight out of the object store, and `grep` decides. If it does not, the script tries the old top-level `limits.yml`, because this project moved its config into `conf/` partway through and a commit from before the move has the key nowhere and the answer is plainly "not yet". And if neither path is there, the commit cannot answer the question at all: exit 125.
+`git cat-file -e <rev>:<path>` asks whether that path exists in that commit and answers with its exit status alone: no output, nothing written. If it does, `git show <rev>:<path>` prints the file as it was at that commit, straight out of the object store, and `grep` decides. If it does not, the script tries the old top-level `limits.yml`, because this project moved its config into `conf/` partway through and a commit from before the move has the key nowhere and the answer is plainly "not yet". And if neither path is there, the commit cannot answer the question at all: exit 125.
 
-The revision in all of those is `BISECT_HEAD` — the ref Git will point at the commit under test. It is an ordinary ref, which means you can point it somewhere yourself, and that is how you check the script before trusting it. `git update-ref BISECT_HEAD main` and the script says 1, the tip has the key. At `v1`, spelled `v1^{commit}` because an annotated tag is not a commit, it says 0. At `32ec157 drop the old limits file` — in the window between the old file being deleted and the new one being added — it says 125.
+The revision in all of those is `BISECT_HEAD`, the ref Git will point at the commit under test. It is an ordinary ref, which means you can point it somewhere yourself, and that is how you check the script before trusting it. `git update-ref BISECT_HEAD main` and the script says 1, the tip has the key. At `v1`, spelled `v1^{commit}` because an annotated tag is not a commit, it says 0. At `32ec157 drop the old limits file` (in the window between the old file being deleted and the new one being added) it says 125.
 
-That middle case is worth looking at directly. `git ls-tree BISECT_HEAD` shows the whole top level of that commit: a readme and a notes directory, no config anywhere. And `git show BISECT_HEAD:conf/limits.yml` refuses with a message that is unusually helpful about what just happened — `path 'conf/limits.yml' exists on disk, but not in 'BISECT_HEAD'`. On disk, yes; in the commit, no. That sentence is the whole lesson in eleven words.
+That middle case is worth looking at directly. `git ls-tree BISECT_HEAD` shows the whole top level of that commit: a readme and a notes directory, no config anywhere. And `git show BISECT_HEAD:conf/limits.yml` refuses with a message that is unusually helpful about what just happened: `path 'conf/limits.yml' exists on disk, but not in 'BISECT_HEAD'`. On disk, yes; in the commit, no. That sentence is the whole lesson in eleven words.
 
 `git update-ref -d BISECT_HEAD` deletes the ref again, and `git rev-parse BISECT_HEAD` goes back to failing. The reading tools here are the ones [[index-and-tree-plumbing]] covers in full; a bisect predicate is one of the places they earn their keep.
 
@@ -184,13 +184,13 @@ git bisect bad 3530be7729d726eb7021396c57a26747188c5d1c
 $ git bisect reset
 ```
 
-`git bisect start --no-checkout main v1` prints the same first line as any other session — seven revisions left, roughly three steps — and then stops being like any other session.
+`git bisect start --no-checkout main v1` prints the same first line as any other session (seven revisions left, roughly three steps) and then stops being like any other session.
 
 `HEAD` is still the tip of `main`. `BISECT_HEAD` is the commit to test. `git status` is unchanged, uncommitted edit and all. The working tree has not been touched and will not be.
 
-The state is all in refs, and you can read it: `refs/bisect/bad` holds the bad end, and there is one `refs/bisect/good-<oid>` ref per good commit you have marked — a naming scheme that exists so a session can have several good ends, and the one the manual's own example globs over. Alongside them, `.git/BISECT_HEAD` and `.git/BISECT_START` are the plain files that make the session survive a closed terminal. This is the same "state is refs and files in `.git`" pattern [[refs-and-storage]] describes for everything else Git keeps.
+The state is all in refs, and you can read it: `refs/bisect/bad` holds the bad end, and there is one `refs/bisect/good-<oid>` ref per good commit you have marked, a naming scheme that exists so a session can have several good ends, and the one the manual's own example globs over. Alongside them, `.git/BISECT_HEAD` and `.git/BISECT_START` are the plain files that make the session survive a closed terminal. This is the same "state is refs and files in `.git`" pattern [[refs-and-storage]] describes for everything else Git keeps.
 
-Marking works exactly as usual. `git bisect good` with no argument marks the commit under test — which is now `BISECT_HEAD` rather than `HEAD` — and moves the ref to the next candidate. The log records full object ids, same as ever, so a `--no-checkout` session replays like any other.
+Marking works exactly as usual. `git bisect good` with no argument marks the commit under test (which is now `BISECT_HEAD` rather than `HEAD`) and moves the ref to the next candidate. The log records full object ids, same as ever, so a `--no-checkout` session replays like any other.
 
 ## Running it
 
@@ -231,9 +231,9 @@ $ git bisect reset; git status --short
 
 Four tests, no checkouts, and `4735a74 add retries to the limits` is the answer.
 
-Afterwards, `git status` still shows the same one modified file and `git rev-parse --abbrev-ref HEAD` still says `main`. There was never a detached HEAD, so `git bisect reset` has nothing to put back — it deletes the refs and the `BISECT_*` files and stops. The uncommitted work has sat there, untouched, through a four-step binary search of sixteen commits.
+Afterwards, `git status` still shows the same one modified file and `git rev-parse --abbrev-ref HEAD` still says `main`. There was never a detached HEAD, so `git bisect reset` has nothing to put back: it deletes the refs and the `BISECT_*` files and stops. The uncommitted work has sat there, untouched, through a four-step binary search of sixteen commits.
 
-This is also the reason `--no-checkout` is worth knowing in a repository with no uncommitted work at all. A checkout of a large tree is not free: it writes files, invalidates build caches, wakes up file watchers, and takes long enough to notice when the tree is big. If the predicate only reads objects, the fastest bisect is one that never writes a file — which is the same economy [[sparse-and-partial]] is built around.
+This is also the reason `--no-checkout` is worth knowing in a repository with no uncommitted work at all. A checkout of a large tree is not free: it writes files, invalidates build caches, wakes up file watchers, and takes long enough to notice when the tree is big. If the predicate only reads objects, the fastest bisect is one that never writes a file, which is the same economy [[sparse-and-partial]] is built around.
 
 ## The script that reads the wrong tree
 
@@ -270,9 +270,9 @@ $ git bisect reset
 
 Here is the failure mode that comes with the flag, and it is quiet.
 
-This script greps `conf/limits.yml` — the file on disk. Under `--no-checkout` that file never changes, so the script does not test the commit under test. It tests the same working tree four times, and because that tree happens to contain the uncommitted `retries` key, it answers "bad" every time. Everything is bad, so the first bad commit must be the earliest one in the range, and the run announces `af2153a a note` with a diffstat showing one line added to `notes/todo.md`.
+This script greps `conf/limits.yml`, the file on disk. Under `--no-checkout` that file never changes, so the script does not test the commit under test. It tests the same working tree four times, and because that tree happens to contain the uncommitted `retries` key, it answers "bad" every time. Everything is bad, so the first bad commit must be the earliest one in the range, and the run announces `af2153a a note` with a diffstat showing one line added to `notes/todo.md`.
 
-Nothing about that output looks wrong. There is no warning, no error, no clue — the same shape of lie as the always-passing script in [[testing-in-pipelines]], arrived at from the other direction. Note that it even marked `drop the old limits file` as bad, the one commit the honest predicate calls untestable.
+Nothing about that output looks wrong. There is no warning, no error, no clue: the same shape of lie as the always-passing script in [[testing-in-pipelines]], arrived at from the other direction. Note that it even marked `drop the old limits file` as bad, the one commit the honest predicate calls untestable.
 
 The defence is the one from the previous lesson, with one addition: point `BISECT_HEAD` at a commit you know and run the script, and check that it answers differently at the two ends. A predicate that gives the same answer everywhere cannot find anything.
 
@@ -306,7 +306,7 @@ yard
 
 A bare repository has no working tree to check out, so there is nothing to opt out of: `--no-checkout` is assumed, and `git bisect start main v1` behaves as though you had passed it. `BISECT_HEAD` is set, the same object-reading script works unchanged, and the search finds the same commit in the same four steps.
 
-That makes a bare clone a reasonable place to run a long search that nobody should be watching — on a server, in a job, beside a mirror — as long as the predicate is honest about reading objects. And it explains why the manual's example of searching a damaged repository uses `--no-checkout`: a repository whose objects you are not sure about is exactly the one you do not want to try to check out.
+That makes a bare clone a reasonable place to run a long search that nobody should be watching (on a server, in a job, beside a mirror) as long as the predicate is honest about reading objects. And it explains why the manual's example of searching a damaged repository uses `--no-checkout`: a repository whose objects you are not sure about is exactly the one you do not want to try to check out.
 
 ## What the manual says
 
@@ -349,7 +349,7 @@ The option is four sentences. Do not check out the new working tree at each iter
 
 The example underneath it is the most interesting use of bisect in the manual and has nothing to do with regressions. To locate a good region of the object graph in a damaged repository, you bisect with a run script that asks `git rev-list --objects BISECT_HEAD --not $GOOD` for everything reachable from the commit under test but not from the known-good ends, and feeds that list to `git pack-objects`. If packing succeeds the region is traversable; if it fails, something in there is corrupt. `GOOD` comes from `git for-each-ref "--format=%(objectname)" refs/bisect/good-*`, which is the session's own state being read back by the script that is driving it.
 
-When the run finishes, `bisect/bad` refers to a commit with at least one parent whose reachable graph is fully traversable — in other words, the boundary of the damage. That is a search over the object graph rather than over behaviour, and the only reason it is possible is that the test never needs a checkout. [[maintenance-and-integrity]] covers what to do once you have found that boundary.
+When the run finishes, `bisect/bad` refers to a commit with at least one parent whose reachable graph is fully traversable, in other words, the boundary of the damage. That is a search over the object graph rather than over behaviour, and the only reason it is possible is that the test never needs a checkout. [[maintenance-and-integrity]] covers what to do once you have found that boundary.
 
 The next lesson leaves bisect behind and looks at the other half of automating Git: reading its output from a script without the output lying to you, with `-z` separators, porcelain formats and filenames that contain newlines.
 
@@ -402,7 +402,7 @@ solution: |
 id: bwc-read-the-commit-not-the-tree
 title: Write a test that reads the commit, and check it by hand
 goal: |
-  `~/lab/debugging-and-automation/probe` holds the same project. The `retries` key you are looking for lives in `conf/limits.yml` — but only since the config moved into `conf/`, and there is a commit in between where the old `limits.yml` has been deleted and the new one does not exist yet.
+  `~/lab/debugging-and-automation/probe` holds the same project. The `retries` key you are looking for lives in `conf/limits.yml`, but only since the config moved into `conf/`, and there is a commit in between where the old `limits.yml` has been deleted and the new one does not exist yet.
 
   Write a run script called `look.sh` in the lab directory that never touches the working tree. It should read `conf/limits.yml` at `BISECT_HEAD`, exit 1 when that file contains a line beginning `retries:` and 0 when it does not; fall back to the old top-level `limits.yml` and call that 0 when only the old file is there; and exit 125 when neither path exists at that commit.
 
@@ -471,7 +471,7 @@ goal: |
 hints:
   - 'Record the refs before the run: every answer the run gives adds another one.'
   - '`git for-each-ref --format=%(refname) "refs/bisect/*"` lists them, and the good end is named after its own object id.'
-  - 'Nothing is ever checked out, so the commit the run found is not where HEAD is — take the id from the line of the log that names the first bad commit.'
+  - 'Nothing is ever checked out, so the commit the run found is not where HEAD is: take the id from the line of the log that names the first bad commit.'
   - 'Count the runs with a pipeline over the log ending in `wc -l`.'
 checks:
   - name: The session is two refs, one per end
@@ -508,7 +508,7 @@ title: Watch a script read the wrong tree, then run it where there is none
 goal: |
   `~/lab/debugging-and-automation/lies` holds the same project, uncommitted edit and all.
 
-  Two runs here. First, write `wrong.sh` in the lab directory: a two-line script that greps `conf/limits.yml` — the file on disk — for a line beginning `retries:`, exits 1 when it finds one and 0 otherwise. Drive a `--no-checkout` search over `v1..main` with it and see what it concludes.
+  Two runs here. First, write `wrong.sh` in the lab directory: a two-line script that greps `conf/limits.yml` (the file on disk) for a line beginning `retries:`, exits 1 when it finds one and 0 otherwise. Drive a `--no-checkout` search over `v1..main` with it and see what it concludes.
 
   Then write the object-reading `look.sh` as well, make a bare clone of `yard` called `yard.git` in the lab directory, and run the same search inside the clone with no `--no-checkout` option at all.
 
@@ -570,7 +570,7 @@ options:
   - text: "`BISECT_HEAD` and `HEAD` both move, and only the index is left alone"
   - text: "Nothing points at it; the commit is passed to the run script as an argument"
 explain: |
-  The option's whole effect is a substitution: instead of checking out the next candidate, Git updates a reference named `BISECT_HEAD` to point at it. `HEAD` does not move, the index does not move, no file is written, and `git status` reads the same before, during and after. That has two consequences worth keeping together in your head. A session can run in a repository whose working tree has uncommitted changes that an ordinary bisect's first checkout would refuse to overwrite — and the test has to go and read `BISECT_HEAD` itself, because nothing else will tell it which commit it is supposed to be judging.
+  The option's whole effect is a substitution: instead of checking out the next candidate, Git updates a reference named `BISECT_HEAD` to point at it. `HEAD` does not move, the index does not move, no file is written, and `git status` reads the same before, during and after. That has two consequences worth keeping together in your head. A session can run in a repository whose working tree has uncommitted changes that an ordinary bisect's first checkout would refuse to overwrite, and the test has to go and read `BISECT_HEAD` itself, because nothing else will tell it which commit it is supposed to be judging.
 ```
 
 ```quiz
@@ -583,7 +583,7 @@ options:
   - text: "The script reads the commit under test anyway, because Git redirects file reads during a bisect"
   - text: "The run works, but takes one extra step per commit to re-read the tree"
 explain: |
-  Nothing in Git connects a run script to the commit it is meant to test except the ref. Under `--no-checkout` the working tree is a constant, so a script that reads it computes the same answer every time — and a constant answer is not an error, it is a verdict. All good gives you the tip; all bad gives you the oldest commit in the range; either way the report looks exactly like a successful search. The defence is cheap and specific to this flag: point `BISECT_HEAD` at a commit yourself with `git update-ref`, run the script, and check it answers differently at the two ends before you hand it to `git bisect run`.
+  Nothing in Git connects a run script to the commit it is meant to test except the ref. Under `--no-checkout` the working tree is a constant, so a script that reads it computes the same answer every time, and a constant answer is not an error, it is a verdict. All good gives you the tip; all bad gives you the oldest commit in the range; either way the report looks exactly like a successful search. The defence is cheap and specific to this flag: point `BISECT_HEAD` at a commit yourself with `git update-ref`, run the script, and check it answers differently at the two ends before you hand it to `git bisect run`.
 ```
 
 ```quiz
@@ -596,7 +596,7 @@ options:
   - text: "The two commits Git is about to test next, pre-computed so that the next step is instant"
   - text: "Backups of the branch tips, so that `git bisect reset` can restore them"
 explain: |
-  A bisect session is state in the repository, not state in your shell: two kinds of ref under `refs/bisect`, plus `.git/BISECT_START`, `.git/BISECT_LOG` and friends, which is why it survives closing the terminal and why `git bisect log` can reconstruct the whole thing. `bad` is a single ref because there is one bad end, while every commit you mark good gets its own `good-<oid>` ref — `git bisect start <bad> <good> <good> <good>` is legal, and the search starts from the youngest of them. Scripts can read all of it: the manual's damaged-repository example collects the good ends with `git for-each-ref "--format=%(objectname)" refs/bisect/good-*` from inside the run script itself.
+  A bisect session is state in the repository, not state in your shell: two kinds of ref under `refs/bisect`, plus `.git/BISECT_START`, `.git/BISECT_LOG` and friends, which is why it survives closing the terminal and why `git bisect log` can reconstruct the whole thing. `bad` is a single ref because there is one bad end, while every commit you mark good gets its own `good-<oid>` ref. `git bisect start <bad> <good> <good> <good>` is legal, and the search starts from the youngest of them. Scripts can read all of it: the manual's damaged-repository example collects the good ends with `git for-each-ref "--format=%(objectname)" refs/bisect/good-*` from inside the run script itself.
 ```
 
 ```quiz
@@ -609,5 +609,5 @@ options:
   - text: "The question can be answered by reading one file out of the object store"
   - text: "The repository is bare, so there is no working tree to check out in the first place"
 explain: |
-  The option removes the checkout, not the test. If the test compiles the project, it needs files on disk, and `--no-checkout` leaves those files showing whatever commit you happened to be on — so the build either measures the wrong tree or fails outright. The flag is for predicates that answer from the object graph: does this path exist here, does this file contain this line, does this region of the graph pack cleanly. When the predicate is that shape, the win is real — nothing is written, nothing invalidates a build cache, uncommitted work stays put, and a bare repository can run the search at all. A bare repository assumes the option for exactly that reason: there is no tree, so there is nothing to check out.
+  The option removes the checkout, not the test. If the test compiles the project, it needs files on disk, and `--no-checkout` leaves those files showing whatever commit you happened to be on, so the build either measures the wrong tree or fails outright. The flag is for predicates that answer from the object graph: does this path exist here, does this file contain this line, does this region of the graph pack cleanly. When the predicate is that shape, the win is real: nothing is written, nothing invalidates a build cache, uncommitted work stays put, and a bare repository can run the search at all. A bare repository assumes the option for exactly that reason: there is no tree, so there is nothing to check out.
 ```

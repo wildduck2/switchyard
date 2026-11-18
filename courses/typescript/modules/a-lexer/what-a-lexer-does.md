@@ -1,7 +1,7 @@
 ---
 id: what-a-lexer-does
 title: "What a lexer does"
-summary: "Before a language can run a line of code it has to stop treating the source as a flat string of characters and start seeing it as a sequence of meaningful pieces — keywords, names, numbers, punctuation — and the lexer is the stage that does exactly that, turning text into a stream of tokens the parser can then shape into a tree. This lesson places lexing in the wider pipeline, shows with a real run why splitting on whitespace is not good enough, and sets the target the rest of the module builds: a hand-written tokeniser for a small SQL dialect."
+summary: "Before a language can run a line of code it has to stop treating the source as a flat string of characters and start seeing it as a sequence of meaningful pieces (keywords, names, numbers, punctuation) and the lexer is the stage that does exactly that, turning text into a stream of tokens the parser can then shape into a tree. This lesson places lexing in the wider pipeline, shows with a real run why splitting on whitespace is not good enough, and sets the target the rest of the module builds: a hand-written tokeniser for a small SQL dialect."
 minutes: 22
 objectives:
   - "Define a token and explain what a lexer produces"
@@ -29,9 +29,9 @@ resources:
 
 ## A program is not a string
 
-To you, `SELECT name FROM users` is four words with meaning. To the runtime it starts life as something far dumber: a flat sequence of 23 characters — `S`, `E`, `L`, `E`, `C`, `T`, a space, and so on. Nothing in that sequence says where one word ends and the next begins, which words are keywords and which are names, or that `>=` is a single operator rather than two symbols. Every language that runs text has to bridge that gap, and it does it in stages. The first stage is the **lexer**.
+To you, `SELECT name FROM users` is four words with meaning. To the runtime it starts life as something far dumber: a flat sequence of 23 characters (`S`, `E`, `L`, `E`, `C`, `T`, a space, and so on). Nothing in that sequence says where one word ends and the next begins, which words are keywords and which are names, or that `>=` is a single operator rather than two symbols. Every language that runs text has to bridge that gap, and it does it in stages. The first stage is the **lexer**.
 
-A lexer (also called a *scanner* or *tokeniser*) reads the source left to right and groups the characters into **tokens** — the smallest pieces that still mean something. `SELECT` becomes one keyword token; `name` becomes one identifier token; `>=` becomes one operator token. The lexer throws away what does not matter (the spaces between words, usually) and keeps what does, tagging each piece with a **type** so later stages can reason about kinds of thing instead of raw letters.
+A lexer (also called a *scanner* or *tokeniser*) reads the source left to right and groups the characters into **tokens**: the smallest pieces that still mean something. `SELECT` becomes one keyword token; `name` becomes one identifier token; `>=` becomes one operator token. The lexer throws away what does not matter (the spaces between words, usually) and keeps what does, tagging each piece with a **type** so later stages can reason about kinds of thing instead of raw letters.
 
 Here is the pipeline the rest of this part of the course builds, stage by stage:
 
@@ -41,7 +41,7 @@ source text   -->  lexer  -->  tokens  -->  parser  -->  syntax tree  -->  evalu
  FROM users"           From, Ident, EOF]        one column)
 ```
 
-This module builds the first arrow: **source text to tokens**. The [[a-parser]] module takes the token stream and builds the tree; [[evaluating-the-ast]] walks the tree and produces an answer. Splitting the work this way is the whole trick — the parser never has to think about whitespace or how a number is spelled, because by the time it runs, those decisions are already made and frozen into tokens.
+This module builds the first arrow: **source text to tokens**. The [[a-parser]] module takes the token stream and builds the tree; [[evaluating-the-ast]] walks the tree and produces an answer. Splitting the work this way is the whole trick: the parser never has to think about whitespace or how a number is spelled, because by the time it runs, those decisions are already made and frozen into tokens.
 
 ## Why not just split on spaces?
 
@@ -62,12 +62,12 @@ $ tsx naive.ts
 [ 'SELECT', "'two", "words'", 'FROM', 't' ]
 ```
 
-The first line looks fine, and that is the trap — a happy example hides the problem. The next two show why `split` is not a lexer:
+The first line looks fine, and that is the trap: a happy example hides the problem. The next two show why `split` is not a lexer:
 
 - `age>=18` comes back as **one** piece. There were no spaces around `>=`, so splitting on spaces never separated the name, the operator, and the number. A real query lets you write `age>=18` or `age >= 18` and mean the same thing; the lexer has to see three tokens either way.
-- `'two words'` comes back as **two** pieces, `'two` and `words'`, because the space inside the quotes is not a separator — it is part of a string value. `split` cannot know that; it has no idea a quote opens a region where spaces stop meaning "break here."
+- `'two words'` comes back as **two** pieces, `'two` and `words'`, because the space inside the quotes is not a separator: it is part of a string value. `split` cannot know that; it has no idea a quote opens a region where spaces stop meaning "break here."
 
-A lexer gets both right because it does not split on a delimiter — it walks the input character by character and decides, at each step, what kind of token is starting. A letter begins an identifier or keyword; a digit begins a number; a quote begins a string and suspends the usual rules until the closing quote; `>` begins an operator that might be `>` or `>=` depending on the next character. That per-character decision is the work the next four lessons build.
+A lexer gets both right because it does not split on a delimiter; it walks the input character by character and decides, at each step, what kind of token is starting. A letter begins an identifier or keyword; a digit begins a number; a quote begins a string and suspends the usual rules until the closing quote; `>` begins an operator that might be `>` or `>=` depending on the next character. That per-character decision is the work the next four lessons build.
 
 ## The tokens we are aiming for
 
@@ -87,15 +87,15 @@ Number  "18"
 EOF     ""
 ```
 
-Read the two columns. The left is each token's **type** — `Select`, `Ident`, `Comma`, and so on — a fixed, closed set of kinds. The right is its **text**, the exact slice of source it came from: the keyword keeps its original `"SELECT"`, the identifier keeps `"name"`, the operator is the two characters `">="`. The last token, `EOF`, is one the source never contained — the lexer adds it to mark *end of input*, so the parser always has a definite "nothing more" signal instead of running off the end of an array.
+Read the two columns. The left is each token's **type** (`Select`, `Ident`, `Comma`, and so on), a fixed, closed set of kinds. The right is its **text**, the exact slice of source it came from: the keyword keeps its original `"SELECT"`, the identifier keeps `"name"`, the operator is the two characters `">="`. The last token, `EOF`, is one the source never contained. The lexer adds it to mark *end of input*, so the parser always has a definite "nothing more" signal instead of running off the end of an array.
 
-That closed set of types is the SQL subset this whole part of the course handles: the keywords `SELECT`, `FROM`, `WHERE`, `AND`, `OR`; identifiers, numbers, and single-quoted strings; the punctuation `*`, `,`, `(`, `)`; and the comparison operators `=`, `!=`, `<`, `>`, `<=`, `>=`. Small, but enough to lex, parse, and run a real query — and enough to meet every problem a bigger language's lexer has.
+That closed set of types is the SQL subset this whole part of the course handles: the keywords `SELECT`, `FROM`, `WHERE`, `AND`, `OR`; identifiers, numbers, and single-quoted strings; the punctuation `*`, `,`, `(`, `)`; and the comparison operators `=`, `!=`, `<`, `>`, `<=`, `>=`. Small, but enough to lex, parse, and run a real query, and enough to meet every problem a bigger language's lexer has.
 
 ```quiz
 id: wld-what-is-a-token
 question: "What is a token, in the sense a lexer produces?"
 options:
-  - text: "A small piece of the source tagged with a type — a keyword, a name, a number, an operator"
+  - text: "A small piece of the source tagged with a type: a keyword, a name, a number, an operator"
     correct: true
   - "A single character of the source"
   - "A node in the parse tree"
@@ -135,7 +135,7 @@ goal: |
   `.split(/\s+/)`, and prints each resulting piece on its own line (use
   `.join("\n")`).
 
-  Running it with `tsx split.ts` must show `age>=18` as a single line — proof
+  Running it with `tsx split.ts` must show `age>=18` as a single line, proof
   that whitespace splitting glues the name, operator, and number into one piece
   a real lexer would have to separate.
 setup: |

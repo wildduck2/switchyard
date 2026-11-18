@@ -37,7 +37,7 @@ resources:
 
 The last four lessons moved patches as mail. There is an older and shorter way to hand a series over, and it is the one the word "pull request" was coined for: put the branch somewhere the maintainer can reach, and send them a note saying where it is and what is in it. `git request-pull` writes the note.
 
-That takes two repositories the contributor can write to — the project's, which they can only read, and a published one of their own — so this lab has four.
+That takes two repositories the contributor can write to (the project's, which they can only read, and a published one of their own), so this lab has four.
 
 ```console runnable
 $ pwd
@@ -110,7 +110,7 @@ Night Baker (1):
  create mode 100644 stalls.md
 ```
 
-`git request-pull` takes a start commit, a location, and optionally the end of the range. The start is what the maintainer already has — `origin/main` here — and everything after it is what is being offered.
+`git request-pull` takes a start commit, a location, and optionally the end of the range. The start is what the maintainer already has (`origin/main` here) and everything after it is what is being offered.
 
 Git wrote the message, but it put two warnings above it first. It went to `../fork.git` to look for the commit at the end of the range, did not find it, and said so. That check is the useful half of the command: the commonest mistake in this workflow is sending a perfectly good message pointing at a branch that was never pushed, and git looks before you send.
 
@@ -158,7 +158,7 @@ No warnings this time, and the message is the whole of what you send. It has fiv
 
 The **base**: `The following changes since commit b1bdc8f...`, with the subject and date of that commit. This is the commit the maintainer must already have for the range to make sense.
 
-The **location**: `are available in the Git repository at:` followed by the repository and the ref. In real use this is a URL that the maintainer can `git fetch` from — `https://...` or `git://...` — and the whole message is useless if it is not reachable. A path is fine here because both repositories are on this machine.
+The **location**: `are available in the Git repository at:` followed by the repository and the ref. In real use this is a URL that the maintainer can `git fetch` from (`https://...` or `git://...`) and the whole message is useless if it is not reachable. A path is fine here because both repositories are on this machine.
 
 The **end**: `for you to fetch changes up to 4eb7d75...`, again with a subject and a date, so the maintainer can tell whether what they fetch is what you described.
 
@@ -192,7 +192,7 @@ index 06e5293..7d62536 100644
 @@ -1,3 +1,3 @@
 ```
 
-`-p` appends the whole diff of the range to the message. Small series are easier to review in the mail than in a fetch; large ones are not, and the plain form is the normal one. Either way the diff is a courtesy — the authority is the branch at the location, not the text in the mail.
+`-p` appends the whole diff of the range to the message. Small series are easier to review in the mail than in a fetch; large ones are not, and the plain form is the normal one. Either way the diff is a courtesy: the authority is the branch at the location, not the text in the mail.
 
 ## The maintainer fetches
 
@@ -245,7 +245,7 @@ $ git log --oneline --no-decorate --cherry-mark --left-right main...dayb/series
 
 `git cherry <upstream> <head>` goes through the commits in `<head>` that are not in `<upstream>` and marks each one. `+` means the change is not upstream. `-` means an equivalent change already is. `-v` adds the subject.
 
-The first of the three is marked `-`. The maintainer wrote that change themselves, with a different message, on a different day, as a different commit object — and git found it anyway.
+The first of the three is marked `-`. The maintainer wrote that change themselves, with a different message, on a different day, as a different commit object, and git found it anyway.
 
 `git log --cherry-mark --left-right` says the same thing in log form, over the symmetric difference of the two branches. `<` marks commits only on the left side, `>` only on the right, and `=` marks a pair that are equivalent, so the duplicate shows up on both sides as `=`.
 
@@ -262,7 +262,7 @@ $ git show main | git patch-id --verbatim
 ece1e8d56ec739e7158ad44b6e773485aa9fe171 173fa5bc5431bc0d05a9f4ad8c97aa37ef8b99a7
 ```
 
-`git patch-id` reads a diff on standard input and prints two names: the patch id, and — when the input came from `git show` or `git diff-tree`, which print the commit name first — the commit it came from. The id is a sum over the diff with line numbers ignored, so the same change in a different place in the file, or in a commit with a different message, author or date, gets the same id.
+`git patch-id` reads a diff on standard input and prints two names: the patch id, and (when the input came from `git show` or `git diff-tree`, which print the commit name first) the commit it came from. The id is a sum over the diff with line numbers ignored, so the same change in a different place in the file, or in a commit with a different message, author or date, gets the same id.
 
 Both commits here have the id `c295f203...`, and that is exactly what `git cherry` compared. The same machinery is inside `git rebase`, which is why rebasing a branch onto a history that already has one of its changes quietly drops it, and inside `git log --cherry-mark`.
 
@@ -297,11 +297,11 @@ To /home/learner/lab/email-and-patches/pulls/fork.git
  + 4eb7d75...df42d48 series -> series (forced update)
 ```
 
-`git fetch yard` brings the project's `main` in — the contributor's `origin` is their own fork, so this is the only way they see what the maintainer has done. One commit is new.
+`git fetch yard` brings the project's `main` in: the contributor's `origin` is their own fork, so this is the only way they see what the maintainer has done. One commit is new.
 
 `git rebase yard/main` replays the series onto it, and the warning is the point: the first commit's patch id matched something already in the new base, so git left it out. Two commits came through instead of three. `--reapply-cherry-picks` is the flag for the rare case where you want the duplicate anyway.
 
-`--committer-date-is-author-date` keeps each replayed commit's committer date equal to its author date instead of setting it to now. It is not required — the rebase works without it — but it makes the result the same every time it is run, which is why it is here.
+`--committer-date-is-author-date` keeps each replayed commit's committer date equal to its author date instead of setting it to now. It is not required (the rebase works without it) but it makes the result the same every time it is run, which is why it is here.
 
 The push needs `--force-with-lease` because the branch no longer points at a descendant of what was published. The lease is the safe half of the force: it checks that `fork.git` still holds the commit the last fetch saw, so a force that would throw away somebody else's push fails instead. Plain `--force` does not check. [[remotes-and-collaboration]] has the rest of that story.
 
@@ -344,7 +344,7 @@ Night Baker (1):
  2 files changed, 2 insertions(+), 1 deletion(-)
 ```
 
-`git tag -a` makes an annotated tag — a real object with a message — and pushing it publishes it. `git request-pull` takes the tag as the end of the range, prints the location as `tags/stalls-v2`, and uses the tag's message in place of the branch description.
+`git tag -a` makes an annotated tag (a real object with a message) and pushing it publishes it. `git request-pull` takes the tag as the end of the range, prints the location as `tags/stalls-v2`, and uses the tag's message in place of the branch description.
 
 The message is also shorter than the first one, because the duplicate is gone: two commits, two files, two insertions and one deletion.
 
@@ -406,7 +406,7 @@ stalls-v2
 $ git status --short
 ```
 
-The merge is pushed to the project repository, so the next person to clone `yard.git` gets it. The tag is still only in `fork.git`: the maintainer fetched it but did not push it, which is normal — the contributor's round numbers are their bookkeeping, not the project's.
+The merge is pushed to the project repository, so the next person to clone `yard.git` gets it. The tag is still only in `fork.git`: the maintainer fetched it but did not push it, which is normal. The contributor's round numbers are their bookkeeping, not the project's.
 
 What travelled, in the end, was a few hundred bytes of text saying where to look. The commits went over an ordinary fetch, keeping their authors, their dates and their object names, which is the advantage this workflow has over mail: nothing is re-created at the other end, so nothing can be re-created differently.
 
@@ -474,7 +474,7 @@ explain: "A fast-forward would leave the commits in the history with nothing say
 id: pull-publish-and-ask
 title: Publish the branch and write the request
 goal: |
-  In the lab's `work`, publish `series` to the contributor's own repository, then write the pull request for it — starting from what the maintainer already has as `origin/main`, pointing at `../fork.git` — into `../request.txt`.
+  In the lab's `work`, publish `series` to the contributor's own repository, then write the pull request for it (starting from what the maintainer already has as `origin/main`, pointing at `../fork.git`) into `../request.txt`.
 
   The message must come out without any warnings in it.
 hints:
@@ -517,7 +517,7 @@ title: Find the change that is already in
 goal: |
   Take the maintainer's side. In the lab's `maintainer`, add the contributor's repository `../fork.git` as a remote called `dayb` and fetch it. The branch has to be published first.
 
-  Then write two files in the lab folder: `cherry.txt`, the output of `git cherry -v` comparing `main` with `dayb/series`, and `ids.txt`, the patch ids of the duplicate pair — the marked commit from the series, then the maintainer's own last commit — one per line, each with its commit name beside it, computed the way that ignores whitespace and file order.
+  Then write two files in the lab folder: `cherry.txt`, the output of `git cherry -v` comparing `main` with `dayb/series`, and `ids.txt`, the patch ids of the duplicate pair (the marked commit from the series, then the maintainer's own last commit), one per line, each with its commit name beside it, computed the way that ignores whitespace and file order.
 hints:
   - 'The contributor pushes to their own repository, not the project one.'
   - '`git cherry` takes the upstream first and the branch second.'
@@ -561,7 +561,7 @@ solution: |
 id: pull-drop-the-duplicate
 title: Rebase the duplicate away
 goal: |
-  In the lab's `work`, bring in the project's `main` from the `yard` remote and replay `series` on top of it, so that the commit the maintainer already wrote is left out and the two that remain keep their original committer dates. Then republish the branch to `origin`, safely — a push that would throw away somebody else's work must fail rather than succeed.
+  In the lab's `work`, bring in the project's `main` from the `yard` remote and replay `series` on top of it, so that the commit the maintainer already wrote is left out and the two that remain keep their original committer dates. Then republish the branch to `origin`, safely: a push that would throw away somebody else's work must fail rather than succeed.
 hints:
   - 'The project repository is the remote called `yard`, not `origin`.'
   - 'One rebase option keeps the committer date equal to the author date.'

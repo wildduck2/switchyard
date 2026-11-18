@@ -1,0 +1,532 @@
+id: etcd-and-zookeeper-exam
+title: "[[etcd-and-zookeeper]] exam: etcd and ZooKeeper"
+intro: |
+  This module uses a real consensus store for the coordination you should not build yourself. The
+  practical part runs a three-node etcd cluster and shows the three things it gives you that are hard
+  to build: a linearizable key that survives a minority loss and refuses writes once the majority is
+  gone, a lease that elects a leader and expires the dead holder so another takes over, and a watch
+  that delivers every change in the cluster's single global order.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-not-build
+    question: 'You need leader election and config distribution for a new service. Why reach for etcd rather than the Raft you built in the previous modules?'
+    options:
+      - text: 'A consensus implementation is subtle and its failure modes corrupt data silently; etcd is a hardened implementation that has had a decade of those corners found and fixed, so the sensible move is to use it, not re-derive it'
+        correct: true
+      - 'The Raft you built is wrong, and a correct Raft is impossible to write outside a large company'
+      - 'etcd does not use Raft, so it avoids the problems your Raft has'
+      - 'etcd is faster per write than any hand-written consensus, because consensus adds no overhead in a mature system'
+    explain: 'Building the Raft taught you how consensus works, which is exactly why you now know not to operate your own: the algorithm is correct in principle and merciless in the corners, and those corners fail by corrupting data quietly. etcd runs the same Raft, hardened by years of production and simulation testing. It is not faster -- every write still pays for a majority -- it is correct and operable.'
+
+  - id: e-what-etcd-for
+    question: 'What is etcd for, and what should you not put in it?'
+    options:
+      - text: 'A small, slow, fiercely consistent source of truth for the handful of facts the system must agree on -- the current leader, the current config, which worker owns which shard -- kept small and few; not your application''s bulk data'
+        correct: true
+      - 'A general-purpose database for application data, since it is replicated and durable'
+      - 'A cache in front of your database, because quorum reads are fast'
+      - 'A message queue, because watches deliver events'
+    explain: 'etcd is small and slow per write because every write pays for a majority to agree. What you buy is a linearizable key space that survives a minority failure and would rather stop than hand out two answers. You put the few things that must be correct in there and keep them small; bulk application data does not belong.'
+
+  - id: e-write-cost
+    question: 'What does the acknowledgement of an etcd put actually mean?'
+    options:
+      - text: 'A majority of the cluster has durably stored the entry -- for three nodes, the leader plus one follower -- and only then does the leader reply'
+        correct: true
+      - 'The leader has written the entry to its own log, regardless of the followers'
+      - 'All three nodes have the entry, since a write is not done until every node acknowledges'
+      - 'The entry is in memory on the contacted node and will replicate eventually'
+    explain: 'A put goes to the leader, which appends it and ships it to the followers; the write is not acknowledged until a majority has durably stored it. For three nodes that majority is two, so the ack means at least the leader and one follower hold it.'
+
+  - id: e-quorum-formula
+    question: 'For a cluster of N nodes, what is the quorum, and how many failures can three nodes tolerate?'
+    options:
+      - text: 'The quorum is floor(N/2) + 1, so three nodes have a quorum of two and tolerate one failure'
+        correct: true
+      - 'The quorum is N, so three nodes tolerate no failures'
+      - 'The quorum is N/2, so three nodes tolerate one and a half failures'
+      - 'The quorum is 2 for any N, so every cluster tolerates all but two failures'
+    explain: 'Quorum is floor(N/2) + 1: two for three nodes, three for five. Three nodes keep a quorum after losing one; the fourth node that remains cannot form a majority of three alone.'
+
+  - id: e-quorum-size
+    question: 'You run a five-node etcd cluster. How many failures can it tolerate while still serving writes, and why not run four nodes instead of three?'
+    options:
+      - text: 'Five nodes tolerate two failures (quorum three). Four nodes tolerate only one, the same as three, while costing an extra machine and slowing every write, so even sizes are wasteful'
+        correct: true
+      - 'Five nodes tolerate four failures, since only one node is needed to serve reads'
+      - 'Four nodes tolerate two failures, which is why even sizes are preferred'
+      - 'Any cluster tolerates one less than its size, so five tolerates four and four tolerates three'
+    explain: 'Quorum is floor(N/2) + 1: three for five nodes, and also three for four nodes. So four survive only one failure, exactly what three survive, but with an extra machine and an extra ack per commit. Tolerance only rises on the step from one odd size to the next, which is why clusters are sized 3, 5 or 7.'
+
+  - id: e-minority-survives
+    question: 'A three-node cluster loses one node. What happens to the data and to new writes?'
+    options:
+      - text: 'The remaining two still form a quorum, so the key is intact and writes continue; if the lost node was the leader, the other two elect a new one'
+        correct: true
+      - 'All writes stop until the lost node returns, because the cluster is no longer complete'
+      - 'The data is lost, because one of the three copies is gone'
+      - 'The survivors split into two one-node clusters, each serving writes'
+    explain: 'One of three is a minority, so the two survivors are still a majority and the cluster does not miss a beat. The key keeps its value and writes keep committing; a lost leader just triggers an election among the survivors, the failover you built in the kill lesson.'
+
+  - id: e-majority-gone
+    question: 'A three-node etcd cluster loses two nodes. A client sends a write to the survivor and it times out. Is this a bug?'
+    options:
+      - text: 'No -- the survivor cannot reach a majority, so it refuses to commit a write only it has seen, choosing consistency over availability on the minority side; a serializable read can still answer from local state, possibly stale'
+        correct: true
+      - 'Yes -- a healthy node should always accept writes and reconcile them when the others return'
+      - 'Yes -- the survivor should promote itself to a one-node cluster and keep serving writes'
+      - 'No -- but only because the write was malformed, not because of quorum'
+    explain: 'A commit needs a majority to agree, which one node cannot assemble, so writes are refused -- the CP trade in the flesh. A linearizable read also needs a quorum round trip, but a serializable read is answered locally with no quorum, so the survivor can still return a possibly stale value. Promoting the survivor to a one-node cluster is exactly the split brain consensus exists to prevent.'
+
+  - id: e-no-self-promote
+    question: 'Why does the lone survivor not promote itself to a one-node cluster and keep accepting writes?'
+    options:
+      - text: 'That is precisely split brain: if the partition heals and the other side also accepted writes, two sides would have committed conflicting values for the same key'
+        correct: true
+      - 'A single node is too slow to serve writes on its own'
+      - 'etcd forbids clusters smaller than three for licensing reasons'
+      - 'The survivor has no copy of the data, so it has nothing to serve'
+    explain: 'The whole point of requiring a majority is that only one side of any partition can ever hold it, so only one side can commit. A node that declared itself a one-node cluster could commit while another side committed too, and on heal the two would conflict -- the split brain consensus is designed to make impossible.'
+
+  - id: e-linearizable-read
+    question: 'etcd''s default read is a linearizable read. What does it cost, and how does a serializable read differ?'
+    options:
+      - text: 'A linearizable read confirms with a majority that the contacted node is still the leader before answering -- one round trip to the quorum -- while a serializable read returns the node''s local state with no round trip, faster but possibly stale'
+        correct: true
+      - 'A linearizable read is always served from disk, a serializable read from memory; neither contacts other nodes'
+      - 'A serializable read is slower because it must contact every node, while a linearizable read is local'
+      - 'Both reads are identical; the flag only changes the output format'
+    explain: 'A naive local read could be stale -- the leader might have just been deposed -- so the default linearizable read confirms current leadership with a quorum round trip before answering. A serializable read skips that, reading whatever the contacted node has locally: faster, no quorum, and possibly in the past. That is the latency-versus-consistency dial, now a per-request flag.'
+
+  - id: e-lease-def
+    question: 'What is an etcd lease, and what happens to the keys attached to it when the holder stops renewing?'
+    options:
+      - text: 'A lease is an object with a time-to-live that a client renews with keep-alive heartbeats; any key attached to it lives exactly as long as the lease, so when renewal stops the lease expires and etcd deletes every attached key'
+        correct: true
+      - 'A lease is a permanent lock on a key that only an administrator can release'
+      - 'A lease is a copy of a key on every node, kept in sync by replication'
+      - 'A lease is a timestamp attached to a key that records when it was written'
+    explain: 'A lease is a server-side countdown the client resets with keep-alive. Attach a key to it and the key lives as long as the lease does. Stop renewing -- because the process crashed, paused or was partitioned -- and when the TTL runs out etcd deletes the lease and every key attached to it.'
+
+  - id: e-lease-expiry
+    question: 'A client holds leadership by a key attached to a 5-second lease, with a keep-alive running. The client process is killed. What happens, and who makes it happen?'
+    options:
+      - text: 'The keep-alive stops, so the lease is no longer renewed; about a TTL later etcd itself expires the lease and deletes the attached key, as a consensus operation every node agrees on -- no external cleanup needed'
+        correct: true
+      - 'The key stays forever until an administrator deletes it, because etcd cannot know the client died'
+      - 'The key is deleted instantly the moment the process dies, because etcd holds an open connection'
+      - 'Another client must detect the death and delete the key, since etcd only stores data'
+    explain: 'The lease is a server-side countdown reset by keep-alive heartbeats. Kill the client and the heartbeats stop; one TTL later the cluster expires the lease and deletes every attached key, agreed across the majority. Failure detection and cleanup are done by the store, so there is no second system that has to notice the death. The delay is bounded by the TTL, which is why TTLs are kept short.'
+
+  - id: e-single-leader
+    question: 'Why does holding one agreed key under a lease give at-most-one leader, and what stops two standbys from grabbing it at once?'
+    options:
+      - text: 'There is one key, so it has one value and one holder at a time; a production acquire guards the write with a create-only condition -- the lowest create-revision wins -- so two candidates cannot both succeed'
+        correct: true
+      - 'etcd randomly picks one candidate and rejects the others'' connections'
+      - 'Each candidate gets its own key, and the leader is whichever key is alphabetically first'
+      - 'The lease itself enforces exclusivity, so no conditional write is needed'
+    explain: 'Exclusivity comes from there being a single key: one value, one leader. The race where two standbys both see it empty and both write is closed by a conditional write that only succeeds if the key is still absent, expressed as a transaction on create-revision; etcdctl elect packages this as the lowest-create-revision recipe. The lease handles death, the conditional write handles the birth.'
+
+  - id: e-ephemeral
+    question: 'ZooKeeper is the elder in this module''s title. What is the ZooKeeper analogue of an etcd lease?'
+    options:
+      - text: 'An ephemeral node -- a key that exists only for the lifetime of the session that created it, with leadership built on the lowest sequence number'
+        correct: true
+      - 'A watch, which deletes a key when it fires'
+      - 'A transaction log that every client replays to find the leader'
+      - 'A static config file that names the permanent leader'
+    explain: 'ZooKeeper''s ephemeral node is the same idea as an etcd lease: a key that lives exactly as long as the session that made it, so the store detects a dead client and removes its key. Leadership is built on the candidate holding the lowest sequence number, the counterpart of etcd''s lowest create-revision.'
+
+  - id: e-chubby
+    question: 'Google''s Chubby is named as the ancestor of both etcd and ZooKeeper. What idea did it frame?'
+    options:
+      - text: 'Coordination-as-a-service: a small, consistent store you use for the facts your system must agree on, rather than building consensus into each application'
+        correct: true
+      - 'A distributed file system that replaced block storage'
+      - 'A clock-synchronization protocol that removed the need for consensus'
+      - 'A message bus that delivered events without ordering'
+    explain: 'Chubby was Google''s internal lock and coordination service, and it framed the whole idea of coordination-as-a-service -- a small, strongly consistent store other systems lean on for leadership, config and locks. etcd and ZooKeeper carry the same shape of API and the same lessons it named.'
+
+  - id: e-lease-fencing
+    question: 'A leader holding an etcd lease pauses for a long GC. Its lease expires and another client becomes leader. The first wakes up still believing it leads and writes to a shared database. How do you keep that write from corrupting data?'
+    options:
+      - text: 'Send the leadership key''s mod_revision as a fencing token with every write; the resource remembers the highest revision it has seen and rejects the stale leader''s lower one'
+        correct: true
+      - 'Make the lease TTL long enough that a GC pause can never exceed it'
+      - 'Have the leader check its lease is still valid just before writing'
+      - 'Nothing is needed; etcd guarantees the revived leader cannot write because its lease is gone'
+    explain: 'This is the lease-is-not-enough trap. A lease tells you who probably leads; it cannot stop a frozen process from acting on a stale belief, no TTL is safe against an unbounded pause, and a just-before check still has a gap before the write lands. The fix is fencing: etcd''s monotonically increasing mod_revision is the token, the resource keeps the highest it has seen, and any lower write -- the hallmark of a revived old leader -- is refused.'
+
+  - id: e-mod-revision-token
+    question: 'Why is etcd''s mod_revision a trustworthy fencing token, and where does its ordering come from?'
+    options:
+      - text: 'It is the global revision at which the key was last written, and the global revision only ever increases, so each leadership write carries a strictly larger token drawn from the one consistent order etcd maintains'
+        correct: true
+      - 'It is a random number large enough to never repeat'
+      - 'It is the client''s local timestamp, which the resource compares to its clock'
+      - 'It is the lease ID, which grows each time a lease is granted'
+    explain: 'Every modification in etcd gets a slot in a single cluster-wide revision counter that only climbs. A key''s mod_revision is where it was last written in that order, so a newer leadership write always carries a larger number. Because the number comes from a majority-backed total order, it is safe to trust for a fence, unlike a single-node counter that a failover could reissue.'
+
+  - id: e-watch-vs-poll
+    question: 'Your standby workers need to know when the leadership key changes. Why is a watch better than polling the key once a second?'
+    options:
+      - text: 'A watch pushes the change the instant it is committed, with no wasted requests and no delay beyond the network, whereas polling wastes a request per interval and still learns of the change up to one interval late'
+        correct: true
+      - 'A watch is more accurate because polling reads a stale value, while a watch always reads from the leader'
+      - 'Polling cannot detect deletions, so it would never notice the leadership key vanish'
+      - 'A watch reduces load on the client but increases load on etcd'
+    explain: 'The store already records every change in its log, so it can notify you at the moment of the change for free; polling re-asks a question the store could have answered unprompted, paying a request per interval and still lagging by up to one interval. Polling can detect deletions, and watches reduce load on both sides. The real win is immediacy and zero waste.'
+
+  - id: e-global-order
+    question: 'Two workers watch different prefixes in the same cluster -- one watches /a/ and the other /b/. Can they disagree about whether a write to /a/x happened before a write to /b/y?'
+    options:
+      - text: 'No -- every write gets a slot in one cluster-wide revision counter, so the two writes have a definite order that both workers observe consistently; there is a single global order, not one per prefix'
+        correct: true
+      - 'Yes -- each prefix has its own independent revision counter, so cross-prefix order is undefined'
+      - 'Yes -- watches on different prefixes are delivered by different nodes with different clocks'
+      - 'No -- but only if both workers watch through the same node'
+    explain: 'etcd''s revision is a single counter for the entire keyspace, not per key or per prefix, so every modification across all prefixes has one unambiguous position. A write at revision 10 and one at revision 11 are ordered the same way for everyone, whatever node they connect through. That single global order is the shared truth the network alone could never give.'
+
+  - id: e-watch-gap
+    question: 'A worker reads /work/ to catch up on current state, then starts a watch for future changes. What bug does watching from a revision prevent, and how?'
+    options:
+      - text: 'A change committed after the read but before the watch was established would be missed; the read returns the revision it reflects, and starting the watch from that revision plus one makes etcd replay anything in the gap before streaming live'
+        correct: true
+      - 'It prevents the watch from receiving duplicate events, by deduplicating on revision'
+      - 'It prevents events arriving out of order, which a plain watch does not guarantee'
+      - 'There is no bug; a watch always includes everything since the key was created'
+    explain: 'The window between reading current state and the watch starting can swallow a change, and a home-grown coordinator that ignores it silently misses events. etcd closes the window because reads and watches share the revision clock: the read tells you its revision, you start the watch from that revision plus one, and etcd replays the gap then streams live. A plain watch already guarantees order; the revision is about not missing the hand-off.'
+
+  - id: e-replay-history
+    question: 'A restarted worker watches the /work/ prefix from revision 1. What does that give it, and why does it beat a snapshot-plus-query recovery?'
+    options:
+      - text: 'It replays the entire history of the prefix in revision order, so recovery is a deterministic replay from the last revision processed rather than a fragile snapshot plus a what-did-I-miss reconciliation'
+        correct: true
+      - 'It returns only the current value of each key, discarding the history'
+      - 'It blocks until a new write arrives, so the worker starts fresh with no past'
+      - 'It gives a random sample of past events for the worker to verify'
+    explain: 'Because reads and watches speak the same revision, a worker can replay every event from any past revision in order. Rebuilding its view becomes a replay from the last revision it had processed, with no separate snapshot and no error-prone reconciliation query. The single global order turns recovery into a replay.'
+
+  - id: e-coordination-loop
+    question: 'What is the standard etcd coordination loop that Kubernetes controllers run?'
+    options:
+      - text: 'Read the prefix to get current state and its revision, act on what you see, then watch from revision plus one and react to each event in order, forever'
+        correct: true
+      - 'Poll every key every second and diff the results against the last poll'
+      - 'Hold a lock on the whole keyspace, read everything, release, and repeat'
+      - 'Ask the leader directly for a push whenever anything changes, with no revision'
+    explain: 'The loop is read-then-watch: read the prefix for the current state and the revision it reflects, act on it, then watch from that revision plus one and handle each event as it arrives, in the cluster''s single order. Leadership changes, config updates and work appearing all arrive as one ordered stream; you subscribe to the agreement rather than building it.'
+
+  - id: e-read-needs-no-quorum
+    question: 'During a majority loss, a serializable read still answers while a write times out. Why can a read proceed when a commit cannot?'
+    options:
+      - text: 'A serializable read observes existing state from one node and needs no quorum, while a commit establishes new agreed state and so requires a majority to agree'
+        correct: true
+      - 'Reads are cached, so they never touch the cluster at all'
+      - 'A read also needs a quorum, so it only appears to succeed but returns nothing'
+      - 'Writes are slower than reads, so the write simply had not finished yet'
+    explain: 'A commit must get a majority to agree on a new entry, which a lone node cannot do, so it is refused. A serializable read just returns what the contacted node already holds -- possibly stale -- and needs no agreement, so it still answers. That asymmetry is the other half of the CP trade.'
+
+  - id: e-zk-watch-oneshot
+    question: 'How do ZooKeeper watches differ from etcd watches?'
+    options:
+      - text: 'A ZooKeeper watch is a one-shot trigger that fires once and must be re-registered, while an etcd watch is a long-lived, revision-ordered stream of events'
+        correct: true
+      - 'ZooKeeper watches stream forever while etcd watches fire once'
+      - 'Neither supports watches; both require polling'
+      - 'ZooKeeper watches carry no ordering, and neither does etcd'
+    explain: 'ZooKeeper''s watch is a one-shot: it fires a single notification and the client must set it again, which can miss changes between firings unless handled carefully. etcd''s watch is a continuous stream ordered by the global revision, with replay from a past revision -- a design difference worth contrasting.'
+
+  - id: e-etcd-k8s
+    question: 'Where does Kubernetes keep its entire cluster state, and what does that illustrate about etcd?'
+    options:
+      - text: 'In etcd -- which is why a small, consistent consensus store quietly holds container orchestration together: it stores the few facts that must be agreed, not bulk data'
+        correct: true
+      - 'In a relational database, because cluster state is highly structured'
+      - 'In each node''s local memory, synced over gossip'
+      - 'In etcd, used as a high-throughput data lake for logs and metrics'
+    explain: 'Kubernetes stores all of its cluster state in etcd, which is the canonical example of what a consensus store is for: the small set of facts the system must agree on, kept consistent and durable. It is not where you put logs, metrics or bulk data.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `etcdnet` that the three etcd nodes share.'
+    accept:
+      - docker network create etcdnet
+    pattern: '^docker network create etcdnet$'
+    explain: 'The members find each other by name on a user-defined network, so etcd1, etcd2 and etcd3 resolve.'
+
+  - id: e-cmd-wait-health
+    kind: command
+    question: 'Wait up to 60 seconds for the cluster to report healthy by polling etcd1, rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec etcd1 etcdctl endpoint health" --timeout 60'
+    pattern: '^wait-for "docker exec etcd1 etcdctl endpoint health" --timeout 60$'
+    explain: 'A node reports healthy only once it is part of a working quorum, so polling endpoint health is how you wait for the cluster to form instead of betting on a sleep.'
+
+  - id: e-cmd-member-list
+    kind: command
+    question: 'List the cluster''s members as a table, asking through etcd1.'
+    accept:
+      - docker exec etcd1 etcdctl member list -w table
+    pattern: '^docker exec etcd1 etcdctl member list -w table$'
+    explain: 'member list shows the ID, status and name of every node, which is how you confirm the three joined as one cluster.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Fan a status request out to every endpoint and print it as a table, through etcd1, to see which node is the leader.'
+    accept:
+      - docker exec etcd1 etcdctl endpoint status --cluster -w table
+    pattern: '^docker exec etcd1 etcdctl endpoint status --cluster -w table$'
+    explain: '--cluster asks every node for its view; the IS LEADER column shows exactly one true, the Raft leader elected for you.'
+
+  - id: e-cmd-put
+    kind: command
+    question: 'Through etcd1, write the key /config/leader with the value etcd1.'
+    accept:
+      - docker exec etcd1 etcdctl put /config/leader etcd1
+    pattern: '^docker exec etcd1 etcdctl put /config/leader etcd1$'
+    explain: 'The put goes to the leader and the OK means a majority has it, so every node can read it back.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Read the key /config/leader through etcd3.'
+    accept:
+      - docker exec etcd3 etcdctl get /config/leader
+    pattern: '^docker exec etcd3 etcdctl get /config/leader$'
+    explain: 'Reading through a different node than you wrote to proves there is one log all three nodes replay.'
+
+  - id: e-cmd-stop
+    kind: command
+    question: 'Stop the node etcd3 to take a minority of one out of the cluster.'
+    accept:
+      - docker stop etcd3
+    pattern: '^docker stop etcd3$'
+    explain: 'Stopping one of three leaves two, which is still a quorum, so the cluster keeps serving.'
+
+  - id: e-cmd-serializable
+    kind: command
+    question: 'Read /config/leader from etcd1 with a serializable (local, no-quorum) consistency so it answers even without a majority.'
+    accept:
+      - docker exec etcd1 etcdctl get /config/leader --consistency=s
+    pattern: '^docker exec etcd1 etcdctl get /config/leader --consistency=s$'
+    explain: 'A serializable read returns the contacted node''s local state with no quorum round trip -- faster, and possibly stale -- which is why a lone survivor can still answer it.'
+
+  - id: e-cmd-lease-grant
+    kind: command
+    question: 'Grant a 5-second lease on etcd1, whose returned ID you will attach a leadership key to.'
+    accept:
+      - docker exec etcd1 etcdctl lease grant 5
+    pattern: '^docker exec etcd1 etcdctl lease grant 5$'
+    explain: 'The grant prints a lease ID; a key attached to that lease lives only as long as the lease is renewed.'
+
+  - id: e-cmd-watch
+    kind: command
+    question: 'Watch the /work/ prefix on etcd1, printing each change event in the simple format.'
+    accept:
+      - docker exec etcd1 etcdctl watch --prefix /work/ -w simple
+    pattern: '^docker exec etcd1 etcdctl watch --prefix /work/ -w simple$'
+    explain: 'A prefix watch streams an event for every key created, updated or deleted under /work/, in the cluster''s revision order.'
+
+  - id: e-cmd-del
+    kind: command
+    question: 'Delete the key /election/leader on etcd1 to clear the old election before a new one.'
+    accept:
+      - docker exec etcd1 etcdctl del /election/leader
+    pattern: '^docker exec etcd1 etcdctl del /election/leader$'
+    explain: 'Clearing the leadership key resets the election so the next candidate can take it under a fresh lease.'
+
+practical:
+  intro: |
+    Each task runs the same three-node etcd cluster the lessons use -- `etcd1`, `etcd2`, `etcd3` on
+    `etcdnet` -- and captures the transient moment with `cap` so the checks assert an invariant rather
+    than racing a node loss, a lease expiry or a live watch stream.
+  setup: docker pull -q quay.io/coreos/etcd:v3.5.17
+  tasks:
+    - id: p-quorum
+      title: "A key through a node loss, and a write through a quorum loss"
+      goal: |
+        The setup has built a three-node etcd cluster (`etcd1`, `etcd2`, `etcd3`) on `etcdnet` and
+        waited for it to be healthy. Show that a minority loss is survivable and a majority loss is not.
+
+        1. Write the key `/config/owner` with the value `alpha`.
+        2. Stop `etcd3` (a minority of one). Wait until the remaining two report healthy, then read
+           `/config/owner` back. It must still be `alpha`. Capture event `after_minority` with field
+           `val=<the value you read>`.
+        3. Stop `etcd2` as well. The cluster has now lost its majority. Attempt a write of
+           `/config/owner` with value `beta`, using a short command timeout so it does not hang. It will
+           fail. Capture event `majority_write` with `ok=1` if the write somehow succeeded and `ok=0` if
+           it failed or timed out.
+
+        The write failure is a timing-sensitive moment, so capture it to evidence rather than letting a
+        check race it.
+      hints:
+        - "etcdctl put and get run inside any surviving container: docker exec etcd1 etcdctl put /config/owner alpha."
+        - "After stopping etcd3, wait-for health against the two live endpoints with --endpoints=http://etcd1:2379,http://etcd2:2379 before reading."
+        - "Give the losing write a short budget: etcdctl --command-timeout=3s put ... ; append cap majority_write ok=1 on success and ok=0 on failure with the shell's && / ||."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f etcd1 etcd2 etcd3 >/dev/null 2>&1
+        docker network rm etcdnet >/dev/null 2>&1
+        docker network create etcdnet >/dev/null
+        ETCD=quay.io/coreos/etcd:v3.5.17
+        CLUSTER="etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+        for n in 1 2 3; do
+          docker run -d --name etcd$n --network etcdnet $ETCD \
+            /usr/local/bin/etcd --name etcd$n \
+            --initial-advertise-peer-urls http://etcd$n:2380 \
+            --listen-peer-urls http://0.0.0.0:2380 \
+            --listen-client-urls http://0.0.0.0:2379 \
+            --advertise-client-urls http://etcd$n:2379 \
+            --initial-cluster-token lab-cluster \
+            --initial-cluster "$CLUSTER" --initial-cluster-state new >/dev/null
+        done
+        wait-for "docker exec etcd1 etcdctl endpoint health" --timeout 60
+      checks:
+        - name: "the key survived the minority loss with its value intact"
+          run: assert-evidence after_minority --where val=alpha >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the write was refused once the majority was gone"
+          run: assert-evidence majority_write --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "two nodes were stopped, leaving one survivor"
+          run: docker ps --format '{{.Names}}' | grep -cE '^(etcd1|etcd2|etcd3)$'
+          expect: "1"
+          within: 30
+      solution: |
+        docker exec etcd1 etcdctl put /config/owner alpha
+        docker stop etcd3
+        wait-for "docker exec etcd1 etcdctl --endpoints=http://etcd1:2379,http://etcd2:2379 endpoint health" --timeout 30
+        VAL=$(docker exec etcd1 etcdctl --endpoints=http://etcd1:2379,http://etcd2:2379 get /config/owner --print-value-only | tr -d '\r\n')
+        cap after_minority val=$VAL
+        docker stop etcd2
+        docker exec etcd1 etcdctl --command-timeout=3s put /config/owner beta && cap majority_write ok=1 || cap majority_write ok=0
+
+    - id: p-lease-handoff
+      title: "Elect a leader, kill it, and prove leadership moved"
+      goal: |
+        The setup has built a healthy three-node etcd cluster (`etcd1`, `etcd2`, `etcd3`) and cleared
+        any old election key. Elect a leader with a lease, let the holder die, and show another client
+        take over, capturing the handoff as evidence.
+
+        Model the leader's death the way the cluster sees it: a holder that stops renewing its lease. So
+        `worker-A` takes a short lease and does not renew it, and `worker-B` takes a longer one when it
+        succeeds.
+
+        1. Grant a 3-second lease, write `/election/leader` with value `worker-A` attached to it, and do
+           not renew it. Read the key back and capture event `leader` with field `who=worker-A`.
+        2. Wait for `/election/leader` to disappear -- that is etcd expiring the unrenewed lease and
+           deleting its key.
+        3. Grant a fresh 60-second lease, write `/election/leader` with value `worker-B` attached, and
+           capture event `leader` with `who=worker-B`.
+
+        The expiry is timing-sensitive, so wait for the key to vanish rather than sleeping, and record
+        each holder as it takes over.
+      hints:
+        - "A lease grant prints two words; the ID is the second: LID=$(docker exec etcd1 etcdctl lease grant 3 | awk '{print $2}')."
+        - "Attach the key with --lease: docker exec etcd1 etcdctl put /election/leader worker-A --lease=$LID ; do not renew it, so it expires like a dead client."
+        - "Wait for the empty key before taking over: wait-for 'test -z \"$(docker exec etcd1 etcdctl get /election/leader --print-value-only)\"' --timeout 15."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f etcd1 etcd2 etcd3 >/dev/null 2>&1
+        docker network rm etcdnet >/dev/null 2>&1
+        docker network create etcdnet >/dev/null
+        ETCD=quay.io/coreos/etcd:v3.5.17
+        CLUSTER="etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+        for n in 1 2 3; do
+          docker run -d --name etcd$n --network etcdnet $ETCD \
+            /usr/local/bin/etcd --name etcd$n \
+            --initial-advertise-peer-urls http://etcd$n:2380 \
+            --listen-peer-urls http://0.0.0.0:2380 \
+            --listen-client-urls http://0.0.0.0:2379 \
+            --advertise-client-urls http://etcd$n:2379 \
+            --initial-cluster-token lab-cluster \
+            --initial-cluster "$CLUSTER" --initial-cluster-state new >/dev/null
+        done
+        wait-for "docker exec etcd1 etcdctl endpoint health" --timeout 60
+        docker exec etcd1 etcdctl del /election/leader >/dev/null 2>&1
+      checks:
+        - name: "worker-A was recorded as the first leader"
+          run: assert-evidence leader --where who=worker-A >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "worker-B took over after the handoff"
+          run: assert-evidence leader --where who=worker-B >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the key now names exactly one leader, worker-B"
+          run: docker exec etcd1 etcdctl get /election/leader --print-value-only | tr -d '\r\n'
+          expect: worker-B
+          within: 15
+      solution: |
+        LID=$(docker exec etcd1 etcdctl lease grant 3 | awk '{print $2}')
+        docker exec etcd1 etcdctl put /election/leader worker-A --lease=$LID
+        cap leader who=$(docker exec etcd1 etcdctl get /election/leader --print-value-only | tr -d '\r\n')
+        wait-for 'test -z "$(docker exec etcd1 etcdctl get /election/leader --print-value-only)"' --timeout 15
+        LID_B=$(docker exec etcd1 etcdctl lease grant 60 | awk '{print $2}')
+        docker exec etcd1 etcdctl put /election/leader worker-B --lease=$LID_B
+        cap leader who=worker-B
+
+    - id: p-watch-ordering
+      title: "Prove the watch ordering guarantee"
+      goal: |
+        The setup has built a healthy three-node etcd cluster (`etcd1`, `etcd2`, `etcd3`) and cleared
+        the `/work/` prefix. Show that a watch delivers changes in the cluster's single global order.
+
+        1. Record the cluster's current revision before you write anything (watch from here so you miss
+           nothing).
+        2. Write three keys under `/work/` in this exact order: `/work/q1`=`first`,
+           `/work/q2`=`second`, `/work/q3`=`third`.
+        3. Replay the events with a bounded watch over the `/work/` prefix, starting from the revision
+           you recorded, into the file `watch.out`.
+
+        The replay from a fixed revision is deterministic -- it returns the historical events in
+        revision order every time -- so you assert on the ordered values in `watch.out`, not on a live
+        stream.
+      folder: /home/learner/lab/exam-etcd-watch
+      hints:
+        - "Read the current revision: REV=$(docker exec etcd1 etcdctl endpoint status -w json | grep -oE '\"revision\":[0-9]+' | head -1 | grep -oE '[0-9]+')."
+        - "Bound the replay with the host's timeout so the watch does not block forever: timeout 4 docker exec etcd1 etcdctl watch --prefix /work/ --rev=$REV -w simple > watch.out 2>&1 || true."
+        - "With -w simple each event is three lines (PUT, key, value); the value lines in order are first, second, third."
+      setup: |
+        docker rm -f etcd1 etcd2 etcd3 >/dev/null 2>&1
+        docker network rm etcdnet >/dev/null 2>&1
+        docker network create etcdnet >/dev/null
+        mkdir -p /home/learner/lab/exam-etcd-watch
+        rm -f /home/learner/lab/exam-etcd-watch/*.out
+        ETCD=quay.io/coreos/etcd:v3.5.17
+        CLUSTER="etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380"
+        for n in 1 2 3; do
+          docker run -d --name etcd$n --network etcdnet $ETCD \
+            /usr/local/bin/etcd --name etcd$n \
+            --initial-advertise-peer-urls http://etcd$n:2380 \
+            --listen-peer-urls http://0.0.0.0:2380 \
+            --listen-client-urls http://0.0.0.0:2379 \
+            --advertise-client-urls http://etcd$n:2379 \
+            --initial-cluster-token lab-cluster \
+            --initial-cluster "$CLUSTER" --initial-cluster-state new >/dev/null
+        done
+        wait-for "docker exec etcd1 etcdctl endpoint health" --timeout 60
+        docker exec etcd1 etcdctl del /work/ --prefix >/dev/null 2>&1
+      checks:
+        - name: "the watch delivered the three values in the order they were written"
+          run: cd /home/learner/lab/exam-etcd-watch && grep -E '^(first|second|third)$' watch.out | tr -d '\r'
+          expect: |
+            first
+            second
+            third
+        - name: "the write landed under the prefix"
+          run: docker exec etcd1 etcdctl get /work/q2 --print-value-only | tr -d '\r\n'
+          expect: second
+          within: 15
+        - name: "the replay captured exactly three put events"
+          run: cd /home/learner/lab/exam-etcd-watch && grep -c '^PUT$' watch.out
+          expect: "3"
+      solution: |
+        cd /home/learner/lab/exam-etcd-watch
+        REV=$(docker exec etcd1 etcdctl endpoint status -w json | grep -oE '"revision":[0-9]+' | head -1 | grep -oE '[0-9]+')
+        docker exec etcd1 etcdctl put /work/q1 first
+        docker exec etcd1 etcdctl put /work/q2 second
+        docker exec etcd1 etcdctl put /work/q3 third
+        timeout 4 docker exec etcd1 etcdctl watch --prefix /work/ --rev=$REV -w simple > watch.out 2>&1 || true

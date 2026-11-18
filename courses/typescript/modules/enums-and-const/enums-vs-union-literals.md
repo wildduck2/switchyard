@@ -1,7 +1,7 @@
 ---
 id: enums-vs-union-literals
 title: "Enums versus union literals"
-summary: "An enum and a union of string literals both model a closed set of named values, and for many jobs they are interchangeable — but they compile to different things. An enum leaves a runtime object behind and must be compiled before it runs; a union of literals is pure type information that erases to nothing, so a `\"up\"` stays a plain string. This lesson puts the two side by side: it checks that each rejects an outside value, reads the JavaScript each produces, and lays out the trade — the enum's runtime object against the union's zero footprint and plainer values — so you can pick per situation."
+summary: "An enum and a union of string literals both model a closed set of named values, and for many jobs they are interchangeable, but they compile to different things. An enum leaves a runtime object behind and must be compiled before it runs; a union of literals is pure type information that erases to nothing, so a `\"up\"` stays a plain string. This lesson puts the two side by side: it checks that each rejects an outside value, reads the JavaScript each produces, and lays out the trade (the enum's runtime object against the union's zero footprint and plainer values) so you can pick per situation."
 minutes: 24
 objectives:
   - "Model the same closed set as an enum and as a union of string literals"
@@ -42,11 +42,11 @@ enum DirectionEnum {
 type DirectionUnion = "up" | "down" | "left" | "right"
 ```
 
-Both say "one of these four." A function taking `DirectionEnum` and a function taking `DirectionUnion` both reject anything outside the set. The difference is not in the type checking — it is in what survives to runtime. Start with what they share.
+Both say "one of these four." A function taking `DirectionEnum` and a function taking `DirectionUnion` both reject anything outside the set. The difference is not in the type checking: it is in what survives to runtime. Start with what they share.
 
 ## Both reject an outsider
 
-Give each one a value it does not allow and the compiler stops you the same way. This used to be a real gap — older TypeScript let any number flow into a numeric enum — but a modern compiler guards both:
+Give each one a value it does not allow and the compiler stops you the same way. This used to be a real gap (older TypeScript let any number flow into a numeric enum), but a modern compiler guards both:
 
 ```console runnable
 $ mkdir -p ~/lab/enums-and-const/vs-union
@@ -74,17 +74,17 @@ Two errors, the same code `TS2322`. `5` is not a member of `Dir`, and `"left"` i
 id: evu-both-reject
 question: "What happens with `const a: Dir = 5` for `enum Dir { Up, Down }` in modern TypeScript?"
 options:
-  - text: "`TS2322` — `5` is not a member of `Dir`, exactly as an out-of-set string fails a union"
+  - text: "`TS2322`: `5` is not a member of `Dir`, exactly as an out-of-set string fails a union"
     correct: true
-  - "It compiles — any number is assignable to a numeric enum"
-  - "`TS2345` — wrong argument type"
+  - "It compiles: any number is assignable to a numeric enum"
+  - "`TS2345`: wrong argument type"
   - "A runtime error only"
 explain: "Modern TypeScript rejects a numeric literal that is not an enum member, so a numeric enum is as closed as a union of literals. Both report `TS2322` for an outside value."
 ```
 
 ## What each leaves at runtime
 
-Now compile each and read the output. The enum you already know — it emits an object and must be compiled before it runs. The union is the contrast:
+Now compile each and read the output. The enum you already know: it emits an object and must be compiled before it runs. The union is the contrast:
 
 ```console runnable
 $ cat > unionlit.ts <<'EOF'
@@ -111,7 +111,7 @@ const chosen = "left";
 console.log(chosen);
 ```
 
-The `Direction` type is **gone**. There is no object, no list of directions, nothing — the type guided the compiler and then erased, exactly like every type before enums. What is left is plain JavaScript where a direction is just the string `"up"`. And because nothing enum-shaped remains, you can run the source directly, no compile step needed:
+The `Direction` type is **gone**. There is no object, no list of directions, nothing: the type guided the compiler and then erased, exactly like every type before enums. What is left is plain JavaScript where a direction is just the string `"up"`. And because nothing enum-shaped remains, you can run the source directly, no compile step needed:
 
 ```console runnable
 $ node unionlit.ts
@@ -119,19 +119,19 @@ moving up
 left
 ```
 
-That is the whole trade in one view. The enum gives you a runtime object — iterable with `Object.values`, with a numeric reverse mapping — at the cost of emitted code, a compile step, and values like `Direction.Up` you must import and reference. The union gives you none of that object, and in exchange costs nothing at runtime: the value is a bare, self-describing string you write as `"up"` and log as `"up"`.
+That is the whole trade in one view. The enum gives you a runtime object (iterable with `Object.values`, with a numeric reverse mapping) at the cost of emitted code, a compile step, and values like `Direction.Up` you must import and reference. The union gives you none of that object, and in exchange costs nothing at runtime: the value is a bare, self-describing string you write as `"up"` and log as `"up"`.
 
 ## Picking one
 
-Lean to a **union of string literals** when the set is simple data — a status, a variant, a React prop, a key in a config object. It is lighter, the values read plainly in logs and payloads, and it sidesteps every enum footgun: no compile-before-run, no `isolatedModules` trouble, no numeric reverse-mapping surprises. Most "one of these strings" cases want a union.
+Lean to a **union of string literals** when the set is simple data: a status, a variant, a React prop, a key in a config object. It is lighter, the values read plainly in logs and payloads, and it sidesteps every enum footgun: no compile-before-run, no `isolatedModules` trouble, no numeric reverse-mapping surprises. Most "one of these strings" cases want a union.
 
-Reach for an **enum** when you genuinely need the runtime object the union does not give you: a single named thing to iterate over, pass around, or import as a namespace of constants. Even then, the next lesson shows that a plain object frozen with `as const` covers most of that ground while keeping the union's lightness — which is why modern TypeScript leans away from enums. The full decision is this module's last lesson, on modeling closed sets.
+Reach for an **enum** when you genuinely need the runtime object the union does not give you: a single named thing to iterate over, pass around, or import as a namespace of constants. Even then, the next lesson shows that a plain object frozen with `as const` covers most of that ground while keeping the union's lightness, which is why modern TypeScript leans away from enums. The full decision is this module's last lesson, on modeling closed sets.
 
 ```quiz
 id: evu-runtime
 question: "What does a `type D = \"a\" | \"b\"` union compile to in the emitted JavaScript?"
 options:
-  - text: "Nothing — it is erased, like every other type; the value stays a plain string"
+  - text: "Nothing: it is erased, like every other type; the value stays a plain string"
     correct: true
   - "An object `{ a: \"a\", b: \"b\" }`, like an enum"
   - "A frozen array `[\"a\", \"b\"]`"
@@ -142,7 +142,7 @@ explain: "A union of literals is pure type information. It erases completely, le
 ```mistakes
 - **Picking an enum for a plain string set out of habit.** A union of literals is lighter and the values self-describe. Reach for an enum only when you need its runtime object.
 - **Expecting to iterate a union at runtime.** A union erases, so there is no list to loop over. If you need the members at runtime, use an `as const` array or object (next lesson), or an enum.
-- **Assuming a numeric enum accepts any number.** Modern TypeScript rejects a non-member number with `TS2322`, so that old reason to prefer unions no longer applies — the runtime trade does.
+- **Assuming a numeric enum accepts any number.** Modern TypeScript rejects a non-member number with `TS2322`, so that old reason to prefer unions no longer applies, but the runtime trade does.
 - **Mixing both for one concept.** Model a given set one way. Maintaining an enum and a parallel union of the same values is two sources of truth that drift.
 ```
 
@@ -164,7 +164,7 @@ setup: |
 hints:
   - 'A union of literals is a type; it needs no runtime object.'
   - 'Because there is no enum, `node mode.ts` runs directly.'
-  - 'Compile with `tsc mode.ts` and grep `mode.js` — the word `Mode` should not appear.'
+  - 'Compile with `tsc mode.ts` and grep `mode.js`: the word `Mode` should not appear.'
 checks:
   - name: The union value runs directly
     run: cd /home/learner/lab/enums-and-const/vs-union && node mode.ts
@@ -188,7 +188,7 @@ solution: |
 id: evu-both-closed
 title: Confirm both close the set
 goal: |
-  Still in `~/lab/enums-and-const/vs-union`, write `closed.ts` that declares both `enum Color { Red, Green }` and `type Shade = "light" | "dark"`, then assigns an out-of-set value to each: `const c: Color = 9` and `const s: Shade = "bright"`. Type-check it and confirm the compiler reports two `TS2322` errors — one for each.
+  Still in `~/lab/enums-and-const/vs-union`, write `closed.ts` that declares both `enum Color { Red, Green }` and `type Shade = "light" | "dark"`, then assigns an out-of-set value to each: `const c: Color = 9` and `const s: Shade = "bright"`. Type-check it and confirm the compiler reports two `TS2322` errors, one for each.
 setup: |
   mkdir -p /home/learner/lab/enums-and-const/vs-union
 hints:

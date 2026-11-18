@@ -26,7 +26,7 @@ resources:
 ---
 
 `lag` and `lead` do not summarise anything. They reach into another row of the same partition and
-hand back one of its values — the row before, or the row after, in the window's order. Almost every
+hand back one of its values: the row before, or the row after, in the window's order. Almost every
 *compared with last time* question in SQL is one of these two.
 
 The fixture is a small series of daily readings with three features that matter: two equal values in
@@ -94,7 +94,7 @@ $ psql -c "select day, t, t - lag(t) over w as change from rd where city = 'oslo
 ```
 
 `4` is `14 - 10`, `0` is the flat pair, `-5` is `9 - 14`. The three blanks are arithmetic on a null,
-which is null — day 1 has no previous row, day 6 has no reading, and day 7's previous reading is
+which is null: day 1 has no previous row, day 6 has no reading, and day 7's previous reading is
 missing. A `change` column computed this way answers *null* for every row where the answer is not
 known, which is the honest answer, and [[filtering-in-depth]] is why.
 
@@ -115,7 +115,7 @@ $ psql -c "select day, t, round(100.0 * (t - lag(t) over w) / lag(t) over w, 1) 
 ```
 
 Reading 14 after 10 is `40.0` per cent up; 9 after 14 is `35.7` per cent down. Note that `lag(t)` is
-written twice and the window is named once — two identical windows are one window node, as the
+written twice and the window is named once: two identical windows are one window node, as the
 `the-over-clause` lesson measured, so this costs no more than the difference did.
 
 ## A default for the ends
@@ -177,7 +177,7 @@ $ psql -c "select day, t, lag(t, 2) over w as back2, lead(t, 2) over w as fwd2 f
 ```
 
 Two rows, not two days: day 5's `back2` is day 2's `14`, skipping over day 3, and the missing day 4
-is not a row so it is not counted. Rows, always — if you mean two *days* back on a series with
+is not a row so it is not counted. Rows, always: if you mean two *days* back on a series with
 gaps, you want a `RANGE` frame with an interval, from the frames lesson, or a join against a
 generated series of days.
 
@@ -273,7 +273,7 @@ $ psql -c "select day, t, lag(t, 1, 0.5) over w as prev, pg_typeof(lag(t, 1, 0.5
 (3 rows)
 ```
 
-`t` is an `integer`, the default is a `numeric`, and the result is `numeric` for every row — the
+`t` is an `integer`, the default is a `numeric`, and the result is `numeric` for every row: the
 usual type resolution, applied to the pair. That is a real surprise when a downstream cast or an
 index was expecting an integer.
 
@@ -301,7 +301,7 @@ has no `prev`. This is what makes the pair usable on real data: one window, ever
 only with itself.
 
 Without a partition, the series run into each other. That is the bug you get from forgetting
-`PARTITION BY`, and it is quiet — the numbers look plausible.
+`PARTITION BY`, and it is quiet: the numbers look plausible.
 
 ## Ties, again
 
@@ -325,7 +325,7 @@ The two columns agree here, and only the second one is *guaranteed* to. Rows 2 a
 so with `order by t` alone the engine was free to put either first; the one it put second sees `14`
 as its `prev` and the one it put first sees `12`. Add `id` and the question has an answer. The null
 row sorts last, by the usual `NULLS LAST` default for an ascending order, and its `prev` is the last
-non-null — `lag` has no opinion about nulls in the ordering column either way.
+non-null: `lag` has no opinion about nulls in the ordering column either way.
 
 ## Nothing to order by
 
@@ -367,7 +367,7 @@ $ psql -c "select day, t, lag(t) over (order by day rows between 1 preceding and
 (6 rows)
 ```
 
-The second window's frame is a single row — this one — and `lead` still returned the next row's
+The second window's frame is a single row (this one) and `lead` still returned the next row's
 value. The `first-last-and-nth` lesson covers the three functions in this family that *do* read the
 frame, and the mistake the default frame causes there.
 
@@ -390,7 +390,7 @@ LINE 1: select day, lag(t) ignore nulls over (order by day) from rd ...
 ```
 
 When *the last reading that was not null* is what you need, the way to get it in PostgreSQL is a
-window aggregate over a frame — `max(t) over (order by day rows between unbounded preceding and
+window aggregate over a frame: `max(t) over (order by day rows between unbounded preceding and
 current row)` if the series only rises, or a two-step query that first marks the non-null rows.
 There is no single function for it.
 
@@ -426,7 +426,7 @@ LINE 1: select city, sum(lag(t) over (order by day)) from rd group b...
 
 Both are the same rule from a different angle: windows are evaluated in one pass over one level of
 the query, so anything built *on* a window result belongs to the level above. The fix is always the
-same — compute the `lag` in a subquery or a CTE, then aggregate its column in the outer query. The
+same: compute the `lag` in a subquery or a CTE, then aggregate its column in the outer query. The
 next section is that fix in use.
 
 ## Gaps and runs
@@ -446,7 +446,7 @@ $ psql -c "select day, lead(day) over w as next_day, lead(day) over w - day as s
 (6 rows)
 ```
 
-A `step` of more than 1 is a hole in the series — one row, day 3, says day 4 is missing. Filtering
+A `step` of more than 1 is a hole in the series: one row, day 3, says day 4 is missing. Filtering
 `step > 1` in an outer query is a gap report, and it needs no calendar table.
 
 The second is finding where a value changes:
@@ -487,7 +487,7 @@ $ psql -c "select day, t, grp, min(day) over (partition by grp) as run_start, co
 ```
 
 `grp` counts how many changes have happened so far, so every row of an unbroken run carries the same
-number — the two 14s are both in group 2, and `run_len` is 2 for both. That pattern has a name,
+number: the two 14s are both in group 2, and `run_len` is 2 for both. That pattern has a name,
 *gaps and islands*, and it is the standard answer to questions about consecutive anything: days a
 service stayed up, weeks a figure held, rows that belong to one session.
 
@@ -533,8 +533,8 @@ Aggregate (actual rows=1.00 loops=1)
 ```
 
 `17kB` against `48kB`: the node holds the rows between the current one and the one it has to reach,
-and a wider reach holds more. `lead` is the same story — it reads ahead by the offset and keeps what
-it has read — and neither is anywhere near the `882kB` an `OVER ()` needed, because neither has to
+and a wider reach holds more. `lead` is the same story: it reads ahead by the offset and keeps what
+it has read, and neither is anywhere near the `882kB` an `OVER ()` needed, because neither has to
 hold the whole partition.
 
 ```console runnable
@@ -560,7 +560,7 @@ $ mysql learner -N -B -e "drop table if exists r; create table r (d int, v int);
 7	12	9	NULL	14
 ```
 
-Same answers; the only difference is how each prints a null — SQLite as nothing at all, MySQL as the
+Same answers; the only difference is how each prints a null: SQLite as nothing at all, MySQL as the
 word. Neither has `IGNORE NULLS` either:
 
 ```console runnable

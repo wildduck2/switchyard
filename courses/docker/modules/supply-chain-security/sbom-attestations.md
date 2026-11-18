@@ -55,7 +55,7 @@ docker buildx build --sbom=true -t localhost:5000/app:1 --push .
 
 Engine 29 uses the containerd image store by default, and the sandbox does. On a host with the classic store, build with a `docker-container` builder and `--push`.
 
-A push without `--sbom` gets no SBOM. It still gets an attestation manifest, and that manifest holds provenance only — which is visible as one layer against two:
+A push without `--sbom` gets no SBOM. It still gets an attestation manifest, and that manifest holds provenance only, which is visible as one layer against two:
 
 ```console runnable
 $ docker buildx imagetools inspect --raw localhost:5000/sb/nosbom:1 | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture) \(.annotations["vnd.docker.reference.type"] // "-")"'
@@ -188,7 +188,7 @@ $ docker buildx imagetools inspect localhost:5000/sb/multi:1 --format '{{json (i
 26
 ```
 
-`null`, not an error and not an empty list — a template reaching for a key that is not there. A script that checks "does this image list OpenSSL" and reads `.SBOM.SPDX` will answer "no" for every multi-platform image it is ever given. Name the platform.
+`null`, not an error and not an empty list: a template reaching for a key that is not there. A script that checks "does this image list OpenSSL" and reads `.SBOM.SPDX` will answer "no" for every multi-platform image it is ever given. Name the platform.
 
 ## Build stages and the build context
 
@@ -210,7 +210,7 @@ $ docker buildx imagetools inspect localhost:5000/sb/ms:1 --format '{{json .SBOM
 jq 1.8.2 pkg:generic/jq@1.8.2
 ```
 
-One line. `pkg:generic/` is the giveaway: an apk package would be `pkg:apk/alpine/jq@1.8.2-r0`, so this came from reading the binary, not from any package database — which is why the version is `1.8.2` and not Alpine's `1.8.2-r0`. Oniguruma is not in the list at all, and it is certainly in the image:
+One line. `pkg:generic/` is the giveaway: an apk package would be `pkg:apk/alpine/jq@1.8.2-r0`, so this came from reading the binary, not from any package database, which is why the version is `1.8.2` and not Alpine's `1.8.2-r0`. Oniguruma is not in the list at all, and it is certainly in the image:
 
 ```console runnable
 $ docker run --rm localhost:5000/sb/ms:1 sh -c 'ls -1 /usr/lib/libonig.so.5 && jq --version'
@@ -218,7 +218,7 @@ $ docker run --rm localhost:5000/sb/ms:1 sh -c 'ls -1 /usr/lib/libonig.so.5 && j
 jq-1.8.2
 ```
 
-The whole document is 17 packages — the base image's apk list, plus `jq` recognized from its binary, and nothing for the two libraries copied beside it. `ARG BUILDKIT_SBOM_SCAN_STAGE=true` inside a stage asks for that stage to be scanned too:
+The whole document is 17 packages (the base image's apk list, plus `jq` recognized from its binary, and nothing for the two libraries copied beside it). `ARG BUILDKIT_SBOM_SCAN_STAGE=true` inside a stage asks for that stage to be scanned too:
 
 ```dockerfile
 FROM alpine:3.22 AS tools
@@ -316,7 +316,7 @@ $ docker buildx imagetools inspect localhost:5000/sb/go:1 --format '{{json .SBOM
 1
 ```
 
-An image with no package manager, no shell and one file, and the SBOM still names the dependency and the toolchain version — because the Go linker writes that table into the binary and Syft reads it. The module's own version is `UNKNOWN`, since a `go build` of local source has no version to report; `-ldflags` or a VCS-stamped build is what fills that in.
+An image with no package manager, no shell and one file, and the SBOM still names the dependency and the toolchain version, because the Go linker writes that table into the binary and Syft reads it. The module's own version is `UNKNOWN`, since a `go build` of local source has no version to report; `-ldflags` or a VCS-stamped build is what fills that in.
 
 ```quiz
 id: deleted-db
@@ -348,7 +348,7 @@ $ ls -l out/sbom.spdx.json
 -rw------- 1 learner learner 168586 Oct 13 12:41 out/sbom.spdx.json
 ```
 
-Mode 600 and yours, since the client writes every file as the user who ran the build, sitting beside `usr` and `var` as though it were part of the root filesystem. Nothing writes `provenance.json` next to it — the local exporter takes the attestation you asked for and no more.
+Mode 600 and yours, since the client writes every file as the user who ran the build, sitting beside `usr` and `var` as though it were part of the root filesystem. Nothing writes `provenance.json` next to it: the local exporter takes the attestation you asked for and no more.
 
 It is the whole in-toto statement, not the SPDX document, which is the thing that trips up a first read:
 
@@ -399,7 +399,7 @@ CycloneDX
 17
 ```
 
-A second or two each, with no vulnerability database involved — this is inventory, not scanning. Same SPDX version BuildKit produced, and CycloneDX 1.7 as the alternative. The counts differ by one because the formats disagree about whether the document's own subject is a component.
+A second or two each, with no vulnerability database involved: this is inventory, not scanning. Same SPDX version BuildKit produced, and CycloneDX 1.7 as the alternative. The counts differ by one because the formats disagree about whether the document's own subject is a component.
 
 ```command
 id: push-with-sbom

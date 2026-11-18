@@ -1,7 +1,7 @@
 ---
 id: changelogs-and-releases
 title: "Changelogs and releases"
-summary: "Hand-maintained versions and changelogs drift the moment more than one person is committing, so the ecosystem's answer is Changesets: each pull request drops a small file declaring its own bump and a human-readable note, and a release step adds them up — bumping the version by the largest bump, writing the CHANGELOG, and leaving the package ready to publish. This lesson walks a real Changesets flow from `init` to a generated `CHANGELOG.md`, then has you author changesets and reproduce what the release step would write."
+summary: "Hand-maintained versions and changelogs drift the moment more than one person is committing, so the ecosystem's answer is Changesets: each pull request drops a small file declaring its own bump and a human-readable note, and a release step adds them up, bumping the version by the largest bump, writing the CHANGELOG, and leaving the package ready to publish. This lesson walks a real Changesets flow from `init` to a generated `CHANGELOG.md`, then has you author changesets and reproduce what the release step would write."
 minutes: 24
 objectives:
   - "Explain the problem Changesets solves: per-change intent instead of a manual version bump"
@@ -20,7 +20,7 @@ resources:
   - title: "Keep a Changelog"
     url: https://keepachangelog.com/en/1.1.0/
     kind: reference
-    note: "The conventions a good changelog follows — grouped by change type, written for humans — which Changesets' generated `CHANGELOG.md` broadly mirrors."
+    note: "The conventions a good changelog follows (grouped by change type, written for humans), which Changesets' generated `CHANGELOG.md` broadly mirrors."
   - title: "Changesets: common questions"
     url: https://github.com/changesets/changesets/blob/main/docs/common-questions.md
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## The problem: versions drift
 
-On a one-person project you can bump the version and write the changelog by hand. The moment a second person is merging pull requests, that breaks down: two PRs both want to bump the version, the changelog becomes a merge-conflict magnet, and someone always forgets. The release turns into archaeology — reading the git log to reconstruct what changed and how big a bump it deserves.
+On a one-person project you can bump the version and write the changelog by hand. The moment a second person is merging pull requests, that breaks down: two PRs both want to bump the version, the changelog becomes a merge-conflict magnet, and someone always forgets. The release turns into archaeology: reading the git log to reconstruct what changed and how big a bump it deserves.
 
 **Changesets** moves the decision to where the knowledge is. When you make a change, you add a small file that says, in your own words, what changed and whether it is a patch, minor or major. The file rides along in the same PR. At release time a single command reads every pending changeset, works out the new version (the largest bump wins), writes the `CHANGELOG.md`, and deletes the changesets it consumed. No one reconstructs anything.
 
@@ -50,7 +50,7 @@ $ npx changeset init
 🦋  info - .changeset/config.json is our default config
 ```
 
-Normally you run `npx changeset` and answer prompts — which packages changed, at what bump, with what summary — and it writes the file. The file itself is plain Markdown with a small frontmatter: the packages and their bump levels, then the note. Here is one for a minor change to `@acme/widget`:
+Normally you run `npx changeset` and answer prompts (which packages changed, at what bump, with what summary) and it writes the file. The file itself is plain Markdown with a small frontmatter: the packages and their bump levels, then the note. Here is one for a minor change to `@acme/widget`:
 
 ```text
 ---
@@ -64,7 +64,7 @@ That is the whole format. The frontmatter maps each changed package to `patch`, 
 
 ## See the pending release
 
-Before releasing, `changeset status` reports what the accumulated changesets would do — which packages bump and by how much:
+Before releasing, `changeset status` reports what the accumulated changesets would do, which packages bump and by how much:
 
 ```console
 $ npx changeset status
@@ -88,7 +88,7 @@ options:
   - "It publishes to npm without needing authentication"
   - "It replaces semver with its own versioning scheme"
   - "It prevents breaking changes from being merged"
-explain: "Changesets records intent per change — the bump and the note travel with the PR in a small file. The release step aggregates those files into a version bump and a generated changelog, removing the manual, conflict-prone step of editing the version and changelog at release time. It still uses semver, still needs auth to publish, and does not block breaking changes — it documents them."
+explain: "Changesets records intent per change, the bump and the note travel with the PR in a small file. The release step aggregates those files into a version bump and a generated changelog, removing the manual, conflict-prone step of editing the version and changelog at release time. It still uses semver, still needs auth to publish, and does not block breaking changes. It documents them."
 ```
 
 ## changeset version applies them
@@ -112,18 +112,18 @@ $ cat CHANGELOG.md
 - Add a `format` option to `render()` for compact output.
 ```
 
-The minor changeset moved `1.2.0` to `1.3.0` and became a changelog entry under a `Minor Changes` heading. The changeset file is gone — consumed into the release. If several changesets were pending, the version would move by the largest bump among them, and each note would be listed. After `changeset version`, the second command, `changeset publish`, builds and runs `npm publish` for each package whose version is newer than the registry's, and pushes the git tags.
+The minor changeset moved `1.2.0` to `1.3.0` and became a changelog entry under a `Minor Changes` heading. The changeset file is gone, consumed into the release. If several changesets were pending, the version would move by the largest bump among them, and each note would be listed. After `changeset version`, the second command, `changeset publish`, builds and runs `npm publish` for each package whose version is newer than the registry's, and pushes the git tags.
 
 ## In CI: the version PR
 
-On a real project you do not run these locally. The Changesets GitHub Action watches your default branch: when changesets are pending, it opens (and keeps updated) a **"Version Packages" pull request** that runs `changeset version` for you. The PR's diff *is* the proposed release — the version bumps and the changelog entries, there to review. Merging it triggers `changeset publish`, so the act of merging that PR is the act of releasing. Contributors only ever write changeset files; the version bump, the changelog, and the publish are automated from there.
+On a real project you do not run these locally. The Changesets GitHub Action watches your default branch: when changesets are pending, it opens (and keeps updated) a **"Version Packages" pull request** that runs `changeset version` for you. The PR's diff *is* the proposed release: the version bumps and the changelog entries, there to review. Merging it triggers `changeset publish`, so the act of merging that PR is the act of releasing. Contributors only ever write changeset files; the version bump, the changelog, and the publish are automated from there.
 
 ```mistakes
 - **Merging a change with no changeset.** Nothing records the bump, so the release misses it. A `changeset status` CI check catches a missing changeset before merge.
 - **Choosing the bump by diff size instead of by impact.** A one-line change that narrows a type is a major; a thousand-line internal refactor is a patch. The bump reflects the effect on consumers.
 - **Editing `CHANGELOG.md` or the version by hand.** `changeset version` owns both. Hand edits collide with the next generated release; put the prose in the changeset instead.
 - **Committing the generated version bump as part of a feature PR.** Keep feature PRs to code plus a changeset; let the release (the version PR) own the bump and changelog.
-- **Writing a terse changeset note.** The body is what consumers read in the changelog. Write it for them — what changed and what to do — not `fix stuff`.
+- **Writing a terse changeset note.** The body is what consumers read in the changelog. Write it for them, what changed and what to do, not `fix stuff`.
 ```
 
 ## Practice

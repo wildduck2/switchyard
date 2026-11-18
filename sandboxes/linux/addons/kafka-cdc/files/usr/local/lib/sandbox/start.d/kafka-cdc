@@ -1,0 +1,7 @@
+#!/bin/sh
+# PostgreSQL for the change-data-capture lessons, started with the machine (this machine runs no
+# systemd). Already running is not a failure: a reset runs this again.
+set -u
+pg_ctlcluster 18 main status >/dev/null 2>&1 || pg_ctlcluster 18 main start
+i=0
+until runuser -u postgres -- psql -Atqc 'select 1' >/dev/null 2>&1 || [ $i -ge 100 ]; do i=$((i + 1)); sleep 0.2; done

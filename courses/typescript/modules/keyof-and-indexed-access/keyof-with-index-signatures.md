@@ -1,7 +1,7 @@
 ---
 id: keyof-with-index-signatures
 title: "keyof with index signatures"
-summary: "An index signature like `{ [k: string]: number }` says \"any string key maps to a number,\" and `keyof` of it is not `string` — it is `string | number`, because JavaScript turns a numeric property access into a string one, so a string-keyed object accepts numeric keys too. A number index signature gives `number`, and a symbol one gives `symbol`. This lesson reads `keyof` for each kind of index signature, explains the `string | number` surprise, and draws the line between a raw index signature and the `Record` type, whose `keyof` is exactly the key type you gave it."
+summary: "An index signature like `{ [k: string]: number }` says \"any string key maps to a number,\" and `keyof` of it is not `string`. It is `string | number`, because JavaScript turns a numeric property access into a string one, so a string-keyed object accepts numeric keys too. A number index signature gives `number`, and a symbol one gives `symbol`. This lesson reads `keyof` for each kind of index signature, explains the `string | number` surprise, and draws the line between a raw index signature and the `Record` type, whose `keyof` is exactly the key type you gave it."
 minutes: 22
 objectives:
   - "Read `keyof` of a string, number and symbol index signature"
@@ -29,7 +29,7 @@ resources:
 
 ## The string index surprise
 
-An index signature describes an object whose keys are open-ended: `{ [k: string]: number }` means "any string key, each holding a number." You might expect `keyof` of that to be `string`. It is not — it is `string | number`:
+An index signature describes an object whose keys are open-ended: `{ [k: string]: number }` means "any string key, each holding a number." You might expect `keyof` of that to be `string`. It is not. It is `string | number`:
 
 ```console runnable
 $ cd ~/lab/keyof-and-indexed-access
@@ -48,16 +48,16 @@ sig.ts(3,7): error TS2322: Type 'string' is not assignable to type 'symbol'.
 
 Read the three. A **string** index signature's `keyof` is `string | number`. A **number** index signature's is `number`. A **symbol** index signature's is `symbol`. The number and symbol cases are unsurprising; the string case is the one to remember.
 
-The reason is a runtime fact about JavaScript: object property keys are always strings (or symbols), and a *numeric* property access is silently converted to a string. `obj[0]` and `obj["0"]` read the same property. So an object that accepts any string key also, in effect, accepts any number key — and `keyof` reports both. The `number` in `string | number` is TypeScript being honest about what JavaScript allows.
+The reason is a runtime fact about JavaScript: object property keys are always strings (or symbols), and a *numeric* property access is silently converted to a string. `obj[0]` and `obj["0"]` read the same property. So an object that accepts any string key also, in effect, accepts any number key, and `keyof` reports both. The `number` in `string | number` is TypeScript being honest about what JavaScript allows.
 
 ```quiz
 id: sig-string-keyof
 question: "What is `keyof { [k: string]: boolean }`?"
 options:
-  - text: "`string | number` — a string index also admits numeric keys"
+  - text: "`string | number`: a string index also admits numeric keys"
     correct: true
-  - "`string` — the key type is `string`"
-  - "`boolean` — the value type"
+  - "`string`: the key type is `string`"
+  - "`boolean`: the value type"
   - "`never`"
 explain: "A numeric property access is coerced to a string at runtime, so an object with a string index signature accepts numeric keys too. `keyof` reflects that, giving `string | number`."
 ```
@@ -75,11 +75,11 @@ $ tsc --noEmit mixed.ts
 mixed.ts(1,7): error TS2322: Type 'boolean' is not assignable to type 'string | number'.
 ```
 
-Even though `id` is named explicitly, `keyof` is `string | number`, not `"id" | string | number` — the literal `"id"` is already a `string`, so it adds nothing to the union. An index signature means "any key," and `keyof` cannot narrow that back to the handful you wrote. If you want `keyof` to list specific keys, do not add an index signature.
+Even though `id` is named explicitly, `keyof` is `string | number`, not `"id" | string | number`: the literal `"id"` is already a `string`, so it adds nothing to the union. An index signature means "any key," and `keyof` cannot narrow that back to the handful you wrote. If you want `keyof` to list specific keys, do not add an index signature.
 
 ## Record is not an index signature
 
-Here is the distinction that catches people. The `Record<K, V>` utility type *looks* like an index signature, but it is a **mapped type** over `K`, and its `keyof` is exactly `K` — no extra `number`:
+Here is the distinction that catches people. The `Record<K, V>` utility type *looks* like an index signature, but it is a **mapped type** over `K`, and its `keyof` is exactly `K`, no extra `number`:
 
 ```console runnable
 $ cat > record.ts <<'EOF'
@@ -92,16 +92,16 @@ record.ts(1,7): error TS2322: Type 'boolean' is not assignable to type 'string'.
 record.ts(2,7): error TS2322: Type '"z"' is not assignable to type '"x" | "y"'.
 ```
 
-`keyof Record<string, number>` is `string` — note there is no `| number` this time, unlike the raw `{ [k: string]: number }` above. And `keyof Record<"x" | "y", number>` is `"x" | "y"`, the exact literal keys you passed. The rule is simple and worth memorising: **`keyof Record<K, V>` is `K`.** When you want the key type you control, reach for `Record`; when you write a bare index signature, expect the `string | number` widening.
+`keyof Record<string, number>` is `string`. Note there is no `| number` this time, unlike the raw `{ [k: string]: number }` above. And `keyof Record<"x" | "y", number>` is `"x" | "y"`, the exact literal keys you passed. The rule is simple and worth memorising: **`keyof Record<K, V>` is `K`.** When you want the key type you control, reach for `Record`; when you write a bare index signature, expect the `string | number` widening.
 
 ```quiz
 id: sig-record
 question: "What is `keyof Record<\"a\" | \"b\", number>`?"
 options:
-  - text: "`\"a\" | \"b\"` — `Record`'s `keyof` is exactly the key type you gave it"
+  - text: "`\"a\" | \"b\"`: `Record`'s `keyof` is exactly the key type you gave it"
     correct: true
   - "`string | number`"
-  - "`number` — the value type"
+  - "`number`: the value type"
   - "`string`"
 explain: "`Record<K, V>` is a mapped type over `K`, so `keyof Record<K, V>` is `K`. Here that is the literal union `\"a\" | \"b\"`. A raw string index signature would widen to `string | number`, but `Record` does not."
 ```

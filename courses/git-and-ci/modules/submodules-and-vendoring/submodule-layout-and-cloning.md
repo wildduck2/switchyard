@@ -1,7 +1,7 @@
 ---
 id: submodule-layout-and-cloning
 title: "Submodule layout and cloning"
-summary: "A submodule is one repository recorded inside another by commit id. Three separate pieces of state make that work — a file in the tree, an entry in the tree, and a line in the local config — and almost every submodule complaint is one of the three being out of step with the other two. This lesson takes them apart."
+summary: "A submodule is one repository recorded inside another by commit id. Three separate pieces of state make that work (a file in the tree, an entry in the tree, and a line in the local config), and almost every submodule complaint is one of the three being out of step with the other two. This lesson takes them apart."
 minutes: 90
 objectives:
   - "Read a gitlink in `git ls-tree`, and see why the superproject does not hold that object"
@@ -80,7 +80,7 @@ $ git cat-file -t "$(git rev-parse HEAD:deps/yardlib)"
 fatal: git cat-file: could not get object info
 ```
 
-`git ls-tree -r` shows the two gitlinks. The mode is `160000`, which is not a file mode at all — it is the marker Git uses for "the thing at this path is a commit in some other repository". The object type printed beside it is `commit`, where a normal entry would say `blob` or `tree`.
+`git ls-tree -r` shows the two gitlinks. The mode is `160000`, which is not a file mode at all: it is the marker Git uses for "the thing at this path is a commit in some other repository". The object type printed beside it is `commit`, where a normal entry would say `blob` or `tree`.
 
 And then the last command fails. The superproject records the commit id but **does not have the object**: `git cat-file` cannot find it, because that commit lives in the dependency's object store, not this one. A gitlink is a reference to something Git deliberately does not keep a copy of.
 
@@ -106,7 +106,7 @@ submodule.deps/benchkit.url=../benchkit.git
 
 `.gitmodules` is an ordinary tracked file in Git's own config format, which means `git config` can read it with `--file`. It maps a name to a path and a URL, and because it is tracked, it travels with the project and can differ between branches and between commits.
 
-The URLs here are relative — `../yardlib.git`. A relative submodule URL is resolved against the superproject's own remote, not against the working directory, which is what makes a group of repositories on one server portable: clone the project over SSH and the submodules come over SSH, clone it over HTTPS and they come over HTTPS. [[hosting-and-transports]] covers how that resolution works.
+The URLs here are relative: `../yardlib.git`. A relative submodule URL is resolved against the superproject's own remote, not against the working directory, which is what makes a group of repositories on one server portable: clone the project over SSH and the submodules come over SSH, clone it over HTTPS and they come over HTTPS. [[hosting-and-transports]] covers how that resolution works.
 
 ## What status reports
 
@@ -155,7 +155,7 @@ packed-refs
 refs
 ```
 
-`deps/yardlib/.git` is not a directory. It is a one-line file pointing somewhere else, and the somewhere else is `.git/modules/deps/yardlib` in the superproject — a normal repository directory with a HEAD, a config, an object store and refs.
+`deps/yardlib/.git` is not a directory. It is a one-line file pointing somewhere else, and the somewhere else is `.git/modules/deps/yardlib` in the superproject, a normal repository directory with a HEAD, a config, an object store and refs.
 
 This layout exists so that the submodule's checkout can be removed and restored without losing anything. Delete `deps/yardlib` entirely and the history is still safe under `.git/modules`; the older layout, with a real `.git` directory inside the submodule, lost the lot.
 
@@ -194,7 +194,7 @@ $ git config list --local | grep -c "^submodule"
 0
 ```
 
-The clone has the gitlinks — the tree is identical. It has `.gitmodules`. The directories exist and are empty, `git submodule status` marks both with `-`, and the local config has no submodule lines at all.
+The clone has the gitlinks: the tree is identical. It has `.gitmodules`. The directories exist and are empty, `git submodule status` marks both with `-`, and the local config has no submodule lines at all.
 
 That is the third piece of state missing, and `-` is exactly what it means: *recorded in the tree, known in `.gitmodules`, not set up here*.
 
@@ -216,7 +216,7 @@ $ git submodule status
 -d28e8f57cd9307189830b1ac88831871cd69ee63 deps/yardlib
 ```
 
-`git submodule init` copies entries from `.gitmodules` into `.git/config` — and resolves the relative URL while it does so, which is why the config now holds a full path where the tracked file held `../yardlib.git`.
+`git submodule init` copies entries from `.gitmodules` into `.git/config`, and resolves the relative URL while it does so, which is why the config now holds a full path where the tracked file held `../yardlib.git`.
 
 It copies the setting. It does not fetch anything, so the status is still `-`.
 
@@ -322,7 +322,7 @@ index d28e8f5..2220060 160000
 +Subproject commit 222006071ee19bfd3cc42bffed0c7b3981a4a8d7
 ```
 
-A branch, an identity, a commit — and the superproject notices immediately. `git submodule status` now marks `deps/yardlib` with `+`, meaning *checked out at a different commit from the one recorded*. The description changed from `heads/main` to `heads/work` because that is where the new commit is.
+A branch, an identity, a commit, and the superproject notices immediately. `git submodule status` now marks `deps/yardlib` with `+`, meaning *checked out at a different commit from the one recorded*. The description changed from `heads/main` to `heads/work` because that is where the new commit is.
 
 `git status` reports the path as modified, and `git diff` shows what changed: not a line of text, but the recorded commit. `Subproject commit` followed by a hash is what a gitlink looks like in a diff.
 
@@ -374,7 +374,7 @@ $ git submodule status
 -d28e8f57cd9307189830b1ac88831871cd69ee63 deps/yardlib
 ```
 
-The hand-made clone put a real `.git` directory inside `deps/yardlib`. The superproject does not consider that submodule set up — the status is still `-`, because `.git/config` has nothing — but the directory is full of somebody's repository.
+The hand-made clone put a real `.git` directory inside `deps/yardlib`. The superproject does not consider that submodule set up (the status is still `-`, because `.git/config` has nothing) but the directory is full of somebody's repository.
 
 `git submodule absorbgitdirs` moves it where it belongs, says exactly what it moved and to where, and leaves the one-line `.git` file behind. The checkout is untouched; only the location of the repository changed.
 
@@ -580,7 +580,7 @@ options:
   - text: "The entry in this clone's `.git/config`, which `git submodule init` writes and no clone brings with it."
     correct: true
   - text: "Nothing; `-` means the submodule is up to date."
-explain: "The tree and `.gitmodules` both travelled with the clone. The third piece of state — `submodule.<name>.url` and `.active` in the local config — is local by design and has to be created here, either by `git submodule init` or by cloning with `--recurse-submodules`."
+explain: "The tree and `.gitmodules` both travelled with the clone. The third piece of state (`submodule.<name>.url` and `.active` in the local config) is local by design and has to be created here, either by `git submodule init` or by cloning with `--recurse-submodules`."
 ```
 
 ```quiz

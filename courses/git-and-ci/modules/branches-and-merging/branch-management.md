@@ -31,7 +31,7 @@ resources:
 
 ## Branches accumulate
 
-A week of work leaves a repository with branches nobody can account for: some merged long ago, some half finished, some that were someone else's and are now in step with a remote, some that are a copy of another branch under a different name. Deleting the wrong one loses work; leaving them all makes the list useless. The commands in this lesson answer the question that decides it — which of these branches has nothing in it that is not somewhere else?
+A week of work leaves a repository with branches nobody can account for: some merged long ago, some half finished, some that were someone else's and are now in step with a remote, some that are a copy of another branch under a different name. Deleting the wrong one loses work; leaving them all makes the list useless. The commands in this lesson answer the question that decides it: which of these branches has nothing in it that is not somewhere else?
 
 Build a repository in exactly that state, with a bare repository beside it so that two of the branches have an upstream.
 
@@ -151,7 +151,7 @@ release/1.0 6c7575e Merge branch 'oven-timer'
 sweep de83a54 Sweep the oven as well
 ```
 
-`git branch` lists names and marks the current one. `-v` adds the tip's short hash and subject, which is usually what is wanted — a name alone does not say whether a branch is one commit behind or a hundred.
+`git branch` lists names and marks the current one. `-v` adds the tip's short hash and subject, which is usually what is wanted: a name alone does not say whether a branch is one commit behind or a hundred.
 
 `--list` takes a glob, which is the reason for naming branches with slashes: `release/*` selects a family. The ordering is refname by default; `--sort=-committerdate` puts the branch somebody touched most recently at the top, and that is often the one being looked for. `--format` replaces the whole line with chosen fields, which is how these commands end up inside scripts.
 
@@ -197,7 +197,7 @@ $ git switch main
 Switched to branch 'main'
 ```
 
-`--merged` with no argument asks it against `HEAD`, so the answer depends on which branch is checked out — standing on `sweep` makes `main` merged and `sweep` itself the only name on the list, because `sweep` contains main's commits and nothing else contains `sweep`. Naming the commit, `--merged main`, is the form to use in anything that has to be repeatable.
+`--merged` with no argument asks it against `HEAD`, so the answer depends on which branch is checked out: standing on `sweep` makes `main` merged and `sweep` itself the only name on the list, because `sweep` contains main's commits and nothing else contains `sweep`. Naming the commit, `--merged main`, is the form to use in anything that has to be repeatable.
 
 The two lists are complements:
 
@@ -242,7 +242,7 @@ $ git log --oneline --decorate 'main^2'
 f49d96f Start the yard book
 ```
 
-`main^2` is the second parent of the merge commit, which is the tip of the work that was merged. `--contains` lists the branches that can reach it — main, because of the merge, `oven-timer` because it is its tip, `release/1.0` because it points where main points, and `sweep` because it was branched off main afterwards. `--no-contains` names the rest: `night-rota` branched before the merge.
+`main^2` is the second parent of the merge commit, which is the tip of the work that was merged. `--contains` lists the branches that can reach it (main, because of the merge, `oven-timer` because it is its tip, `release/1.0` because it points where main points, and `sweep` because it was branched off main afterwards). `--no-contains` names the rest: `night-rota` branched before the merge.
 
 This is the question to ask about a fix: a bug was fixed in a commit, and the release branches that have it are the ones that will ship it.
 
@@ -324,7 +324,7 @@ sweep de83a54
 
 The push output belongs to [[remotes-and-collaboration]]; the line that matters here is the last one, which says the upstream was set.
 
-`git branch -v` shows the ahead and behind counts in brackets when a branch has an upstream — `[ahead 1]` after a commit that has not been pushed. `-vv` adds the name of the upstream itself, which is the one piece of information you cannot guess: a branch called `night-rota` may be tracking `origin/night-rota`, or something else entirely, or nothing.
+`git branch -v` shows the ahead and behind counts in brackets when a branch has an upstream (`[ahead 1]` after a commit that has not been pushed). `-vv` adds the name of the upstream itself, which is the one piece of information you cannot guess: a branch called `night-rota` may be tracking `origin/night-rota`, or something else entirely, or nothing.
 
 `-r` lists remote-tracking branches only, `-a` lists both kinds with `remotes/` in front of the remote ones. Neither is a branch you commit on; they are this repository's record of where the remote's branches were at the last fetch.
 
@@ -381,7 +381,7 @@ $ git show-branch --all
 *++++++ [origin/night-rota^] Post the rota
 ```
 
-It prints a legend and then a matrix. Each line of the legend is one branch, in its own column: `!` for the others and `*` for the current one. Then one row per commit, newest first, with the commit's name and subject at the end and a mark in the column of every branch that has it. The marks are worth learning: `+` for an ordinary commit, `*` instead of `+` in the current branch's own column, and `-` in place of either when the commit is a merge — which is why main's merge row reads `-` where every other row of main's column reads `*`.
+It prints a legend and then a matrix. Each line of the legend is one branch, in its own column: `!` for the others and `*` for the current one. Then one row per commit, newest first, with the commit's name and subject at the end and a mark in the column of every branch that has it. The marks are worth learning: `+` for an ordinary commit, `*` instead of `+` in the current branch's own column, and `-` in place of either when the commit is a merge, which is why main's merge row reads `-` where every other row of main's column reads `*`.
 
 Read down a column to see what one branch has. Read along a row to see which branches share a commit. The last row is the first commit they all have, which is the merge base of the whole set: `*++++++ [origin/night-rota^] Post the rota` says every branch listed reaches `Post the rota`.
 
@@ -445,7 +445,7 @@ $ git branch -v
 
 Two things to carry forward:
 
-- the ahead and behind numbers are only as fresh as the last fetch, because they are measured against this repository's remote-tracking refs — keeping them current, and pruning the ones whose remote branch is gone, is in [[remotes-and-collaboration]]
+- the ahead and behind numbers are only as fresh as the last fetch, because they are measured against this repository's remote-tracking refs; keeping them current, and pruning the ones whose remote branch is gone, is in [[remotes-and-collaboration]]
 - `git branch -d` protects against losing a reachable commit, not against losing a name; the recovery for a deleted branch is its reflog entry, in [[undo-and-recovery]]
 
 ```quiz
@@ -504,8 +504,8 @@ goal: |
 
   Without deleting anything, write two files in the repository, both listing **plain branch names only**, one per line, in the order Git lists them:
 
-  - `merged.txt` — the branches whose work is already in `main`
-  - `unmerged.txt` — the branches with commits `main` has not got
+  - `merged.txt`: the branches whose work is already in `main`
+  - `unmerged.txt`: the branches with commits `main` has not got
 
   Name `main` explicitly in both commands, rather than relying on which branch is checked out.
 setup: |

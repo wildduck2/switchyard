@@ -1,0 +1,24 @@
+# The Kafka course's Redpanda: one node in development mode beside the course's Kafka node, so
+# every port moves off Kafka's (Kafka API 19092 instead of 9092).
+redpanda:
+  data_directory: /var/lib/redpanda/data
+  developer_mode: true
+  seed_servers: []
+  rpc_server: { address: 127.0.0.1, port: 33145 }
+  kafka_api:
+    - { address: 127.0.0.1, port: 19092 }
+  advertised_kafka_api:
+    - { address: 127.0.0.1, port: 19092 }
+  admin:
+    - { address: 127.0.0.1, port: 19644 }
+schema_registry:
+  schema_registry_api:
+    - { address: 127.0.0.1, port: 18081 }
+pandaproxy:
+  pandaproxy_api:
+    - { address: 127.0.0.1, port: 18082 }
+rpk:
+  kafka_api: { brokers: [127.0.0.1:19092] }
+  admin_api: { addresses: [127.0.0.1:19644] }
+  overprovisioned: true
+  coredump_dir: /var/lib/redpanda/coredump

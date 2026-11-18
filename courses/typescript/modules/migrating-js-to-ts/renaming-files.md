@@ -1,7 +1,7 @@
 ---
 id: renaming-files
 title: "Renaming files"
-summary: "Renaming `.js` to `.ts` is the step that makes a file a full TypeScript citizen — and the step that stops being optional about its types. A `.ts` file is always type-checked, with no `checkJs` flag and no pragma, so code that compiled silently as JavaScript can light up with errors the instant its extension changes. This lesson renames a file and reads the two things that break: the implicit-`any` on untyped parameters that `.ts` never tolerates, and the CommonJS `module.exports` that a `.ts` file treats as an undefined name. It fixes both with real annotations and an ESM `export`, and lays out why you rename one leaf file at a time rather than all at once."
+summary: "Renaming `.js` to `.ts` is the step that makes a file a full TypeScript citizen, and the step that stops being optional about its types. A `.ts` file is always type-checked, with no `checkJs` flag and no pragma, so code that compiled silently as JavaScript can light up with errors the instant its extension changes. This lesson renames a file and reads the two things that break: the implicit-`any` on untyped parameters that `.ts` never tolerates, and the CommonJS `module.exports` that a `.ts` file treats as an undefined name. It fixes both with real annotations and an ESM `export`, and lays out why you rename one leaf file at a time rather than all at once."
 minutes: 24
 objectives:
   - "Explain that a `.ts` file is always type-checked, unlike an unchecked `.js`"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "The annotation syntax you reach for once a file is `.ts` — `name: Type` on parameters and variables, replacing the JSDoc comments the file carried as JavaScript."
+    note: "The annotation syntax you reach for once a file is `.ts`, `name: Type` on parameters and variables, replacing the JSDoc comments the file carried as JavaScript."
   - title: "TypeScript tsconfig: module"
     url: https://www.typescriptlang.org/tsconfig/#module
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## The rename changes the contract
 
-For a `.js` file, type-checking is opt-in: off unless `checkJs` or a `// @ts-check` pragma asks for it. For a `.ts` file it is mandatory and automatic. There is no `checkTs` flag because there does not need to be one — a `.ts` file is type-checked, full stop. So the rename is not a cosmetic change of extension. It is the moment a file's types stop being optional.
+For a `.js` file, type-checking is opt-in: off unless `checkJs` or a `// @ts-check` pragma asks for it. For a `.ts` file it is mandatory and automatic. There is no `checkTs` flag because there does not need to be one: a `.ts` file is type-checked, full stop. So the rename is not a cosmetic change of extension. It is the moment a file's types stop being optional.
 
 See it with one function. The same five lines compile silently as `.js` under `allowJs`, then fail as `.ts`:
 
@@ -52,7 +52,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Silent as `.js` — `allowJs` admitted it and nothing checked it. Now copy the exact same bytes to a `.ts` file and compile that:
+Silent as `.js`: `allowJs` admitted it and nothing checked it. Now copy the exact same bytes to a `.ts` file and compile that:
 
 ```console runnable
 $ cp discount.js discount.ts
@@ -64,7 +64,7 @@ discount.ts(1,19): error TS7006: Parameter 'price' implicitly has an 'any' type.
 discount.ts(1,26): error TS7006: Parameter 'percent' implicitly has an 'any' type.
 ```
 
-Identical code, two implicit-`any` errors. No flag changed, no pragma was added — the `.ts` extension alone turned checking on under the default `noImplicitAny`. This is the central fact of renaming: everything `checkJs` would have told you, a `.ts` file tells you unconditionally. The parameters that JavaScript left untyped are now errors you must answer.
+Identical code, two implicit-`any` errors. No flag changed, no pragma was added: the `.ts` extension alone turned checking on under the default `noImplicitAny`. This is the central fact of renaming: everything `checkJs` would have told you, a `.ts` file tells you unconditionally. The parameters that JavaScript left untyped are now errors you must answer.
 
 ```quiz
 id: rn-always-checked
@@ -75,12 +75,12 @@ options:
   - "The rename corrupted the file's encoding"
   - "`.ts` files default to a stricter `tsconfig` than `.js` files"
   - "You must add `// @ts-check` to `.ts` files too"
-explain: "`checkJs` is the switch for JavaScript files only. TypeScript files are checked unconditionally — there is no opt-in and no opt-out short of `// @ts-nocheck`. Renaming a file to `.ts` subjects it to the full checker, which is exactly the point of renaming."
+explain: "`checkJs` is the switch for JavaScript files only. TypeScript files are checked unconditionally. There is no opt-in and no opt-out short of `// @ts-nocheck`. Renaming a file to `.ts` subjects it to the full checker, which is exactly the point of renaming."
 ```
 
 ## The fix: annotations, not JSDoc
 
-Now that the file is `.ts`, you type it with real syntax rather than JSDoc comments — `name: Type` directly on the parameters. (If the file already carried JSDoc from an earlier migration step, you can delete the comments and move the types inline; both describe the same types.) Annotate the two parameters and the error clears:
+Now that the file is `.ts`, you type it with real syntax rather than JSDoc comments: `name: Type` directly on the parameters. (If the file already carried JSDoc from an earlier migration step, you can delete the comments and move the types inline; both describe the same types.) Annotate the two parameters and the error clears:
 
 ```console runnable
 $ cat > discount.ts <<'EOF'
@@ -104,7 +104,7 @@ Clean, and it runs. The rename forced the question the JavaScript let you dodge,
 
 ## The other thing that breaks: CommonJS
 
-The second common casualty of a rename is the module system. Plenty of JavaScript uses CommonJS — `require` to import, `module.exports` to export. Those are not keywords; they are variables Node provides at runtime in a CommonJS module. The native compiler treats a `.ts` file as an ES module, where those variables do not exist, so a renamed `module.exports` becomes an undefined name:
+The second common casualty of a rename is the module system. Plenty of JavaScript uses CommonJS: `require` to import, `module.exports` to export. Those are not keywords; they are variables Node provides at runtime in a CommonJS module. The native compiler treats a `.ts` file as an ES module, where those variables do not exist, so a renamed `module.exports` becomes an undefined name:
 
 ```console runnable
 $ cat > box.js <<'EOF'
@@ -124,7 +124,7 @@ box.ts(1,17): error TS7006: Parameter 'n' implicitly has an 'any' type.
 box.ts(5,1): error TS2591: Cannot find name 'module'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-Two errors again: the familiar implicit-`any` on `n`, and `TS2591: Cannot find name 'module'`. The compiler even guesses you might want `@types/node` — because in a Node project `module` *is* a real global with a declared type. But reaching for `@types/node` here would be treating the symptom. The right fix in a migration is to modernize the export: convert CommonJS to an ES `export`, which is what the rest of your TypeScript already uses.
+Two errors again: the familiar implicit-`any` on `n`, and `TS2591: Cannot find name 'module'`. The compiler even guesses you might want `@types/node`, because in a Node project `module` *is* a real global with a declared type. But reaching for `@types/node` here would be treating the symptom. The right fix in a migration is to modernize the export: convert CommonJS to an ES `export`, which is what the rest of your TypeScript already uses.
 
 ```console runnable
 $ cat > box.ts <<'EOF'
@@ -155,10 +155,10 @@ explain: "The native compiler treats `.ts` as ES modules, where `module` does no
 
 ## One file at a time, leaves first
 
-You do not rename a whole project in one commit. A rename surfaces errors, and errors are easier to fix a handful at a time. The reliable order is bottom-up: rename a **leaf** file — one that few others import, or that imports little itself — fix its fallout, commit, and move up the dependency graph. Because `allowJs` keeps the still-`.js` files compiling beside your new `.ts` ones, the project builds at every step; you are never stuck in a half-migrated state that will not run. This module's final lesson, a migration plan, sequences a whole project this way, and [[modules]] covers the ES-module mechanics the rename leans on.
+You do not rename a whole project in one commit. A rename surfaces errors, and errors are easier to fix a handful at a time. The reliable order is bottom-up: rename a **leaf** file (one that few others import, or that imports little itself), fix its fallout, commit, and move up the dependency graph. Because `allowJs` keeps the still-`.js` files compiling beside your new `.ts` ones, the project builds at every step; you are never stuck in a half-migrated state that will not run. This module's final lesson, a migration plan, sequences a whole project this way, and [[modules]] covers the ES-module mechanics the rename leans on.
 
 ```mistakes
-- **Renaming the whole tree at once.** You get a wall of errors across dozens of files and no clean checkpoint. Rename one leaf file, fix it, commit, repeat — `allowJs` keeps the rest building meanwhile.
+- **Renaming the whole tree at once.** You get a wall of errors across dozens of files and no clean checkpoint. Rename one leaf file, fix it, commit, repeat: `allowJs` keeps the rest building meanwhile.
 - **Reaching for `@types/node` to silence `module`.** It makes the error vanish without modernizing anything. Unless the file genuinely needs Node globals, convert `module.exports` to `export` instead.
 - **Keeping JSDoc type comments after renaming to `.ts`.** They are redundant once you can write `: Type` inline, and two sources of truth drift apart. Move the types into the syntax and delete the comments.
 - **Expecting the rename to be purely mechanical.** It flips checking from optional to mandatory, so a file that "worked" as JavaScript can surface real errors. That is the rename doing its job, not breaking your code.
@@ -235,7 +235,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/migrating-js-to-ts/practice-rename
 hints:
-  - 'The native compiler treats `.ts` as ES modules, so `module` is undefined — hence `TS2591`.'
+  - 'The native compiler treats `.ts` as ES modules, so `module` is undefined, hence `TS2591`.'
   - 'Replace `module.exports = { greet }` with `export function greet(...)`.'
   - 'Type the parameter: `who: string`.'
 checks:

@@ -85,7 +85,7 @@ $ docker run --rm pin/wrong:1
 3.20.10
 ```
 
-A clean build, status 0, no warning, and an image built on 3.20 by a Dockerfile that says 3.22. The tag is not consulted, so it cannot disagree — it is a comment that happens to sit in a position where it looks like an instruction. It does not even have to exist:
+A clean build, status 0, no warning, and an image built on 3.20 by a Dockerfile that says 3.22. The tag is not consulted, so it cannot disagree: it is a comment that happens to sit in a position where it looks like an instruction. It does not even have to exist:
 
 ```console runnable
 $ docker run --rm alpine:nonesuch@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc cat /etc/alpine-release
@@ -125,7 +125,7 @@ $ docker image inspect --format '{{.Architecture}}' alpine:3.22
 arm64
 ```
 
-`--platform linux/arm64` was ignored and an amd64 image was pulled onto an arm64 machine, with a success message. A digest names content, and content has one architecture — there is nothing left for `--platform` to choose between, so the flag quietly does nothing. The last command is the comparison: pinned to the **index**, each platform still resolves to its own image.
+`--platform linux/arm64` was ignored and an amd64 image was pulled onto an arm64 machine, with a success message. A digest names content, and content has one architecture: there is nothing left for `--platform` to choose between, so the flag quietly does nothing. The last command is the comparison: pinned to the **index**, each platform still resolves to its own image.
 
 That is why a pin written by hand from `crane digest --platform …` is a trap, and why the two commands shown earlier print the index's digest.
 

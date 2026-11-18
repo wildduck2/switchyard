@@ -1,0 +1,388 @@
+id: serving-static-content-exam
+title: "[[serving-static-content]] exam: Serving static content"
+intro: |
+  The theory part asks how nginx maps a URL to a file with root and alias, what index, random_index and autoindex do with a folder, how try_files and error_page handle what is missing, how types and charset set the Content-Type, how validators and expires work, and what sendfile and the open file cache change. The practical part asks you to build a documentation site, a single-page application with its own error pages, and the caching headers of a site.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-root
+    question: 'With `server { root /srv/www; location /img/ { } }`, which file does `/img/a.png` read?'
+    options:
+      - '/srv/www/a.png'
+      - text: '/srv/www/img/a.png'
+        correct: true
+      - '/srv/img/a.png'
+      - '/img/a.png'
+    explain: 'root adds the whole URI to its path, and the location inherits the server''s root.'
+
+  - id: e-alias-slash
+    question: '`location /files/ { alias /data/share; }` answers 404 for `/files/x.txt`, which exists as `/data/share/x.txt`. Why?'
+    options:
+      - 'alias is not allowed in a prefix location'
+      - text: 'The alias has no final slash, so nginx opens /data/sharex.txt'
+        correct: true
+      - 'The location needs root as well'
+      - 'alias needs a regular expression'
+    explain: 'nginx replaces the prefix with the alias as it is; end both with a slash.'
+
+  - id: e-alias-regex
+    question: 'In `location ~ ^/u/(\w+)\.png$ { alias /data/avatars/$1.png; }`, what is the alias?'
+    options:
+      - 'A folder that the rest of the URI is added to'
+      - text: 'The complete path of the file, built from the capture'
+        correct: true
+      - 'A replacement for the server''s root'
+      - 'Invalid: alias cannot hold variables'
+    explain: 'In a regular-expression location, alias names the whole file (0.7.40).'
+
+  - id: e-default-root
+    question: 'On nginx.org''s package, a server sets no root anywhere. Where does it look for `/index.html`?'
+    options:
+      - '/usr/share/nginx/html/index.html'
+      - text: '/etc/nginx/html/index.html'
+        correct: true
+      - '/var/www/html/index.html'
+      - 'Nowhere: nginx refuses the configuration'
+    explain: 'The default is root html, relative to the prefix, /etc/nginx on that package.'
+
+  - id: e-index-redirect
+    question: 'Why can the settings of `location = /` fail to apply to the home page that index serves for `/`?'
+    options:
+      - 'index ignores locations'
+      - text: 'index makes an internal redirect to /index.html, which is matched against the locations again'
+        correct: true
+      - 'location = / matches nothing'
+      - 'index files are served by the master'
+    explain: '"Using an index file causes an internal redirect, and the request can be processed in a different location."'
+
+  - id: e-index-403
+    question: 'A URI ending in `/` gets 403, and the error log says `directory index of "/srv/www/empty/" is forbidden`. What is true?'
+    options:
+      - 'The folder is missing'
+      - 'The worker cannot read the folder'
+      - text: 'The folder exists, has none of the index files, and autoindex is off'
+        correct: true
+      - 'random_index is on'
+    explain: 'A missing folder is a 404 with "... is not found".'
+
+  - id: e-random-index
+    question: 'What is true of `random_index on;`? Choose all that apply.'
+    options:
+      - text: 'It is processed before the index module'
+        correct: true
+      - text: 'It is not built by default; nginx -V shows --with-http_random_index_module when it is'
+        correct: true
+      - 'It may go in the http context'
+      - 'It picks among files whose names start with a dot'
+    explain: 'Its context is location only, and it skips dot files.'
+
+  - id: e-autoindex
+    question: '`autoindex_format jsonp;` is set, and a request comes with no `callback` argument. What does nginx send?'
+    options:
+      - 'A 400'
+      - text: 'The listing as plain JSON'
+        correct: true
+      - 'An HTML listing'
+      - 'A call to a function named callback'
+    explain: '"If the argument is missing or has an empty value, then the JSON format is used."'
+
+  - id: e-try-spa
+    question: 'Which configuration serves a single-page application, with a real 404 for a missing script under /assets/?'
+    options:
+      - '`location / { try_files $uri /index.html; }` alone'
+      - text: '`location / { try_files $uri $uri/ /index.html; }` and `location /assets/ { try_files $uri =404; }`'
+        correct: true
+      - '`location / { index index.html; }`'
+      - '`error_page 404 /index.html;` alone'
+    explain: 'Without the /assets/ location, a missing script would get the HTML page with 200.'
+
+  - id: e-error-inherit
+    question: 'The server has `error_page 404 /404.html;`. A location in it adds `error_page 503 /maint.html;`. What does a 404 in that location get?'
+    options:
+      - '/404.html'
+      - '/maint.html'
+      - text: 'nginx''s own 404 page'
+        correct: true
+      - 'A 503'
+    explain: 'error_page is inherited only by levels that have none of their own.'
+
+  - id: e-error-codes
+    question: 'What does `error_page 404 =301 https://www.example.test/;` do?'
+    options:
+      - 'Serves the page with the status 301'
+      - text: 'Redirects the client there with 301 instead of the default 302'
+        correct: true
+      - 'Proxies the request there'
+      - 'Nothing: =code is for URIs only'
+    explain: 'A URL makes a redirect, 302 unless =301, =303, =307 or =308 is given.'
+
+  - id: e-recursive
+    question: 'With `recursive_error_pages off`, the page named by `error_page 404 /404.html;` does not exist. What does a client asking for a missing file get?'
+    options:
+      - 'A 500'
+      - text: 'A 404 with nginx''s own page'
+        correct: true
+      - 'An endless redirect'
+      - 'The next error_page in the list'
+    explain: 'An error while serving an error page is not redirected again unless recursive_error_pages is on.'
+
+  - id: e-types-replace
+    question: 'nginx.conf includes mime.types in http. A location sets `types { text/markdown md; }`. What type does a `.css` file in that location get?'
+    options:
+      - 'text/css'
+      - 'text/markdown'
+      - text: 'The default_type'
+        correct: true
+      - 'text/plain; charset=utf-8'
+    explain: 'A types block at a lower level replaces the whole table above it.'
+
+  - id: e-charset-types
+    question: 'A server has `charset utf-8; charset_types application/json;`. Which of these gets `; charset=utf-8`? Choose all that apply.'
+    options:
+      - text: 'text/html'
+        correct: true
+      - text: 'application/json'
+        correct: true
+      - 'text/plain'
+      - 'image/png'
+    explain: 'text/html is always processed; charset_types replaces the rest of the default list.'
+
+  - id: e-etag
+    question: 'How does nginx make the ETag of a static file?'
+    options:
+      - 'From an MD5 of the contents'
+      - text: 'From the modification time and the size, in hexadecimal'
+        correct: true
+      - 'From the inode number'
+      - 'At random, once per worker'
+    explain: 'For example "6955b900-6": changed by a new time or a new size.'
+
+  - id: e-ims
+    question: 'With `if_modified_since exact`, which If-Modified-Since gets a 304?'
+    options:
+      - 'Any date later than the file''s modification time'
+      - text: 'Only the file''s exact modification time'
+        correct: true
+      - 'Any date earlier than the file''s modification time'
+      - 'None; exact turns 304s off'
+    explain: 'before would accept a later date as well; off never gives a 304.'
+
+  - id: e-expires
+    question: 'Which pair does `expires -1;` write on a 200?'
+    options:
+      - 'Expires one hour ahead, Cache-Control: max-age=3600'
+      - text: 'Expires a second in the past, Cache-Control: no-cache'
+        correct: true
+      - 'Expires in 1970, Cache-Control: no-store'
+      - 'Nothing: negative times are invalid'
+    explain: 'A negative time gives no-cache: stored, but checked before every use.'
+
+  - id: e-empty-gif
+    question: 'What does a location with `empty_gif;` send?'
+    options:
+      - text: 'A 43-byte transparent one-pixel GIF from memory, with no ETag'
+        correct: true
+      - 'The file empty.gif from the root'
+      - 'An empty response with status 204'
+      - 'A 404 with an image body'
+    explain: 'The image is compiled into nginx; only the static module makes ETags.'
+
+  - id: e-sendfile
+    question: 'Which case makes nginx copy a file through its own buffers although `sendfile on` is set?'
+    options:
+      - 'A plain HTTP request for a large JPEG'
+      - text: 'gzip compressing the response on the fly'
+        correct: true
+      - 'A HEAD request'
+      - 'A request from curl'
+    explain: 'A filter that changes the body needs the bytes in memory; so does TLS without kernel TLS.'
+
+  - id: e-ofc
+    question: 'With `open_file_cache max=1000; open_file_cache_valid 60s;`, a deploy replaces `app.js` with `mv`. What can clients get?'
+    options:
+      - 'The new file at once'
+      - text: 'The old file from some workers for up to 60 seconds'
+        correct: true
+      - 'A 404 for 60 seconds'
+      - 'A 500 until nginx is reloaded'
+    explain: 'Each worker trusts its cached descriptor until the entry is checked again; a reload clears the caches.'
+
+  - id: e-cmd-reload
+    kind: command
+    question: 'Test the system nginx''s configuration with sudo and, only if the test passes, reload it.'
+    accept:
+      - sudo nginx -t && sudo nginx -s reload
+    pattern: '^sudo nginx -t && sudo nginx -s reload$'
+    explain: '&& runs the reload only when the test succeeded.'
+
+  - id: e-cmd-v
+    kind: command
+    question: 'Print the configure arguments nginx was built with, where `--with-http_random_index_module` would appear.'
+    accept:
+      - nginx -V
+      - sudo nginx -V
+    pattern: '^(sudo )?nginx -V$'
+    explain: 'nginx -V prints the version, the compiler and the configure arguments, on stderr.'
+
+practical:
+  intro: |
+    Each task starts from the lab's stock nginx. Write each server in the file the task names, test with `sudo nginx -t`, and apply with `sudo nginx -s reload`.
+  tasks:
+    - id: p-docs
+      title: A documentation site
+      goal: |
+        `www.example.test` on port 80 serves `/home/learner/lab/exam/www`, whose home page is `start.html`: `/` must answer `start page`. Its manuals are in `/home/learner/lab/exam/manuals/` and must be served under `/manual/`: `/manual/a.txt` answers `manual a`, and `/manual/` itself, which has no index file, answers a JSON listing of the folder. Write the server in `/etc/nginx/conf.d/docs.conf`.
+      setup: |
+        mkdir -p /home/learner/lab/exam/www /home/learner/lab/exam/manuals
+        echo 'start page' > /home/learner/lab/exam/www/start.html
+        echo 'manual a' > /home/learner/lab/exam/manuals/a.txt
+        echo 'manual b' > /home/learner/lab/exam/manuals/b.txt
+        echo 'draft' > /home/learner/lab/exam/manuals/.draft
+      hints:
+        - "`index start.html;` in the server."
+        - "`location /manual/ { alias /home/learner/lab/exam/manuals/; autoindex on; autoindex_format json; }`"
+      checks:
+        - name: / answers start.html
+          run: curl -sS -m 10 http://www.example.test/
+          expect: start page
+          within: 30
+        - name: /manual/a.txt is the file in manuals
+          run: curl -sS -m 10 http://www.example.test/manual/a.txt
+          expect: manual a
+          within: 30
+        - name: /manual/ is a JSON listing of the two manuals
+          run: curl -sS -m 10 http://www.example.test/manual/ | jq -r '.[].name' 2>&1
+          expect: |
+            a.txt
+            b.txt
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/docs.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name www.example.test;
+            root /home/learner/lab/exam/www;
+            index start.html;
+
+            location /manual/ {
+                alias /home/learner/lab/exam/manuals/;
+                autoindex on;
+                autoindex_format json;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-app
+      title: An application with its own errors
+      goal: |
+        `shop.example.test` on port 80 serves the single-page application in `/home/learner/lab/exam/app`. Every path that is not a file or folder answers its `index.html` (`shop shell`) with 200, except under `/assets/`, where a missing file must get the status 404 with the page `/home/learner/lab/exam/app/errors/404.html` (`asset missing`). That page must not be reachable with a 200 by asking for `/errors/404.html`. Write the server in `/etc/nginx/conf.d/shop.conf`.
+      setup: |
+        mkdir -p /home/learner/lab/exam/app/assets /home/learner/lab/exam/app/errors
+        echo 'shop shell' > /home/learner/lab/exam/app/index.html
+        echo 'run();' > /home/learner/lab/exam/app/assets/shop.js
+        echo 'asset missing' > /home/learner/lab/exam/app/errors/404.html
+      hints:
+        - "`location / { try_files $uri $uri/ /index.html; }` and `location /assets/ { try_files $uri =404; }`"
+        - "`error_page 404 /errors/404.html;` and `location /errors/ { internal; }`"
+      checks:
+        - name: /cart/checkout answers the shell with 200
+          run: curl -sS -m 10 -w '%{http_code}' http://shop.example.test/cart/checkout
+          expect: |
+            shop shell
+            200
+          within: 30
+        - name: /assets/shop.js is the script
+          run: curl -sS -m 10 http://shop.example.test/assets/shop.js
+          expect: run();
+          within: 30
+        - name: A missing asset gets the error page with 404
+          run: curl -sS -m 10 -w '%{http_code}' http://shop.example.test/assets/gone.js
+          expect: |
+            asset missing
+            404
+          within: 30
+        - name: /errors/404.html asked for directly is not a 200
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://shop.example.test/errors/404.html
+          expect: "404"
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+            root /home/learner/lab/exam/app;
+            error_page 404 /errors/404.html;
+
+            location / {
+                try_files $uri $uri/ /index.html;
+            }
+
+            location /assets/ {
+                try_files $uri =404;
+            }
+
+            location /errors/ {
+                internal;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-headers
+      title: The headers of a fast site
+      goal: |
+        `static.example.test` on port 80 serves `/home/learner/lab/exam/static`. Files under `/assets/` must stay fresh for ten years (`expires max`), and every other file must be revalidated each time (`Cache-Control: no-cache`). JavaScript modules (`.mjs`) must be `application/javascript` for every server on this nginx, and `/pixel.gif` must be nginx's built-in one-pixel GIF. Write the server in `/etc/nginx/conf.d/static.conf`, and the type in a file of its own in `/etc/nginx/conf.d/`.
+      setup: |
+        mkdir -p /home/learner/lab/exam/static/assets
+        echo 'home' > /home/learner/lab/exam/static/index.html
+        echo 'export {};' > /home/learner/lab/exam/static/assets/app.mjs
+      hints:
+        - "`expires -1;` in the server and `location /assets/ { expires max; }`."
+        - "`types { application/javascript mjs; }` in a file of `conf.d` is in the `http` context."
+        - "`location = /pixel.gif { empty_gif; }`"
+      checks:
+        - name: /assets/app.mjs is JavaScript, fresh for ten years
+          run: |
+            curl -sS -m 10 -I http://static.example.test/assets/app.mjs | tr -d '\r' | grep -i -e '^content-type' -e '^cache-control' | sort
+          expect: |
+            Cache-Control: max-age=315360000
+            Content-Type: application/javascript
+          within: 30
+        - name: The home page is revalidated each time
+          run: |
+            curl -sS -m 10 -I http://static.example.test/index.html | tr -d '\r' | sed -n 's/^Cache-Control: //p'
+          expect: no-cache
+          within: 30
+        - name: /pixel.gif is the built-in GIF
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{content_type} %{size_download}' http://static.example.test/pixel.gif
+          expect: 200 image/gif 43
+          within: 30
+        - name: static.conf has no types block of its own
+          run: grep -c 'types' /etc/nginx/conf.d/static.conf
+          expect: "0"
+      solution: |
+        sudo tee /etc/nginx/conf.d/mjs.conf > /dev/null <<'EOF'
+        types {
+            application/javascript  mjs;
+        }
+        EOF
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            root /home/learner/lab/exam/static;
+            expires -1;
+
+            location /assets/ {
+                expires max;
+            }
+
+            location = /pixel.gif {
+                empty_gif;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

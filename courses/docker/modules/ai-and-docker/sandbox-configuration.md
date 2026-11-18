@@ -69,7 +69,7 @@ Every capture in this lesson comes from `sbx` v0.46.0 in a lab container on a Li
 
 An agent calls its model provider over HTTPS. The request leaves the VM through the **host proxy** from the last lesson, and the proxy does three things (from the docs):
 
-> When a sandbox makes an outbound request, the host-side proxy decides three things: whether the request **matches** a service the kit (or built-in agent) declares, what **header** to write, and what **value** to inject. The kit declares the match and the header; you provide the value on the host. For proxy-managed credentials, the real value never enters the sandbox — the agent sees only a sentinel like `proxy-managed`.
+> When a sandbox makes an outbound request, the host-side proxy decides three things: whether the request **matches** a service the kit (or built-in agent) declares, what **header** to write, and what **value** to inject. The kit declares the match and the header; you provide the value on the host. For proxy-managed credentials, the real value never enters the sandbox. The agent sees only a sentinel like `proxy-managed`.
 
 So Claude Code inside a sandbox sees `ANTHROPIC_API_KEY=proxy-managed`. It sends that to `api.anthropic.com`. The proxy recognizes the domain as the `anthropic` service, replaces the header with the key from your keychain, and forwards the request. A process that reads every variable and file in the VM finds only the sentinel.
 

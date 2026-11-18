@@ -969,7 +969,7 @@ explain: The runtime spec needs only those two things. Docker's bundle folder ha
 
 ```quiz
 id: joined-namespace
-question: "`docker run --network container:web ...` — what does the new container's config.json say about the network namespace?"
+question: "`docker run --network container:web ...`, what does the new container's config.json say about the network namespace?"
 options:
   - text: "A network entry with a path, /proc/<web's PID>/ns/net"
     correct: true

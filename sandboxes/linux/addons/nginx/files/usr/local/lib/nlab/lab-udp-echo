@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+"""lab-udp-echo: a UDP echo server for the nginx course's stream lessons. `nlab udp` runs udp1 on
+127.0.0.1:9201. Each datagram comes back to its sender with the server's name in front
+("udp1: hello"), and a newline added when it had none.
+
+  lab-udp-echo --name NAME --port PORT
+"""
+import argparse
+import socket
+import sys
+
+
+def main():
+    p = argparse.ArgumentParser(description="a UDP echo server for the nginx course")
+    p.add_argument("--name", required=True)
+    p.add_argument("--port", type=int, required=True)
+    a = p.parse_args()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", a.port))
+    prefix = (a.name + ": ").encode()
+    sys.stderr.write("%s listening on udp://127.0.0.1:%d\n" % (a.name, a.port))
+    sys.stderr.flush()
+    while True:
+        data, peer = s.recvfrom(65535)
+        reply = prefix + data
+        if not reply.endswith(b"\n"):
+            reply += b"\n"
+        try:
+            s.sendto(reply, peer)
+        except OSError as e:
+            sys.stderr.write("%s could not answer %s:%d: %s\n" % (a.name, peer[0], peer[1], e))
+            continue
+        sys.stderr.write("%s %d bytes from %s:%d\n" % (a.name, len(data), peer[0], peer[1]))
+
+
+if __name__ == "__main__":
+    main()

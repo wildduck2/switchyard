@@ -1,0 +1,457 @@
+id: kafka-streams-basics-exam
+title: "[[kafka-streams-basics]] exam: Kafka Streams basics"
+intro: |
+  The practical part asks you to write and run three small Streams programs: a count per key with no repartition, a router that splits a stream in two, and an enrichment from a GlobalKTable. Each program is a single Java file under `~/lab/streams`, compiled with `javac -cp '/opt/kafka/libs/*'`.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-library
+    question: 'What is Kafka Streams?'
+    options:
+      - 'A processing cluster that reads from Kafka'
+      - text: 'A client library linked into your program, which keeps its offsets, intermediate data and state backups in Kafka'
+        correct: true
+      - 'A broker plugin'
+      - 'A SQL engine'
+    explain: 'There is nothing to install on the brokers and no cluster to submit to.'
+
+  - id: e-appid
+    question: 'What does Kafka Streams use `application.id` for? Choose all that apply.'
+    options:
+      - text: 'The consumer group id'
+        correct: true
+      - text: 'The prefix of its internal topics'
+        correct: true
+      - text: 'Its directory under state.dir'
+        correct: true
+      - 'The broker list'
+    explain: 'It must be unique in the cluster; two programs with one id are one application.'
+
+  - id: e-serdes
+    question: 'A program sets no `default.key.serde` or `default.value.serde` and passes no serdes to `builder.stream`. What happens?'
+    options:
+      - 'Streams guesses from the Java types'
+      - 'Records are read as strings'
+      - text: 'It fails, because the defaults are null'
+        correct: true
+      - 'Records are read as byte arrays'
+    explain: 'Set the defaults or pass Consumed, Produced and Grouped per operation.'
+
+  - id: e-ktable
+    question: 'A KTable reads `(k, a)`, `(k, b)`, `(k, null)`. What is the value for k afterwards?'
+    options:
+      - '`b`'
+      - '`a` and `b`'
+      - text: 'None; the null deleted it'
+        correct: true
+      - '`null` stored as a value'
+    explain: 'A non-null value is an upsert, a null value a delete.'
+
+  - id: e-tasks
+    question: 'An application reads one topic with 6 partitions. How many instances can do work at the same time?'
+    options:
+      - 'One'
+      - 'As many as you start'
+      - text: 'Up to six, one task each; more stay idle'
+        correct: true
+      - 'Three, one per broker'
+    explain: 'Tasks follow input partitions.'
+
+  - id: e-groupby
+    question: 'Why does `groupBy` always create a repartition topic?'
+    options:
+      - 'To back up the group'
+      - text: 'It sets a new key, so records must move to the partition, and the task, their new key belongs to'
+        correct: true
+      - 'Because aggregations need compaction'
+      - 'It does not'
+    explain: 'groupByKey repartitions only if an earlier operation may have changed the key.'
+
+  - id: e-mapvalues
+    question: 'Which operation changes values without marking the stream for repartitioning?'
+    options:
+      - '`map`'
+      - '`selectKey`'
+      - text: '`mapValues`'
+        correct: true
+      - '`flatMap`'
+    explain: 'It cannot change the key, so the partitioning stays valid.'
+
+  - id: e-changelog
+    question: 'What cleanup policy does Streams give the changelog of a key-value store such as WordCount''s?'
+    options:
+      - text: '`compact`'
+        correct: true
+      - '`delete`'
+      - '`delete,compact`'
+      - 'None; it is not a topic'
+    explain: 'Only the latest value per key is needed to rebuild the store.'
+
+  - id: e-repartition-purge
+    question: 'How does a repartition topic avoid growing for ever, with `retention.ms=-1`?'
+    options:
+      - 'Compaction'
+      - text: 'Streams deletes the records it has committed past, with the admin delete-records call'
+        correct: true
+      - 'The broker deletes it on restart'
+      - 'It grows for ever'
+    explain: 'repartition.purge.interval.ms sets how often.'
+
+  - id: e-long
+    question: 'Why do WordCount''s counts print as empty in a plain console consumer?'
+    options:
+      - 'The output topic is compacted'
+      - text: 'They are eight-byte big-endian longs; the console consumer needs value.deserializer=LongDeserializer'
+        correct: true
+      - 'The counts are in headers'
+      - 'They are written only on shutdown'
+    explain: 'Printed as text, the bytes are mostly zeros.'
+
+  - id: e-cache
+    question: 'With the default record cache, a word arrives three times within one commit interval. How many updates for it reach the output?'
+    options:
+      - 'Three'
+      - text: 'Usually one, with the latest count, when the cache is flushed on commit'
+        correct: true
+      - 'None until shutdown'
+      - 'Two'
+    explain: 'statestore.cache.max.bytes=0 forwards every update.'
+
+  - id: e-split
+    question: 'A record matches two branches of a `split()`. Where does it go?'
+    options:
+      - 'Both'
+      - text: 'The first matching branch only'
+        correct: true
+      - 'The default branch'
+      - 'Nowhere'
+    explain: 'Predicates are evaluated in order.'
+
+  - id: e-removed
+    question: 'Which of these were removed from the DSL in Kafka 4.0? Choose all that apply.'
+    options:
+      - text: '`KStream#through`'
+        correct: true
+      - text: '`KStream#branch` returning an array'
+        correct: true
+      - text: '`transform` and `transformValues`'
+        correct: true
+      - '`KStream#split`'
+    explain: 'Use repartition(), split() and process()/processValues().'
+
+  - id: e-table-filter
+    question: 'A KTable filter keeps values over 10. A key''s value changes from 12 to 5. What does the result emit?'
+    options:
+      - 'Nothing'
+      - '`5`'
+      - text: 'A tombstone for the key'
+        correct: true
+      - '`12` again'
+    explain: 'The result is a table, so a row that stops matching is deleted.'
+
+  - id: e-optimization
+    question: 'What does `topology.optimization=all` do for a KTable read from a compacted topic, when built with `builder.build(props)`?'
+    options:
+      - text: 'Uses the source topic as the store''s changelog, so no changelog topic is created'
+        correct: true
+      - 'Turns the table into a GlobalKTable'
+      - 'Turns the record cache off'
+      - 'Nothing'
+    explain: 'With builder.build() the builder never sees the setting.'
+
+  - id: e-global
+    question: 'What does a GlobalKTable give that a KTable does not?'
+    options:
+      - text: 'Every instance holds every partition, so a stream can look up any key, computed from any part of its record'
+        correct: true
+      - 'Lookups in timestamp order with the stream'
+      - 'A changelog topic of its own'
+      - 'Less storage per instance'
+    explain: 'The cost is that every instance reads and stores the whole topic.'
+
+  - id: e-state-dir
+    question: 'Two instances of one application run on the same machine. What must each have of its own?'
+    options:
+      - 'An application.id'
+      - text: 'A state.dir'
+        correct: true
+      - 'A broker'
+      - 'An input topic'
+    explain: 'The directory holds the instance''s process id, and the running instance locks it, so a second one on the same directory fails to start.'
+
+  - id: e-reset-not
+    question: 'What does `kafka-streams-application-reset.sh` leave alone? Choose all that apply.'
+    options:
+      - text: 'The output topics'
+        correct: true
+      - text: 'The local state directories'
+        correct: true
+      - 'The group''s offsets on the input topics'
+      - 'The internal topics'
+    explain: 'Delete the local state yourself, or call cleanUp() before start().'
+
+  - id: e-streams-protocol
+    question: 'What changes when an application sets `group.protocol=streams`?'
+    options:
+      - 'It reads with read_committed'
+      - text: 'It joins a streams group, whose tasks the broker''s group coordinator assigns'
+        correct: true
+      - 'It no longer needs internal topics'
+      - 'It stops using RocksDB'
+    explain: 'Manage it with kafka-streams-groups.sh; kafka-consumer-groups.sh does not handle streams groups.'
+
+  - id: e-eos
+    question: 'What does `processing.guarantee=exactly_once_v2` commit atomically?'
+    options:
+      - 'Side effects in foreach'
+      - text: 'A task''s output records, its changelog writes and its input offsets, in one Kafka transaction'
+        correct: true
+      - 'Only the input offsets'
+      - 'The local RocksDB files'
+    explain: 'Effects outside Kafka are not covered.'
+
+  - id: e-cmd-compile
+    kind: command
+    question: 'Compile `~/lab/streams/App.java` against every jar in `/opt/kafka/libs`, writing classes to `~/lab/streams/out`.'
+    accept:
+      - "javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/App.java"
+      - 'javac -cp "/opt/kafka/libs/*" -d ~/lab/streams/out ~/lab/streams/App.java'
+    pattern: '^javac (-cp|-classpath|--class-path) [''"]/opt/kafka/libs/\*[''"] -d ~/lab/streams/out ~/lab/streams/App\.java$'
+    placeholder: javac …
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Reset the stopped application `billing` so it reprocesses the input topic `payments` from the beginning and its internal topics are deleted.'
+    accept:
+      - 'kafka-streams-application-reset.sh --bootstrap-server localhost:9092 --application-id billing --input-topics payments'
+      - 'kafka-streams-application-reset.sh --bootstrap-server localhost:9092 --application-id billing --input-topics payments --to-earliest'
+      - 'kafka-streams-application-reset.sh --application-id billing --input-topics payments'
+    pattern: '^kafka-streams-application-reset\.sh( --bootstrap-server localhost:9092)? --application-id billing --input-topics payments( --to-earliest)?$'
+    placeholder: kafka-streams-application-reset.sh …
+
+practical:
+  intro: |
+    Write each program in `~/lab/streams`, compile it with `javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out`, run it in the background with `java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" <Class> > ~/lab/streams/<class>.log 2>&1 &`, keep its `state.dir` under `~/lab/streams/state`, and stop it with `pkill -f 'streams/out <Class>'` once it has processed its input. The setup of each task creates its topics and fills the inputs.
+  tasks:
+    - id: p-clicks
+      title: Clicks per user, without a repartition
+      goal: |
+        The topic `clicks` holds page views keyed by user. Write and run `Clicks` (`~/lab/streams/Clicks.java`, `application.id` `exam-clicks`) that counts the records per user into a store named `clicks-per-user` and writes every count to the topic `user-clicks` as a `Long`. The records are already keyed by user, so the program must not create a repartition topic.
+      folder: /home/learner/lab/streams
+      setup: |
+        @include shared/streams.sh
+        stop_app Clicks
+        drop_app exam-clicks
+        fresh_topic clicks 2
+        fresh_topic user-clicks 1 --config cleanup.policy=compact
+        printf 'ann:/home\nbob:/home\nann:/cart\ncid:/home\nann:/pay\nbob:/cart\n' | kcat -b localhost:9092 -P -t clicks -K: 2>/dev/null
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`groupByKey()` groups by the existing key and repartitions only if the key may have changed."
+        - "`builder.<String, String>stream(\"clicks\").groupByKey().count(Materialized.as(\"clicks-per-user\")).toStream().to(\"user-clicks\", Produced.with(Serdes.String(), Serdes.Long()))`"
+      checks:
+        - name: user-clicks, read as a table, holds each user's count
+          run: |
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic user-clicks --from-beginning --timeout-ms 8000 --formatter-property print.key=true --formatter-property value.deserializer=org.apache.kafka.common.serialization.LongDeserializer 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (u in c) print u "=" c[u]}' | sort
+          expect: |
+            ann=3
+            bob=2
+            cid=1
+          within: 90
+        - name: the store has its changelog
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -x exam-clicks-clicks-per-user-changelog
+          expect: exam-clicks-clicks-per-user-changelog
+        - name: no repartition topic was created
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -c '^exam-clicks-.*-repartition$'
+          expect: "0"
+      solution: |
+        mkdir -p ~/lab/streams
+        cat > ~/lab/streams/Clicks.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.KStream;
+        import org.apache.kafka.streams.kstream.Materialized;
+        import org.apache.kafka.streams.kstream.Produced;
+
+        import java.util.Properties;
+
+        public class Clicks {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-clicks");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+                props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                KStream<String, String> clicks = builder.stream("clicks");
+                clicks.groupByKey()
+                    .count(Materialized.as("clicks-per-user"))
+                    .toStream()
+                    .to("user-clicks", Produced.with(Serdes.String(), Serdes.Long()));
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/Clicks.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" Clicks > ~/lab/streams/clicks.log 2>&1 &
+        i=0; until [ "$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic user-clicks | cut -d: -f3)" = 6 ] || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done
+        pkill -f 'streams/out Clicks'
+        i=0; while pgrep -f 'streams/out Clicks' >/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done
+
+    - id: p-payments
+      title: Split payments by size
+      goal: |
+        The topic `payments` holds payment amounts in whole euros, as text, keyed by payment id. Write and run `Payments` (`~/lab/streams/Payments.java`, `application.id` `exam-payments`) that writes payments of 100 or more to `payments-big` and the others to `payments-small`, unchanged, using `split()`.
+      folder: /home/learner/lab/streams
+      setup: |
+        @include shared/streams.sh
+        stop_app Payments
+        drop_app exam-payments
+        fresh_topic payments 1
+        fresh_topic payments-big 1
+        fresh_topic payments-small 1
+        printf 'p1:250\np2:40\np3:100\np4:99\np5:1200\n' | kcat -b localhost:9092 -P -t payments -K: 2>/dev/null
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`split(Named.as(\"size-\")).branch((id, v) -> Long.parseLong(v) >= 100, Branched.as(\"big\")).defaultBranch(Branched.as(\"small\"))`"
+        - "The map's keys are `size-big` and `size-small`."
+      checks:
+        - name: payments-big holds p1, p3 and p5
+          run: kcat -b localhost:9092 -C -t payments-big -o beginning -e -q -f '%k %s\n' 2>/dev/null
+          expect: |
+            p1 250
+            p3 100
+            p5 1200
+          within: 60
+        - name: payments-small holds p2 and p4
+          run: kcat -b localhost:9092 -C -t payments-small -o beginning -e -q -f '%k %s\n' 2>/dev/null
+          expect: |
+            p2 40
+            p4 99
+          within: 60
+      solution: |
+        mkdir -p ~/lab/streams
+        cat > ~/lab/streams/Payments.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.Branched;
+        import org.apache.kafka.streams.kstream.KStream;
+        import org.apache.kafka.streams.kstream.Named;
+
+        import java.util.Map;
+        import java.util.Properties;
+
+        public class Payments {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-payments");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                KStream<String, String> payments = builder.stream("payments");
+                Map<String, KStream<String, String>> sizes = payments
+                    .split(Named.as("size-"))
+                    .branch((id, v) -> Long.parseLong(v) >= 100, Branched.as("big"))
+                    .defaultBranch(Branched.as("small"));
+                sizes.get("size-big").to("payments-big");
+                sizes.get("size-small").to("payments-small");
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/Payments.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" Payments > ~/lab/streams/payments.log 2>&1 &
+        i=0; until { [ "$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic payments-big | cut -d: -f3)" = 3 ] && [ "$(kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic payments-small | cut -d: -f3)" = 2 ]; } || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done
+        pkill -f 'streams/out Payments'
+        i=0; while pgrep -f 'streams/out Payments' >/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done
+
+    - id: p-customers
+      title: Name the customer
+      goal: |
+        The topic `orders` holds orders keyed by order id, each value a customer id. The compacted topic `customers`, with 3 partitions, maps customer ids to names. Write and run `OrderNames` (`~/lab/streams/OrderNames.java`, `application.id` `exam-named`) that reads `customers` as a `GlobalKTable` and writes each order to `orders-named`, keyed by its order id, with the customer's name as the value. Orders whose customer is unknown are dropped.
+      folder: /home/learner/lab/streams
+      setup: |
+        @include shared/streams.sh
+        stop_app OrderNames
+        drop_app exam-named
+        fresh_topic customers 3 --config cleanup.policy=compact
+        fresh_topic orders 1
+        fresh_topic orders-named 1
+        printf 'c1:Ada\nc2:Grace\nc3:Linus\n' | kcat -b localhost:9092 -P -t customers -K: 2>/dev/null
+        printf 'o1:c2\no2:c9\no3:c1\no4:c2\n' | kcat -b localhost:9092 -P -t orders -K: 2>/dev/null
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`builder.globalTable(\"customers\", Materialized.as(\"customers-store\"))` gives a `GlobalKTable<String, String>`."
+        - "`orders.join(customers, (orderId, customerId) -> customerId, (customerId, name) -> name)`: `join` drops orders with no match, `leftJoin` would keep them."
+      checks:
+        - name: orders-named holds the three orders with a known customer
+          run: kcat -b localhost:9092 -C -t orders-named -o beginning -e -q -f '%k %s\n' 2>/dev/null
+          expect: |
+            o1 Grace
+            o3 Ada
+            o4 Grace
+          within: 60
+        - name: the group exam-named read all four orders
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-named 2>/dev/null | awk '$2 == "orders" {print $4}'
+          expect: "4"
+          within: 60
+      solution: |
+        mkdir -p ~/lab/streams
+        cat > ~/lab/streams/OrderNames.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.GlobalKTable;
+        import org.apache.kafka.streams.kstream.KStream;
+        import org.apache.kafka.streams.kstream.Materialized;
+
+        import java.util.Properties;
+
+        public class OrderNames {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-named");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                GlobalKTable<String, String> customers = builder.globalTable("customers", Materialized.as("customers-store"));
+                KStream<String, String> orders = builder.stream("orders");
+                orders.join(customers, (orderId, customerId) -> customerId, (customerId, name) -> name)
+                    .to("orders-named");
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/OrderNames.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" OrderNames > ~/lab/streams/ordernames.log 2>&1 &
+        i=0; until kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-named 2>/dev/null | awk '$2 == "orders" {print $4}' | grep -qx 4 || [ $i -ge 90 ]; do i=$((i+1)); sleep 1; done
+        pkill -f 'streams/out OrderNames'
+        i=0; while pgrep -f 'streams/out OrderNames' >/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done

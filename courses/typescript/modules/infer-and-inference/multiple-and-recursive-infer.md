@@ -1,7 +1,7 @@
 ---
 id: multiple-and-recursive-infer
 title: "Multiple and recursive infer"
-summary: "One conditional can carry more than one `infer`, and a conditional can call itself. Reuse the same `infer` name in two places and the compiler combines the matches — a union when the positions are covariant, an intersection when they are contravariant. Have the true branch refer back to the alias and it recurses, walking a nested type one layer at a time until a base case stops it. This lesson captures from two positions at once, reads the union-versus-intersection rule off real errors, and builds recursive conditionals that unwrap nested promises and flatten nested arrays."
+summary: "One conditional can carry more than one `infer`, and a conditional can call itself. Reuse the same `infer` name in two places and the compiler combines the matches: a union when the positions are covariant, an intersection when they are contravariant. Have the true branch refer back to the alias and it recurses, walking a nested type one layer at a time until a base case stops it. This lesson captures from two positions at once, reads the union-versus-intersection rule off real errors, and builds recursive conditionals that unwrap nested promises and flatten nested arrays."
 minutes: 26
 objectives:
   - "Capture from two positions in one conditional"
@@ -27,7 +27,7 @@ resources:
 
 ## Two captures, one name
 
-A single conditional can declare several `infer` names, and something interesting happens when two of them share a name. The compiler has to reconcile the two matches into one type, and the rule it uses depends on *where* the captures sit. Start with two covariant positions — two property values of an object:
+A single conditional can declare several `infer` names, and something interesting happens when two of them share a name. The compiler has to reconcile the two matches into one type, and the rule it uses depends on *where* the captures sit. Start with two covariant positions, two property values of an object:
 
 ```console runnable
 $ mkdir -p ~/lab/infer-and-inference
@@ -43,11 +43,11 @@ $ tsc --noEmit covary.ts
 covary.ts(2,7): error TS2322: Type 'boolean' is not assignable to type 'string | number'.
 ```
 
-The same name `U` is captured from both `a` and `b`. Because those are **covariant** positions — ordinary output positions, where a wider type is safe — the compiler takes the **union**: `BothValues<{ a: string; b: number }>` is `string | number`. A value that could have come from either slot is one or the other, so the union is the honest result.
+The same name `U` is captured from both `a` and `b`. Because those are **covariant** positions (ordinary output positions, where a wider type is safe), the compiler takes the **union**: `BothValues<{ a: string; b: number }>` is `string | number`. A value that could have come from either slot is one or the other, so the union is the honest result.
 
 ## The contravariant case gives an intersection
 
-Now put the repeated name in a **contravariant** position — a function parameter. Parameters are the one place where the variance flips, because a function that accepts a wider type is the *less* capable one. Capture from two parameter positions and the compiler takes the **intersection** instead:
+Now put the repeated name in a **contravariant** position: a function parameter. Parameters are the one place where the variance flips, because a function that accepts a wider type is the *less* capable one. Capture from two parameter positions and the compiler takes the **intersection** instead:
 
 ```console runnable
 $ cat > contra.ts <<'EOF'
@@ -60,16 +60,16 @@ contra.ts(2,7): error TS2322: Type '{}' is not assignable to type '{ a: 1; } & {
   Property 'a' is missing in type '{}' but required in type '{ a: 1; }'.
 ```
 
-Here `U` is captured from the parameter of `f` and the parameter of `g`, and the result is `{ a: 1; } & { b: 2; }` — the intersection, a value that satisfies *both* parameter types at once. The empty object fits neither, so the error prints the combined type. The rule to remember: **same `infer` name, covariant positions → union; contravariant positions → intersection.** It falls straight out of what is safe in each position.
+Here `U` is captured from the parameter of `f` and the parameter of `g`, and the result is `{ a: 1; } & { b: 2; }`: the intersection, a value that satisfies *both* parameter types at once. The empty object fits neither, so the error prints the combined type. The rule to remember: **same `infer` name, covariant positions → union; contravariant positions → intersection.** It falls straight out of what is safe in each position.
 
 ```quiz
 id: multi-variance
 question: "In `T extends { a: infer U; b: infer U } ? U : never` applied to `{ a: string; b: boolean }`, what is `U`?"
 options:
-  - text: "`string | boolean` — covariant positions combine as a union"
+  - text: "`string | boolean`: covariant positions combine as a union"
     correct: true
-  - "`string & boolean` — which is `never`"
-  - "`string` — the first capture wins"
+  - "`string & boolean`, which is `never`"
+  - "`string`: the first capture wins"
   - "`unknown`"
 explain: "Object property values are covariant positions, so a repeated `infer` name combines its captures as a union. The intersection rule applies only to contravariant positions like function parameters."
 ```
@@ -88,7 +88,7 @@ $ tsc --noEmit deep.ts
 deep.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`DeepAwait` matched the outer `Promise`, captured the inner type, and called itself on it — three times — until the type was no longer a promise and the false branch returned it. `DeepAwait<Promise<Promise<Promise<number>>>>` is `number`, the value at the bottom. A single-layer `T extends Promise<infer V> ? V : T` would have stopped at `Promise<Promise<number>>`; the self-reference is what drills through every layer. This is the standard library's `Awaited<T>`, rebuilt.
+`DeepAwait` matched the outer `Promise`, captured the inner type, and called itself on it, three times, until the type was no longer a promise and the false branch returned it. `DeepAwait<Promise<Promise<Promise<number>>>>` is `number`, the value at the bottom. A single-layer `T extends Promise<infer V> ? V : T` would have stopped at `Promise<Promise<number>>`; the self-reference is what drills through every layer. This is the standard library's `Awaited<T>`, rebuilt.
 
 The same shape flattens nested arrays. The true branch captures the element type and recurses on it, so the result is the element type a fully-flattened array would hold:
 
@@ -104,7 +104,7 @@ flat.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.
 flat.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`Flatten<number[][][]>` is `number` — three array layers peeled away — and `Flatten<string[]>` is `string`, one layer. The base case is built in: the moment `T` is not an array, the match fails and the false branch returns `T`, which stops the recursion. A recursive conditional *must* have such a base case, or it would never terminate; here the failed match is the base case.
+`Flatten<number[][][]>` is `number`, three array layers peeled away, and `Flatten<string[]>` is `string`, one layer. The base case is built in: the moment `T` is not an array, the match fails and the false branch returns `T`, which stops the recursion. A recursive conditional *must* have such a base case, or it would never terminate; here the failed match is the base case.
 
 Because the recursively captured type is real, it describes a real runtime value. The leaf type of a deeply nested array is just the element at the bottom:
 
@@ -121,7 +121,7 @@ $ node leaf.ts
 number
 ```
 
-`Flatten<number[][][]>` resolved to `number`, and `42` is a `number` — the type walked three layers down at compile time to name the type the value actually has.
+`Flatten<number[][][]>` resolved to `number`, and `42` is a `number`. The type walked three layers down at compile time to name the type the value actually has.
 
 ```quiz
 id: multi-recursion-base

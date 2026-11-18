@@ -23,7 +23,7 @@ sources:
   - title: "reftable format"
     url: https://git-scm.com/docs/reftable
 resources:
-  - title: "git-init(1) — --ref-format"
+  - title: "git-init(1): --ref-format"
     url: https://git-scm.com/docs/git-init
     kind: reference
     note: "Where the format is chosen for a new repository."
@@ -79,9 +79,9 @@ $ cat fresh/.git/reftable/tables.list
 0x000000000001-0x000000000001-71f8462e.ref
 ```
 
-There is no `refs` tree to speak of and no `packed-refs`. `.git/reftable` holds the stack: one `.ref` file per table plus `tables.list`, a plain text file naming the tables in order, oldest first. A table's name encodes the range of update indexes it covers — the two hexadecimal numbers — followed by a generated suffix, so the names in your own repository will differ from these.
+There is no `refs` tree to speak of and no `packed-refs`. `.git/reftable` holds the stack: one `.ref` file per table plus `tables.list`, a plain text file naming the tables in order, oldest first. A table's name encodes the range of update indexes it covers (the two hexadecimal numbers) followed by a generated suffix, so the names in your own repository will differ from these.
 
-Two leftovers from the files format are worth explaining. `.git/HEAD` still exists, because a great deal of software looks for it to decide whether a directory is a repository, but its content points at a deliberately invalid ref name — the real `HEAD` lives in the tables. And `.git/refs` still exists, holding one empty directory, for the same compatibility reason. Neither is read for ref resolution.
+Two leftovers from the files format are worth explaining. `.git/HEAD` still exists, because a great deal of software looks for it to decide whether a directory is a repository, but its content points at a deliberately invalid ref name: the real `HEAD` lives in the tables. And `.git/refs` still exists, holding one empty directory, for the same compatibility reason. Neither is read for ref resolution.
 
 ## Choosing it at clone time
 
@@ -126,7 +126,7 @@ Checking HEAD
 Checking packed-refs file .git/packed-refs
 ```
 
-`git refs verify` checks the consistency of the ref database and says nothing when it is happy, which is the usual shape of a checking command: the exit status is the answer. `--verbose` narrates, and here the narration is a tour of the files backend — every loose ref, then `HEAD`, then the packed file, whether or not it exists. `--strict` turns warnings into errors; on a healthy store the status is zero either way, and on a damaged one it is the difference between a complaint and a failure.
+`git refs verify` checks the consistency of the ref database and says nothing when it is happy, which is the usual shape of a checking command: the exit status is the answer. `--verbose` narrates, and here the narration is a tour of the files backend (every loose ref, then `HEAD`, then the packed file, whether or not it exists). `--strict` turns warnings into errors; on a healthy store the status is zero either way, and on a damaged one it is the difference between a complaint and a failure.
 
 Run this first, because a migration reads every ref and writes them all somewhere new. Converting a store that already has a problem turns a local inconsistency into a converted one.
 
@@ -142,7 +142,7 @@ status 255
 $ git worktree remove ../wt
 ```
 
-A linked worktree has its own per-worktree refs, and the migration does not yet handle them, so it refuses the whole repository — not only the dry run but the real thing, and before touching anything. The exit status is 255, the shell's rendering of a negative return.
+A linked worktree has its own per-worktree refs, and the migration does not yet handle them, so it refuses the whole repository, not only the dry run but the real thing, and before touching anything. The exit status is 255, the shell's rendering of a negative return.
 
 The fix is to be quiescent: remove the linked worktrees, migrate, add them back. That is also the right posture for the rest of it. Nothing should be writing to the repository while the store is being rebuilt, which is why the objective for this kind of work is a quiesced copy rather than a live checkout someone is using.
 
@@ -161,7 +161,7 @@ $ ls -A .git | grep -c "^ref_migration"
 $ rm -rf .git/ref_migration.*
 ```
 
-The dry run builds the whole new store and then does not install it. The result is left in a directory inside `.git` whose name ends in six random characters, so the name in your own run will differ; the format of the repository is untouched, and the new store is there to be inspected or thrown away. It is not cleaned up for you — which is the one unfriendly part of this command, and the reason the listing above counts what was left and the last line removes it.
+The dry run builds the whole new store and then does not install it. The result is left in a directory inside `.git` whose name ends in six random characters, so the name in your own run will differ; the format of the repository is untouched, and the new store is there to be inspected or thrown away. It is not cleaned up for you, which is the one unfriendly part of this command, and the reason the listing above counts what was left and the last line removes it.
 
 What the dry run proves is that the conversion can be done: every ref read, every reflog carried across, no name that the new backend rejects. What it cannot prove is that nothing wrote to the repository in the meantime.
 
@@ -200,7 +200,7 @@ $ cat .git/HEAD
 ref: refs/heads/.invalid
 ```
 
-Silent, and the format has changed. Two configuration keys record it: `core.repositoryformatversion` goes from 0 to 1, and `extensions.refstorage` is set to the new format. Version 1 is what allows a repository to carry extensions at all — an older Git that does not understand the `refstorage` extension refuses to operate on the repository rather than misreading it, which is exactly the behaviour you want from a format change.
+Silent, and the format has changed. Two configuration keys record it: `core.repositoryformatversion` goes from 0 to 1, and `extensions.refstorage` is set to the new format. Version 1 is what allows a repository to carry extensions at all: an older Git that does not understand the `refstorage` extension refuses to operate on the repository rather than misreading it, which is exactly the behaviour you want from a format change.
 
 On disk, `.git/logs` is gone, `packed-refs` is gone, `refs` is the empty stub, and `.git/reftable` holds the store. `HEAD` has been replaced by the stub pointing at the invalid name.
 
@@ -237,9 +237,9 @@ $ git status --short | wc -l
 0
 ```
 
-Same seven refs, same object names, same types with both annotated tags still peeling to commits. The reflog of `main` came across entry for entry, including the initial commit. `HEAD` resolves to `main`, and the working tree is clean — the migration did not touch the index or any file outside `.git`.
+Same seven refs, same object names, same types with both annotated tags still peeling to commits. The reflog of `main` came across entry for entry, including the initial commit. `HEAD` resolves to `main`, and the working tree is clean. The migration did not touch the index or any file outside `.git`.
 
-This is the point of the exercise. The ref backend is below every command you have used: `git log`, `git branch`, `git push` and the rest ask the ref store for names and get object names back, and they do not care which store answered. The only things that change are the ones that read the files directly — a script doing `cat .git/refs/heads/main`, a tool globbing `.git/logs`, a prompt parsing `packed-refs`. Those break, and finding them is the real work of a migration.
+This is the point of the exercise. The ref backend is below every command you have used: `git log`, `git branch`, `git push` and the rest ask the ref store for names and get object names back, and they do not care which store answered. The only things that change are the ones that read the files directly: a script doing `cat .git/refs/heads/main`, a tool globbing `.git/logs`, a prompt parsing `packed-refs`. Those break, and finding them is the real work of a migration.
 
 ## Tables and compaction
 
@@ -261,9 +261,9 @@ $ cat .git/reftable/tables.list
 0x000000000001-0x00000000000f-f1a0faec.ref
 ```
 
-One table after the migration, covering update indexes 1 to 13. Two `git update-ref` calls append a second table covering 14 to 15 — each write is a new table, which is why writes are cheap and atomic. Left alone the stack grows, and reading a ref means consulting the tables newest-first until it is found.
+One table after the migration, covering update indexes 1 to 13. Two `git update-ref` calls append a second table covering 14 to 15. Each write is a new table, which is why writes are cheap and atomic. Left alone the stack grows, and reading a ref means consulting the tables newest-first until it is found.
 
-`git refs optimize --all` merges them: one table covering 1 to 15, with a new generated name. This is the reftable equivalent of `git pack-refs --all`, and in fact the two commands are the same program — `git refs optimize` is documented as an alias for `git pack-refs`. The automatic maintenance in [[maintenance-and-integrity]] calls it with `--auto`, which compacts only when the stack has grown enough to be worth it.
+`git refs optimize --all` merges them: one table covering 1 to 15, with a new generated name. This is the reftable equivalent of `git pack-refs --all`, and in fact the two commands are the same program: `git refs optimize` is documented as an alias for `git pack-refs`. The automatic maintenance in [[maintenance-and-integrity]] calls it with `--auto`, which compacts only when the stack has grown enough to be worth it.
 
 ## Verifying the new store
 
@@ -283,7 +283,7 @@ error: reference does not exist
 status 2
 ```
 
-The same command, the same silence, and a verbose narration that now names tables rather than files, because there is nothing else to name. `git refs exists` behaves identically across backends: zero when the ref is there, and 2 when it is not, with the complaint on standard error. Two is worth remembering, because it is not the 1 that most commands use for a negative answer — 1 is reserved here for a lookup that failed for some other reason.
+The same command, the same silence, and a verbose narration that now names tables rather than files, because there is nothing else to name. `git refs exists` behaves identically across backends: zero when the ref is there, and 2 when it is not, with the complaint on standard error. Two is worth remembering, because it is not the 1 that most commands use for a negative answer: 1 is reserved here for a lookup that failed for some other reason.
 
 ## Migrating back
 
@@ -333,7 +333,7 @@ status 1
 
 Back to files, and the two configuration keys have been undone: the format version is 0 again and `extensions.refstorage` is gone entirely, so asking for it exits 1.
 
-The interesting detail is where the refs landed. There are no loose ref files at all — the migration wrote them straight into `packed-refs`, header line and all, which is the sensible choice when writing a whole store at once. The reflogs are back as files under `.git/logs`, including the two branches that were created while the repository was in reftable format, so the round trip did not lose them.
+The interesting detail is where the refs landed. There are no loose ref files at all: the migration wrote them straight into `packed-refs`, header line and all, which is the sensible choice when writing a whole store at once. The reflogs are back as files under `.git/logs`, including the two branches that were created while the repository was in reftable format, so the round trip did not lose them.
 
 ## A format that does not exist
 
@@ -372,7 +372,7 @@ $ git show-ref | wc -l
 
 `--no-reflog` migrates the refs and leaves the reflogs behind. The clone started with one reflog entry on `main`, the entry a clone writes; after the migration the log is empty and `git reflog exists` says there is no log at all, while all ten refs came across.
 
-That is sometimes what you want — a very large repository whose reflogs are the bulk of the ref store, migrated as part of a maintenance window where the recovery history is not worth the time — and it is irreversible in the sense that matters: the entries are not written anywhere else. Decide deliberately, and prefer the default, which is to carry them. [[undo-and-recovery]] is the argument for keeping them.
+That is sometimes what you want (a very large repository whose reflogs are the bulk of the ref store, migrated as part of a maintenance window where the recovery history is not worth the time), and it is irreversible in the sense that matters: the entries are not written anywhere else. Decide deliberately, and prefer the default, which is to carry them. [[undo-and-recovery]] is the argument for keeping them.
 
 ## Practice
 
@@ -588,7 +588,7 @@ options:
     correct: true
   - text: "The `.git/reftable` directory, which older versions skip"
   - text: "The stub `HEAD` pointing at an invalid ref name"
-  - text: "Nothing — older versions read reftable as an empty ref store"
+  - text: "Nothing: older versions read reftable as an empty ref store"
 explain: |
   Format version 1 is the mechanism that lets a repository declare extensions, and the rule is that a Git which does not recognise an extension must refuse the repository rather than guess. Without it, an old client would see an empty `refs` directory and no `packed-refs` and conclude the repository has no branches, which is the failure mode the version bump exists to prevent.
 ```
@@ -603,7 +603,7 @@ options:
   - text: "Unchanged, with nothing written anywhere"
   - text: "Unchanged, with the new store written outside the repository in a temporary directory"
 explain: |
-  The dry run does the whole conversion into a directory beside the real store, reports where it put it, and stops. The repository still reports its old format. Nothing removes that directory for you, so a dry run on a real repository should be followed by deleting it — otherwise the next person to look in `.git` finds a second ref store and has to work out which one is live.
+  The dry run does the whole conversion into a directory beside the real store, reports where it put it, and stops. The repository still reports its old format. Nothing removes that directory for you, so a dry run on a real repository should be followed by deleting it. Otherwise the next person to look in `.git` finds a second ref store and has to work out which one is live.
 ```
 
 ```quiz

@@ -1,7 +1,7 @@
 ---
 id: the-error-type-in-catch
 title: "The error type in catch"
-summary: "Because any value can be thrown, TypeScript types a catch variable as `unknown` — so reading `err.message` directly is `TS18046`, the compiler refusing an operation on a value it cannot vouch for. This lesson shows that refusal, the rule that a catch clause may only be annotated `any` or `unknown` (`TS1196`), and the fix: narrow the caught value with `instanceof Error` before you touch it, with a `string` and a final fallback branch for the throws that are not `Error`s at all."
+summary: "Because any value can be thrown, TypeScript types a catch variable as `unknown`, so reading `err.message` directly is `TS18046`, the compiler refusing an operation on a value it cannot vouch for. This lesson shows that refusal, the rule that a catch clause may only be annotated `any` or `unknown` (`TS1196`), and the fix: narrow the caught value with `instanceof Error` before you touch it, with a `string` and a final fallback branch for the throws that are not `Error`s at all."
 minutes: 25
 objectives:
   - "Explain why a catch variable is typed `unknown`, not `Error`"
@@ -24,12 +24,12 @@ resources:
   - title: "MDN: Error() constructor"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/Error
     kind: docs
-    note: "What an `Error` actually carries — the `message` and optional `cause` you reach for once you have narrowed to it."
+    note: "What an `Error` actually carries. The `message` and optional `cause` you reach for once you have narrowed to it."
 ---
 
 ## Why the catch variable is unknown
 
-The previous lesson ended on an uncomfortable fact: a `throw` can hand you any value, so a caught value is not guaranteed to be an `Error`. TypeScript takes that seriously. Under `strict` — the default with no tsconfig in TypeScript 7 — a catch variable is typed `unknown`, the safe top type that accepts every value but lets you do nothing with it until you prove what it is. Reach straight for `.message` and the compiler stops you:
+The previous lesson ended on an uncomfortable fact: a `throw` can hand you any value, so a caught value is not guaranteed to be an `Error`. TypeScript takes that seriously. Under `strict` (the default with no tsconfig in TypeScript 7) a catch variable is typed `unknown`, the safe top type that accepts every value but lets you do nothing with it until you prove what it is. Reach straight for `.message` and the compiler stops you:
 
 ```console runnable
 $ mkdir -p ~/lab/errors-and-result-types/catch-type
@@ -48,11 +48,11 @@ $ tsc --noEmit catchraw.ts
 catchraw.ts(4,15): error TS18046: 'err' is of type 'unknown'.
 ```
 
-`TS18046` — the same error the [[the-top-and-bottom]] module showed for any bare `unknown`. The compiler will not let you read `.message`, because nothing proves the caught value has one. It does not matter that you can see `JSON.parse` throws a `SyntaxError`; the *type* of a catch variable is `unknown`, flat, every time. This is `useUnknownInCatchVariables` at work — a strict-family flag that replaced the old, dangerous default where the variable was `any` and `err.message` compiled silently, ready to be `undefined` at runtime for any non-`Error` throw.
+`TS18046`: the same error the [[the-top-and-bottom]] module showed for any bare `unknown`. The compiler will not let you read `.message`, because nothing proves the caught value has one. It does not matter that you can see `JSON.parse` throws a `SyntaxError`; the *type* of a catch variable is `unknown`, flat, every time. This is `useUnknownInCatchVariables` at work: a strict-family flag that replaced the old, dangerous default where the variable was `any` and `err.message` compiled silently, ready to be `undefined` at runtime for any non-`Error` throw.
 
 ## You cannot annotate it Error
 
-The instinct is to annotate the problem away — `catch (err: Error)`. TypeScript forbids it, and the error says exactly why:
+The instinct is to annotate the problem away: `catch (err: Error)`. TypeScript forbids it, and the error says exactly why:
 
 ```console runnable
 $ cat > catchtype.ts <<'EOF'
@@ -67,17 +67,17 @@ $ tsc --noEmit catchtype.ts
 catchtype.ts(3,15): error TS1196: Catch clause variable type annotation must be 'any' or 'unknown' if specified.
 ```
 
-`TS1196` — a catch annotation may only be `any` or `unknown`. You cannot declare the variable to be an `Error`, because the declaration would be a lie: the runtime does not check the thrown value against your annotation the way it checks a function parameter. The type system refuses to let you promise something it cannot enforce. The only honest annotations are `unknown` (which it already is) and `any` (which throws the safety away). So the catch variable stays `unknown`, and the real work is to *narrow* it.
+`TS1196`: a catch annotation may only be `any` or `unknown`. You cannot declare the variable to be an `Error`, because the declaration would be a lie: the runtime does not check the thrown value against your annotation the way it checks a function parameter. The type system refuses to let you promise something it cannot enforce. The only honest annotations are `unknown` (which it already is) and `any` (which throws the safety away). So the catch variable stays `unknown`, and the real work is to *narrow* it.
 
 ```quiz
 id: etc-why-unknown
 question: "Under `strict`, what is the type of `err` in `catch (err) { }`?"
 options:
-  - text: "`unknown` — because any value can be thrown, so the compiler cannot assume it is an `Error`"
+  - text: "`unknown`: because any value can be thrown, so the compiler cannot assume it is an `Error`"
     correct: true
-  - "`Error` — catch variables are always errors"
-  - "`any` — the compiler gives up on catch variables"
-  - "`never` — a catch block is unreachable until something throws"
+  - "`Error`: catch variables are always errors"
+  - "`any`: the compiler gives up on catch variables"
+  - "`never`: a catch block is unreachable until something throws"
 explain: "`useUnknownInCatchVariables` (part of `strict`) types the catch variable `unknown`. Since a throw can carry any value, that is the only sound type. You narrow it before use."
 ```
 
@@ -116,13 +116,13 @@ plain string failure
 unknown error
 ```
 
-Each throw takes a different branch. The `Error` gives up its `.message` (`disk full`); the bare string is returned as-is (`plain string failure`); the number `404` matches neither guard and falls through to `unknown error`. The `messageOf` helper never assumes — it checks, which is why it cannot crash no matter what was thrown. Writing one `messageOf` (or `getErrorMessage`) helper once and calling it in every catch is the standard move; it keeps the narrowing in a single place.
+Each throw takes a different branch. The `Error` gives up its `.message` (`disk full`); the bare string is returned as-is (`plain string failure`); the number `404` matches neither guard and falls through to `unknown error`. The `messageOf` helper never assumes: it checks, which is why it cannot crash no matter what was thrown. Writing one `messageOf` (or `getErrorMessage`) helper once and calling it in every catch is the standard move; it keeps the narrowing in a single place.
 
 ```quiz
 id: etc-narrow
 question: "Inside `if (err instanceof Error)` where `err: unknown`, what may you do?"
 options:
-  - text: "Read `err.message` and any other `Error` member — the guard narrowed `err` to `Error` in that branch"
+  - text: "Read `err.message` and any other `Error` member: the guard narrowed `err` to `Error` in that branch"
     correct: true
   - "Nothing; `instanceof` does not narrow `unknown`"
   - "Read `err.message` only after also asserting `as Error`"
@@ -132,7 +132,7 @@ explain: "`instanceof Error` is a narrowing guard. Inside the true branch `err` 
 
 ```mistakes
 - **Reading `err.message` without narrowing.** It is `TS18046`. Guard with `instanceof Error` first, or call a `messageOf`-style helper that does.
-- **Annotating `catch (err: Error)`.** Illegal — `TS1196`. The only allowed annotations are `any` and `unknown`.
+- **Annotating `catch (err: Error)`.** Illegal: `TS1196`. The only allowed annotations are `any` and `unknown`.
 - **Reaching for `catch (err: any)` to silence the error.** It compiles, but `err.message` is then `undefined` for any non-`Error` throw and you are back to an unguarded crash. Keep it `unknown` and narrow.
 - **Asserting `(err as Error).message`.** It quiets the compiler without checking, so a thrown string still gives `undefined`. A real `instanceof` guard costs one line and cannot be wrong.
 ```
@@ -196,7 +196,7 @@ solution: |
 id: etc-ts18046
 title: Prove the unguarded read is rejected
 goal: |
-  Still in `~/lab/errors-and-result-types/catch-type`, write `raw.ts` with a `try` that throws `new Error("x")` and a `catch (err)` that reads `err.message` with NO narrowing. Confirm the compiler rejects it with `TS18046` — proof the catch variable is `unknown`.
+  Still in `~/lab/errors-and-result-types/catch-type`, write `raw.ts` with a `try` that throws `new Error("x")` and a `catch (err)` that reads `err.message` with NO narrowing. Confirm the compiler rejects it with `TS18046`, proof the catch variable is `unknown`.
 
   Run `tsc --noEmit raw.ts` and confirm it reports the error (does not compile clean).
 setup: |

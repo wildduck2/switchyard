@@ -73,7 +73,7 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608 commit	refs/heads/main
 29a9f8dab29878728dcc96dd9466e1a91d778f84 commit	refs/heads/release/1.0
 ```
 
-Seven refs each. The sorted listings are compared with `cmp`, which says nothing and exits zero when two files are byte-for-byte the same — a better test than reading two listings side by side and believing they match.
+Seven refs each. The sorted listings are compared with `cmp`, which says nothing and exits zero when two files are byte-for-byte the same, a better test than reading two listings side by side and believing they match.
 
 `git refs list` is the command to reach for here. It is documented as an alias for `git for-each-ref` and offers identical functionality, so everything learned about formats and sorting applies; the name exists because the `git refs` family is where the store-level commands live.
 
@@ -125,7 +125,7 @@ $ ls table/.git/reftable/*.ref | wc -l
 1
 ```
 
-The files store wrote three hundred and seven files, one per ref, and still has no `packed-refs` — packing is a separate step that nothing has run. Every one of those files was created, written, and renamed into place individually, inside one transaction that had to hold a lock on the store while it did so.
+The files store wrote three hundred and seven files, one per ref, and still has no `packed-refs`: packing is a separate step that nothing has run. Every one of those files was created, written, and renamed into place individually, inside one transaction that had to hold a lock on the store while it did so.
 
 The reftable store wrote one table. Its `tables.list` has a single line, and there is a single `.ref` file on disk. A transaction is a table; three hundred refs in one transaction is one table.
 
@@ -146,7 +146,7 @@ $ wc -l < table/.git/reftable/tables.list
 1
 ```
 
-`git refs optimize --all` on the files store does what `git pack-refs --all` does, because it is the same command: the loose files are gone and `packed-refs` holds three hundred and ten lines — the header, three hundred and seven refs, and the two peel lines for the annotated tags. Three hundred and seven files became one.
+`git refs optimize --all` on the files store does what `git pack-refs --all` does, because it is the same command: the loose files are gone and `packed-refs` holds three hundred and ten lines (the header, three hundred and seven refs, and the two peel lines for the annotated tags). Three hundred and seven files became one.
 
 On the reftable store the same command had nothing to merge, so the stack is still one table. That is the asymmetry in a sentence: the files store needs a compaction step to become fast at listing, and the reftable store was already in that shape.
 
@@ -164,7 +164,7 @@ $ wc -l < table/.git/reftable/tables.list
 2
 ```
 
-In the files store, updating a ref that lives in `packed-refs` writes a loose file. The packed line is still there and now shadowed, as the previous lesson on packing showed. One ref moved, one file appeared, and the packed file was not rewritten — which is the cheap half of that design.
+In the files store, updating a ref that lives in `packed-refs` writes a loose file. The packed line is still there and now shadowed, as the previous lesson on packing showed. One ref moved, one file appeared, and the packed file was not rewritten, which is the cheap half of that design.
 
 In the reftable store the update appends a second table. Also cheap, also one small write, and the stack is now two deep.
 
@@ -190,7 +190,7 @@ $ git -C table refs list | wc -l
 
 Here the two designs diverge in a way worth sitting with. Deleting a packed ref in the files store means rewriting `packed-refs` without that line: the file goes from three hundred and ten lines to three hundred and nine, and the whole file was rewritten to remove forty-odd bytes. At three hundred refs that is nothing. At three hundred thousand it is a megabytes-long rewrite for every deletion.
 
-Deleting a ref in the reftable store appends a third table, holding a tombstone — a record saying this name is gone. Nothing is rewritten. The listing drops to three hundred and six because reads consult the stack newest-first and the tombstone is what they find.
+Deleting a ref in the reftable store appends a third table, holding a tombstone: a record saying this name is gone. Nothing is rewritten. The listing drops to three hundred and six because reads consult the stack newest-first and the tombstone is what they find.
 
 ## Compacting again
 
@@ -244,7 +244,7 @@ $ git -C table refs list --count=2 --shell --format="%(refname:short)"
 'main'
 ```
 
-Same options, same answers, across both stores. `--count` limits, `--sort` orders, `--format` shapes, and `--include-root-refs` adds the refs that live outside the `refs/` hierarchy — `HEAD` first in this listing, and the pseudorefs that qualify.
+Same options, same answers, across both stores. `--count` limits, `--sort` orders, `--format` shapes, and `--include-root-refs` adds the refs that live outside the `refs/` hierarchy: `HEAD` first in this listing, and the pseudorefs that qualify.
 
 `--shell` quotes each value for a POSIX shell, which is the right way to feed ref names into a script: a name containing a character the shell would act on comes out quoted instead of splitting into two words. There are `--perl`, `--python` and `--tcl` siblings that do the same for those languages.
 
@@ -262,7 +262,7 @@ fatal: cannot use --start-after with custom sort options
 status 128
 ```
 
-`--start-after` resumes a listing after a given ref name, which is how a tool walks a store of a hundred thousand refs without holding them all in memory: list a page, remember the last name, ask for the next page starting after it. It only works in the store's own order — the refusal when it is combined with `--sort` is explicit about why, because a custom sort has to read everything before it can order it, and then there is nothing left to page.
+`--start-after` resumes a listing after a given ref name, which is how a tool walks a store of a hundred thousand refs without holding them all in memory: list a page, remember the last name, ask for the next page starting after it. It only works in the store's own order: the refusal when it is combined with `--sort` is explicit about why, because a custom sort has to read everything before it can order it, and then there is nothing left to page.
 
 ## Existence, with the same statuses
 
@@ -318,13 +318,13 @@ status 1
 
 Three hundred and seven reflog entries on each side: the migration carried every one across, and the entries written since have landed in both stores. The log of `main` is identical entry for entry, and the ref updated after the batch has two entries in both.
 
-The last two lines are the only visible difference, and it is a layout difference rather than a behavioural one: the files store keeps three hundred and four log files under `.git/logs`, and the reftable store has no such directory, because a reflog entry is a record inside the same table as the ref update that caused it. That is also why a reftable transaction is atomic across both — a ref update and its log entry cannot half-happen.
+The last two lines are the only visible difference, and it is a layout difference rather than a behavioural one: the files store keeps three hundred and four log files under `.git/logs`, and the reftable store has no such directory, because a reflog entry is a record inside the same table as the ref update that caused it. That is also why a reftable transaction is atomic across both: a ref update and its log entry cannot half-happen.
 
 ## Which one to use
 
 For a repository with tens of refs, nothing in this lesson matters: both stores answer in well under a millisecond and the differences are invisible. Choose reftable when any of these is true: the repository has tens of thousands of refs or more; refs are written constantly by automation, so transaction cost and lock contention are real; or it lives on a filesystem where creating and renaming many small files is slow, which includes most network filesystems.
 
-Choose the files format when you need tools that read `.git/refs` directly and cannot be changed, or when an older Git has to be able to open the repository at all — the format version bump means it cannot. That is the one hard constraint, and it is worth checking before a migration rather than after.
+Choose the files format when you need tools that read `.git/refs` directly and cannot be changed, or when an older Git has to be able to open the repository at all: the format version bump means it cannot. That is the one hard constraint, and it is worth checking before a migration rather than after.
 
 The storage question for objects, rather than refs, is the next module: [[packs-and-performance]] does for commits and trees what these two lessons did for names.
 
@@ -596,7 +596,7 @@ options:
   - text: "Because reftable cannot delete refs, only hide them permanently"
   - text: "Because the delete rewrites the old table and keeps a backup"
 explain: |
-  Tables are append-only, so every change — including a removal — is a new table. Reads walk the stack newest-first, find the tombstone, and report the ref as absent. Compaction merges the stack and simply does not write the tombstoned name into the result, at which point the record is gone. The files store pays the opposite way: a packed ref's deletion rewrites `packed-refs` whole, immediately.
+  Tables are append-only, so every change, including a removal, is a new table. Reads walk the stack newest-first, find the tombstone, and report the ref as absent. Compaction merges the stack and simply does not write the tombstoned name into the result, at which point the record is gone. The files store pays the opposite way: a packed ref's deletion rewrites `packed-refs` whole, immediately.
 ```
 
 ```quiz
@@ -622,5 +622,5 @@ options:
   - text: "`grep refs/heads/main .git/packed-refs`"
   - text: "`cat .git/logs/refs/heads/main` to read the branch's history"
 explain: |
-  Only the first asks Git. The other three read the files backend's layout directly, and after a migration there are no loose ref files, no `packed-refs` and no `.git/logs` — so they report every ref as missing and every reflog as empty, silently and with a zero exit status in the `grep` case. Auditing for these before a migration is most of the work; `git rev-parse`, `git for-each-ref` and `git reflog` are the replacements.
+  Only the first asks Git. The other three read the files backend's layout directly, and after a migration there are no loose ref files, no `packed-refs` and no `.git/logs`, so they report every ref as missing and every reflog as empty, silently and with a zero exit status in the `grep` case. Auditing for these before a migration is most of the work; `git rev-parse`, `git for-each-ref` and `git reflog` are the replacements.
 ```

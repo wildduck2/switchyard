@@ -1,0 +1,338 @@
+id: a-three-node-cluster-exam
+title: "[[a-three-node-cluster]] exam: A three-node cluster"
+intro: |
+  The theory part asks about building a cluster, what clients see, broker failures and the kinds of leader election. The practical part runs on the lab's three-node cluster: restore leadership after a restart, find and heal an offline partition, and lock down unclean elections.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-format-id
+    question: 'Three nodes are each formatted with `kafka-storage.sh format -t "$(kafka-storage.sh random-uuid)" ...`. What happens when they start?'
+    options:
+      - 'They form one cluster with three IDs'
+      - text: 'They do not form one cluster: each has a different cluster ID'
+        correct: true
+      - 'The first node''s ID wins'
+      - 'They reformat themselves to agree'
+    explain: 'Generate the ID once and give the same one to every format.'
+
+  - id: e-static
+    question: 'A cluster''s configs set `controller.quorum.voters`. What kind of quorum is it, and how is it formatted?'
+    options:
+      - 'Dynamic; with --standalone on one node'
+      - text: 'Static; with -t and -c only, the voters coming from the files'
+        correct: true
+      - 'Dynamic; with --initial-controllers'
+      - 'Static; with --no-initial-controllers'
+    explain: 'The quorum is formatted as dynamic only if controller.quorum.voters is not present.'
+
+  - id: e-start-order
+    question: 'Why can the nodes of a new three-controller cluster not be started and waited for one at a time?'
+    options:
+      - 'Each needs the previous node''s cluster ID'
+      - text: 'A controller needs a majority of the voters to elect a leader, so the first one alone never finishes starting'
+        correct: true
+      - 'Ports are assigned in order'
+      - 'kafka-server-start.sh allows one node per minute'
+    explain: 'Start all of them, then wait.'
+
+  - id: e-logdir
+    question: 'Which variable keeps three nodes on one machine from writing their server.log into the same folder?'
+    options:
+      - 'KAFKA_HEAP_OPTS'
+      - text: 'LOG_DIR'
+        correct: true
+      - 'log.dirs'
+      - 'KAFKA_OPTS'
+    explain: 'log.dirs is where partitions go; LOG_DIR is where the node''s own logs go.'
+
+  - id: e-default-rf
+    question: 'Out of the box, what replication factor does a topic created without --replication-factor get?'
+    options:
+      - text: '1, unless the brokers set default.replication.factor'
+        correct: true
+      - '3'
+      - 'The number of brokers'
+      - '2'
+    explain: 'A cluster should set default.replication.factor=3 in every node''s file.'
+
+  - id: e-bootstrap
+    question: 'What is bootstrap.servers used for?'
+    options:
+      - 'Every request the client sends'
+      - text: 'Only the first contact, to fetch metadata; then the client connects to the brokers it needs'
+        correct: true
+      - 'Choosing the partition leader'
+      - 'Electing the controller'
+    explain: 'That is why every broker''s advertised address must be reachable.'
+
+  - id: e-metadata-who
+    question: 'Which brokers can answer a metadata request?'
+    options:
+      - 'Only the active controller'
+      - text: 'Any broker'
+        correct: true
+      - 'Only the leader of the topic''s partition 0'
+      - 'Only the bootstrap brokers'
+    explain: 'Every broker follows the metadata log.'
+
+  - id: e-advertised
+    question: 'Clients on other machines bootstrap fine, then every send times out. What is the first thing to check?'
+    options:
+      - 'min.insync.replicas'
+      - text: 'The addresses in advertised.listeners, for example with kcat -L from the client''s machine'
+        correct: true
+      - 'The cluster ID'
+      - 'auto.leader.rebalance.enable'
+    explain: 'A broker that advertises localhost sends remote clients to their own machine.'
+
+  - id: e-refresh
+    question: 'A producer gets NOT_LEADER_OR_FOLLOWER for a partition. What does it do?'
+    options:
+      - 'Fails the send'
+      - text: 'Refreshes its metadata and retries against the new leader'
+        correct: true
+      - 'Waits for metadata.max.age.ms'
+      - 'Sends the batch to every broker'
+    explain: 'The error is retriable, and idempotence keeps the retry from duplicating.'
+
+  - id: e-coordinator
+    question: 'The broker that coordinates a consumer group stops cleanly. What happens to the group''s commits?'
+    options:
+      - 'They are lost; the group starts from auto.offset.reset'
+      - text: 'They are safe in __consumer_offsets; the new leader of that partition becomes the coordinator and loads them'
+        correct: true
+      - 'They move to the controller'
+      - 'The group is deleted'
+    explain: 'Commits are records in a replicated topic.'
+
+  - id: e-rolling
+    question: 'In a rolling restart, when may the next broker be stopped?'
+    options:
+      - 'As soon as the previous one logs "Kafka Server started"'
+      - text: 'When no partition in the cluster is under-replicated'
+        correct: true
+      - 'After leader.imbalance.check.interval.seconds'
+      - 'Any time; Kafka queues the restarts'
+    explain: 'Before that, some partitions have one copy fewer.'
+
+  - id: e-two-down
+    question: 'Why should two of three combined nodes never be down at once?'
+    options:
+      - 'Clients allow one failed connection only'
+      - text: 'The controller quorum loses its majority, and no metadata change, including any election, can happen'
+        correct: true
+      - 'The data is deleted'
+      - 'kafka-server-stop.sh refuses'
+    explain: 'Three voters tolerate one failure.'
+
+  - id: e-preferred
+    question: 'A partition''s replicas are 2,1,3. Which broker is the preferred leader?'
+    options:
+      - text: '2'
+        correct: true
+      - '1'
+      - '3'
+      - 'The one with the lowest id'
+    explain: 'The first in the replica list.'
+
+  - id: e-restarted
+    question: 'A broker restarts and rejoins every ISR. How many partitions does it lead right away?'
+    options:
+      - 'Its preferred ones'
+      - text: 'None, until a preferred election moves them back'
+        correct: true
+      - 'Half of them'
+      - 'All of them'
+    explain: 'It comes back as a follower everywhere.'
+
+  - id: e-auto
+    question: 'What does auto.leader.rebalance.enable=true do?'
+    options:
+      - 'Moves replicas to balance disk use'
+      - text: 'Makes the controller check every leader.imbalance.check.interval.seconds and move leadership back to preferred replicas'
+        correct: true
+      - 'Elects unclean leaders when needed'
+      - 'Rebalances consumer groups'
+    explain: 'The default interval is 300 seconds.'
+
+  - id: e-preferred-down
+    question: 'kafka-leader-election.sh --election-type preferred is run for a partition whose preferred replica is down. What happens?'
+    options:
+      - 'The next replica is elected instead'
+      - text: 'That partition fails with PreferredLeaderNotAvailableException ("The preferred leader was not available.")'
+        correct: true
+      - 'An unclean election'
+      - 'The partition goes offline'
+    explain: 'A preferred election only ever chooses the preferred replica.'
+
+  - id: e-controlled
+    question: 'What does a controlled shutdown do before the broker exits?'
+    options:
+      - 'Deletes its partitions'
+      - text: 'Asks the controller to move its leaderships to other in-sync replicas, then flushes its logs'
+        correct: true
+      - 'Runs an unclean election'
+      - 'Rebalances every consumer group'
+    explain: 'It makes a clean stop cost milliseconds per partition instead of the session timeout.'
+
+  - id: e-unclean-what
+    question: 'What does an unclean leader election risk?'
+    options:
+      - 'Duplicates only'
+      - text: 'Losing acknowledged records the new leader never had, and reusing their offsets'
+        correct: true
+      - 'Nothing, if acks=all was used'
+      - 'A longer outage'
+    explain: 'The returning old leader truncates the records away.'
+
+  - id: e-unclean-default
+    question: 'Which is true of unclean.leader.election.enable?'
+    options:
+      - 'It is true by default in Apache Kafka'
+      - text: 'It is false by default and can be set per topic'
+        correct: true
+      - 'It can only be set in server.properties'
+      - 'It is removed in KRaft'
+    explain: 'It is a topic config with a cluster-wide default; Amazon MSK sets that default to true on clusters without tiered storage.'
+
+  - id: e-elr
+    question: 'How do eligible leader replicas change unclean elections?'
+    options:
+      - 'They replace unclean.leader.election.enable'
+      - text: 'Replicas that left the ISR while it was below min.insync.replicas can still be elected cleanly, so fewer cases need an unclean election'
+        correct: true
+      - 'They make every election unclean'
+      - 'They only apply to __consumer_offsets'
+    explain: 'While the ISR is below the minimum the high watermark does not move, so those replicas have every committed record.'
+
+  - id: e-raft-others
+    question: 'A RabbitMQ quorum queue permanently loses a majority of its members. What does its documentation say?'
+    options:
+      - 'A follower is promoted with possible loss'
+      - text: 'The queue is permanently unavailable and must be force deleted and recreated'
+        correct: true
+      - 'It waits for the old leader, then elects uncleanly'
+      - 'It falls back to a classic mirrored queue'
+    explain: 'Raft-majority systems have no unclean election flag.'
+
+  - id: e-cmd-preferred-one
+    kind: command
+    question: 'Run a preferred election for partition 4 of the topic orders, on the cluster at localhost:9092.'
+    accept:
+      - kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type preferred --topic orders --partition 4
+    pattern: '^kafka-leader-election\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--election-type (preferred|PREFERRED))(?=.*--topic orders)(?=.*--partition 4)(--bootstrap-server localhost:9092|--election-type (preferred|PREFERRED)|--topic orders|--partition 4| )+$'
+    explain: '--topic and --partition go together.'
+
+  - id: e-cmd-unavailable
+    kind: command
+    question: 'List the partitions with no live leader, of every topic, on the cluster at localhost:9092.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --describe --unavailable-partitions
+    pattern: '^kafka-topics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--describe)(?=.*--unavailable-partitions)(--bootstrap-server localhost:9092|--describe|--unavailable-partitions|--exclude-internal| )+$'
+    explain: 'Without --topic the filter covers every topic.'
+
+practical:
+  intro: |
+    All three tasks run on the lab's three-node cluster, which the setup starts in place of the single node. Stop at most one node at a time.
+  setup: |
+    @include shared/cluster.sh
+    cluster_up
+    mkdir -p /home/learner/lab/exam
+  tasks:
+    - id: p-rebalance
+      title: Leaders back home
+      goal: |
+        Node 2 was restarted and leads none of the partitions of `exam-orders`. Make every partition of `exam-orders` led by its preferred replica again, now.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        ctopic exam-orders --partitions 6 --replication-factor 3
+        klab kill 2 >/dev/null
+        klab start 2 >/dev/null
+        i=0
+        while [ "$i" -lt 60 ] && [ -n "$(kafka-topics.sh --bootstrap-server $B3 --describe --topic exam-orders --under-replicated-partitions 2>/dev/null)" ]; do i=$((i + 1)); sleep 1; done
+      hints:
+        - "`kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type preferred --all-topic-partitions`"
+      checks:
+        - name: every partition is led by its preferred replica
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-orders 2>/dev/null | awk '/Partition:/ {split($8, r, ","); if ($6 != r[1]) bad++; n++} END {print n, bad + 0}'
+          expect: "6 0"
+          within: 30
+      solution: |
+        kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type preferred --all-topic-partitions
+
+    - id: p-offline
+      title: Find and heal an offline partition
+      goal: |
+        A node is down and one topic has a partition with no leader. Write that partition as `topic partition` (for example `orders 3`) to `/home/learner/lab/exam/offline.txt`. Then bring it back without losing any record: start the node it needs, and wait until it has a leader.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        mkdir -p /home/learner/lab/exam
+        rm -f /home/learner/lab/exam/offline.txt
+        ctopic exam-safe --partitions 3 --replication-factor 3
+        ctopic exam-solo --replica-assignment 1,3,2
+        printf 'a\nb\nc\n' | kcat -b $B3 -P -t exam-solo -p 1
+        klab kill 3 >/dev/null
+      folder: /home/learner/lab/exam
+      hints:
+        - "`kafka-topics.sh --bootstrap-server localhost:9092 --describe --unavailable-partitions` lists it; the topic is the second field and the partition the fourth."
+        - "`klab status` shows which node is down; `klab start N` starts it."
+      checks:
+        - name: offline.txt names exam-solo partition 1
+          run: cat /home/learner/lab/exam/offline.txt
+          expect: exam-solo 1
+        - name: all three nodes run
+          run: klab status | grep -c '^cluster node'
+          expect: "3"
+        - name: exam-solo partition 1 is led by node 3 again
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-solo 2>/dev/null | awk '/Partition:/ && $4 == 1 {print $6}'
+          expect: "3"
+          within: 60
+        - name: no record was lost
+          run: |
+            # a partition with no leader makes the admin client retry for 60 s: say so instead, and
+            # timeout keeps one run well inside 30
+            if kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-solo --unavailable-partitions 2>/dev/null | grep -q 'Partition:'; then
+              echo "a partition of exam-solo has no leader"
+            else
+              timeout 20 kafka-get-offsets.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --topic exam-solo 2>/dev/null | sort
+            fi
+          expect: |
+            exam-solo:0:0
+            exam-solo:1:3
+            exam-solo:2:0
+          within: 30
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --describe --unavailable-partitions | awk '{print $2, $4}' > ~/lab/exam/offline.txt
+        klab start 3
+        i=0; while [ -n "$(kafka-topics.sh --bootstrap-server localhost:9092 --describe --unavailable-partitions)" ] && [ $i -lt 60 ]; do i=$((i + 1)); sleep 1; done
+
+    - id: p-lockdown
+      title: Lock down unclean elections
+      goal: |
+        Someone allowed unclean elections cluster-wide and on the topic `exam-payments`. Remove the cluster-wide default, and remove `exam-payments`'s own override, so that it falls back to Kafka's default of false. Leave `exam-metrics`'s override of `true` alone.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        ctopic exam-payments --partitions 1 --replication-factor 3 --config unclean.leader.election.enable=true
+        ctopic exam-metrics --partitions 1 --replication-factor 3 --config unclean.leader.election.enable=true
+        kafka-configs.sh --bootstrap-server $B3 --alter --entity-type brokers --entity-default --add-config unclean.leader.election.enable=true >/dev/null
+      hints:
+        - "`kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers --entity-default --delete-config unclean.leader.election.enable`"
+        - "The same `--delete-config` with `--entity-type topics --entity-name exam-payments`."
+      checks:
+        - name: no cluster-wide unclean default
+          run: kafka-configs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --entity-type brokers --entity-default 2>/dev/null | grep -c 'unclean.leader.election.enable='
+          expect: "0"
+        - name: exam-payments has no override of its own
+          run: kafka-configs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --entity-type topics --entity-name exam-payments 2>/dev/null | grep -c 'DYNAMIC_TOPIC_CONFIG:unclean'
+          expect: "0"
+        - name: exam-metrics keeps true
+          run: kafka-configs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --entity-type topics --entity-name exam-metrics 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:unclean.leader.election.enable=[a-z]*'
+          expect: DYNAMIC_TOPIC_CONFIG:unclean.leader.election.enable=true
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers --entity-default --delete-config unclean.leader.election.enable
+        kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name exam-payments --delete-config unclean.leader.election.enable

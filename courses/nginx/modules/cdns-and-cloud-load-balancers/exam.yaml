@@ -1,0 +1,480 @@
+id: cdns-and-cloud-load-balancers-exam
+title: "[[cdns-and-cloud-load-balancers]] exam: CDNs and cloud load balancers"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on what a CDN changes at the origin, the software the big CDNs run, Cache-Control from nginx, the client address behind a CDN or a load balancer, locking the origin, layer 7 and layer 4 cloud load balancers, the PROXY protocol, the keepalive race and draining. The practical part asks you to set the cache headers a CDN obeys, lock an origin to its CDN, and serve a PROXY protocol listener and health checks that outlast the load balancer's idle timeout.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-anycast
+    question: "How does a CDN that uses anycast, as Cloudflare does, bring each visitor to a near POP?"
+    options:
+      - "Its DNS answers each resolver with the address of a POP near that resolver"
+      - text: "Every POP announces the same IP addresses through BGP, and each visitor's packets reach the POP the routers consider closest"
+        correct: true
+      - "The origin redirects each visitor to a POP"
+      - "The browser measures every POP and picks the fastest"
+    explain: "The first option is DNS steering, which CloudFront uses: its DNS routes the request to the POP that can best serve it."
+
+  - id: e-pingora
+    question: "Why did Cloudflare move its origin-facing proxy from nginx to Pingora?"
+    options:
+      - "nginx could not terminate TLS"
+      - text: "Each request is served by a single nginx worker and the connection pool is per worker, which balanced load badly and reused origin connections poorly"
+        correct: true
+      - "nginx has no HTTP/2 support"
+      - "nginx's license forbids use at a CDN"
+    explain: "Pingora is a multi-threaded Rust framework with a shared connection pool, open source on GitHub."
+
+  - id: e-fastly-vcl
+    question: "Where does Fastly VCL come from?"
+    options:
+      - "It is nginx's configuration language with extensions"
+      - text: "It evolved from the Varnish proxy cache's configuration language"
+        correct: true
+      - "It is a dialect of Lua from OpenResty"
+      - "It is Envoy's xDS API"
+    explain: "Fastly's Compute platform, by contrast, runs code compiled to WebAssembly."
+
+  - id: e-flexible
+    question: "An origin redirects plain HTTP to HTTPS, and its CDN fetches over plain HTTP whatever the visitor used. How does the origin stop the loop and keep the redirect for direct visitors?"
+    options:
+      - "Remove the redirect entirely"
+      - text: "Redirect only when the scheme the visitor used, taken from X-Forwarded-Proto on connections from the CDN's ranges and from $scheme otherwise, is http"
+        correct: true
+      - "Trust X-Forwarded-Proto from every client"
+      - "Answer 200 to every HTTP request"
+    explain: "The better fix is at the CDN: fetch over HTTPS with a verified certificate (Full (strict)), or redirect at the edge."
+
+  - id: e-silent-404
+    question: "The origin answers a 404 with no Cache-Control and no Expires, for a file type Cloudflare caches by default. What happens at the edge?"
+    options:
+      - "It is never cached"
+      - text: "It is cached for 3 minutes, Cloudflare's default edge TTL for 404 and 410"
+        correct: true
+      - "It is cached for 120 minutes"
+      - "It is cached until purged"
+    explain: "An origin that wants a different answer says so in Cache-Control, sent with `always` so it reaches the error."
+
+  - id: e-two-headers
+    question: "The application sends `Cache-Control: max-age=5` and nginx adds `add_header Cache-Control \"public, max-age=60\";`. What does the CDN receive?"
+    options:
+      - "Only nginx's header, which replaces the application's"
+      - "Only the application's header"
+      - text: "Two Cache-Control lines; remove the application's with proxy_hide_header Cache-Control"
+        correct: true
+      - "One header with both values merged by nginx"
+    explain: "add_header adds; it never replaces a header that came from the upstream."
+
+  - id: e-inherit
+    question: "The server has `add_header Cache-Control \"no-cache\";` and the location `/assets/` has `add_header X-Asset 1;`. What do answers under `/assets/` carry?"
+    options:
+      - "Both headers"
+      - text: "Only X-Asset: a location with any add_header of its own inherits none from the server"
+        correct: true
+      - "Only Cache-Control"
+      - "Neither"
+    explain: "Repeat the server's headers in that location, or set them through a variable from a map."
+
+  - id: e-set-cookie
+    question: "Why remove Set-Cookie from a page that a CDN may cache and serve to everyone?"
+    options:
+      - "Because CDNs reject cookies"
+      - text: "Because a shared cache that stores the page with its Set-Cookie hands one visitor's cookie to the next"
+        correct: true
+      - "Because Set-Cookie disables gzip"
+      - "Because nginx cannot pass cookies"
+    explain: "`proxy_hide_header Set-Cookie;` in that location, or mark per-user pages `private` or `no-store`."
+
+  - id: e-realip-trust
+    question: "nginx has `real_ip_header CF-Connecting-IP;` and `set_real_ip_from 0.0.0.0/0;`. What is wrong?"
+    options:
+      - "Nothing; realip checks the header itself"
+      - text: "Any client can send the header and choose its own address; trust only the CDN's published ranges"
+        correct: true
+      - "CF-Connecting-IP holds a list, so real_ip_recursive is required"
+      - "The header must be named X-Real-IP"
+    explain: "A header is only the provider's word on connections from the provider's addresses."
+
+  - id: e-google-chain
+    question: "Behind Google's external Application Load Balancer, X-Forwarded-For ends `203.0.113.7, 198.51.100.5`, the second being the load balancer. Which configuration gives $remote_addr 203.0.113.7?"
+    options:
+      - "`real_ip_header X-Forwarded-For;` alone, trusting the connection's address"
+      - text: "Trust the proxies' ranges and the load balancer's address with set_real_ip_from, read X-Forwarded-For, and turn real_ip_recursive on"
+        correct: true
+      - "`real_ip_header Forwarded;`"
+      - "`real_ip_recursive on;` alone"
+    explain: "Recursive mode skips trusted addresses from the right and stops at the first untrusted one."
+
+  - id: e-forwarded
+    question: "Why can realip not read the standard Forwarded header?"
+    options:
+      - "Because Forwarded is only used over HTTP/2"
+      - text: "Because realip expects an address with an optional port, and `for=...;proto=...` is not one"
+        correct: true
+      - "Because nginx removes Forwarded on arrival"
+      - "Because Forwarded never holds addresses"
+    explain: "Read X-Forwarded-For or the provider's own header instead."
+
+  - id: e-trap
+    question: "After realip has replaced the address, a location has `allow 127.0.0.16/28; deny all;` for the CDN's range. Why does every visitor get 403?"
+    options:
+      - "allow and deny do not work behind a CDN"
+      - text: "allow and deny now see the visitor's address, not the CDN's; test the connection with geo $realip_remote_addr instead"
+        correct: true
+      - "The range is written wrongly"
+      - "realip runs after the access phase"
+    explain: "$realip_remote_addr keeps the address of the connection itself."
+
+  - id: e-strip
+    question: "The origin checks a secret header from the CDN, X-Origin-Verify. What keeps the secret away from the application and its logs?"
+    options:
+      - "`proxy_hide_header X-Origin-Verify;`"
+      - text: "`proxy_set_header X-Origin-Verify \"\";`, because an empty value is not sent upstream"
+        correct: true
+      - "`add_header X-Origin-Verify \"\";`"
+      - "Nothing; the CDN removes it"
+    explain: "proxy_hide_header acts on response headers, add_header on the answer to the client."
+
+  - id: e-aop
+    question: "What does nginx need for authenticated origin pulls, where the CDN presents a client certificate?"
+    options:
+      - "`auth_basic` with the CDN's password"
+      - text: "`ssl_verify_client on;` with the CA that signs the CDN's certificate, and a check of the subject if the CA is shared"
+        correct: true
+      - "`proxy_ssl_verify on;`"
+      - "`ssl_stapling on;`"
+    explain: "With a provider's shared certificate, a valid one proves only that the request comes from that provider's network."
+
+  - id: e-l4-l7
+    question: "Which of these ends the client's HTTP and opens its own connections to the targets?"
+    options:
+      - "AWS NLB with TCP listeners"
+      - "Azure Load Balancer"
+      - text: "AWS ALB, Google Cloud Load Balancing's Application Load Balancers and Azure Application Gateway"
+        correct: true
+      - "Google's passthrough Network Load Balancer"
+    explain: "The layer 4 kinds forward connections or packets; they cannot read or add HTTP headers."
+
+  - id: e-pp-versions
+    question: "An AWS NLB sends the client address to nginx. What does nginx need?"
+    options:
+      - "`real_ip_header X-Forwarded-For;`"
+      - text: "`listen ... proxy_protocol;` and `real_ip_header proxy_protocol;` with the NLB's addresses in set_real_ip_from; NLB sends version 2, which nginx accepts"
+        correct: true
+      - "`proxy_protocol on;` in the http block"
+      - "Nothing; the NLB rewrites the source address"
+    explain: "NLB sends only version 2, switched on by the target group attribute proxy_protocol_v2.enabled."
+
+  - id: e-alb-keepalive
+    question: "An ALB has its default 60-second idle timeout, and nginx has `keepalive_timeout 30s;`. What follows?"
+    options:
+      - "Nothing; the ALB opens a new connection per request"
+      - text: "Occasional 502s, when nginx closes an idle connection just as the ALB sends a request down it"
+        correct: true
+      - "504s on every slow request"
+      - "The ALB marks nginx unhealthy"
+    explain: "AWS's advice: make the application's idle timeout larger than the load balancer's. Behind Google's fixed 600 seconds, Google recommends `keepalive_timeout 620s;`."
+
+  - id: e-drain
+    question: "In which order do you take an nginx instance out from behind a load balancer?"
+    options:
+      - "`nginx -s stop`, then deregister"
+      - text: "Deregister or fail the health check, wait for the drain, then `nginx -s quit`"
+        correct: true
+      - "`nginx -s quit` and deregister at the same moment"
+      - "Reload nginx with an empty configuration"
+    explain: "An ALB keeps a deregistering target draining for 300 seconds by default; a target that closes before then gives clients 500-level errors."
+
+  - id: e-realip-header
+    kind: command
+    question: "Write the realip directive that takes the visitor's address from Cloudflare's own header."
+    accept:
+      - real_ip_header CF-Connecting-IP;
+      - real_ip_header cf-connecting-ip;
+    pattern: '^real_ip_header +[Cc][Ff]-[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Nn][Gg]-[Ii][Pp];$'
+    placeholder: "real_ip_header ..."
+
+  - id: e-listen-pp
+    kind: command
+    question: "Write the listen directive for 127.0.0.1 port 8095 that expects a PROXY protocol header on every connection."
+    accept:
+      - listen 127.0.0.1:8095 proxy_protocol;
+    pattern: '^listen +127\.0\.0\.1:8095 +proxy_protocol;$'
+    placeholder: "listen ..."
+
+practical:
+  intro: |
+    Starting the practical part starts `app1` on 127.0.0.1:8081 and writes three servers on port 80: `static.example.test` in `/etc/nginx/conf.d/static.conf` and `shop.example.test` in `/etc/nginx/conf.d/shop.conf`, which both proxy everything to app1, and `api.example.test` in `/etc/nginx/conf.d/api.conf`, which answers `ok` with `keepalive_timeout 3s;`. The CDN's edges connect from 127.0.0.16/28 (use `curl --interface 127.0.0.20`), and the NLB's node is 127.0.0.40. Reload with `sudo nginx -t && sudo nginx -s reload`.
+  setup: |
+    ss -Hltn '( sport = :8081 )' | grep -q . || nlab backends 1 > /dev/null
+    nlab well app1 > /dev/null
+    sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+    server {
+        listen 80;
+        server_name static.example.test;
+
+        location / {
+            proxy_pass http://127.0.0.1:8081;
+            proxy_set_header Host $host;
+        }
+    }
+    EOF
+    sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+    server {
+        listen 80;
+        server_name shop.example.test;
+
+        location / {
+            proxy_pass http://127.0.0.1:8081;
+            proxy_set_header Host $host;
+        }
+    }
+    EOF
+    sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+    server {
+        listen 80;
+        server_name api.example.test;
+        keepalive_timeout 3s;
+        default_type text/plain;
+
+        location / {
+            return 200 "ok\n";
+        }
+    }
+    EOF
+    sudo nginx -s reload
+  tasks:
+    - id: p-headers
+      title: Set the headers a CDN obeys
+      goal: |
+        In `/etc/nginx/conf.d/static.conf`, for `static.example.test`, still proxying everything to app1:
+
+        - answers under `/assets/` carry exactly one `Cache-Control: public, max-age=31536000, immutable`;
+        - every other answer carries exactly one `Cache-Control: no-cache`, also when app1 sends its own (`/cache?max_age=5` does) and on errors (`/status/404`);
+        - app1's JSON answers are compressed with gzip for clients that send `Accept-Encoding: gzip`, and carry `Vary: Accept-Encoding`, so a CDN keeps the two forms apart.
+
+        Reload.
+      hints:
+        - "`proxy_hide_header Cache-Control;` drops app1's header, so your `add_header` is the only one; `always` makes it reach the 404."
+        - "`gzip on; gzip_vary on; gzip_types application/json;` in the server."
+      checks:
+        - name: an asset is immutable for a year, in one header
+          run: |
+            h=$(curl -sS -m 10 -D - -o /dev/null http://static.example.test/assets/app.js 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep '^cache-control'); echo "${h:-no cache-control header}"
+          expect: "cache-control: public, max-age=31536000, immutable"
+          within: 30
+        - name: a page that sets its own Cache-Control gets only no-cache
+          run: |
+            h=$(curl -sS -m 10 -D - -o /dev/null 'http://static.example.test/cache?max_age=5' 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep '^cache-control'); echo "${h:-no cache-control header}"
+          expect: "cache-control: no-cache"
+        - name: an error gets no-cache too
+          run: |
+            h=$(curl -sS -m 10 -D - -o /dev/null http://static.example.test/status/404 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep '^cache-control'); echo "${h:-no cache-control header}"
+          expect: "cache-control: no-cache"
+        - name: JSON is gzipped for a client that accepts it, with Vary
+          run: |
+            h=$(curl -sS -m 10 -H 'Accept-Encoding: gzip' -D - -o /dev/null http://static.example.test/ 2>&1 | tr -d '\r' | tr 'A-Z' 'a-z' | grep -e '^content-encoding' -e '^vary' | sort | tr '\n' ' '); echo "${h:-no content-encoding or vary}"
+          match: '^content-encoding: gzip vary: accept-encoding *$'
+      solution: |
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            gzip on;
+            gzip_vary on;
+            gzip_types application/json;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+                proxy_set_header Host $host;
+                proxy_hide_header Cache-Control;
+                add_header Cache-Control "no-cache" always;
+            }
+
+            location /assets/ {
+                proxy_pass http://127.0.0.1:8081;
+                proxy_set_header Host $host;
+                proxy_hide_header Cache-Control;
+                add_header Cache-Control "public, max-age=31536000, immutable" always;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-lock
+      title: Lock an origin to its CDN
+      goal: |
+        `shop.example.test` sits behind a CDN whose edges connect from 127.0.0.16/28, send the visitor's address in `True-Client-IP`, and add the secret header `X-Origin-Verify: exam-5d21`. In `/etc/nginx/conf.d/shop.conf`:
+
+        - a request from the CDN's range with the secret reaches app1, and app1 receives the visitor's address in `X-Real-IP` and no `X-Origin-Verify` header;
+        - a request from the range without the secret, or with another value, gets 403;
+        - a request from any other address gets 403, with or without the secret.
+
+        Reload.
+      hints:
+        - "`set_real_ip_from 127.0.0.16/28; real_ip_header True-Client-IP;`, then `proxy_set_header X-Real-IP $remote_addr;`."
+        - "`geo $realip_remote_addr $from_cdn` tests the connection, a `map` on `$http_x_origin_verify` the secret, and a `map` on both one server-level `if (...) { return 403; }`; `proxy_set_header X-Origin-Verify \"\";` keeps it from app1."
+      checks:
+        - name: the CDN with the secret reaches app1 with the visitor and without the secret
+          run: |
+            curl -sS -m 10 --interface 127.0.0.20 -H 'True-Client-IP: 203.0.113.7' -H 'X-Origin-Verify: exam-5d21' http://shop.example.test/ 2>&1 | python3 -c '
+            import json, sys
+            raw = sys.stdin.read()
+            try:
+                h = {k.lower(): v for k, v in json.loads(raw)["headers"].items()}
+            except Exception:
+                print(raw.strip()[:200])
+            else:
+                print("x-real-ip " + h.get("x-real-ip", "missing") + ", secret " + ("passed on" if "x-origin-verify" in h else "removed"))
+            '
+          expect: "x-real-ip 203.0.113.7, secret removed"
+          within: 30
+        - name: the CDN without the secret gets 403
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface 127.0.0.20 -H 'True-Client-IP: 203.0.113.7' http://shop.example.test/ 2>&1
+          expect: "403"
+        - name: the CDN with a wrong secret gets 403
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface 127.0.0.20 -H 'True-Client-IP: 203.0.113.7' -H 'X-Origin-Verify: exam-0000' http://shop.example.test/ 2>&1
+          expect: "403"
+        - name: a direct request with the secret gets 403
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' -H 'True-Client-IP: 203.0.113.7' -H 'X-Origin-Verify: exam-5d21' http://shop.example.test/ 2>&1
+          expect: "403"
+        - name: another outside address with the secret gets 403
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface 127.0.0.66 -H 'X-Origin-Verify: exam-5d21' http://shop.example.test/ 2>&1
+          expect: "403"
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        geo $realip_remote_addr $shop_from_cdn {
+            default        0;
+            127.0.0.16/28  1;
+        }
+
+        map $http_x_origin_verify $shop_key {
+            default      0;
+            "exam-5d21"  1;
+        }
+
+        map "$shop_from_cdn$shop_key" $shop_ok {
+            default  0;
+            "11"     1;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            set_real_ip_from 127.0.0.16/28;
+            real_ip_header   True-Client-IP;
+
+            if ($shop_ok = 0) {
+                return 403;
+            }
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+                proxy_set_header X-Origin-Verify "";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-nlb
+      title: Serve an NLB and outlast an ALB
+      goal: |
+        In `/etc/nginx/conf.d/api.conf`, for `api.example.test`:
+
+        - add a listener on 127.0.0.1:8095 that expects the PROXY protocol and takes the client address from it only on connections from the NLB's node, 127.0.0.40;
+        - answer `/whoami` with `client ` and the client address;
+        - answer `/healthz` with `ok` and status 200, on both ports, without writing access log lines for it;
+        - an ALB in front of port 80 keeps idle connections for 6 seconds: make nginx keep them longer, so that a request on a connection idle for 4 seconds is answered. Keep keepalive on, and keep `/` answering `ok`.
+
+        Reload.
+      hints:
+        - "`listen 127.0.0.1:8095 proxy_protocol;` in the same server, with `set_real_ip_from 127.0.0.40; real_ip_header proxy_protocol;`."
+        - "`location = /healthz { access_log off; return 200 \"ok\\n\"; }`, and a `keepalive_timeout` above 6 seconds."
+      checks:
+        - name: the NLB's node passes the client address
+          run: |
+            curl -sS -m 10 --interface 127.0.0.40 --haproxy-clientip 203.0.113.7 http://api.example.test:8095/whoami 2>&1
+          expect: "client 203.0.113.7"
+          within: 30
+        - name: a PROXY header from another address is not trusted
+          run: |
+            curl -sS -m 10 --haproxy-clientip 203.0.113.7 http://api.example.test:8095/whoami 2>&1
+          expect: "client 127.0.0.1"
+        - name: the health check answers through the NLB
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --interface 127.0.0.40 --haproxy-protocol http://api.example.test:8095/healthz 2>&1
+          expect: "200"
+        - name: health checks write no access log lines
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            curl -sS -m 10 -o /dev/null "http://api.example.test/healthz?probe=$r" 2>&1
+            n=$(grep -c "healthz?probe=$r " /var/log/nginx/access.log 2>&1)
+            echo "$n lines for this probe in access.log"
+          expect: "0 lines for this probe in access.log"
+        - name: a connection idle for 4 seconds still gets an answer
+          run: |
+            python3 - <<'EOF'
+            import socket
+            import time
+
+            REQUEST = b"GET / HTTP/1.1\r\nHost: api.example.test\r\n\r\n"
+            conn = socket.create_connection(("127.0.0.1", 80), timeout=5)
+
+
+            def ask():
+                conn.sendall(REQUEST)
+                data = b""
+                while not data.endswith(b"ok\n"):
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        return "closed by nginx"
+                    data += chunk
+                return data.split(b"\r\n")[0].decode()
+
+
+            first = ask()
+            time.sleep(4)
+            try:
+                second = ask()
+            except OSError:
+                second = "closed by nginx"
+            print(first + " | " + second)
+            EOF
+          expect: "HTTP/1.1 200 OK | HTTP/1.1 200 OK"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            listen 127.0.0.1:8095 proxy_protocol;
+            server_name api.example.test;
+            keepalive_timeout 75s;
+            default_type text/plain;
+
+            set_real_ip_from 127.0.0.40;
+            real_ip_header   proxy_protocol;
+
+            location / {
+                return 200 "ok\n";
+            }
+
+            location = /healthz {
+                access_log off;
+                return 200 "ok\n";
+            }
+
+            location = /whoami {
+                return 200 "client $remote_addr\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

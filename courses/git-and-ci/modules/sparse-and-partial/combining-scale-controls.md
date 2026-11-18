@@ -94,7 +94,7 @@ Fifty, thirty, nineteen, seven. Each control removes something the others do not
 
 `narrow` has every commit and every tree and no blobs it has not needed: thirty objects. `shallow` has one commit with all of its trees and blobs: nineteen. `all3` has one commit, the five trees that commit needs, and the single blob its one-file checkout wrote: seven.
 
-The sizes are not worth reading at this scale — a pack has a fixed overhead that dwarfs thirteen small files — but the object counts are the shape of the thing, and on a real repository they are the download.
+The sizes are not worth reading at this scale (a pack has a fixed overhead that dwarfs thirteen small files) but the object counts are the shape of the thing, and on a real repository they are the download.
 
 ## What each one has on disk
 
@@ -126,7 +126,7 @@ $ git -C all3 rev-list --objects --all --missing=print | grep -c "^?"
 
 The logs are the interesting part. `all3` and `shallow` both show one commit: that is the shallow boundary, and it is the same whether or not the other two controls are on. `narrow` shows all eight, because a partial clone cuts objects and not history.
 
-Twelve objects are missing from `all3` — the blobs of the twelve files it did not check out — and they are a lazy fetch away, while the seven commits below its boundary are not available at any price without a second fetch.
+Twelve objects are missing from `all3` (the blobs of the twelve files it did not check out) and they are a lazy fetch away, while the seven commits below its boundary are not available at any price without a second fetch.
 
 ## Adding the sparse index
 
@@ -184,7 +184,7 @@ $ git -C shallow blame -- docs/handbook.md
 
 `full` and `narrow` agree, exactly: the first line from the eleventh, the second from the thirteenth. The partial clone fetched what it needed to work it out and got the right answer.
 
-`shallow` attributes both lines to `45dcd5b` on the fifteenth — a commit that wrote neither of them. The caret marks a boundary commit, which is the whole of the warning you get, and the date is wrong by four days for one line and two for the other.
+`shallow` attributes both lines to `45dcd5b` on the fifteenth, a commit that wrote neither of them. The caret marks a boundary commit, which is the whole of the warning you get, and the date is wrong by four days for one line and two for the other.
 
 ```console runnable
 $ git -C full log --oneline -- docs/handbook.md
@@ -226,11 +226,11 @@ and the repository exists.
 fatal: could not fetch ed9546dd2ad1964ec426476336e91a2b0285d52a from promisor remote
 ```
 
-`full` does not notice; everything it could ever need is local. `shallow` does not notice either, because it never fetches — it answers from its one commit, as wrongly as before but without complaint.
+`full` does not notice; everything it could ever need is local. `shallow` does not notice either, because it never fetches: it answers from its one commit, as wrongly as before but without complaint.
 
-`narrow` stops dead. The message is in three parts: the transport could not reach the repository, so the fetch failed, so the object could not be had — **could not fetch ... from promisor remote**. Note what it did not do: it did not guess, it did not skip the file, it did not print a partial diff. A partial clone that cannot reach its promisor remote fails loudly, which is the behaviour you want from the honest option.
+`narrow` stops dead. The message is in three parts: the transport could not reach the repository, so the fetch failed, so the object could not be had (**could not fetch ... from promisor remote**). Note what it did not do: it did not guess, it did not skip the file, it did not print a partial diff. A partial clone that cannot reach its promisor remote fails loudly, which is the behaviour you want from the honest option.
 
-So the combined clone — small, correct, and useless on a train — has one more step to it.
+So the combined clone (small, correct, and useless on a train) has one more step to it.
 
 ## Making it work offline
 
@@ -291,7 +291,7 @@ Four commands: a small download, a small working tree, a small index, and comple
 
 **Add a sparse checkout** when the tree is too big to want on disk, and the sparse index when the index itself is the bottleneck.
 
-**Combine all of them** for the first clone of something enormous that you are about to narrow anyway — and then undo the shallow part with `git fetch --unshallow` once you know you are staying.
+**Combine all of them** for the first clone of something enormous that you are about to narrow anyway, and then undo the shallow part with `git fetch --unshallow` once you know you are staying.
 
 ```console runnable
 $ ls
@@ -505,7 +505,7 @@ options:
   - text: "7"
   - text: "50"
 explain: |
-  Fifty is the full clone. Thirty drops every blob the checkout did not need, which is the partial clone. Seven is all three controls together: one commit, the trees it needs, and one blob. Nineteen is one commit with everything that commit contains — every tree and every blob of the current state, and nothing older.
+  Fifty is the full clone. Thirty drops every blob the checkout did not need, which is the partial clone. Seven is all three controls together: one commit, the trees it needs, and one blob. Nineteen is one commit with everything that commit contains: every tree and every blob of the current state, and nothing older.
 ```
 
 ```quiz
@@ -518,7 +518,7 @@ options:
   - text: "Both, for different definitions of blame"
   - text: "Neither; blame needs a full clone"
 explain: |
-  Blame walks the history of a path and compares versions. A partial clone has every commit and every tree, so the walk is complete, and the contents it needs arrive by lazy fetch. A shallow clone has one commit and stops there, attributing every line to the boundary — marked with a caret, dated wrongly, and reported with a zero exit status.
+  Blame walks the history of a path and compares versions. A partial clone has every commit and every tree, so the walk is complete, and the contents it needs arrive by lazy fetch. A shallow clone has one commit and stops there, attributing every line to the boundary, marked with a caret, dated wrongly, and reported with a zero exit status.
 ```
 
 ```quiz
@@ -531,7 +531,7 @@ options:
     correct: true
   - text: "Any clone with a sparse checkout, when a path outside the cone is read"
 explain: |
-  Only a partial clone has objects it expects to fetch later, so only a partial clone can discover at the worst moment that the remote is gone. It fails loudly rather than answering incompletely. A shallow clone never fetches, so it never fails — it just answers wrongly. A sparse checkout reads from objects that are already local.
+  Only a partial clone has objects it expects to fetch later, so only a partial clone can discover at the worst moment that the remote is gone. It fails loudly rather than answering incompletely. A shallow clone never fetches, so it never fails: it just answers wrongly. A sparse checkout reads from objects that are already local.
 ```
 
 ```quiz
@@ -544,5 +544,5 @@ options:
   - text: "The commits below a shallow boundary"
   - text: "Nothing, because the checkout already fetched what the cone needs"
 explain: |
-  The checkout fetched the current version of each file in the cone, which is enough to edit and build. What it did not fetch is every older version, which is what `git log -p`, `git blame` and `git bisect` reach for — one lazy fetch at a time, over the network, in the middle of whatever you were doing. Backfilling the cone pays for all of it once, and leaves everything outside the cone on the server.
+  The checkout fetched the current version of each file in the cone, which is enough to edit and build. What it did not fetch is every older version, which is what `git log -p`, `git blame` and `git bisect` reach for, one lazy fetch at a time, over the network, in the middle of whatever you were doing. Backfilling the cone pays for all of it once, and leaves everything outside the cone on the server.
 ```

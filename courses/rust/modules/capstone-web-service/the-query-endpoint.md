@@ -1,7 +1,7 @@
 ---
 id: the-query-endpoint
 title: "The query endpoint"
-summary: "This is the lesson the whole capstone is for: the query language from the parsing module becomes the where parameter of the list endpoint. A filter is lexed, parsed into a tree, checked against the fields the service has, and turned into a WHERE clause with a question mark for every value — and sqlx makes the service say out loud that the clause it built is still only shape. A filter that is wrong comes back as a 400 with carets under the part that is wrong."
+summary: "This is the lesson the whole capstone is for: the query language from the parsing module becomes the where parameter of the list endpoint. A filter is lexed, parsed into a tree, checked against the fields the service has, and turned into a WHERE clause with a question mark for every value, and sqlx makes the service say out loud that the clause it built is still only shape. A filter that is wrong comes back as a 400 with carets under the part that is wrong."
 minutes: 65
 objectives:
   - "Carry a parser's spans all the way to an HTTP body, so a 400 can point at the mistake"
@@ -34,7 +34,7 @@ resources:
 
 ## One file for the language
 
-The service can list events and read one by id. What it cannot do is answer a question, and the question people actually have — every error from the api service over five hundred bytes — is the one the [[parsing]] module built a language for.
+The service can list events and read one by id. What it cannot do is answer a question, and the question people actually have (every error from the api service over five hundred bytes) is the one the [[parsing]] module built a language for.
 
 That language arrives here as one file. The lexer and the parser are the ones that module ended with: tokens carrying spans, one function per precedence level, brackets handled by recursion with a depth limit. What is new is the last third of the file, where a tree becomes SQL, and the rule that holds the whole design together: a value never becomes text in a statement.
 
@@ -124,11 +124,11 @@ fn word_char(c: char) -> bool {
 
 Six types and two constants, and the two constants are the security model.
 
-`FIELDS` is the list of column names a filter may mention. A field name cannot be bound — there is no question mark that stands for a column — so the only way to let a stranger name one is to compare what they wrote against a list you wrote. Six strings, and a filter naming anything else is refused by name.
+`FIELDS` is the list of column names a filter may mention. A field name cannot be bound (there is no question mark that stands for a column) so the only way to let a stranger name one is to compare what they wrote against a list you wrote. Six strings, and a filter naming anything else is refused by name.
 
 `MAX_DEPTH` is there because `primary` calls `or` calls `and` calls `primary`, and the input is a string from outside. Without a limit, a filter of a thousand open brackets is a thousand stack frames, and the service dies rather than answers. Thirty-two is far past what anybody types and far short of what breaks the stack.
 
-`Value` is the type that keeps the rule. The right-hand side of a comparison is either text or a number, and in both cases it leaves the parser as a `Value` — never as a piece of SQL. `Expr::Cmp` holds the field as a `String`, the operator as a `&'static str` taken from a match on the token, and the value as a `Value`. Every one of those three is a different kind of thing, and the type says which.
+`Value` is the type that keeps the rule. The right-hand side of a comparison is either text or a number, and in both cases it leaves the parser as a `Value`, never as a piece of SQL. `Expr::Cmp` holds the field as a `String`, the operator as a `&'static str` taken from a match on the token, and the value as a `Value`. Every one of those three is a different kind of thing, and the type says which.
 
 ## The lexer, with the spans kept
 
@@ -201,7 +201,7 @@ fn lex(input: &str) -> Result<Vec<Token>, Mistake> {
 }
 ```
 
-Five kinds of thing come out of it: bare words, quoted text, numbers, the three comparison characters, and brackets. Every one carries a `Span`, which is the byte range it came from, and those ranges are what makes a useful error possible later — a parser that throws away positions can only say that something is wrong, never where.
+Five kinds of thing come out of it: bare words, quoted text, numbers, the three comparison characters, and brackets. Every one carries a `Span`, which is the byte range it came from, and those ranges are what makes a useful error possible later: a parser that throws away positions can only say that something is wrong, never where.
 
 Two details earn their place. `word_char` allows dots, dashes, slashes and underscores in a bare word, so `auth-api`, `/var/log/syslog` and `2026-10-17T06:03:40Z` can be written without quotes; a value with a space in it needs them. And the unterminated string gets its own message with the span of the quote that opened it, rather than being reported at the end of the input, because the mistake is where the quote is.
 
@@ -340,9 +340,9 @@ impl<'a> Parser<'a> {
 }
 ```
 
-`or` loops over `and`, `and` loops over `primary`, and `primary` is either a bracket — recursing into `or` — or a comparison. That shape is what makes `level = error or level = warn and bytes > 500` mean what people expect: the `and` binds tighter because it is further down.
+`or` loops over `and`, `and` loops over `primary`, and `primary` is either a bracket, recursing into `or`, or a comparison. That shape is what makes `level = error or level = warn and bytes > 500` mean what people expect: the `and` binds tighter because it is further down.
 
-`cmp` is where the service's own rules go. The field is checked against `FIELDS` and refused by name if it is not there. The operator is one of three tokens. The value is a word, a quoted text or a number — and a bare word on the right becomes `Value::Text`, so `level = error` works without quotes while `message = "the disk is full"` needs them.
+`cmp` is where the service's own rules go. The field is checked against `FIELDS` and refused by name if it is not there. The operator is one of three tokens. The value is a word, a quoted text or a number, and a bare word on the right becomes `Value::Text`, so `level = error` works without quotes while `message = "the disk is full"` needs them.
 
 `parse` runs the lexer, runs `or`, and then insists that nothing is left over. That last check is worth its four lines: without it, `level = error nonsense` would parse the first comparison, stop, and quietly answer a question nobody asked.
 
@@ -394,7 +394,7 @@ fn clause(e: &Expr, values: &mut Vec<Value>) -> String {
 }
 ```
 
-`to_sql` walks the tree and returns two things: a string of SQL with a question mark everywhere a value goes, and the values themselves in the order the question marks appear. `clause` is four lines of recursion — a comparison pushes its value and writes `field op ?`, an `And` or an `Or` wraps its two sides in brackets — and the brackets it writes are not the ones the user typed. They are the tree's own shape, which is why the SQL cannot mean something different from the filter.
+`to_sql` walks the tree and returns two things: a string of SQL with a question mark everywhere a value goes, and the values themselves in the order the question marks appear. `clause` is four lines of recursion (a comparison pushes its value and writes `field op ?`, an `And` or an `Or` wraps its two sides in brackets) and the brackets it writes are not the ones the user typed. They are the tree's own shape, which is why the SQL cannot mean something different from the filter.
 
 `carets` is the error drawing: the filter on one line and a run of carets under the span on the next, counted in characters rather than bytes so that a filter with an accented letter in it still lines up.
 
@@ -466,11 +466,11 @@ $ cargo build 2>&1 | tail -2
 
 Three changes, each small.
 
-`ListQuery` grows a field. The parameter is called `where` on the wire, because that is what it is, and `where` is a keyword in Rust — so the field is named `filter` and `#[serde(rename = "where")]` maps one to the other. It is an `Option<String>`, and `None` is the plain list.
+`ListQuery` grows a field. The parameter is called `where` on the wire, because that is what it is, and `where` is a keyword in Rust, so the field is named `filter` and `#[serde(rename = "where")]` maps one to the other. It is an `Option<String>`, and `None` is the plain list.
 
 `list` branches on that option. With no filter it is the old path. With one, it parses, and `map_err` turns a `Mistake` into `Error::BadFilter`, carrying both the message and the drawing. Then `to_sql`, then `store::search`.
 
-`search` is where sqlx has its say. The clause was built with `format!`, so it is a `String`, and a `String` is not `SqlSafeStr`. `AssertSqlSafe(sql)` is the way to say that an audit was done, and the audit is this: the only parts of that string that did not come from this file are the field names, and those came from `FIELDS`. Everything a stranger wrote is in `values`, and every one of them is bound by the loop underneath — `Value::Text` as text, `Value::Num` as a number — with the limit bound last, because it is the last question mark.
+`search` is where sqlx has its say. The clause was built with `format!`, so it is a `String`, and a `String` is not `SqlSafeStr`. `AssertSqlSafe(sql)` is the way to say that an audit was done, and the audit is this: the only parts of that string that did not come from this file are the field names, and those came from `FIELDS`. Everything a stranger wrote is in `values`, and every one of them is bound by the loop underneath (`Value::Text` as text, `Value::Num` as a number) with the limit bound last, because it is the last question mark.
 
 The error type grew a variant with two fields rather than one, because this answer has two things to say: what was wrong, and where. `BadFilter { message, detail }` becomes a 400 whose body has an `error` and a `detail`, and the match in `into_response` now produces a body rather than a message, since the variants no longer agree on what a body looks like.
 
@@ -491,7 +491,7 @@ $ curl -s --get --data-urlencode 'where=level = error and (bytes > 800 or servic
 [{"id":3,"at":"2026-10-17T06:05:00Z","level":"error","service":"db","message":"connection lost","bytes":640},{"id":1,"at":"2026-10-17T06:03:40Z","level":"error","service":"api","message":"the disk is full","bytes":900}]
 ```
 
-Six filters, and the third is the one to read twice: `service = db or bytes < 200` keeps two events for different reasons, which is what an `OR` in a clause does, and both come back newest first because the ordering is the store's, not the filter's. The last one shows the brackets working — `error and (big or from the database)` keeps a 640-byte database error that neither half would have kept on its own.
+Six filters, and the third is the one to read twice: `service = db or bytes < 200` keeps two events for different reasons, which is what an `OR` in a clause does, and both come back newest first because the ordering is the store's, not the filter's. The last one shows the brackets working: `error and (big or from the database)` keeps a 640-byte database error that neither half would have kept on its own.
 
 A filter is a question about rows, not a query language with its own ordering, paging or columns. That line is worth holding: everything it can say ends up inside the `WHERE`, and nothing it can say reaches the `SELECT` or the `ORDER BY`.
 
@@ -514,11 +514,11 @@ Three attempts, from the three directions people try.
 
 The first uses a single quote, which is how a string is written in SQL. The lexer has no rule for that character at all, so the filter stops being a filter at the quote, and the caret is under it.
 
-The second stays inside the language's own quoting and tries to add a condition after it. That parses as far as the comparison and then meets `or 1=1`, where `1` is not a field name — and because `parse` insists on the whole input, this is a 400 rather than a filter that half ran.
+The second stays inside the language's own quoting and tries to add a condition after it. That parses as far as the comparison and then meets `or 1=1`, where `1` is not a field name, and because `parse` insists on the whole input, this is a 400 rather than a filter that half ran.
 
 The third tries to end the statement and start another. The semicolon is not a character the lexer knows, so it never reaches the database; and the table still has its three rows afterwards, which is the only proof worth having.
 
-The fourth line is the other half of the point. A value that is full of exactly the characters the first three tried — a quote and a semicolon, inside a quoted value — is accepted, searched for, and matches nothing, because by then it is a string being compared against a column. Data that looks like code is still data, as long as it never goes anywhere a parser for code will read it.
+The fourth line is the other half of the point. A value that is full of exactly the characters the first three tried (a quote and a semicolon, inside a quoted value) is accepted, searched for, and matches nothing, because by then it is a string being compared against a column. Data that looks like code is still data, as long as it never goes anywhere a parser for code will read it.
 
 ## When the filter is wrong
 
@@ -576,14 +576,14 @@ options:
     why: "The message is a bonus. Without the list, a filter could name any column the table has, or any expression the database would accept."
   - text: "The values are checked against a list too, in `store::search`"
     why: "They are not, and they do not need to be: a bound value is never parsed as SQL."
-explain: "Values have a safe path — `bind`. Names do not, so they get a list, and anything off the list is refused by name."
+explain: "Values have a safe path, `bind`. Names do not, so they get a list, and anything off the list is refused by name."
 ```
 
 ```quiz
 id: what-assert-sql-safe-asserts
 question: "`store::search` wraps its SQL in `AssertSqlSafe`. What is the programmer asserting?"
 options:
-  - text: "That everything in the built string is shape the service wrote — the columns, the table, the operators and the field names from `FIELDS` — and that every value from outside is in the bind list instead"
+  - text: "That everything in the built string is shape the service wrote (the columns, the table, the operators and the field names from `FIELDS`) and that every value from outside is in the bind list instead"
     correct: true
   - text: "That the string has been escaped with sqlx's escaping functions"
     why: "There is no escaping anywhere in this design, and that is the point: values are bound rather than escaped."
@@ -606,7 +606,7 @@ options:
     why: "Nothing is escaped. The value is sent as a parameter, separately from the statement text."
   - text: "The table is dropped, which is why the `AssertSqlSafe` call is a mistake"
     why: "The capture in this lesson ends by counting the rows, and they are all still there."
-explain: "The quote, the semicolon and the dashes are characters in a string being compared against a column — the database never reads them as SQL."
+explain: "The quote, the semicolon and the dashes are characters in a string being compared against a column, the database never reads them as SQL."
 ```
 
 ```quiz
@@ -1041,7 +1041,7 @@ solution: |
 id: how-many-would-that-be
 title: How many would that be
 goal: |
-  A client that wants a number should not have to fetch the events to count them. Add `GET /events/count`, which takes the same `where` parameter and answers how many events the filter keeps — as JSON, in the shape `{"count":2}`.
+  A client that wants a number should not have to fetch the events to count them. Add `GET /events/count`, which takes the same `where` parameter and answers how many events the filter keeps, as JSON, in the shape `{"count":2}`.
 
   - The counting is the database's: one `SELECT count(*)` over the same clause and the same bound values, not a `search` followed by `len`.
   - With no `where` at all it counts everything.

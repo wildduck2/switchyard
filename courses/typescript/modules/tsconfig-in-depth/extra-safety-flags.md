@@ -1,7 +1,7 @@
 ---
 id: extra-safety-flags
 title: "Extra safety flags"
-summary: "`strict` is the floor, not the ceiling. A handful of stronger checks sit outside the `strict` family because they are stricter than most codebases want by default — `noUncheckedIndexedAccess` makes every index lookup return `T | undefined`, `exactOptionalPropertyTypes` stops an optional property from quietly accepting `undefined`, and `noUnusedLocals`/`noUnusedParameters` flag dead bindings. This lesson turns each one on, reads the error it raises, and explains the real bug it guards against so you can decide which ones a project should adopt."
+summary: "`strict` is the floor, not the ceiling. A handful of stronger checks sit outside the `strict` family because they are stricter than most codebases want by default: `noUncheckedIndexedAccess` makes every index lookup return `T | undefined`, `exactOptionalPropertyTypes` stops an optional property from quietly accepting `undefined`, and `noUnusedLocals`/`noUnusedParameters` flag dead bindings. This lesson turns each one on, reads the error it raises, and explains the real bug it guards against so you can decide which ones a project should adopt."
 minutes: 27
 objectives:
   - "Understand that these flags are opt-in, on top of `strict`"
@@ -20,7 +20,7 @@ sources:
 
 ## Beyond strict
 
-Setting `strict: true` turns on the family from the last lesson, and that is the right baseline. But a few checks are *stronger* than `strict` and are not part of it — they catch real bugs, but they also reject patterns common enough that the compiler leaves the choice to you. You add them one by one, on top of `strict`, when a project wants the extra safety. This lesson covers the three you are most likely to reach for.
+Setting `strict: true` turns on the family from the last lesson, and that is the right baseline. But a few checks are *stronger* than `strict` and are not part of it. They catch real bugs, but they also reject patterns common enough that the compiler leaves the choice to you. You add them one by one, on top of `strict`, when a project wants the extra safety. This lesson covers the three you are most likely to reach for.
 
 ## noUncheckedIndexedAccess
 
@@ -50,23 +50,23 @@ lookup.ts(3,13): error TS18048: 'picked' is possibly 'undefined'.
 lookup.ts(7,13): error TS18048: 'n' is possibly 'undefined'.
 ```
 
-Both lookups are the bug this flag is for. `names[10]` is past the end of a three-element array, so `picked` is really `undefined`, and calling `.toUpperCase()` on it throws at runtime. `ages["alan"]` has no `"alan"` key, so `n` is `undefined`, and `n + 1` is `NaN`. Without the flag the types said `string` and `number` and both lines compiled; with it, `TS18048` — "possibly `undefined`" — stops you until you check. The fix is a guard (`if (picked) ...`) or the optional chain (`picked?.toUpperCase()`), after which the type narrows to the real element type.
+Both lookups are the bug this flag is for. `names[10]` is past the end of a three-element array, so `picked` is really `undefined`, and calling `.toUpperCase()` on it throws at runtime. `ages["alan"]` has no `"alan"` key, so `n` is `undefined`, and `n + 1` is `NaN`. Without the flag the types said `string` and `number` and both lines compiled; with it, `TS18048` ("possibly `undefined`") stops you until you check. The fix is a guard (`if (picked) ...`) or the optional chain (`picked?.toUpperCase()`), after which the type narrows to the real element type.
 
 ```quiz
 id: extra-unchecked-index
 question: "With `noUncheckedIndexedAccess` on, what type does `names[10]` have when `names` is `string[]`?"
 options:
-  - text: "`string | undefined` — the flag adds `| undefined` to every index access so you handle a miss"
+  - text: "`string | undefined`: the flag adds `| undefined` to every index access so you handle a miss"
     correct: true
-  - "`string` — the flag does not change index access"
-  - "`undefined` — the flag replaces the element type"
-  - "`any` — the index is out of range"
+  - "`string`: the flag does not change index access"
+  - "`undefined`: the flag replaces the element type"
+  - "`any`: the index is out of range"
 explain: "`noUncheckedIndexedAccess` makes an index lookup return the element type plus `undefined`, because the index may be out of range or the key absent at runtime. You must narrow before using the value."
 ```
 
 ## exactOptionalPropertyTypes
 
-An optional property written `theme?: string` means "this property may be absent." But by default TypeScript also lets you set it to `undefined` explicitly — `{ theme: undefined }` is accepted. Those are subtly different: a key that is *missing* and a key that is *present with the value `undefined`* behave differently to `Object.keys`, to `in`, and to `JSON.stringify`. `exactOptionalPropertyTypes` makes the type honor that distinction: optional means "absent or a `string`," not "a `string` or `undefined`."
+An optional property written `theme?: string` means "this property may be absent." But by default TypeScript also lets you set it to `undefined` explicitly: `{ theme: undefined }` is accepted. Those are subtly different: a key that is *missing* and a key that is *present with the value `undefined`* behave differently to `Object.keys`, to `in`, and to `JSON.stringify`. `exactOptionalPropertyTypes` makes the type honor that distinction: optional means "absent or a `string`," not "a `string` or `undefined`."
 
 ```console runnable
 $ cat > opt.ts <<'EOF'
@@ -88,11 +88,11 @@ opt.ts(5,7): error TS2375: Type '{ theme: undefined; }' is not assignable to typ
     Type 'undefined' is not assignable to type 'string'.
 ```
 
-`TS2375` names the flag directly and tells you the two ways out. If you genuinely want to allow the explicit `undefined`, widen the property to `theme?: string | undefined` — then the error names that fix ("adding `undefined` to the types"). If you do not, drop the key entirely instead of setting it to `undefined`. The flag's value is that it stops you confusing "no theme chosen" with "theme set to nothing," a distinction that causes real bugs when code later checks `"theme" in settings`.
+`TS2375` names the flag directly and tells you the two ways out. If you genuinely want to allow the explicit `undefined`, widen the property to `theme?: string | undefined`. Then the error names that fix ("adding `undefined` to the types"). If you do not, drop the key entirely instead of setting it to `undefined`. The flag's value is that it stops you confusing "no theme chosen" with "theme set to nothing," a distinction that causes real bugs when code later checks `"theme" in settings`.
 
 ## noUnusedLocals and noUnusedParameters
 
-The last pair is about dead code rather than runtime safety. `noUnusedLocals` flags a local variable you declare and never read; `noUnusedParameters` does the same for function parameters. A leftover binding is usually a sign of an unfinished edit — a value you meant to use, a rename you half-applied.
+The last pair is about dead code rather than runtime safety. `noUnusedLocals` flags a local variable you declare and never read; `noUnusedParameters` does the same for function parameters. A leftover binding is usually a sign of an unfinished edit: a value you meant to use, a rename you half-applied.
 
 ```console runnable
 $ cat > calc.ts <<'EOF'
@@ -111,15 +111,15 @@ $ tsc
 calc.ts(2,9): error TS6133: 'scratch' is declared but its value is never read.
 ```
 
-`scratch` is computed and then never used, so `TS6133` flags it. These two flags keep a codebase tidy — no slow accumulation of dead locals — but they can be noisy during active development, when half-written code naturally has unused bindings. A common setup leaves them off in the editor's fast feedback loop and turns them on in the build or lint step, so they gate what ships without nagging mid-edit. (For an intentionally unused parameter, prefixing its name with `_` tells `noUnusedParameters` to allow it.)
+`scratch` is computed and then never used, so `TS6133` flags it. These two flags keep a codebase tidy (no slow accumulation of dead locals) but they can be noisy during active development, when half-written code naturally has unused bindings. A common setup leaves them off in the editor's fast feedback loop and turns them on in the build or lint step, so they gate what ships without nagging mid-edit. (For an intentionally unused parameter, prefixing its name with `_` tells `noUnusedParameters` to allow it.)
 
 ```quiz
 id: extra-which-strict
 question: "Are `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `noUnusedLocals` enabled by `strict: true`?"
 options:
-  - text: "No — they are stronger, opt-in flags you add on top of `strict`; `strict` does not include them"
+  - text: "No: they are stronger, opt-in flags you add on top of `strict`; `strict` does not include them"
     correct: true
-  - "Yes — `strict: true` turns all three on"
+  - "Yes: `strict: true` turns all three on"
   - "Only `noUncheckedIndexedAccess` is part of `strict`"
   - "They are enabled by `target`, not `strict`"
 explain: "These three sit outside the `strict` family because they reject patterns many codebases use freely. You enable them individually, on top of `strict`, when you want the extra checking."
@@ -140,7 +140,7 @@ title: Handle a possibly-undefined lookup
 goal: |
   Work in `~/lab/tsconfig-in-depth/extra-task`. Under `noUncheckedIndexedAccess`,
   a `read.ts` fails with `TS18048` because it uses `items[0]` without checking it.
-  Fix the code so it compiles — guard the value, or use optional chaining, so the
+  Fix the code so it compiles: guard the value, or use optional chaining, so the
   compiler sees you handled the `undefined` case.
 
   After your fix, compiling should print:
@@ -211,7 +211,7 @@ setup: |
   { "compilerOptions": { "strict": true, "noUnusedLocals": true, "noEmit": true }, "files": ["total.ts"] }
   EOF
 hints:
-  - '`count` is declared but never read — that is the `TS6133`.'
+  - '`count` is declared but never read. That is the `TS6133`.'
   - 'Delete the `const count = prices.length` line.'
   - 'Compile with `tsc -p clean.json`.'
 checks:

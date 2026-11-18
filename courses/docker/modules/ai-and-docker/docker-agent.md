@@ -406,7 +406,7 @@ The call, its arguments, the tool's response and then the answer. `--yolo` is "s
 |---|---|
 | `strict` | ask for everything |
 | `balanced` | auto-approve safe calls |
-| `restricted` | auto-approve safe calls, deny the rest — for unattended runs |
+| `restricted` | auto-approve safe calls, deny the rest, for unattended runs |
 | `autonomous` | approve everything |
 
 `restricted` is the mode for a script: nothing waits for an answer, and only calls the tool thinks are safe run. `uname -m` counted as safe:

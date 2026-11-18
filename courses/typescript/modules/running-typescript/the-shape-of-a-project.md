@@ -1,7 +1,7 @@
 ---
 id: the-shape-of-a-project
 title: The shape of a project
-summary: "Single files are for trying things out; real work lives in a project. A project has two configuration files — package.json, which names it and lists its dependencies and scripts, and tsconfig.json, which holds every compiler setting in one place so you never pass flags by hand again. With those in place, a bare `tsc` reads the config, compiles every file under it, and writes the output where you told it. This lesson builds that skeleton and runs it."
+summary: "Single files are for trying things out; real work lives in a project. A project has two configuration files: package.json, which names it and lists its dependencies and scripts, and tsconfig.json, which holds every compiler setting in one place so you never pass flags by hand again. With those in place, a bare `tsc` reads the config, compiles every file under it, and writes the output where you told it. This lesson builds that skeleton and runs it."
 minutes: 30
 objectives:
   - Create a package.json and say what it is for
@@ -20,7 +20,7 @@ resources:
   - title: "Node.js: the package.json type field"
     url: https://nodejs.org/api/packages.html#type
     kind: docs
-    note: "Why `\"type\": \"module\"` matters — it decides whether Node loads your emitted files as ES modules or CommonJS. The runtime half of the module setup this lesson pairs with nodenext."
+    note: "Why `\"type\": \"module\"` matters. It decides whether Node loads your emitted files as ES modules or CommonJS. The runtime half of the module setup this lesson pairs with nodenext."
   - title: "The tsconfig reference"
     url: https://www.typescriptlang.org/tsconfig/
     kind: reference
@@ -32,7 +32,7 @@ resources:
 A loose `.ts` file is fine for a quick test. Anything you will come back to wants a **project**: a folder with two configuration files at its root.
 
 - **`package.json`** names the project, records its version, lists the libraries it depends on, and holds the scripts you run (build, test, start). Node and npm read it. Every JavaScript or TypeScript project has one.
-- **`tsconfig.json`** holds the compiler settings — target, module system, where the source is, where the output goes, how strict to be. Its presence is what tells `tsc` "this folder is a TypeScript project," and it means you set the options once here instead of typing flags on every call.
+- **`tsconfig.json`** holds the compiler settings: target, module system, where the source is, where the output goes, how strict to be. Its presence is what tells `tsc` "this folder is a TypeScript project," and it means you set the options once here instead of typing flags on every call.
 
 Build both and the daily commands get shorter, not longer: a bare `tsc` does the whole project.
 
@@ -49,7 +49,7 @@ $ npm init -y
 Wrote to /home/learner/lab/running-typescript/project/package.json
 ```
 
-Open it and set it to this — a name, a version, `"type": "module"` so Node treats your files as modern ES modules, and a `build` script:
+Open it and set it to this (a name, a version, `"type": "module"` so Node treats your files as modern ES modules, and a `build` script):
 
 ```console runnable
 $ cat > package.json <<'EOF'
@@ -78,7 +78,7 @@ Created a new tsconfig.json
 You can learn more at https://aka.ms/tsconfig
 ```
 
-The generated file is long and full of commented-out options — a menu of everything you *could* set, with the modern defaults turned on. You do not need most of it yet. Replace it with a short, explicit config so every field is one you understand:
+The generated file is long and full of commented-out options: a menu of everything you *could* set, with the modern defaults turned on. You do not need most of it yet. Replace it with a short, explicit config so every field is one you understand:
 
 ```console runnable
 $ cat > tsconfig.json <<'EOF'
@@ -96,11 +96,11 @@ EOF
 
 Five fields, and each one earns its place:
 
-- **`target`** — which JavaScript version to emit. `es2022` is modern and runs on any current Node. You saw targets change the output earlier in this module.
-- **`module`** — which module system to use for `import`/`export`. `nodenext` tells the compiler to follow Node's own rules, which pairs with the `"type": "module"` you put in `package.json`.
-- **`rootDir`** — where your source lives: `src`.
-- **`outDir`** — where compiled JavaScript goes: `dist`. Keeping source and output in separate folders means you never mix a `.ts` with its generated `.js`.
-- **`strict`** — turn on the full set of strict type-checks. Always start a project with this on; [[tsconfig-in-depth]] explains each check it enables.
+- **`target`**: which JavaScript version to emit. `es2022` is modern and runs on any current Node. You saw targets change the output earlier in this module.
+- **`module`**: which module system to use for `import`/`export`. `nodenext` tells the compiler to follow Node's own rules, which pairs with the `"type": "module"` you put in `package.json`.
+- **`rootDir`**, where your source lives: `src`.
+- **`outDir`**, where compiled JavaScript goes: `dist`. Keeping source and output in separate folders means you never mix a `.ts` with its generated `.js`.
+- **`strict`**: turn on the full set of strict type-checks. Always start a project with this on; [[tsconfig-in-depth]] explains each check it enables.
 
 ```quiz
 id: project-tsconfig-purpose
@@ -111,7 +111,7 @@ options:
     correct: true
   - It runs the program
   - It is required by Node to start
-explain: "`tsconfig.json` is the compiler's configuration. Its presence lets you run `tsc` with no arguments — the compiler reads the file, applies the options, and builds every source file it covers. Node does not read it; `node` runs the emitted JavaScript."
+explain: "`tsconfig.json` is the compiler's configuration. Its presence lets you run `tsc` with no arguments: the compiler reads the file, applies the options, and builds every source file it covers. Node does not read it; `node` runs the emitted JavaScript."
 ```
 
 ## Source in, output out
@@ -134,9 +134,9 @@ console.log(greet("TypeScript"))
 EOF
 ```
 
-One thing to notice: `index.ts` imports from `"./greet.js"` — with a `.js` extension — even though the file on disk is `greet.ts`. Under `nodenext`, the import path names the *output* file that will exist at runtime, not the source. It looks odd now; the module [[module-resolution]] explains exactly why. For today, the rule is: import your own files with a `.js` extension.
+One thing to notice: `index.ts` imports from `"./greet.js"`, with a `.js` extension, even though the file on disk is `greet.ts`. Under `nodenext`, the import path names the *output* file that will exist at runtime, not the source. It looks odd now; the module [[module-resolution]] explains exactly why. For today, the rule is: import your own files with a `.js` extension.
 
-Now compile the whole project with a bare `tsc` — no file names:
+Now compile the whole project with a bare `tsc`, no file names:
 
 ```console runnable
 $ tsc
@@ -146,7 +146,7 @@ dist/greet.js
 dist/index.js
 ```
 
-`tsc` read `tsconfig.json`, found every `.ts` under `src`, type-checked it, and wrote the JavaScript under `dist` — both files, in one command. That is the payoff of the config: you never list files or pass flags again. Look at what it emitted and run it:
+`tsc` read `tsconfig.json`, found every `.ts` under `src`, type-checked it, and wrote the JavaScript under `dist`, both files, in one command. That is the payoff of the config: you never list files or pass flags again. Look at what it emitted and run it:
 
 ```console runnable
 $ cat dist/index.js
@@ -157,7 +157,7 @@ $ node dist/index.js
 Hello, TypeScript!
 ```
 
-The emitted `index.js` kept the `import { greet } from "./greet.js"` — and now that path is correct, because `dist/greet.js` really does exist beside it. The program runs and prints the greeting. Since `package.json` has the `build` script, `npm run build` does the same compile, which is the command you will actually type day to day.
+The emitted `index.js` kept the `import { greet } from "./greet.js"`, and now that path is correct, because `dist/greet.js` really does exist beside it. The program runs and prints the greeting. Since `package.json` has the `build` script, `npm run build` does the same compile, which is the command you will actually type day to day.
 
 ```quiz
 id: project-bare-tsc
@@ -168,7 +168,7 @@ options:
   - text: It reads the config and compiles every source file the config covers, writing output to the configured outDir
     correct: true
   - It starts a REPL
-explain: "A bare `tsc` looks for `tsconfig.json`, reads the options, and compiles the whole project — every file under `rootDir`/`include` — into `outDir`. Naming files on the command line is for one-offs; a real project leans on the config so the command stays short."
+explain: "A bare `tsc` looks for `tsconfig.json`, reads the options, and compiles the whole project (every file under `rootDir`/`include`) into `outDir`. Naming files on the command line is for one-offs; a real project leans on the config so the command stays short."
 ```
 
 ```mistakes
@@ -247,7 +247,7 @@ title: Prove the config controls the output
 goal: |
   Using the project you built in the previous task (`~/lab/running-typescript/build-me`), change `outDir` in `tsconfig.json` from `dist` to `build`, then run a bare `tsc` again.
 
-  Confirm the compiled JavaScript now appears under `build/` instead of `dist/` — the config, not the command, decides where output lands.
+  Confirm the compiled JavaScript now appears under `build/` instead of `dist/`: the config, not the command, decides where output lands.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/build-me
 hints:

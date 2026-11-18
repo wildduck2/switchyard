@@ -162,7 +162,7 @@ M  recipes.txt
 
 `git restore --staged .` resets the index entries under this path to HEAD, which puts the listing back to one modified-in-the-working-tree pair and one untracked file. It changed no working file.
 
-`git add -u` then selects **updates to paths Git already tracks**, across the whole project. The two tracked files move to the first column, and `prices.csv` keeps its **`??`**: an untracked file is not an update to a tracked path, so `-u` leaves it alone. That is the difference worth remembering between the two options — `-A` would adopt the new file, `-u` never does.
+`git add -u` then selects **updates to paths Git already tracks**, across the whole project. The two tracked files move to the first column, and `prices.csv` keeps its **`??`**: an untracked file is not an update to a tracked path, so `-u` leaves it alone. That is the difference worth remembering between the two options: `-A` would adopt the new file, `-u` never does.
 
 ```quiz
 id: staging-which-option
@@ -343,7 +343,7 @@ olive 3
 
 Status prints **`MM recipes.txt`**: one path, staged and modified again. That is the expected outcome of a partial selection, not a problem to repair.
 
-The two diffs now divide the work. **`git diff --cached`** holds only the sourdough hunk, so that is what a commit would record. **Plain `git diff`** holds only the olive hunk, the part left for later. Their headers show the three contents involved: the committed `151d3a1`, the staged `8280409`, and the working `d3cfab6`. The index content is a version that exists in no file on disk — Git built it from the one hunk you accepted.
+The two diffs now divide the work. **`git diff --cached`** holds only the sourdough hunk, so that is what a commit would record. **Plain `git diff`** holds only the olive hunk, the part left for later. Their headers show the three contents involved: the committed `151d3a1`, the staged `8280409`, and the working `d3cfab6`. The index content is a version that exists in no file on disk: Git built it from the one hunk you accepted.
 
 `git show :recipes.txt` reads that index version out in full. It has **`sourdough 14`** on the first line and **`olive 3`** on the last: the accepted change, without the rejected one. Reading the staged file is the strongest confirmation available, because it shows content rather than a summary of differences.
 

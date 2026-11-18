@@ -110,7 +110,7 @@ $ git log --graph --oneline
 * 7b85520 Record the first order sheet
 ```
 
-Eight commits: six on `main`, two on `specials`, joined by a merge. Unlike every other lesson in this course, **your hashes will be the same as the ones above**. A commit's name is a hash of its content, its parents, its message and its two timestamps, and this build fixed all of them — so `24c7059` on your machine is the same object as `24c7059` here. That is the whole point of a reproducible fixture, and it is also a quiet demonstration that nothing in a commit name is random.
+Eight commits: six on `main`, two on `specials`, joined by a merge. Unlike every other lesson in this course, **your hashes will be the same as the ones above**. A commit's name is a hash of its content, its parents, its message and its two timestamps, and this build fixed all of them, so `24c7059` on your machine is the same object as `24c7059` here. That is the whole point of a reproducible fixture, and it is also a quiet demonstration that nothing in a commit name is random.
 
 ## Choosing the fields
 
@@ -138,9 +138,9 @@ fc13c17 2026-05-01T18:30:00+09:00 Note the delivery time
 7b85520 2026-03-02T09:15:00+02:00 Record the first order sheet
 ```
 
-Four placeholders carry most reports: `%h` the short hash, `%an` the author name, `%ad` the author date, `%s` the subject — the message's first line. Uppercase variants give the long forms: `%H` is the full hash. The full list is in the [pretty formats](https://git-scm.com/docs/git-log#_pretty_formats) section, and the ones worth knowing by heart are `%h`, `%H`, `%an`, `%ae`, `%ad`, `%cn`, `%ce`, `%cd`, `%s`, `%d` and `%n`.
+Four placeholders carry most reports: `%h` the short hash, `%an` the author name, `%ad` the author date, `%s` the subject, the message's first line. Uppercase variants give the long forms: `%H` is the full hash. The full list is in the [pretty formats](https://git-scm.com/docs/git-log#_pretty_formats) section, and the ones worth knowing by heart are `%h`, `%H`, `%an`, `%ae`, `%ad`, `%cn`, `%ce`, `%cd`, `%s`, `%d` and `%n`.
 
-The default date is the one the commit recorded, printed in the author's own offset: `Mon Jun 1 07:45:00 2026 +0200`. It is human-readable and useless to a program — the day name is noise, the month is a word, the field count varies. `--date=iso-strict` prints RFC 3339 instead, `2026-06-01T07:45:00+02:00`: fixed width, sortable as text, parsed by every language's standard library. Make it the default in your own commands and you will never write a date parser again.
+The default date is the one the commit recorded, printed in the author's own offset: `Mon Jun 1 07:45:00 2026 +0200`. It is human-readable and useless to a program. The day name is noise, the month is a word, the field count varies. `--date=iso-strict` prints RFC 3339 instead, `2026-06-01T07:45:00+02:00`: fixed width, sortable as text, parsed by every language's standard library. Make it the default in your own commands and you will never write a date parser again.
 
 Notice `fc13c17`, which carries `+0900`. The offset is part of the stored timestamp, not a rendering choice, and that commit was authored in a different timezone from the rest.
 
@@ -163,7 +163,7 @@ $ git log --format='%h %ad %s' --date=format:'%d %B %Y' -3
 fc13c17 01 May 2026 Note the delivery time
 ```
 
-`--date=short` is the date without the time, which is what a changelog wants. `--date=unix` is seconds since 1970, which is what a sort or a subtraction wants. `--date=format:` hands the timestamp to the system's `strftime`, so any arrangement is available — here day, full month name, year.
+`--date=short` is the date without the time, which is what a changelog wants. `--date=unix` is seconds since 1970, which is what a sort or a subtraction wants. `--date=format:` hands the timestamp to the system's `strftime`, so any arrangement is available: here day, full month name, year.
 
 Two date formats to avoid in anything you keep: `--date=relative` prints *3 months ago*, which changes every day, and `--date=human` drops fields it judges obvious, so its output varies between commits. Both are fine for reading on screen and wrong for a file somebody will compare.
 
@@ -185,7 +185,7 @@ Night Baker
 Raise the sourdough order
 ```
 
-Anything that is not a placeholder is literal, so a separator is just a character you type. A pipe or a comma is readable; a tab, written `%x09`, survives subjects that contain the separator — and subjects can contain almost anything, which is why a report meant for a machine should use a separator that cannot appear in a message, or quote its fields.
+Anything that is not a placeholder is literal, so a separator is just a character you type. A pipe or a comma is readable; a tab, written `%x09`, survives subjects that contain the separator, and subjects can contain almost anything, which is why a report meant for a machine should use a separator that cannot appear in a message, or quote its fields.
 
 `%d` is the ref decoration: the names pointing at this commit, in parentheses, exactly as `--oneline --decorate` shows them. It is empty for a commit no ref points at, so a line built around it can come out with a double space.
 
@@ -206,13 +206,13 @@ $ git log -2 --format='%h %s' | wc -l
 2
 ```
 
-Two commits, two lines of text, but `format:` emits no newline after the last one — so `wc -l`, which counts newlines, says 1. Every tool that reads lines will drop or mangle that last entry: a `while read` loop silently skips it, a `sort` is fine, a `diff` against yesterday's report shows a spurious change.
+Two commits, two lines of text, but `format:` emits no newline after the last one, so `wc -l`, which counts newlines, says 1. Every tool that reads lines will drop or mangle that last entry: a `while read` loop silently skips it, a `sort` is fine, a `diff` against yesterday's report shows a spurious change.
 
 Use the plain `--format=` form, or `tformat:` when you want to be explicit. Reach for `format:` only when the template *is* a separator and you are deliberately joining entries.
 
 ## Author and committer are two different people
 
-Every commit records two identities and two timestamps. The author wrote the change; the committer created the commit object. They differ whenever a patch is applied by somebody else, and whenever a commit is rebased, amended or cherry-picked — operations that keep the author and rewrite the committer.
+Every commit records two identities and two timestamps. The author wrote the change; the committer created the commit object. They differ whenever a patch is applied by somebody else, and whenever a commit is rebased, amended or cherry-picked, operations that keep the author and rewrite the committer.
 
 ```console runnable
 $ git log --format='%h %an %ad | %cn %cd' --date=short
@@ -289,13 +289,13 @@ $ git log --oneline --grep='price' -i
 4e6d737 Price the weekend specials
 ```
 
-`--author` matches the author field — name *and* email together — as a regular expression, not as a literal name. That is why `--author=night@example.com` finds the same three commits as the full name, and why `--author='Baker'` finds all eight: *Baker* is a substring of Night Baker, Day Baker and Hillside Bakery. Anchor it when you mean a person: `--author='^Night Baker <'` is the careful form.
+`--author` matches the author field, name *and* email together, as a regular expression, not as a literal name. That is why `--author=night@example.com` finds the same three commits as the full name, and why `--author='Baker'` finds all eight: *Baker* is a substring of Night Baker, Day Baker and Hillside Bakery. Anchor it when you mean a person: `--author='^Night Baker <'` is the careful form.
 
-`--committer` is the same filter on the other identity, which is why it lists five commits here rather than three — including `fc13c17`, which Hillside Bakery committed but did not write.
+`--committer` is the same filter on the other identity, which is why it lists five commits here rather than three, including `fc13c17`, which Hillside Bakery committed but did not write.
 
-`--since` and `--until` take almost any date spelling, and have the synonyms `--after` and `--before`. Use absolute dates in anything you keep: `--since='2 weeks ago'` is a different query every day. The subtle part is which timestamp they read, and the fourth listing above settles it — the window 2 May to 6 May contains `fc13c17`, whose *author* date is 1 May and whose *committer* date is 4 May. **The date filters read the committer date.** If you need a window over author dates, format both and filter afterwards.
+`--since` and `--until` take almost any date spelling, and have the synonyms `--after` and `--before`. Use absolute dates in anything you keep: `--since='2 weeks ago'` is a different query every day. The subtle part is which timestamp they read, and the fourth listing above settles it: the window 2 May to 6 May contains `fc13c17`, whose *author* date is 1 May and whose *committer* date is 4 May. **The date filters read the committer date.** If you need a window over author dates, format both and filter afterwards.
 
-`--grep` searches commit messages, also as a regular expression, with `-i` for case-insensitive — here `price` matches both *Publish the first price list* and *Price the weekend specials*. Add `--invert-grep` for everything that does not match, and note that repeating `--grep` means *or* while adding `--all-match` turns the set into *and*.
+`--grep` searches commit messages, also as a regular expression, with `-i` for case-insensitive: here `price` matches both *Publish the first price list* and *Price the weekend specials*. Add `--invert-grep` for everything that does not match, and note that repeating `--grep` means *or* while adding `--all-match` turns the set into *and*.
 
 Filters combine, and the combination is an *and*: the last-but-one listing is non-merge commits in a date window, and an `--author` added to it would narrow the result further. When a combination surprises you, split it into two commands and compare the two listings.
 
@@ -354,9 +354,9 @@ $ git log --graph --format='%h %an %s' --first-parent
 * 7b85520 Hillside Bakery Record the first order sheet
 ```
 
-`--first-parent` walks only the first parent of every merge, which on a branch that integrates work is the list of *things that landed*, one line per merge or direct commit — six entries instead of eight. `--merges` and `--no-merges` keep or drop the merge commits themselves, by parent count.
+`--first-parent` walks only the first parent of every merge, which on a branch that integrates work is the list of *things that landed*, one line per merge or direct commit: six entries instead of eight. `--merges` and `--no-merges` keep or drop the merge commits themselves, by parent count.
 
-Then the one that is easy to want and hard to name. `main~3..main` is the range from *Publish the first price list* to the tip: five commits, including the two from `specials` — they are reachable from `main` and not from `main~3`, so they belong in the range, even though they are not on the path between the two ends. `--ancestry-path` narrows a range to the commits that are **both** descendants of the left end and ancestors of the right end: three commits, the actual path. That is the option for *what happened between this release and that one, along the line that connects them*, and for *is this bug fix an ancestor of that tag*.
+Then the one that is easy to want and hard to name. `main~3..main` is the range from *Publish the first price list* to the tip: five commits, including the two from `specials`. They are reachable from `main` and not from `main~3`, so they belong in the range, even though they are not on the path between the two ends. `--ancestry-path` narrows a range to the commits that are **both** descendants of the left end and ancestors of the right end: three commits, the actual path. That is the option for *what happened between this release and that one, along the line that connects them*, and for *is this bug fix an ancestor of that tag*.
 
 `--reverse` turns any listing round, oldest first, which is what a changelog wants. It is applied after the limits, so `-n 3 --reverse` is the three newest commits printed oldest first, not the three oldest.
 
@@ -373,7 +373,7 @@ $ git log --no-merges --reverse --format='%ad %an %s' --date=short --since=2026-
 2026-06-01 Night Baker Raise the sourdough order
 ```
 
-That is one command with five decisions in it: no merge commits, oldest first, three fields, a sortable date, an absolute window on both ends. Run it again next year against the same history and it prints the same five lines — which is the difference between a report and a screenshot.
+That is one command with five decisions in it: no merge commits, oldest first, three fields, a sortable date, an absolute window on both ends. Run it again next year against the same history and it prints the same five lines, which is the difference between a report and a screenshot.
 
 ## Ordering, and counting by author
 
@@ -411,7 +411,7 @@ $ git log --format='%h %s' --since=2026-05-01 --author=night --no-merges
 
 `--date-order` interleaves the two lines of work by date, which is how the default behaves here. `--topo-order` keeps each line of work together: the two `specials` commits come out directly after the merge that brought them in, before the `main` commits they are older than. For reading a merge-heavy history, `--topo-order --graph` is the combination that makes the shape legible; for *what happened when*, `--date-order` is the honest one.
 
-`git shortlog -sn` counts commits per author: `-s` for the summary without subjects, `-n` sorted by count. Give it a revision — `HEAD` above. `git shortlog` with no revision reads *standard input*, which means it hangs in an interactive shell and prints nothing at all in a script, a confusing failure for a command that looks complete. The mailmap lesson at the end of this module returns to it, where the names it counts get normalized.
+`git shortlog -sn` counts commits per author: `-s` for the summary without subjects, `-n` sorted by count. Give it a revision: `HEAD` above. `git shortlog` with no revision reads *standard input*, which means it hangs in an interactive shell and prints nothing at all in a script, a confusing failure for a command that looks complete. The mailmap lesson at the end of this module returns to it, where the names it counts get normalized.
 
 The last line is the whole lesson in one command: a filter on identity, a filter on dates, a traversal decision, and a chosen format. One commit matches.
 
@@ -523,8 +523,8 @@ goal: |
 
   Write two files:
 
-  - `landed.txt` — one line, the subject of the commit that Hillside Bakery committed but did not author
-  - `dates.txt` — one line, that commit's short author date and short committer date, separated by a single space
+  - `landed.txt`: one line, the subject of the commit that Hillside Bakery committed but did not author
+  - `dates.txt`: one line, that commit's short author date and short committer date, separated by a single space
 
   Do not commit the files.
 setup: |
@@ -566,9 +566,9 @@ goal: |
 
   Write three files:
 
-  - `range.txt` — the number of commits in `main~3..main`
-  - `path.txt` — the subjects of the commits on the ancestry path from `main~3` to `main`, oldest first, one per line
-  - `landed.txt` — the subjects along the first-parent line of `main`, newest first, one per line
+  - `range.txt`: the number of commits in `main~3..main`
+  - `path.txt`: the subjects of the commits on the ancestry path from `main~3` to `main`, oldest first, one per line
+  - `landed.txt`: the subjects along the first-parent line of `main`, newest first, one per line
 
   Do not commit the files.
 setup: |
@@ -621,7 +621,7 @@ title: Export every commit as a record a program can read
 goal: |
   The repository at `~/lab/inspecting-history/report-export` is the same history once more. Produce an export that another program could load without guessing.
 
-  Write `export.txt` holding one line per commit — all eight, in **topological** order, newest first — in this shape:
+  Write `export.txt` holding one line per commit (all eight, in **topological** order, newest first) in this shape:
 
   ```
   24c7059,2026-06-01T07:45:00+02:00,night@example.com,Raise the sourdough order

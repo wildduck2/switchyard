@@ -528,7 +528,7 @@ error: could not compile `colors` (bin "colors") due to 1 previous error
 - The help writes the type as `LazyCell<HashMap<&'static str, &'static str>>`: in a `static`'s type, a `&str` is a `&'static str`.
 - The full type is long, so rustc wrote it to a file in `target`, and says where.
 
-The `std::cell` docs: "Cell<T>, RefCell<T>, and OnceCell<T> allow doing this in a single-threaded way—they do not implement Sync." Neither does `LazyCell`: two threads could find it `Uninit` at once, and both run the closure.
+The `std::cell` docs: "Cell<T>, RefCell<T>, and OnceCell<T> allow doing this in a single-threaded way. They do not implement Sync." Neither does `LazyCell`: two threads could find it `Uninit` at once, and both run the closure.
 
 `LazyLock`, in `std::sync`, is the version for threads: "This type is a thread-safe LazyCell, and can be used in statics." The table as a `LazyLock`, read from a thread and then from `main`:
 

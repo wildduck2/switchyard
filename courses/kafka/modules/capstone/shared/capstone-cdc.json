@@ -1,0 +1,18 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "localhost",
+  "database.port": "5432",
+  "database.user": "learner",
+  "database.password": "learner",
+  "database.dbname": "shop",
+  "topic.prefix": "shop",
+  "plugin.name": "pgoutput",
+  "slot.name": "capstone",
+  "publication.name": "capstone",
+  "publication.autocreate.mode": "filtered",
+  "table.include.list": "public.customers,public.orders,public.fulfilments",
+  "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "key.converter.schemas.enable": "false",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "value.converter.schemas.enable": "false"
+}

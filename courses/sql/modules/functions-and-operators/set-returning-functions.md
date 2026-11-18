@@ -29,7 +29,7 @@ resources:
     note: "Turning a JSON array into rows, which is MySQL's nearest thing to unnest."
 ---
 
-Most functions take values and return one value. A set-returning function takes values and returns *rows* — it behaves like a table, and so it belongs where tables go, which makes it a near relative of the joins in [[joins]] rather than of the scalar functions beside it. The chapter lists only a handful, but the rules about where they may appear and what happens when two of them meet are among the least obvious in SQL, and they changed in PostgreSQL 10, so half the advice you will find online is about the old behaviour.
+Most functions take values and return one value. A set-returning function takes values and returns *rows*. It behaves like a table, and so it belongs where tables go, which makes it a near relative of the joins in [[joins]] rather than of the scalar functions beside it. The chapter lists only a handful, but the rules about where they may appear and what happens when two of them meet are among the least obvious in SQL, and they changed in PostgreSQL 10, so half the advice you will find online is about the old behaviour.
 
 ## generate_series
 
@@ -84,7 +84,7 @@ $ psql -tAc "select (select string_agg(x,'-') from string_to_table('a,b,c', ',')
 a-b-c|a-b-c
 ```
 
-And `regexp_matches` returns a set only with the `g` flag, which catches people out — without it the call returns at most one row:
+And `regexp_matches` returns a set only with the `g` flag, which catches people out. Without it the call returns at most one row:
 
 ```console runnable
 $ psql -tAc "select (select count(*) from regexp_matches('a1b22c', '[0-9]+', 'g')), (select count(*) from regexp_matches('a1b22c', '[0-9]+'))"
@@ -116,7 +116,7 @@ The hint is the right advice for both: put the call in the `FROM` clause, give i
 
 ## Two of them in a select list
 
-This is the behaviour that changed in PostgreSQL 10, and it is worth seeing the two side by side. In the select list, several set-returning functions run in **lock step** — row 1 of each together, row 2 of each together — and the shorter ones are padded with nulls:
+This is the behaviour that changed in PostgreSQL 10, and it is worth seeing the two side by side. In the select list, several set-returning functions run in **lock step** (row 1 of each together, row 2 of each together) and the shorter ones are padded with nulls:
 
 ```console runnable
 $ psql -c "select unnest(array[1,2,3]) as a, unnest(array['x','y']) as b"
@@ -128,7 +128,7 @@ $ psql -c "select unnest(array[1,2,3]) as a, unnest(array['x','y']) as b"
 (3 rows)
 ```
 
-Three rows, not six. Put the same two in the `FROM` clause and you get what a `FROM` clause always gives — a cross product:
+Three rows, not six. Put the same two in the `FROM` clause and you get what a `FROM` clause always gives, a cross product:
 
 ```console runnable
 $ psql -c "select a, b from unnest(array[1,2,3]) as a, unnest(array['x','y']) as b order by a, b"
@@ -148,7 +148,7 @@ $ psql -tAc "select (select count(*) from (select unnest(array[1,2,3]) as a, unn
 3|6
 ```
 
-Before PostgreSQL 10 the select-list form produced rows up to the least common multiple of the lengths — six here, and for arrays of 2 and 3 elements that is six rows of repeated values that nobody ever wanted. The lock-step rule replaced it. Code written against the old behaviour gives different answers now, silently, which is a good reason to prefer the `FROM` clause where the semantics have never changed.
+Before PostgreSQL 10 the select-list form produced rows up to the least common multiple of the lengths: six here, and for arrays of 2 and 3 elements that is six rows of repeated values that nobody ever wanted. The lock-step rule replaced it. Code written against the old behaviour gives different answers now, silently, which is a good reason to prefer the `FROM` clause where the semantics have never changed.
 
 When a set-returning function sits beside ordinary columns in the select list, the ordinary columns are repeated for each row it produces:
 
@@ -165,7 +165,7 @@ $ psql -c "select n, unnest(array['a','b']) as letter from generate_series(1,2) 
 
 ## ROWS FROM
 
-If you want the lock-step pairing in the `FROM` clause — where it can have an alias and be joined to — `ROWS FROM` is the spelling:
+If you want the lock-step pairing in the `FROM` clause (where it can have an alias and be joined to), `ROWS FROM` is the spelling:
 
 ```console runnable
 $ psql -c "select * from rows from (generate_series(1,3), unnest(array['x','y'])) as t(a, b)"
@@ -192,7 +192,7 @@ The ordinality column comes last and is named in the alias after the function's 
 
 ## LATERAL
 
-A function in the `FROM` clause cannot normally see the other tables there — a `FROM` list is evaluated as a product, with no left-to-right dependency. `LATERAL` lifts that, and for a plain function call it is implicit, so both of these work and mean the same thing:
+A function in the `FROM` clause cannot normally see the other tables there. A `FROM` list is evaluated as a product, with no left-to-right dependency. `LATERAL` lifts that, and for a plain function call it is implicit, so both of these work and mean the same thing:
 
 ```console runnable
 $ psql -c "create table baskets (id int, items text[]); insert into baskets values (1, array['apple','pear']), (2, array['fig']); select b.id, i.item from baskets b, lateral unnest(b.items) as i(item) order by b.id, i.item"
@@ -313,7 +313,7 @@ $ psql -c "select * from anon() as t(a int, b text)"
 (1 row)
 ```
 
-`RETURNS TABLE` is almost always the better declaration — the names travel with the function instead of being retyped at every call. [[functions-and-procedures]] is where writing them properly belongs.
+`RETURNS TABLE` is almost always the better declaration: the names travel with the function instead of being retyped at every call. [[functions-and-procedures]] is where writing them properly belongs.
 
 ## The other two engines
 
@@ -329,7 +329,7 @@ $ mysql learner -N -B -e "with recursive s(n) as (select 1 union all select n+1 
 1,2,3,4,5
 ```
 
-That works in PostgreSQL too — [[subqueries-ctes-and-sets]] has the recursive form — and is the portable spelling when a query has to run on all three. For turning a collection into rows, SQLite has `json_each`, whose `key` is the zero-based index:
+That works in PostgreSQL too ([[subqueries-ctes-and-sets]] has the recursive form) and is the portable spelling when a query has to run on all three. For turning a collection into rows, SQLite has `json_each`, whose `key` is the zero-based index:
 
 ```console runnable
 $ sqlite3 ":memory:" "select key, value from json_each('[10,20]');"
@@ -349,7 +349,7 @@ $ mysql learner -N -B -e "select v from json_table('[10,20]', '\$[*]' columns (v
 id: srf-reversed-bounds
 question: "A monthly report calls generate_series(:to, :from, interval '1 day') with the parameters accidentally swapped. What does the report show?"
 options:
-  - text: "Nothing — a series whose step points away from its end produces zero rows, with no error"
+  - text: "Nothing: a series whose step points away from its end produces zero rows, with no error"
     correct: true
   - text: "The series in reverse order, which the ORDER BY then corrects"
   - text: "An error: step size points away from the end"
@@ -361,11 +361,11 @@ explain: "generate_series produces rows only while the series is heading towards
 id: srf-select-list-lockstep
 question: "select unnest(array[1,2,3]), unnest(array['x','y']) returns how many rows in PostgreSQL 18?"
 options:
-  - text: "Three — the functions run in lock step and the shorter one is padded with nulls"
+  - text: "Three: the functions run in lock step and the shorter one is padded with nulls"
     correct: true
-  - text: "Six — the select list produces a cross product, like a FROM clause"
-  - text: "Six — the row count is the least common multiple of the two lengths"
-  - text: "Two — the result is truncated to the shorter of the two"
+  - text: "Six: the select list produces a cross product, like a FROM clause"
+  - text: "Six: the row count is the least common multiple of the two lengths"
+  - text: "Two: the result is truncated to the shorter of the two"
 explain: "Since PostgreSQL 10, several set-returning functions in a select list are evaluated in lock step, with nulls padding the shorter. Before 10 it was the least common multiple, which is where the old advice comes from. The same two calls in the FROM clause still give a six-row cross product; ROWS FROM gives the lock-step pairing in the FROM clause."
 ```
 
@@ -402,7 +402,7 @@ options:
   - text: "One column of composite type, which can be expanded with (it()).*"
   - text: "The rows, with columns named f1, f2 and so on"
   - text: "An error, because SETOF record is not a valid return type"
-explain: "record carries no shape, so the caller supplies it: select * from it() as t(a int, b text). Declaring RETURNS TABLE (a int, b text) instead puts the names and types on the function, where every caller gets them for free — which is why it is the better declaration."
+explain: "record carries no shape, so the caller supplies it: select * from it() as t(a int, b text). Declaring RETURNS TABLE (a int, b text) instead puts the names and types on the function, where every caller gets them for free, which is why it is the better declaration."
 ```
 
 ```mistakes
@@ -433,7 +433,7 @@ goal: |
      `unnest(array[1,2,3])` beside `unnest(array['x','y'])` in a select list, and the row count of
      the same two in a FROM clause.
   4. Write `refused.txt`: the count of lines, out of two attempts, reporting that a set-returning
-     function is not allowed — one from using `generate_series` in a WHERE clause and one from
+     function is not allowed: one from using `generate_series` in a WHERE clause and one from
      using it as an aggregate's argument.
 folder: /home/learner/lab/functions-and-operators/series
 setup: |

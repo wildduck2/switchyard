@@ -1,7 +1,7 @@
 ---
 id: recognising-tokens
 title: "Recognising tokens"
-summary: "With a cursor in hand, a lexer becomes a loop that looks at the current character and dispatches: a letter starts an identifier or keyword, a digit starts a number, a quote starts a string, and a symbol starts an operator that might be one or two characters long. This lesson writes the `tokenize` function at the centre of the module — the keyword table, the identifier, number, and single-quoted string readers, the maximal-munch rule that reads `<=` before `<`, and the appended `EOF` — and runs it on real queries."
+summary: "With a cursor in hand, a lexer becomes a loop that looks at the current character and dispatches: a letter starts an identifier or keyword, a digit starts a number, a quote starts a string, and a symbol starts an operator that might be one or two characters long. This lesson writes the `tokenize` function at the centre of the module (the keyword table, the identifier, number, and single-quoted string readers, the maximal-munch rule that reads `<=` before `<`, and the appended `EOF`) and runs it on real queries."
 minutes: 27
 objectives:
   - "Dispatch on the current character to the right token reader"
@@ -10,7 +10,7 @@ objectives:
   - "Apply maximal munch so `<=` beats `<`"
   - "Return the token array terminated by a single `EOF`"
 sources:
-  - title: "Crafting Interpreters: Scanning — recognising lexemes"
+  - title: "Crafting Interpreters: Scanning (recognising lexemes)"
     url: https://craftinginterpreters.com/scanning.html#recognizing-lexemes
   - title: "Wikipedia: Maximal munch"
     url: https://en.wikipedia.org/wiki/Maximal_munch
@@ -183,7 +183,7 @@ EOF     ""
 
 ## Identifiers and keywords: read, then look up
 
-The neat trick for keywords is *not* to match them letter by letter. Instead, read the whole word as if it were an identifier — a letter or underscore followed by any run of letters, digits, and underscores — and then look the finished word up in a table. If it is there, it is that keyword; if not, it is a plain identifier.
+The neat trick for keywords is *not* to match them letter by letter. Instead, read the whole word as if it were an identifier (a letter or underscore followed by any run of letters, digits, and underscores) and then look the finished word up in a table. If it is there, it is that keyword; if not, it is a plain identifier.
 
 ```console
     if (isAlpha(c)) {
@@ -195,13 +195,13 @@ The neat trick for keywords is *not* to match them letter by letter. Instead, re
     }
 ```
 
-Two details matter. The lookup is on `text.toLowerCase()`, so `SELECT`, `select`, and `Select` all find the same `"Select"` keyword — SQL keywords are case-insensitive. But the token's `text` keeps the **original** casing, because that is what the user wrote and what an error message should echo. And `kw ?? "Ident"` is the keyword-or-not decision: if the lowercased word is a key in the table, `kw` is its token type; if not, the lookup is `undefined` and `??` falls back to `"Ident"`. An identifier is anything spelled like a name that is not a reserved word.
+Two details matter. The lookup is on `text.toLowerCase()`, so `SELECT`, `select`, and `Select` all find the same `"Select"` keyword. SQL keywords are case-insensitive. But the token's `text` keeps the **original** casing, because that is what the user wrote and what an error message should echo. And `kw ?? "Ident"` is the keyword-or-not decision: if the lowercased word is a key in the table, `kw` is its token type; if not, the lookup is `undefined` and `??` falls back to `"Ident"`. An identifier is anything spelled like a name that is not a reserved word.
 
 ## Numbers and strings
 
-A number is the simplest reader: while the next character is a digit, consume it, then cut the run out of the source with `src.slice(start, pos)`. This lexer keeps numbers to integers — a run of digits — which is all the SQL subset needs.
+A number is the simplest reader: while the next character is a digit, consume it, then cut the run out of the source with `src.slice(start, pos)`. This lexer keeps numbers to integers, a run of digits, which is all the SQL subset needs.
 
-A string is the one reader that suspends the normal rules. A single quote opens it, and from there every character is literal — spaces included, which is why `split` failed back in the first lesson — until the closing quote. The wrinkle is the escape: in SQL a doubled single quote `''` inside a string means one literal quote, so `'O''Brien'` is the seven characters `O'Brien`. The reader handles it by looking one character ahead when it hits a quote: if the next character is also a quote, it consumes both and appends a single `'` to the value; otherwise the quote closes the string.
+A string is the one reader that suspends the normal rules. A single quote opens it, and from there every character is literal (spaces included, which is why `split` failed back in the first lesson) until the closing quote. The wrinkle is the escape: in SQL a doubled single quote `''` inside a string means one literal quote, so `'O''Brien'` is the seven characters `O'Brien`. The reader handles it by looking one character ahead when it hits a quote: if the next character is also a quote, it consumes both and appends a single `'` to the value; otherwise the quote closes the string.
 
 ```console
     if (c === "'") {
@@ -220,11 +220,11 @@ A string is the one reader that suspends the normal rules. A single quote opens 
     }
 ```
 
-Notice the token's `text` is the *unquoted, unescaped* value — `O'Brien`, not `'O''Brien'`. The lexer does the un-escaping once, here, so no later stage has to know the quoting rules.
+Notice the token's `text` is the *unquoted, unescaped* value: `O'Brien`, not `'O''Brien'`. The lexer does the un-escaping once, here, so no later stage has to know the quoting rules.
 
 ## Maximal munch: longest match wins
 
-The operators `<`, `>`, and `!` each begin a token that might be one character or two: `<` or `<=`, `>` or `>=`, `!=`. The rule every lexer follows is **maximal munch** — take the longest token that matches. So when the cursor is on `<`, consume it, then peek: if the next character is `=`, consume that too and emit `LtEq`; otherwise emit `Lt`. Checking the two-character form first is what makes `age<=18` three tokens (`Ident`, `LtEq`, `Number`) rather than four (`Ident`, `Lt`, `Eq`, `Number`).
+The operators `<`, `>`, and `!` each begin a token that might be one character or two: `<` or `<=`, `>` or `>=`, `!=`. The rule every lexer follows is **maximal munch**: take the longest token that matches. So when the cursor is on `<`, consume it, then peek: if the next character is `=`, consume that too and emit `LtEq`; otherwise emit `Lt`. Checking the two-character form first is what makes `age<=18` three tokens (`Ident`, `LtEq`, `Number`) rather than four (`Ident`, `Lt`, `Eq`, `Number`).
 
 Run the lexer on a query that exercises the string escape and a two-character operator:
 
@@ -254,7 +254,7 @@ Number  "30"
 EOF     ""
 ```
 
-The `*` is its own `Star` token; the string came out as `O'Brien` with the doubled quote collapsed to one; `<=` is a single `LtEq`. Every token also carries a `start`, `line`, and `column` you cannot see in this view — the next lesson puts them to work.
+The `*` is its own `Star` token; the string came out as `O'Brien` with the doubled quote collapsed to one; `<=` is a single `LtEq`. Every token also carries a `start`, `line`, and `column` you cannot see in this view. The next lesson puts them to work.
 
 ```quiz
 id: rt-keyword-lookup
@@ -284,7 +284,7 @@ explain: "The recogniser checks the two-character form first: having consumed `>
 
 ```mistakes
 - **Checking the one-character operator before the two-character one.** Emit `Lt` the instant you see `<` and you can never form `<=`. Always peek for the longer form first, then fall back to the short one.
-- **Lower-casing the token's `text` to match a keyword.** Match case-insensitively, yes — but on a *copy* (`text.toLowerCase()`), and store the original `text`. Overwriting `text` with the lowercased form loses what the user actually wrote, which error messages and round-tripping need.
+- **Lower-casing the token's `text` to match a keyword.** Match case-insensitively, yes, but on a *copy* (`text.toLowerCase()`), and store the original `text`. Overwriting `text` with the lowercased form loses what the user actually wrote, which error messages and round-tripping need.
 - **Treating `''` inside a string as the end.** A doubled quote is an escaped single quote, not a close-then-reopen. Peek after a quote: another quote means "append one `'` and keep going"; anything else means the string is done.
 - **Forgetting to append `EOF`.** Return the tokens without it and the parser has no end marker; the first thing the next module does is read `EOF`, so a lexer that omits it breaks the stage downstream, not itself.
 - **Letting `isAlpha` include digits so identifiers can start with a number.** An identifier starts with a letter or underscore; digits are allowed only after the first character (`isAlphaNumeric`). Start the number reader on a leading digit instead, or `1name` becomes a strange identifier.

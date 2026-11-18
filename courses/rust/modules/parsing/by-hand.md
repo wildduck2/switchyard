@@ -1,7 +1,7 @@
 ---
 id: by-hand
 title: "By hand"
-summary: "A parser is the part of a program that turns text somebody typed into a structure the rest of the program can act on. This lesson writes one twice over for the filter language of `logq` — a lexer that cuts the input into tokens and remembers where each one came from, and a recursive-descent parser that builds a tree out of them — with nothing but the standard library. By the end `filter` parses `level = error and bytes > 500`, says which record it keeps, and names the exact byte where a mistake begins."
+summary: "A parser is the part of a program that turns text somebody typed into a structure the rest of the program can act on. This lesson writes one twice over for the filter language of `logq` (a lexer that cuts the input into tokens and remembers where each one came from, and a recursive-descent parser that builds a tree out of them), with nothing but the standard library. By the end `filter` parses `level = error and bytes > 500`, says which record it keeps, and names the exact byte where a mistake begins."
 minutes: 55
 objectives:
   - "Walk a string by byte offset with `char_indices`, and say why a position is a byte and not a character"
@@ -46,7 +46,7 @@ resources:
 
 ## Text somebody typed
 
-The tool `[[capstone-cli]]` built takes a filter on the command line: `-w level=error`, as many times as you like, every one of them having to hold. Each value is split on the first `=` and that is the whole of it — a field name on the left, the text it has to equal on the right. It is enough for most of what a person wants, and it runs out the moment they want something it cannot say: this level or that one, a number over a limit, a message containing a word.
+The tool `[[capstone-cli]]` built takes a filter on the command line: `-w level=error`, as many times as you like, every one of them having to hold. Each value is split on the first `=` and that is the whole of it: a field name on the left, the text it has to equal on the right. It is enough for most of what a person wants, and it runs out the moment they want something it cannot say: this level or that one, a number over a limit, a message containing a word.
 
 What they want to write is a sentence:
 
@@ -54,7 +54,7 @@ What they want to write is a sentence:
 level = error and bytes > 500
 ```
 
-Which is text somebody typed, and that is the problem. The rest of a program wants a structure: a thing it can walk, holding a field name here and a number there, which it can run against a record and get a yes or a no. Getting from one to the other is parsing, and this module does it four ways — by hand here, with regular expressions, with nom's combinators, and from a grammar file with pest. Doing it by hand first is worth the hour: every library after this one is automating the two steps you are about to write, and the vocabulary they use is the vocabulary of these two functions.
+Which is text somebody typed, and that is the problem. The rest of a program wants a structure: a thing it can walk, holding a field name here and a number there, which it can run against a record and get a yes or a no. Getting from one to the other is parsing, and this module does it four ways: by hand here, with regular expressions, with nom's combinators, and from a grammar file with pest. Doing it by hand first is worth the hour: every library after this one is automating the two steps you are about to write, and the vocabulary they use is the vocabulary of these two functions.
 
 The two steps are a lexer and a parser. The lexer reads characters and produces tokens: the smallest pieces that mean something on their own, each one knowing where it came from. The parser reads tokens and produces a tree, where the shape of the tree is the meaning of the sentence. Neither step knows anything about the other's job, which is why each is small enough to read.
 
@@ -72,7 +72,7 @@ field       := word ("." word)*
 value       := word | number | string
 ```
 
-This lesson builds the bottom half of it — a comparison, and comparisons joined by `and`. `or`, `not`, parentheses and the precedence between them are the fifth lesson, where they belong, because they are the part that needs recursion written carefully rather than written twice.
+This lesson builds the bottom half of it: a comparison, and comparisons joined by `and`. `or`, `not`, parentheses and the precedence between them are the fifth lesson, where they belong, because they are the part that needs recursion written carefully rather than written twice.
 
 ## Where everything is
 
@@ -108,7 +108,7 @@ the value is "café"
 
 `char_indices` walks the characters and hands back each one with the byte offset it starts at. In `level = error` every character is one byte, so the offsets count up by one. In `service = café` they count up by one until the `é`, which is two bytes, and the string is 15 bytes long while being 14 characters long.
 
-That is why every position in this lesson is a byte offset. Slicing wants bytes — `&other[10..]` is the value `café`, and it works because 10 is an offset `char_indices` gave us. A character count would have been wrong by one by the end of the string, and `&other[..]` with an offset in the middle of the `é` would not be wrong, it would panic. Positions from `char_indices`, positions from `find`, and the `len()` of a string are all the same kind of number, and that kind is bytes.
+That is why every position in this lesson is a byte offset. Slicing wants bytes: `&other[10..]` is the value `café`, and it works because 10 is an offset `char_indices` gave us. A character count would have been wrong by one by the end of the string, and `&other[..]` with an offset in the middle of the `é` would not be wrong, it would panic. Positions from `char_indices`, positions from `find`, and the `len()` of a string are all the same kind of number, and that kind is bytes.
 
 Here is the whole lesson in one picture: the string, the tokens cut out of it, and the tree built from the tokens, with every piece holding on to the bytes it came from.
 
@@ -269,7 +269,7 @@ $ cargo run -q -- 'service.name = api'
 
 There is a lot in that file, so take it a piece at a time.
 
-`Span` is two byte offsets: where a piece of the input starts, and where it ends. It derives `Copy`, because it is two `usize`s and passing it around by value is what you want. Nothing in the language needs a span yet — that is the fourth lesson, where a span becomes an error message with a caret under the mistake — but a lexer that does not record spans is a lexer you have to write again when you do need them, so it records them from the start.
+`Span` is two byte offsets: where a piece of the input starts, and where it ends. It derives `Copy`, because it is two `usize`s and passing it around by value is what you want. Nothing in the language needs a span yet (that is the fourth lesson, where a span becomes an error message with a caret under the mistake) but a lexer that does not record spans is a lexer you have to write again when you do need them, so it records them from the start.
 
 `Tok` is what the piece was: a bare `Word` like `level`, a quoted `Text`, a `Num`, or one of the three operators. `Token` is a `Tok` with its `Span`. Keeping them as two types is a small thing that pays: everywhere the parser matches on what a token is, it matches on `tok` and the span comes along untouched.
 
@@ -277,12 +277,12 @@ There is a lot in that file, so take it a piece at a time.
 
 - Whitespace is skipped, and `i` moves on by `c.len_utf8()` rather than by 1, because a Unicode space can be more than one byte.
 - `=`, `>` and `<` are one byte each, so the token's span is `i` to `i + 1`.
-- A `"` starts a string, and the string ends at the next `"`. `rest[1..].find('"')` is the offset of the closing quote counted from after the opening one, which is also the length of the text between them. The token's text is `rest[1..len + 1]` and its span runs to `i + len + 2` — the two being the two quotes, which are part of the token even though they are not part of its text. No closing quote is a failure, and the position reported is the opening quote: the mistake is the string, not the end of the input.
+- A `"` starts a string, and the string ends at the next `"`. `rest[1..].find('"')` is the offset of the closing quote counted from after the opening one, which is also the length of the text between them. The token's text is `rest[1..len + 1]` and its span runs to `i + len + 2`, the two being the two quotes, which are part of the token even though they are not part of its text. No closing quote is a failure, and the position reported is the opening quote: the mistake is the string, not the end of the input.
 - A digit starts a number. `take_while` counts the digits, `parse` turns them into an `i64`, and a number too big for an `i64` is a failure with a message of its own. Lexing a number is the first place a lexer can fail on input that looks perfectly reasonable.
-- A word character — a letter, a digit, `_` or `.` — starts a word. The `.` is in there so that `service.name` is one token rather than three, which is what the grammar's `field := word ("." word)*` means in practice.
+- A word character (a letter, a digit, `_` or `.`) starts a word. The `.` is in there so that `service.name` is one token rather than three, which is what the grammar's `field := word ("." word)*` means in practice.
 - Anything else is a failure, and the message names the character.
 
-Three things worth noticing about the shape of it. The function returns `Result<Vec<Token>, LexError>`, so the caller gets either every token or the first problem, never a half-lexed list. Nothing in it allocates until it has to: the words and strings are copied into `String`s, which keeps the tokens independent of the input, and a lexer that wanted to avoid even that would hold `&'a str` slices and carry the input's lifetime through every token. And `lex` knows nothing about the language's grammar — `error and bytes` is three tokens whether or not `and` is allowed there. Deciding what is allowed is the parser's job.
+Three things worth noticing about the shape of it. The function returns `Result<Vec<Token>, LexError>`, so the caller gets either every token or the first problem, never a half-lexed list. Nothing in it allocates until it has to: the words and strings are copied into `String`s, which keeps the tokens independent of the input, and a lexer that wanted to avoid even that would hold `&'a str` slices and carry the input's lifetime through every token. And `lex` knows nothing about the language's grammar: `error and bytes` is three tokens whether or not `and` is allowed there. Deciding what is allowed is the parser's job.
 
 ## When the input is not the language
 
@@ -297,9 +297,9 @@ $ cargo run -q -- 'bytes > 99999999999999999999'
 this number is too big at 8
 ```
 
-A semicolon is not in the language, and the message names it and says where. The unterminated string reports the quote that opened it, at offset 6, rather than the end of the input — when the mistake is a missing closing quote, pointing at the end tells the person nothing they did not know. The oversized number is lexed as a number and then refused by `parse`, which is a reminder that a lexer is not only pattern-matching: it builds values, and building a value can fail.
+A semicolon is not in the language, and the message names it and says where. The unterminated string reports the quote that opened it, at offset 6, rather than the end of the input: when the mistake is a missing closing quote, pointing at the end tells the person nothing they did not know. The oversized number is lexed as a number and then refused by `parse`, which is a reminder that a lexer is not only pattern-matching: it builds values, and building a value can fail.
 
-What none of these are is a panic. The lexer slices the input a great deal, and slicing is one of the few things in safe Rust that can bring a program down — `&input[i..]` where `i` is in the middle of a character panics with a byte index message. Every offset here comes from either `char_indices`, `find`, or arithmetic on a character's own `len_utf8`, so every one of them is a character boundary. That is not an accident, and it is the first thing to check in a lexer that panics on somebody's name.
+What none of these are is a panic. The lexer slices the input a great deal, and slicing is one of the few things in safe Rust that can bring a program down: `&input[i..]` where `i` is in the middle of a character panics with a byte index message. Every offset here comes from either `char_indices`, `find`, or arithmetic on a character's own `len_utf8`, so every one of them is a character boundary. That is not an accident, and it is the first thing to check in a lexer that panics on somebody's name.
 
 ## A tree instead of a list
 
@@ -587,7 +587,7 @@ $ cargo run -q -- 'level = error and bytes > 500'
 And([Cmp { field: "level", op: Eq, value: Text("error") }, Cmp { field: "bytes", op: Gt, value: Num(500) }])
 ```
 
-The three types above `Parser` are the tree — an abstract syntax tree, which is the usual name for it, abstract because it keeps what the sentence means and drops how it was written. `Op` is which comparison. `Value` is what the right-hand side was, text or a number, which is where the lexer's `Text` and `Num` end up. `Expr` is a comparison or a list of expressions joined by `and`, and because `Expr::And` holds a `Vec<Expr>` it is a recursive type: the tree is as deep as the sentence is nested.
+The three types above `Parser` are the tree (an abstract syntax tree, which is the usual name for it, abstract because it keeps what the sentence means and drops how it was written). `Op` is which comparison. `Value` is what the right-hand side was, text or a number, which is where the lexer's `Text` and `Num` end up. `Expr` is a comparison or a list of expressions joined by `and`, and because `Expr::And` holds a `Vec<Expr>` it is a recursive type: the tree is as deep as the sentence is nested.
 
 `Parser` is the tokens, the input they came from, and a position in the list. Those three fields and four short methods are the whole machine:
 
@@ -596,9 +596,9 @@ The three types above `Parser` are the tree — an abstract syntax tree, which i
 - `at` is where the next token starts, or the end of the input when there are no tokens left. Every error the parser produces uses it, which is what makes `level = ` point at the end of the input rather than nowhere.
 - `text` is the input a span covers. It is the reason `Parser` holds the input at all, and it turns a span back into the characters the person typed, which is what an error message wants to quote.
 
-`expr` is the grammar's `comparison ("and" comparison)*`, written as a loop: parse a comparison, then while the next token is the word `and`, move past it and parse another. `at_and` is that condition as its own method — `matches!` with a guard, which reads as what it is and avoids borrowing `self` while the loop body wants it mutably. When the loop stops and there is still a token left, that token is the error: nothing else in this language may follow a comparison.
+`expr` is the grammar's `comparison ("and" comparison)*`, written as a loop: parse a comparison, then while the next token is the word `and`, move past it and parse another. `at_and` is that condition as its own method, `matches!` with a guard, which reads as what it is and avoids borrowing `self` while the loop body wants it mutably. When the loop stops and there is still a token left, that token is the error: nothing else in this language may follow a comparison.
 
-`cmp` is `field operator value`, and its three steps are three `bump`s with a different complaint for each. `let Some(Token { tok: Tok::Word(field), .. }) = self.bump() else { … }` is a let-else over a nested pattern: it takes the field name out of the token when the token is a word, and when it is anything else — a number, an operator, nothing at all — the `else` branch returns the error. Reading that one line is most of what you need to write a parser like this: a pattern that describes the token you want, a position captured before the `bump`, and a message that says what was expected rather than what was found.
+`cmp` is `field operator value`, and its three steps are three `bump`s with a different complaint for each. `let Some(Token { tok: Tok::Word(field), .. }) = self.bump() else { … }` is a let-else over a nested pattern: it takes the field name out of the token when the token is a word, and when it is anything else (a number, an operator, nothing at all) the `else` branch returns the error. Reading that one line is most of what you need to write a parser like this: a pattern that describes the token you want, a position captured before the `bump`, and a message that says what was expected rather than what was found.
 
 The collapse at the end of `expr` is a small design decision worth naming. One comparison parses to that comparison, not to an `And` of one, so `level = error` and `level = error and bytes > 500` produce the two shapes you would draw on paper. A parser that always produced `And(vec)` would be easier to write and harder to read the output of.
 
@@ -619,13 +619,13 @@ $ cargo run -q -- 'level = error or level = warn'
 or is not and at 14
 ```
 
-Five inputs, five different complaints. `level` alone runs out of tokens looking for an operator, and the position is 5 — the end of the input, which is where `at` falls back to. `level =` runs out looking for a value, at 7. `= error` never had a field name, and the position is 0, the token that was there instead. `level == error` lexed fine, as four tokens, and failed as a value, pointing at the second `=` at offset 7. `level = error or level = warn` is the one that matters most: it parsed a whole comparison, found a token that was not `and`, and named it at offset 14 — which is exactly the error a language without `or` should give, and exactly the error that will stop being an error in the fifth lesson.
+Five inputs, five different complaints. `level` alone runs out of tokens looking for an operator, and the position is 5, the end of the input, which is where `at` falls back to. `level =` runs out looking for a value, at 7. `= error` never had a field name, and the position is 0, the token that was there instead. `level == error` lexed fine, as four tokens, and failed as a value, pointing at the second `=` at offset 7. `level = error or level = warn` is the one that matters most: it parsed a whole comparison, found a token that was not `and`, and named it at offset 14, which is exactly the error a language without `or` should give, and exactly the error that will stop being an error in the fifth lesson.
 
 The one thing missing is a caret under the offending byte, drawn from the span. That is the fourth lesson of this module, with the rest of what a good error does.
 
 ## Running it against a record
 
-A tree the program cannot act on is a parlour trick. The record is a `BTreeMap<String, String>` — the shape `[[capstone-cli]]`'s `Record` keeps its fields in — and evaluating the filter against it is a walk of the tree:
+A tree the program cannot act on is a parlour trick. The record is a `BTreeMap<String, String>` (the shape `[[capstone-cli]]`'s `Record` keeps its fields in) and evaluating the filter against it is a walk of the tree:
 
 ```console runnable
 $ cat src/main.rs
@@ -953,9 +953,9 @@ $ cargo run -q -- 'msg = "the disk is full"' level=error msg='the disk is full'
 keep
 ```
 
-`eval` is four lines of structure and six of comparison. The structure: an `And` holds when every part of it holds, which `Iterator::all` says exactly, and which stops at the first part that does not. A comparison looks the field up, and a record that does not have the field at all does not match, whatever the comparison was — the rule `[[capstone-cli]]`'s spec already set.
+`eval` is four lines of structure and six of comparison. The structure: an `And` holds when every part of it holds, which `Iterator::all` says exactly, and which stops at the first part that does not. A comparison looks the field up, and a record that does not have the field at all does not match, whatever the comparison was: the rule `[[capstone-cli]]`'s spec already set.
 
-The six comparisons are where a filter language earns its keep or does not. `=` against `Value::Text` is string equality. `=` against `Value::Num` reads the field's text as a number and compares numbers, so `bytes = 500` holds for the text `500` and not for `500.0`. `>` and `<` against a number are numeric, and a field whose text is not a number does not match. `>` and `<` against text are not in the language at all, and the honest thing to do is to say so in the code — two arms returning `false` with the pattern naming exactly which case they are — rather than to compare text alphabetically and leave a person wondering why `level > error` kept something.
+The six comparisons are where a filter language earns its keep or does not. `=` against `Value::Text` is string equality. `=` against `Value::Num` reads the field's text as a number and compares numbers, so `bytes = 500` holds for the text `500` and not for `500.0`. `>` and `<` against a number are numeric, and a field whose text is not a number does not match. `>` and `<` against text are not in the language at all, and the honest thing to do is to say so in the code (two arms returning `false` with the pattern naming exactly which case they are) rather than to compare text alphabetically and leave a person wondering why `level > error` kept something.
 
 The four runs under the program are the two answers and the two ways to get neither. `keep` and `drop` are the two answers. A missing field is `drop`. A sentence the language does not have is a parse error, and the program prints it instead of an answer, which is the right shape for something that will be a usage error in a real tool.
 
@@ -1033,7 +1033,7 @@ What is not here is a test for every message's text. Pinning a message's exact w
 
 What you have written is a recursive-descent parser: one function per rule of the grammar, each calling the ones below it, the call stack doing the remembering. It is the parser most hand-written languages have, including rustc's, and it is about as far as you can get with no dependencies at all.
 
-Two things it cannot do yet, and one it must never do. It cannot say `or`, `not` or parentheses, which is precedence and the fifth lesson. It cannot point at the mistake in the input, which is spans and the fourth. And a rule that starts by calling itself — `and := and "and" comparison`, say, which is how you would write the same thing left-associatively — calls itself forever, with the stack overflow as the only clue. Recursive descent cannot have left recursion, which is why the `and` rule above is a loop over the token rather than a call to itself, and why the fifth lesson is a lesson rather than a line.
+Two things it cannot do yet, and one it must never do. It cannot say `or`, `not` or parentheses, which is precedence and the fifth lesson. It cannot point at the mistake in the input, which is spans and the fourth. And a rule that starts by calling itself (`and := and "and" comparison`, say, which is how you would write the same thing left-associatively) calls itself forever, with the stack overflow as the only clue. Recursive descent cannot have left recursion, which is why the `and` rule above is a loop over the token rather than a call to itself, and why the fifth lesson is a lesson rather than a line.
 
 The next lesson tries the same job with the regex crate, which is the tool most people reach for first, and finds out exactly how far it goes.
 
@@ -1064,7 +1064,7 @@ options:
     correct: false
   - text: "`parse`, before either of them, by scanning for operators it knows"
     correct: false
-explain: "A lexer knows what a token looks like, not where it is allowed. `or` lexes as a `Word` exactly like `level` does, and the complaint comes from the one place that knows what may follow a comparison — which is also why adding `or` to the language is a change to the parser and not to the lexer."
+explain: "A lexer knows what a token looks like, not where it is allowed. `or` lexes as a `Word` exactly like `level` does, and the complaint comes from the one place that knows what may follow a comparison, which is also why adding `or` to the language is a change to the parser and not to the lexer."
 ```
 
 ```quiz
@@ -1101,7 +1101,7 @@ explain: "An error's position is a choice, not a fact. The end of the input is w
 id: single-comparison-collapses
 question: "`expr` parses one comparison and finds no `and` after it. What does it return?"
 options:
-  - text: "That comparison, not an `And` holding one element — so a simple sentence and a joined one produce the two shapes a reader would expect"
+  - text: "That comparison, not an `And` holding one element, so a simple sentence and a joined one produce the two shapes a reader would expect"
     correct: true
   - text: "An `And` with a single element, so that every tree has the same shape"
     correct: false
@@ -1109,7 +1109,7 @@ options:
     correct: false
   - text: "A comparison wrapped in `Some`, for the caller to unwrap"
     correct: false
-explain: "It is a small design decision and worth naming, because the alternative — always wrapping — makes every consumer of the tree unwrap a node that carries nothing."
+explain: "It is a small design decision and worth naming, because the alternative, always wrapping, makes every consumer of the tree unwrap a node that carries nothing."
 ```
 
 ```quiz
@@ -1131,7 +1131,7 @@ explain: "Three outcomes, and it is worth keeping them apart: keep, drop, and a 
 id: not-equal
 title: "The operator that is not there"
 goal: |
-  `filter` has `=`, `>` and `<`. Add `!=` to all three parts of it — the lexer, the parser and the evaluator — so that `level != info` keeps a record whose level is anything else.
+  `filter` has `=`, `>` and `<`. Add `!=` to all three parts of it (the lexer, the parser and the evaluator) so that `level != info` keeps a record whose level is anything else.
 
   - A `!=` in the input lexes as one token, two bytes wide.
   - `field != value` parses to a comparison with the new operator.
@@ -1140,7 +1140,7 @@ goal: |
 hints:
   - "`rest.starts_with(\"!=\")` is the test, and it has to come before the one-character operators so that the `=` of a `!=` is not lexed on its own."
   - "The span is `i` to `i + 2`, and the cursor moves on by 2."
-  - "The new `Op` means a new arm in the parser's operator match and new arms in `eval` — the match on `(op, value)` is exhaustive, so the compiler will name what you have not written."
+  - "The new `Op` means a new arm in the parser's operator match and new arms in `eval`: the match on `(op, value)` is exhaustive, so the compiler will name what you have not written."
 folder: /home/learner/lab/filter
 setup: |
   @include shared/lib.sh
@@ -1441,7 +1441,7 @@ goal: |
   - It holds when the field's text contains the value's text, and a record without the field does not match.
   - A field may still be called `contains`: the word is an operator only where an operator belongs.
 hints:
-  - "The lexer needs no change at all — `contains` already lexes as a `Word`. It is the parser's operator match that has to accept one."
+  - "The lexer needs no change at all: `contains` already lexes as a `Word`. It is the parser's operator match that has to accept one."
   - "A match arm with a guard is the shape: a `Word` token whose string is `contains`."
   - "`str::contains` is the evaluator's half, and the numeric arms of the match decide what `bytes contains 5` means."
 folder: /home/learner/lab/filter

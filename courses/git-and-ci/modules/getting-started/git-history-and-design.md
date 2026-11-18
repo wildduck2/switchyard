@@ -131,10 +131,10 @@ Open the shop
 
 `-p` **p**rints the object the way its type deserves. This is the whole commit, and it is a few lines of text:
 
-- **`tree e6c3609…`** — the one thing a commit says about your files: the name of a tree, which is the snapshot. The commit does not contain the files; it names a tree that does.
-- **`author`** — who wrote the change, with the time as **seconds since 1970** (`1792437446`) and the offset from UTC the clock was set to (`+0000`). [[rewriting-history]] uses the fact that this is just text.
-- **`committer`** — who created this commit. The same person here, but a patch applied from an email, or a rebase, leaves the author alone and makes the committer whoever ran the command. [[email-and-patches]] shows that split.
-- **a blank line, then the message** — the subject, and a body if there is one. The blank line is what separates them, which is why Git conventions make so much of it.
+- **`tree e6c3609…`**: the one thing a commit says about your files (the name of a tree, which is the snapshot). The commit does not contain the files; it names a tree that does.
+- **`author`**: who wrote the change, with the time as **seconds since 1970** (`1792437446`) and the offset from UTC the clock was set to (`+0000`). [[rewriting-history]] uses the fact that this is just text.
+- **`committer`**: who created this commit. The same person here, but a patch applied from an email, or a rebase, leaves the author alone and makes the committer whoever ran the command. [[email-and-patches]] shows that split.
+- **a blank line, then the message**: the subject, and a body if there is one. The blank line is what separates them, which is why Git conventions make so much of it.
 
 There is no `parent` line, because this is the first commit. Everything else in this repository hangs off that one `tree` name:
 
@@ -391,7 +391,7 @@ rye
 spelt
 ```
 
-Back, file and all. The word in Pro Git's sentence is *nearly*: commits nothing points at are eventually removed, and there are commands that drop work on purpose. [[undo-and-recovery]] is the module for this — every way back, what the reflog's expiry means, and the few ways to lose work for real.
+Back, file and all. The word in Pro Git's sentence is *nearly*: commits nothing points at are eventually removed, and there are commands that drop work on purpose. [[undo-and-recovery]] is the module for this: every way back, what the reflog's expiry means, and the few ways to lose work for real.
 
 ```quiz
 id: reset-does-not-delete
@@ -407,7 +407,7 @@ explain: "`git cat-file -p` prints it by name, and `git reflog` still lists the 
 
 ## Nearly every operation is local
 
-"Most operations in Git need only local files and resources to operate — generally no information is needed from another computer on your network … Because you have the entire history of the project right there on your local disk, most operations seem almost instantaneous" (Pro Git, *What is Git?*). Measure it. Make a repository with 300 commits:
+"Most operations in Git need only local files and resources to operate: generally no information is needed from another computer on your network … Because you have the entire history of the project right there on your local disk, most operations seem almost instantaneous" (Pro Git, *What is Git?*). Measure it. Make a repository with 300 commits:
 
 ```console runnable
 $ cd ~/lab/getting-started/git-history-and-design
@@ -441,7 +441,7 @@ $ time git log -S "line 150" --oneline
   0.01s user 0.00s system 99% cpu 0.008 total
 ```
 
-Three milliseconds to walk all 300 commits; twelve to also compute what each one changed; eight to find **the commit that introduced a string anywhere in the project's history**, which is what `-S` does ([[inspecting-history]] uses it properly). No server was asked, no cache was warmed on anyone else's machine. Pro Git's point about speed is not that Git is fast at talking to a server — it is that it rarely needs to.
+Three milliseconds to walk all 300 commits; twelve to also compute what each one changed; eight to find **the commit that introduced a string anywhere in the project's history**, which is what `-S` does ([[inspecting-history]] uses it properly). No server was asked, no cache was warmed on anyone else's machine. Pro Git's point about speed is not that Git is fast at talking to a server: it is that it rarely needs to.
 
 The cost is on disk, and the last design goal is about that:
 

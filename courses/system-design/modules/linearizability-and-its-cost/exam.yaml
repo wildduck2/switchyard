@@ -1,0 +1,527 @@
+id: linearizability-and-its-cost-exam
+title: "[[linearizability-and-its-cost]] exam: Linearizability and its cost"
+intro: |
+  This module's lessons define linearizability as the illusion of one copy with a recency guarantee,
+  turn its yes-or-no question into a checker you run over a recorded history, and then partition a real
+  linearizable store to watch it choose between the promise and staying up. The practical part rebuilds
+  the three-node etcd cluster, cuts one node into the minority with netsim, and captures each side's
+  outcome so the checks assert the cost of linearizability rather than racing the live cluster.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-definition
+    question: 'What exactly does it mean for a store to be linearizable?'
+    options:
+      - text: 'It behaves as if there were a single copy of the data, and each operation takes effect atomically at one instant between when it was called and when it returned'
+        correct: true
+      - 'Every replica holds an identical copy of the data at every instant in real time'
+      - 'Reads and writes are spread out so that no two operations ever overlap'
+      - 'Transactions execute in some serial order, though not necessarily the real-time order'
+    explain: 'Linearizability is the illusion of one copy on which every operation is atomic at a single linearization point inside its call-to-return interval. The replicas need not be identical at every instant -- only that the visible history can be explained by one real-time-respecting order on one value.'
+
+  - id: e-lin-point
+    question: 'Two operations overlap in real time. What does linearizability allow for their linearization points?'
+    options:
+      - text: 'Their points may fall in either order, and the store may pick whichever one makes the whole history explainable; only non-overlapping operations have their order forced by real time'
+        correct: true
+      - 'Overlapping operations are forbidden, so the history is automatically non-linearizable'
+      - 'Their points must fall in the order the clients called them'
+      - 'Their points must fall in the order the operations returned'
+    explain: 'Each operation takes effect at one point inside its interval. Two operations that do not overlap have their order forced because the earlier returned before the later was called; two that overlap are the freedom in the model, and the store chooses the order that makes the execution valid.'
+
+  - id: e-recency
+    question: 'What is the recency guarantee that linearizability provides?'
+    options:
+      - text: 'Once a value has been written (and returned) or read by anyone, every operation that begins afterwards must observe that value or a newer one, never an older one'
+        correct: true
+      - 'Every read returns the value most recently sent, measured by the client''s local wall clock'
+      - 'Writes are applied to every replica within a bounded number of milliseconds'
+      - 'Each client always reads the last value it personally wrote, but may see others'' stale values'
+    explain: 'Recency is about the system''s single logical clock of operations, not any machine''s wall clock. After a value becomes visible to anyone, time has moved past the old value for everyone, so no later operation may return it. The last option describes read-your-writes, a much weaker session guarantee.'
+
+  - id: e-backwards-read
+    question: 'A register x starts at 0. A writes x=1 and gets ok; after A returns, B reads and sees 1; after B returns, C reads and sees 0. Why is this not linearizable?'
+    options:
+      - text: 'Once B observed 1, recency requires every later operation to see 1 or newer; C begins after B returned yet sees 0, so the value went backwards in time, which no ordering of points can produce without a write of 0'
+        correct: true
+      - 'Because the three operations overlap, and linearizability forbids overlapping operations'
+      - 'Because C read the value faster than the network could deliver A''s write'
+      - 'It is linearizable: C simply read before A''s write, so 0 is correct'
+    explain: 'The operations do not overlap, so real time forces A before B before C. B saw 1, so x was 1 by B''s point; C comes after B, so C must see 1 or newer. Seeing 0 would require x to go 0 -> 1 -> 0, and nobody wrote 0.'
+
+  - id: e-lagging-follower
+    question: 'The backwards-read history is exactly what you get from which real setup?'
+    options:
+      - text: 'B reads the leader or a fresh replica while C reads a lagging follower whose copy has not yet applied A''s write -- asynchronous replication is non-linearizable here'
+        correct: true
+      - 'Both reads hit the same replica, which returned a corrupted value'
+      - 'The clients'' clocks were skewed, so C''s read was timestamped before A''s write'
+      - 'A''s write was lost and never reached any replica'
+    explain: 'Each replica is behaving correctly on its own; it is the pretence of one copy that breaks, because the two reads reached copies that disagreed about how far time had moved. That is the price of not coordinating on every read.'
+
+  - id: e-vs-serializable
+    question: 'How do linearizability and serializability differ?'
+    options:
+      - text: 'Linearizability is a recency guarantee on single objects that respects real-time order; serializability is an isolation guarantee on multi-object transactions that only requires some serial order, which need not match real time'
+        correct: true
+      - 'They are the same guarantee under two names, used interchangeably'
+      - 'Linearizability concerns transactions while serializability concerns single reads and writes'
+      - 'Serializability is strictly stronger than linearizability and always implies it'
+    explain: 'They live at different layers. Linearizability orders single-object operations and insists on real time; serializability orders whole transactions and only needs the result to equal some serial schedule, possibly in the past relative to real time. Neither implies the other.'
+
+  - id: e-strict-serializable
+    question: 'What is strict serializability, and where do you get it for free?'
+    options:
+      - text: 'It is serializability plus real-time order (both guarantees at once), and a single-node relational database gives it for free because one machine has one clock and one copy'
+        correct: true
+      - 'It is serializability with a stricter isolation level, available only in Spanner'
+      - 'It is linearizability applied to transactions that touch exactly one object'
+      - 'It is a weaker model that allows stale reads to keep availability'
+    explain: 'Strict serializability is transactions that are serializable and respect real time. A single-node database has one clock and one copy, so it provides it automatically; a system like Spanner works hard to provide it across the globe.'
+
+  - id: e-lin-use
+    question: 'For which kind of value is linearizability the model you want?'
+    options:
+      - text: 'One that must be unambiguous the instant you look at it -- a lock holder, a leader, a configuration, a sequence number, a unique username'
+        correct: true
+      - 'A value that can tolerate being stale for a while in exchange for availability'
+      - 'A large analytical dataset scanned in bulk and rarely updated'
+      - 'Any value, since linearizability is always the cheapest model to provide'
+    explain: 'Linearizability makes recency the rule, which is what lets a lock be a lock and a leader election stick. It is also the most expensive thing to keep across a network, so weaker models give up exactly recency for availability and speed.'
+
+  - id: e-history-data
+    question: 'How is a history represented for the linearizability checker, and what do the timestamps need to be?'
+    options:
+      - text: 'Each operation records its process, what it did (a write of some value or a read with the value observed), its call time and its return time; the times need only encode order, so plain integers from a counter suffice'
+        correct: true
+      - 'A list of wall-clock timestamps that must be accurate to the millisecond'
+      - 'Only the values read and written, with no timing information'
+      - 'The internal state of each replica at every instant'
+    explain: 'All the checker uses is the order of the times, so logical integers are enough -- a relief given how untrustworthy clocks are. The observed value on a read is what the history must be able to explain.'
+
+  - id: e-precedes
+    question: 'In the checker, when does operation `a` wholly precede operation `b`, and why does that matter?'
+    options:
+      - text: 'When `a.ret < b.call` -- a returned before b was called -- which is the only place real time enters: it fixes the orderings the search is not free to change'
+        correct: true
+      - 'When a''s call time is earlier than b''s call time'
+      - 'When a and b are issued by the same process'
+      - 'When a''s interval overlaps b''s interval'
+    explain: 'precedes is one comparison, a.ret < b.call. These are the orderings real time forces; everything else is the checker''s to choose, which is why precedes is the single predicate that stops it reordering two operations the clock already decided.'
+
+  - id: e-eligible
+    question: 'During the search, which not-yet-placed operation may be linearized next?'
+    options:
+      - text: 'Any one that no other still-pending operation wholly precedes -- that is, no unplaced operation returned before this one was called'
+        correct: true
+      - 'The one with the earliest call time, always'
+      - 'The one with the earliest return time, always'
+      - 'Any one whose interval does not overlap any other operation at all'
+    explain: 'Real time forces an order only where one operation wholly precedes another, so an operation is a legal next choice exactly when nothing pending wholly precedes it. Several are usually eligible at once and the search must try each, because the right pick depends on later operations.'
+
+  - id: e-step
+    question: 'The register model returns None (illegal) in one case. Which, and why does it catch non-linearizable histories?'
+    options:
+      - text: 'A read is illegal when the current model value does not equal the value the read observed; the backwards-read dies because by the time read->0 must be placed, the model already holds 1'
+        correct: true
+      - 'A write is illegal when it writes a value smaller than the current one'
+      - 'A read is illegal when two reads observe the same value'
+      - 'A write is illegal when it overlaps a read'
+    explain: 'A write always succeeds and sets the value; a read is the only operation that can be contradicted, legal only if it matches what the model currently holds. In the backwards-read, every order places write(1) and read->1 before read->0, so the model holds 1 and step returns None, killing every branch.'
+
+  - id: e-memo
+    question: 'The search memoises on the pair (done-bitmask, model-value). What does that buy, and why is it sound?'
+    options:
+      - text: 'It makes a would-be exponential search tractable by exploring each distinct (placed-set, value) state once; it is sound because states only gain operations, so there are no cycles and a state that could not be completed before cannot be completed now'
+        correct: true
+      - 'It caches the answer for the whole history so repeated runs are instant'
+      - 'It is required for correctness; without it the search returns wrong answers'
+      - 'It lets the checker skip the real-time precedence check on seen operations'
+    explain: 'Many interleavings reach the same placed-set with the same value, and from there the remaining problem is identical. Because done only grows, the state space is a DAG with no cycles and a dead state stays dead, so caching the failure is sound. Without the memo the search is still correct, just exponential.'
+
+  - id: e-worst-case
+    question: 'What is the worst-case cost of the search, and what drives it?'
+    options:
+      - text: 'Exponential in the number of overlapping operations -- every way of interleaving concurrent operations is a branch -- so a history with heavy concurrency is slow even with the memo'
+        correct: true
+      - 'Linear in the number of operations, regardless of concurrency'
+      - 'Quadratic in the number of keys in the history'
+      - 'Constant, because the memo collapses all branches'
+    explain: 'Concurrency is freedom, and freedom is branches: each interleaving of concurrent operations is a path to try. The memo collapses branches that reach the same state, so modest concurrency finishes fast, but hundreds of simultaneous operations can still blow up.'
+
+  - id: e-real-checkers
+    question: 'What do real checkers like Knossos and Porcupine add beyond the core search?'
+    options:
+      - text: 'They partition the history by key and check each key independently (linearizability is compositional), linearize from both ends to prune faster, and drop operations as soon as nothing overlaps them'
+        correct: true
+      - 'They replace the search with a single pass that never backtracks'
+      - 'They require synchronised wall clocks to order the operations'
+      - 'They give up on concurrency and check only serial histories'
+    explain: 'The core is the same Wing-and-Gong search: pick an operation nothing forces later, try it on a model, recurse, remember dead ends. Real checkers earn speed with per-key partitioning, two-ended linearization, and discarding provably-placeable operations.'
+
+  - id: e-overlapping-freedom
+    question: 'Two writes write(1) and write(2) overlap in real time, then a later read observes 2. Is the history linearizable?'
+    options:
+      - text: 'Yes: because the writes overlap, the model may order them either way, so the search picks the order ending on 2 and the read is explained'
+        correct: true
+      - 'No: two writes can never overlap in a linearizable history'
+      - 'No: the read must observe the value of the write that was called first'
+      - 'Only if write(2) was called after write(1) returned'
+    explain: 'Overlapping operations are the freedom in the model. The checker is free to place write(1) then write(2), ending on 2, which the later read matches. That freedom is also why histories with a lot of concurrency are slower to check -- there are many orders to try.'
+
+  - id: e-why-refuse
+    question: 'Under a partition of a three-node linearizable store, why must the lone minority node refuse a write?'
+    options:
+      - text: 'A linearizable write must be committed by a majority (two of three); the isolated node cannot reach a second node, so it cannot commit without risking a value that conflicts with what the majority may commit -- refusing is the only way to keep the single-copy promise'
+        correct: true
+      - 'The minority node has crashed and cannot process any request'
+      - 'etcd randomly disables one node during a partition to save resources'
+      - 'The minority node could commit, but etcd refuses to force an alert to fire'
+    explain: 'The node is healthy and honest. It is one of three and can reach no other, so it cannot form the majority a linearizable commit requires and cannot rule out that the other side is committing a different value. Availability on that side is the price of keeping the promise.'
+
+  - id: e-majority-line
+    question: 'Why is a majority the line between the side that can serve and the side that cannot?'
+    options:
+      - text: 'A write commits and a linearizable read confirms only with a majority; in three nodes that is two, so the two-node side can keep a leader and serve while the one-node side cannot reach two and must refuse'
+        correct: true
+      - 'The larger side always has the most recent data by definition'
+      - 'The majority side has the leader, and only the leader''s node is ever allowed to serve'
+      - 'The line is set by which side still has a working network card'
+    explain: 'etcd, like every Raft- or Paxos-backed store, resolves the choice with a majority quorum. The arithmetic decides everything: two of three can form a majority and commit; one of three cannot, so it has no leader it can trust and cannot promise a read is current.'
+
+  - id: e-minority-honest
+    question: 'What is the right way to describe the minority node''s refusal?'
+    options:
+      - text: 'It is being honest: it knows it might be missing writes the majority is committing, so serving a read as current would be a lie and accepting a write risks two conflicting values -- refusing is correct for a store whose job is the single-copy promise'
+        correct: true
+      - 'It is broken and needs to be restarted to rejoin'
+      - 'It is confused about its own state and guesses wrong'
+      - 'It is being overly cautious; it could safely serve its local value'
+    explain: 'The node is healthy and knows it can see only itself out of three, so it cannot rule out missed writes. Serving anyway would break recency or risk a split value. Refusing is the correct behaviour, and availability is what it spends to keep the promise intact.'
+
+  - id: e-lin-read-fails
+    question: 'On the isolated minority node, what happens to a normal (linearizable) read, and why?'
+    options:
+      - text: 'It fails for the same reason a write does: to promise it is current it would have to confirm with a majority it cannot reach, so it refuses rather than return a value it cannot stand behind'
+        correct: true
+      - 'It succeeds, because reads never need a majority'
+      - 'It returns the newest value from the majority side over the partition'
+      - 'It blocks forever with no timeout'
+    explain: 'A linearizable read must confirm with a majority that it is seeing the committed state. The minority node cannot reach a majority, so it cannot make that promise and the read fails once the command timeout fires, exactly like the write.'
+
+  - id: e-cap
+    question: 'What does the CAP theorem actually say, as the lesson demonstrated it?'
+    options:
+      - text: 'When a partition occurs, a store must choose between remaining consistent (linearizable) and remaining available on every node; it cannot have both during the partition, though it can have both when there is no partition'
+        correct: true
+      - 'A system can provide at most two of consistency, availability and partition tolerance at all times, as a permanent limit'
+      - 'Partitions can be eliminated by adding enough replicas, after which both are always achievable'
+      - 'Availability and consistency are the same property in different units'
+    explain: 'CAP is about what happens during a partition: a node that cannot confirm it is current must refuse (sacrifice availability) or answer with possibly-stale data (sacrifice consistency). The "pick two of three" framing misleads because partition tolerance is not optional on a real network and the trade only bites while a partition is actually happening.'
+
+  - id: e-stale-escape
+    question: 'On the isolated minority node a linearizable read fails, but `etcdctl get x --consistency=s` returns v0. What does that show?'
+    options:
+      - text: 'The minority node can stay available only by serving a stale, serializable read from its local state -- it trades linearizability for availability, since v0 has already been superseded by majority-wins on the other side'
+        correct: true
+      - 'The serializable read is linearizable too; it just uses a faster path'
+      - 'etcd was never actually partitioned, since the node could still answer'
+      - 'v0 is the current value and the majority side''s write was lost'
+    explain: 'The same node that refused the linearizable read happily serves the serializable one, because it answers from local state without consulting a majority. That is availability bought at the exact price of recency: it returns v0 while the majority has already committed majority-wins.'
+
+  - id: e-timed-out-write
+    question: 'The minority write timed out on the client. After the partition heals, what is true about that write?'
+    options:
+      - text: 'It was never thrown away: the node queued it for a leader it could not reach, and once the link returns it can still commit -- landing after majority-wins -- so a timed-out write is not a write that failed'
+        correct: true
+      - 'It was discarded the moment the client timeout fired'
+      - 'It is guaranteed to be rejected after the heal because it is stale'
+      - 'It overwrites majority-wins deterministically on every heal'
+    explain: 'The node buffered the request to forward it, and the client giving up got no say in whether it eventually runs. Exactly when it lands depends on retry timing you do not control, which is why you never read the healed cluster for a verdict; to be sure a timed-out write is gone you must look or fence it.'
+
+  - id: e-etcd-raft
+    question: 'etcd is a linearizable key-value store. What machinery gives it that guarantee?'
+    options:
+      - text: 'It is backed by Raft: a write is committed only when a majority of nodes acknowledge it, and a linearizable read likewise confirms the committed state with a majority'
+        correct: true
+      - 'It replicates asynchronously and resolves conflicts with last-write-wins'
+      - 'It keeps a single copy on one node and never replicates'
+      - 'It synchronises every node''s wall clock and orders by timestamp'
+    explain: 'etcd, like ZooKeeper and other Raft- or Paxos-backed stores, uses a majority quorum: nothing counts as committed until a majority agrees, which is what lets it keep the single-copy promise and what forces the minority side to refuse under a partition.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Compile the linearizability-checker crate and run its tests with the quiet output the lessons use.'
+    accept:
+      - cargo test -q
+      - cargo test
+    pattern: '^cargo test( -q)?$'
+    explain: 'cargo test compiles the crate and runs its tests; -q keeps the output to the pass/fail summary, which is how the checker lesson confirms it accepts a good history and rejects the backwards read.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `linnet` that the three etcd nodes share.'
+    accept:
+      - docker network create linnet
+    pattern: '^docker network create linnet$'
+    explain: 'The three nodes go on one user-defined network so they reach each other by name for peer traffic, and so `netsim` can cut the links between them.'
+
+  - id: e-cmd-wait-health
+    kind: command
+    question: 'Wait up to 90 seconds for the cluster to form by polling a node''s endpoint health, rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health'
+    pattern: '^wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health$'
+    explain: 'etcdctl endpoint health succeeds once the node is serving; wait-for polls it and gives up loudly if the cluster never comes up, instead of racing its startup with a fixed sleep.'
+
+  - id: e-cmd-put-v0
+    kind: command
+    question: 'With the network whole, write the value `v0` to key `x` from `n1`.'
+    accept:
+      - docker exec n1 etcdctl put x v0
+    pattern: '^docker exec n1 etcdctl put x v0$'
+    explain: 'The write reaches a majority while the cluster is whole, so every node agrees on x=v0 -- the shared starting state the partition then splits.'
+
+  - id: e-cmd-read-whole
+    kind: command
+    question: 'Read key `x` back from `n3`, printing only the value.'
+    accept:
+      - docker exec n3 etcdctl get x --print-value-only
+    pattern: '^docker exec n3 etcdctl get x --print-value-only$'
+    explain: 'While the network is whole, n3 confirms with a majority and returns the committed value; --print-value-only drops the key line so only the value is printed.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut `n1` away from `n3` in both directions, one of the two cuts that isolate `n3`.'
+    accept:
+      - netsim partition n1 n3
+    pattern: '^netsim partition n1 n3$'
+    explain: 'netsim partition drops traffic both ways between the pair; isolating n3 takes two cuts, one against each of its peers, leaving n1 and n2 as the majority.'
+
+  - id: e-cmd-maj-write
+    kind: command
+    question: 'On the majority side, write `majority-wins` to `x` from `n1` with a 5-second command timeout.'
+    accept:
+      - docker exec n1 etcdctl --command-timeout=5s put x majority-wins
+    pattern: '^docker exec n1 etcdctl --command-timeout=5s put x majority-wins$'
+    explain: 'n1 and n2 still form a majority, so the write commits; the short command timeout returns an error instead of hanging if something is wrong.'
+
+  - id: e-cmd-min-write
+    kind: command
+    question: 'On the minority side, try to write `minority-tries` to `x` from `n3` with a 3-second command timeout.'
+    accept:
+      - docker exec n3 etcdctl --command-timeout=3s put x minority-tries
+    pattern: '^docker exec n3 etcdctl --command-timeout=3s put x minority-tries$'
+    explain: 'n3 cannot reach a second node, so it cannot commit; the 3-second timeout makes the attempt return a deadline-exceeded error instead of blocking forever.'
+
+  - id: e-cmd-stale-read
+    kind: command
+    question: 'On the isolated `n3`, serve a stale serializable read of `x` from local state, printing only the value, with a 3-second timeout.'
+    accept:
+      - docker exec n3 etcdctl --command-timeout=3s get x --consistency=s --print-value-only
+    pattern: '^docker exec n3 etcdctl --command-timeout=3s get x --consistency=s --print-value-only$'
+    explain: '--consistency=s answers from the node''s local state without consulting a majority, so n3 returns v0 instantly -- available but stale, which is linearizability traded for availability.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Restore every link `netsim` cut, healing the partition.'
+    accept:
+      - netsim heal
+    pattern: '^netsim heal$'
+    explain: 'netsim heal with no arguments removes all the drop rules at once, letting the minority node rejoin -- after which you never read the cluster for a verdict, since a queued write may still land.'
+
+practical:
+  intro: |
+    Each task rebuilds the three-node etcd cluster from the cost lesson, cuts one node into the minority
+    with `netsim`, and captures each side's outcome with `cap` so the checks assert the cost of
+    linearizability rather than racing the live cluster.
+  setup: |
+    docker image inspect etcd-node >/dev/null 2>&1 || docker build -t etcd-node - <<'DOCKER'
+    FROM debian:bookworm-slim
+    RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+    COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+    DOCKER
+  tasks:
+    - id: p-minority-refuses-write
+      title: "The minority side must refuse the write"
+      goal: |
+        The setup has built a healthy three-node etcd cluster -- `n1`, `n2`, `n3` on the network
+        `linnet`, each launched with `--cap-add NET_ADMIN` -- and written `x=v0` while the network was
+        whole. Every node can see `x`.
+
+        Partition one node into the minority and prove the cost of linearizability.
+
+        1. Cut `n3` off from both peers with `netsim partition n1 n3` and `netsim partition n2 n3`.
+        2. On the majority side, write `x=majority-wins` from `n1` with a short command timeout. Capture
+           the outcome as event `maj_write` with `ok=1` if the write succeeded (`ok=0` if it failed).
+        3. On the minority side, try to write `x=minority-tries` from `n3` with a short command timeout.
+           It will fail. Capture it as event `min_write` with `ok=1` if it succeeded or `ok=0` if it
+           failed.
+        4. Heal the network with `netsim heal`.
+
+        The write outcomes are transient, so capture them with `cap` and let the checks assert the
+        invariant rather than reading the live cluster, which would race the partition timing.
+      hints:
+        - "etcdctl exits non-zero when a write fails, so `docker exec n1 etcdctl --command-timeout=5s put x majority-wins >/dev/null 2>&1 && cap maj_write ok=1 || cap maj_write ok=0` records the right outcome."
+        - "Use a short --command-timeout on the minority write (3s) so it returns an error instead of hanging: `docker exec n3 etcdctl --command-timeout=3s put x minority-tries`."
+        - "Two partition calls are needed to isolate n3, one against each peer; `netsim heal` with no arguments restores every link at the end."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm linnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create linnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network linnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token lin >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+        docker exec n1 etcdctl put x v0 >/dev/null
+      checks:
+        - name: "the majority side accepted the write"
+          run: assert-evidence maj_write --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the minority side refused the write"
+          run: assert-evidence min_write --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        netsim partition n1 n3
+        netsim partition n2 n3
+        wait-for "docker exec n1 etcdctl --command-timeout=3s put x majority-wins" --timeout 30 >/dev/null 2>&1 && cap maj_write ok=1 || cap maj_write ok=0
+        docker exec n3 etcdctl --command-timeout=3s put x minority-tries >/dev/null 2>&1 && cap min_write ok=1 || cap min_write ok=0
+        netsim heal
+
+    - id: p-minority-stale-read
+      title: "The minority buys availability with a stale read"
+      goal: |
+        The setup has built the same healthy three-node etcd cluster -- `n1`, `n2`, `n3` on `linnet` --
+        and written `x=v0` while the network was whole.
+
+        Show the one escape the minority node has, and its price.
+
+        1. Cut `n3` off from both peers with `netsim partition n1 n3` and `netsim partition n2 n3`.
+        2. On the majority side, write `x=majority-wins` from `n1` with a short command timeout, so the
+           system as a whole has moved past `v0`.
+        3. On `n3`, run a normal (linearizable) read of `x` with a short command timeout. It will fail.
+           Capture it as event `lin_read` with `ok=1` if it succeeded or `ok=0` if it failed.
+        4. On `n3`, run a serializable read of `x` with `--consistency=s --print-value-only`. Capture its
+           value as event `stale_read` with `val=<the value it printed>`.
+        5. Heal the network with `netsim heal`.
+
+        The read outcomes are transient, so capture them with `cap` and let the checks assert the
+        invariant -- availability bought with staleness -- rather than racing the live cluster.
+      hints:
+        - "The linearizable read needs a majority n3 cannot reach, so `docker exec n3 etcdctl --command-timeout=3s get x >/dev/null 2>&1 && cap lin_read ok=1 || cap lin_read ok=0` records that it failed."
+        - "The serializable read answers from local state: `val=$(docker exec n3 etcdctl --command-timeout=3s get x --consistency=s --print-value-only 2>/dev/null); cap stale_read val=$val`."
+        - "n3 never saw majority-wins, so its local state is still v0 -- available but stale while the majority moved on."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm linnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create linnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network linnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token lin >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+        docker exec n1 etcdctl put x v0 >/dev/null
+      checks:
+        - name: "the minority linearizable read was refused"
+          run: assert-evidence lin_read --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the serializable read served the stale v0"
+          run: assert-evidence stale_read --where val=v0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        netsim partition n1 n3
+        netsim partition n2 n3
+        docker exec n1 etcdctl --command-timeout=5s put x majority-wins >/dev/null 2>&1
+        docker exec n3 etcdctl --command-timeout=3s get x >/dev/null 2>&1 && cap lin_read ok=1 || cap lin_read ok=0
+        val=$(docker exec n3 etcdctl --command-timeout=3s get x --consistency=s --print-value-only 2>/dev/null); cap stale_read val=$val
+        netsim heal
+
+    - id: p-majority-serves-fresh
+      title: "The majority side stays available and fresh"
+      goal: |
+        The setup has built the same healthy three-node etcd cluster -- `n1`, `n2`, `n3` on `linnet` --
+        and written `x=v0` while the network was whole.
+
+        Show that the majority side keeps serving fresh, linearizable reads under the partition while the
+        minority cannot.
+
+        1. Cut `n3` off from both peers with `netsim partition n1 n3` and `netsim partition n2 n3`.
+        2. On the majority side, write `x=majority-wins` from `n1` with a short command timeout.
+        3. From each majority node `n1` and `n2`, run a normal (linearizable) read of `x` with
+           `--print-value-only` and capture its value as event `maj_read` with `node=<name>` and
+           `val=<the value printed>`.
+        4. On `n3`, run a normal (linearizable) read of `x` with a short command timeout; it will fail.
+           Capture it as event `min_read` with `ok=1` if it succeeded or `ok=0` if it failed.
+        5. Heal the network with `netsim heal`.
+
+        The read outcomes are transient, so capture them with `cap` and let the checks assert the
+        invariant -- the majority serves the fresh write, the minority cannot -- rather than racing the
+        live cluster.
+      hints:
+        - "Read each majority node's value into the capture: `v=$(docker exec n1 etcdctl --command-timeout=5s get x --print-value-only 2>/dev/null); cap maj_read node=n1 val=$v`, and the same for n2."
+        - "The minority read needs a majority n3 cannot reach: `docker exec n3 etcdctl --command-timeout=3s get x >/dev/null 2>&1 && cap min_read ok=1 || cap min_read ok=0`."
+        - "`assert-evidence maj_read --where val=majority-wins --min 2` passes only when both majority nodes returned the fresh write."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm linnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create linnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network linnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token lin >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+        docker exec n1 etcdctl put x v0 >/dev/null
+      checks:
+        - name: "both majority nodes served the fresh write"
+          run: assert-evidence maj_read --where val=majority-wins --min 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the minority node could not serve a fresh read"
+          run: assert-evidence min_read --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        netsim partition n1 n3
+        netsim partition n2 n3
+        wait-for "docker exec n1 etcdctl --command-timeout=3s put x majority-wins" --timeout 30 >/dev/null 2>&1
+        v1=$(docker exec n1 etcdctl --command-timeout=5s get x --print-value-only 2>/dev/null); cap maj_read node=n1 val=$v1
+        v2=$(docker exec n2 etcdctl --command-timeout=5s get x --print-value-only 2>/dev/null); cap maj_read node=n2 val=$v2
+        docker exec n3 etcdctl --command-timeout=3s get x >/dev/null 2>&1 && cap min_read ok=1 || cap min_read ok=0
+        netsim heal

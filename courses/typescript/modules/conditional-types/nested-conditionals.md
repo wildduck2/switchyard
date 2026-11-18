@@ -54,18 +54,18 @@ typename.ts(10,7): error TS2322: Type '"x"' is not assignable to type '"function
 typename.ts(11,7): error TS2322: Type '"x"' is not assignable to type '"object"'.
 ```
 
-Read the three errors as the answers the ladder gave. `TypeName<string>` matched the first condition, so it is `"string"`. `TypeName<() => void>` fell through `string`, `number`, `boolean`, `undefined`, and matched `Function`, so it is `"function"`. `TypeName<{ id: 1 }>` matched nothing and fell all the way to the bare `"object"` at the bottom — the catch-all. The layout, one condition per line with the else trailing, is the conventional way to write these so the ladder is readable.
+Read the three errors as the answers the ladder gave. `TypeName<string>` matched the first condition, so it is `"string"`. `TypeName<() => void>` fell through `string`, `number`, `boolean`, `undefined`, and matched `Function`, so it is `"function"`. `TypeName<{ id: 1 }>` matched nothing and fell all the way to the bare `"object"` at the bottom, the catch-all. The layout, one condition per line with the else trailing, is the conventional way to write these so the ladder is readable.
 
 ```quiz
 id: nc-structure
 question: "In `T extends A ? X : T extends B ? Y : Z`, what is `Z`?"
 options:
-  - text: "The result when `T` is neither `A` nor `B` — the final else"
+  - text: "The result when `T` is neither `A` nor `B`: the final else"
     correct: true
   - "The result when `T` is both `A` and `B`"
   - "A syntax error; a conditional allows only one `:`"
   - "The same as `X`"
-explain: "The second conditional sits in the false branch of the first. `Z` is its else branch — the value when neither condition held. The chain reads as `if A then X, else if B then Y, else Z`."
+explain: "The second conditional sits in the false branch of the first. `Z` is its else branch, the value when neither condition held. The chain reads as `if A then X, else if B then Y, else Z`."
 ```
 
 ## First match wins, so order matters
@@ -82,13 +82,13 @@ type Kind<T> = T extends object ? "object" : T extends unknown[] ? "array" : "ot
 type Kind<T> = T extends unknown[] ? "array" : T extends object ? "object" : "other"
 ```
 
-The fix is to order from most specific to least specific — arrays before objects, literal types before their primitives, special cases before the general ones. It is the same discipline a runtime `if / else if` needs, and the same bug if you get it wrong: a branch that can never be reached because something earlier always matches first.
+The fix is to order from most specific to least specific: arrays before objects, literal types before their primitives, special cases before the general ones. It is the same discipline a runtime `if / else if` needs, and the same bug if you get it wrong: a branch that can never be reached because something earlier always matches first.
 
 ## The bare type is the else
 
-Notice there is no `? :` on the last line of the ladder — `TypeName` ends with a plain `"object"`. That bare type is the **else**: the type used when every condition above it was false. Every nested conditional bottoms out in one, because the innermost conditional still needs a false branch, and that false branch is a concrete type rather than another question. When you read a ladder, the final bare type is "none of the above."
+Notice there is no `? :` on the last line of the ladder: `TypeName` ends with a plain `"object"`. That bare type is the **else**: the type used when every condition above it was false. Every nested conditional bottoms out in one, because the innermost conditional still needs a false branch, and that false branch is a concrete type rather than another question. When you read a ladder, the final bare type is "none of the above."
 
-Keep the ladders short. Two or three rungs are clear; a ten-rung ladder is a sign the logic wants a different tool — a mapped type, a lookup object, or a rethink — which the last lesson in this module, on conditional soup, takes up.
+Keep the ladders short. Two or three rungs are clear; a ten-rung ladder is a sign the logic wants a different tool (a mapped type, a lookup object, or a rethink), which the last lesson in this module, on conditional soup, takes up.
 
 ```mistakes
 - **Ordering a broad condition before a narrow one.** `T extends object` matches arrays, so an `array` branch after it is dead code. Test the specific shape first.
@@ -121,7 +121,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/conditional-types
 hints:
-  - 'Test `T extends unknown[]` first — arrays are also objects and functions, so the narrow test must come first.'
+  - 'Test `T extends unknown[]` first: arrays are also objects and functions, so the narrow test must come first.'
   - 'Then `T extends Function`, then `T extends object`, then the bare `"primitive"` else.'
   - 'If the file type-checks, each argument landed on the branch you expected.'
 checks:
@@ -154,7 +154,7 @@ title: Find the unreachable branch
 goal: |
   Still in `~/lab/conditional-types`, a colleague wrote `broken.ts` where the object test comes before the array test, so `Thing<number[]>` is wrongly classified. Write `broken.ts` with `Thing<T> = T extends object ? "object" : T extends unknown[] ? "array" : "other"` and a line `const bug: Thing<number[]> = "array"` that asserts the *intended* answer.
 
-  Run `tsc --noEmit broken.ts` and confirm it errors — proof the misordered ladder resolved `Thing<number[]>` to `"object"`, not `"array"`:
+  Run `tsc --noEmit broken.ts` and confirm it errors, proof the misordered ladder resolved `Thing<number[]>` to `"object"`, not `"array"`:
 
   ```
   broken.ts(2,7): error TS2322: Type '"array"' is not assignable to type '"object"'.

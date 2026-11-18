@@ -1,7 +1,7 @@
 ---
 id: user-defined-type-guards
 title: "User-defined type guards"
-summary: "A user-defined type guard is a function whose return type is a type predicate — written `x is T` instead of `boolean` — and the compiler trusts it to narrow a value wherever the function returns true. This lesson writes guards for primitives and for object unions, shows why a plain `boolean` helper narrows nothing, reads the predicate the compiler records in a declaration file, and warns that the compiler never checks the body against the claim, so a guard that lies crashes at runtime exactly like a bad assertion."
+summary: "A user-defined type guard is a function whose return type is a type predicate (written `x is T` instead of `boolean`), and the compiler trusts it to narrow a value wherever the function returns true. This lesson writes guards for primitives and for object unions, shows why a plain `boolean` helper narrows nothing, reads the predicate the compiler records in a declaration file, and warns that the compiler never checks the body against the claim, so a guard that lies crashes at runtime exactly like a bad assertion."
 minutes: 25
 objectives:
   - "Write a function whose return type is a type predicate, `x is T`"
@@ -29,7 +29,7 @@ resources:
 
 ## The problem a guard solves
 
-The compiler narrows a union all on its own when you use a check it understands — `typeof`, `===`, `in`, `instanceof`. That is the subject of the [[narrowing]] module. But sometimes the check you need lives in a function: a reusable `isUser`, a validator that inspects three fields, a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the compiler runs it but learns nothing from the result. A **user-defined type guard** fixes that: it is a function you mark so the compiler narrows the value when the function returns `true`.
+The compiler narrows a union all on its own when you use a check it understands: `typeof`, `===`, `in`, `instanceof`. That is the subject of the [[narrowing]] module. But sometimes the check you need lives in a function: a reusable `isUser`, a validator that inspects three fields, a test the built-in operators cannot express in one line. If you write that check as an ordinary function returning `boolean`, the compiler runs it but learns nothing from the result. A **user-defined type guard** fixes that: it is a function you mark so the compiler narrows the value when the function returns `true`.
 
 The mark is the return type. Instead of `boolean`, you write a **type predicate**: `x is T`, where `x` is the name of a parameter and `T` is the type you are claiming it has.
 
@@ -54,11 +54,11 @@ $ node basic.ts
 DUCK
 ```
 
-`isString` returns a boolean at runtime — its body is just `typeof x === "string"`. What the `x is string` return type adds is a message to the compiler: *when this returns true, treat the argument as a `string`.* So inside `if (isString(v))`, `v` is no longer `unknown`; it is `string`, and `v.toUpperCase()` type-checks. Only `"duck"` passes the check at runtime, so only `DUCK` prints.
+`isString` returns a boolean at runtime: its body is just `typeof x === "string"`. What the `x is string` return type adds is a message to the compiler: *when this returns true, treat the argument as a `string`.* So inside `if (isString(v))`, `v` is no longer `unknown`; it is `string`, and `v.toUpperCase()` type-checks. Only `"duck"` passes the check at runtime, so only `DUCK` prints.
 
 ## Why a plain boolean narrows nothing
 
-Drop the predicate — make the return type the ordinary `boolean` — and the exact same body stops narrowing. The compiler runs the function and throws the answer away:
+Drop the predicate (make the return type the ordinary `boolean`) and the exact same body stops narrowing. The compiler runs the function and throws the answer away:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -75,7 +75,7 @@ $ tsc --noEmit --strict wrong.ts
 wrong.ts(6,15): error TS18046: 'u' is of type 'unknown'.
 ```
 
-`TS18046` — inside the `if`, `u` is still `unknown`, because `boolean` tells the compiler nothing about `u`. The body is identical to `isString`; the only difference is the return type. That is the whole point of the feature: the predicate, not the code, is what carries the narrowing. Change `boolean` to `u is string` and the error disappears.
+`TS18046`: inside the `if`, `u` is still `unknown`, because `boolean` tells the compiler nothing about `u`. The body is identical to `isString`; the only difference is the return type. That is the whole point of the feature: the predicate, not the code, is what carries the narrowing. Change `boolean` to `u is string` and the error disappears.
 
 ```quiz
 id: udtg-predicate-vs-boolean
@@ -135,7 +135,7 @@ The `.d.ts` keeps `x is number`, not `boolean`. That matters when you publish a 
 
 ## The compiler trusts you
 
-Here is the catch, and it is the same catch as a type assertion. The compiler checks that the predicate is *well-formed* — that `string` is a real type, that `x` is a parameter — but it does **not** check that the body actually proves the claim. You can write a guard whose body is a lie, and it compiles:
+Here is the catch, and it is the same catch as a type assertion. The compiler checks that the predicate is *well-formed* (that `string` is a real type, that `x` is a parameter), but it does **not** check that the body actually proves the claim. You can write a guard whose body is a lie, and it compiles:
 
 ```console runnable
 $ cat > lie.ts <<'EOF'
@@ -154,7 +154,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-The guard claims `x is string` but tests for a *number*. The compiler is silent — it took the predicate on faith. Now run it:
+The guard claims `x is string` but tests for a *number*. The compiler is silent. It took the predicate on faith. Now run it:
 
 ```console runnable
 $ node lie.ts
@@ -163,15 +163,15 @@ $ node lie.ts
 TypeError: v.toUpperCase is not a function
 ```
 
-`42` passed the backwards check, the compiler believed `v` was a `string`, and `toUpperCase` does not exist on a number. A guard is a promise, just like `as`: the compiler narrows on your word, and if the word is wrong the bug surfaces at runtime. The discipline is simple — the body of a guard must genuinely verify the type in the predicate. Keep the guard small enough to read in one glance, so the check and the claim obviously match.
+`42` passed the backwards check, the compiler believed `v` was a `string`, and `toUpperCase` does not exist on a number. A guard is a promise, just like `as`: the compiler narrows on your word, and if the word is wrong the bug surfaces at runtime. The discipline is simple: the body of a guard must genuinely verify the type in the predicate. Keep the guard small enough to read in one glance, so the check and the claim obviously match.
 
 ```quiz
 id: udtg-trust
 question: "Does the compiler verify that a guard's body actually proves its `x is T` predicate?"
 options:
-  - text: "No — it trusts the predicate; a guard whose body checks the wrong thing still compiles and misleads every caller"
+  - text: "No: it trusts the predicate; a guard whose body checks the wrong thing still compiles and misleads every caller"
     correct: true
-  - "Yes — a body that does not prove the type is a compile error"
+  - "Yes: a body that does not prove the type is a compile error"
   - "Only under `strict`"
   - "Only for primitive types"
 explain: "A type predicate is a promise, like an assertion. The compiler checks the predicate is well-formed but not that the body supports it, so a wrong guard compiles cleanly and causes a runtime crash where its callers trusted the narrowing."
@@ -233,7 +233,7 @@ solution: |
 id: udtg-declaration
 title: Confirm the predicate reaches the declaration file
 goal: |
-  Still in `~/lab/type-guards-and-assertions/user-defined-type-guards`, write `kind.ts` that exports a guard `isNumber(x: unknown): x is number`. Emit a declaration file and confirm the compiler kept the predicate — the `.d.ts` must say `x is number`, not `boolean`.
+  Still in `~/lab/type-guards-and-assertions/user-defined-type-guards`, write `kind.ts` that exports a guard `isNumber(x: unknown): x is number`. Emit a declaration file and confirm the compiler kept the predicate: the `.d.ts` must say `x is number`, not `boolean`.
 setup: |
   mkdir -p /home/learner/lab/type-guards-and-assertions/user-defined-type-guards
 hints:

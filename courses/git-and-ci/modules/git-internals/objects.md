@@ -1,7 +1,7 @@
 ---
 id: objects
 title: "Objects"
-summary: "Git has four kinds of object and no fifth. This lesson opens each one with `git cat-file`, decompresses a loose object to show that its name really is the hash of its contents, and then goes the other way: a blob written with `git hash-object -w`, a tree assembled with `git mktree`, a commit made with `git commit-tree`, and a branch pointed at it with `git update-ref` — a commit built entirely out of plumbing, with no `git add` and no `git commit` anywhere."
+summary: "Git has four kinds of object and no fifth. This lesson opens each one with `git cat-file`, decompresses a loose object to show that its name really is the hash of its contents, and then goes the other way: a blob written with `git hash-object -w`, a tree assembled with `git mktree`, a commit made with `git commit-tree`, and a branch pointed at it with `git update-ref` (a commit built entirely out of plumbing, with no `git add` and no `git commit` anywhere)."
 minutes: 90
 objectives:
   - "Name the four object types and ask Git which is which with `git cat-file -t`"
@@ -17,7 +17,7 @@ sources:
     url: https://git-scm.com/docs/git-cat-file
   - title: "git-hash-object(1)"
     url: https://git-scm.com/docs/git-hash-object
-  - title: "Git Internals — Git Objects (Pro Git, chapter 10.2)"
+  - title: "Git Internals: Git Objects (Pro Git, chapter 10.2)"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
 resources:
   - title: "git-mktree(1)"
@@ -37,7 +37,7 @@ Everything Git stores is one of four kinds of object:
 - a **blob** is the contents of a file, with no name and no permissions;
 - a **tree** is a directory listing: names, modes, and the object each name points at;
 - a **commit** is one tree, zero or more parents, two people with two dates, and a message;
-- a **tag** — the annotated kind — is a pointer to another object, with a name, a tagger and a message.
+- a **tag**, the annotated kind, is a pointer to another object, with a name, a tagger and a message.
 
 There is no fifth kind. Branches are not objects, the index is not an object, and a file's name is not part of its blob. Everything else in Git is built from these four, and knowing that is what makes the rest of the plumbing readable.
 
@@ -106,9 +106,9 @@ eb76d63e98c0b73302d4e6348dfa91ca660a9bff tag 138
 
 `git cat-file -t` prints a type. The arguments are *revisions*, in the notation [[inspecting-history]] uses: `HEAD` is a commit, `HEAD^{tree}` is the tree that commit points at, `HEAD:hours.md` is the blob at that path, and `v1` is the tag object.
 
-`git cat-file --batch-all-objects --batch-check` is the whole inventory: every object the repository holds, with its type and size, sorted by name. Eleven objects: five blobs, four trees, two commits — and the tag, which makes eleven.
+`git cat-file --batch-all-objects --batch-check` is the whole inventory: every object the repository holds, with its type and size, sorted by name. Eleven objects: five blobs, four trees, two commits, and the tag, which makes eleven.
 
-That list is worth a second look, because it is the entire repository. Two commits, four trees — a root tree per commit, plus `bakery` and `mill` — and five blobs: `hours.md` in both its versions, `rota.md`, `notes.md`. Nothing else exists.
+That list is worth a second look, because it is the entire repository. Two commits, four trees (a root tree per commit, plus `bakery` and `mill`) and five blobs: `hours.md` in both its versions, `rota.md`, `notes.md`. Nothing else exists.
 
 ## A commit
 
@@ -168,7 +168,7 @@ $ git cat-file -p HEAD:mill
 100644 blob 6921c44db16f1c8b89523dff0ef232d452eeb9dd	notes.md
 ```
 
-Mode, type, object name, and the entry's name. `040000` is a directory, `100644` an ordinary file, `100755` an executable, `120000` a symbolic link, `160000` a submodule — those are all the modes Git has.
+Mode, type, object name, and the entry's name. `040000` is a directory, `100644` an ordinary file, `100755` an executable, `120000` a symbolic link, `160000` a submodule. Those are all the modes Git has.
 
 `git ls-tree` is the same information with options: `-l` adds the size (trees have none, so they get a hyphen), `-r` recurses so you see the leaves instead of the directories, and a path argument shows a subtree directly.
 
@@ -200,7 +200,7 @@ $ git rev-parse HEAD:mill/notes.md HEAD~1:bakery/rota.md
 
 The blob is the contents and only the contents. `HEAD:hours.md` and `HEAD~1:hours.md` are different objects because the file changed; each is stored whole, and the packing that makes that affordable is in [[packs-and-performance]].
 
-The blob has no name, no mode and no timestamp. Two files with identical contents in different directories are *the same object*, stored once — which is why `git rev-parse` on two different paths will sometimes print the same hash, and why adding a thousand copies of the same file costs one blob.
+The blob has no name, no mode and no timestamp. Two files with identical contents in different directories are *the same object*, stored once, which is why `git rev-parse` on two different paths will sometimes print the same hash, and why adding a thousand copies of the same file costs one blob.
 
 ## A tag, and a tag that is not an object
 
@@ -234,7 +234,7 @@ eb76d63e98c0b73302d4e6348dfa91ca660a9bff
 
 `v1` is an annotated tag: a real object, 138 bytes, with its own hash, naming the commit it points at along with a tagger and a message. `v1^{commit}` is how you ask for the commit at the end of that pointer.
 
-`season-one` is a lightweight tag, and `git cat-file -t` says `commit` — because there is no tag object at all. A lightweight tag is a file under `.git/refs/tags` containing a commit's name, and that is the whole of it.
+`season-one` is a lightweight tag, and `git cat-file -t` says `commit`, because there is no tag object at all. A lightweight tag is a file under `.git/refs/tags` containing a commit's name, and that is the whole of it.
 
 `git for-each-ref` shows the difference in one line each: `refs/tags/v1` points at an object of type `tag`, `refs/tags/season-one` at a `commit`. Signing attaches to the annotated kind, which is why [[signing-and-releases]] insists on it.
 
@@ -259,7 +259,7 @@ Here is the whole storage format, in one line of output.
 
 A loose object is a file at `.git/objects/<first two characters>/<the other thirty-eight>`, holding the zlib-compressed bytes of: the type, a space, the length in bytes, a NUL byte, and then the content. That is it. The file is read-only, because an object never changes.
 
-And the name is the SHA-1 of exactly those uncompressed bytes — header included. `sha1sum` on the same bytes prints the same forty characters Git did, which is the whole of content addressing: the name is not assigned, it is computed, so two people who write the same content get the same object without talking to each other.
+And the name is the SHA-1 of exactly those uncompressed bytes, header included. `sha1sum` on the same bytes prints the same forty characters Git did, which is the whole of content addressing: the name is not assigned, it is computed, so two people who write the same content get the same object without talking to each other.
 
 (The repository here uses SHA-1. A repository created with `--object-format=sha256` computes the same header the same way through a different hash, and the object names come out a different length; that is the subject of a later lesson in this module.)
 
@@ -291,7 +291,7 @@ blob
 
 `git hash-object --stdin` computes the name and prints it, changing nothing: the object count is still eleven. With `-w` it also writes the object, and the count goes to twelve.
 
-The object is now in the repository, reachable from nothing at all. That is a perfectly legal state — it is where every `git add` leaves its blob until a commit arrives, and [[index-and-tree-plumbing]] is that side of the story.
+The object is now in the repository, reachable from nothing at all. That is a perfectly legal state: it is where every `git add` leaves its blob until a commit arrives, and [[index-and-tree-plumbing]] is that side of the story.
 
 ## Making a tree
 
@@ -315,7 +315,7 @@ tree
 
 `cat -A` shows the tab as `^I` and the end of the line as `$`. That tab is the part people get wrong; a space there produces `fatal: input format error`.
 
-`git mktree` read one entry and wrote a tree object. It checked that the object named exists and that the mode is a legal one, and it computed the name from the result — so building the same listing twice gives the same tree, and building it in a different order gives the same tree too, because `mktree` sorts.
+`git mktree` read one entry and wrote a tree object. It checked that the object named exists and that the mode is a legal one, and it computed the name from the result, so building the same listing twice gives the same tree, and building it in a different order gives the same tree too, because `mktree` sorts.
 
 ## Trees inside trees
 
@@ -335,7 +335,7 @@ $ git ls-tree -r f995af37fac5f344b58888da0b44ed949417678e
 
 The second tree has two entries: a blob, and the `mill` tree that already exists in the repository. Nothing was copied. `git ls-tree -r` walks into it and finds `mill/notes.md`, a file this new tree has never seen and now contains.
 
-This is the deduplication that makes Git's storage work. A commit that changes one file in one directory of a large repository writes a new blob, a new tree for that directory, and new trees along the path to the root — everything else is reused by name, because an unchanged directory has an unchanged hash.
+This is the deduplication that makes Git's storage work. A commit that changes one file in one directory of a large repository writes a new blob, a new tree for that directory, and new trees along the path to the root. Everything else is reused by name, because an unchanged directory has an unchanged hash.
 
 ## Making a commit
 
@@ -364,7 +364,7 @@ dee3c46 book: the gate and the mill
 9a5a9ab book: the opening page
 ```
 
-`git commit-tree` takes a tree, any number of `-p` parents and a message, and writes a commit object. The author and committer come from the configuration, and the dates from the environment — set explicitly here so this lesson's hash matches yours.
+`git commit-tree` takes a tree, any number of `-p` parents and a message, and writes a commit object. The author and committer come from the configuration, and the dates from the environment, set explicitly here so this lesson's hash matches yours.
 
 The commit exists. `git log` walks it and finds the real history behind it, because its parent is the branch tip. And `git branch --all` does not mention it, `git log --all` does not show it: nothing points at it, so by every ordinary measure it is not there.
 
@@ -423,7 +423,7 @@ mill
 
 Fifteen objects now: the eleven we started with, plus the blob, two trees and the commit we made.
 
-`git fsck --unreachable` names the one piece of litter: the second tree, the one with `mill` in it, which nothing points at because we never made a commit from it. The orphan blob and the first tree are not listed, because the commit on `orchard` reaches both. Unreachable objects are not an error — they are the normal residue of any experiment — and what Git eventually does about them is garbage collection, which [[maintenance-and-integrity]] covers.
+`git fsck --unreachable` names the one piece of litter: the second tree, the one with `mill` in it, which nothing points at because we never made a commit from it. The orphan blob and the first tree are not listed, because the commit on `orchard` reaches both. Unreachable objects are not an error (they are the normal residue of any experiment) and what Git eventually does about them is garbage collection, which [[maintenance-and-integrity]] covers.
 
 ## Practice
 
@@ -433,7 +433,7 @@ title: Read the history with cat-file alone
 goal: |
   Work in `~/lab/git-internals/objects/book`.
 
-  Using `git cat-file` and `git rev-parse` only — no `git log`, no `git show` — write three lines into `~/lab/git-internals/objects/answers.txt`: the object name of the tree belonging to the tip commit, the object name of that commit's parent, and the object name of the blob holding `hours.md` as it was in the parent commit.
+  Using `git cat-file` and `git rev-parse` only (no `git log`, no `git show`), write three lines into `~/lab/git-internals/objects/answers.txt`: the object name of the tree belonging to the tip commit, the object name of that commit's parent, and the object name of the blob holding `hours.md` as it was in the parent commit.
 hints:
   - '`git cat-file -p HEAD` prints the commit, and the first two lines are the two names you need.'
   - 'A path can be named with a revision: `<commit>:<path>`.'
@@ -591,7 +591,7 @@ options:
   - text: "A new blob and a new tree, because Git stores renames explicitly"
   - text: "Nothing new; Git records the rename in the commit object"
 explain: |
-  A blob holds contents and nothing else — no name, no mode, no path. The name lives in the tree entry that points at it, so a pure rename writes new trees and reuses the blob. Git never records a rename anywhere: `git log --follow` and the rename detection in `git diff` work it out afterwards by noticing the same blob under a new name.
+  A blob holds contents and nothing else: no name, no mode, no path. The name lives in the tree entry that points at it, so a pure rename writes new trees and reuses the blob. Git never records a rename anywhere: `git log --follow` and the rename detection in `git diff` work it out afterwards by noticing the same blob under a new name.
 ```
 
 ```quiz
@@ -604,7 +604,7 @@ options:
   - text: "An internal version number for the loose object format"
   - text: "The number of objects in this fan-out directory"
 explain: |
-  The loose format is `<type> <length>\0<content>`, zlib-compressed, and the object's name is the hash of those uncompressed bytes including the header — which is why `printf 'blob 52\0…' | sha1sum` reproduces the name exactly. The compressed size, 62 bytes here, is what `ls -l` shows and is not hashed.
+  The loose format is `<type> <length>\0<content>`, zlib-compressed, and the object's name is the hash of those uncompressed bytes including the header, which is why `printf 'blob 52\0…' | sha1sum` reproduces the name exactly. The compressed size, 62 bytes here, is what `ls -l` shows and is not hashed.
 ```
 
 ```quiz

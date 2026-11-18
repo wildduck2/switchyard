@@ -43,7 +43,7 @@ resources:
 
 Until version 7.4, Redis was a small core plus **modules**: RediSearch for queries, RedisJSON, RedisTimeSeries and RedisBloom, each a separate project loaded into the server with `loadmodule`. The bundle of the core and those modules was sold and packaged as **Redis Stack**.
 
-Redis 8.0, in May 2025, ended that split. The open-source server was renamed from Redis Community Edition to **Redis Open Source**, and it now ships with the query engine, JSON, time series and the probabilistic types inside one distribution. The 8.0 notes call it "the full power of Redis — no modules, no fragmentation" ([What's new in 8.0](https://redis.io/docs/latest/develop/whats-new/8-0/)). 8.0 also added the **vector set**, a new core type for similarity search.
+Redis 8.0, in May 2025, ended that split. The open-source server was renamed from Redis Community Edition to **Redis Open Source**, and it now ships with the query engine, JSON, time series and the probabilistic types inside one distribution. The 8.0 notes call it "the full power of Redis: no modules, no fragmentation" ([What's new in 8.0](https://redis.io/docs/latest/develop/whats-new/8-0/)). 8.0 also added the **vector set**, a new core type for similarity search.
 
 On this server the old modules are still separate files, loaded by the packaged configuration, but you never install or choose them. `MODULE LIST` shows them:
 

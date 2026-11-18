@@ -1,7 +1,7 @@
 ---
 id: allowjs-and-checkjs
 title: "allowJs and checkJs"
-summary: "A migration does not start by renaming files — it starts by letting the compiler see the JavaScript you already have. `allowJs` pulls `.js` files into the program so they compile beside your `.ts`, and `checkJs` turns the type checker loose on them, finding real bugs in code that never gained a single annotation. This lesson enables both flags against plain JavaScript, reads the `TS6504` a stray `.js` root raises without `allowJs`, watches `checkJs` catch a method typo through inference alone, flips one file at a time with the `// @ts-check` and `// @ts-nocheck` pragmas, and meets the implicit-`any` flood that `checkJs` unleashes on untyped parameters — the flood the next lesson quiets with JSDoc."
+summary: "A migration does not start by renaming files. It starts by letting the compiler see the JavaScript you already have. `allowJs` pulls `.js` files into the program so they compile beside your `.ts`, and `checkJs` turns the type checker loose on them, finding real bugs in code that never gained a single annotation. This lesson enables both flags against plain JavaScript, reads the `TS6504` a stray `.js` root raises without `allowJs`, watches `checkJs` catch a method typo through inference alone, flips one file at a time with the `// @ts-check` and `// @ts-nocheck` pragmas, and meets the implicit-`any` flood that `checkJs` unleashes on untyped parameters, the flood the next lesson quiets with JSDoc."
 minutes: 24
 objectives:
   - "Pull `.js` files into the program with `allowJs` so they compile beside `.ts`"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: JS Projects Utilizing TypeScript"
     url: https://www.typescriptlang.org/docs/handbook/intro-to-js-ts.html
     kind: docs
-    note: "The overview of working in a mixed JavaScript/TypeScript project — where `allowJs` and `checkJs` fit, and the gradual path from one to the other."
+    note: "The overview of working in a mixed JavaScript/TypeScript project: where `allowJs` and `checkJs` fit, and the gradual path from one to the other."
   - title: "TypeScript tsconfig: maxNodeModuleJsDepth"
     url: https://www.typescriptlang.org/tsconfig/#maxNodeModuleJsDepth
     kind: reference
@@ -31,7 +31,7 @@ resources:
 
 TypeScript ignores `.js` files by default. A migration has to change that first, and it does so with two separate flags that are easy to confuse:
 
-- **`allowJs`** lets the compiler *read* `.js` files — they join the program, resolve imports, and emit alongside your `.ts`. On its own it does no checking; it just stops the compiler from pretending the JavaScript is not there.
+- **`allowJs`** lets the compiler *read* `.js` files. They join the program, resolve imports, and emit alongside your `.ts`. On its own it does no checking; it just stops the compiler from pretending the JavaScript is not there.
 - **`checkJs`** turns the type checker *on* for those `.js` files. It reports the same errors it would in a `.ts` file, driven entirely by what it can infer from the JavaScript.
 
 The order matters: `checkJs` does nothing without `allowJs`, because a file the compiler never reads cannot be checked. You enable `allowJs` to see the code, then `checkJs` to judge it.
@@ -63,7 +63,7 @@ error TS6504: File 'area.js' is a JavaScript file. Did you mean to enable the 'a
     Root file specified for compilation
 ```
 
-`TS6504` is the compiler telling you it was *handed* a JavaScript file but is not configured to accept one. (It prints the same diagnostic a second time with the file's absolute path — one message, shown twice.) The message names the exact cure: enable `allowJs`. This is the error you hit the moment you add a `.js` file to a `tsconfig` `include` without the flag, so learn to recognize it.
+`TS6504` is the compiler telling you it was *handed* a JavaScript file but is not configured to accept one. (It prints the same diagnostic a second time with the file's absolute path: one message, shown twice.) The message names the exact cure: enable `allowJs`. This is the error you hit the moment you add a `.js` file to a `tsconfig` `include` without the flag, so learn to recognize it.
 
 Turn `allowJs` on, and the same command goes quiet:
 
@@ -74,13 +74,13 @@ $ echo "exit $?"
 exit 0
 ```
 
-Silent, exit 0 — even though `area(3, "four")` passes a string where the multiplication wants a number. That bug is still there. `allowJs` only let the file *in*; it did not ask the checker to look at it. For that you need the second flag.
+Silent, exit 0, even though `area(3, "four")` passes a string where the multiplication wants a number. That bug is still there. `allowJs` only let the file *in*; it did not ask the checker to look at it. For that you need the second flag.
 
 ```quiz
 id: ac-two-flags
 question: "What is the difference between `allowJs` and `checkJs`?"
 options:
-  - text: "`allowJs` lets `.js` files into the program; `checkJs` turns the type checker on for them — and `checkJs` does nothing without `allowJs`"
+  - text: "`allowJs` lets `.js` files into the program; `checkJs` turns the type checker on for them, and `checkJs` does nothing without `allowJs`"
     correct: true
   - "`allowJs` checks JavaScript loosely and `checkJs` checks it strictly; either works alone"
   - "They are aliases for the same setting"
@@ -100,14 +100,14 @@ console.log(project.toUppercase())
 EOF
 ```
 
-`project` is `const` and assigned a string literal, so the compiler infers its type as the literal `"switchyard"` — and that is enough to know what methods it has. Check it:
+`project` is `const` and assigned a string literal, so the compiler infers its type as the literal `"switchyard"`, and that is enough to know what methods it has. Check it:
 
 ```console
 $ tsc --allowJs --checkJs --noEmit greet.js
 greet.js(3,21): error TS2551: Property 'toUppercase' does not exist on type '"switchyard"'. Did you mean 'toUpperCase'?
 ```
 
-`TS2551` caught the typo and even suggested the fix — `toUpperCase`, not `toUppercase` — in a `.js` file with not one type annotation. That is the payoff of `checkJs`: a whole class of bugs (typos, wrong method names, misused built-ins) surfaces from inference alone, before you rename anything or write a single type. This is why a migration turns on `checkJs` early: it buys real safety cheaply.
+`TS2551` caught the typo and even suggested the fix (`toUpperCase`, not `toUppercase`) in a `.js` file with not one type annotation. That is the payoff of `checkJs`: a whole class of bugs (typos, wrong method names, misused built-ins) surfaces from inference alone, before you rename anything or write a single type. This is why a migration turns on `checkJs` early: it buys real safety cheaply.
 
 ## One file at a time: the pragmas
 
@@ -130,9 +130,9 @@ $ tsc --allowJs --noEmit one-file.js
 one-file.js(5,18): error TS2339: Property 'padStart' does not exist on type '8080'.
 ```
 
-`checkJs` is *off*, but `// @ts-check` opted this file in, so the compiler caught `port.padStart(5)` — `padStart` is a string method and `port` is the number `8080` (`TS2339`). Note the line above it, `port.toFixed(2).slice()`, raised nothing: `toFixed` returns a string, and `slice` with no arguments is valid on a string. The checker reasoned through both. This pragma is how you light up checking one file at a time, from the bottom of a codebase up.
+`checkJs` is *off*, but `// @ts-check` opted this file in, so the compiler caught `port.padStart(5)`: `padStart` is a string method and `port` is the number `8080` (`TS2339`). Note the line above it, `port.toFixed(2).slice()`, raised nothing: `toFixed` returns a string, and `slice` with no arguments is valid on a string. The checker reasoned through both. This pragma is how you light up checking one file at a time, from the bottom of a codebase up.
 
-The opposite pragma, `// @ts-nocheck`, opts a file *out* when `checkJs` is on globally — the escape hatch for the one gnarly file you are not ready to fix:
+The opposite pragma, `// @ts-nocheck`, opts a file *out* when `checkJs` is on globally, the escape hatch for the one gnarly file you are not ready to fix:
 
 ```console runnable
 $ cat > skip.js <<'EOF'
@@ -148,7 +148,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`checkJs` is on, the same `padStart` bug is present, and the compile is silent — `// @ts-nocheck` suppressed it. Reach for this sparingly: every `// @ts-nocheck` is a file the migration has not actually reached yet.
+`checkJs` is on, the same `padStart` bug is present, and the compile is silent: `// @ts-nocheck` suppressed it. Reach for this sparingly: every `// @ts-nocheck` is a file the migration has not actually reached yet.
 
 ```quiz
 id: ac-pragmas
@@ -156,7 +156,7 @@ question: "`checkJs` is off for the project. You add `// @ts-check` to the top o
 options:
   - text: "That single file is type-checked, overriding the project setting; the others stay unchecked"
     correct: true
-  - "Nothing — a pragma cannot override a disabled `checkJs`"
+  - "Nothing: a pragma cannot override a disabled `checkJs`"
   - "The whole project switches to `checkJs`"
   - "The file is excluded from the build"
 explain: "`// @ts-check` opts one file into checking regardless of the project `checkJs` setting, and `// @ts-nocheck` opts one out. They are the per-file switches that let a migration advance file by file."
@@ -190,7 +190,7 @@ cart.js(3,24): error TS7006: Parameter 'price' implicitly has an 'any' type.
 cart.js(9,15): error TS7005: Variable 'items' implicitly has an 'any[]' type.
 ```
 
-Four errors, none of them a real bug — just the compiler noting it cannot infer types it was never given. On a large codebase this is thousands of errors on the first `checkJs` run, and it is why you do not flip `checkJs` on globally and try to read the output. You have two ways forward: add the types without touching the runtime, using JSDoc comments — the subject of the next lesson, on JSDoc types — or loosen `noImplicitAny` while the port is in flight and ratchet it back up, which the tightening-strictness lesson covers. The flood is not a wall; it is a to-do list.
+Four errors, none of them a real bug, just the compiler noting it cannot infer types it was never given. On a large codebase this is thousands of errors on the first `checkJs` run, and it is why you do not flip `checkJs` on globally and try to read the output. You have two ways forward: add the types without touching the runtime, using JSDoc comments (the subject of the next lesson, on JSDoc types), or loosen `noImplicitAny` while the port is in flight and ratchet it back up, which the tightening-strictness lesson covers. The flood is not a wall; it is a to-do list.
 
 ```mistakes
 - **Setting `checkJs` without `allowJs`.** `checkJs` has nothing to check unless `allowJs` first admits the `.js` files. Enable `allowJs`, then layer `checkJs` on top.
@@ -205,7 +205,7 @@ Four errors, none of them a real bug — just the compiler noting it cannot infe
 id: ac-checkjs-typo
 title: Let checkJs catch a typo
 goal: |
-  Work in `~/lab/migrating-js-to-ts/practice-checkjs`. Write two plain-JavaScript files. `typo.js` has `const tag = "release"` then `console.log(tag.toUppercase())` — the method misspelled. `label.js` is the same with the correct `toUpperCase()`. Confirm `checkJs` reports `TS2551` for `typo.js`, that `label.js` type-checks cleanly, and that `label.js` runs.
+  Work in `~/lab/migrating-js-to-ts/practice-checkjs`. Write two plain-JavaScript files. `typo.js` has `const tag = "release"` then `console.log(tag.toUppercase())`, the method misspelled. `label.js` is the same with the correct `toUpperCase()`. Confirm `checkJs` reports `TS2551` for `typo.js`, that `label.js` type-checks cleanly, and that `label.js` runs.
 
   Running `tsx label.js` must print:
 
@@ -215,7 +215,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/migrating-js-to-ts/practice-checkjs
 hints:
-  - 'A `const` assigned a string literal is typed precisely enough to know its methods — no annotation needed.'
+  - 'A `const` assigned a string literal is typed precisely enough to know its methods, no annotation needed.'
   - 'Redirect stderr so the grep sees the diagnostic: `2>&1`.'
   - 'Run the correct file with `tsx label.js`.'
 checks:
@@ -246,7 +246,7 @@ solution: |
 id: ac-pragma-optin
 title: Opt one file in with a pragma
 goal: |
-  Still in `~/lab/migrating-js-to-ts/practice-checkjs`, write `count.js` that starts with `// @ts-check`, declares `const limit = 10`, and then calls `limit.padStart(3)`. Compile it with `checkJs` OFF — only `tsc --allowJs --noEmit count.js` — and confirm the pragma alone makes the compiler report `TS2339` for `padStart` on a number.
+  Still in `~/lab/migrating-js-to-ts/practice-checkjs`, write `count.js` that starts with `// @ts-check`, declares `const limit = 10`, and then calls `limit.padStart(3)`. Compile it with `checkJs` OFF (only `tsc --allowJs --noEmit count.js`), and confirm the pragma alone makes the compiler report `TS2339` for `padStart` on a number.
 setup: |
   mkdir -p /home/learner/lab/migrating-js-to-ts/practice-checkjs
 hints:

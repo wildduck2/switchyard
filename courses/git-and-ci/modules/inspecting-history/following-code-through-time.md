@@ -190,11 +190,11 @@ $ git log --oneline -- billing.py
 
 The first listing is the one that misleads. `menu/prices.csv` has three commits of history, but a pathspec log shows two, because the path did not exist before the move and Git is answering exactly what was asked: which commits changed a path with this name.
 
-`--follow` changes the question to *this content, whatever it was called*. It walks back as usual, and when the path disappears, it looks for a file in the parent commit that is similar enough to be the same file, then continues with that name. The third listing shows the switch happening: `M menu/prices.csv`, then `R100 prices.csv menu/prices.csv`, then `A prices.csv` — modified, renamed, added, each with the name it had at the time.
+`--follow` changes the question to *this content, whatever it was called*. It walks back as usual, and when the path disappears, it looks for a file in the parent commit that is similar enough to be the same file, then continues with that name. The third listing shows the switch happening: `M menu/prices.csv`, then `R100 prices.csv menu/prices.csv`, then `A prices.csv`. Modified, renamed, added, each with the name it had at the time.
 
-`R100` is a rename with a similarity index of 100 percent: the content is byte-identical. `R095` on the module rename means 95 percent similar, because that commit also changed the tax rate. Renames are not recorded in a commit — Git stores snapshots, not operations — so every rename you see here was *detected* by comparing content, and the number is how confident the detection is. `--diff-filter=R` keeps only the changes that were detected as renames, which makes it the quickest way to answer *when did this file get its name*.
+`R100` is a rename with a similarity index of 100 percent: the content is byte-identical. `R095` on the module rename means 95 percent similar, because that commit also changed the tax rate. Renames are not recorded in a commit (Git stores snapshots, not operations), so every rename you see here was *detected* by comparing content, and the number is how confident the detection is. `--diff-filter=R` keeps only the changes that were detected as renames, which makes it the quickest way to answer *when did this file get its name*.
 
-`--follow` is implemented as a special case inside the traversal rather than as a general option, and it has the rough edges that implies — the last section of this lesson shows two of them. When a script needs rename information rather than a rename-following listing, `--diff-filter=R` with `--name-status` is the sturdier choice, because it states the old name outright.
+`--follow` is implemented as a special case inside the traversal rather than as a general option, and it has the rough edges that implies: the last section of this lesson shows two of them. When a script needs rename information rather than a rename-following listing, `--diff-filter=R` with `--name-status` is the sturdier choice, because it states the old name outright.
 
 The fifth listing follows `billing.py` back through its rename, five commits to its creation, when the file was still `orders.py`. Passing `--format=%s` alongside `--oneline` replaces the layout, so what prints is the subjects only. Without `--follow`, the last listing shows what a pathspec really knows about that name: one commit, the rename.
 
@@ -202,8 +202,8 @@ The fifth listing follows `billing.py` back through its rename, five commits to 
 
 `-S` and `-G` both search the *diffs* rather than the snapshots, and they are the tools for *when did this string get here*. They differ in what counts as a hit, and the difference decides which one answers your question.
 
-- `-S<string>` lists commits where the **number of occurrences** of the string changed. Added it, removed it, duplicated it — yes. Moved it, or edited the line around it — no.
-- `-G<regex>` lists commits where **some added or removed line matches** the pattern. Moved it, edited around it — yes.
+- `-S<string>` lists commits where the **number of occurrences** of the string changed. Added it, removed it, duplicated it: yes. Moved it, or edited the line around it: no.
+- `-G<regex>` lists commits where **some added or removed line matches** the pattern. Moved it, edited around it: yes.
 
 ```console runnable
 $ git log --oneline -S'discount'
@@ -241,13 +241,13 @@ orders.py
 
 For `discount` the two agree: one commit introduced the word, so both the count and the lines changed there. That is the common case, and it is why the distinction goes unnoticed until it bites.
 
-`def line_total` is where they part. `-S` finds one commit — the one that created the function. `-G` finds two, adding the reordering: that commit removed the `def line_total` line from the bottom of the file and added it back at the top, so two changed lines match the pattern, while the number of occurrences in the file went from one to one. **A pure move is invisible to `-S` and visible to `-G`.** When you are chasing *who introduced this*, `-S` is the one that ignores the noise. When you are chasing *every commit that handled this code*, `-G` is the one that does not miss the move.
+`def line_total` is where they part. `-S` finds one commit, the one that created the function. `-G` finds two, adding the reordering: that commit removed the `def line_total` line from the bottom of the file and added it back at the top, so two changed lines match the pattern, while the number of occurrences in the file went from one to one. **A pure move is invisible to `-S` and visible to `-G`.** When you are chasing *who introduced this*, `-S` is the one that ignores the noise. When you are chasing *every commit that handled this code*, `-G` is the one that does not miss the move.
 
-The tax rate shows the same split from the other side. `-S'TAX_RATE'` finds two commits: the one that defined the constant, and the one that added a second use of it — the count went one, two. `-S'TAX_RATE = 0.0'` finds only the definition, because when `0.07` became `0.08` the count of that prefix stayed at one. `-G'TAX_RATE = 0.0'` finds that edit, because the changed line matches.
+The tax rate shows the same split from the other side. `-S'TAX_RATE'` finds two commits: the one that defined the constant, and the one that added a second use of it. The count went one, two. `-S'TAX_RATE = 0.0'` finds only the definition, because when `0.07` became `0.08` the count of that prefix stayed at one. `-G'TAX_RATE = 0.0'` finds that edit, because the changed line matches.
 
-`-S` takes a literal string by default. `--pickaxe-regex` makes it a regular expression instead, so `-S'0.0[78]' --pickaxe-regex` counts matches of the pattern — and finds only the first commit, since the rename commit turned one match into one match. `-G` is always a regular expression; there is no switch.
+`-S` takes a literal string by default. `--pickaxe-regex` makes it a regular expression instead, so `-S'0.0[78]' --pickaxe-regex` counts matches of the pattern, and finds only the first commit, since the rename commit turned one match into one match. `-G` is always a regular expression; there is no switch.
 
-`--name-only` with a pickaxe prints the files of each matching commit, which is how you learn *where* the string landed without printing a patch. Note what it printed: `orders.py`, the name the file had then — pickaxe searches are history-aware in a way a path search is not. For the full patch of just the matching change, add `--pickaxe-all` to see every file in the commit, or `-p` to read the diff.
+`--name-only` with a pickaxe prints the files of each matching commit, which is how you learn *where* the string landed without printing a patch. Note what it printed: `orders.py`, the name the file had then. Pickaxe searches are history-aware in a way a path search is not. For the full patch of just the matching change, add `--pickaxe-all` to see every file in the commit, or `-p` to read the diff.
 
 ## Following one function
 
@@ -282,15 +282,15 @@ diff --git a/orders.py b/orders.py
 +
 ```
 
-`compute_total` has four commits in its life: created, given tax, moved up the file, given a discount. Note what is *not* there — the commit that renamed the module and raised the tax rate. That commit changed a constant at the top of the file, outside the function, so it is not part of this function's history. A pathspec log would have shown it; `-L` answers a narrower question honestly.
+`compute_total` has four commits in its life: created, given tax, moved up the file, given a discount. Note what is *not* there: the commit that renamed the module and raised the tax rate. That commit changed a constant at the top of the file, outside the function, so it is not part of this function's history. A pathspec log would have shown it; `-L` answers a narrower question honestly.
 
 `compute_discount` has one commit, which is correct: it was created and never touched again.
 
-`-L 1,2:billing.py` takes the first two lines — the constant and the blank line after it — and finds the two commits that changed them: the creation and the tax raise. Line numbers are resolved in the *newest* version of the file and tracked backwards, so you do not have to know where the lines used to be.
+`-L 1,2:billing.py` takes the first two lines (the constant and the blank line after it) and finds the two commits that changed them: the creation and the tax raise. Line numbers are resolved in the *newest* version of the file and tracked backwards, so you do not have to know where the lines used to be.
 
-The last run drops `--no-patch` and limits to one commit, which is the form to use when you want to read the change rather than list it. Two details in that patch. The header says `a/orders.py b/orders.py`, not `billing.py`: `-L` follows the rename by itself, with no `--follow` needed, and prints each change under the name the file had at the time. And the hunk header is `@@ -4,0 +4,6 @@` — zero lines became six, an insertion, with no `--function-context` noise around it.
+The last run drops `--no-patch` and limits to one commit, which is the form to use when you want to read the change rather than list it. Two details in that patch. The header says `a/orders.py b/orders.py`, not `billing.py`: `-L` follows the rename by itself, with no `--follow` needed, and prints each change under the name the file had at the time. And the hunk header is `@@ -4,0 +4,6 @@`: zero lines became six, an insertion, with no `--function-context` noise around it.
 
-Function names come from the diff driver, which is why the first commit set `*.py diff=python`. Without it, Git falls back to a generic rule — a line that starts at column zero with a letter or underscore — which happens to work for Python `def` lines and fails for languages whose functions are indented or declared with symbols. When `-L :name:file` says `no match`, a missing or wrong `diff=` attribute is the first thing to check.
+Function names come from the diff driver, which is why the first commit set `*.py diff=python`. Without it, Git falls back to a generic rule (a line that starts at column zero with a letter or underscore), which happens to work for Python `def` lines and fails for languages whose functions are indented or declared with symbols. When `-L :name:file` says `no match`, a missing or wrong `diff=` attribute is the first thing to check.
 
 ## Two combinations that do not work
 
@@ -308,11 +308,11 @@ $ git log --oneline -L :compute_total:billing.py --no-patch -- billing.py
 fatal: -L<range>:<file> cannot be used with pathspec
 ```
 
-The first command is the trap. `--follow` with `--reverse` prints **one** entry — the newest — and exits successfully. No warning, no error, just a wrong answer that looks like a right one. If you want the oldest commit of a followed file, take the last line of the normal listing instead, as the second command does.
+The first command is the trap. `--follow` with `--reverse` prints **one** entry, the newest, and exits successfully. No warning, no error, just a wrong answer that looks like a right one. If you want the oldest commit of a followed file, take the last line of the normal listing instead, as the second command does.
 
 The other two fail loudly, which is the better kind of failure. `--follow` takes exactly one pathspec and refuses two. `-L` carries its own path inside the range argument, so a pathspec after `--` is a contradiction and Git says so.
 
-The lesson generalizes: these four options are not uniform extensions of `git log`. They are four separate mechanisms — a traversal hack, two diff searches, and a line tracker — that happen to share a command name. Combinations across them deserve a quick check before you trust the output in anything that matters.
+The lesson generalizes: these four options are not uniform extensions of `git log`. They are four separate mechanisms (a traversal hack, two diff searches, and a line tracker) that happen to share a command name. Combinations across them deserve a quick check before you trust the output in anything that matters.
 
 ```quiz
 id: track-follow-stops
@@ -347,7 +347,7 @@ options:
     correct: true
   - "Because a constant assignment is not a function body"
   - "Because --no-patch suppresses commits whose hunks are small"
-explain: "-L tracks one range of lines. The constant lives above the function, so the edit falls outside it. That same commit does appear in -L 1,2:billing.py, and -L crosses the rename on its own — the patch it prints is headed a/orders.py."
+explain: "-L tracks one range of lines. The constant lives above the function, so the edit falls outside it. That same commit does appear in -L 1,2:billing.py, and -L crosses the rename on its own. The patch it prints is headed a/orders.py."
 ```
 
 ```mistakes
@@ -362,7 +362,7 @@ explain: "-L tracks one range of lines. The constant lives above the function, s
 - mistake: "Reading pages of patch output from -L when you only wanted the commit list."
   fix: "-L implies --patch. Add --no-patch for a listing, then drop it and add -1 or -2 when you want to read the actual change."
 - mistake: "Blaming -L when :funcname: finds nothing in a language Git does not recognize."
-  fix: "Function detection comes from the diff driver. Set it in .gitattributes — *.py diff=python, *.rs diff=rust — or give -L a line range instead."
+  fix: "Function detection comes from the diff driver. Set it in .gitattributes (*.py diff=python, *.rs diff=rust) or give -L a line range instead."
 ```
 
 ## Practice
@@ -377,8 +377,8 @@ goal: |
 
   Write two files in the repository:
 
-  - `moved.txt` — the subjects of **every** commit in the history of `menu/prices.csv`, newest first, including the ones from before the move
-  - `renames.txt` — the subjects of the commits that contain a detected rename, newest first
+  - `moved.txt`: the subjects of **every** commit in the history of `menu/prices.csv`, newest first, including the ones from before the move
+  - `renames.txt`: the subjects of the commits that contain a detected rename, newest first
 
   Do not commit the files.
 setup: |
@@ -422,12 +422,12 @@ goal: |
 
   Write two files:
 
-  - `introduced.txt` — the subjects of the commits that changed how many times the string `def line_total` appears
-  - `touched.txt` — the subjects of the commits where an added or removed line matches `def line_total`, newest first
+  - `introduced.txt`: the subjects of the commits that changed how many times the string `def line_total` appears
+  - `touched.txt`: the subjects of the commits where an added or removed line matches `def line_total`, newest first
 
   Then write a third file:
 
-  - `rate.txt` — the subjects of the commits where an added or removed line matches `TAX_RATE = 0.0`, newest first
+  - `rate.txt`: the subjects of the commits where an added or removed line matches `TAX_RATE = 0.0`, newest first
 
   Do not commit the files.
 setup: |
@@ -477,9 +477,9 @@ goal: |
 
   Write three files, each holding subjects only, newest first:
 
-  - `total.txt` — the commits that changed `compute_total`
-  - `discount.txt` — the commits that changed `compute_discount`
-  - `header.txt` — the commits that changed the first two lines of the file
+  - `total.txt`: the commits that changed `compute_total`
+  - `discount.txt`: the commits that changed `compute_discount`
+  - `header.txt`: the commits that changed the first two lines of the file
 
   Do not commit the files, and do not let any patch text into them.
 setup: |
@@ -531,9 +531,9 @@ goal: |
 
   Write three files:
 
-  - `module.txt` — the subjects of every commit in the module's history, under either name, newest first
-  - `birth.txt` — one line, the subject of the commit that created it
-  - `name-only.txt` — the subjects of the commits a plain pathspec log attributes to `billing.py`
+  - `module.txt`: the subjects of every commit in the module's history, under either name, newest first
+  - `birth.txt`: one line, the subject of the commit that created it
+  - `name-only.txt`: the subjects of the commits a plain pathspec log attributes to `billing.py`
 
   Do not commit the files.
 setup: |

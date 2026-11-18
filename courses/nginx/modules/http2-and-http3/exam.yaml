@@ -1,0 +1,444 @@
+id: http2-and-http3-exam
+title: "[[http2-and-http3]] exam: HTTP/2 and HTTP/3"
+intro: |
+  The practical part asks you to serve HTTP/2 over TLS and cleartext h2c beside HTTP/1.1, to put a site on HTTP/3 with Alt-Svc, address validation and a shared host key, and to pass a back end's early hints only to the requests that use them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-alpn-who
+    question: 'A client offers ALPN `http/1.1,h2` to an nginx server with `http2 on`. Which protocol is used?'
+    options:
+      - '`http/1.1`, since the client listed it first'
+      - text: '`h2`, since nginx takes the first protocol of its own list that the client offered'
+        correct: true
+      - 'Neither: the handshake fails'
+      - '`h2c`'
+    explain: 'The server''s order of preference wins.'
+
+  - id: e-alpn-none
+    question: 'Over TCP, a client offers only `h3` in ALPN. What does nginx do?'
+    options:
+      - 'Answers in HTTP/1.1'
+      - 'Sends Alt-Svc and closes'
+      - text: 'Fails the handshake with the no_application_protocol alert'
+        correct: true
+      - 'Switches to QUIC'
+    explain: 'No protocol in common is a fatal alert; no ALPN at all would mean HTTP/1.1.'
+
+  - id: e-http2-directive
+    question: 'Which is true of the `http2` directive?'
+    options:
+      - 'It is a `listen` parameter, deprecated since 1.9.5'
+      - text: 'It appeared in 1.25.1, works per server (or in `http`), and replaced the deprecated `listen ... http2` parameter'
+        correct: true
+      - 'It must be in every location'
+      - 'It enables HTTP/2 to back ends'
+    explain: '`http2 on | off;`, default off, in http and server.'
+
+  - id: e-http2-var
+    question: 'What does `$http2` hold for HTTP/2 over TLS, for cleartext HTTP/2, and for HTTP/1.1?'
+    options:
+      - '`on`, `on`, `off`'
+      - text: '`h2`, `h2c`, and an empty string'
+        correct: true
+      - '`HTTP/2.0`, `HTTP/2.0`, `HTTP/1.1`'
+      - '`2`, `2c`, `1`'
+    explain: '`$server_protocol` is the one that says HTTP/2.0.'
+
+  - id: e-h2c
+    question: 'How does a client get cleartext HTTP/2 from nginx on a port with `http2 on`?'
+    options:
+      - 'With `Upgrade: h2c`, answered by 101 Switching Protocols'
+      - text: 'With prior knowledge: it starts with the HTTP/2 connection preface, which nginx detects; other clients on the port get HTTP/1.1'
+        correct: true
+      - 'Only through ALPN'
+      - 'It cannot; nginx serves HTTP/2 over TLS only'
+    explain: 'nginx ignores the Upgrade header, which RFC 9113 deprecated.'
+
+  - id: e-multiplex
+    question: 'Six one-second requests go to nginx over one connection: once as six HTTP/2 streams, once pipelined over HTTP/1.1. About how long does each take?'
+    options:
+      - '1 s and 1 s'
+      - text: '1 s and 6 s'
+        correct: true
+      - '6 s and 6 s'
+      - '6 s and 1 s'
+    explain: 'HTTP/1.1 answers in order; HTTP/2 interleaves the streams.'
+
+  - id: e-preread
+    question: 'nginx''s SETTINGS frame says `SETTINGS_INITIAL_WINDOW_SIZE: 131072`. Which directive set it?'
+    options:
+      - '`http2_chunk_size 128k;`'
+      - text: '`http2_body_preread_size 128k;`'
+        correct: true
+      - '`http2_recv_buffer_size 128k;`'
+      - '`client_body_buffer_size 128k;`'
+    explain: 'It is how much request body a client may send per stream before nginx reads it.'
+
+  - id: e-refused
+    question: 'With `http2_max_concurrent_streams 2;`, a client sends six requests at once before reading nginx''s SETTINGS. What happens to four of them?'
+    options:
+      - 'They queue inside nginx'
+      - text: 'nginx resets them with REFUSED_STREAM, logging "concurrent streams exceeded" at info; the client may retry them'
+        correct: true
+      - 'They get 503'
+      - 'nginx closes the connection'
+    explain: 'REFUSED_STREAM promises the request was not processed.'
+
+  - id: e-obsolete
+    question: 'Which directive replaced `http2_idle_timeout`, obsolete since 1.19.7?'
+    options:
+      - '`http2_recv_timeout`'
+      - text: '`keepalive_timeout`'
+        correct: true
+      - '`client_header_timeout`'
+      - '`send_timeout`'
+    explain: 'http2_recv_timeout became client_header_timeout, and http2_max_requests keepalive_requests.'
+
+  - id: e-conn-headers
+    question: 'Since 1.31.0, what does nginx do with an HTTP/2 or HTTP/3 request that carries `Connection: keep-alive`?'
+    options:
+      - 'Ignores the header'
+      - text: 'Rejects the request: connection-specific headers make it malformed'
+        correct: true
+      - 'Closes the connection after the response'
+      - 'Passes it to the back end'
+    explain: 'Connection, Proxy-Connection, Keep-Alive, Transfer-Encoding, Upgrade, and TE other than trailers.'
+
+  - id: e-quic-why
+    question: 'What problem of HTTP/2 does QUIC remove?'
+    options:
+      - 'Plain-text headers'
+      - text: 'A lost TCP packet stalls every stream on the connection'
+        correct: true
+      - 'One request per connection'
+      - 'The need for certificates'
+    explain: 'QUIC knows the streams, so a loss delays only those whose data it carried.'
+
+  - id: e-reuseport
+    question: 'What does `reuseport` add to `listen 443 quic`?'
+    options:
+      - 'TCP support on the same port'
+      - text: 'A UDP socket per worker, so the kernel keeps each client''s packets on the worker that holds its connection'
+        correct: true
+      - 'Connection migration'
+      - 'Address validation'
+    explain: 'It may appear once per address and port; other servers write `listen 443 quic;`.'
+
+  - id: e-quic-ssl
+    question: 'What does `nginx -t` say about `listen 443 quic ssl;`?'
+    options:
+      - 'Nothing; it is the usual form'
+      - text: 'That the "ssl" parameter is incompatible with "quic"'
+        correct: true
+      - 'That ssl is deprecated'
+      - 'That reuseport is missing'
+    explain: 'QUIC is always TLS; ssl belongs on the TCP listen line.'
+
+  - id: e-altsvc
+    question: 'What does `Alt-Svc: h3=":443"; ma=86400` tell a browser?'
+    options:
+      - 'To retry the request over HTTP/3 at once'
+      - text: 'That this host also speaks HTTP/3 on UDP port 443, and it may remember that for a day'
+        correct: true
+      - 'To redirect to port 443'
+      - 'That HTTP/2 is turned off'
+    explain: 'The first visit is over TCP; DNS HTTPS records can advertise h3 before it.'
+
+  - id: e-sclient
+    question: 'On a machine whose curl lacks HTTP3, `openssl s_client -quic -alpn h3` prints `ALPN protocol: h3`. What does it prove?'
+    options:
+      - 'That an HTTP/3 request was served'
+      - text: 'That the UDP socket, the TLS 1.3 handshake inside QUIC, the certificate and the h3 ALPN work; no HTTP/3 request was sent'
+        correct: true
+      - 'That curl can now use HTTP/3'
+      - 'Only that the port is open'
+    explain: 'http3_hq lets s_client send an HTTP/0.9 request over QUIC with ALPN hq-interop.'
+
+  - id: e-bpf
+    question: 'What does `quic_bpf on;` give, and where is it written?'
+    options:
+      - 'GSO, in a server'
+      - text: 'eBPF routing of QUIC packets by connection ID, for migration and, since 1.31.7, connections kept across reloads and upgrades; in the main context, Linux 5.7+'
+        correct: true
+      - 'Retry, in http'
+      - '0-RTT, in a location'
+    explain: 'Changing it needs a restart.'
+
+  - id: e-retry
+    question: 'With `quic_retry on;`, what does a new client go through?'
+    options:
+      - 'Nothing more'
+      - text: 'nginx answers its first Initial with a Retry holding a token; the client repeats the Initial with it, proving its address; later visits can use a NEW_TOKEN'
+        correct: true
+      - 'A TCP connection first'
+      - 'A 425 response'
+    explain: 'It costs a round trip on a first visit; without it the three-times limit applies.'
+
+  - id: e-hostkey
+    question: 'What happens without `quic_host_key`?'
+    options:
+      - 'QUIC is disabled'
+      - text: 'A random key is generated on each reload, so tokens issued before a reload, or by another machine, cannot be decrypted'
+        correct: true
+      - 'The certificate key is used'
+      - 'Tokens are not encrypted'
+    explain: 'Give every machine behind one name the same key file, root-only.'
+
+  - id: e-early
+    question: 'Why should a server behind `ssl_early_data on;` treat a POST that arrived in early data with care?'
+    options:
+      - 'Early data is not encrypted'
+      - text: 'Early data can be replayed by someone who recorded it, and nginx turns off OpenSSL''s anti-replay'
+        correct: true
+      - 'POST bodies cannot be sent early'
+      - 'nginx drops early data'
+    explain: 'Use $ssl_early_data: pass Early-Data to the back end, or answer 425 Too Early.'
+
+  - id: e-0rtt-quic
+    question: 'What does 0-RTT over QUIC need in nginx, besides `ssl_early_data on;`?'
+    options:
+      - '`quic_retry on;`'
+      - text: 'nginx 1.29.1 or later built with OpenSSL 3.5.1 or later (or BoringSSL, LibreSSL, QuicTLS)'
+        correct: true
+      - '`http3_hq on;`'
+      - 'Nothing'
+    explain: 'With older OpenSSL, the compatibility layer has no early data.'
+
+  - id: e-push
+    question: 'What does `http2_push_preload on;` do on nginx 1.31.8?'
+    options:
+      - 'Pushes the files named in Link headers'
+      - 'Sends them as 103 Early Hints'
+      - text: 'Nothing: server push was removed in 1.25.1, and the directive is ignored with a warning'
+        correct: true
+      - 'nginx refuses to start'
+    explain: 'early_hints passes a back end''s 103 instead.'
+
+  - id: e-hints-cond
+    question: 'With the documented `map $http_sec_fetch_mode $early_hints { navigate $http2$http3; }` and `early_hints $early_hints;`, who gets a back end''s 103?'
+    options:
+      - 'Every client'
+      - text: 'Navigations over HTTP/2 or HTTP/3 only'
+        correct: true
+      - 'HTTP/1.1 navigations only'
+      - 'Requests for stylesheets'
+    explain: 'A value must be non-empty and not 0; $http2$http3 is empty over HTTP/1.x.'
+
+  - id: e-hints-maker
+    question: 'Which of these build a 103 from their own configuration, with nothing from the back end?'
+    options:
+      - text: 'HAProxy, with `http-request early-hint`'
+        correct: true
+      - text: 'Apache httpd, with `H2EarlyHints` and `H2EarlyHint`'
+        correct: true
+      - 'nginx, with `early_hints`'
+      - 'Traefik, with `http3`'
+    explain: 'nginx only passes the 103s a proxied or gRPC back end sends.'
+
+  - id: e-cmd-http2
+    kind: command
+    question: 'Write the directive that turns HTTP/2 on in a server.'
+    accept:
+      - http2 on;
+      - http2 on
+    pattern: '^http2\s+on;?$'
+    explain: 'Since 1.25.1; the listen parameter is deprecated.'
+
+  - id: e-cmd-quic
+    kind: command
+    question: 'Write the listen line for QUIC on port 443 with a UDP socket per worker.'
+    accept:
+      - listen 443 quic reuseport;
+      - listen 443 quic reuseport
+    pattern: '^listen\s+(\*:|0\.0\.0\.0:)?443\s+quic\s+reuseport;?$'
+    explain: 'Beside `listen 443 ssl;` in the same server.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-h2-h2c
+      title: HTTP/2 two ways
+      goal: |
+        The certificate `/home/learner/lab/certs/api.example.test.crt` (and its `.key`) is ready. Write `/etc/nginx/conf.d/api.conf` with two servers that answer `api` to every request: one for `api.example.test` on TCP 443 with TLS and HTTP/2, written the current way; and one on port 8096 without TLS that serves both HTTP/1.1 and cleartext HTTP/2 to clients with prior knowledge. Reload.
+      hints:
+        - "`http2 on;` in each server; `listen 443 ssl;` with the two `ssl_certificate` lines in the first, `listen 8096;` in the second."
+      setup: |
+        nlab cert api.example.test > /dev/null
+      checks:
+        - name: api.example.test answers over HTTP/2
+          run: curl -sS -m 10 -w ' %{http_version}' https://api.example.test/ 2>&1
+          match: 'api\s+2'
+          within: 30
+        - name: Port 8096 speaks HTTP/2 by prior knowledge
+          run: curl -sS -m 10 --http2-prior-knowledge -w ' %{http_version}' http://127.0.0.1:8096/ 2>&1
+          match: 'api\s+2'
+        - name: Port 8096 still speaks HTTP/1.1
+          run: curl -sS -m 10 --http1.1 -w ' %{http_version}' http://127.0.0.1:8096/ 2>&1
+          match: 'api\s+1\.1'
+        - name: No deprecated listen parameter
+          run: sudo nginx -t 2>&1 | grep -c 'deprecated'
+          expect: "0"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl;
+            server_name api.example.test;
+            ssl_certificate     /home/learner/lab/certs/api.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/api.example.test.key;
+            http2 on;
+            default_type text/plain;
+            return 200 "api\n";
+        }
+
+        server {
+            listen 8096;
+            http2 on;
+            default_type text/plain;
+            return 200 "api\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-h3
+      title: HTTP/3 with validation and a shared key
+      goal: |
+        The certificate `/home/learner/lab/certs/shop.example.test.crt` (and its `.key`) is ready. Make `/etc/nginx/quic/host.key`, 32 random bytes readable by root only. Write `/etc/nginx/conf.d/shop.conf` with a server for `shop.example.test` that listens on TCP 443 with TLS and HTTP/2 and on UDP 443 for QUIC with a socket per worker, answers `shop` at `/` and 404 elsewhere, advertises HTTP/3 on port 443 for an hour on every response, 404s included, validates client addresses with Retry, and uses the key file for its tokens. Reload.
+      hints:
+        - "`listen 443 quic reuseport;` and `listen 443 ssl;`; `add_header Alt-Svc 'h3=\":443\"; ma=3600' always;`"
+        - "`quic_retry on;` and `quic_host_key /etc/nginx/quic/host.key;`"
+        - "`sudo openssl rand -out /etc/nginx/quic/host.key 32`, then `chmod 600`."
+      setup: |
+        nlab cert shop.example.test > /dev/null
+      checks:
+        - name: The shop answers over HTTP/2
+          run: curl -sS -m 10 -w ' %{http_version}' https://shop.example.test/ 2>&1
+          match: 'shop\s+2'
+          within: 30
+        - name: A 404 carries Alt-Svc with h3 on port 443 for an hour
+          run: curl -sS -m 10 -o /dev/null -D - https://shop.example.test/missing 2>&1 | tr -d '\r' | grep -i -E '^(HTTP|alt-svc:)' | tr 'A-Z' 'a-z'
+          match: 'http/2 404\nalt-svc: h3=":443"; ?ma=3600'
+        - name: A QUIC handshake with ALPN h3 succeeds
+          run: timeout 10 openssl s_client -quic -alpn h3 -connect shop.example.test:443 < /dev/null 2>/dev/null | grep -E '^(Protocol:|ALPN protocol)'
+          expect: |
+            Protocol: QUICv1
+            ALPN protocol: h3
+        - name: One UDP socket per worker on port 443
+          run: s=$(ss -Hlun 'sport = :443' | wc -l); w=$(pgrep -c -P "$(cat /run/nginx.pid)"); [ "$s" -eq "$w" ] && echo "one per worker" || echo "$s sockets for $w workers"
+          expect: one per worker
+          within: 20
+        - name: The key file is root's, mode 600, and not empty
+          run: sudo stat -c '%a %U %s' /etc/nginx/quic/host.key 2>&1
+          match: '600 root [1-9][0-9]*'
+        - name: The running configuration validates addresses with that key
+          run: sudo nginx -T 2>/dev/null | grep -E '^\s*quic_(retry|host_key)\s' | tr -s ' ' | sed 's/^ //' | sort
+          expect: |
+            quic_host_key /etc/nginx/quic/host.key;
+            quic_retry on;
+      solution: |
+        sudo install -d -m 700 /etc/nginx/quic
+        sudo openssl rand -out /etc/nginx/quic/host.key 32
+        sudo chmod 600 /etc/nginx/quic/host.key
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        server {
+            listen 443 quic reuseport;
+            listen 443 ssl;
+            server_name shop.example.test;
+            ssl_certificate     /home/learner/lab/certs/shop.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/shop.example.test.key;
+            http2 on;
+            quic_retry on;
+            quic_host_key /etc/nginx/quic/host.key;
+            add_header Alt-Svc 'h3=":443"; ma=3600' always;
+            default_type text/plain;
+
+            location = / {
+                return 200 "shop\n";
+            }
+            location / {
+                return 404;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-hints
+      title: Early hints for page loads
+      goal: |
+        A back end on 127.0.0.1:8070 answers every request with a 103 Early Hints, then the page, and the certificate `/home/learner/lab/certs/www.example.test.crt` (and its `.key`) is ready. Write `/etc/nginx/conf.d/www.conf` with an HTTPS server for `www.example.test` on port 443 with HTTP/2 that passes every request to that back end, and passes its 103 only to navigations (`Sec-Fetch-Mode: navigate`) over HTTP/2 or HTTP/3. Reload.
+      hints:
+        - "`map $http_sec_fetch_mode $early_hints { navigate $http2$http3; }` at the top of the file."
+        - "`early_hints $early_hints;` with `proxy_pass http://127.0.0.1:8070;`."
+      setup: |
+        nlab cert www.example.test > /dev/null
+        mkdir -p /home/learner/lab/hints
+        cat > /home/learner/lab/hints/hints.py <<'EOF'
+        import http.server, sys, time
+
+        LINK = "</app.js>; rel=preload; as=script"
+        PAGE = b"<!doctype html>\n<script src=/app.js></script>\n<h1>www</h1>\n"
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self):
+                self.send_response_only(103)
+                self.send_header("Link", LINK)
+                self.end_headers()
+                time.sleep(0.2)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(PAGE)))
+                self.end_headers()
+                self.wfile.write(PAGE)
+
+            def log_message(self, *args):
+                pass
+
+        http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+        EOF
+        if ! curl -s -m 2 -o /dev/null http://127.0.0.1:8070/; then
+          p=/home/learner/lab/hints/hints.py
+          setsid python3 "$p" 8070 > /home/learner/lab/hints/log 2>&1 < /dev/null &
+        fi
+        i=0; until curl -s -m 2 -o /dev/null http://127.0.0.1:8070/ || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+      checks:
+        - name: An HTTP/2 navigation gets the 103 with its Link, then the page
+          run: |
+            curl -sS -m 10 --http2 -H 'Sec-Fetch-Mode: navigate' -D - -o /dev/null https://www.example.test/ 2>&1 | tr -d '\r' | grep -i -E '^(HTTP|link:)'
+          expect: |
+            HTTP/2 103
+            link: </app.js>; rel=preload; as=script
+            HTTP/2 200
+          within: 30
+        - name: A script request over HTTP/2 gets no 103
+          run: |
+            curl -sS -m 10 --http2 -H 'Sec-Fetch-Mode: no-cors' -D - -o /dev/null https://www.example.test/app.js 2>&1 | tr -d '\r' | grep -E '^HTTP'
+          expect: "HTTP/2 200"
+        - name: An HTTP/1.1 navigation gets no 103
+          run: |
+            curl -sS -m 10 --http1.1 -H 'Sec-Fetch-Mode: navigate' -D - -o /dev/null https://www.example.test/ 2>&1 | tr -d '\r' | grep -E '^HTTP'
+          expect: "HTTP/1.1 200 OK"
+      solution: |
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        map $http_sec_fetch_mode $early_hints {
+            navigate $http2$http3;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name www.example.test;
+            ssl_certificate     /home/learner/lab/certs/www.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/www.example.test.key;
+            http2 on;
+
+            location / {
+                early_hints $early_hints;
+                proxy_pass http://127.0.0.1:8070;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

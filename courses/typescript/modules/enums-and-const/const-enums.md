@@ -1,7 +1,7 @@
 ---
 id: const-enums
 title: "const enums"
-summary: "A `const enum` is an enum the compiler erases: instead of emitting a runtime object, it inlines each member's value at every use site, leaving `Color.Green` as a bare `1` in the output. That makes it the leanest enum there is — nothing survives to runtime — but the same trick is why it is often banned: a tool that compiles one file at a time, including Node's own type stripping and `isolatedModules`, cannot see the values to inline them. This lesson reads the inlined output, hits the `TS2748` and `TS2475` walls, and explains when a const enum is worth it and when to reach for an `as const` object instead."
+summary: "A `const enum` is an enum the compiler erases: instead of emitting a runtime object, it inlines each member's value at every use site, leaving `Color.Green` as a bare `1` in the output. That makes it the leanest enum there is (nothing survives to runtime) but the same trick is why it is often banned: a tool that compiles one file at a time, including Node's own type stripping and `isolatedModules`, cannot see the values to inline them. This lesson reads the inlined output, hits the `TS2748` and `TS2475` walls, and explains when a const enum is worth it and when to reach for an `as const` object instead."
 minutes: 22
 objectives:
   - "Declare a `const enum` and read the inlined values in the emitted JavaScript"
@@ -20,7 +20,7 @@ resources:
   - title: "esbuild: TypeScript content type"
     url: https://esbuild.github.io/content-types/#typescript
     kind: docs
-    note: "A single-file bundler's own note on const enums — it inlines them within a file but cannot across files, which is the whole reason `isolatedModules` exists."
+    note: "A single-file bundler's own note on const enums. It inlines them within a file but cannot across files, which is the whole reason `isolatedModules` exists."
   - title: "Node.js: Running TypeScript natively"
     url: https://nodejs.org/api/typescript.html
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## An enum that leaves nothing behind
 
-The enums in the last lesson each compiled to a runtime object. A `const enum` does not. You write `const` before `enum`, and the compiler responds by **inlining** every member access — replacing `Color.Green` with the literal value it stands for — and emitting no object at all:
+The enums in the last lesson each compiled to a runtime object. A `const enum` does not. You write `const` before `enum`, and the compiler responds by **inlining** every member access (replacing `Color.Green` with the literal value it stands for) and emitting no object at all:
 
 ```console runnable
 $ mkdir -p ~/lab/enums-and-const/const-enums
@@ -66,23 +66,23 @@ $ node colors.js
 2
 ```
 
-As with every enum, you compile first — a `const enum` is still enum syntax, so `node colors.ts` fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` just as a regular one does.
+As with every enum, you compile first: a `const enum` is still enum syntax, so `node colors.ts` fails with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` just as a regular one does.
 
 ```quiz
 id: ce-inline
 question: "What does the compiler emit for `console.log(Color.Blue)` from a `const enum Color { Red, Green, Blue }`?"
 options:
-  - text: "`console.log(2 /* Color.Blue */)` — the value is inlined, with no enum object"
+  - text: "`console.log(2 /* Color.Blue */)`: the value is inlined, with no enum object"
     correct: true
-  - "`console.log(Color.Blue)` — unchanged, with a `Color` object defined above"
-  - "`console.log(\"Blue\")` — the name is inlined"
+  - "`console.log(Color.Blue)`: unchanged, with a `Color` object defined above"
+  - "`console.log(\"Blue\")`: the name is inlined"
   - "A compile error; `const enum` cannot be logged"
 explain: "A const enum inlines each member access as its literal value and emits no runtime object. `Color.Blue` becomes the number `2`, annotated with a comment."
 ```
 
 ## No object means no object
 
-The inlining has a consequence that trips people up. Since a const enum emits nothing, there is no `Color` value at runtime — so you cannot use the enum name anywhere except in a member or index access. Try to pass the whole thing to a function, or iterate it, and the compiler stops you before you ever run:
+The inlining has a consequence that trips people up. Since a const enum emits nothing, there is no `Color` value at runtime, so you cannot use the enum name anywhere except in a member or index access. Try to pass the whole thing to a function, or iterate it, and the compiler stops you before you ever run:
 
 ```console runnable
 $ cat > whole.ts <<'EOF'
@@ -99,11 +99,11 @@ $ tsc --noEmit whole.ts
 whole.ts(6,27): error TS2475: 'const' enums can only be used in property or index access expressions or the right hand side of an import declaration or export assignment or type query.
 ```
 
-`TS2475` is the compiler telling you the truth: `Color` is not a value you can hand around, only a set of names to reach into. A regular enum would let `Object.values(Color)` work, because its object is really there. With a const enum there is nothing to iterate, no reverse mapping, no keys — you traded all of that away for zero footprint.
+`TS2475` is the compiler telling you the truth: `Color` is not a value you can hand around, only a set of names to reach into. A regular enum would let `Object.values(Color)` work, because its object is really there. With a const enum there is nothing to iterate, no reverse mapping, no keys: you traded all of that away for zero footprint.
 
 ## Why single-file tools ban it
 
-The inlining works because `tsc`, compiling your whole program, knows that `Color.Green` is `1`. But not every tool has that whole-program view. Bundlers like esbuild and swc, Babel, and Node's own type stripping compile **one file at a time**. If `Color` is declared in one file and used in another, a single-file tool processing the second file has no idea what `Color.Green` is — it never saw the declaration — so it cannot inline it.
+The inlining works because `tsc`, compiling your whole program, knows that `Color.Green` is `1`. But not every tool has that whole-program view. Bundlers like esbuild and swc, Babel, and Node's own type stripping compile **one file at a time**. If `Color` is declared in one file and used in another, a single-file tool processing the second file has no idea what `Color.Green` is (it never saw the declaration), so it cannot inline it.
 
 TypeScript has a flag that enforces this discipline, `isolatedModules`, which makes the compiler reject anything a single-file tool could not handle. Turn it on and a const enum access from an ambient declaration is an error:
 
@@ -122,7 +122,7 @@ $ tsc --noEmit --isolatedModules ambient.ts
 ambient.ts(6,11): error TS2748: Cannot access ambient const enums when 'isolatedModules' is enabled.
 ```
 
-`TS2748` says it plainly: under `isolatedModules`, an ambient const enum is off limits, because a file-at-a-time compiler cannot inline a value whose declaration lives elsewhere. Most modern build setups — anything using a bundler or `tsc --isolatedModules` for safety — turn this flag on, which is why const enums are frequently disallowed by a project's lint rules or simply impossible to use.
+`TS2748` says it plainly: under `isolatedModules`, an ambient const enum is off limits, because a file-at-a-time compiler cannot inline a value whose declaration lives elsewhere. Most modern build setups (anything using a bundler or `tsc --isolatedModules` for safety) turn this flag on, which is why const enums are frequently disallowed by a project's lint rules or simply impossible to use.
 
 ```quiz
 id: ce-isolated
@@ -138,13 +138,13 @@ explain: "Const enums work by inlining values at compile time, which needs the w
 
 ## When to use one
 
-A const enum pays off in a narrow case: a set of constants used heavily **within a single compilation**, where you compile with `tsc` (not a single-file bundler) and you want the inlined values to carry zero runtime weight — a hot loop indexing by enum, say. Outside that, the cost usually outweighs the saving. You lose the runtime object, you cannot use it across tools, and the footprint of a regular enum is small anyway.
+A const enum pays off in a narrow case: a set of constants used heavily **within a single compilation**, where you compile with `tsc` (not a single-file bundler) and you want the inlined values to carry zero runtime weight (a hot loop indexing by enum, say). Outside that, the cost usually outweighs the saving. You lose the runtime object, you cannot use it across tools, and the footprint of a regular enum is small anyway.
 
 For most "a fixed set of named values" needs, the handbook now steers you toward a plain object frozen with `as const`, which keeps a real runtime value, works with every tool, and still gives you a precise union type. That is the subject of the *as const objects* lesson, and the broader choice between all these tools is this module's last lesson, on modeling closed sets.
 
 ```mistakes
 - **Using a const enum across modules under a bundler.** esbuild, swc, and Babel compile one file at a time and cannot inline it. Expect broken output or an `isolatedModules` error.
-- **Expecting a runtime object.** A const enum emits nothing. `Object.values`, `Object.keys`, and reverse lookups all fail with `TS2475` — there is no object to read.
+- **Expecting a runtime object.** A const enum emits nothing. `Object.values`, `Object.keys`, and reverse lookups all fail with `TS2475`: there is no object to read.
 - **Reaching for `const` on every enum for speed.** The saving is tiny and the restrictions are real. Use a plain enum, or an `as const` object, unless you have measured a reason.
 - **Forgetting it is still enum syntax.** `node file.ts` cannot strip a `const enum` any more than a regular one. Compile first.
 ```
@@ -166,7 +166,7 @@ setup: |
   mkdir -p /home/learner/lab/enums-and-const/const-enums
 hints:
   - '`Size.Large` is the third member, value `2`.'
-  - 'Compile with `tsc size.ts`, then read `size.js` — the value is inlined as `2`.'
+  - 'Compile with `tsc size.ts`, then read `size.js`: the value is inlined as `2`.'
   - 'A const enum emits no `var Size` object; grep the emitted file to prove it.'
 checks:
   - name: The inlined value runs

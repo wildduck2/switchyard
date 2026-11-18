@@ -1,0 +1,310 @@
+id: event-driven-patterns-exam
+title: "[[event-driven-patterns]] exam: Event-driven patterns"
+intro: |
+  The theory part asks about events and commands, notification and carried state, event sourcing, CQRS, sagas, request-reply on a log, and how other systems handle them. The practical part asks you to rebuild state from an event-sourced topic, run a command handler and a projector to an up-to-date read side, and settle a saga with a compensation.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-four
+    question: 'Which of these is not one of the four patterns Fowler separates under "event-driven"?'
+    options:
+      - 'Event notification'
+      - 'Event-carried state transfer'
+      - 'Event sourcing'
+      - text: 'Exactly-once delivery'
+        correct: true
+    explain: 'The fourth is CQRS.'
+
+  - id: e-command
+    question: 'What distinguishes a command from an event?'
+    options:
+      - 'Commands are in headers, events in values'
+      - text: 'A command asks one receiver to do something and may be refused; an event states a fact any number of consumers may react to'
+        correct: true
+      - 'Commands are compacted, events are not'
+      - 'Kafka delivers commands exactly once'
+    explain: 'Kafka stores both the same way; the difference is who depends on whom.'
+
+  - id: e-passive
+    question: 'What does Fowler call an event that the sender relies on one receiver acting on?'
+    options:
+      - 'A domain event'
+      - text: 'A passive-aggressive command'
+        correct: true
+      - 'A tombstone'
+      - 'A thin event'
+    explain: 'It should be a command, so the dependency is visible.'
+
+  - id: e-notify-cost
+    question: 'Under event notification, what does each consumer typically do after receiving an event?'
+    options:
+      - 'Nothing more; the event has the data'
+      - text: 'Calls the source back for the data, which makes it depend on the source being up'
+        correct: true
+      - 'Reads a compacted topic'
+      - 'Replies on a reply topic'
+    explain: 'The notification carries an id; the state is still in the source.'
+
+  - id: e-carried
+    question: 'A shipping service keeps a local copy of customers from a compacted topic of full states. The customer service goes down. What happens to shipping?'
+    options:
+      - 'It stops printing labels'
+      - text: 'It keeps working from its copy, which may be slightly stale'
+        correct: true
+      - 'Kafka blocks its reads'
+      - 'It falls back to event notification'
+    explain: 'Resilience is what carried state buys; freshness is what it costs.'
+
+  - id: e-es-store
+    question: 'In event sourcing, what is the record of truth?'
+    options:
+      - 'The current-state table'
+      - text: 'The sequence of events; the state is derived from it'
+        correct: true
+      - 'The latest snapshot'
+      - 'The read models'
+    explain: 'Snapshots and read models are caches of the events.'
+
+  - id: e-es-compact
+    question: 'An event-sourced topic of account events is configured with cleanup.policy=compact. What goes wrong?'
+    options:
+      - 'Nothing; compaction keeps every event'
+      - text: 'Only the latest event per account is kept, so balances rebuilt from the topic are wrong'
+        correct: true
+      - 'The topic cannot be read from offset 0'
+      - 'Events are reordered'
+    explain: 'Events are changes; compaction suits full states only.'
+
+  - id: e-es-retention
+    question: 'Which topic setting does an event store need that a broker''s default does not give?'
+    options:
+      - 'min.insync.replicas=1'
+      - text: 'retention.ms=-1, so events are never deleted by age'
+        correct: true
+      - 'cleanup.policy=compact'
+      - 'segment.ms=-1'
+    explain: 'The default log.retention.hours is 168, a week.'
+
+  - id: e-es-correct
+    question: 'A deposit event was recorded in error. What does an event-sourced system do?'
+    options:
+      - 'Deletes the record with kafka-delete-records.sh'
+      - 'Rewrites the event in place'
+      - text: 'Appends a reversing event, so the history shows the mistake and its correction'
+        correct: true
+      - 'Compacts the topic'
+    explain: 'Fowler: reversal is simplest when the event is a difference.'
+
+  - id: e-es-snapshot
+    question: 'What must a snapshot store besides the state?'
+    options:
+      - 'The producer id'
+      - text: 'The offset of the next event to apply, saved together with the state'
+        correct: true
+      - 'The consumer group name'
+      - 'Nothing'
+    explain: 'Otherwise a resumed rebuild double-counts or skips.'
+
+  - id: e-es-race
+    question: 'Two handlers append withdrawals for one account to a Kafka topic, each having checked the same old balance. What does Kafka lack that would prevent the overdraft?'
+    options:
+      - 'Idempotent producers'
+      - text: 'A conditional append that fails if the entity has changed since it was read'
+        correct: true
+      - 'Transactions'
+      - 'Compression'
+    explain: 'Kafka designs route each entity''s commands to a single writer instead; KurrentDB has the conditional append.'
+
+  - id: e-cqrs-what
+    question: 'What does CQRS separate?'
+    options:
+      - 'Topics from partitions'
+      - text: 'The model that handles commands from the models that answer queries'
+        correct: true
+      - 'Producers from brokers'
+      - 'Commands from their ids'
+    explain: '"Separate data structures for reading and writing information."'
+
+  - id: e-cqrs-writer
+    question: 'How does a Kafka CQRS design give each account a single writer?'
+    options:
+      - 'A lock in ZooKeeper'
+      - text: 'Commands keyed by account, so each account''s commands go to one partition owned by one handler in the group'
+        correct: true
+      - 'A compacted command topic'
+      - 'One topic per account'
+    explain: 'Partition ownership is the single writer.'
+
+  - id: e-cqrs-lag
+    question: 'Right after a withdrawal is decided, the read model still shows the old balance. What is this?'
+    options:
+      - 'Data loss'
+      - text: 'The read side''s eventual consistency: the projector has not applied the event yet'
+        correct: true
+      - 'A duplicate command'
+      - 'A compaction bug'
+    explain: 'Return the result with the command, or wait until the read side passes the event''s offset.'
+
+  - id: e-cqrs-when
+    question: 'Where does Fowler advise using CQRS?'
+    options:
+      - 'In every microservice'
+      - text: 'Only on specific portions of a system; for most systems it adds risky complexity'
+        correct: true
+      - 'Wherever event sourcing is not used'
+      - 'In every system with more reads than writes'
+    explain: 'Many systems fit CRUD and should stay CRUD.'
+
+  - id: e-saga
+    question: 'In a saga, how is a completed step undone when a later step fails?'
+    options:
+      - 'A distributed rollback'
+      - 'Aborting a Kafka transaction'
+      - text: 'A compensating transaction, a new step that undoes its effect'
+        correct: true
+      - 'Deleting the events'
+    explain: 'A refund for a charge; others may have seen the charge meanwhile.'
+
+  - id: e-choreo
+    question: 'What distinguishes choreography from orchestration?'
+    options:
+      - text: 'In choreography each service reacts to the others'' events; in orchestration one coordinator sends commands to the participants'
+        correct: true
+      - 'Choreography needs no compensations'
+      - 'Orchestration needs no correlation id'
+      - 'Choreography works only on one partition'
+    explain: 'Choreography hides the flow in the events; orchestration puts it in one place.'
+
+  - id: e-rr-stale
+    question: 'Why do requests "outlive their requesters" on Kafka?'
+    options:
+      - 'Producers retry for ever'
+      - text: 'The log keeps requests for the retention period, so a responder that was down answers requests whose clients gave up'
+        correct: true
+      - 'Consumers never commit'
+      - 'Reply topics are compacted'
+    explain: 'A deadline header lets the responder skip them.'
+
+  - id: e-rr-cid
+    kind: command
+    question: 'With kcat, print the headers of every record in the topic price-replies-a, one line per record, from the beginning, exiting at the end of the partition.'
+    accept:
+      - "kcat -b localhost:9092 -C -t price-replies-a -o beginning -e -f '%h\\n'"
+      - "kcat -b localhost:9092 -C -t price-replies-a -o beginning -e -q -f '%h\\n'"
+    pattern: '^kcat -b localhost:9092 -C -t price-replies-a -o beginning -e (-q )?-f ''%h\\n''$'
+    placeholder: kcat -b localhost:9092 -C …
+
+  - id: e-others
+    question: 'Which system answers a request to a subject nobody listens on with an immediate "no responders" status?'
+    options:
+      - 'Kafka'
+      - 'RabbitMQ with direct reply-to'
+      - text: 'NATS'
+        correct: true
+      - 'KurrentDB'
+    explain: 'On Kafka such a request just waits in the log until the requester times out.'
+
+  - id: e-direct
+    question: 'What does RabbitMQ''s direct reply-to give up in exchange for not creating reply queues?'
+    options:
+      - 'Correlation ids'
+      - text: 'Durability: replies are dropped if the requesting client disconnects, so delivery is at-most-once'
+        correct: true
+      - 'Ordering of requests'
+      - 'The reply-to property'
+    explain: 'The opposite trade from Kafka''s, where every request and reply is kept.'
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Starting the practical part creates their topics and installs the module's scripts in `~/lab/cqrs` and `~/lab/saga`.
+  setup: |
+    @include shared/edp.sh
+    labdir es
+    labdir cqrs
+    labdir saga
+    @include shared/cqrs.sh
+    @include shared/saga.sh
+    fresh_topic exam-ledger 1 --config retention.ms=-1
+    printf '%s\n' 'x-1|{"type":"AccountOpened","account":"x-1"}' 'x-2|{"type":"AccountOpened","account":"x-2"}' 'x-1|{"type":"MoneyDeposited","account":"x-1","amount":500}' 'x-2|{"type":"MoneyDeposited","account":"x-2","amount":70}' 'x-1|{"type":"MoneyWithdrawn","account":"x-1","amount":120}' 'x-1|{"type":"MoneyDeposited","account":"x-1","amount":30}' 'x-2|{"type":"MoneyWithdrawn","account":"x-2","amount":20}' 'x-1|{"type":"DepositReversed","account":"x-1","amount":30,"reverses":5}' | kcat -b localhost:9092 -P -t exam-ledger -K'|' 2>/dev/null
+    fresh_topic account-commands 1
+    fresh_topic account-events 1 --config retention.ms=-1
+    fresh_topic account-balances 1 --config cleanup.policy=compact
+    printf '%s\n' 'y-1|{"id":"k-1","type":"Deposit","account":"y-1","amount":200}' 'y-1|{"id":"k-2","type":"Withdraw","account":"y-1","amount":250}' 'y-2|{"id":"k-3","type":"Deposit","account":"y-2","amount":90}' 'y-1|{"id":"k-4","type":"Withdraw","account":"y-1","amount":150}' 'y-2|{"id":"k-3","type":"Deposit","account":"y-2","amount":90}' 'y-2|{"id":"k-5","type":"Withdraw","account":"y-2","amount":40}' | kcat -b localhost:9092 -P -t account-commands -K'|' 2>/dev/null
+    fresh_topic orders 1
+    fresh_topic payments 1
+    fresh_topic shipments 1
+  tasks:
+    - id: p-replay
+      title: Replay a ledger
+      goal: |
+        The topic `exam-ledger` (one partition) holds the events of two accounts, JSON values with `type`, `account` and, except `AccountOpened`, an `amount`. `AccountOpened` starts a balance at 0, `MoneyDeposited` adds, `MoneyWithdrawn` and `DepositReversed` subtract. Write `~/lab/es/ledger.json`: one JSON object of account to balance after every event. Then write `~/lab/es/ledger-at-4.json`: the same, after only the events at offsets 0 to 4.
+      folder: /home/learner/lab/es
+      hints:
+        - "`kcat ... -o beginning -e -q -f '%s\\n' | jq -s -c 'reduce .[] as $e ({}; ...)'`"
+        - "`-c 5` stops after five records, offsets 0 to 4."
+      checks:
+        - name: ledger.json holds the final balances
+          run: jq -S -c . /home/learner/lab/es/ledger.json
+          expect: '{"x-1":380,"x-2":50}'
+        - name: ledger-at-4.json holds the balances after offset 4
+          run: jq -S -c . /home/learner/lab/es/ledger-at-4.json
+          expect: '{"x-1":380,"x-2":70}'
+      solution: |
+        kcat -b localhost:9092 -C -t exam-ledger -o beginning -e -q -f '%s\n' 2>/dev/null | jq -s -c 'reduce .[] as $e ({}; if $e.type == "AccountOpened" then .[$e.account] = 0 elif $e.type == "MoneyDeposited" then .[$e.account] += $e.amount elif $e.type == "MoneyWithdrawn" or $e.type == "DepositReversed" then .[$e.account] -= $e.amount else . end)' > ~/lab/es/ledger.json
+        kcat -b localhost:9092 -C -t exam-ledger -o beginning -c 5 -e -q -f '%s\n' 2>/dev/null | jq -s -c 'reduce .[] as $e ({}; if $e.type == "AccountOpened" then .[$e.account] = 0 elif $e.type == "MoneyDeposited" then .[$e.account] += $e.amount elif $e.type == "MoneyWithdrawn" or $e.type == "DepositReversed" then .[$e.account] -= $e.amount else . end)' > ~/lab/es/ledger-at-4.json
+
+    - id: p-cqrs
+      title: An up-to-date read side
+      goal: |
+        `account-commands` holds six commands for `y-1` and `y-2`, one of them a retry. With the module's `~/lab/cqrs/handler.sh` and `~/lab/cqrs/project.sh`, decide every command once and bring the read model `account-balances` up to date. Then write `~/lab/cqrs/answers.txt` with the read side's answers for `y-1` and `y-2`, one per line, from `~/lab/cqrs/balance.sh`.
+      folder: /home/learner/lab/cqrs
+      hints:
+        - "`sh handler.sh`, then `sh project.sh`, then `sh balance.sh y-1` and `sh balance.sh y-2`."
+      checks:
+        - name: one decision per command id
+          run: kcat -b localhost:9092 -C -t account-events -o beginning -e -q -f '%s\n' 2>/dev/null | jq -r '"\(.command) \(.type)"' | sort
+          expect: |
+            k-1 MoneyDeposited
+            k-2 WithdrawalRejected
+            k-3 MoneyDeposited
+            k-4 MoneyWithdrawn
+            k-5 MoneyWithdrawn
+        - name: the read side answers y-1 50 and y-2 50
+          run: cat /home/learner/lab/cqrs/answers.txt
+          expect: |
+            y-1 50
+            y-2 50
+      solution: |
+        cd ~/lab/cqrs
+        sh handler.sh
+        sh project.sh
+        { sh balance.sh y-1; sh balance.sh y-2; } > answers.txt
+
+    - id: p-saga
+      title: Settle a saga
+      goal: |
+        The topics `orders`, `payments` and `shipments` are empty, and `~/lab/saga` holds the module's scripts. Place three orders: `o-91` for `ada`, 200, `lamp`; `o-92` for `grace`, 50, `tea`; `o-93` for `linus`, 650, `tea`. Run the services until a full round adds nothing. The lamp's charge must end refunded.
+      folder: /home/learner/lab/saga
+      hints:
+        - "`sh place.sh o-91 ada 200 lamp`, and so on; then rounds of `sh payment.sh; sh shipping.sh; sh orders.sh`."
+      checks:
+        - name: payments holds 2 accepted, 1 declined, 1 refunded
+          run: kcat -b localhost:9092 -C -t payments -o beginning -e -q -f '%s\n' 2>/dev/null | jq -r .type | sort | uniq -c | awk '{print $2, $1}'
+          expect: |
+            PaymentAccepted 2
+            PaymentDeclined 1
+            PaymentRefunded 1
+        - name: each order is closed once
+          run: kcat -b localhost:9092 -C -t orders -o beginning -e -q -f '%s\n' 2>/dev/null | jq -r 'select(.type != "OrderPlaced") | "\(.order) \(.type)"' | sort
+          expect: |
+            o-91 OrderCancelled
+            o-92 OrderConfirmed
+            o-93 OrderCancelled
+      solution: |
+        cd ~/lab/saga
+        sh place.sh o-91 ada 200 lamp
+        sh place.sh o-92 grace 50 tea
+        sh place.sh o-93 linus 650 tea
+        for round in 1 2 3; do sh payment.sh; sh shipping.sh; sh orders.sh; done

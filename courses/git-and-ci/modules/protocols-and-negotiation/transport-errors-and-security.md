@@ -60,7 +60,7 @@ upstream	ssh://127.0.0.1:2244/srv.git (push)
 
 Three pieces. A bare `srv.git` with two branches and an annotated tag; a clone `work` with one commit of its own and a branch `behind` deliberately parked a commit back; and `bin`, holding two stand-ins for `git upload-pack` that we will come to.
 
-Note the second remote. `upstream` points at an SSH address on port 2244, and nothing in this machine listens there — that is the broken remote this lesson diagnoses and repairs at the end.
+Note the second remote. `upstream` points at an SSH address on port 2244, and nothing in this machine listens there: that is the broken remote this lesson diagnoses and repairs at the end.
 
 ## The push report a script can read
 
@@ -99,9 +99,9 @@ $ git -C p1.git for-each-ref --format="%(refname)" refs/heads
 refs/heads/main
 ```
 
-`git push` writes for a person. `git push --porcelain` writes for a program: one line per ref, three tab-separated fields, and a first field that is a single character saying what happened. The four you will meet are here — a space for an update that went through, `=` for a ref already at that value, `!` for a refusal, and `-` for a deletion — and the block ends with `Done`.
+`git push` writes for a person. `git push --porcelain` writes for a program: one line per ref, three tab-separated fields, and a first field that is a single character saying what happened. The four you will meet are here (a space for an update that went through, `=` for a ref already at that value, `!` for a refusal, and `-` for a deletion), and the block ends with `Done`.
 
-Read the refused push carefully. The human-readable hints still go to standard error, the porcelain line still arrives, and the status is 1. That combination is the point: a script that only looks at the exit status knows *something* failed, and a script that parses the porcelain lines knows *which ref* failed and why. The server copy ends with one branch, `main`, still at the commit the first push put there — the refusal changed nothing, and the deletion that followed it did.
+Read the refused push carefully. The human-readable hints still go to standard error, the porcelain line still arrives, and the status is 1. That combination is the point: a script that only looks at the exit status knows *something* failed, and a script that parses the porcelain lines knows *which ref* failed and why. The server copy ends with one branch, `main`, still at the commit the first push put there: the refusal changed nothing, and the deletion that followed it did.
 
 ## What verbose adds
 
@@ -122,7 +122,7 @@ fatal: couldn't find remote ref refs/heads/nope
 status 128
 ```
 
-An ordinary fetch prints only what changed, which is usually what you want and occasionally what hides the problem. `--verbose` adds a line per ref it considered, so the up-to-date ones become visible — useful when you are asking *why did my branch not move* and the answer is that the remote-tracking ref was already there.
+An ordinary fetch prints only what changed, which is usually what you want and occasionally what hides the problem. `--verbose` adds a line per ref it considered, so the up-to-date ones become visible, useful when you are asking *why did my branch not move* and the answer is that the remote-tracking ref was already there.
 
 The last command is the shape of most transport trouble: a ref that is not on the server at all. The message names the ref it could not find and the status is 128, and no amount of verbosity changes either.
 
@@ -181,9 +181,9 @@ From ../h
 status 0
 ```
 
-`uploadpack.hideRefs` takes a prefix and leaves every matching ref out of the advertisement. `git ls-remote` no longer lists `internal` — the tag and its peeled line are untouched — and a fetch of that branch by name fails the same way a fetch of a branch that never existed does, because from the client's side the two are indistinguishable.
+`uploadpack.hideRefs` takes a prefix and leaves every matching ref out of the advertisement. `git ls-remote` no longer lists `internal` (the tag and its peeled line are untouched) and a fetch of that branch by name fails the same way a fetch of a branch that never existed does, because from the client's side the two are indistinguishable.
 
-Then the part worth knowing. Ask for the branch's *object* rather than its name and protocol v0 refuses — the message is that the server does not allow a request for an unadvertised object — while protocol v2, the default since Git 2.26, hands it over and the commit lands in `FETCH_HEAD`. Git's own documentation says why, in the SECURITY section printed above: the fetch and push protocols are not built to stop one side taking data the other did not mean to share, and the advice is to keep private data in another repository. `uploadpack.hideRefs` tidies an advertisement; it is not an access control.
+Then the part worth knowing. Ask for the branch's *object* rather than its name and protocol v0 refuses (the message is that the server does not allow a request for an unadvertised object) while protocol v2, the default since Git 2.26, hands it over and the commit lands in `FETCH_HEAD`. Git's own documentation says why, in the SECURITY section printed above: the fetch and push protocols are not built to stop one side taking data the other did not mean to share, and the advice is to keep private data in another repository. `uploadpack.hideRefs` tidies an advertisement; it is not an access control.
 
 The last pair shows the knob that opens the v0 door too. `uploadpack.allowTipSHA1InWant` tells upload-pack to accept a want for the tip of a hidden ref, and after it is set the v0 fetch succeeds as well. Set it when a workflow genuinely needs to fetch by object name, and leave it alone otherwise. [[hosting-and-transports]] is where this server lives; this is the lesson that says what it will and will not keep to itself.
 
@@ -220,7 +220,7 @@ in-pack: 8
 
 Two failures that look alike and are not. A filter-spec Git cannot parse is fatal and local: nothing is sent, the message names the spec, and the status is 128. A filter the *server* will not honour is a warning: the fetch goes ahead unfiltered, the status is 0, and twelve objects arrive where eight were expected.
 
-The middle command is the mistake that follows from that. `uploadpack.allowFilter` is read by the server, so setting it on the client — here with `-c` on the fetching repository — changes nothing at all. Check the object count, not the command line; the same advice as in [[sparse-and-partial]], arrived at from the error messages instead.
+The middle command is the mistake that follows from that. `uploadpack.allowFilter` is read by the server, so setting it on the client (here with `-c` on the fetching repository) changes nothing at all. Check the object count, not the command line; the same advice as in [[sparse-and-partial]], arrived at from the error messages instead.
 
 ## An address nothing answers on
 
@@ -251,7 +251,7 @@ and the repository exists.
 status 128
 ```
 
-`upstream` resolves, connects and fails: `ssh` reports the refused connection with the host and port it tried, and Git adds its own two-part complaint about access rights and the repository existing. That second message is generic by necessity — Git cannot tell a wrong path from a wrong key from a closed port — so the line above it is the one that carries the diagnosis.
+`upstream` resolves, connects and fails: `ssh` reports the refused connection with the host and port it tried, and Git adds its own two-part complaint about access rights and the repository existing. That second message is generic by necessity (Git cannot tell a wrong path from a wrong key from a closed port), so the line above it is the one that carries the diagnosis.
 
 Which is why the next two commands matter. Replacing `ssh` with a command that simply fails removes that line, and Git's complaint is identical for a refused connection, a rejected key and a program that does nothing. The first attempt does not even get that far: Git guesses how to drive the command from its name, decides `/bin/false` is of the simple variety that takes no port argument, and refuses to build a command line. `GIT_SSH_VARIANT=ssh` overrides the guess and the attempt proceeds to the same dead end. When a fetch over SSH fails, run the SSH command by hand before suspecting Git.
 
@@ -304,7 +304,7 @@ Both wrappers stand in for `git upload-pack` with `--upload-pack`, and both stop
 
 The second goes further. It forwards the server's answer until the pack has started and then drops the connection with the pack a few hundred bytes in. That produces the trio you will see in the wild: an unexpected disconnect while reading a side-band packet, an early end-of-file, and `index-pack` finishing with nothing usable. A fetch through the same wrapper reports the same disconnect but a different second line, because that attempt lost the connection while reading the pack header rather than the pack body.
 
-Now the part that is easy to take on trust and worth seeing. The failed clone left no directory. The failed fetch left a repository with no objects, nothing in the pack directory, and a clean `git fsck` — the notice is only Git saying the repository has no refs yet. A transfer that dies mid-pack is written to a temporary file and indexed before anything is moved into place, so an interrupted transfer costs you the transfer and nothing else. [[maintenance-and-integrity]] is where `fsck` earns its keep; here it is the proof that there is nothing to clean up.
+Now the part that is easy to take on trust and worth seeing. The failed clone left no directory. The failed fetch left a repository with no objects, nothing in the pack directory, and a clean `git fsck`: the notice is only Git saying the repository has no refs yet. A transfer that dies mid-pack is written to a temporary file and indexed before anything is moved into place, so an interrupted transfer costs you the transfer and nothing else. [[maintenance-and-integrity]] is where `fsck` earns its keep; here it is the proof that there is nothing to clean up.
 
 ## Putting it back
 
@@ -336,9 +336,9 @@ $ git -C srv.git fsck --connectivity-only; print "status $?"
 status 0
 ```
 
-Four repairs, in the order the lesson broke things. The two `uploadpack` settings come off `h.git` — `config unset` says nothing when it succeeds, and listing the local configuration for them afterwards prints nothing and exits 1, which is how you prove a setting is gone rather than merely overridden. The advertisement carries both branches again.
+Four repairs, in the order the lesson broke things. The two `uploadpack` settings come off `h.git`: `config unset` says nothing when it succeeds, and listing the local configuration for them afterwards prints nothing and exits 1, which is how you prove a setting is gone rather than merely overridden. The advertisement carries both branches again.
 
-Then the remote: `git remote set-url` points `upstream` at the repository it should have named all along, and the fetch that failed twice brings in two branches. Both repositories answer `git fsck` with silence and a zero status, the bare one checked with `--connectivity-only` because that is the cheap question — are the objects I have joined up — rather than the expensive one.
+Then the remote: `git remote set-url` points `upstream` at the repository it should have named all along, and the fetch that failed twice brings in two branches. Both repositories answer `git fsck` with silence and a zero status, the bare one checked with `--connectivity-only` because that is the cheap question (are the objects I have joined up) rather than the expensive one.
 
 That silence is the end of the module. You have driven every transport Git has, read the packets both ways, watched negotiation narrow a transfer, filtered one, cut one in half, and broken and repaired the configuration around them. What is left is the one thing a transport cannot do for you: a copy that lives somewhere else, which is where [[bundles-and-backups]] begins.
 
@@ -503,7 +503,7 @@ goal: |
 hints:
   - 'The refused line comes from `ssh`, not from Git: it is the one above Git''s own two-part complaint.'
   - '`git remote set-url upstream "$PWD/srv.git"` repairs it, and `git remote get-url upstream` reads it back.'
-  - '`git for-each-ref --format="%(refname:short)" refs/remotes/upstream` lists what the fetch created — including the remote''s HEAD, which is not a branch — and `paste -sd" " -` joins the lines.'
+  - '`git for-each-ref --format="%(refname:short)" refs/remotes/upstream` lists what the fetch created (including the remote''s HEAD, which is not a branch) and `paste -sd" " -` joins the lines.'
 checks:
   - name: The port was closed
     run: "cd /home/learner/lab/protocols-and-negotiation/repair && cat refused.txt"
@@ -542,14 +542,14 @@ options:
   - text: "The number of objects sent for that ref"
   - text: "A severity, where `!` means a warning and the push still succeeded"
 explain: |
-  The porcelain form gives one tab-separated line per ref with a status character, the source and destination refspec, and the result — a range for an update, or a bracketed reason for anything else — then a final `Done`. A refused push still prints its line and exits 1, so a script can report which ref was refused instead of only that the push failed.
+  The porcelain form gives one tab-separated line per ref with a status character, the source and destination refspec, and the result (a range for an update, or a bracketed reason for anything else), then a final `Done`. A refused push still prints its line and exits 1, so a script can report which ref was refused instead of only that the push failed.
 ```
 
 ```quiz
 id: te-hiderefs-limits
 question: "You set `uploadpack.hideRefs` for a branch holding data you do not want clients to see. What have you actually done?"
 options:
-  - text: "Removed the ref from the advertisement — so it cannot be fetched by name — while the objects behind it remain reachable by object name, which is why Git's documentation says to keep private data in another repository"
+  - text: "Removed the ref from the advertisement (so it cannot be fetched by name) while the objects behind it remain reachable by object name, which is why Git's documentation says to keep private data in another repository"
     correct: true
   - text: "Encrypted the ref so that only authenticated clients can read it"
   - text: "Made the branch and all of its objects unreachable over every protocol version"
@@ -562,13 +562,13 @@ explain: |
 id: te-filter-ignored
 question: "A fetch with `--filter=blob:none` exits 0 but brings every blob. What is the most likely cause, and how would you tell?"
 options:
-  - text: "The server declined the filter and warned instead of failing, so check the object count rather than the exit status — and remember `uploadpack.allowFilter` is read by the server, not the client"
+  - text: "The server declined the filter and warned instead of failing, so check the object count rather than the exit status, and remember `uploadpack.allowFilter` is read by the server, not the client"
     correct: true
   - text: "The filter-spec was invalid, which Git reports as a warning"
   - text: "The blobs were backfilled immediately because the filter only delays them by one fetch"
   - text: "`blob:none` excludes only blobs over the pack window size"
 explain: |
-  An unparsable filter-spec is fatal and local, with a status of 128 and nothing sent. A filter the server will not honour is a warning with a status of 0 and a full transfer — and setting `uploadpack.allowFilter` on the fetching repository changes nothing, because the server decides. Measure the result: `git count-objects -v` is the honest answer.
+  An unparsable filter-spec is fatal and local, with a status of 128 and nothing sent. A filter the server will not honour is a warning with a status of 0 and a full transfer, and setting `uploadpack.allowFilter` on the fetching repository changes nothing, because the server decides. Measure the result: `git count-objects -v` is the honest answer.
 ```
 
 ```quiz

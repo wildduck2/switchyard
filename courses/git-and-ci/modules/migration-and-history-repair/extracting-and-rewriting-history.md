@@ -82,7 +82,7 @@ J Lerner <jl@example.invalid>
 P Mehra <pm@old.invalid>
 ```
 
-Sixteen commits across `main` and `rota`, an annotated tag `v1`, four files at the tip, seven paths that have ever existed, and two authors — one of whom has an address, `pm@old.invalid`, that is wrong and has been wrong for a year.
+Sixteen commits across `main` and `rota`, an annotated tag `v1`, four files at the tip, seven paths that have ever existed, and two authors, one of whom has an address, `pm@old.invalid`, that is wrong and has been wrong for a year.
 
 Every rewrite below starts from a fresh clone of this repository, which is what filter-repo insists on and what makes the comparisons possible: the original is still here afterwards, so every claim can be checked against it.
 
@@ -151,13 +151,13 @@ $ cat appx/.git/filter-repo/first-changed-commits
 4ba603512dcb9f738a99c3fbd004bbcf55181d1f 0000000000000000000000000000000000000000
 ```
 
-`--path app/` says: keep the paths under `app/` and nothing else. What comes out is a two-commit history — the two commits that touched `app/` — with a tree of exactly those two files.
+`--path app/` says: keep the paths under `app/` and nothing else. What comes out is a two-commit history (the two commits that touched `app/`) with a tree of exactly those two files.
 
-Fourteen of the sixteen commits are gone, and this is where the `commit-map` earns its place. Every old commit id is in it, and fourteen of them map to forty zeros. A line of zeros means the commit is not in the new history at all: it had nothing to say about the paths that were kept, so after filtering it made no change to its parent's tree and `--prune-empty`'s default behaviour dropped it. The two that survived map to their new ids, and `first-changed-commits` records where the rewrite began to differ — the root commit, which was pruned.
+Fourteen of the sixteen commits are gone, and this is where the `commit-map` earns its place. Every old commit id is in it, and fourteen of them map to forty zeros. A line of zeros means the commit is not in the new history at all: it had nothing to say about the paths that were kept, so after filtering it made no change to its parent's tree and `--prune-empty`'s default behaviour dropped it. The two that survived map to their new ids, and `first-changed-commits` records where the rewrite began to differ: the root commit, which was pruned.
 
-Then look at the refs, because this is the part that surprises people. `rota` and `main` both point at `475d9d3`. The commit `rota` named added `docs/rota.md` and nothing else, so it was pruned, and a pruned commit's refs move to the first surviving ancestor — the manual's words, under `--prune-empty`. The branch still exists; it just no longer means anything, because the work that distinguished it is not in this history. After an extraction, read `git for-each-ref` and delete the branches that have collapsed into each other, or you ship a repository full of names that all point at the same commit.
+Then look at the refs, because this is the part that surprises people. `rota` and `main` both point at `475d9d3`. The commit `rota` named added `docs/rota.md` and nothing else, so it was pruned, and a pruned commit's refs move to the first surviving ancestor: the manual's words, under `--prune-empty`. The branch still exists; it just no longer means anything, because the work that distinguished it is not in this history. After an extraction, read `git for-each-ref` and delete the branches that have collapsed into each other, or you ship a repository full of names that all point at the same commit.
 
-The tag did the same thing. `v1` pointed at `guide, note 13`, which was pruned, so the rewritten tag points at `475d9d3` as well — and it is a new tag object, `875aa9f`, because the commit it names changed. An annotated tag that survives an extraction is not necessarily meaningful: this one now claims a release was cut at a commit that has nothing to do with the release. Check your tags after an extraction the same way you check your branches.
+The tag did the same thing. `v1` pointed at `guide, note 13`, which was pruned, so the rewritten tag points at `475d9d3` as well, and it is a new tag object, `875aa9f`, because the commit it names changed. An annotated tag that survives an extraction is not necessarily meaningful: this one now claims a release was cut at a commit that has nothing to do with the release. Check your tags after an extraction the same way you check your branches.
 
 What this run is good for is splitting a component out of a larger repository with its history intact, which is one half of what [[monorepo-operations]] discusses; the other half is deciding whether a split is what you actually want.
 
@@ -190,7 +190,7 @@ $ git -C subx rev-parse main; git -C appx rev-parse main
 
 `--subdirectory-filter app` does the same selection and then moves the surviving paths up: `main.py` and `util.py` sit at the root, there is no `app/` directory, and the two commits are still the two commits.
 
-The object ids are different from the `--path` run — `8be9fb9` against `475d9d3` — and the reason is worth saying out loud, because it comes up every time two rewrites of the same history are compared. A commit names a tree, and these two histories have different trees: one has a directory called `app` containing two files, the other has two files at the root. Different tree, different commit, different id, all the way down. The commits agree about who wrote them and when and why, and they are still not the same objects. [[git-internals]] is where that identity comes from.
+The object ids are different from the `--path` run (`8be9fb9` against `475d9d3`) and the reason is worth saying out loud, because it comes up every time two rewrites of the same history are compared. A commit names a tree, and these two histories have different trees: one has a directory called `app` containing two files, the other has two files at the root. Different tree, different commit, different id, all the way down. The commits agree about who wrote them and when and why, and they are still not the same objects. [[git-internals]] is where that identity comes from.
 
 `--subdirectory-filter app` is shorthand for `--path app/` plus `--path-rename app/:`, and knowing that is useful when you want the promotion but with one extra path kept alongside it.
 
@@ -236,7 +236,7 @@ c20a037807fc2ff9cc418c5052f6e9f367b4fc0b
 3e447a1005390cc75046b86429cdd567b68209fe
 ```
 
-`--invert-paths` flips the selection: with two `--path` options naming `docs/` and `logs/`, the rewrite keeps every path that is in neither. Five commits survive, the tip has `README.md` and the two `app` files, and `data/big.bin` is still in the history — it was never selected for removal, and a rewrite only does what you asked.
+`--invert-paths` flips the selection: with two `--path` options naming `docs/` and `logs/`, the rewrite keeps every path that is in neither. Five commits survive, the tip has `README.md` and the two `app` files, and `data/big.bin` is still in the history: it was never selected for removal, and a rewrite only does what you asked.
 
 `rota` has slid again, this time to `3e447a1`, because the commit that added `docs/rota.md` was pruned. `main` and `rota` are at least different commits this time, but `rota` now names a commit that has nothing to do with a rota. The tag has moved too.
 
@@ -281,11 +281,11 @@ $ git -C renx log --oneline --all | wc -l
 16
 ```
 
-Two `--path-rename` options: a directory, with trailing slashes on both sides, and a single file. All sixteen commits survive — renaming a path removes nothing, so nothing becomes empty — and the tip has `src/main.py`, `src/util.py` and `docs/handbook.md`.
+Two `--path-rename` options: a directory, with trailing slashes on both sides, and a single file. All sixteen commits survive (renaming a path removes nothing, so nothing becomes empty) and the tip has `src/main.py`, `src/util.py` and `docs/handbook.md`.
 
 Look at what the rename means for history. `git log -- src/main.py` finds the commit that created the file, under its new name, because in this history the file was *always* called `src/main.py`. And `git log -- app/main.py` finds nothing at all: that path never existed here. A rewrite does not record a rename, it rewrites the past so that the old name was never used. That is the difference between this and `git mv`, which records a rename going forward and leaves the old name in the history where [[inspecting-history]] can still find it.
 
-The trap in `--path-rename` is the one the manual states about path filters generally: they do not follow renames. If `app/util.py` had been called `app/helpers.py` for the first half of its life, then `--path-rename app/:src/` would still have renamed both, because the match is on the path as each commit spells it — but `--path app/util.py` would have kept only the half of the history that used that spelling, and silently dropped the rest. When filtering by an exact path, list every name the content has ever had; `renames.txt` from the previous lesson's analysis is where you find them.
+The trap in `--path-rename` is the one the manual states about path filters generally: they do not follow renames. If `app/util.py` had been called `app/helpers.py` for the first half of its life, then `--path-rename app/:src/` would still have renamed both, because the match is on the path as each commit spells it, but `--path app/util.py` would have kept only the half of the history that used that spelling, and silently dropped the rest. When filtering by an exact path, list every name the content has ever had; `renames.txt` from the previous lesson's analysis is where you find them.
 
 ## Correcting an identity
 
@@ -332,11 +332,11 @@ $ git -C mapx log --oneline --all | wc -l
 
 A mailmap is two addresses on a line: the one to write, and the one to match. This one says that commits recorded against `pm@old.invalid` should be attributed to `P Mehra <pm@example.invalid>`.
 
-After the run, both the author list and the committer list are clean — the manual says the mailmap is applied to author, committer and tagger names and emails, and here it had to be, because the same person was both. Every one of the sixteen commits is still there; this rewrite changes fields, not shape.
+After the run, both the author list and the committer list are clean: the manual says the mailmap is applied to author, committer and tagger names and emails, and here it had to be, because the same person was both. Every one of the sixteen commits is still there; this rewrite changes fields, not shape.
 
-The tip moved from `daa7a99` to `40b2891`, and the `commit-map` shows the useful detail: exactly two commits map to themselves. They are the first two, both written by the other author, before the first commit that needed correcting. Everything from the first changed commit onwards has a new id, because its own bytes changed or its parent's id did. That is the shape of every rewrite — a prefix of the history is untouched, and from the first change onwards nothing is the same object again.
+The tip moved from `daa7a99` to `40b2891`, and the `commit-map` shows the useful detail: exactly two commits map to themselves. They are the first two, both written by the other author, before the first commit that needed correcting. Everything from the first changed commit onwards has a new id, because its own bytes changed or its parent's id did. That is the shape of every rewrite: a prefix of the history is untouched, and from the first change onwards nothing is the same object again.
 
-This is also the lesson's one genuine fork in the road. A `.mailmap` file committed at the top of the repository does the same correction at **display** time: `git log`, `git shortlog` and `git blame` honour it, nothing is rewritten, no id changes, and nobody has to re-clone. `--mailmap` makes the correction permanent and costs a rewrite of the whole project. Prefer the file. Use the rewrite when the addresses must not exist in the objects at all — a personal address that should never have been published, or a conversion where the imported identities were synthetic to begin with, as in the migration lessons earlier in this module.
+This is also the lesson's one genuine fork in the road. A `.mailmap` file committed at the top of the repository does the same correction at **display** time: `git log`, `git shortlog` and `git blame` honour it, nothing is rewritten, no id changes, and nobody has to re-clone. `--mailmap` makes the correction permanent and costs a rewrite of the whole project. Prefer the file. Use the rewrite when the addresses must not exist in the objects at all: a personal address that should never have been published, or a conversion where the imported identities were synthetic to begin with, as in the migration lessons earlier in this module.
 
 ## Looking before you leap
 
@@ -384,9 +384,9 @@ $ diff dryx/.git/filter-repo/fast-export.original dryx/.git/filter-repo/fast-exp
 status 1
 ```
 
-`--dry-run` does the whole computation and then stops before touching anything. The refs are exactly as the clone had them, `origin` is still there with its remote-tracking refs, and the tag is untouched. What it leaves behind is the two streams: `fast-export.original`, the history as it stands, and `fast-export.filtered`, the history it would have written — 173 lines against 144.
+`--dry-run` does the whole computation and then stops before touching anything. The refs are exactly as the clone had them, `origin` is still there with its remote-tracking refs, and the tag is untouched. What it leaves behind is the two streams: `fast-export.original`, the history as it stands, and `fast-export.filtered`, the history it would have written, 173 lines against 144.
 
-Diff them and you can read the rewrite as a change to a text file. The `original-oid` lines disappear because the filtered stream describes commits that do not exist yet; one commit disappears entirely, with its author, its committer and its message, which is the `data/` removal pruning a commit that did nothing else. For a rewrite you are unsure about — a complicated set of path filters, a mailmap with entries you are guessing at — this is the cheapest possible check, and it is the one habit that turns a destructive tool into a reviewable one.
+Diff them and you can read the rewrite as a change to a text file. The `original-oid` lines disappear because the filtered stream describes commits that do not exist yet; one commit disappears entirely, with its author, its committer and its message, which is the `data/` removal pruning a commit that did nothing else. For a rewrite you are unsure about (a complicated set of path filters, a mailmap with entries you are guessing at), this is the cheapest possible check, and it is the one habit that turns a destructive tool into a reviewable one.
 
 One detail in the streams is worth noticing: they name `refs/remotes/origin/rota`, not `refs/heads/rota`. In a dry run nothing has been converted yet, so the export describes the clone exactly as it is, remote-tracking refs and all. The conversion of those into local branches is part of the write that `--dry-run` skipped.
 
@@ -464,15 +464,15 @@ SYNTAX
            Proper Name <proper@email.xx> Commit Name <commit@email.xx>
 ```
 
-`--invert-paths` and `--path` are stated plainly: exact paths, a union when several are given, and the inversion applies to the whole set. `--path-rename` renames a file or a directory, and can be given more than once — and `--paths-from-file`, just below it, is how a real migration carries dozens of these: one directive per line, with `==>` for renames and the prefixes `literal:`, `glob:` and `regex:` for the matching style. A long command line is a command line you will mistype; a file is something you can review and commit.
+`--invert-paths` and `--path` are stated plainly: exact paths, a union when several are given, and the inversion applies to the whole set. `--path-rename` renames a file or a directory, and can be given more than once, and `--paths-from-file`, just below it, is how a real migration carries dozens of these: one directive per line, with `==>` for renames and the prefixes `literal:`, `glob:` and `regex:` for the matching style. A long command line is a command line you will mistype; a file is something you can review and commit.
 
 `--mailmap` points at `git-shortlog(1)` for the format and adds the detail that matters for a rewrite: if the mailmap file is itself part of the history, its historical versions are ignored and only the current contents are used. `--use-mailmap` is the shorthand for the repository's own `.mailmap`.
 
-`--prune-empty` is the setting behind every pruned commit in this lesson. The default, `auto`, prunes commits that *become* empty but keeps commits that were empty to begin with, unless their parent was pruned — and the sentence that explains the moving refs is the last one: when the parent of a commit is pruned, the first non-pruned ancestor becomes the new parent. `--prune-degenerate` is the same idea for merge commits, which are normally exempt because the topology needs them.
+`--prune-empty` is the setting behind every pruned commit in this lesson. The default, `auto`, prunes commits that *become* empty but keeps commits that were empty to begin with, unless their parent was pruned, and the sentence that explains the moving refs is the last one: when the parent of a commit is pruned, the first non-pruned ancestor becomes the new parent. `--prune-degenerate` is the same idea for merge commits, which are normally exempt because the topology needs them.
 
 Finally the mailmap format itself, from `git help mailmap`: a proper name and the commit address in the simple form, and the longer forms that match on the commit's address or on both its name and address. Comments start with a hash. It is a small format, and it is the same file whether you apply it at display time or write it into the objects.
 
-The next lesson takes the one rewrite nobody gets to choose: a secret committed by accident, which has to come out of every reachable commit, be verified gone, and be republished to everyone who has a clone — with the credential rotated first, because a rewrite does not un-leak anything.
+The next lesson takes the one rewrite nobody gets to choose: a secret committed by accident, which has to come out of every reachable commit, be verified gone, and be republished to everyone who has a clone, with the credential rotated first, because a rewrite does not un-leak anything.
 
 ```task
 id: erh-extract-the-app
@@ -653,7 +653,7 @@ solution: |
 id: erh-zeros-and-moved-refs
 question: "After `--path app/`, fourteen lines of `commit-map` end in forty zeros, and `rota` points at the same commit as `main`. What happened to the branch?"
 options:
-  - text: "The commit `rota` named touched nothing that was kept, so it was pruned, and a pruned commit's refs move to the first surviving ancestor — which for both branches is the same commit"
+  - text: "The commit `rota` named touched nothing that was kept, so it was pruned, and a pruned commit's refs move to the first surviving ancestor, which for both branches is the same commit"
     correct: true
   - text: "filter-repo deletes branches it cannot rewrite and recreates them at `HEAD`, which is why both names agree"
   - text: "The zeros mean those commits failed to rewrite, and the refs were left at the last commit that succeeded"
@@ -666,7 +666,7 @@ explain: |
 id: erh-same-work-different-ids
 question: "`--path app/` and `--subdirectory-filter app` both produce a two-commit history with the same authors, dates and messages, but the tips are `475d9d3` and `8be9fb9`. Why are they not the same commits?"
 options:
-  - text: "A commit's id is the hash of its content, which includes the tree it names — one history has the files inside an `app` directory and the other has them at the root, so the trees differ and everything above them differs"
+  - text: "A commit's id is the hash of its content, which includes the tree it names: one history has the files inside an `app` directory and the other has them at the root, so the trees differ and everything above them differs"
     correct: true
   - text: "filter-repo stamps each rewrite with a run identifier, so two runs never produce the same ids"
   - text: "The subdirectory filter rewrites the committer dates to the time of the rewrite, while a path filter preserves them"
@@ -685,7 +685,7 @@ options:
   - text: "When the repository has more than one branch, since a `.mailmap` applies only to the branch it is committed on"
   - text: "Never: `--mailmap` is for conversions from other systems and has no effect on a history that was always in Git"
 explain: |
-  `.mailmap` is honoured by `git log`, `git shortlog` and `git blame`, on every branch, for everyone who has the file — and it costs nothing, because the objects do not change. The rewrite writes the corrected identity into the commits themselves, which changes the id of every commit from the first correction onwards and obliges everybody to re-clone. That price is worth paying when the address itself is the problem: a personal address that should never have been published, or synthetic identities left by an import. For the ordinary case of someone having changed employer, add them to `.mailmap`.
+  `.mailmap` is honoured by `git log`, `git shortlog` and `git blame`, on every branch, for everyone who has the file, and it costs nothing, because the objects do not change. The rewrite writes the corrected identity into the commits themselves, which changes the id of every commit from the first correction onwards and obliges everybody to re-clone. That price is worth paying when the address itself is the problem: a personal address that should never have been published, or synthetic identities left by an import. For the ordinary case of someone having changed employer, add them to `.mailmap`.
 ```
 
 ```quiz
@@ -698,5 +698,5 @@ options:
   - text: "An error, because the path does not exist in the earliest commits"
   - text: "The whole history, but with the early commits renamed to the current path automatically"
 explain: |
-  The manual is explicit that renames are not followed, and the failure is quiet: you get a repository that looks complete and is missing a year. Name every path the content has ever had — `--path app/helpers.py --path app/util.py` — and add a `--path-rename app/helpers.py:app/util.py` if you want one name throughout. The previous lesson's `renames.txt` report exists precisely to tell you which old paths to list, and reading it before writing path filters is cheaper than discovering the gap after everyone has re-cloned.
+  The manual is explicit that renames are not followed, and the failure is quiet: you get a repository that looks complete and is missing a year. Name every path the content has ever had (`--path app/helpers.py --path app/util.py`) and add a `--path-rename app/helpers.py:app/util.py` if you want one name throughout. The previous lesson's `renames.txt` report exists precisely to tell you which old paths to list, and reading it before writing path filters is cheaper than discovering the gap after everyone has re-cloned.
 ```

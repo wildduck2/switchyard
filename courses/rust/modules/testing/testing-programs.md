@@ -647,7 +647,7 @@ explain: "Check all of an output you control, and only parts of one you don't, s
 id: dont-pin-generated-help
 question: "A test checks the program's `--help`. What should it assert?"
 options:
-  - text: "That certain elements are present, with a predicate such as `contains` — the exact layout is generated for you and will change when the generator does"
+  - text: "That certain elements are present, with a predicate such as `contains`: the exact layout is generated for you and will change when the generator does"
     correct: true
   - text: "The whole text, so that any change to the help is caught"
     correct: false

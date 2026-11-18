@@ -1,7 +1,7 @@
 ---
 id: designing-the-token-types
 title: "Designing the token types"
-summary: "A token is data the rest of the compiler reads constantly, so the type you give it is one of the most load-bearing decisions in the whole project — model it as a discriminated union keyed on a token type and every later `switch` narrows for free and the compiler tells you when you have missed a case; model it loosely as a bag of strings and every later stage pays for it. This lesson designs the `TokenType` union and the `Token` interface, shows the exhaustive narrowing they unlock, and proves the compiler catches a missing case."
+summary: "A token is data the rest of the compiler reads constantly, so the type you give it is one of the most load-bearing decisions in the whole project. Model it as a discriminated union keyed on a token type and every later `switch` narrows for free and the compiler tells you when you have missed a case; model it loosely as a bag of strings and every later stage pays for it. This lesson designs the `TokenType` union and the `Token` interface, shows the exhaustive narrowing they unlock, and proves the compiler catches a missing case."
 minutes: 24
 objectives:
   - "Model the token kinds as a closed string-literal union"
@@ -29,11 +29,11 @@ resources:
 
 ## The type carries the design
 
-Everything downstream of the lexer reads tokens: the parser branches on them, error messages quote them, the evaluator never sees them but inherits whatever shape they imposed. So the token type is not bookkeeping — it is the interface between the first stage and all the rest. Get it right and later code is a series of clean `switch`es the compiler checks for you. Get it loose — `{ type: string, value: string }` — and every branch downstream is a stringly-typed guess the compiler cannot help with.
+Everything downstream of the lexer reads tokens: the parser branches on them, error messages quote them, the evaluator never sees them but inherits whatever shape they imposed. So the token type is not bookkeeping: it is the interface between the first stage and all the rest. Get it right and later code is a series of clean `switch`es the compiler checks for you. Get it loose (`{ type: string, value: string }`) and every branch downstream is a stringly-typed guess the compiler cannot help with.
 
 The right shape here is a **discriminated union**: a set of object types that share one field (the *discriminant*) whose literal value tells them apart. You met the pattern in [[unions-and-literals]] and [[narrowing]]; a lexer is one of its most natural homes, because "a token is exactly one of a fixed list of kinds" is precisely what a union of literals says.
 
-Start with the kinds. There is a closed, known-in-advance list of token types in our SQL subset, so model it as a union of string literals — not `string`, which would allow any value and check nothing:
+Start with the kinds. There is a closed, known-in-advance list of token types in our SQL subset, so model it as a union of string literals, not `string`, which would allow any value and check nothing:
 
 ```console runnable
 $ cd ~/lab/a-lexer/types
@@ -51,11 +51,11 @@ $ tsc --noEmit tokentype.ts && echo "type-checks"
 type-checks
 ```
 
-Eighteen kinds, grouped by role: five keywords, three value kinds (identifier, number, string), four pieces of punctuation, six comparison operators, and the synthetic `EOF`. Because the type is a union of literals, `TokenType` has exactly nineteen inhabitants and the compiler knows every one of them by name — which is what makes the exhaustiveness check later in this lesson possible.
+Eighteen kinds, grouped by role: five keywords, three value kinds (identifier, number, string), four pieces of punctuation, six comparison operators, and the synthetic `EOF`. Because the type is a union of literals, `TokenType` has exactly nineteen inhabitants and the compiler knows every one of them by name, which is what makes the exhaustiveness check later in this lesson possible.
 
 ## The Token interface
 
-A token is more than its kind. It carries the **text** it was cut from, and **where** in the source it started — information you do not need yet but will want the moment you report an error (the subject of a later lesson). Bundle all of it into one interface:
+A token is more than its kind. It carries the **text** it was cut from, and **where** in the source it started: information you do not need yet but will want the moment you report an error (the subject of a later lesson). Bundle all of it into one interface:
 
 ```console runnable
 $ cat > token.ts <<'EOF'
@@ -74,13 +74,13 @@ $ tsc --noEmit --allowImportingTsExtensions token.ts && echo "type-checks"
 type-checks
 ```
 
-Four fields ride alongside the `type`. `text` is the exact source slice — `"SELECT"`, `"name"`, `">="` — kept verbatim so a keyword can remember its original casing and an identifier its spelling. `start` is the character offset where the token began. `line` and `column` are the same position in human terms (both 1-based), which is what an error message needs to point a finger. The next lessons fill these in; the point now is that the *shape* is fixed here, once, and travels on every token.
+Four fields ride alongside the `type`. `text` is the exact source slice (`"SELECT"`, `"name"`, `">="`), kept verbatim so a keyword can remember its original casing and an identifier its spelling. `start` is the character offset where the token began. `line` and `column` are the same position in human terms (both 1-based), which is what an error message needs to point a finger. The next lessons fill these in; the point now is that the *shape* is fixed here, once, and travels on every token.
 
-(That import uses `--allowImportingTsExtensions` because the specifier ends in `.ts`. Under TypeScript 7's default resolution a bare `tsc` rejects a `.ts` import path without that flag; when you *run* the file with `tsx` or `node` the extension is required and there is no flag to think about. The distinction bites again in later lessons — note it now.)
+(That import uses `--allowImportingTsExtensions` because the specifier ends in `.ts`. Under TypeScript 7's default resolution a bare `tsc` rejects a `.ts` import path without that flag; when you *run* the file with `tsx` or `node` the extension is required and there is no flag to think about. The distinction bites again in later lessons: note it now.)
 
 ## Narrowing comes for free
 
-Here is the payoff. Because `type` is a literal discriminant, a `switch` on it narrows each `case` to that exact kind — no casts, no `as`, and the compiler can tell when every kind is handled. Write a function that sorts each token type into a category:
+Here is the payoff. Because `type` is a literal discriminant, a `switch` on it narrows each `case` to that exact kind: no casts, no `as`, and the compiler can tell when every kind is handled. Write a function that sorts each token type into a category:
 
 ```console runnable
 $ cat > describe.ts <<'EOF'
@@ -137,11 +137,11 @@ Number  -> literal
 EOF     -> end of input
 ```
 
-(This imports the finished `lexer.ts` you build over the next lessons; here it is only the source of some real tokens to run `category` over.) The `default` branch is the interesting part. By the time control reaches it, every named `case` has been handled, so TypeScript has narrowed `type` down to `never` — the empty type, the one with no values left. Assigning `type` to a variable annotated `never` is therefore fine *as long as nothing is left over*. It is a tripwire.
+(This imports the finished `lexer.ts` you build over the next lessons; here it is only the source of some real tokens to run `category` over.) The `default` branch is the interesting part. By the time control reaches it, every named `case` has been handled, so TypeScript has narrowed `type` down to `never`, the empty type, the one with no values left. Assigning `type` to a variable annotated `never` is therefore fine *as long as nothing is left over*. It is a tripwire.
 
 ## The tripwire fires
 
-Pull one case out — delete `case "EOF"` — and watch what the compiler does. Now `"EOF"` is a value that can still reach the `default`, so `type` there is `"EOF"`, not `never`, and the assignment is a type error:
+Pull one case out (delete `case "EOF"`) and watch what the compiler does. Now `"EOF"` is a value that can still reach the `default`, so `type` there is `"EOF"`, not `never`, and the assignment is a type error:
 
 ```console runnable
 $ cat > describe-broken.ts <<'EOF'
@@ -185,7 +185,7 @@ $ tsc --noEmit --allowImportingTsExtensions describe-broken.ts
 describe-broken.ts(30,13): error TS2322: Type '"EOF"' is not assignable to type 'never'.
 ```
 
-`Type '"EOF"' is not assignable to type 'never'` is the compiler telling you, by name, which kind you forgot. Add a token type to the union a year from now and every exhaustive switch in the project lights up at compile time until you handle it. That is the entire reason to spend a union of literals and a `never` default here rather than a loose `string` and a hopeful `default: return "unknown"` — the loose version compiles happily and ships the bug.
+`Type '"EOF"' is not assignable to type 'never'` is the compiler telling you, by name, which kind you forgot. Add a token type to the union a year from now and every exhaustive switch in the project lights up at compile time until you handle it. That is the entire reason to spend a union of literals and a `never` default here rather than a loose `string` and a hopeful `default: return "unknown"`. The loose version compiles happily and ships the bug.
 
 ```quiz
 id: dtt-why-literal-union
@@ -208,7 +208,7 @@ options:
   - "It throws a runtime error for unknown token types"
   - "It converts the token type to a string"
   - "It is required syntax for any switch over a union"
-explain: "The assignment compiles only when nothing is left to handle (the narrowed type is `never`). A forgotten case leaves a real literal in `type`, which is not assignable to `never`, so the compiler reports exactly the missing kind — an exhaustiveness check done at compile time."
+explain: "The assignment compiles only when nothing is left to handle (the narrowed type is `never`). A forgotten case leaves a real literal in `type`, which is not assignable to `never`, so the compiler reports exactly the missing kind, an exhaustiveness check done at compile time."
 ```
 
 ## Mistakes

@@ -1,7 +1,7 @@
 ---
 id: class-decorators
 title: "Class decorators"
-summary: "A class decorator receives the class constructor as its `value` and a `ClassDecoratorContext` as its context, and what it returns decides the class's fate: return the class (or nothing) to leave it alone, or return a different constructor to replace it. Returning a subclass is the standard way to graft on members — a decorator can wrap every instance with an extra field or method without the class's own code knowing. This lesson writes an observational decorator that only watches, a replacing decorator that returns `class extends value { ... }` to add a field and a `toJSON`, the generic constructor bound (`T extends new (...args: any[]) => any`) that types both correctly, and the `addInitializer` hook that runs once after the class is set up with `this` bound to the class itself."
+summary: "A class decorator receives the class constructor as its `value` and a `ClassDecoratorContext` as its context, and what it returns decides the class's fate: return the class (or nothing) to leave it alone, or return a different constructor to replace it. Returning a subclass is the standard way to graft on members: a decorator can wrap every instance with an extra field or method without the class's own code knowing. This lesson writes an observational decorator that only watches, a replacing decorator that returns `class extends value { ... }` to add a field and a `toJSON`, the generic constructor bound (`T extends new (...args: any[]) => any`) that types both correctly, and the `addInitializer` hook that runs once after the class is set up with `this` bound to the class itself."
 minutes: 26
 objectives:
   - "Receive the class as `value` and read `ClassDecoratorContext`"
@@ -22,12 +22,12 @@ resources:
   - title: "MDN: extends"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/extends
     kind: reference
-    note: "A replacing class decorator returns `class extends value`, so the subclass mechanics MDN describes — constructor chaining, member inheritance — are exactly what the decorator relies on."
+    note: "A replacing class decorator returns `class extends value`, so the subclass mechanics MDN describes (constructor chaining, member inheritance) are exactly what the decorator relies on."
 ---
 
 ## The class is the value
 
-A class decorator's first parameter is the class itself — the constructor function. Its second is a `ClassDecoratorContext`, whose most useful field is `name`. The simplest class decorator looks at the class and hands it back:
+A class decorator's first parameter is the class itself, the constructor function. Its second is a `ClassDecoratorContext`, whose most useful field is `name`. The simplest class decorator looks at the class and hands it back:
 
 ```console runnable
 $ mkdir -p ~/lab/decorators-and-metadata/class-decorators
@@ -55,7 +55,7 @@ sealed Greeter
 
 `sealed` takes the class as `value` and seals it, so no new static or prototype members can be added later. It returns nothing, so `Greeter` stays `Greeter`. This is the **observational** pattern: reach into the class, do something with it, and leave the class binding itself alone. Returning `undefined` from a class decorator means "keep the class as it is."
 
-Here `value` is typed `Function`, which is enough to call `Object.seal` on it. When you want to *construct* the class or extend it, you need a more precise type — the generic constructor bound, below.
+Here `value` is typed `Function`, which is enough to call `Object.seal` on it. When you want to *construct* the class or extend it, you need a more precise type: the generic constructor bound, below.
 
 ## What a class decorator returns decides the class's fate
 
@@ -91,15 +91,15 @@ hello
 {"text":"hello","savedAt":"2020-01-01"}
 ```
 
-Read the three lines. `n.text` is `hello`, from the original `Note`. `n.savedAt` is `2020-01-01`, a field the decorator's subclass added — the `Note` source never mentions `savedAt`. And `JSON.stringify(n)` runs the `toJSON` the subclass supplied and includes both fields. The decorator grafted a field and a method onto every `Note`, and the class's own code is none the wiser.
+Read the three lines. `n.text` is `hello`, from the original `Note`. `n.savedAt` is `2020-01-01`, a field the decorator's subclass added. The `Note` source never mentions `savedAt`. And `JSON.stringify(n)` runs the `toJSON` the subclass supplied and includes both fields. The decorator grafted a field and a method onto every `Note`, and the class's own code is none the wiser.
 
 The `as Note & { savedAt: string; toJSON(): object }` cast is there because the compiler types `new Note(...)` as the *original* `Note`; the extra members the decorator adds are not visible in `Note`'s declared type. Declaring the richer shape at the construction site is the honest way to reach the added members. Getting a decorator's return type to flow into the class type automatically is possible but fiddly, and most code uses a cast here.
 
 ## The generic constructor bound
 
-`serialized` types its parameter as `T extends new (...args: any[]) => any`. Read that bound piece by piece: `new (...args: any[]) => any` is "anything you can call with `new` and any arguments" — a constructor. `T extends` that makes `T` a type variable pinned to the *specific* class passed in, so `class extends value` is legal (you can only extend a constructor) and the return type stays related to `T`.
+`serialized` types its parameter as `T extends new (...args: any[]) => any`. Read that bound piece by piece: `new (...args: any[]) => any` is "anything you can call with `new` and any arguments", a constructor. `T extends` that makes `T` a type variable pinned to the *specific* class passed in, so `class extends value` is legal (you can only extend a constructor) and the return type stays related to `T`.
 
-If you typed `value` as plain `Function`, `class extends value` would be rejected — the compiler does not know `Function` is constructable. The generic bound is the price of returning a subclass, and it is the standard shape for any class decorator that extends or reconstructs its class.
+If you typed `value` as plain `Function`, `class extends value` would be rejected. The compiler does not know `Function` is constructable. The generic bound is the price of returning a subclass, and it is the standard shape for any class decorator that extends or reconstructs its class.
 
 ```quiz
 id: cd-return-replaces
@@ -107,7 +107,7 @@ question: "A class decorator returns `class extends value { tag = 1 }`. What hap
 options:
   - text: "The class binding now points at the returned subclass, so every instance has the extra `tag` field"
     correct: true
-  - "Nothing — a class decorator's return value is ignored"
+  - "Nothing: a class decorator's return value is ignored"
   - "The original class and the subclass both exist under different names"
   - "It is a compile error to return anything from a class decorator"
 explain: "A class decorator's return value replaces the class. Returning a subclass is the standard way to add members: the decorated name resolves to the subclass, so all instances gain what the subclass declares."
@@ -141,7 +141,7 @@ $ tsx register.ts
 [ 'Alpha', 'Beta' ]
 ```
 
-By the time the first `console.log` runs, both initializers have already fired — the array holds `[ 'Alpha', 'Beta' ]`. For a class decorator the initializer is class-level, not per-instance; it is a place to run registration or side-effecting setup after decoration completes. (Method and field decorators also have `addInitializer`, but there it runs *per instance* — a difference the next lessons use.)
+By the time the first `console.log` runs, both initializers have already fired: the array holds `[ 'Alpha', 'Beta' ]`. For a class decorator the initializer is class-level, not per-instance; it is a place to run registration or side-effecting setup after decoration completes. (Method and field decorators also have `addInitializer`, but there it runs *per instance*, a difference the next lessons use.)
 
 ```quiz
 id: cd-value-type

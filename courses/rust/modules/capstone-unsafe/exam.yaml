@@ -1,7 +1,7 @@
 id: capstone-unsafe-exam
 title: "[[capstone-unsafe]] exam: a safe API over unsafe code"
 intro: |
-  The questions are about the two structures this module built: the ring's invariants and the three fields that keep them, the raw allocation and its drop, the safe API and the cursor the iterators share, the pointer with the count and the orderings, what Miri does and does not watch, and the boundary where C calls in. The practical part asks you to add a way to change a shared value to the pointer, and one more call to the ring's C boundary — with the header, the C program and the tests that go with it.
+  The questions are about the two structures this module built: the ring's invariants and the three fields that keep them, the raw allocation and its drop, the safe API and the cursor the iterators share, the pointer with the count and the orderings, what Miri does and does not watch, and the boundary where C calls in. The practical part asks you to add a way to change a shared value to the pointer, and one more call to the ring's C boundary, with the header, the C program and the tests that go with it.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -10,7 +10,7 @@ questions:
   - id: dv-check-shrank
     question: "In lesson 1 `check` walked every slot and asserted all four invariants. In the finished crate it is three `debug_assert`s, and the fourth is gone. What took that assertion's place?"
     options:
-      - text: "A `SAFETY` comment on every unsafe block, each naming the part of invariant 4 that block rests on — the rule is unchanged, and what checks it is now a reader rather than a run"
+      - text: "A `SAFETY` comment on every unsafe block, each naming the part of invariant 4 that block rests on: the rule is unchanged, and what checks it is now a reader rather than a run"
         correct: true
       - "Miri, which checks invariant 4 for every ring the tests make"
       - "Nothing: the invariant was relaxed along with the slots, because a raw allocation has no live region to speak of"
@@ -20,7 +20,7 @@ questions:
   - id: dv-capacity-never-changes
     question: "`cap` is set in `with_capacity` and never again: the ring does not grow. Which later parts of the crate collect on that promise?"
     options:
-      - text: "`Drop`, which rebuilds the layout out of `cap` to hand the allocation back, and the borrowing iterators, which hold the ring's pointer — a reallocation would leave both looking at memory that had moved"
+      - text: "`Drop`, which rebuilds the layout out of `cap` to hand the allocation back, and the borrowing iterators, which hold the ring's pointer: a reallocation would leave both looking at memory that had moved"
         correct: true
       - "Only `Drop`: the iterators borrow the ring, so the borrow checker would stop a reallocation anyway"
       - "`push`, which can skip the full check because the capacity is known at compile time"
@@ -40,17 +40,17 @@ questions:
   - id: dv-invariants-in-the-docs
     question: "All four invariants are in the crate's public documentation, although two of the three fields they name are private. What is the argument for publishing them?"
     options:
-      - text: "They are the contract a contributor keeps and a reader of the unsafe code checks against, and `cargo doc` is where either will look — nothing in them lets a caller do anything they could not do already"
+      - text: "They are the contract a contributor keeps and a reader of the unsafe code checks against, and `cargo doc` is where either will look: nothing in them lets a caller do anything they could not do already"
         correct: true
       - "rustdoc requires a type with private fields to document what those fields mean"
       - "A `debug_assert` message is only useful if the invariant it checks is public"
       - "`missing_docs` is on with `-D warnings`, so an undocumented invariant would fail the lint"
-    explain: "Documentation has two audiences, and in a crate with unsafe code the second one — whoever changes it next — is the one the invariants are written for."
+    explain: "Documentation has two audiences, and in a crate with unsafe code the second one (whoever changes it next) is the one the invariants are written for."
 
   - id: uc-the-niche-is-the-cost
     question: "The rewrite is about `Box<[Option<T>]>` spending `size_of::<Option<T>>()` bytes a slot. For which elements is that extra nothing at all?"
     options:
-      - text: "The ones with a spare bit pattern for the `None` to live in — a reference, a `NonNull`, a `Box` — where `Option<T>` is the size of `T`; the cost lands on numbers, which use every pattern they have"
+      - text: "The ones with a spare bit pattern for the `None` to live in (a reference, a `NonNull`, a `Box`) where `Option<T>` is the size of `T`; the cost lands on numbers, which use every pattern they have"
         correct: true
       - "The ones smaller than a pointer, since `Option` rounds up to the pointer size either way"
       - "The ones that are `Copy`, since `Option<T>` of a `Copy` type needs no discriminant"
@@ -70,7 +70,7 @@ questions:
   - id: uc-two-kinds-of-no
     question: "`with_capacity` panics on a capacity of zero, but calls `handle_alloc_error` when the allocator has nothing to give. Why answer the two differently?"
     options:
-      - text: "A capacity of zero is a mistake in the calling code, which a panic reports to whoever wrote it; an allocator with no memory left is not that caller's mistake and not something a ring can do anything about — and it is the path the standard library's own collections take"
+      - text: "A capacity of zero is a mistake in the calling code, which a panic reports to whoever wrote it; an allocator with no memory left is not that caller's mistake and not something a ring can do anything about, and it is the path the standard library's own collections take"
         correct: true
       - "`handle_alloc_error` cannot be called before a layout exists, so the zero case has no other option"
       - "A panic in a constructor would leak the allocation it had already made, so that path has to end another way"
@@ -80,7 +80,7 @@ questions:
   - id: uc-the-bounds-differ
     question: "The ring's impls read `unsafe impl<T: Send> Send` and `unsafe impl<T: Sync> Sync`. Lesson 4's pointer needs `T: Send + Sync` for both of its. What makes the two different?"
     options:
-      - text: "A ring owns its elements: sending one moves them to the other thread, and sharing one only ever hands out `&T`. An `Arc<T>` shares one value between threads, so either of its impls can leave two threads reaching the same `T` — which needs both promises at once"
+      - text: "A ring owns its elements: sending one moves them to the other thread, and sharing one only ever hands out `&T`. An `Arc<T>` shares one value between threads, so either of its impls can leave two threads reaching the same `T`, which needs both promises at once"
         correct: true
       - "The ring is generic over one type and the pointer over two, so the pointer's bounds have to cover both"
       - "The pointer holds an atomic count, and an atomic requires both bounds from the type around it"
@@ -90,7 +90,7 @@ questions:
   - id: sa-no-index-impl
     question: "`get` and `get_mut` count from the oldest element, and the crate has no `Index` impl. The documentation says why. What is the reason given?"
     options:
-      - text: "`ring[0]` reads as a slot number, and which slot an element is in is nobody's business outside the module — an index that means something else wants a name that says so"
+      - text: "`ring[0]` reads as a slot number, and which slot an element is in is nobody's business outside the module: an index that means something else wants a name that says so"
         correct: true
       - "`Index` panics when it is out of range, and a queue should answer `None` instead"
       - "`Index` cannot be implemented for a type whose elements live behind a raw pointer"
@@ -100,7 +100,7 @@ questions:
   - id: sa-cursor-has-no-pointer
     question: "`Cursor` is three numbers and no pointer, and both borrowing iterators hold one. What does leaving the pointer out of it buy?"
     options:
-      - text: "The arithmetic that proves each slot is named exactly once is safe code, small enough to read in one sitting, and shared by both iterators — the pointer work stays in the two `next` methods, whose `SAFETY` comments lean on that proof"
+      - text: "The arithmetic that proves each slot is named exactly once is safe code, small enough to read in one sitting, and shared by both iterators: the pointer work stays in the two `next` methods, whose `SAFETY` comments lean on that proof"
         correct: true
       - "It makes `Cursor` zero-sized, so an iterator is no larger than the pointer it holds"
       - "It stops the cursor outliving the ring, which a cursor holding a pointer could do"
@@ -120,7 +120,7 @@ questions:
   - id: sa-fused-is-a-promise
     question: "All three iterators carry an `impl FusedIterator`. What is being promised, and what makes it true here?"
     options:
-      - text: "That once `next` has answered `None` it will go on answering `None` — true because `left` only ever goes down, and nothing refills a cursor or puts elements back into an `IntoIter`"
+      - text: "That once `next` has answered `None` it will go on answering `None`: true because `left` only ever goes down, and nothing refills a cursor or puts elements back into an `IntoIter`"
         correct: true
       - "That the iterator can be used after it is exhausted without undefined behaviour, which the unsafe blocks would otherwise allow"
       - "That the iterator is cheap to clone, so adaptors like `peekable` need no allocation"
@@ -130,7 +130,7 @@ questions:
   - id: ab-box-does-the-layout
     question: "`Arc::new` builds a `Box<Inner<T>>` and calls `Box::leak`; the last owner takes it back with `Box::from_raw`. Why not `alloc` and `dealloc`, as the ring does?"
     options:
-      - text: "One `Inner<T>` is exactly what a `Box` describes, so the box asks for the right layout and gives it back the same way, with no `Layout` to rebuild — the ring needs the raw pair because its one allocation holds many elements, which no `Box<T>` stands for"
+      - text: "One `Inner<T>` is exactly what a `Box` describes, so the box asks for the right layout and gives it back the same way, with no `Layout` to rebuild: the ring needs the raw pair because its one allocation holds many elements, which no `Box<T>` stands for"
         correct: true
       - "`alloc` cannot be used for a type holding an atomic, whose alignment is not known at compile time"
       - "`Box::leak` is the only way to get a `NonNull`, which the struct's field requires"
@@ -150,7 +150,7 @@ questions:
   - id: ab-no-deref-mut
     question: "`Arc<T>` implements `Deref` and not `DerefMut`. What would the second one allow?"
     options:
-      - text: "Every owner handing out `&mut T` to a value other owners can read at the same moment — two threads writing and reading one value with no synchronisation, out of safe code"
+      - text: "Every owner handing out `&mut T` to a value other owners can read at the same moment: two threads writing and reading one value with no synchronisation, out of safe code"
         correct: true
       - "Nothing unsound, but `*shared = value` would quietly change what the other owners see, which is confusing"
       - "A `&mut T` through a deref chain, which the compiler forbids for any type with a destructor"
@@ -160,7 +160,7 @@ questions:
   - id: ab-ptr-eq-asks-about-identity
     question: "`ptr_eq` compares the two pointers rather than the values behind them. Why is that the right question for this type?"
     options:
-      - text: "It asks whether the two owners share one allocation and one count, which is what the type is about — and it needs no bound on `T` at all"
+      - text: "It asks whether the two owners share one allocation and one count, which is what the type is about, and it needs no bound on `T` at all"
         correct: true
       - "Comparing the values would need `T: PartialEq` and be slower, but it would answer the same question"
       - "Two owners of one allocation can hold different values, and only the pointers can tell them apart"
@@ -180,7 +180,7 @@ questions:
   - id: mt-many-seeds-and-orderings
     question: "`MIRIFLAGS='-Zmiri-many-seeds=0..8'` runs the pointer's example eight times with eight different scheduling decisions. What does that buy, and what does it still not see?"
     options:
-      - text: "It explores orders in which the threads could run, so bookkeeping that is only right when they take turns politely is caught — and it does not model a processor with a weaker memory model, so a decrement with no release and no fence still goes unnoticed"
+      - text: "It explores orders in which the threads could run, so bookkeeping that is only right when they take turns politely is caught, and it does not model a processor with a weaker memory model, so a decrement with no release and no fence still goes unnoticed"
         correct: true
       - "It runs the threads on eight real cores, so a missing release ordering shows up on at least one of them"
       - "It tries every possible interleaving of the threads, which is what makes the argument in the comment unnecessary"
@@ -190,7 +190,7 @@ questions:
   - id: mt-ignore-leaks-is-not-a-fix
     question: "A leak report ends with a note naming `-Zmiri-ignore-leaks`. When is that flag the right answer?"
     options:
-      - text: "For a program that leaks on purpose — a cache that lives as long as the process, a thread that outlives `main` — and never for making a test pass, because the check it switches off is the only thing watching the count reach zero"
+      - text: "For a program that leaks on purpose (a cache that lives as long as the process, a thread that outlives `main`) and never for making a test pass, because the check it switches off is the only thing watching the count reach zero"
         correct: true
       - "Whenever the leak is in a dependency rather than in the crate being tested"
       - "For any test that uses `mem::forget`, since forgetting a value is safe and so not a bug"
@@ -210,7 +210,7 @@ questions:
   - id: ca-the-attribute-is-unsafe
     question: "The exported functions carry `#[unsafe(no_mangle)]`. Why is the attribute itself an unsafe one?"
     options:
-      - text: "The name it forces is global: another crate exporting the same one, or a name the linker already has, and calls land in the wrong function — nothing in the compiler can check that, so the attribute asks the author to promise the name is right"
+      - text: "The name it forces is global: another crate exporting the same one, or a name the linker already has, and calls land in the wrong function; nothing in the compiler can check that, so the attribute asks the author to promise the name is right"
         correct: true
       - "Because the function it is written on has to be `unsafe` as well, and the attribute keeps the two in step"
       - "Because an unmangled name carries no argument types, which a mangled one encodes and the linker checks"
@@ -230,7 +230,7 @@ questions:
   - id: ca-catch-rather-than-check
     question: "`ring_i64_new` wraps `Ring::with_capacity` in `catch_unwind` rather than checking the capacity before calling it. Why catch?"
     options:
-      - text: "`with_capacity` refuses for more than one reason — a capacity of zero, an element with no size, a layout that does not fit in memory — and a check in front of it would be a copy of all of them that could drift; catching answers every one with the single thing C can read"
+      - text: "`with_capacity` refuses for more than one reason (a capacity of zero, an element with no size, a layout that does not fit in memory) and a check in front of it would be a copy of all of them that could drift; catching answers every one with the single thing C can read"
         correct: true
       - "A check would be undefined behaviour, because a `usize` that came from C may not be read before it is validated"
       - "`catch_unwind` is cheaper than a branch, since it costs nothing on the path where no panic happens"
@@ -250,7 +250,7 @@ questions:
   - id: ca-the-doc-comment-is-the-header
     question: "The doc comments in `src/capi.rs` are written in plain words, with no backticks and no Rust type names in them. Why?"
     options:
-      - text: "cbindgen copies them into the header, so the person reading them is a C programmer with a C compiler and nothing to render Rust markup — the header is where those sentences live"
+      - text: "cbindgen copies them into the header, so the person reading them is a C programmer with a C compiler and nothing to render Rust markup: the header is where those sentences live"
         correct: true
       - "rustdoc would try to resolve the backticked names as links and fail, because the C types do not exist in the crate"
       - "cbindgen refuses a doc comment containing markup, which is why the config carries an autogen warning instead"
@@ -267,9 +267,9 @@ practical:
 
         - `Arc::make_mut(this: &mut Arc<T>) -> &mut T`, for a `T` that is `Clone`, in `src/arc.rs`, documented as everything public there is.
         - The only owner changes the value where it is. An owner with company gets an allocation of its own holding a clone of the value and changes that one: the owners left behind keep the value they had, with one fewer owner between them.
-        - One number can be trusted, and lesson 4 says which. The body is a handful of lines and needs no unsafe block of its own — lesson 3's habit of reaching for a method that already checks is the one to follow — and if you write one anyway it gets a `SAFETY` comment.
+        - One number can be trusted, and lesson 4 says which. The body is a handful of lines and needs no unsafe block of its own (lesson 3's habit of reaching for a method that already checks is the one to follow) and if you write one anyway it gets a `SAFETY` comment.
         - Two tests in the test module in `src/arc.rs`, named `make_mut_changes_the_value_for_the_only_owner` and `make_mut_leaves_the_other_owners_alone`: seventeen tests, all passing.
-        - `cargo +nightly miri test --lib` is clean — a second allocation, and an owner dropped on the way to it, is exactly what its leak check is for — and clippy with `-D warnings` agrees.
+        - `cargo +nightly miri test --lib` is clean (a second allocation, and an owner dropped on the way to it, is exactly what its leak check is for) and clippy with `-D warnings` agrees.
       hints:
         - "`get_mut` is the function to read first: the count check in front of it is the same one, and it already answers `None` for every case `make_mut` has to do something about."
         - "`*this = Arc::new(...)` is how the owner changes allegiance: assigning through the reference drops the owner that was there, which is the decrement the owners left behind are owed."
@@ -446,7 +446,7 @@ practical:
         - "`ring_i64_pop` is the function to copy: `as_mut` for the ring, a null check for `out`, the ring's own method, and `out.write(value)` at the end. `Ring::pop_back` is the method, and it already answers `None` for an empty ring."
         - "Check `out` before taking the element out, not after: afterwards the element has left the queue, and a false has become a lost element."
         - "The doc comment lands in the header word for word, so write it in plain words with no Rust in it, as the seven above it are written."
-        - "`cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h` reads the source, so it needs no build first — and it has to be run again after every change to a signature or a doc comment."
+        - "`cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h` reads the source, so it needs no build first, and it has to be run again after every change to a signature or a doc comment."
         - "The link line is the one lesson 6 used: `gcc -Wall -Werror -Iinclude -o target/newest c/newest.c target/debug/libring.a -lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`, and `cargo build` has to have made the archive first."
       folder: /home/learner/lab/exam_ring_capi
       setup: |

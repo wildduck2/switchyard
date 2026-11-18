@@ -1,7 +1,7 @@
 ---
 id: selective-restore-and-checkout
 title: Selective restore and legacy checkout
-summary: "git restore takes files back to a known state, and three options decide the whole of its behaviour: --worktree and --staged choose which copy it rewrites, and --source chooses where the content comes from. This lesson walks all of them, recovers a file a commit deleted, keeps one hunk and drops another with -p, and shows what git checkout does differently — including the trap that made restore necessary."
+summary: "git restore takes files back to a known state, and three options decide the whole of its behaviour: --worktree and --staged choose which copy it rewrites, and --source chooses where the content comes from. This lesson walks all of them, recovers a file a commit deleted, keeps one hunk and drops another with -p, and shows what git checkout does differently, including the trap that made restore necessary."
 minutes: 45
 objectives:
   - "Rewrite the worktree copy of a file from the index with git restore"
@@ -133,7 +133,7 @@ $ cd ..
 
 Both unstaged edits went, because `git restore rota.md` rewrote the whole file from the index and the index still held the committed version. The staged change in `loaves.md` was not touched: `restore` only looks at the paths you give it.
 
-`git restore --staged loaves.md` then rewrote the index entry from `HEAD`, which is what unstaging is. The file itself still has the Rye line — the change moved out of the index and stayed in the worktree, and the status line moved from the first column to the second.
+`git restore --staged loaves.md` then rewrote the index entry from `HEAD`, which is what unstaging is. The file itself still has the Rye line: the change moved out of the index and stayed in the worktree, and the status line moved from the first column to the second.
 
 The two errors are worth meeting now. `git restore` with no paths refuses: unlike `reset`, it has no whole-tree default. And a path it does not know about is an error, not a silent success.
 
@@ -200,7 +200,7 @@ The first run put the older version of `rota.md` in the file and left the index 
 
 The second run added `--staged --worktree`, so both copies came from the older commit. Now `rota.md` is a staged change: the index differs from `HEAD` by four lines, two removed and two added, which is the Monday line and the night-shift line going back to how they were.
 
-That combination — `--source`, `--staged`, `--worktree` — is the one to remember. It is how you take one file back to how it looked at any commit, ready to be committed as a correction.
+That combination (`--source`, `--staged`, `--worktree`) is the one to remember. It is how you take one file back to how it looked at any commit, ready to be committed as a correction.
 
 ## Bringing back a deleted file
 
@@ -246,7 +246,7 @@ $ cd ..
 
 `git log --diff-filter=D -- <path>` is how you find the commit that removed it: the filter selects commits where that path was deleted. Then the commit before it still has the file.
 
-Restoring with `--source` alone brought the file back as an untracked file, because only the worktree was written. Adding `--staged --worktree` put it in the index too, where it shows as `A ` — an addition, ready to commit.
+Restoring with `--source` alone brought the file back as an untracked file, because only the worktree was written. Adding `--staged --worktree` put it in the index too, where it shows as `A `: an addition, ready to commit.
 
 ## Keeping one hunk and dropping the other
 
@@ -362,9 +362,9 @@ rota.md
 $ cd ..
 ```
 
-`git restore --source=HEAD~2 .` took the worktree back to the first commit, which did not have `loaves.md` yet, so the file was removed from the worktree — `MD` means the index still has a change for it while the file itself is gone.
+`git restore --source=HEAD~2 .` took the worktree back to the first commit, which did not have `loaves.md` yet, so the file was removed from the worktree: `MD` means the index still has a change for it while the file itself is gone.
 
-`git checkout HEAD~2 -- .` with the same source did not remove anything. Checkout's path form works in overlay mode: it writes the files the source has and leaves everything else alone. It also wrote both copies, index and worktree, which is the other difference — checkout's path form has no `--staged`, it always does both.
+`git checkout HEAD~2 -- .` with the same source did not remove anything. Checkout's path form works in overlay mode: it writes the files the source has and leaves everything else alone. It also wrote both copies, index and worktree, which is the other difference: checkout's path form has no `--staged`, it always does both.
 
 Neither default is wrong, but they are opposite, and a tree restore is the case where it matters.
 
@@ -429,7 +429,7 @@ $ cd ..
 
 Then the trap. A branch and a file can have the same name, and `git checkout <name>` has to guess which one you meant. It guessed the branch: no file was restored, the branch was switched, and the carried-over modifications were listed as if nothing unusual had happened. Only `git checkout -- <name>`, with the separator, is unambiguous.
 
-`git restore` cannot make that mistake. It only ever takes paths, so a branch of the same name is irrelevant — the last `git restore rota.md` rewrote the file and left the branch exactly where it was. That is why `restore` and `switch` were split out of `checkout` in the first place.
+`git restore` cannot make that mistake. It only ever takes paths, so a branch of the same name is irrelevant: the last `git restore rota.md` rewrote the file and left the branch exactly where it was. That is why `restore` and `switch` were split out of `checkout` in the first place.
 
 ## Where that leaves things
 

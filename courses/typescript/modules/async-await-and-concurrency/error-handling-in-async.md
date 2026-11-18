@@ -1,7 +1,7 @@
 ---
 id: error-handling-in-async
 title: "Error handling in async code"
-summary: "A rejected promise, once awaited, throws at the `await` — so `try`/`catch` around awaited calls handles async failure exactly as it handles synchronous failure, with the same `unknown` catch binding you narrow with `instanceof Error`. The trap is the forgotten `await`: an un-awaited promise does not throw into the surrounding `try`, its rejection escapes as an unhandled rejection, and its value is a `Promise` rather than the result. This lesson catches async errors properly and shows both faces of the missing-await bug — the one the compiler catches and the one it does not."
+summary: "A rejected promise, once awaited, throws at the `await`, so `try`/`catch` around awaited calls handles async failure exactly as it handles synchronous failure, with the same `unknown` catch binding you narrow with `instanceof Error`. The trap is the forgotten `await`: an un-awaited promise does not throw into the surrounding `try`, its rejection escapes as an unhandled rejection, and its value is a `Promise` rather than the result. This lesson catches async errors properly and shows both faces of the missing-await bug: the one the compiler catches and the one it does not."
 minutes: 25
 objectives:
   - "Catch a rejected `await` with `try`/`catch`"
@@ -18,16 +18,16 @@ resources:
   - title: "MDN: Error"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error
     kind: docs
-    note: "The Error object you narrow to in a catch block — its `name` and `message` are what you read after `instanceof Error`."
+    note: "The Error object you narrow to in a catch block; its `name` and `message` are what you read after `instanceof Error`."
   - title: "Node.js: unhandledRejection event"
     url: https://nodejs.org/api/process.html#event-unhandledrejection
     kind: reference
-    note: "What happens to a rejected promise nobody awaited or caught — the escape route a forgotten `await` takes."
+    note: "What happens to a rejected promise nobody awaited or caught, the escape route a forgotten `await` takes."
 ---
 
 ## try/catch around an await
 
-When a promise rejects, `await` turns that rejection into a thrown error at the point of the `await`. So the ordinary `try`/`catch` you already know catches async failures — no special syntax:
+When a promise rejects, `await` turns that rejection into a thrown error at the point of the `await`. So the ordinary `try`/`catch` you already know catches async failures, no special syntax:
 
 ```console runnable
 $ mkdir -p ~/lab/async-await-and-concurrency/errors
@@ -59,7 +59,7 @@ caught: config missing
 
 ## The catch binding is unknown
 
-Under strict mode the variable in a `catch` is typed `unknown`, because anything can be thrown — an `Error`, a string, or any other value. Reading `.message` off it directly is rejected:
+Under strict mode the variable in a `catch` is typed `unknown`, because anything can be thrown: an `Error`, a string, or any other value. Reading `.message` off it directly is rejected:
 
 ```console runnable
 $ cat > bad-catch.ts <<'EOF'
@@ -82,7 +82,7 @@ $ tsc --noEmit bad-catch.ts
 bad-catch.ts(9,17): error TS18046: 'err' is of type 'unknown'.
 ```
 
-`TS18046` — `err` is `unknown`, so you must prove what it is before using it. The standard proof is `instanceof Error`, which narrows `err` to `Error` inside the branch, where `.message` is safe:
+`TS18046`: `err` is `unknown`, so you must prove what it is before using it. The standard proof is `instanceof Error`, which narrows `err` to `Error` inside the branch, where `.message` is safe:
 
 ```console runnable
 $ cat > good-catch.ts <<'EOF'
@@ -117,7 +117,7 @@ question: "A `try` block does `await loadData()`, and `loadData`'s promise rejec
 options:
   - text: "The rejection is thrown at the `await`, and the `catch` block handles it"
     correct: true
-  - "Nothing — a rejected promise cannot be caught with `try`/`catch`"
+  - "Nothing: a rejected promise cannot be caught with `try`/`catch`"
   - "The program crashes immediately, before the `catch` runs"
   - "The `catch` runs but `await` returns `undefined`"
 explain: "`await` on a rejected promise throws the rejection reason into the surrounding function, so a `try`/`catch` around the `await` catches it just like a synchronous throw. Without the `await`, the rejection would escape the `try` entirely."
@@ -148,7 +148,7 @@ forgot: Promise { 3 }
 awaited: 3
 ```
 
-`forgotten` is `Promise { 3 }` — a promise object, printed as such — while `awaited` is the number `3`. If you then use `forgotten` as if it were a number, the behaviour is wrong in ways that are hard to trace: string concatenation gives `[object Promise]`, arithmetic gives `NaN`, and a truthiness check is always `true` because every promise is truthy.
+`forgotten` is `Promise { 3 }` (a promise object, printed as such), while `awaited` is the number `3`. If you then use `forgotten` as if it were a number, the behaviour is wrong in ways that are hard to trace: string concatenation gives `[object Promise]`, arithmetic gives `NaN`, and a truthiness check is always `true` because every promise is truthy.
 
 Sometimes the compiler saves you. If the result flows into a spot with a known type, the `Promise<number>` where a `number` is expected is a type error:
 
@@ -170,7 +170,7 @@ $ tsc --noEmit forgot-type.ts
 forgot-type.ts(6,9): error TS2322: Type 'Promise<number>' is not assignable to type 'number'.
 ```
 
-`TS2322` catches it: you promised `n` is a `number`, but `fetchCount()` without `await` is a `Promise<number>`. Add the `await` and the types line up. But the compiler only catches this when there is a type to clash with — assign the result to an inferred `const`, or pass it where a `Promise` or `any` is accepted, and the missing `await` slips through to runtime.
+`TS2322` catches it: you promised `n` is a `number`, but `fetchCount()` without `await` is a `Promise<number>`. Add the `await` and the types line up. But the compiler only catches this when there is a type to clash with: assign the result to an inferred `const`, or pass it where a `Promise` or `any` is accepted, and the missing `await` slips through to runtime.
 
 The worse face of the bug is in a `try` block. An un-awaited promise does *not* throw into the surrounding `try`, so its rejection escapes entirely:
 
@@ -190,7 +190,7 @@ Because nothing awaited `fail()`, the `catch` never sees its rejection; instead 
 id: eh-forgot-await
 question: "`const n = fetchCount()` is written without `await`, where `fetchCount` returns `Promise<number>`. What is `n`?"
 options:
-  - text: "A `Promise<number>` — the pending (or settled) promise object, not the number"
+  - text: "A `Promise<number>`: the pending (or settled) promise object, not the number"
     correct: true
   - "The number the promise resolves to"
   - "`undefined` until the promise settles"
@@ -199,7 +199,7 @@ explain: "Without `await`, `n` is the promise itself. Using it as a number gives
 ```
 
 ```mistakes
-- **Forgetting `await` before a call whose result you use.** You get the `Promise`, not the value — `NaN` in arithmetic, `[object Promise]` in a string, always-truthy in a condition. Add the `await`.
+- **Forgetting `await` before a call whose result you use.** You get the `Promise`, not the value: `NaN` in arithmetic, `[object Promise]` in a string, always-truthy in a condition. Add the `await`.
 - **Expecting `try`/`catch` to catch an un-awaited rejection.** The rejection escapes the `try` and becomes an unhandled rejection. Only an awaited (or `.catch()`-ed) promise is caught.
 - **Reading `.message` off the catch binding directly.** It is `unknown` under strict. Narrow with `if (err instanceof Error)` first.
 - **Returning without awaiting inside a `try`.** `return doWork()` (no `await`) in a `try` lets a rejection escape the block, because the function has already returned the promise. Write `return await doWork()` when you need the `catch` to see the failure.
@@ -260,7 +260,7 @@ title: Let the compiler catch a missing await
 goal: |
   Still in `~/lab/async-await-and-concurrency/errors`, write `count.ts` in which an async function `getCount(): Promise<number>` returns `10`, and a `main` assigns its result to `const total: number` WITHOUT `await`, then prints `total + 1`.
 
-  Confirm the compiler rejects it with `TS2322` — proof that the missing `await` is a type error here. Run `tsc --noEmit count.ts` and capture the error.
+  Confirm the compiler rejects it with `TS2322`, proof that the missing `await` is a type error here. Run `tsc --noEmit count.ts` and capture the error.
 setup: |
   mkdir -p /home/learner/lab/async-await-and-concurrency/errors
 hints:

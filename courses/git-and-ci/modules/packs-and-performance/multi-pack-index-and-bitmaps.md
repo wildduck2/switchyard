@@ -62,7 +62,7 @@ $ git fsck --connectivity-only; print "status $?"
 status 0
 ```
 
-Ninety-one objects, three packs, nine files, a complete thirty-commit history and a clean connectivity check. Nothing is wrong with this repository — it is just that every object lookup now means a binary search in the first pack's index, then the second, then the third, and a command that touches a lot of objects pays that multiple on every one of them.
+Ninety-one objects, three packs, nine files, a complete thirty-commit history and a clean connectivity check. Nothing is wrong with this repository: it is just that every object lookup now means a binary search in the first pack's index, then the second, then the third, and a command that touches a lot of objects pays that multiple on every one of them.
 
 ## One index over all of them
 
@@ -81,7 +81,7 @@ status 0
 
 `git multi-pack-index write` writes a single file, `multi-pack-index`, that lists every object in every pack along with which pack holds it and at what offset. It sits in `.git/objects/pack` beside the packs it describes, not in `objects/info` where the commit-graph lives. Thirty-eight hundred bytes here to index ninety-one objects across three packs.
 
-A lookup now goes to one sorted table instead of three, and — more importantly for a server — counting the objects reachable from a ref no longer means merging three indexes by hand. `git multi-pack-index verify` checks the file against the packs and says nothing when it is happy.
+A lookup now goes to one sorted table instead of three, and, more importantly for a server, counting the objects reachable from a ref no longer means merging three indexes by hand. `git multi-pack-index verify` checks the file against the packs and says nothing when it is happy.
 
 ```console runnable
 $ git log --oneline | wc -l
@@ -119,11 +119,11 @@ Located via MIDX '24e3f6fbb568905b107dbfbd0c60ce8b71e65a62'.
 OK!
 ```
 
-`--bitmap` adds a second file, `multi-pack-index-<hash>.bitmap`, named after the multi-pack index it belongs to — if the index is rewritten, the bitmap that went with it is stale and is replaced. `git rev-list --test-bitmap` confirms where it came from: thirty commits have entries, `HEAD` is one of them, its bitmap is a hundred and twenty-eight bits wide for ninety-one objects, and the line that matters is `Located via MIDX`. The same reachability acceleration, without the single-pack constraint.
+`--bitmap` adds a second file, `multi-pack-index-<hash>.bitmap`, named after the multi-pack index it belongs to. If the index is rewritten, the bitmap that went with it is stale and is replaced. `git rev-list --test-bitmap` confirms where it came from: thirty commits have entries, `HEAD` is one of them, its bitmap is a hundred and twenty-eight bits wide for ninety-one objects, and the line that matters is `Located via MIDX`. The same reachability acceleration, without the single-pack constraint.
 
 ## Repack, then expire
 
-Pack count still matters, though, and the multi-pack index comes with its own way to reduce it — one that never rewrites the whole store in a single step.
+Pack count still matters, though, and the multi-pack index comes with its own way to reduce it, one that never rewrites the whole store in a single step.
 
 ```console runnable
 $ git multi-pack-index repack --batch-size=0
@@ -146,7 +146,7 @@ status 0
 
 `git multi-pack-index repack` selects packs whose total size is at least `--batch-size` and writes their objects into a new pack, then updates the multi-pack index so the objects are read from the new pack. `--batch-size=0` is the special case meaning all of them.
 
-Look at what the repository holds now: four packs, a hundred and eighty-two pack entries, and ninety-one objects. Every object exists twice — once in its original pack, once in the new one — and the multi-pack index points at the new copies. Nothing has been deleted, and that is deliberate: another Git process may be halfway through reading one of the old packs, and the index it loaded still names them.
+Look at what the repository holds now: four packs, a hundred and eighty-two pack entries, and ninety-one objects. Every object exists twice (once in its original pack, once in the new one), and the multi-pack index points at the new copies. Nothing has been deleted, and that is deliberate: another Git process may be halfway through reading one of the old packs, and the index it loaded still names them.
 
 ```console runnable
 $ git multi-pack-index expire
@@ -170,7 +170,7 @@ $ git fsck --connectivity-only; print "status $?"
 status 0
 ```
 
-`git multi-pack-index expire` is the other half. It deletes the packs that the multi-pack index no longer refers to — the three originals, now that every one of their objects is read from the new pack — and rewrites the index without them. One pack, ninety-one objects, a verified index, thirty commits, connectivity intact.
+`git multi-pack-index expire` is the other half. It deletes the packs that the multi-pack index no longer refers to (the three originals, now that every one of their objects is read from the new pack) and rewrites the index without them. One pack, ninety-one objects, a verified index, thirty commits, connectivity intact.
 
 ```console runnable
 $ ls .git/objects/pack
@@ -194,7 +194,7 @@ $ git cat-file --batch-all-objects --batch-check | wc -l
 
 One thing does not survive the cycle: the bitmap. The listing after the expire has no `.bitmap` file in it, because the multi-pack index was rewritten and a bitmap only belongs to the index it was built for. Writing it again is one command, and worth remembering if you are automating this.
 
-`git maintenance` runs this pair as its `incremental-repack` task, and runs them in the other order: `expire` first, to clean up the packs the last run superseded, then `repack` to select a new batch. That way no pack is created and deleted in the same run, and a concurrent reader always has at least one full cycle to notice the change. The default batch size there is zero as well, which the manual spells out as the special case that tries to repack everything into one pack — the same thing we just did by hand, scheduled, with the expiry lagging one run behind. The schedules themselves are in [[maintenance-and-integrity]].
+`git maintenance` runs this pair as its `incremental-repack` task, and runs them in the other order: `expire` first, to clean up the packs the last run superseded, then `repack` to select a new batch. That way no pack is created and deleted in the same run, and a concurrent reader always has at least one full cycle to notice the change. The default batch size there is zero as well, which the manual spells out as the special case that tries to repack everything into one pack, the same thing we just did by hand, scheduled, with the expiry lagging one run behind. The schedules themselves are in [[maintenance-and-integrity]].
 
 ## Practice
 
@@ -209,7 +209,7 @@ goal: |
   - `../packs.txt`: a tally of the file names in `.git/objects/pack` with each pack's hash removed, as the count then the name, sorted, with no leading spaces;
   - `../files.txt`: the names in `.git/objects/pack` that contain `multi`, after the write;
   - `../verify.txt`: the exit status of `git multi-pack-index verify`;
-  - `../same.txt`: three lines — the number of commits `git log --oneline` prints, the same with `core.multiPackIndex` set to `false`, and the number of objects in the store.
+  - `../same.txt`: three lines, the number of commits `git log --oneline` prints, the same with `core.multiPackIndex` set to `false`, and the number of objects in the store.
 hints:
   - '`sed "s/pack-[0-9a-f]*\./pack./"` turns every pack file name into `pack.<extension>`.'
   - 'The index is written into `.git/objects/pack`, not `.git/objects/info`.'
@@ -299,7 +299,7 @@ goal: |
 
   Write a multi-pack index, repack every pack into one with a batch size of zero, then expire the packs the index no longer refers to. Write four files in the directory above the yard:
 
-  - `../repacked.txt`: three lines after the repack — the `in-pack:` and `packs:` lines of `git count-objects -v`, then the number of objects in the store;
+  - `../repacked.txt`: three lines after the repack, the `in-pack:` and `packs:` lines of `git count-objects -v`, then the number of objects in the store;
   - `../expired.txt`: the same three lines after the expire;
   - `../verify.txt`: the exit status of `git multi-pack-index verify` at the end;
   - `../log.txt`: the number of commits `git log --oneline` prints at the end.
@@ -355,7 +355,7 @@ goal: |
   - `../before.txt`: the number of `.bitmap` files in `.git/objects/pack` after the first write;
   - `../after.txt`: the number after the repack and the expire;
   - `../again.txt`: the number after writing the index with `--bitmap` once more;
-  - `../reach.txt`: two lines — the exit status of `git fsck --connectivity-only`, and the number of objects reachable from all refs.
+  - `../reach.txt`: two lines, the exit status of `git fsck --connectivity-only`, and the number of objects reachable from all refs.
 hints:
   - '`ls .git/objects/pack | grep -c "\.bitmap$"` counts them; it prints 0 and fails when there are none, which is fine.'
   - 'Run the repack and the expire in that order.'
@@ -405,7 +405,7 @@ options:
   - text: "Which packs are safe to delete on the next maintenance run"
   - text: "A list of the packs, with their sizes and creation times"
 explain: |
-  It is one sorted table of object names over the whole pack directory, with a pack reference and an offset for each. That turns a lookup across N packs into a single binary search, and gives every object a position in one global ordering — which is what makes a bitmap over several packs possible. The per-pack `.idx` files stay where they are; the multi-pack index is an addition, not a replacement.
+  It is one sorted table of object names over the whole pack directory, with a pack reference and an offset for each. That turns a lookup across N packs into a single binary search, and gives every object a position in one global ordering, which is what makes a bitmap over several packs possible. The per-pack `.idx` files stay where they are; the multi-pack index is an addition, not a replacement.
 ```
 
 ```quiz
@@ -431,14 +431,14 @@ options:
   - text: "Because deleting a pack requires `git prune`, which has its own expiry window"
   - text: "Because the duplication is the point: it gives the repository a second copy of every object"
 explain: |
-  The repack writes a new pack and repoints the index at it, which is enough to make the old packs unnecessary but not enough to make deleting them safe — another process may be partway through reading one. `git multi-pack-index expire` removes the packs the current index no longer refers to, and `git maintenance` runs the two in the order expire-then-repack so that the deletion always lags a run behind the replacement.
+  The repack writes a new pack and repoints the index at it, which is enough to make the old packs unnecessary but not enough to make deleting them safe: another process may be partway through reading one. `git multi-pack-index expire` removes the packs the current index no longer refers to, and `git maintenance` runs the two in the order expire-then-repack so that the deletion always lags a run behind the replacement.
 ```
 
 ```quiz
 id: midx-bitmap-after-expire
 question: "After `git multi-pack-index repack` and `expire`, the `.bitmap` file is gone. What happened?"
 options:
-  - text: "The multi-pack index was rewritten, and a bitmap belongs to one specific index — so it has to be written again"
+  - text: "The multi-pack index was rewritten, and a bitmap belongs to one specific index, so it has to be written again"
     correct: true
   - text: "`expire` deleted it as an unreferenced file"
   - text: "The bitmap was merged into the new pack's own `.bitmap`"

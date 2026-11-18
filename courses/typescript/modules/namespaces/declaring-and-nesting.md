@@ -1,7 +1,7 @@
 ---
 id: declaring-and-nesting
 title: "Declaring and nesting"
-summary: "Namespaces nest: a namespace can hold another, and you reach the inner members through the full dotted path — `App.Http.url`. You can write the nesting the long way with blocks inside blocks, or use the dotted shorthand `namespace Shapes.TwoD` that creates the chain in one line, and you can shorten a long path at the point of use with the `import X = A.B.C` alias, which is namespace aliasing and has nothing to do with loading a module. This lesson builds nested namespaces both ways and aliases a deep path."
+summary: "Namespaces nest: a namespace can hold another, and you reach the inner members through the full dotted path, `App.Http.url`. You can write the nesting the long way with blocks inside blocks, or use the dotted shorthand `namespace Shapes.TwoD` that creates the chain in one line, and you can shorten a long path at the point of use with the `import X = A.B.C` alias, which is namespace aliasing and has nothing to do with loading a module. This lesson builds nested namespaces both ways and aliases a deep path."
 minutes: 24
 objectives:
   - "Nest a namespace inside another and reach members through the full path"
@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "TypeScript Handbook: Namespaces"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html
-  - title: "TypeScript Handbook: Namespaces — Aliases"
+  - title: "TypeScript Handbook: Namespaces (Aliases)"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html#aliases
   - title: "TypeScript Handbook: Namespaces and Modules"
     url: https://www.typescriptlang.org/docs/handbook/namespaces-and-modules.html
@@ -20,8 +20,8 @@ resources:
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
-    note: "Reopening a namespace to add members is one case of declaration merging. The broader rules — which declarations merge with which — are in the declaration-merging-and-augmentation module."
-  - title: "TypeScript Handbook: Modules — Import"
+    note: "Reopening a namespace to add members is one case of declaration merging. The broader rules (which declarations merge with which) are in the declaration-merging-and-augmentation module."
+  - title: "TypeScript Handbook: Modules (Import)"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html#additional-import-syntax
     kind: reference
     note: "Where the module `import` forms live. The `import X = A.B.C` in this lesson looks similar but is a namespace alias, resolved at compile time, that loads nothing."
@@ -63,7 +63,7 @@ http://example.com:8080
 [app] ready
 ```
 
-`App` holds two inner namespaces, `Http` and `Log`, each `export`ed so they escape the outer block. You reach the leaf through every level: `App.Http.url`. Note the `export` on the inner namespaces — drop it and `App.Http` would not exist outside `App`, exactly as an unexported `const` would not. The `import Http = App.Http` line is an alias; the next section returns to it.
+`App` holds two inner namespaces, `Http` and `Log`, each `export`ed so they escape the outer block. You reach the leaf through every level: `App.Http.url`. Note the `export` on the inner namespaces: drop it and `App.Http` would not exist outside `App`, exactly as an unexported `const` would not. The `import Http = App.Http` line is an alias; the next section returns to it.
 
 ## The dotted shorthand
 
@@ -90,13 +90,13 @@ $ tsx dotted.ts
 24
 ```
 
-`namespace Shapes.TwoD` is shorthand for `namespace Shapes { export namespace TwoD { ... } }` — the outer `Shapes` is created and the inner one is exported into it automatically. Both blocks name `Shapes` as their first segment, so they contribute to the **same** `Shapes` object: this is a namespace being reopened. That is why one file can declare `Shapes.TwoD` and `Shapes.ThreeD` separately and both end up reachable from the one `Shapes` — each block adds to what the previous one built, the same merging you saw in the emitted `|| ( = {})` pattern.
+`namespace Shapes.TwoD` is shorthand for `namespace Shapes { export namespace TwoD { ... } }`. The outer `Shapes` is created and the inner one is exported into it automatically. Both blocks name `Shapes` as their first segment, so they contribute to the **same** `Shapes` object: this is a namespace being reopened. That is why one file can declare `Shapes.TwoD` and `Shapes.ThreeD` separately and both end up reachable from the one `Shapes`: each block adds to what the previous one built, the same merging you saw in the emitted `|| ( = {})` pattern.
 
 ```quiz
 id: dn-dotted
 question: "What does `namespace Shapes.TwoD { export function area() {} }` create?"
 options:
-  - text: "A `Shapes` namespace containing an exported `TwoD` namespace that holds `area` — the nesting written in one line"
+  - text: "A `Shapes` namespace containing an exported `TwoD` namespace that holds `area`: the nesting written in one line"
     correct: true
   - "A single namespace literally named `Shapes.TwoD` with a dot in its name"
   - "Two unrelated namespaces, `Shapes` and `TwoD`"
@@ -128,13 +128,13 @@ $ tsx alias.ts
 charged 500
 ```
 
-`import Pay = App.Services.Payments` makes `Pay` a local alias for that inner namespace, so `Pay.charge(500)` means `App.Services.Payments.charge(500)`. The alias is resolved entirely at compile time — it is a second name for something already in the program, not a request to load anything. Despite the `import` keyword, this has nothing to do with ES-module `import`: there is no file, no path string, no runtime fetch. It is the one place the `import =` form still earns its keep, aliasing a namespace path. (You met a different `import x = require()` in [[typing-an-untyped-library]]; that one is about CommonJS interop, and modern code avoids it.)
+`import Pay = App.Services.Payments` makes `Pay` a local alias for that inner namespace, so `Pay.charge(500)` means `App.Services.Payments.charge(500)`. The alias is resolved entirely at compile time: it is a second name for something already in the program, not a request to load anything. Despite the `import` keyword, this has nothing to do with ES-module `import`: there is no file, no path string, no runtime fetch. It is the one place the `import =` form still earns its keep, aliasing a namespace path. (You met a different `import x = require()` in [[typing-an-untyped-library]]; that one is about CommonJS interop, and modern code avoids it.)
 
 ```quiz
 id: dn-alias
 question: "What is `import Pay = App.Services.Payments`?"
 options:
-  - text: "A compile-time alias binding the local name `Pay` to that namespace — it loads nothing"
+  - text: "A compile-time alias binding the local name `Pay` to that namespace: it loads nothing"
     correct: true
   - "An ES-module import that fetches a file named `App/Services/Payments`"
   - "A runtime assignment copying the namespace into a new object"
@@ -144,7 +144,7 @@ explain: "`import Name = Path` is namespace aliasing. It binds a short name to a
 
 ```mistakes
 - **Forgetting `export` on an inner namespace.** An unexported nested namespace is private to its parent, so `App.Http` would not exist outside `App`. Export every level you need to reach from outside.
-- **Reading `namespace A.B` as one dotted name.** It is nested namespaces — `A` containing `B` — not a namespace whose name contains a dot. You reach `B` as `A.B`.
+- **Reading `namespace A.B` as one dotted name.** It is nested namespaces (`A` containing `B`), not a namespace whose name contains a dot. You reach `B` as `A.B`.
 - **Thinking `import X = A.B` loads something.** It is a compile-time alias for a path already in your program. It fetches no file and emits (at most) a trivial variable assignment.
 - **Expecting two `namespace Shapes` blocks to clash.** They merge into one `Shapes`. Reopening is deliberate; collisions only happen when two blocks export the *same member name*.
 ```
@@ -200,7 +200,7 @@ goal: |
   6.21
   ```
 
-  Use the alias — the file must contain `import Imp = Geo.Imperial`.
+  Use the alias: the file must contain `import Imp = Geo.Imperial`.
 setup: |
   mkdir -p /home/learner/lab/namespaces/geo
 hints:

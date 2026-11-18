@@ -124,11 +124,11 @@ index 29e57bb..09e9d88 100644
 +Plan B: one oven, two bakers
 ```
 
-`git merge -s ours old-plan` printed one line — `Merge made by the 'ours' strategy.` — and no diffstat, because there is nothing to list. `plan.md` is still **Plan B**, and `git diff HEAD^ HEAD --stat` prints nothing at all: the merge commit's tree is byte for byte the tree of its first parent.
+`git merge -s ours old-plan` printed one line (`Merge made by the 'ours' strategy.`) and no diffstat, because there is nothing to list. `plan.md` is still **Plan B**, and `git diff HEAD^ HEAD --stat` prints nothing at all: the merge commit's tree is byte for byte the tree of its first parent.
 
 What did change is the graph. `%p` shows two parents, and the branch is now an ancestor of `main`, so `git branch --merged main` lists `old-plan` and a second `git merge old-plan` says `Already up to date.` The branch can be deleted with `git branch -d` and the history still records that it was considered and dropped.
 
-The last command is the one to keep in mind. `git diff old-plan main` still shows the whole of plan A being removed — the work is not in `main`, and nothing about the merge pretends otherwise. The merge is a statement about the *history*, not about the content.
+The last command is the one to keep in mind. `git diff old-plan main` still shows the whole of plan A being removed: the work is not in `main`, and nothing about the merge pretends otherwise. The merge is a statement about the *history*, not about the content.
 
 This is where the names collide. `-s ours` is the strategy and ignores the other tree completely. `-X ours`, from the previous lesson, is an option to `ort` and keeps everything from the other side that did not conflict. One line of difference in a command, and the opposite outcome. There is no `-s theirs`; if you want the other side's tree wholesale, you merge with `--no-commit` and then replace the tree yourself, or you merge the other way round.
 
@@ -248,11 +248,11 @@ $ git switch main
 Switched to branch 'main'
 ```
 
-`-s resolve` on an ordinary pair of branches works, and its output is a running commentary: `Trying really trivial in-index merge...`, then `Wonderful.`, then `In-index merge`. That phrasing is twenty years old and is worth recognising, because when you see it you know a non-default strategy is in play — in a script, in a tool, or in somebody's alias.
+`-s resolve` on an ordinary pair of branches works, and its output is a running commentary: `Trying really trivial in-index merge...`, then `Wonderful.`, then `In-index merge`. That phrasing is twenty years old and is worth recognising, because when you see it you know a non-default strategy is in play: in a script, in a tool, or in somebody's alias.
 
 The result is an ordinary merge commit with two parents, indistinguishable from an `ort` merge of the same pair.
 
-Its limits are the point. Given three heads it does not try: `Merge with strategy resolve failed.`, exit status 2, and nothing left behind — `git status --short` is clean. And it does not detect renames. The last pair of merges makes that concrete: `main` renamed a file that the branch edited, `ort` merges the edit into the new name without comment, and `resolve` fails with `Not handling case` and leaves `DU rack.md` in the index, meaning deleted by us and modified by them.
+Its limits are the point. Given three heads it does not try: `Merge with strategy resolve failed.`, exit status 2, and nothing left behind. `git status --short` is clean. And it does not detect renames. The last pair of merges makes that concrete: `main` renamed a file that the branch edited, `ort` merges the edit into the new name without comment, and `resolve` fails with `Not handling case` and leaves `DU rack.md` in the index, meaning deleted by us and modified by them.
 
 That contrast is the best reason to run `resolve` at all. Rename detection is invisible when it works; running the strategy that does not have it shows you what it was doing.
 
@@ -382,13 +382,13 @@ $ git merge --abort
 $ git status --short
 ```
 
-`git merge oven rota sweep` printed the strategy's own commentary — `Fast-forwarding to: oven`, then `Trying simple merge with rota`, `Trying simple merge with sweep` — and made a single commit with three parents and the message `Merge branches 'oven', 'rota' and 'sweep'`. `git log --graph` draws it as one node with three lines coming into it. All three files arrive together.
+`git merge oven rota sweep` printed the strategy's own commentary (`Fast-forwarding to: oven`, then `Trying simple merge with rota`, `Trying simple merge with sweep`) and made a single commit with three parents and the message `Merge branches 'oven', 'rota' and 'sweep'`. `git log --graph` draws it as one node with three lines coming into it. All three files arrive together.
 
-The fast-forward on the first line explains the parent count. `main` had nothing of its own, so the octopus moved to `oven` first and merged the other two on top of it — three branches, three parents, not four. That is also why `git reset --hard HEAD~1` lands on `oven`'s commit rather than on the root. Had `main` carried a commit of its own, the merge would have had four parents instead.
+The fast-forward on the first line explains the parent count. `main` had nothing of its own, so the octopus moved to `oven` first and merged the other two on top of it: three branches, three parents, not four. That is also why `git reset --hard HEAD~1` lands on `oven`'s commit rather than on the root. Had `main` carried a commit of its own, the merge would have had four parents instead.
 
-Then the refusal. With a real conflict in the set — `main` and `clash` both rewrote `oven.md` — the octopus tries, fails, and says so: `Simple merge did not work, trying automatic merge.`, `ERROR: content conflict in oven.md`, `fatal: merge program failed`. Unlike `resolve`, it does leave the half-done merge in the index: `UU oven.md` alongside `A rota.md`, the same conflicted state [[branches-and-merging]] resolves by hand, so `git merge --abort` is needed to get back.
+Then the refusal. With a real conflict in the set (`main` and `clash` both rewrote `oven.md`), the octopus tries, fails, and says so: `Simple merge did not work, trying automatic merge.`, `ERROR: content conflict in oven.md`, `fatal: merge program failed`. Unlike `resolve`, it does leave the half-done merge in the index: `UU oven.md` alongside `A rota.md`, the same conflicted state [[branches-and-merging]] resolves by hand, so `git merge --abort` is needed to get back.
 
-That is the strategy's whole design. An octopus merge is for bundling topic branches that do not interfere with each other — an integration branch built from five ready features, say. The moment one of them needs a decision, the right answer is to merge them one at a time, and the strategy tells you so instead of guessing.
+That is the strategy's whole design. An octopus merge is for bundling topic branches that do not interfere with each other: an integration branch built from five ready features, say. The moment one of them needs a decision, the right answer is to merge them one at a time, and the strategy tells you so instead of guessing.
 
 ## subtree: one project inside another
 
@@ -456,7 +456,7 @@ $ git log --oneline --graph
 
 The import is two commands and deserves reading twice.
 
-`git merge -s ours --no-commit --allow-unrelated-histories recipes` records the branch as a parent and takes nothing from it — exactly the strategy from the start of this lesson, used for its graph effect. `--allow-unrelated-histories` is needed because the two sides share no commit; `--no-commit` leaves the merge staged so the next command can add to it.
+`git merge -s ours --no-commit --allow-unrelated-histories recipes` records the branch as a parent and takes nothing from it, exactly the strategy from the start of this lesson, used for its graph effect. `--allow-unrelated-histories` is needed because the two sides share no commit; `--no-commit` leaves the merge staged so the next command can add to it.
 
 `git read-tree --prefix=recipes/ -u recipes` then reads the branch's tree into the index under a prefix, and `-u` updates the working tree to match. `git status --short` shows the two recipes staged as additions under `recipes/`.
 
@@ -543,13 +543,13 @@ The branch gained a file and changed one, both at its own root. `git merge -s su
 
 `-X subtree=recipes` does the same thing and is the better habit. It is an option to `ort`, so you keep rename detection and everything else `ort` does, and it states the path instead of letting Git guess it. The summary line says `Merge made by the 'ort' strategy.` where the first one said `subtree`.
 
-The third merge shows what happens without either. Plain `git merge recipes` puts `baguette.md` at the **top level** of the repository — the branch's root is merged against our root, which is not where the project lives. It does update `recipes/rye.md`, because `ort`'s rename detection matched the two paths by content, which makes the result worse rather than better: half right, and wrong in a way that looks deliberate.
+The third merge shows what happens without either. Plain `git merge recipes` puts `baguette.md` at the **top level** of the repository: the branch's root is merged against our root, which is not where the project lives. It does update `recipes/rye.md`, because `ort`'s rename detection matched the two paths by content, which makes the result worse rather than better: half right, and wrong in a way that looks deliberate.
 
 The contributed `git subtree` command wraps all of this, including splitting a directory back out into its own history. It is built on the strategy shown here.
 
 ## What to remember
 
-`-s ours` makes a merge commit whose tree is ours and whose parents include theirs: the branch becomes merged, none of its work arrives, and that is a statement about history, not content — do not confuse it with `-X ours`. `octopus` is the default for more than one branch, makes one commit with many parents, and refuses anything needing a decision, leaving the index conflicted when it does. `resolve` is the old three-way merge, recognisable by its commentary, limited to two heads, and blind to renames, which makes it a good way to see what rename detection is worth. And `subtree` lines one tree up with a directory of the other — imported with an `ours` merge plus `git read-tree --prefix`, updated with `-X subtree=<path>`.
+`-s ours` makes a merge commit whose tree is ours and whose parents include theirs: the branch becomes merged, none of its work arrives, and that is a statement about history, not content. Do not confuse it with `-X ours`. `octopus` is the default for more than one branch, makes one commit with many parents, and refuses anything needing a decision, leaving the index conflicted when it does. `resolve` is the old three-way merge, recognisable by its commentary, limited to two heads, and blind to renames, which makes it a good way to see what rename detection is worth. And `subtree` lines one tree up with a directory of the other: imported with an `ours` merge plus `git read-tree --prefix`, updated with `-X subtree=<path>`.
 
 ```quiz
 id: special-ours-tree
@@ -571,7 +571,7 @@ options:
     correct: true
   - "ort, which merges them one after another"
   - "resolve, because ort only handles two heads"
-  - "None — git merge refuses more than one branch without -s"
+  - "None: git merge refuses more than one branch without -s"
 explain: "ort can only resolve two heads. Naming more than one branch selects octopus automatically, and it makes a single commit with one parent per head it merged."
 ```
 
@@ -605,7 +605,7 @@ title: Supersede an abandoned branch
 goal: |
   The button below creates `~/lab/merge-engine/plans/`, where `main` wrote plan B and `old-plan` carried on with plan A.
 
-  Plan A is not going to happen. Record `old-plan` as merged into `main` so that it stops counting as unmerged work — without a single line of plan A arriving in `plan.md`.
+  Plan A is not going to happen. Record `old-plan` as merged into `main` so that it stops counting as unmerged work, without a single line of plan A arriving in `plan.md`.
 
   Leave the merge committed, with the message Git writes by default.
 setup: |
@@ -641,7 +641,7 @@ solution: |
 id: special-octopus-in-one-commit
 title: Bundle three topics into one commit
 goal: |
-  In `~/lab/merge-engine/bundle/` there are three branches off the same commit — `oven`, `rota` and `sweep` — each adding one file, none of them conflicting.
+  In `~/lab/merge-engine/bundle/` there are three branches off the same commit (`oven`, `rota` and `sweep`), each adding one file, none of them conflicting.
 
   Bring all three into `main` with a **single** merge commit, so that one commit carries all three branches and all three files are in the tree. Do not merge them one at a time.
 setup: |

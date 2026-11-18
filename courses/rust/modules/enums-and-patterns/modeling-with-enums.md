@@ -482,7 +482,7 @@ options:
     correct: false
   - text: "An unreachable-pattern warning on the second arm"
     correct: false
-explain: "A guard is not part of the pattern, so the compiler does not count it towards exhaustiveness — which is why an arm with a guard needs a companion arm for the case it refuses."
+explain: "A guard is not part of the pattern, so the compiler does not count it towards exhaustiveness, which is why an arm with a guard needs a companion arm for the case it refuses."
 ```
 
 ```command

@@ -1,0 +1,309 @@
+id: the-log-on-disk-exam
+title: "[[the-log-on-disk]] exam: The log on disk"
+intro: |
+  The practical part asks you to make a partition roll into several segments, let time retention empty a topic, and find a record's key in a segment with kafka-dump-log.sh.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dir
+    question: 'A broker holds partition 4 of the topic `click-stream`. What is its directory called?'
+    options:
+      - 'click-stream/4'
+      - text: 'click-stream-4'
+        correct: true
+      - 'click-4-stream'
+      - '00000000000000000004'
+    explain: 'One directory per partition, named topic-partition, under log.dirs.'
+
+  - id: e-segment-name
+    question: 'A partition has the segments `00000000000000000000.log`, `00000000000000004811.log` and `00000000000000009602.log`. Which one does the broker append to?'
+    options:
+      - '00000000000000000000.log'
+      - '00000000000000004811.log'
+      - text: '00000000000000009602.log'
+        correct: true
+      - 'The smallest of the three'
+    explain: 'The active segment is the one with the highest base offset.'
+
+  - id: e-holds
+    question: 'In the same partition, which segment holds offset 6000?'
+    options:
+      - '00000000000000000000.log'
+      - text: '00000000000000004811.log'
+        correct: true
+      - '00000000000000009602.log'
+      - 'It cannot be known without reading all three'
+    explain: 'The last base offset at or below 6000.'
+
+  - id: e-files
+    question: 'Which files make up one segment?'
+    options:
+      - text: 'A `.log`, a `.index` and a `.timeindex` with the same base offset in their names'
+        correct: true
+      - 'A `.log` and a `partition.metadata`'
+      - 'A `.log` alone'
+      - 'A `.snapshot` and a `.txnindex`'
+    explain: 'The `.snapshot` and `.txnindex` files appear only on rolls and aborted transactions.'
+
+  - id: e-sparse
+    question: '`ls -l` shows the active segment''s `.index` as 10485760 bytes. What is true?'
+    options:
+      - 'It holds 10 MB of entries'
+      - text: 'It is preallocated to `segment.index.bytes` as a sparse file and trimmed when the segment closes'
+        correct: true
+      - 'It is corrupt'
+      - 'It is a copy of the log'
+    explain: '`du` shows it uses almost no blocks.'
+
+  - id: e-topic-id
+    question: 'Which file in a partition directory holds the topic ID?'
+    options:
+      - 'leader-epoch-checkpoint'
+      - text: 'partition.metadata'
+        correct: true
+      - 'meta.properties'
+      - 'replication-offset-checkpoint'
+    explain: 'It lets the broker tell a topic from an older one of the same name.'
+
+  - id: e-roll
+    question: 'Which of these make the broker roll a new segment?'
+    options:
+      - text: 'The next batch would take the segment past `segment.bytes`'
+        correct: true
+      - text: 'The incoming records are `segment.ms` newer than the segment''s first record'
+        correct: true
+      - text: 'The segment''s index is full'
+        correct: true
+      - 'A consumer reads the last record of the segment'
+      - 'An hour passes with no writes'
+    explain: 'Rolls happen on appends; an idle partition does not roll.'
+
+  - id: e-min-segment
+    question: 'What happens when you create a topic with `segment.bytes=100000` in Kafka 4.4?'
+    options:
+      - 'Segments roll every 100 KB'
+      - text: 'It is refused: the value must be at least 1048576'
+        correct: true
+      - 'The broker rounds it up to 1 GiB'
+      - 'It is ignored'
+    explain: '1 MiB is the floor, 1 GiB the default.'
+
+  - id: e-snapshot
+    question: 'What does a `.snapshot` file in a partition directory hold?'
+    options:
+      - 'A copy of the segment'
+      - text: 'The producer state at that offset: each producer''s ID, epoch and last sequence numbers'
+        correct: true
+      - 'The consumer offsets'
+      - 'The cluster metadata'
+    explain: 'So a restarted broker still recognises a retried batch as a duplicate.'
+
+  - id: e-batch
+    question: 'A shallow dump prints `baseOffset: 120 lastOffset: 129 count: 10 ... producerId: -1`. What do you know?'
+    options:
+      - 'Ten batches were written by one producer'
+      - text: 'One batch of ten records, offsets 120 to 129, from a producer that was not idempotent'
+        correct: true
+      - 'The batch is a transaction marker'
+      - 'The batch is corrupt'
+    explain: 'Idempotent producers get a producer ID and sequence numbers.'
+
+  - id: e-print
+    question: 'Which kafka-dump-log.sh option prints the keys and values of the records?'
+    options:
+      - '--deep-iteration'
+      - text: '--print-data-log'
+        correct: true
+      - '--index-sanity-check'
+      - '--max-bytes'
+    explain: 'It also turns deep iteration on.'
+
+  - id: e-logappend
+    question: 'What does `message.timestamp.type=LogAppendTime` change?'
+    options:
+      - 'Records are deleted when appended'
+      - text: 'The broker stamps each batch with its own clock when it appends it, and readers see that time'
+        correct: true
+      - 'Producers must send a timestamp'
+      - 'Segments roll on the broker''s clock'
+    explain: 'CreateTime, the default, keeps the producer''s timestamp.'
+
+  - id: e-index-entry
+    question: 'What does one entry of the offset index map?'
+    options:
+      - 'Every record''s offset to its timestamp'
+      - text: 'A batch''s last offset, relative to the segment''s base, to the byte position where the batch starts'
+        correct: true
+      - 'A segment to its file name'
+      - 'A consumer group to its offset'
+    explain: 'About one entry every `index.interval.bytes` of log, at most one per batch.'
+
+  - id: e-fetch
+    question: 'A consumer fetches from offset 40, which is in the middle of a batch. What does the broker send?'
+    options:
+      - 'Only offset 40 onwards, cut out of the batch'
+      - text: 'Data from the start of the batch holding 40; the client drops the records before 40'
+        correct: true
+      - 'An error'
+      - 'The whole segment'
+    explain: 'Batches are sent as they are stored.'
+
+  - id: e-retention-time
+    question: 'When may time retention delete a segment?'
+    options:
+      - 'When its oldest record is older than `retention.ms`'
+      - text: 'When its newest record is older than `retention.ms`'
+        correct: true
+      - 'When it was created more than `retention.ms` ago'
+      - 'When every consumer group has read it'
+    explain: 'The broker uses the segment''s largest record timestamp.'
+
+  - id: e-retention-bytes
+    question: 'A topic with 6 partitions has `retention.bytes=1073741824`. About how much may it keep on each replica?'
+    options:
+      - '1 GiB in all'
+      - text: 'About 6 GiB, 1 GiB per partition, plus up to a segment each'
+        correct: true
+      - '6 MiB'
+      - 'It depends on the number of consumers'
+    explain: 'retention.bytes is per partition.'
+
+  - id: e-check-interval
+    question: 'You want the broker to check retention every 10 seconds. What do you do?'
+    options:
+      - 'Set `log.retention.check.interval.ms` on the topic'
+      - 'Set it with `kafka-configs.sh --entity-type brokers --alter`'
+      - text: 'Set `log.retention.check.interval.ms=10000` in the broker''s config file and restart it'
+        correct: true
+      - 'Lower `retention.ms`'
+    explain: 'It is a read-only broker config.'
+
+  - id: e-active-expired
+    question: 'Every record of a partition, all in the active segment, is older than `retention.ms`. What happens at the next check?'
+    options:
+      - 'Nothing: the active segment is never deleted'
+      - text: 'The broker rolls a new empty segment at the log end offset and deletes the old one'
+        correct: true
+      - 'The partition is deleted'
+      - 'The records are moved to a new segment'
+    explain: 'The log start offset and the log end offset are then equal.'
+
+  - id: e-fast
+    question: 'Which of these are reasons the design docs give for Kafka''s speed?'
+    options:
+      - text: 'Sequential appends and reads, served from the operating system''s page cache'
+        correct: true
+      - text: 'Batches that keep one binary format from producer to disk to consumer'
+        correct: true
+      - text: 'sendfile from the page cache to the socket'
+        correct: true
+      - 'An fsync after every message'
+      - 'A large in-heap cache of recent records'
+    explain: 'The page cache is the cache, and durability comes from replication, not fsync.'
+
+  - id: e-tls
+    question: 'Why is zero-copy not used when TLS is on?'
+    options:
+      - 'TLS needs uncompressed data'
+      - text: 'The data has to be read into the JVM to be encrypted'
+        correct: true
+      - 'sendfile cannot write to TCP sockets'
+      - 'Consumers ask for it to be off'
+    explain: 'The design page says sendfile is not used when SSL is enabled.'
+
+  - id: e-cmd-dump
+    kind: command
+    question: 'Print the records, with their keys and values, of `/var/lib/kafka/data/orders-0/00000000000000000000.log`.'
+    accept:
+      - kafka-dump-log.sh --files /var/lib/kafka/data/orders-0/00000000000000000000.log --print-data-log
+      - kafka-dump-log.sh --print-data-log --files /var/lib/kafka/data/orders-0/00000000000000000000.log
+    pattern: '^kafka-dump-log\.sh (--files /var/lib/kafka/data/orders-0/00000000000000000000\.log --print-data-log|--print-data-log --files /var/lib/kafka/data/orders-0/00000000000000000000\.log)$'
+    explain: 'Without --print-data-log only batch headers are printed.'
+
+  - id: e-cmd-retention
+    kind: command
+    question: 'Make the existing topic `logs` on localhost:9092 keep records for one hour (3600000 ms).'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name logs --alter --add-config retention.ms=3600000
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type topics --entity-name logs --add-config retention.ms=3600000
+    pattern: '^kafka-configs\.sh --bootstrap-server localhost:9092 (--entity-type topics --entity-name logs --alter|--alter --entity-type topics --entity-name logs) --add-config retention\.ms=3600000$'
+    explain: 'The change applies at the next retention check, without a restart.'
+
+practical:
+  intro: |
+    Three tasks on the lab's node. The second one restarts the node first, so that it checks retention every 5 seconds.
+  tasks:
+    - id: p-roll
+      title: Four segments at least
+      goal: |
+        Create the topic `exam-roll` with one partition and 1 MiB segments, and write at least 4000 records of 1000 bytes to it, so that its partition has at least four segments.
+      setup: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-roll >/dev/null 2>&1
+        timeout 60 sh -c "while kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx exam-roll; do sleep 1; done"
+      hints:
+        - '`--config segment.bytes=1048576` at creation.'
+        - '`kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-roll --num-records 4000 --record-size 1000 --throughput -1`'
+      checks:
+        - name: exam-roll has 1 MiB segments
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-roll --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:segment\.bytes=[0-9]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:segment.bytes=1048576"
+        - name: its partition has four segments or more
+          run: |
+            n=$(ls /var/lib/kafka/data/exam-roll-0/*.log 2>/dev/null | wc -l)
+            [ "$n" -ge 4 ] && echo "4 or more" || echo "$n segments"
+          expect: 4 or more
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-roll --partitions 1 --config segment.bytes=1048576
+        kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-roll --num-records 4000 --record-size 1000 --throughput -1
+
+    - id: p-expire
+      title: Empty it by time
+      goal: |
+        The topic `exam-expire` holds 8 records. Without recreating it, give it a time retention of 20 seconds (`retention.ms` = 20000) and let retention delete every record. The next offset must stay 8.
+      setup: |
+        @include shared/fast-retention.sh
+        t=exam-expire
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+        seq 1 8 | kcat -b localhost:9092 -P -t exam-expire
+      hints:
+        - '`kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-expire --alter --add-config retention.ms=20000`'
+        - 'Watch `kafka-get-offsets.sh --topic exam-expire --time earliest` reach 8.'
+      checks:
+        - name: exam-expire keeps records 20 seconds
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-expire --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:retention\.ms=[0-9-]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:retention.ms=20000"
+        - name: the partition is empty and its next offset is 8
+          run: |
+            kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-expire --time earliest 2>/dev/null
+            kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-expire --time latest 2>/dev/null
+          expect: |
+            exam-expire:0:8
+            exam-expire:0:8
+          within: 120
+      solution: |
+        kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam-expire --alter --add-config retention.ms=20000
+
+    - id: p-dump
+      title: The key at offset 61
+      goal: |
+        The topic `exam-dump` holds 80 keyed records. Using `kafka-dump-log.sh` on its segment, write only the key of the record at offset 61 to `/home/learner/lab/log-on-disk/key61.txt`.
+      folder: /home/learner/lab/log-on-disk
+      setup: |
+        mkdir -p /home/learner/lab/log-on-disk
+        rm -f /home/learner/lab/log-on-disk/key61.txt
+        t=exam-dump
+        opts="--partitions 1"
+        @include shared/fresh-topic.sh
+        seq 0 79 | awk '{ printf "u%03d:%d\n", ($1 * 43) % 100, $1 * 3 }' | kcat -b localhost:9092 -P -t exam-dump -K:
+      hints:
+        - 'The segment is `/var/lib/kafka/data/exam-dump-0/00000000000000000000.log`; `--print-data-log` prints keys.'
+        - 'Each record line starts with `| offset: N `.'
+      checks:
+        - name: key61.txt holds the key at offset 61
+          run: cat /home/learner/lab/log-on-disk/key61.txt
+          expect: u023
+      solution: |
+        kafka-dump-log.sh --files /var/lib/kafka/data/exam-dump-0/00000000000000000000.log --print-data-log | grep '^| offset: 61 ' | sed 's/.* key: \([^ ]*\) payload:.*/\1/' > ~/lab/log-on-disk/key61.txt

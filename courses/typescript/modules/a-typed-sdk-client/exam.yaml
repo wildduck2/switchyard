@@ -2,7 +2,7 @@ id: a-typed-sdk-client-exam
 title: "Exam: [[a-typed-sdk-client]]"
 intro: |
   Six lessons that build one typed HTTP SDK, from the surface a caller sees
-  down to the package others install. The surface designed first — named,
+  down to the package others install. The surface designed first: named,
   typed methods that hide the URL, the verb, and the status code, so a caller
   asks for an operation, not a request. One generic `request<T>` wrapper behind
   every method, turning a non-2xx response into a thrown error instead of a
@@ -12,7 +12,7 @@ intro: |
   that validates at runtime and gives the static type through `z.infer`, so the
   `Promise<User>` is a promise the data keeps. A typed `ApiError` a `catch`
   narrows with `instanceof`, bearer auth set once in the client's options, and
-  a bounded retry of the failures worth retrying. And the package itself —
+  a bounded retry of the failures worth retrying. And the package itself,
   compiled JavaScript plus the `.d.ts` declarations, wired through `exports` so
   the types reach the consumer.
 
@@ -27,7 +27,7 @@ questions:
   - id: e-sdk-loose-any
     question: "A client method typed `Promise<any>` lets `user.nmae` (a typo) and a misspelled path both slip through. Why?"
     options:
-      - text: "`any` opts out of type checking — every property access on an `any` value is allowed, and a `string` path accepts any string, so neither mistake is compared against a real shape"
+      - text: "`any` opts out of type checking: every property access on an `any` value is allowed, and a `string` path accepts any string, so neither mistake is compared against a real shape"
         correct: true
       - "`any` disables checking only at runtime, not compile time"
       - "The typo is caught, but only when `strict` is enabled"
@@ -36,7 +36,7 @@ questions:
   - id: e-sdk-surface-hides
     question: "In a well-designed SDK surface, where does an endpoint's URL path live?"
     options:
-      - text: "Inside the SDK, hidden from callers — a method like `getUser(id)` names the operation and builds the URL internally"
+      - text: "Inside the SDK, hidden from callers: a method like `getUser(id)` names the operation and builds the URL internally"
         correct: true
       - "In every call site, passed as a string argument"
       - "In the return type of each method"
@@ -50,7 +50,7 @@ questions:
       - "A type parameter makes the request faster"
       - "`fetch` requires a type parameter to compile"
       - "It validates the response at runtime"
-    explain: "The wrapper is shared by every method, so it cannot hard-code one response type. `<T>` lets each call name its own shape. It does not validate anything — that is a separate, runtime step."
+    explain: "The wrapper is shared by every method, so it cannot hard-code one response type. `<T>` lets each call name its own shape. It does not validate anything. That is a separate, runtime step."
   - id: e-sdk-res-ok
     question: "What does `if (!res.ok) throw ...` accomplish inside the wrapper?"
     options:
@@ -63,7 +63,7 @@ questions:
   - id: e-sdk-fetch-no-reject
     question: "A request gets a `500` back. What does `await fetch(url)` do?"
     options:
-      - text: "It resolves with a `Response` whose `ok` is `false` and `status` is `500` — `fetch` only rejects on a network failure, not an HTTP error status"
+      - text: "It resolves with a `Response` whose `ok` is `false` and `status` is `500`: `fetch` only rejects on a network failure, not an HTTP error status"
         correct: true
       - "It throws, so the `await` rejects"
       - "It returns `undefined`"
@@ -72,7 +72,7 @@ questions:
   - id: e-sdk-mapped-type
     question: "In `type Client<E> = { [K in keyof E]: ... }`, what does `[K in keyof E]` do?"
     options:
-      - text: "It is a mapped type — it walks every key of `E` and produces one property per key, at the type level, with no runtime code"
+      - text: "It is a mapped type: it walks every key of `E` and produces one property per key, at the type level, with no runtime code"
         correct: true
       - "It declares a single property literally named `K`"
       - "It restricts `E` to exactly one key"
@@ -81,7 +81,7 @@ questions:
   - id: e-sdk-indexed-access
     question: "In the derived method `(params: E[K][\"params\"]) => Promise<E[K][\"response\"]>`, what is `E[K][\"response\"]`?"
     options:
-      - text: "Indexed access — it reads the `response` type out of the endpoint entry `E[K]`, so each method returns exactly that endpoint's response type"
+      - text: "Indexed access: it reads the `response` type out of the endpoint entry `E[K]`, so each method returns exactly that endpoint's response type"
         correct: true
       - "A runtime property lookup on each call"
       - "A default used when the response is missing"
@@ -99,7 +99,7 @@ questions:
   - id: e-sdk-derive-drift
     question: "What is the main benefit of deriving the client's method signatures from an endpoint map instead of hand-writing each one?"
     options:
-      - text: "Adding or changing an endpoint is one edit to the map, and every signature follows from it — the method types cannot drift away from the described endpoints"
+      - text: "Adding or changing an endpoint is one edit to the map, and every signature follows from it: the method types cannot drift away from the described endpoints"
         correct: true
       - "The derived methods run faster than hand-written ones"
       - "It removes the need to implement the methods"
@@ -117,16 +117,16 @@ questions:
   - id: e-sdk-zinfer
     question: "What does `type User = z.infer<typeof User>` (where `User` is a `z.object`) give you?"
     options:
-      - text: "The static type the schema validates, derived from the schema itself — so the type and the runtime check share one definition and cannot drift apart"
+      - text: "The static type the schema validates: derived from the schema itself, so the type and the runtime check share one definition and cannot drift apart"
         correct: true
       - "A second, independent type you keep in sync by hand"
       - "A runtime function that validates the value"
-      - "Nothing — `z.infer` is valid only inside Zod's source"
+      - "Nothing: `z.infer` is valid only inside Zod's source"
     explain: "`z.infer<typeof Schema>` extracts the TypeScript type a schema describes. Defining the schema once and inferring the type means a schema change updates the type automatically."
   - id: e-sdk-parse-vs-safeparse
     question: "What is the difference between `schema.parse(data)` and `schema.safeParse(data)`?"
     options:
-      - text: "`parse` returns the typed value or throws a `ZodError`; `safeParse` never throws — it returns a result object with a `success` flag you narrow on"
+      - text: "`parse` returns the typed value or throws a `ZodError`; `safeParse` never throws: it returns a result object with a `success` flag you narrow on"
         correct: true
       - "`parse` checks the value but `safeParse` does not"
       - "`safeParse` is only for arrays"
@@ -135,11 +135,11 @@ questions:
   - id: e-sdk-safeparse-narrow
     question: "On a `safeParse` result, when can you read `.data`?"
     options:
-      - text: "Only inside the `result.success === true` branch — `success` is a discriminant, so `.data` exists on the success arm and `.error` on the failure arm"
+      - text: "Only inside the `result.success === true` branch: `success` is a discriminant, so `.data` exists on the success arm and `.error` on the failure arm"
         correct: true
-      - "Always — `.data` is present whether or not validation passed"
+      - "Always: `.data` is present whether or not validation passed"
       - "Only after calling `.parse` as well"
-      - "Never — `safeParse` returns only the error"
+      - "Never: `safeParse` returns only the error"
     explain: "The result is a discriminated union on `success`. TypeScript makes `.data` reachable only when `success` is `true` and `.error` only when it is `false`, so you must check the flag first."
   - id: e-sdk-catch-unknown
     question: "Why must you write `if (err instanceof ApiError)` before reading `err.status` in a `catch`?"
@@ -153,12 +153,12 @@ questions:
   - id: e-sdk-retry-predicate
     question: "A retry loop repeats on `res.status === 429 || res.status >= 500`. Why does it exclude a `404`?"
     options:
-      - text: "A `404` is a problem with the request itself — the resource is not there — so retrying sends the same failing call again and it fails the same way"
+      - text: "A `404` is a problem with the request itself (the resource is not there), so retrying sends the same failing call again and it fails the same way"
         correct: true
       - "A `404` is not a real HTTP status"
       - "A `404` body cannot be read with `res.text()`"
       - "Retrying a `404` would succeed, so it is pointless"
-    explain: "`429` and `5xx` are transient — the server is overloaded or faltering and may recover. A `4xx` reflects the request; a missing resource stays missing on a retry."
+    explain: "`429` and `5xx` are transient; the server is overloaded or faltering and may recover. A `4xx` reflects the request; a missing resource stays missing on a retry."
   - id: e-sdk-auth-once
     question: "Where should the auth token live so every call sends it?"
     options:
@@ -207,7 +207,7 @@ questions:
   - id: e-sdk-declaration
     question: "Which tsconfig option makes `tsc` emit the `.d.ts` files a package needs to ship its types?"
     options:
-      - text: "`declaration: true` — it emits a `.d.ts` beside each `.js`"
+      - text: "`declaration: true`: it emits a `.d.ts` beside each `.js`"
         correct: true
       - "`strict: true`"
       - "`noEmit: true`"
@@ -216,7 +216,7 @@ questions:
   - id: e-sdk-files-allowlist
     question: "What does `\"files\": [\"dist\"]` in `package.json` do?"
     options:
-      - text: "It allowlists what gets packed — only `dist` ships, keeping `src`, tests, and configs out of the tarball"
+      - text: "It allowlists what gets packed: only `dist` ships, keeping `src`, tests, and configs out of the tarball"
         correct: true
       - "It tells TypeScript where the source is"
       - "It lists the files to delete before building"
@@ -254,7 +254,7 @@ practical:
         mkdir -p /home/learner/lab/exam-sdk-client
       hints:
         - 'The type comes from the schema: `export type Widget = z.infer<typeof Widget>`.'
-        - 'End `getWidget` with `return Widget.parse(await res.json())` — no `as`.'
+        - 'End `getWidget` with `return Widget.parse(await res.json())`, no `as`.'
         - 'Each probe wraps its `await` in an `async function main() { ... }` and calls `main()`, so there is no top-level await.'
       checks:
         - name: It type-checks cleanly
@@ -301,7 +301,7 @@ practical:
         Work in `~/lab/exam-sdk-package`. Build a publishable library:
 
         - `src/index.ts` exports `function format(n: number): string`
-          (return `` `#${n}` `` or any string — the body does not matter).
+          (return `` `#${n}` `` or any string; the body does not matter).
         - `tsconfig.json` with `"declaration": true`, `"outDir": "dist"`,
           `"rootDir": "src"`, and `"include": ["src"]`.
         - `package.json` with `name`, `version`, `"type": "module"`,

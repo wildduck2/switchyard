@@ -112,7 +112,7 @@ uid                 [ultimate] Day Baker <day@yard.example>
 
 ## Pointing Git at the key
 
-`user.signingKey` tells Git which key to sign with. It takes anything `gpg` can look a key up by — a fingerprint, a key id, or a user id.
+`user.signingKey` tells Git which key to sign with. It takes anything `gpg` can look a key up by: a fingerprint, a key id, or a user id.
 
 ```console runnable
 $ git config set --local user.signingKey day@yard.example
@@ -171,7 +171,7 @@ gpg: Good signature from "Day Baker <day@yard.example>" [ultimate]
 $ git verify-commit HEAD~1
 ```
 
-`git verify-commit` exists to be used by a script: it prints what `gpg` said and exits zero only if the signature is good. On an unsigned commit it prints nothing and fails, which is the right answer — no signature is not a good signature.
+`git verify-commit` exists to be used by a script: it prints what `gpg` said and exits zero only if the signature is good. On an unsigned commit it prints nothing and fails, which is the right answer: no signature is not a good signature.
 
 The signature lives in the commit object itself, in a header.
 
@@ -250,7 +250,7 @@ fc9b8a7 G [Day Baker <day@yard.example>]
 c3b814e G [Day Baker <day@yard.example>]
 ```
 
-The first commit was signed without being asked. The second used `--no-gpg-sign`, which is the escape hatch for the times signing is not wanted or not possible — a machine with no key, or a commit being made by a script.
+The first commit was signed without being asked. The second used `--no-gpg-sign`, which is the escape hatch for the times signing is not wanted or not possible: a machine with no key, or a commit being made by a script.
 
 `tag.gpgSign` does the same for tags. Neither of them changes anything about commits already made: signing is a property of the object, decided when it is written.
 

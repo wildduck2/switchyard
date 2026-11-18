@@ -88,7 +88,7 @@ $ docker buildx imagetools inspect localhost:5000/prov:dirty --format '{{json .P
 9d1683e2fcdeba8125d98f2ad8cbd32dca33443f
 ```
 
-The image was built from a modified `Dockerfile` and its provenance names a commit that does not contain the modification. Nothing in the record is false — Buildx reported the checkout's `HEAD`, which is what it was asked for — and nothing in it is useful for finding the source either. Build releases from a clean checkout.
+The image was built from a modified `Dockerfile` and its provenance names a commit that does not contain the modification. Nothing in the record is false (Buildx reported the checkout's `HEAD`, which is what it was asked for) and nothing in it is useful for finding the source either. Build releases from a clean checkout.
 
 `BUILDX_GIT_INFO=0` leaves the Git source out. `BUILDX_GIT_LABELS=1` also writes it into the image as labels, which `docker inspect` shows without any attestation tooling at all:
 
@@ -101,7 +101,7 @@ $ docker image inspect prov/labels:2 -f '{{json .Config.Labels}}'
 {"com.docker.image.source.entrypoint":"Dockerfile","org.opencontainers.image.revision":"9d1683e2fcdeba8125d98f2ad8cbd32dca33443f","org.opencontainers.image.source":"https://xxxxx:xxxxx@github.com/example/app.git"}
 ```
 
-Three labels, not two: the path of the Dockerfile inside the repository comes with them. The masking holds here too — a label is part of the image config, readable by anyone who can pull, so this is the one place it matters most.
+Three labels, not two: the path of the Dockerfile inside the repository comes with them. The masking holds here too: a label is part of the image config, readable by anyone who can pull, so this is the one place it matters most.
 
 That record is only what Buildx found in `.git`. The files BuildKit read came from a folder, which has no digest, so the provenance cannot pin them: `buildkit_completeness` says `"resolvedDependencies": false`. Give BuildKit a Git URL instead, and it fetches the commit itself and records it with its hash. Here from a repository served on the node:
 
@@ -173,7 +173,7 @@ buildDefinition.externalParameters.request.root.request.args.build-arg:NPM_TOKEN
 buildDefinition.internalParameters.buildConfig.llbDefinition.1.op.Op.exec.meta.env.1
 ```
 
-Three places, from one flag. The first two are the request as the client sent it, recorded twice because `max` keeps the frontend's own request as well. The third is the worst of them — the environment of a build step:
+Three places, from one flag. The first two are the request as the client sent it, recorded twice because `max` keeps the frontend's own request as well. The third is the worst of them, the environment of a build step:
 
 ```console runnable
 $ jq -r '.buildDefinition.internalParameters.buildConfig.llbDefinition[1].op.Op.exec.meta.env[]' leak.json
@@ -192,7 +192,7 @@ Other options of `--attest type=provenance`:
 | `builder-id=URL` | fills `runDetails.builder.id`, such as the CI run that built the image |
 | `version=v0.2` | writes SLSA 0.2 instead, predicate type `https://slsa.dev/provenance/v0.2`, with `invocation`, `materials` and `metadata`, for tools that only read the older format |
 
-The docs still name v0.2 as the default; the sandbox's Buildx writes v1. `imagetools` reports both under the key `SLSA`, so to see which was written you have to read the attestation itself — find the manifest the index marks as one, and fetch the blob it points at:
+The docs still name v0.2 as the default; the sandbox's Buildx writes v1. `imagetools` reports both under the key `SLSA`, so to see which was written you have to read the attestation itself. Find the manifest the index marks as one, and fetch the blob it points at:
 
 ```console runnable
 $ docker buildx imagetools inspect localhost:5000/prov:min --raw | jq -r '.manifests[] | select(.annotations) | .annotations'

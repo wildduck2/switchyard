@@ -62,9 +62,9 @@ e709e20dbeb50d520057bed8fe01bc6bf329bdbd	refs/tags/v2
 
 `git config get remote.origin.fetch` prints the refspec every clone starts with: `+refs/heads/*:refs/remotes/origin/*`. Read it as: take every branch on the server, write it under `refs/remotes/origin/` with the same last part, and allow non-fast-forward updates. That one line is why `git branch -r` lists three branches and why `origin/` is spelled the way it is.
 
-`git tag` lists two tags, which arrived with the clone — tags are fetched by a rule of their own, not by that refspec, which is the reason they need a separate option at pruning time later in this lesson.
+`git tag` lists two tags, which arrived with the clone: tags are fetched by a rule of their own, not by that refspec, which is the reason they need a separate option at pruning time later in this lesson.
 
-`git ls-remote origin` asks the server for its complete ref list without copying anything: a line per ref, the full object id then a tab then the full ref name. It shows what the refspec is leaving behind — `refs/review/1` and `refs/review/2`, two proposed changes that no `git branch -r` in this clone will ever mention, because nothing maps them anywhere.
+`git ls-remote origin` asks the server for its complete ref list without copying anything: a line per ref, the full object id then a tab then the full ref name. It shows what the refspec is leaving behind: `refs/review/1` and `refs/review/2`, two proposed changes that no `git branch -r` in this clone will ever mention, because nothing maps them anywhere.
 
 Review refs like these are how hosted review systems store proposals: a Gerrit server keeps them under `refs/changes/`, GitHub publishes pull requests under `refs/pull/`, and neither is a branch. Reaching them is a refspec question, and [[hosted-project-workflows]] puts the same technique to work against a real forge.
 
@@ -95,13 +95,13 @@ $ git diff --stat main origin/review/2
  1 file changed, 1 insertion(+), 1 deletion(-)
 ```
 
-A refspec given on the command line applies to that fetch alone. Starting with `--dry-run` shows the plan: two lines marked `* [new ref]`, each giving the source ref on the server, an arrow, and the local ref it would be written to. The `git for-each-ref` that follows proves the dry run did nothing — it prints nothing at all, because no such refs exist yet.
+A refspec given on the command line applies to that fetch alone. Starting with `--dry-run` shows the plan: two lines marked `* [new ref]`, each giving the source ref on the server, an arrow, and the local ref it would be written to. The `git for-each-ref` that follows proves the dry run did nothing: it prints nothing at all, because no such refs exist yet.
 
 Dropping `--dry-run` runs the same fetch for real. The output is identical, and now `for-each-ref` lists `refs/remotes/origin/review/1` and `refs/remotes/origin/review/2`.
 
-Note what the destination half of the refspec did. The source pattern was `refs/review/*`, the destination `refs/remotes/origin/review/*`, and the star stands for the same text on both sides, so `refs/review/1` landed at `refs/remotes/origin/review/1` — which Git abbreviates as `origin/review/1`. Nothing forced that choice; the proposals could have been filed under `refs/proposals/*` just as well. The convention of putting everything from a remote under `refs/remotes/<name>/` is what makes tools like `git branch -r` able to show them.
+Note what the destination half of the refspec did. The source pattern was `refs/review/*`, the destination `refs/remotes/origin/review/*`, and the star stands for the same text on both sides, so `refs/review/1` landed at `refs/remotes/origin/review/1`, which Git abbreviates as `origin/review/1`. Nothing forced that choice; the proposals could have been filed under `refs/proposals/*` just as well. The convention of putting everything from a remote under `refs/remotes/<name>/` is what makes tools like `git branch -r` able to show them.
 
-Once fetched, a review ref is an ordinary commit to inspect: `git log --oneline -1 origin/review/1` names it, and `git diff --stat main origin/review/2` shows that the second proposal changes one line of `oven.md`. Quoting the refspec matters as much as its contents — the star has to reach Git, not the shell.
+Once fetched, a review ref is an ordinary commit to inspect: `git log --oneline -1 origin/review/1` names it, and `git diff --stat main origin/review/2` shows that the second proposal changes one line of `oven.md`. Quoting the refspec matters as much as its contents: the star has to reach Git, not the shell.
 
 ## Making it permanent
 
@@ -191,7 +191,7 @@ $ git branch -r
 
 Deleting the remote-tracking ref by hand with `git update-ref -d` is the one-time clean-up, and after it the exclusion is visible: `git fetch` brings nothing back, and `git branch -r` stays without `origin/deliveries` even though the branch is alive and well on the server.
 
-Removing the exclusion shows the same machinery running the other way. `git config unset --fixed-value --value='^refs/heads/deliveries' remote.origin.fetch` deletes that one value out of the three — `--value` picks which of a multi-valued setting to remove, and `--fixed-value` says to compare it literally, which is required here because a caret means something else in a pattern. The next fetch reports `* [new branch] deliveries -> origin/deliveries` and the ref is back.
+Removing the exclusion shows the same machinery running the other way. `git config unset --fixed-value --value='^refs/heads/deliveries' remote.origin.fetch` deletes that one value out of the three. `--value` picks which of a multi-valued setting to remove, and `--fixed-value` says to compare it literally, which is required here because a caret means something else in a pattern. The next fetch reports `* [new branch] deliveries -> origin/deliveries` and the ref is back.
 
 Negative refspecs earn their keep on servers with thousands of branches, where a clone wants the handful it cares about and none of the rest. They can also exclude a pattern, as in a refspec that excludes everything under a releases hierarchy.
 
@@ -224,7 +224,7 @@ Deleted branch scratch (was e709e20).
 
 `git fetch origin deliveries` names a branch with no colon and no destination. The output line says `* branch deliveries -> FETCH_HEAD`, which is where a destination-less fetch always lands: a plain file in the repository holding the object id, a tab-separated marker, and a description of where it came from. `cat .git/FETCH_HEAD` shows the single line, and `FETCH_HEAD` works as a revision anywhere, so `git log --oneline -1 FETCH_HEAD` reads the commit that was just fetched. It lasts until the next fetch overwrites it.
 
-Giving a destination under `refs/heads/` writes a **local branch** directly. `git fetch origin refs/heads/main:refs/heads/scratch` reports `* [new branch] main -> scratch`, and `git branch -v` lists `scratch` beside `main` at the same commit. No checkout, no merge, no upstream — a branch created out of a fetch. It is deleted again here with `git branch -D scratch`, since it was only a demonstration.
+Giving a destination under `refs/heads/` writes a **local branch** directly. `git fetch origin refs/heads/main:refs/heads/scratch` reports `* [new branch] main -> scratch`, and `git branch -v` lists `scratch` beside `main` at the same commit. No checkout, no merge, no upstream: a branch created out of a fetch. It is deleted again here with `git branch -D scratch`, since it was only a demonstration.
 
 Fetching into the branch you have checked out is refused, for the same reason pushing into a checked-out branch is: the index and working tree would no longer match the branch. Every other local branch is fair game.
 
@@ -254,11 +254,11 @@ $ git log --oneline -1 origin/specials
 6aad39b Start the specials board
 ```
 
-The first fetch spells the refspec out in full and leaves the plus off. Git refuses: `! [rejected] specials -> origin/specials (non-fast-forward)`, and the command exits 1. `git branch -r -v` confirms nothing moved — `origin/specials` still points at the old commit.
+The first fetch spells the refspec out in full and leaves the plus off. Git refuses: `! [rejected] specials -> origin/specials (non-fast-forward)`, and the command exits 1. `git branch -r -v` confirms nothing moved. `origin/specials` still points at the old commit.
 
 Adding the plus makes the same fetch succeed, and the line changes shape to `+ 72607aa...6aad39b specials -> origin/specials (forced update)`: a plus instead of a star, the old and new ids separated by three dots, and the reason in brackets.
 
-This is why the refspec a clone writes begins with a plus. Remote-tracking refs are a record of what the server has, not a history you own, so when the server rewrites a branch the useful thing is for your record of it to follow. Your own branches are protected by a different mechanism — they are only moved by commands you run.
+This is why the refspec a clone writes begins with a plus. Remote-tracking refs are a record of what the server has, not a history you own, so when the server rewrites a branch the useful thing is for your record of it to follow. Your own branches are protected by a different mechanism: they are only moved by commands you run.
 
 A forced update is also the moment to notice that nothing was lost locally. The old commit is still in the object store, and `git reflog` for the remote-tracking ref still holds the previous value, which is what makes the recoveries in [[undo-and-recovery]] possible after an unwanted force-push.
 
@@ -306,7 +306,7 @@ $ git tag
 v2
 ```
 
-A plain `git fetch` prints nothing: fetching adds and updates, it never deletes. `git fetch --prune` reports `- [deleted] (none) -> origin/deliveries`, where `(none)` is the source — there is no such ref on the server any more — and `git branch -r` is one shorter.
+A plain `git fetch` prints nothing: fetching adds and updates, it never deletes. `git fetch --prune` reports `- [deleted] (none) -> origin/deliveries`, where `(none)` is the source (there is no such ref on the server any more) and `git branch -r` is one shorter.
 
 The tags are untouched, because tags were never covered by the branch refspec. `git fetch --prune-tags` on its own also does nothing, which surprises people: the option adds the tag refspec to the fetch, but something still has to be doing the pruning, and that something is `--prune`. The pair `git fetch --prune --prune-tags` is what removes the gone tag, reporting `- [deleted] (none) -> v1`, after which `git tag` lists `v2` alone.
 
@@ -349,7 +349,7 @@ v1
 v2
 ```
 
-Two fetch refspecs, so branches and proposals both arrive; every branch back in place after the exclusion was removed; both tags still here, because this is the clone that never pruned. The commits are untouched — every command in this lesson moved refs around and not one of them changed history.
+Two fetch refspecs, so branches and proposals both arrive; every branch back in place after the exclusion was removed; both tags still here, because this is the clone that never pruned. The commits are untouched: every command in this lesson moved refs around and not one of them changed history.
 
 That is the whole idea behind refspecs. Fetching is a copy with a filter and a renaming rule, written in one line, and most of the confusion about what a fetch did comes from not having read that line. Where the refs themselves are kept, and what a namespace like `refs/review/` costs a repository, belongs to [[refs-and-storage]]. The same syntax drives pushing, where the source and destination swap ends, and that is the next lesson.
 

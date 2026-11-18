@@ -18,7 +18,7 @@ resources:
   - title: "MDN: Generator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Generator
     kind: docs
-    note: "The object a generator function returns — its `next`, `return` and `throw`, and the fact that it is its own iterable. The runtime companion to this lesson."
+    note: "The object a generator function returns: its `next`, `return` and `throw`, and the fact that it is its own iterable. The runtime companion to this lesson."
   - title: "TypeScript Handbook: Iterators and Generators"
     url: https://www.typescriptlang.org/docs/handbook/iterators-and-generators.html
     kind: reference
@@ -27,9 +27,9 @@ resources:
 
 ## The function that pauses
 
-The last lesson built an iterator object with a hand-written `next()`, a closure variable for memory, and an explicit `done` case. A **generator** collapses all of that into ordinary-looking code. You write `function*` — with the star — and inside it, `yield` a value whenever you want to produce one. Each `yield` hands that value to the consumer and *pauses the function right there*; the next pull resumes it on the following line, with every local variable exactly as it was.
+The last lesson built an iterator object with a hand-written `next()`, a closure variable for memory, and an explicit `done` case. A **generator** collapses all of that into ordinary-looking code. You write `function*`, with the star, and inside it, `yield` a value whenever you want to produce one. Each `yield` hands that value to the consumer and *pauses the function right there*; the next pull resumes it on the following line, with every local variable exactly as it was.
 
-Calling a generator function does not run its body. It returns a **generator object**, which is an iterator (it has `next()`) and is also iterable (it has `[Symbol.iterator]`, returning itself). So you can drive it with `next()`, or loop it with `for...of`, or spread it — all the things from the last two lessons, for free.
+Calling a generator function does not run its body. It returns a **generator object**, which is an iterator (it has `next()`) and is also iterable (it has `[Symbol.iterator]`, returning itself). So you can drive it with `next()`, or loop it with `for...of`, or spread it, all the things from the last two lessons, for free.
 
 ## Watch it interleave
 
@@ -64,7 +64,7 @@ got 2
 got 3
 ```
 
-Read the order top to bottom. The loop asked for a value, so the generator ran until the first `yield` — printing `-> before 1`, then handing out `1`, where it **froze**. The loop printed `got 1` and asked again; only then did the generator wake up, print `-> before 2`, and yield `2`. The function's code and the loop's code interleave because `yield` suspends the function mid-execution and the next pull resumes it. No closure variable, no `done` bookkeeping — the pause remembers everything.
+Read the order top to bottom. The loop asked for a value, so the generator ran until the first `yield`, printing `-> before 1`, then handing out `1`, where it **froze**. The loop printed `got 1` and asked again; only then did the generator wake up, print `-> before 2`, and yield `2`. The function's code and the loop's code interleave because `yield` suspends the function mid-execution and the next pull resumes it. No closure variable, no `done` bookkeeping: the pause remembers everything.
 
 ```quiz
 id: gf-star
@@ -104,11 +104,11 @@ $ node range.ts
 12
 ```
 
-Spreading `[...range(1, 5)]` drove the generator to the end and collected `1` through `5`. A separate `for...of range(10, 12)` made a *new* generator object and walked it — generators are single-use, so each call starts a fresh one. The body is plain imperative code; `yield` is the only new thing, and it does the work that `{ value, done }` did by hand.
+Spreading `[...range(1, 5)]` drove the generator to the end and collected `1` through `5`. A separate `for...of range(10, 12)` made a *new* generator object and walked it. Generators are single-use, so each call starts a fresh one. The body is plain imperative code; `yield` is the only new thing, and it does the work that `{ value, done }` did by hand.
 
 ## Infinite, and still safe
 
-Because a generator only runs when pulled, it can describe a sequence with **no end** and never hang — you just stop pulling. An endless counter:
+Because a generator only runs when pulled, it can describe a sequence with **no end** and never hang. You just stop pulling. An endless counter:
 
 ```console runnable
 $ cat > naturals.ts <<'EOF'
@@ -132,7 +132,7 @@ $ node naturals.ts
 3
 ```
 
-`while (true)` would spin forever in an ordinary function. In a generator it is fine: each `yield n` pauses, and the loop only advances when you call `next()`. Three `next()` calls, three values, and the generator is still sitting paused at the fourth `yield`, waiting. (Do not `[...naturals()]` or `for...of` it without a `break` — *that* would pull forever.) Reading `.value` off the result is the shortcut for grabbing just the yielded value and ignoring `done`.
+`while (true)` would spin forever in an ordinary function. In a generator it is fine: each `yield n` pauses, and the loop only advances when you call `next()`. Three `next()` calls, three values, and the generator is still sitting paused at the fourth `yield`, waiting. (Do not `[...naturals()]` or `for...of` it without a `break`: *that* would pull forever.) Reading `.value` off the result is the shortcut for grabbing just the yielded value and ignoring `done`.
 
 ## The type the compiler infers
 
@@ -153,25 +153,25 @@ $ cat gen-type.d.ts
 declare function range(start: number, end: number): Generator<number, void, unknown>;
 ```
 
-The return type is `Generator<number, void, unknown>`. The compiler read the `yield n` and inferred the first parameter — the **yield** type — as `number`. The other two, `void` and `unknown`, are the return type and the next-argument type; the last lesson of this module reads all three. For now, the point is that a generator is typed automatically from its `yield`s, and `Generator<number, ...>` is an `Iterable<number>`, which is why `for...of` and spread accept it.
+The return type is `Generator<number, void, unknown>`. The compiler read the `yield n` and inferred the first parameter, the **yield** type, as `number`. The other two, `void` and `unknown`, are the return type and the next-argument type; the last lesson of this module reads all three. For now, the point is that a generator is typed automatically from its `yield`s, and `Generator<number, ...>` is an `Iterable<number>`, which is why `for...of` and spread accept it.
 
 ```quiz
 id: gf-infinite
 question: "Why can a generator with `while (true) { yield n; n++ }` be used safely?"
 options:
-  - text: "It produces values lazily — the loop only advances when the consumer pulls, so you take as many as you want and stop"
+  - text: "It produces values lazily: the loop only advances when the consumer pulls, so you take as many as you want and stop"
     correct: true
   - "The compiler rewrites it to a finite loop"
   - "`yield` has a built-in limit of 1000 values"
   - "It is not safe; it always hangs"
-explain: "A generator runs only when pulled. `while (true)` yields one value per `next()` and pauses, so an endless sequence costs nothing until you ask for a value. It is unsafe only if you try to consume all of it at once — spreading or looping it without a `break`."
+explain: "A generator runs only when pulled. `while (true)` yields one value per `next()` and pauses, so an endless sequence costs nothing until you ask for a value. It is unsafe only if you try to consume all of it at once: spreading or looping it without a `break`."
 ```
 
 ```mistakes
 - **Forgetting the `*`.** `function foo()` is an ordinary function; `function* foo()` is a generator. Without the star, `yield` is a syntax error and the function returns a plain value.
 - **Expecting the body to run on call.** Calling a generator returns a paused generator object and runs nothing. Side effects inside it do not happen until you pull the first value.
 - **Reusing a spent generator.** A generator object is single-use. After a `for...of` drains it, a second loop over the *same* object yields nothing. Call the function again for a fresh one.
-- **Spreading an infinite generator.** `[...naturals()]` or a `break`-less `for...of` pulls forever. Bound it — `take` a count, or `break` out of the loop.
+- **Spreading an infinite generator.** `[...naturals()]` or a `break`-less `for...of` pulls forever. Bound it: `take` a count, or `break` out of the loop.
 ```
 
 ## Practice
@@ -232,9 +232,9 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/iterators-and-generators
 hints:
-  - 'Use `while (true) { yield value; value = value * 2 }` — safe because it is lazy.'
+  - 'Use `while (true) { yield value; value = value * 2 }`, safe because it is lazy.'
   - 'Count in the loop; `if (++taken > 5) break` (or break once you have five).'
-  - 'Never spread an infinite generator — always bound how many you pull.'
+  - 'Never spread an infinite generator: always bound how many you pull.'
 checks:
   - name: It prints the first five powers of two
     run: cd /home/learner/lab/iterators-and-generators && node powers.ts

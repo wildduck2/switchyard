@@ -1,7 +1,7 @@
 ---
 id: symbolic-and-pseudorefs
 title: "Symbolic refs and operation state"
-summary: "`HEAD` is a file holding the name of another ref, and the files beside it — `FETCH_HEAD`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD` — are how a half-finished operation remembers what it was doing. This lesson reads and rewrites symbolic refs with `git symbolic-ref`, watches each pseudoref appear and disappear, and shows why none of them is listed by `git for-each-ref`."
+summary: "`HEAD` is a file holding the name of another ref, and the files beside it (`FETCH_HEAD`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`) are how a half-finished operation remembers what it was doing. This lesson reads and rewrites symbolic refs with `git symbolic-ref`, watches each pseudoref appear and disappear, and shows why none of them is listed by `git for-each-ref`."
 minutes: 90
 objectives:
   - "Read `HEAD` four ways and say what each one reports"
@@ -26,7 +26,7 @@ resources:
     url: https://git-scm.com/docs/gitrepository-layout
     kind: reference
     note: "Every file this lesson reads, described where it lives."
-  - title: "Git Internals — Git References"
+  - title: "Git Internals: Git References"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-References
     kind: article
     note: "The chapter that introduces `HEAD` as a file."
@@ -60,7 +60,7 @@ Five ways of asking, three different answers. `cat .git/HEAD` shows the file as 
 
 `git rev-parse HEAD` resolves the whole chain and gives the commit, which is what almost every other command wants. `git rev-parse --symbolic-full-name HEAD` stops one step earlier and gives the ref. `git branch --show-current` is the porcelain spelling of `symbolic-ref --short`, with one difference covered below.
 
-Use `git symbolic-ref` rather than reading the file. The file is not always there to read — `HEAD` is per-worktree, so in a linked worktree it lives under `.git/worktrees/<name>/HEAD` and `.git/HEAD` belongs to someone else.
+Use `git symbolic-ref` rather than reading the file. The file is not always there to read: `HEAD` is per-worktree, so in a linked worktree it lives under `.git/worktrees/<name>/HEAD` and `.git/HEAD` belongs to someone else.
 
 ## Moving HEAD without moving anything else
 
@@ -100,7 +100,7 @@ $ git symbolic-ref -q refs/heads/main; print "status $?"
 status 1
 ```
 
-Asked about a ref that holds an object name, `git symbolic-ref` fails: `fatal: ref refs/heads/main is not a symbolic ref`, status 128. With `-q` it prints nothing and exits 1 — the same quiet-makes-it-an-ordinary-answer pattern `git show-ref --verify --quiet` uses.
+Asked about a ref that holds an object name, `git symbolic-ref` fails: `fatal: ref refs/heads/main is not a symbolic ref`, status 128. With `-q` it prints nothing and exits 1, the same quiet-makes-it-an-ordinary-answer pattern `git show-ref --verify --quiet` uses.
 
 Nothing stops a ref other than `HEAD` from being symbolic.
 
@@ -165,7 +165,7 @@ ref: refs/heads/main
 
 `git switch --detach` writes an object name straight into `.git/HEAD`, with no `ref:` prefix. That is the whole of what "detached" means: `HEAD` has stopped being symbolic.
 
-Each of the three questions answers differently. `git symbolic-ref -q HEAD` prints nothing and exits 1, because there is no target. `git branch --show-current` prints nothing but exits **0** — an empty answer is a valid answer to "which branch", and a script that tests the exit status will be told everything is fine. `git rev-parse --abbrev-ref HEAD` prints the literal word `HEAD`, which is the string most prompts end up showing.
+Each of the three questions answers differently. `git symbolic-ref -q HEAD` prints nothing and exits 1, because there is no target. `git branch --show-current` prints nothing but exits **0**: an empty answer is a valid answer to "which branch", and a script that tests the exit status will be told everything is fine. `git rev-parse --abbrev-ref HEAD` prints the literal word `HEAD`, which is the string most prompts end up showing.
 
 Switching back to a branch restores the `ref:` line.
 
@@ -229,7 +229,7 @@ $ cat .git/ORIG_HEAD
 d382c36e2247d971aa504b7b5f0682a4f3c95608
 ```
 
-`ORIG_HEAD` is written by operations that move `HEAD` a long way: reset, merge, rebase, pull. It records where `HEAD` was before, so that `git reset --hard ORIG_HEAD` undoes the last such move — which is exactly what the second reset here does, putting the branch back on `book: a later opening`.
+`ORIG_HEAD` is written by operations that move `HEAD` a long way: reset, merge, rebase, pull. It records where `HEAD` was before, so that `git reset --hard ORIG_HEAD` undoes the last such move, which is exactly what the second reset here does, putting the branch back on `book: a later opening`.
 
 Note the last line. After that second reset, `ORIG_HEAD` holds the commit `HEAD` was at *before the second reset*, not before the first. There is one slot and every qualifying operation overwrites it, so it is good for undoing the thing you just did and useless for anything older. The reflog, two lessons from here, is the one with history.
 
@@ -277,7 +277,7 @@ $ git log --oneline -1 MERGE_HEAD
 3bf5d1c book: the night shift opens
 ```
 
-A merge that conflicts stops and leaves the repository in a state that can be continued or abandoned, and it writes that state into `.git`. `MERGE_HEAD` holds the commit being merged in — the other parent the commit will get when the merge is completed. `MERGE_MSG` holds the commit message that has been prepared, including the list of conflicted paths as comments. `MERGE_MODE` records whether options like `--no-ff` were given, and `AUTO_MERGE` is the tree the merge machinery produced, kept so that `git diff` can show you the conflict against it.
+A merge that conflicts stops and leaves the repository in a state that can be continued or abandoned, and it writes that state into `.git`. `MERGE_HEAD` holds the commit being merged in: the other parent the commit will get when the merge is completed. `MERGE_MSG` holds the commit message that has been prepared, including the list of conflicted paths as comments. `MERGE_MODE` records whether options like `--no-ff` were given, and `AUTO_MERGE` is the tree the merge machinery produced, kept so that `git diff` can show you the conflict against it.
 
 `git rev-parse HEAD MERGE_HEAD` gives the two parents the merge commit would have, in order. Every command that behaves differently "while a merge is in progress" is testing for `MERGE_HEAD`, including `git status`, `git commit` and the prompt in your shell.
 
@@ -353,16 +353,16 @@ fatal: Needed a single revision
 status 128
 ```
 
-The repository has three refs. `git for-each-ref` lists three, `git show-ref` lists three, and `git rev-parse --all` prints three object names — and `FETCH_HEAD` and `ORIG_HEAD` are in none of them, even though both files exist at that moment. Neither is `HEAD`.
+The repository has three refs. `git for-each-ref` lists three, `git show-ref` lists three, and `git rev-parse --all` prints three object names, and `FETCH_HEAD` and `ORIG_HEAD` are in none of them, even though both files exist at that moment. Neither is `HEAD`.
 
 That is the dividing line. A ref lives under `refs/`, is enumerated by the ref store, participates in reachability, and is what `git gc` consults before deleting an object. A pseudoref is a file in `$GIT_DIR` whose name is known to `git rev-parse`; it is per-worktree, it is not enumerated, and most of the family does not count for reachability. The practical consequences are worth stating plainly:
 
 - a pseudoref is found by name, never by listing, so a script that iterates over refs will not see one;
 - it belongs to one worktree, so two worktrees can be mid-merge independently;
-- `git update-ref` will write one, as the fourth command shows, because it recognises the capitalised names — but it is not creating a ref, it is writing a file;
+- `git update-ref` will write one, as the fourth command shows, because it recognises the capitalised names, but it is not creating a ref, it is writing a file;
 - asking for one that does not exist fails as an unresolvable revision, `fatal: Needed a single revision`, status 128, rather than as a missing ref.
 
-`HEAD` is the exception that earns its own treatment: it is a pseudoref by location, but it is symbolic, every worktree has one, and reachability very much does count it. Everything else in `$GIT_DIR` with a capitalised name is scaffolding for an operation that has not finished. The storage that *does* enumerate — loose files, `packed-refs`, reftable — is the next two lessons, and recovering from the moves recorded here is [[undo-and-recovery]].
+`HEAD` is the exception that earns its own treatment: it is a pseudoref by location, but it is symbolic, every worktree has one, and reachability very much does count it. Everything else in `$GIT_DIR` with a capitalised name is scaffolding for an operation that has not finished. The storage that *does* enumerate (loose files, `packed-refs`, reftable) is the next two lessons, and recovering from the moves recorded here is [[undo-and-recovery]].
 
 ## Practice
 
@@ -377,7 +377,7 @@ goal: |
   - `../head-ref.txt`: the full ref name `HEAD` points at, as `git symbolic-ref` reports it;
   - `../head-short.txt`: the short form of the same thing;
   - `../head-raw.txt`: the contents of the file `.git/HEAD`, exactly as they are;
-  - `../detached.txt`: two lines — after detaching `HEAD` at `main~1`, the contents of `.git/HEAD`, then the exit status of `git symbolic-ref -q HEAD`.
+  - `../detached.txt`: two lines (after detaching `HEAD` at `main~1`, the contents of `.git/HEAD`, then the exit status of `git symbolic-ref -q HEAD`).
 hints:
   - '`git symbolic-ref HEAD` and `git symbolic-ref --short HEAD`.'
   - '`git switch --detach main~1` detaches without moving any branch.'
@@ -417,7 +417,7 @@ title: Repoint HEAD by hand
 goal: |
   Work in `~/lab/refs-and-storage/movehead/book`.
 
-  Use `git symbolic-ref` only — no `git switch`, no `git checkout`:
+  Use `git symbolic-ref` only, no `git switch`, no `git checkout`:
 
   - point `HEAD` at `refs/heads/night`, then write `../status-after.txt` with the output of `git status --short` and `../rev.txt` with the object name `HEAD` now resolves to;
   - create a symbolic ref `refs/heads/current` pointing at `refs/heads/main`, and write `../symref.txt` with the one `for-each-ref` row for it, formatted as the ref name, a space, and `%(symref)`;
@@ -560,7 +560,7 @@ solution: |
 id: pseudo-symbolic-ref-vs-switch
 question: "`git symbolic-ref HEAD refs/heads/night` left `git status` reporting a staged modification. Why?"
 options:
-  - text: "It wrote `HEAD` and nothing else — the index and working tree still hold what the old branch had checked out"
+  - text: "It wrote `HEAD` and nothing else: the index and working tree still hold what the old branch had checked out"
     correct: true
   - text: "It staged the difference between the two branches on purpose"
   - text: "The night branch has uncommitted work in it"
@@ -576,7 +576,7 @@ options:
   - text: "`git symbolic-ref -q HEAD`, because its exit status distinguishes detached from on-a-branch"
     correct: true
   - text: "`git branch --show-current`, because porcelain is always the safer choice in scripts"
-  - text: "Either — both report the same thing in the status"
+  - text: "Either: both report the same thing in the status"
   - text: "Neither; only `cat .git/HEAD` is reliable"
 explain: |
   A script that runs `git branch --show-current` and tests the status is told everything is fine, then works with an empty branch name. `symbolic-ref -q` answers the question in the status, which is what `if` wants. `cat .git/HEAD` is the one to avoid: in a linked worktree that file is not this worktree's `HEAD`.
@@ -586,7 +586,7 @@ explain: |
 id: pseudo-orig-head-depth
 question: "You reset hard twice, then want the commit you were on before the *first* reset. Can `ORIG_HEAD` give it to you?"
 options:
-  - text: "No — there is one slot and the second reset overwrote it; the reflog is where the older position survives"
+  - text: "No: there is one slot and the second reset overwrote it; the reflog is where the older position survives"
     correct: true
   - text: "Yes, as `ORIG_HEAD@{1}`"
   - text: "Yes, as `ORIG_HEAD~1`"

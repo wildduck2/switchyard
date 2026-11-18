@@ -1,7 +1,7 @@
 ---
 id: typeof-narrowing
 title: typeof narrowing
-summary: "A value typed `string | number` only lets you use members both types share, so `x.toUpperCase()` is a compile error on the union. The fix is to test `typeof x === \"string\"`: inside that branch the compiler knows `x` is a `string` and lets you call string members, and in the other branch it knows `x` is a `number`. This is narrowing — the compiler shrinks a union to one member along the branch your test proves you are on. This lesson builds a `typeof` guard, reads the narrowed type the compiler reports in each branch, and covers the one value `typeof` cannot tell apart."
+summary: "A value typed `string | number` only lets you use members both types share, so `x.toUpperCase()` is a compile error on the union. The fix is to test `typeof x === \"string\"`: inside that branch the compiler knows `x` is a `string` and lets you call string members, and in the other branch it knows `x` is a `number`. This is narrowing: the compiler shrinks a union to one member along the branch your test proves you are on. This lesson builds a `typeof` guard, reads the narrowed type the compiler reports in each branch, and covers the one value `typeof` cannot tell apart."
 minutes: 22
 objectives:
   - "Explain why a union only exposes members shared by every member"
@@ -21,7 +21,7 @@ resources:
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
     note: "The chapter this module follows, from `typeof` guards through `in`, `instanceof` and discriminated unions. The place to see every narrowing form in one page."
-  - title: "MDN: typeof — the operand table"
+  - title: "MDN: typeof (the operand table)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
     kind: reference
     note: "The exact string `typeof` returns for every kind of value, including the historical `typeof null === \"object\"` that this lesson warns about."
@@ -29,7 +29,7 @@ resources:
 
 ## A union only shares what every member shares
 
-A union type like `string | number` says a value is one of those types, but the compiler does not know *which* on any given line. So it only lets you touch members that **both** types have. `toString()` is fine — every value has it. `toUpperCase()` is a `string` method a `number` does not have, so reaching for it on the union is an error:
+A union type like `string | number` says a value is one of those types, but the compiler does not know *which* on any given line. So it only lets you touch members that **both** types have. `toString()` is fine. Every value has it. `toUpperCase()` is a `string` method a `number` does not have, so reaching for it on the union is an error:
 
 ```console runnable
 $ mkdir -p ~/lab/narrowing/typeof
@@ -68,7 +68,7 @@ EOF
 $ tsc --noEmit describe.ts
 ```
 
-`tsc` is silent — it type-checks. Inside `if (typeof x === "string")`, `x` is a `string`, so `x.toUpperCase()` is allowed. Fall past the `if` and the only possibility left is `number`, so `x.toFixed(2)` is allowed there with no further test. Run it:
+`tsc` is silent: it type-checks. Inside `if (typeof x === "string")`, `x` is a `string`, so `x.toUpperCase()` is allowed. Fall past the `if` and the only possibility left is `number`, so `x.toFixed(2)` is allowed there with no further test. Run it:
 
 ```console runnable
 $ node describe.ts
@@ -76,7 +76,7 @@ DUCK
 3.14
 ```
 
-`"duck"` took the string branch and came back uppercased; `3.14159` took the number branch and `toFixed(2)` rounded it to `3.14`. One function, two types, each handled with the members only that type has — and no cast anywhere. That is the whole idea of narrowing: a runtime check the compiler reads as a type fact.
+`"duck"` took the string branch and came back uppercased; `3.14159` took the number branch and `toFixed(2)` rounded it to `3.14`. One function, two types, each handled with the members only that type has, and no cast anywhere. That is the whole idea of narrowing: a runtime check the compiler reads as a type fact.
 
 ## Reading the narrowed type
 
@@ -96,13 +96,13 @@ $ tsc --noEmit prove.ts
 prove.ts(5,12): error TS2339: Property 'toUpperCase' does not exist on type 'number'.
 ```
 
-Look closely: on line 5 the error type is plain `'number'`, not `'string | number'`. The first branch handled and returned the string case, so by line 5 the compiler has narrowed `x` down to the one member that is left. The error message is your window into what the compiler believes on any line — when in doubt about a narrowed type, write a deliberately wrong call and read which type it names.
+Look closely: on line 5 the error type is plain `'number'`, not `'string | number'`. The first branch handled and returned the string case, so by line 5 the compiler has narrowed `x` down to the one member that is left. The error message is your window into what the compiler believes on any line. When in doubt about a narrowed type, write a deliberately wrong call and read which type it names.
 
 ```quiz
 id: tn-why-union-error
 question: "Why does `x.toUpperCase()` fail when `x` is `string | number`?"
 options:
-  - text: "`toUpperCase` exists on `string` but not on `number`, so it is not available on the union — TS2339"
+  - text: "`toUpperCase` exists on `string` but not on `number`, so it is not available on the union: TS2339"
     correct: true
   - "`toUpperCase` is spelled wrong"
   - "A union type has no methods at all"
@@ -114,9 +114,9 @@ explain: "On a union you may use only members every member has. `number` has no 
 id: tn-else-branch
 question: "After `if (typeof x === \"string\") { return ... }`, what is the type of `x` on the next line, given `x` started as `string | number`?"
 options:
-  - text: "`number` — the string case was handled and returned, so only `number` is left"
+  - text: "`number`: the string case was handled and returned, so only `number` is left"
     correct: true
-  - "`string | number` — narrowing only applies inside the `if`"
+  - "`string | number`: narrowing only applies inside the `if`"
   - "`string`"
   - "`unknown`"
 explain: "Because the `if` branch returns, control only reaches the following line when `x` was not a string. The compiler removes `string` from the union, leaving `number`. This is control-flow analysis, the subject of a later lesson in this module."
@@ -135,7 +135,7 @@ explain: "Because the `if` branch returns, control only reaches the following li
 'object'
 ```
 
-That is a runtime fact of JavaScript, covered in [[values-and-primitive-types]]. The practical upshot for narrowing: do not reach for `typeof x === "object"` to prove you have a usable object, because `null` sneaks through and `null.whatever` throws. To strip `null` you use a truthiness or equality check — the next lesson. The full table of what `typeof` returns (`"string"`, `"number"`, `"bigint"`, `"boolean"`, `"symbol"`, `"undefined"`, `"object"`, `"function"`) is worth memorizing; note there is no `"array"` and no `"null"`.
+That is a runtime fact of JavaScript, covered in [[values-and-primitive-types]]. The practical upshot for narrowing: do not reach for `typeof x === "object"` to prove you have a usable object, because `null` sneaks through and `null.whatever` throws. To strip `null` you use a truthiness or equality check, which is the next lesson. The full table of what `typeof` returns (`"string"`, `"number"`, `"bigint"`, `"boolean"`, `"symbol"`, `"undefined"`, `"object"`, `"function"`) is worth memorizing; note there is no `"array"` and no `"null"`.
 
 ```mistakes
 - **Using `typeof x === "object"` to confirm an object.** `null` also reports `"object"`, so this lets `null` through. Check `x !== null` as well, or narrow another way.
@@ -196,14 +196,14 @@ solution: |
 id: tn-prove-narrow
 title: Read a narrowed type from the error
 goal: |
-  Still in `~/lab/narrowing/typeof`, write `prove.ts`: a function `f(x: string | number)` with `if (typeof x === "number") { return x.toFixed(1) }` followed by `return x.toFixed(1)` on the line after the `if`. The second call is deliberately wrong — after the `if` handles and returns the number case, `x` is a `string`, which has no `toFixed`.
+  Still in `~/lab/narrowing/typeof`, write `prove.ts`: a function `f(x: string | number)` with `if (typeof x === "number") { return x.toFixed(1) }` followed by `return x.toFixed(1)` on the line after the `if`. The second call is deliberately wrong: after the `if` handles and returns the number case, `x` is a `string`, which has no `toFixed`.
 
-  Run `tsc --noEmit prove.ts` and confirm it reports the error on the **string** type — proof that the compiler narrowed `x` to `string` after the number case was returned.
+  Run `tsc --noEmit prove.ts` and confirm it reports the error on the **string** type, proof that the compiler narrowed `x` to `string` after the number case was returned.
 setup: |
   mkdir -p /home/learner/lab/narrowing/typeof
 hints:
   - 'The first branch handles the number: `if (typeof x === "number") { return x.toFixed(1) }`.'
-  - 'On the line after the `if`, write `return x.toFixed(1)` again — now `x` is a `string`.'
+  - 'On the line after the `if`, write `return x.toFixed(1)` again: now `x` is a `string`.'
   - 'The error names the narrowed type; expect `does not exist on type ''string''`.'
 checks:
   - name: The error is reported against the narrowed string type

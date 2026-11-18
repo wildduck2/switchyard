@@ -32,7 +32,7 @@ resources:
   - title: "cbindgen on GitHub"
     url: https://github.com/mozilla/cbindgen
     kind: tool
-    note: "The README and the template `cbindgen.toml`, which lists every option with its default — `include_guard` and `usize_is_size_t` among them."
+    note: "The README and the template `cbindgen.toml`, which lists every option with its default (`include_guard` and `usize_is_size_t` among them)."
   - title: "The Rust Edition Guide, Unsafe attributes"
     url: https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-attributes.html
     kind: reference
@@ -43,7 +43,7 @@ Every caller the ring has had so far was Rust. The tests, the examples, the doc 
 
 This lesson adds a caller with none of that. C has no generics, so `Ring<T>` cannot cross the boundary. It has no `Option` and no `Result`, so there is nothing to give back a missing element in. It has no destructors, so nothing frees the ring when a variable goes out of scope. And it has no borrow checker, so every promise the compiler used to keep becomes a sentence in a comment that a person has to read.
 
-What crosses instead is a pointer C cannot look inside, and seven functions that speak in pointers, `bool` and out-parameters. The invariants from the first lesson do not change — the ring is the same ring — but the question of who keeps them does. Inside the crate, the compiler. At the boundary, the caller, which is why every function here carries a `# Safety` section saying exactly what it is trusting.
+What crosses instead is a pointer C cannot look inside, and seven functions that speak in pointers, `bool` and out-parameters. The invariants from the first lesson do not change (the ring is the same ring) but the question of who keeps them does. Inside the crate, the compiler. At the boundary, the caller, which is why every function here carries a `# Safety` section saying exactly what it is trusting.
 
 Then two things that only happen at a boundary. The header, which has to say all of this in C, and which cbindgen writes from the Rust so the two cannot drift apart. And the panic, which has nowhere to go: an `extern "C"` function whose body unwinds does not return an error to C, it ends the process. The capstone finishes by making the one function that can panic answer instead.
 ## What C does not have
@@ -74,20 +74,20 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-A thousand lines over seven files, and a manifest of six: a name, a version, an edition and an empty dependency table. Twenty-three unit tests, three unwind tests and two doc tests, all passing. Nothing in this lesson changes `src/ring.rs` — the structure is finished, and what is left is a second way to reach it.
+A thousand lines over seven files, and a manifest of six: a name, a version, an edition and an empty dependency table. Twenty-three unit tests, three unwind tests and two doc tests, all passing. Nothing in this lesson changes `src/ring.rs`: the structure is finished, and what is left is a second way to reach it.
 
 Start from what the other side cannot do, because every decision below follows from it.
 
 - **No generics.** `Ring<T>` is one type for every `T`. C has no such idea, so a C API offers a concrete instance of it: this one is `Ring<i64>`, because `int64_t` is a type C has and 64-bit integers are what the examples in this capstone have been queueing. A crate that needs more element types writes more handles, and a crate that needs any element type ends up passing sizes and function pointers, which is what C libraries do.
-- **No `Option` and no `Result`.** There is no shape in C that is either a value or nothing. The two ways round it are a sentinel — a null pointer for a ring that could not be made — and an out-parameter plus a `bool`: C passes somewhere to put the answer, and the function says whether it put one there.
+- **No `Option` and no `Result`.** There is no shape in C that is either a value or nothing. The two ways round it are a sentinel (a null pointer for a ring that could not be made) and an out-parameter plus a `bool`: C passes somewhere to put the answer, and the function says whether it put one there.
 - **No destructors.** Nothing runs when a C variable goes out of scope. A ring that crosses the boundary stays alive until C asks for it to be freed, by name, which means the API needs a function whose only job is that, and a sentence saying who may call it and when.
-- **No borrow checker.** Inside the crate, invariant 1 — the allocation is live and came from this layout — is kept by the fact that only `Ring` can touch `ptr`. At the boundary nothing stops C from freeing a ring and then pushing to it. That cannot be prevented; it can only be written down, and written down is what a `# Safety` section is.
+- **No borrow checker.** Inside the crate, invariant 1 (the allocation is live and came from this layout) is kept by the fact that only `Ring` can touch `ptr`. At the boundary nothing stops C from freeing a ring and then pushing to it. That cannot be prevented; it can only be written down, and written down is what a `# Safety` section is.
 
 So: one opaque handle, seven functions, and a header that says all of this in C.
 
 ## An opaque handle, and five functions
 
-The boundary goes in its own module. Nothing else in the crate changes, and nothing in the module reaches into `Ring`'s internals — it calls the same safe API the tests do.
+The boundary goes in its own module. Nothing else in the crate changes, and nothing in the module reaches into `Ring`'s internals. It calls the same safe API the tests do.
 
 ```console runnable
 $ cat src/capi.rs
@@ -237,19 +237,19 @@ Inside the module the field is ordinary Rust, which is the point of wrapping rat
 
 Each function is then a translation.
 
-`ring_i64_new` takes a `usize` and gives back a pointer. `Box::new` puts the ring on the heap — C needs an address that outlives the call, and the ring itself is only a pointer, a capacity, a head and a length, so what C holds is a pointer to those four fields rather than to the elements. `Box::into_raw` is the handover: it gives up the box's ownership and returns the raw pointer, so nothing on the Rust side will free it. From here on, that allocation is C's to give back.
+`ring_i64_new` takes a `usize` and gives back a pointer. `Box::new` puts the ring on the heap. C needs an address that outlives the call, and the ring itself is only a pointer, a capacity, a head and a length, so what C holds is a pointer to those four fields rather than to the elements. `Box::into_raw` is the handover: it gives up the box's ownership and returns the raw pointer, so nothing on the Rust side will free it. From here on, that allocation is C's to give back.
 
-Two attributes make it callable at all. `extern "C"` sets the calling convention, which is how the arguments and the return value are passed. `#[unsafe(no_mangle)]` keeps the symbol name as written, instead of the hashed name Rust gives its functions so that two crates can both have a `new`. The attribute is `unsafe` in edition 2024 for a reason worth knowing: a chosen symbol name can collide with one the program already has, and a crate that exports its own `malloc` by accident has replaced the allocator for the whole process without a line of unsafe code anywhere. The function itself is safe — it takes no pointer and makes no promise of the caller.
+Two attributes make it callable at all. `extern "C"` sets the calling convention, which is how the arguments and the return value are passed. `#[unsafe(no_mangle)]` keeps the symbol name as written, instead of the hashed name Rust gives its functions so that two crates can both have a `new`. The attribute is `unsafe` in edition 2024 for a reason worth knowing: a chosen symbol name can collide with one the program already has, and a crate that exports its own `malloc` by accident has replaced the allocator for the whole process without a line of unsafe code anywhere. The function itself is safe: it takes no pointer and makes no promise of the caller.
 
 `ring_i64_free` is the first that does. Its `# Safety` section names the two things it accepts, null or a pointer from `ring_i64_new` that has not been freed, and says what the pointer is afterwards: dangling, because the allocation is gone and the value C holds is the old address. The body checks for null first, because C passes null for nothing and a library that aborts on it is unpleasant to use, and then `Box::from_raw` takes the allocation back. Dropping that box drops the `RingI64`, which drops the `Ring<i64>`, which runs the destructor from the last lesson: the guard, the elements, the allocation. One line of C gives all of that back.
 
-`ring_i64_len` and `ring_i64_capacity` show the idiom the rest of the module is built on. `as_ref` on a `*const T` is an unsafe method that gives back `Option<&T>`: `None` for a null pointer, and `Some` of a shared reference otherwise. It does the null check and the dereference in one step, and it is the honest shape for an argument that is documented as nullable. The `SAFETY` comment has to answer the harder half: not just that the pointer is live — the caller promised that — but that the reference is sound, which it is because it lives only for this call, and C is inside this call for the whole of it, so no other reference to the ring can exist at the same time.
+`ring_i64_len` and `ring_i64_capacity` show the idiom the rest of the module is built on. `as_ref` on a `*const T` is an unsafe method that gives back `Option<&T>`: `None` for a null pointer, and `Some` of a shared reference otherwise. It does the null check and the dereference in one step, and it is the honest shape for an argument that is documented as nullable. The `SAFETY` comment has to answer the harder half: not just that the pointer is live (the caller promised that) but that the reference is sound, which it is because it lives only for this call, and C is inside this call for the whole of it, so no other reference to the ring can exist at the same time.
 
 `ring_i64_push` is the same with `as_mut`, and then has something to throw away. `Ring::push` gives back `Result<(), T>`: the element comes back when the ring is full, because the ring will not drop a value the caller may still want. C has nowhere to put it, so `.is_ok()` turns the result into the `bool` the header promises and the value is dropped here. For `i64` that is nothing at all. For a handle holding a type with a destructor, this is the line where the API would have to say what happens to the element it could not take, and an out-parameter to give it back is usually the answer.
 
 The last three pieces are around the module rather than in it. `src/lib.rs` gains `pub mod capi;` and a sentence about the second API. The module is public so that cbindgen can walk it and the integration test can call the functions by name; the symbols themselves would be exported from a private module just as well, which is another way of saying `no_mangle` ignores Rust's idea of privacy.
 
-The manifest gains a `[lib]` section with three crate types, and one build produces all three. The `rlib` at 284 KB is for Rust: the test harnesses, the doc tests and the examples all link against it. The `staticlib` at 24 MB is an archive with the standard library inside it, for a C linker to copy the parts a program uses into that program. The `cdylib` at 4.6 MB is a shared object, for a program that would rather load it at run time. `nm -g --defined-only` on the shared object lists the five functions as `T` symbols — defined, in the text section, under exactly the names the header will use.
+The manifest gains a `[lib]` section with three crate types, and one build produces all three. The `rlib` at 284 KB is for Rust: the test harnesses, the doc tests and the examples all link against it. The `staticlib` at 24 MB is an archive with the standard library inside it, for a C linker to copy the parts a program uses into that program. The `cdylib` at 4.6 MB is a shared object, for a program that would rather load it at run time. `nm -g --defined-only` on the shared object lists the five functions as `T` symbols: defined, in the text section, under exactly the names the header will use.
 
 The line before the build is the one that makes the linking possible. `rustc --print native-static-libs` prints the list of system libraries the archive needs, and the note is the answer: `-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`. The standard library inside that archive calls into all of them, `rustc` knows which, and the C compiler does not. Note that the command has to be the one that compiles the archive: run after `cargo build` has already made it, there is no compilation left to print anything, and the output is empty.
 
@@ -331,14 +331,14 @@ bool ring_i64_push(struct RingI64 *ring, int64_t value);
 #endif  /* RING_H */
 ```
 
-Four options is the whole configuration. `language = "C"` is first because without it cbindgen writes C++. `include_guard` wraps the file in `#ifndef RING_H` and `#define RING_H`, so a translation unit that includes it twice reads it once. For this header the repetition would be harmless, because everything in it is a declaration and C has allowed an identical typedef and a repeated prototype since C11 — but a header that defines something, a struct body or an `enum` or a `static inline` function, is a redefinition error the second time round, and the guard is the convention that means nobody has to work out which kind of header they are holding. `autogen_warning` is a line of C put at the top of every generated header, where a person opening the file to edit it will read it. `usize_is_size_t` maps Rust's `usize` to C's `size_t` rather than to `uintptr_t`: both are pointer-sized on every platform this course runs on, and `size_t` is what a C programmer expects a count to be.
+Four options is the whole configuration. `language = "C"` is first because without it cbindgen writes C++. `include_guard` wraps the file in `#ifndef RING_H` and `#define RING_H`, so a translation unit that includes it twice reads it once. For this header the repetition would be harmless, because everything in it is a declaration and C has allowed an identical typedef and a repeated prototype since C11, but a header that defines something, a struct body or an `enum` or a `static inline` function, is a redefinition error the second time round, and the guard is the convention that means nobody has to work out which kind of header they are holding. `autogen_warning` is a line of C put at the top of every generated header, where a person opening the file to edit it will read it. `usize_is_size_t` maps Rust's `usize` to C's `size_t` rather than to `uintptr_t`: both are pointer-sized on every platform this course runs on, and `size_t` is what a C programmer expects a count to be.
 
 The command names the crate to read with `--crate ring` and the file to write with `--output`. What it reads is the source, not the compiled library: cbindgen parses `src/lib.rs`, follows the modules, and collects the `no_mangle` functions it finds along with the types their signatures mention. Nothing in the header came from the `.a` or the `.so`.
 
 Read what it produced against what was written.
 
 - The include guard and the warning are the two options, in the two places they belong.
-- Five standard includes, chosen by what the signatures need: `stdbool.h` for `bool`, `stddef.h` for `size_t` — which is only there because of `usize_is_size_t` — `stdint.h` for `int64_t`, and `stdarg.h` and `stdlib.h` as cbindgen's defaults.
+- Five standard includes, chosen by what the signatures need: `stdbool.h` for `bool`, `stddef.h` for `size_t` (which is only there because of `usize_is_size_t`), `stdint.h` for `int64_t`, and `stdarg.h` and `stdlib.h` as cbindgen's defaults.
 - `typedef struct RingI64 RingI64;` is the opaque handle: a struct declared and never defined, which C is happy to have pointers to and nothing else. The typedef is so C can write `RingI64 *` without the `struct` keyword, and the doc comment came along above it.
 - Then one declaration per function, in the order the module declares them. `*mut RingI64` became `struct RingI64 *` and `*const RingI64` became `const struct RingI64 *`, so the header tells a C reader which functions change the ring. `usize` became `size_t`, `i64` became `int64_t`, and `bool` is C's `bool`.
 - Every doc comment is in there, word for word, `# Safety` heading and all. That heading is Markdown and looks like nothing in C, but the sentence under it is the contract, and this is the only place a C programmer will ever read it. It is also why those comments are written without backticks or intra-doc links: in Rust's own documentation they would be formatting, and here they would be noise.
@@ -377,7 +377,7 @@ $ ldd target/drive
 	/lib/ld-linux-aarch64.so.1 (0x0000ffffbb0a0000)
 ```
 
-The program is ordinary C. `inttypes.h` is for `PRId64`, the printf conversion for an `int64_t`, which is `%ld` on this platform and `%lld` on others — C's way of not having a portable format for a 64-bit integer. The crate's own header is included with quotes rather than angle brackets, and `-Iinclude` is how the compiler finds it.
+The program is ordinary C. `inttypes.h` is for `PRId64`, the printf conversion for an `int64_t`, which is `%ld` on this platform and `%lld` on others, C's way of not having a portable format for a 64-bit integer. The crate's own header is included with quotes rather than angle brackets, and `-Iinclude` is how the compiler finds it.
 
 The loop pushes five values into a ring with room for four and prints what each push answered: four `in`, then `full`. The last line asks the ring both of its sizes with `%zu`, the conversion for a `size_t`, which is what those two functions return because of one line in `cbindgen.toml`. Without `usize_is_size_t` they would come back as `uintptr_t`: the same width on this platform, and still the wrong thing for a count to be. Then the ring goes back.
 
@@ -418,11 +418,11 @@ exit 134
 
 `Ring::with_capacity` asserts that the capacity is at least one, and has since the second lesson of this capstone: a ring with no slots has nowhere to put an element and nothing sensible to answer about its head. The assert is the right behaviour for a Rust caller, who gets a panic with a message at the line that asked for the impossible thing.
 
-What C gets is the process ending. Read the output in order: the assert panics, with its message and the note about `RUST_BACKTRACE` that every panic prints. Then a second panic, from `core`'s panicking module, whose message is that there is a panic in a function that cannot unwind. Then a backtrace — trimmed here by the grep, because the full one is forty lines of the standard library's own frames — ending in `ring_i64_new` at `src/capi.rs:22`, which is the `extern "C"` function the unwind tried to leave through. Then the line that says what happened: a thread caused a non-unwinding panic, so the process aborts. The shell reports the status as 134, which is 128 plus signal 6, `SIGABRT`.
+What C gets is the process ending. Read the output in order: the assert panics, with its message and the note about `RUST_BACKTRACE` that every panic prints. Then a second panic, from `core`'s panicking module, whose message is that there is a panic in a function that cannot unwind. Then a backtrace (trimmed here by the grep, because the full one is forty lines of the standard library's own frames) ending in `ring_i64_new` at `src/capi.rs:22`, which is the `extern "C"` function the unwind tried to leave through. Then the line that says what happened: a thread caused a non-unwinding panic, so the process aborts. The shell reports the status as 134, which is 128 plus signal 6, `SIGABRT`.
 
-The rule behind that is short. An `extern "C"` function may not unwind, because the C frame that called it has no idea what a Rust unwind is: there is nothing in a C function's calling convention that says how to run destructors on the way past. Rust does not leave it as undefined behaviour — it inserts a guard at the edge of every such function, and an unwind that reaches it aborts. That is a defined outcome, deliberately chosen, and it is still a terrible answer to give a caller: the program printed nothing of its own, because `printf` never ran, and from C's side an ordinary function call killed everything.
+The rule behind that is short. An `extern "C"` function may not unwind, because the C frame that called it has no idea what a Rust unwind is: there is nothing in a C function's calling convention that says how to run destructors on the way past. Rust does not leave it as undefined behaviour. It inserts a guard at the edge of every such function, and an unwind that reaches it aborts. That is a defined outcome, deliberately chosen, and it is still a terrible answer to give a caller: the program printed nothing of its own, because `printf` never ran, and from C's side an ordinary function call killed everything.
 
-Two details in that output are worth noticing. The thread is `'<unnamed>'`, because the thread was made by the C runtime and Rust never gave it a name — the only sign in the message that the process did not start in Rust. And `ring_i64_free` was never reached, which is the general shape of the problem: an abort at a boundary skips every bit of cleanup on both sides.
+Two details in that output are worth noticing. The thread is `'<unnamed>'`, because the thread was made by the C runtime and Rust never gave it a name, the only sign in the message that the process did not start in Rust. And `ring_i64_free` was never reached, which is the general shape of the problem: an abort at a boundary skips every bit of cleanup on both sides.
 
 Rust has an ABI for the other behaviour, `extern "C-unwind"`, for callers that are prepared to have a foreign exception pass through them. That is not this. A C program is not prepared, so the boundary has to answer in a value C can read, and the only function here that can panic is the one that makes a ring.
 
@@ -624,7 +624,7 @@ ring: null
 exit 0
 ```
 
-`panic::catch_unwind` runs a closure and gives back `Result<T, Box<dyn Any + Send>>`: the value if it returned, the panic payload if it unwound. Here the closure captures nothing but a `usize`, so there is no `AssertUnwindSafe` to argue about, and the two arms say what C gets: a pointer to a boxed ring, or `ptr::null_mut()`. The payload is dropped — it holds the panic message, and a larger boundary would stash it somewhere a `ring_last_error` function could find, which is how C libraries have always done this.
+`panic::catch_unwind` runs a closure and gives back `Result<T, Box<dyn Any + Send>>`: the value if it returned, the panic payload if it unwound. Here the closure captures nothing but a `usize`, so there is no `AssertUnwindSafe` to argue about, and the two arms say what C gets: a pointer to a boxed ring, or `ptr::null_mut()`. The payload is dropped: it holds the panic message, and a larger boundary would stash it somewhere a `ring_last_error` function could find, which is how C libraries have always done this.
 
 What `catch_unwind` is not is a general safety net. It catches an unwind, so it catches nothing in a crate built with `panic = "abort"`, and nothing from a panic that happens while another panic is unwinding. It is also not a substitute for knowing which functions can panic: the other six here cannot, and each one is a few lines you can read to the end, which is the only reason it is reasonable to leave them bare.
 
@@ -638,11 +638,11 @@ Only then `out.write(value)`. A `write` through a raw pointer stores the value w
 
 `ring_i64_get` is the same shape with one difference: the index comes from C and may be anything at all, including `usize::MAX`, and nothing checks it here. It does not need to. `Ring::get` answers `None` for any index that is not in the live region, which is invariant 4 doing its job, and the boundary just passes that answer on as `false`. A bound check written again here would be a second copy of the rule that could disagree with the first.
 
-One syntactic thing, because the compiler has an opinion about it. `let Some(ring) = unsafe { ring.as_mut() } else { … }` does not parse: a `let … else` statement may not have an expression that ends in a block, and the error says so with the fix, which is to put the `unsafe` block in parentheses. The alternative shape is the `match` that `ring_i64_len` uses, and either is fine — `let … else` reads better when there is work after it, and `match` reads better when there is not.
+One syntactic thing, because the compiler has an opinion about it. `let Some(ring) = unsafe { ring.as_mut() } else { … }` does not parse: a `let … else` statement may not have an expression that ends in a block, and the error says so with the fix, which is to put the `unsafe` block in parentheses. The alternative shape is the `match` that `ring_i64_len` uses, and either is fine: `let … else` reads better when there is work after it, and `match` reads better when there is not.
 
 Then the three commands after the rebuild, which are the point of this section.
 
-`nm` now counts seven, so the two new functions are in the library. cbindgen, run again, puts them in the header: `bool ring_i64_pop(struct RingI64 *ring, int64_t *out);`, with `int64_t *` for the out-parameter, and the comment above `ring_i64_new` now says what null means — the header followed the doc comment, because the doc comment is where that fact lives.
+`nm` now counts seven, so the two new functions are in the library. cbindgen, run again, puts them in the header: `bool ring_i64_pop(struct RingI64 *ring, int64_t *out);`, with `int64_t *` for the out-parameter, and the comment above `ring_i64_new` now says what null means. The header followed the doc comment, because the doc comment is where that fact lives.
 
 And then `./target/zero` aborts again, with the same message, from the same library that was just rebuilt. Nothing is wrong: a static library is copied into the program by the linker, so the program still holds the old `ring_i64_new`. Relinking it is the fix, and the second run prints `ring: null` and leaves with status 0. This is the cost of the `.a` that `ldd` showed: nothing to deploy beside the binary, and nothing updated underneath it either.
 
@@ -708,9 +708,9 @@ $ gcc -Wall -Werror -Iinclude -fsyntax-only c/twice.c && echo 'the second includ
 the second include was skipped
 ```
 
-The full program is the API's own summary. The null check first, because that is what the header promises. The fill, the read at index 1 — twenty, one place after the oldest, which is the ring's own idea of an index and not a slot in the allocation. The drain, with the length printed after each pop, counting down to zero. Then the two calls on an empty ring, both answering nothing.
+The full program is the API's own summary. The null check first, because that is what the header promises. The fill, the read at index 1: twenty, one place after the oldest, which is the ring's own idea of an index and not a slot in the allocation. The drain, with the length printed after each pop, counting down to zero. Then the two calls on an empty ring, both answering nothing.
 
-The last line is the contract being pinned: `value` is still 40, the last element the ring did hand over. Neither of the two failed calls wrote to it. A C programmer reading this output learns something the header only implies — that a `false` means the out-parameter was left alone — and the tests in the next section are what keep it true.
+The last line is the contract being pinned: `value` is still 40, the last element the ring did hand over. Neither of the two failed calls wrote to it. A C programmer reading this output learns something the header only implies: that a `false` means the out-parameter was left alone, and the tests in the next section are what keep it true.
 
 `twice.c` is three lines and a check. The header is included twice in one translation unit, the compile is syntax-only, and it passes because the include guard made the second include expand to nothing. The function-pointer line gives the file something to declare, and it declares it with the header's own prototype, so a header whose signatures were wrong would fail here too.
 
@@ -841,13 +841,13 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 The functions in `capi` are ordinary Rust functions with an unusual calling convention and a name that was not mangled, so an integration test can import them and call them like anything else. Every call needs `unsafe`, for the same reason C's calls do: the promises in those `# Safety` sections are now this test's to keep, and it keeps them by freeing each ring exactly once at the end.
 
-`quietly` is there for one test. `panic::take_hook` gives back the current hook and leaves the default in place; setting a hook that does nothing, calling the function, and then putting the old one back means the one call that panics inside — and catches it — prints nothing. The same helper appeared in the last lesson's unwind tests, for the same reason: a test suite that prints a panic message on a passing run teaches a reader to ignore panic messages.
+`quietly` is there for one test. `panic::take_hook` gives back the current hook and leaves the default in place; setting a hook that does nothing, calling the function, and then putting the old one back means the one call that panics inside, and catches it, prints nothing. The same helper appeared in the last lesson's unwind tests, for the same reason: a test suite that prints a panic message on a passing run teaches a reader to ignore panic messages.
 
 The five tests are the five sentences of the contract.
 
 - A ring crosses the boundary and comes back: three pushes into a ring of three, a fourth refused, both sizes, a read at index 1, a pop, the length after it, and then `free`. This is the C program, in Rust, under the interpreter.
 - A capacity of zero is a null pointer and not a panic. And freeing null does nothing, which the header promises and nothing else here would catch.
-- A null ring answers every question: zero, zero, false, false, false, and `free` does nothing. The assertion at the end is the part that matters — `value` is untouched, so none of those failed calls wrote through the out-pointer it was given.
+- A null ring answers every question: zero, zero, false, false, false, and `free` does nothing. The assertion at the end is the part that matters: `value` is untouched, so none of those failed calls wrote through the out-pointer it was given.
 - A null out-pointer loses nothing: the push went in, the pop with a null out answered false, and the length is still one. Then a real pop gets the element. This is the test that fails if the two checks in `pop` are the other way round.
 - An index past the end writes nothing, for the slot just past the live region and for `usize::MAX`, with the sentinel unchanged after both.
 
@@ -896,7 +896,7 @@ $ wc -l Cargo.toml cbindgen.toml src/*.rs tests/*.rs examples/*.rs c/*.c include
 
 The formatter has nothing to say, clippy with `-D warnings` over every target has nothing to say, and the suite is 23 unit tests, 5 C-API tests, 3 unwind tests and 2 doc tests. Fourteen hundred lines over fifteen files, of which the ring itself is 631.
 
-The two counts at the end are the honest summary of what a C boundary costs. `src/capi.rs` has eight `unsafe` blocks and six `unsafe` functions in 150 lines — against thirteen blocks in the 631 lines of `src/ring.rs`. The crate nearly doubled its unsafe blocks to add one API, and not one of those blocks is about the ring's own invariants: they are all about what the caller promised. That is the shape of unsafe code at a boundary. Inside the crate, `unsafe` is where a rule you wrote down is kept; at the edge, it is where a rule somebody else has to read is trusted.
+The two counts at the end are the honest summary of what a C boundary costs. `src/capi.rs` has eight `unsafe` blocks and six `unsafe` functions in 150 lines, against thirteen blocks in the 631 lines of `src/ring.rs`. The crate nearly doubled its unsafe blocks to add one API, and not one of those blocks is about the ring's own invariants: they are all about what the caller promised. That is the shape of unsafe code at a boundary. Inside the crate, `unsafe` is where a rule you wrote down is kept; at the edge, it is where a rule somebody else has to read is trusted.
 
 And that is the structure, finished. One allocation made once and freed once, four invariants written down in the first lesson, a core of raw pointers that never reads a slot it has not written, a safe API with three iterators over it, a second one for a language with no types to speak of, 33 tests, a clean Miri run with four of its checkers turned on, and a C program that queues integers through all of it. Every `unsafe` block in the crate names the invariant that makes it sound. That is the whole of what this capstone was for: not that the code is clever, but that the reason it is correct is written down beside it, where the next person can check.
 ## Check yourself
@@ -909,7 +909,7 @@ options:
     correct: true
   - text: "A struct whose fields C can read but not write"
     why: "There is no such thing in a C header. A type is either defined, in which case everything about it is public, or declared, in which case only pointers to it exist."
-  - text: "Nothing in the header — the handle only matters on the Rust side"
+  - text: "Nothing in the header: the handle only matters on the Rust side"
     why: "It is the first thing in the header: `typedef struct RingI64 RingI64;`. That line is the whole of what C is told about the type."
 explain: "Opaque is not a keyword. It is what a C header says when it declares a struct and stops."
 ```
@@ -921,7 +921,7 @@ options:
   - text: "A call that answers false must change nothing: taking the element out first and then finding nowhere to put it loses it"
     correct: true
   - text: "It does not matter, because writing through a null pointer is undefined behaviour either way"
-    why: "Neither order writes through null — both return false. What differs is whether the queue still holds the element afterwards."
+    why: "Neither order writes through null. Both return false. What differs is whether the queue still holds the element afterwards."
   - text: "It matters only for element types with a destructor"
     why: "The element is gone from the queue whatever its type is. A destructor would make it worse, not different."
 explain: "Checking every argument before the first side effect is the rule a C API lives by, because its caller has no other way to recover."
@@ -949,7 +949,7 @@ options:
   - text: "The guard does not work, since `catch_unwind` cannot catch an assert"
     why: "`catch_unwind` catches any unwinding panic, assert or not. The relinked program proves it on the next line."
   - text: "`cargo build` does not rebuild a `staticlib` unless the manifest changes"
-    why: "It rebuilt it — the `nm` count went from five symbols to seven on the same build."
+    why: "It rebuilt it. The `nm` count went from five symbols to seven on the same build."
 explain: "A `.a` is a copy, not a link. That is the trade for a binary with no Rust artifact beside it."
 ```
 
@@ -970,7 +970,7 @@ explain: "Which is why a doc comment is part of the API here: change the comment
 id: what-the-rust-tests-add
 question: "`tests/capi.rs` calls the same functions the C program calls. What does it prove that `./target/drive` does not, and what does it miss?"
 options:
-  - text: "It can run under Miri, which watches the allocation pair, the writes through out-pointers and the leak check — and it misses the C compiler, the real calling convention and the linker"
+  - text: "It can run under Miri, which watches the allocation pair, the writes through out-pointers and the leak check, and it misses the C compiler, the real calling convention and the linker"
     correct: true
   - text: "It proves the same things, in a language that is easier to debug"
     why: "The calls are identical, but nothing in a Rust test goes through a C compiler or a linker, and nothing in a C program can be watched by an interpreter."
@@ -992,7 +992,7 @@ goal: |
   - Every `unsafe` block gets a `SAFETY` comment, as the five around them do, and nothing outside those two bodies needs to change.
   - `cargo test` passes, `cargo +nightly miri test --test capi` passes, clippy with `-D warnings` is clean, and `c/drive.c` compiles and drains the ring.
 hints:
-  - "`as_mut` and `as_ref` are unsafe methods on a raw pointer that answer `Option`: `None` for null, `Some` of a reference otherwise. A `let … else` may not end its expression with a block, so the `unsafe` block goes in parentheses — the compiler says so if you forget."
+  - "`as_mut` and `as_ref` are unsafe methods on a raw pointer that answer `Option`: `None` for null, `Some` of a reference otherwise. A `let … else` may not end its expression with a block, so the `unsafe` block goes in parentheses. The compiler says so if you forget."
   - "Check `out` for null before `Ring::pop`, not after. Afterwards the element has already left the queue, and `false` has become a lost element."
   - "`out.write(value)` stores without reading the old bytes and without dropping anything, which is what writing into C's memory needs."
   - "`Ring::get` answers `None` for every index that is not in the live region, including `usize::MAX`. Pass that answer on as `false`."
@@ -1094,7 +1094,7 @@ solution: |
 id: the-header-and-the-library
 title: A header and a library for C
 goal: |
-  `~/lab/ring` holds the boundary complete — `src/capi.rs`, `tests/capi.rs`, and `c/drive.c`, `c/zero.c` and `c/twice.c` — and nothing to build it with. The manifest still makes an rlib and nothing else, there is no `cbindgen.toml`, and `include/` is empty, so no C file in there can even be compiled. Give the crate its C side.
+  `~/lab/ring` holds the boundary complete (`src/capi.rs`, `tests/capi.rs`, and `c/drive.c`, `c/zero.c` and `c/twice.c`) and nothing to build it with. The manifest still makes an rlib and nothing else, there is no `cbindgen.toml`, and `include/` is empty, so no C file in there can even be compiled. Give the crate its C side.
 
   - Add a `[lib]` section that builds the archive a C linker reads and the shared object a program can load, and keep `lib` in the list: the tests, the examples and the doc tests all link against the rlib.
   - Write `cbindgen.toml`: C rather than C++, an include guard called `RING_H`, a line warning a reader that the file is generated, and `usize` as C's `size_t`.
@@ -1102,9 +1102,9 @@ goal: |
   - `c/twice.c` includes the header twice in one file on purpose, and has to compile. The include guard is what makes that a question nobody has to think about.
   - Nothing in `src/` needs to change.
 hints:
-  - "`crate-type = [\"lib\", \"staticlib\", \"cdylib\"]` in a `[lib]` section: one build, three artifacts — the rlib for Rust, the `.a` for a C linker, the `.so` for a program that loads it at run time."
+  - "`crate-type = [\"lib\", \"staticlib\", \"cdylib\"]` in a `[lib]` section: one build, three artifacts (the rlib for Rust, the `.a` for a C linker, the `.so` for a program that loads it at run time)."
   - "The four options are `language`, `include_guard`, `autogen_warning` and `usize_is_size_t`. Without the last one a count comes out as `uintptr_t`, which is the same width on this platform and not what a C programmer reads as a count."
-  - "`cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h` reads the source, so it needs no build first — and it has to be run again after any change to a signature or a doc comment."
+  - "`cbindgen -q --config cbindgen.toml --crate ring --output include/ring.h` reads the source, so it needs no build first, and it has to be run again after any change to a signature or a doc comment."
   - "The system libraries the archive needs are the ones `cargo rustc -q --lib --crate-type staticlib -- --print native-static-libs` prints, and they go after the archive on the gcc command line: `-lgcc_s -lutil -lrt -lpthread -lm -ldl -lc`."
   - "`gcc -Wall -Werror -Iinclude -fsyntax-only c/twice.c` is the include-guard test, and it needs no library at all."
 folder: /home/learner/lab/ring

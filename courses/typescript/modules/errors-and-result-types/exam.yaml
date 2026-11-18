@@ -8,11 +8,11 @@ intro: |
   and the only annotation it accepts is `any` or `unknown` (`TS1196`). A custom
   class `extends Error`, sets its own `name`, and is still an `Error` to
   `instanceof`. The `cause` option chains one error to the one beneath it, and
-  an `AggregateError` gathers many — the shape `Promise.any` rejects with. Then
+  an `AggregateError` gathers many, the shape `Promise.any` rejects with. Then
   failure as a value: a `Result<T, E>` discriminated union the compiler forces
   you to check before reading `value` (`TS2339` if you skip it), an `Option<T>`
-  for plain presence or absence, and the rule for choosing — throw a bug,
-  return an expected failure — with the `toResult` and `unwrap` adapters that
+  for plain presence or absence, and the rule for choosing (throw a bug,
+  return an expected failure) with the `toResult` and `unwrap` adapters that
   convert between the two styles at a boundary.
 
   The questions ask you to predict the compiler's verdict, an error's runtime
@@ -34,34 +34,34 @@ questions:
   - id: er-e-finally-runs
     question: "A `try` block `return`s a value and its `finally` runs a cleanup. When does the `finally` run?"
     options:
-      - text: "Always — on normal exit, on a `return`, and on a thrown error alike"
+      - text: "Always: on normal exit, on a `return`, and on a thrown error alike"
         correct: true
       - "Only when the `try` throws"
       - "Only when the `try` finishes without returning"
       - "Never, if the `try` already returned"
-    explain: "`finally` runs however the block is left — fall-through, `return`, or `throw`. It is the place for cleanup that must happen on every path."
+    explain: "`finally` runs however the block is left: fall-through, `return`, or `throw`. It is the place for cleanup that must happen on every path."
   - id: er-e-throw-nonerror
     question: "What happens when you run `throw \"just a string\"`?"
     options:
-      - text: "It throws the string — any value is throwable, but it carries no stack or `message`"
+      - text: "It throws the string: any value is throwable, but it carries no stack or `message`"
         correct: true
-      - "A compile error — only `Error` objects can be thrown"
+      - "A compile error: only `Error` objects can be thrown"
       - "It is converted to `new Error(\"just a string\")` automatically"
       - "It throws `undefined`"
-    explain: "JavaScript lets you throw any value. A non-`Error` works but loses what an `Error` gives you — a `message`, a `name`, and a stack trace — which is why throwing an `Error` is the convention."
+    explain: "JavaScript lets you throw any value. A non-`Error` works but loses what an `Error` gives you (a `message`, a `name`, and a stack trace), which is why throwing an `Error` is the convention."
   - id: er-e-catch-unknown
     question: "Under TypeScript's strict defaults, what is the static type of `err` in `catch (err)`?"
     options:
-      - text: "`unknown` — you must narrow it before using it"
+      - text: "`unknown`: you must narrow it before using it"
         correct: true
       - "`Error`"
       - "`any`"
       - "`never`"
-    explain: "Because any value can be thrown, the compiler types the catch variable as `unknown`. You prove what it is — usually with `instanceof Error` — before touching its members."
+    explain: "Because any value can be thrown, the compiler types the catch variable as `unknown`. You prove what it is (usually with `instanceof Error`) before touching its members."
   - id: er-e-catch-18046
     question: "Inside `catch (err)` you write `err.message` with no check. What does the compiler report?"
     options:
-      - text: "`TS18046: 'err' is of type 'unknown'` — you cannot read a member off `unknown`"
+      - text: "`TS18046: 'err' is of type 'unknown'`: you cannot read a member off `unknown`"
         correct: true
       - "Nothing; `err.message` is always safe"
       - "`TS2339: Property 'message' does not exist`"
@@ -70,7 +70,7 @@ questions:
   - id: er-e-catch-annot
     question: "What annotations does TypeScript allow on a catch clause variable?"
     options:
-      - text: "Only `any` or `unknown` — anything else is `TS1196`"
+      - text: "Only `any` or `unknown`: anything else is `TS1196`"
         correct: true
       - "Any type, like a normal parameter"
       - "Only `Error` or a subclass"
@@ -102,13 +102,13 @@ questions:
       - "It is automatically `\"TaggedError\"`"
       - "It is `undefined` until you read `message`"
       - "It is the class name only if you also set `message`"
-    explain: "A subclass does not set `name` for you — it inherits `\"Error\"`, so `error.name` and the stack prefix read `Error`. Assigning `this.name` in the constructor fixes the label."
+    explain: "A subclass does not set `name` for you. It inherits `\"Error\"`, so `error.name` and the stack prefix read `Error`. Assigning `this.name` in the constructor fixes the label."
   - id: er-e-custom-iserror
     question: "`class HttpError extends Error {}`. Is `new HttpError() instanceof Error`?"
     options:
-      - text: "`true` — a subclass instance is still an instance of its parent"
+      - text: "`true`: a subclass instance is still an instance of its parent"
         correct: true
-      - "`false` — it is only an `HttpError`"
+      - "`false`: it is only an `HttpError`"
       - "`true` only if the constructor calls `super()`"
       - "A compile error"
     explain: "`instanceof` walks the prototype chain, which runs through `Error`, so a custom error is an `Error` too. A broad `catch (e) { if (e instanceof Error) }` still handles it."
@@ -129,7 +129,7 @@ questions:
       - "Combining an error's `message` and `cause` into one string"
       - "Retrying a failed operation a fixed number of times"
       - "Converting a thrown string into an `Error`"
-    explain: "`AggregateError` holds a list of errors on its `.errors` property — the right shape when many independent operations fail and you want to report them together."
+    explain: "`AggregateError` holds a list of errors on its `.errors` property, the right shape when many independent operations fail and you want to report them together."
   - id: er-e-promise-any
     question: "When every input to `Promise.any([...])` rejects, what does it reject with?"
     options:
@@ -156,7 +156,7 @@ questions:
       - "`Result` is not a real type"
       - "`value` is a reserved word"
       - "`r` is possibly `null`"
-    explain: "A property that is not in every variant of a union is unavailable until you narrow to the variant that has it. `if (r.ok)` narrows to the success variant, where `value` exists — the enforced check that makes `Result` safe."
+    explain: "A property that is not in every variant of a union is unavailable until you narrow to the variant that has it. `if (r.ok)` narrows to the success variant, where `value` exists, the enforced check that makes `Result` safe."
   - id: er-e-option-when
     question: "When is an `Option<T>` a better fit than a `Result<T, E>`?"
     options:
@@ -165,7 +165,7 @@ questions:
       - "When you need a rich error message on the failure"
       - "When the function cannot fail at all"
       - "When the value is always a number"
-    explain: "`Option` models presence or absence — a missed lookup, an empty list — with no payload on the `none` side. When a failure carries information worth reporting, reach for `Result`."
+    explain: "`Option` models presence or absence (a missed lookup, an empty list) with no payload on the `none` side. When a failure carries information worth reporting, reach for `Result`."
   - id: er-e-why-result
     question: "What does returning a `Result` give you that a thrown error does not?"
     options:
@@ -183,13 +183,13 @@ questions:
       - "A user typing an invalid age"
       - "A lookup that may miss"
       - "A parse that may fail on bad input"
-    explain: "Throw for bugs and unrecoverable states — the caller nearby cannot act, so let it unwind to a top-level handler. Expected, recoverable failures a caller will branch on are what a `Result` is for."
+    explain: "Throw for bugs and unrecoverable states. The caller nearby cannot act, so let it unwind to a top-level handler. Expected, recoverable failures a caller will branch on are what a `Result` is for."
   - id: er-e-choose-result
     question: "A function validates user-submitted input, and the caller shows any problem to the user. Which style fits?"
     options:
-      - text: "Return a `Result` — the failure is expected and the caller branches on it"
+      - text: "Return a `Result`: the failure is expected and the caller branches on it"
         correct: true
-      - "Throw — all failures should throw"
+      - "Throw: all failures should throw"
       - "Return `undefined` and let the caller guess"
       - "Either; there is no difference"
     explain: "Invalid input is an ordinary, expected outcome the caller handles, so a `Result` makes that handling a checked obligation. Throwing would hide the common case in an exception path."
@@ -205,7 +205,7 @@ questions:
   - id: er-e-unwrap
     question: "What does an `unwrap(result)` helper do with a `{ ok: false }` result?"
     options:
-      - text: "Throws — it converts a handled-as-value failure back into an exception"
+      - text: "Throws: it converts a handled-as-value failure back into an exception"
         correct: true
       - "Returns `undefined`"
       - "Returns the error as a value"
@@ -214,12 +214,12 @@ questions:
   - id: er-e-unwrap-every
     question: "Every call site immediately `unwrap`s a function's `Result`. What does that suggest?"
     options:
-      - text: "The failure was never recoverable there — the function should have thrown"
+      - text: "The failure was never recoverable there: the function should have thrown"
         correct: true
       - "The `Result` type is being used correctly"
       - "`unwrap` should return `undefined` instead"
       - "The function should return an `Option`"
-    explain: "A `Result` earns its keep when callers branch on it. If every caller just unwraps, the check buys nothing — a thrown error would have been simpler and no less safe."
+    explain: "A `Result` earns its keep when callers branch on it. If every caller just unwraps, the check buys nothing: a thrown error would have been simpler and no less safe."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its

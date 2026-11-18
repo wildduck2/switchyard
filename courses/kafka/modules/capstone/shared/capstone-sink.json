@@ -1,0 +1,7 @@
+{
+  "connector.class": "FileStreamSink",
+  "topics": "shop.public.fulfilments",
+  "file": "/home/learner/lab/capstone/fulfilled.txt",
+  "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "org.apache.kafka.connect.storage.StringConverter"
+}

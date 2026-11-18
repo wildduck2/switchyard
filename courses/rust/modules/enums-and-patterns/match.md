@@ -810,7 +810,7 @@ explain: "E0308, \"`match` arms have incompatible types\": the first arm sets th
 id: exhaustive-beyond-enums
 question: "A `match` on an `i32` has arms for 1, 2 and 3 and nothing else. What does the compiler say?"
 options:
-  - text: "E0004, naming what is left as two ranges — from the smallest `i32` up to 0, and from 4 up to the largest: exhaustiveness is about every type, not only enums"
+  - text: "E0004, naming what is left as two ranges (from the smallest `i32` up to 0, and from 4 up to the largest): exhaustiveness is about every type, not only enums"
     correct: true
   - text: "Nothing: exhaustiveness is only checked for enums, where the variants are known"
     correct: false

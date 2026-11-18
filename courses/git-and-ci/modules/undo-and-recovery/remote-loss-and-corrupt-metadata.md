@@ -57,7 +57,7 @@ ls: cannot access '../yard.git/logs': No such file or directory
 
 `git log --oneline --all` shows four commits: three on `main` and one on a `gate` branch. `git ls-remote origin` asks the server what refs it has, over the same connection a fetch would use, and prints `HEAD`, `refs/heads/gate` and `refs/heads/main`.
 
-The last command is the reason this lesson exists. A bare repository has no `logs` directory, because `core.logAllRefUpdates` defaults to false when there is no working tree. Everything the last three lessons leaned on — the reflog, `ORIG_HEAD`, `gate@{1}` — is not there. If a ref is deleted on the server, the server remembers nothing about it.
+The last command is the reason this lesson exists. A bare repository has no `logs` directory, because `core.logAllRefUpdates` defaults to false when there is no working tree. Everything the last three lessons leaned on (the reflog, `ORIG_HEAD`, `gate@{1}`) is not there. If a ref is deleted on the server, the server remembers nothing about it.
 
 ## A branch that is gone from the server
 
@@ -115,7 +115,7 @@ $ git branch -vv
 
 `git push origin gate` sends the branch to the server, and the server reports `* [new branch]`, because from its side this is a branch being created. There is nothing special about the command: a branch the server lost and a branch the server never had look identical to it.
 
-No objects had to travel. The server still has them — deleting a ref does not delete the commits it pointed at — so the push only wrote one file. `git ls-remote origin` lists three refs again and `git branch -vv` is back to `[origin/gate]`.
+No objects had to travel. The server still has them (deleting a ref does not delete the commits it pointed at), so the push only wrote one file. `git ls-remote origin` lists three refs again and `git branch -vv` is back to `[origin/gate]`.
 
 This is the first thing to try whenever a hosted branch disappears, and it works as long as one person still has the branch in a clone. Ask before anybody runs `git fetch --prune` and then deletes their local copy of the branch.
 
@@ -137,9 +137,9 @@ $ git branch -v
 * main e709e20 Note the gate hour
 ```
 
-`git fsck` in a bare repository reports the commit as dangling, exactly as it does in a clone — unreachable objects are unreachable wherever they live. `git log --oneline -1` on the id confirms which branch it was, and `git branch gate 8eb4dae` gives the name back.
+`git fsck` in a bare repository reports the commit as dangling, exactly as it does in a clone. Unreachable objects are unreachable wherever they live. `git log --oneline -1` on the id confirms which branch it was, and `git branch gate 8eb4dae` gives the name back.
 
-The catch is time. The bare repository has no reflog to protect it, so a garbage collection — scheduled, or triggered by a hosted service's own maintenance — removes the commit for good. On a hosting service you usually cannot run `git fsck` yourself; what you can do is ask their support for the commit, because the same recovery is available to them for a while.
+The catch is time. The bare repository has no reflog to protect it, so a garbage collection (scheduled, or triggered by a hosted service's own maintenance) removes the commit for good. On a hosting service you usually cannot run `git fsck` yourself; what you can do is ask their support for the commit, because the same recovery is available to them for a while.
 
 ## An index that is not an index
 
@@ -183,7 +183,7 @@ The index is the one file in `.git` you can always throw away. Delete it and `gi
 
 What came back: the repository works again, and every file in the working directory is untouched. `git diff --stat` shows the line added to `yard.md` as an unstaged change, and `night.md` is there as an untracked file.
 
-What was lost: only the staging. Before the damage, both of those were staged. The content was never in the index in the first place — `git add` had written the blobs into the object store — so the files and their edits survived; what the new index does not know is that you had chosen to include them in the next commit. Stage them again and you are where you were.
+What was lost: only the staging. Before the damage, both of those were staged. The content was never in the index in the first place (`git add` had written the blobs into the object store), so the files and their edits survived; what the new index does not know is that you had chosen to include them in the next commit. Stage them again and you are where you were.
 
 `git reset` does the same rebuild without the delete, and `git reset --mixed HEAD` is the same command spelled out. Reach for `git read-tree HEAD` when the index is so damaged that `git reset` cannot read it either.
 
@@ -212,7 +212,7 @@ Nothing looks wrong. `git log` prints the latest commit and `git status --short`
 
 `git fsck --full` is what finds it: `missing blob a933bd8`. `--full` checks every object in the repository, packs included, rather than only the loose ones.
 
-`git ls-tree main` turns the id into a name. The missing blob is `oven.md` as of the latest commit, which is why `git cat-file -p main:oven.md` fails — Git has the tree that names the blob, and no blob.
+`git ls-tree main` turns the id into a name. The missing blob is `oven.md` as of the latest commit, which is why `git cat-file -p main:oven.md` fails: Git has the tree that names the blob, and no blob.
 
 ## Writing the object back
 
@@ -229,7 +229,7 @@ $ git cat-file -p main:oven.md
 Deck oven: 40 minutes
 ```
 
-Every clone has the same objects under the same ids, so the backup clone can supply this one. `git cat-file -t` in the backup confirms it has it and that it is a blob, and `git cat-file blob <id>` prints the object's raw content — not the pretty-printed version `-p` would give for a tree or a commit.
+Every clone has the same objects under the same ids, so the backup clone can supply this one. `git cat-file -t` in the backup confirms it has it and that it is a blob, and `git cat-file blob <id>` prints the object's raw content, not the pretty-printed version `-p` would give for a tree or a commit.
 
 `git hash-object -w -t blob --stdin` writes what it reads into this repository's object store and prints the id of what it wrote. That id comes back the same: `a933bd8`. An object's id is a hash of its type and content, so if the id matches, the object is byte-for-byte the one that was lost. The print-out is the verification.
 
@@ -256,7 +256,7 @@ yard.md
 
 For many missing objects, a repository whose packs are damaged, or anything you cannot explain, stop repairing and start again. Cloning takes seconds and gives you a repository Git has just verified for itself.
 
-The thing to be careful about is what a clone does not bring: commits you never pushed, local branches, stashes, and anything in `.git` that is yours alone, such as hooks and local configuration. Copy the damaged repository to one side before you delete it, and recover what was local-only from that copy — the previous lessons' techniques all work in it, as long as its objects are intact.
+The thing to be careful about is what a clone does not bring: commits you never pushed, local branches, stashes, and anything in `.git` that is yours alone, such as hooks and local configuration. Copy the damaged repository to one side before you delete it, and recover what was local-only from that copy: the previous lessons' techniques all work in it, as long as its objects are intact.
 
 ## Where that leaves things
 
@@ -286,7 +286,7 @@ A bare repository keeps no reflogs by default, so a ref deleted on the server le
 
 `git push origin <branch>` restores a branch the server lost, from any clone that still has it.
 
-Inside a bare repository, `git fsck` reports the deleted branch's commit as dangling, and `git branch <name> <id>` gives it a name — until a garbage collection takes it.
+Inside a bare repository, `git fsck` reports the deleted branch's commit as dangling, and `git branch <name> <id>` gives it a name, until a garbage collection takes it.
 
 A damaged index is the cheapest failure in Git: delete `.git/index` and run `git read-tree HEAD`. You lose what was staged, and nothing else.
 

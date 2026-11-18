@@ -1,7 +1,7 @@
 ---
 id: typing-generators
 title: "Typing generators"
-summary: "The `Generator` type carries three parameters — `Generator<Y, R, N>` — and this lesson reads each: `Y` is what the generator yields, `R` is what it returns, and `N` is the type of the value you pass back into `next()`. You will see the compiler infer all three (and infer the yield type as a *union of literals*), annotate them by hand, use the `N` channel to feed a value into a paused generator, and watch `TS2322` reject a `yield` whose type does not match `Y`."
+summary: "The `Generator` type carries three parameters (`Generator<Y, R, N>`), and this lesson reads each: `Y` is what the generator yields, `R` is what it returns, and `N` is the type of the value you pass back into `next()`. You will see the compiler infer all three (and infer the yield type as a *union of literals*), annotate them by hand, use the `N` channel to feed a value into a paused generator, and watch `TS2322` reject a `yield` whose type does not match `Y`."
 minutes: 27
 objectives:
   - "Read the three parameters of `Generator<Y, R, N>`"
@@ -22,18 +22,18 @@ resources:
   - title: "MDN: yield"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield
     kind: docs
-    note: "The `yield` expression evaluates to the value passed into the next `next(x)` — that `x` is the `N` type parameter. The runtime side of the two-way channel."
+    note: "The `yield` expression evaluates to the value passed into the next `next(x)`. That `x` is the `N` type parameter. The runtime side of the two-way channel."
 ---
 
 ## Three parameters, three roles
 
 A generator moves values in two directions, and it can end with a summary, so its type needs three parameters. `Generator<Y, R, N>`:
 
-- **`Y`** — the **yield** type: what each `yield` produces and what `for...of` hands you.
-- **`R`** — the **return** type: what the generator's `return` statement produces, the `value` of the `done: true` result.
-- **`N`** — the **next** type: the type of the argument you pass to `next(x)`, which comes back *inside* the generator as the value of the `yield` expression.
+- **`Y`**, the **yield** type: what each `yield` produces and what `for...of` hands you.
+- **`R`**, the **return** type: what the generator's `return` statement produces, the `value` of the `done: true` result.
+- **`N`**, the **next** type: the type of the argument you pass to `next(x)`, which comes back *inside* the generator as the value of the `yield` expression.
 
-You met the first two already — the yield type in lesson 3, the return type in lesson 4. The third, `N`, is the one that is easy to miss, because most generators never read a value back in.
+You met the first two already: the yield type in lesson 3, the return type in lesson 4. The third, `N`, is the one that is easy to miss, because most generators never read a value back in.
 
 ## The compiler infers all three
 
@@ -64,7 +64,7 @@ declare function parse(): Generator<string, number, void>;
 declare function plain(): Generator<1 | 2, void, unknown>;
 ```
 
-`parse` kept the annotation you wrote. `plain` was inferred: `Generator<1 | 2, void, unknown>`. Read it parameter by parameter. The yield type is `1 | 2` — a **union of the literal types** it yields, not the wider `number`, because the compiler sees exactly which values leave it. The return type is `void` — `plain` has no `return`. And the next type defaults to `unknown`, because nothing in the body reads a value back from `yield`. That `unknown` is the compiler being honest: it has no evidence of what you intend to pass to `next()`, so it will not let you use the result of a bare `yield` as any particular type without a check.
+`parse` kept the annotation you wrote. `plain` was inferred: `Generator<1 | 2, void, unknown>`. Read it parameter by parameter. The yield type is `1 | 2`, a **union of the literal types** it yields, not the wider `number`, because the compiler sees exactly which values leave it. The return type is `void`: `plain` has no `return`. And the next type defaults to `unknown`, because nothing in the body reads a value back from `yield`. That `unknown` is the compiler being honest: it has no evidence of what you intend to pass to `next()`, so it will not let you use the result of a bare `yield` as any particular type without a check.
 
 ```quiz
 id: tg-three-params
@@ -101,7 +101,7 @@ got reply: hello
 ask again
 ```
 
-Follow the handoff. The first `g.next()` runs `echo` up to `yield "ask"`, which emits `"ask"` (printed by the first `console.log`) and freezes. The second call, `g.next("hello")`, resumes the generator and hands `"hello"` back as the value of that `yield` — so `reply` is `"hello"`, the generator prints `got reply: hello`, and runs on to `yield "ask again"`, whose value the last `console.log` prints. Because `N` is `string`, the compiler types `reply` as `string` and would reject `g.next(42)`. (The argument to the *first* `next()` is always discarded — there is no paused `yield` yet to receive it.)
+Follow the handoff. The first `g.next()` runs `echo` up to `yield "ask"`, which emits `"ask"` (printed by the first `console.log`) and freezes. The second call, `g.next("hello")`, resumes the generator and hands `"hello"` back as the value of that `yield`, so `reply` is `"hello"`, the generator prints `got reply: hello`, and runs on to `yield "ask again"`, whose value the last `console.log` prints. Because `N` is `string`, the compiler types `reply` as `string` and would reject `g.next(42)`. (The argument to the *first* `next()` is always discarded. There is no paused `yield` yet to receive it.)
 
 ## The compiler checks every yield against Y
 
@@ -119,17 +119,17 @@ $ tsc --noEmit wrong.ts
 wrong.ts(3,9): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`TS2322` points at line 3, column 9 — the `"nope"` — because `Y` is `number` and a string cannot be yielded. This is the same assignability error you have seen for variables and returns, now guarding the yield channel. With `Y` annotated, every value the generator produces is checked, so a consumer looping it can trust the element type completely.
+`TS2322` points at line 3, column 9, the `"nope"`, because `Y` is `number` and a string cannot be yielded. This is the same assignability error you have seen for variables and returns, now guarding the yield channel. With `Y` annotated, every value the generator produces is checked, so a consumer looping it can trust the element type completely.
 
 ## Which type to annotate a parameter with
 
-You will not always write `Generator<...>`. When a function only needs to *advertise* that its result can be looped, the looser `Iterable<T>` is often the better annotation — it says "you can `for...of` this" and nothing more, leaving you free to return a generator, an array, or anything iterable. `Generator<Y, R, N>` is the precise type when the caller drives `next()` by hand, reads the return value, or feeds values in. Reach for `Iterable<T>` on a parameter or a public return type, and the full `Generator<...>` when the two-way or return channels matter.
+You will not always write `Generator<...>`. When a function only needs to *advertise* that its result can be looped, the looser `Iterable<T>` is often the better annotation. It says "you can `for...of` this" and nothing more, leaving you free to return a generator, an array, or anything iterable. `Generator<Y, R, N>` is the precise type when the caller drives `next()` by hand, reads the return value, or feeds values in. Reach for `Iterable<T>` on a parameter or a public return type, and the full `Generator<...>` when the two-way or return channels matter.
 
 ```quiz
 id: tg-infer-literal
 question: "A generator's body is `yield 1; yield 2` with no annotation. What yield type does the compiler infer?"
 options:
-  - text: "`1 | 2` — a union of the literal types it yields"
+  - text: "`1 | 2`: a union of the literal types it yields"
     correct: true
   - "`number`"
   - "`unknown`"
@@ -139,7 +139,7 @@ explain: "The compiler infers the yield type from exactly the values yielded, as
 
 ```mistakes
 - **Forgetting that `N` defaults to `unknown`.** In an unannotated generator, `const x = yield v` makes `x` type `unknown`, so you cannot use it without narrowing. Annotate the third parameter if you pass values to `next`.
-- **Expecting the first `next(arg)` to be received.** The argument to the first `next()` is dropped — there is no suspended `yield` yet. Only the second and later `next(x)` calls deliver `x`.
+- **Expecting the first `next(arg)` to be received.** The argument to the first `next()` is dropped. There is no suspended `yield` yet. Only the second and later `next(x)` calls deliver `x`.
 - **Annotating a return type as `IterableIterator<T>` when you feed values in.** `IterableIterator<T>` has no `N` channel. Use `Generator<Y, R, N>` when the consumer calls `next(x)` with a meaningful `x`.
 - **Over-annotating with `Generator` where `Iterable<T>` suffices.** If callers only `for...of` the result, `Iterable<T>` is the honest, flexible type. Save `Generator<...>` for when the return or next channels are used.
 ```
@@ -164,7 +164,7 @@ setup: |
 hints:
   - 'Write the full annotation after the parameter list: `: Generator<string, number, void>`.'
   - 'Yield the two strings, then `return 2`.'
-  - 'Spread captures only the yielded values, so the array is `[ ''a'', ''b'' ]` — the return is not in it.'
+  - 'Spread captures only the yielded values, so the array is `[ ''a'', ''b'' ]`. The return is not in it.'
 checks:
   - name: It yields the two strings
     run: cd /home/learner/lab/iterators-and-generators && node tagged.ts

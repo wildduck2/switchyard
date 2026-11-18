@@ -1,0 +1,294 @@
+id: serialization-and-schemas-exam
+title: "[[serialization-and-schemas]] exam: Serialization and schemas"
+intro: |
+  The theory part covers formats, the registry, the wire format and compatibility modes. The practical part asks you to register a schema and set its level, send Avro records through the registry from TypeScript, and pick the one schema change a FORWARD subject accepts.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-broker
+    question: 'What does an Apache Kafka broker check about the values it stores?'
+    options:
+      - 'That they match the topic''s schema'
+      - 'That they are valid UTF-8'
+      - text: 'Nothing about their content; it stores the bytes'
+        correct: true
+      - 'That they carry a schema id'
+    explain: 'Only Confluent Server and Redpanda, with Enterprise licences, can check schema ids on the broker.'
+
+  - id: e-writer-reader
+    question: 'A consumer decodes an Avro record with a reader''s schema that has a field the writer''s schema lacked. The field has a default. What does the consumer get?'
+    options:
+      - 'An error'
+      - text: 'The reader''s default for that field'
+        correct: true
+      - 'The next field''s value'
+      - 'An empty string, always'
+    explain: 'Fields are matched by name; a missing one takes the reader''s default, or fails with none.'
+
+  - id: e-avro-names
+    question: 'Why can an Avro record not be decoded without the writer''s schema?'
+    options:
+      - 'It is encrypted'
+      - text: 'Its bytes hold only values in schema order, with no names, tags or types'
+        correct: true
+      - 'It is compressed with the schema as the dictionary'
+      - 'It carries only a hash of the values'
+    explain: 'Even the field boundaries depend on the types in the schema.'
+
+  - id: e-zigzag
+    question: 'How does Avro encode the long value -1?'
+    options:
+      - '`ff ff ff ff ff ff ff ff`'
+      - text: '`01`'
+        correct: true
+      - '`81`'
+      - '`02`'
+    explain: 'Zig-zag maps -1 to 1, which is one varint byte.'
+
+  - id: e-proto-tag
+    question: 'What is the Protobuf tag of field number 3 encoded as a varint?'
+    options:
+      - '`03`'
+      - '`0b`'
+      - text: '`18`'
+        correct: true
+      - '`1a`'
+    explain: '(3 << 3) | 0 = 24 = 0x18.'
+
+  - id: e-proto-reserved
+    question: 'A team deletes a field from a .proto file. What should they do with its number?'
+    options:
+      - 'Give it to the next new field'
+      - text: 'Reserve it, so it is never reused'
+        correct: true
+      - 'Renumber the remaining fields'
+      - 'Nothing; numbers do not reach the wire'
+    explain: 'The field number is the field''s identity on the wire.'
+
+  - id: e-json-schema
+    question: 'What does JSON Schema change about the bytes of a JSON record?'
+    options:
+      - 'It encodes them in binary'
+      - 'It removes the field names'
+      - text: 'Nothing; the record stays JSON text and the schema validates it'
+        correct: true
+      - 'It adds a type byte before each field'
+    explain: 'With a registry, a 5-byte header still goes in front.'
+
+  - id: e-subject
+    kind: command
+    question: 'With the default subject name strategy, type the subject that holds the key schema of the topic `invoices`.'
+    accept: [invoices-key]
+    pattern: '^invoices-key$'
+    placeholder: subject name
+
+  - id: e-record-strategy
+    question: 'Which subject name strategy shares one schema line between every topic that carries `shop.Order`?'
+    options:
+      - 'TopicNameStrategy'
+      - text: 'RecordNameStrategy'
+        correct: true
+      - 'TopicRecordNameStrategy'
+      - 'None; subjects always belong to a topic'
+    explain: 'RecordNameStrategy uses the record''s full name as the subject.'
+
+  - id: e-id-content
+    question: 'The same Avro schema is registered under `a-value` and `b-value`. How many schema ids does it get?'
+    options:
+      - 'Two, one per subject'
+      - text: 'One, because an id names the schema''s content'
+        correct: true
+      - 'None until a record uses it'
+      - 'One per version of each subject'
+    explain: 'Confluent and, by default, Apicurio''s compatible API give identical content one id.'
+
+  - id: e-idempotent
+    question: 'What happens when a producer registers a schema that is already registered under the subject?'
+    options:
+      - text: 'The registry returns the existing id and adds no version'
+        correct: true
+      - 'A new version is created'
+      - 'The registry returns error 409'
+      - 'The old version is replaced'
+    explain: 'That is why producers can safely register on start.'
+
+  - id: e-licence
+    question: 'Under which licence is Confluent Schema Registry''s server released?'
+    options:
+      - 'Apache 2.0'
+      - 'MIT'
+      - text: 'The Confluent Community License'
+        correct: true
+      - 'The Business Source License'
+    explain: 'Its clients and serializers are Apache 2.0; Apicurio and Karapace are Apache 2.0 throughout.'
+
+  - id: e-wire
+    question: 'What are bytes 1 to 4 of a value in the Confluent wire format?'
+    options:
+      - 'The payload''s length'
+      - text: 'The schema id, big-endian'
+        correct: true
+      - 'The subject version'
+      - 'A CRC of the payload'
+    explain: 'Byte 0 is the magic byte 0; Protobuf then adds message indexes.'
+
+  - id: e-magic
+    question: 'A consumer fails with "unknown magic byte", and the value''s first byte is 0x7b. What most likely wrote it?'
+    options:
+      - 'An Avro serializer with a newer registry'
+      - text: 'Something that wrote plain JSON, such as the console producer'
+        correct: true
+      - 'A Protobuf serializer'
+      - 'A compressed batch'
+    explain: '0x7b is `{`; a registry-aware serializer starts with 0x00.'
+
+  - id: e-latest-cache
+    question: 'A producer uses the latest schema version. A new version is registered while it runs. What does it write?'
+    options:
+      - text: 'The version it cached, until it restarts or its latest-version cache expires'
+        correct: true
+      - 'The new version at once'
+      - 'Nothing; it stops with an error'
+      - 'Both versions alternately'
+    explain: 'Clients cache the latest version; in the Node client, set cacheLatestTtlSecs on the registry client to refresh it.'
+
+  - id: e-backward
+    question: 'What does BACKWARD compatibility guarantee?'
+    options:
+      - 'Old consumers can read data from the new schema'
+      - text: 'Consumers using the new schema can read data written with the previous schema'
+        correct: true
+      - 'Producers can use any earlier schema'
+      - 'No field can ever be removed'
+    explain: 'So under BACKWARD, consumers upgrade first.'
+
+  - id: e-forward-change
+    question: 'A subject is FORWARD. Which Avro change is refused?'
+    options:
+      - 'Adding a field without a default'
+      - text: 'Removing a field that has no default'
+        correct: true
+      - 'Adding a field with a default'
+      - 'Removing a field that has a default'
+    explain: 'Old readers need the removed field and have no default to fill it.'
+
+  - id: e-transitive
+    question: 'Why do long-lived, replayed topics call for a _TRANSITIVE mode?'
+    options:
+      - 'Transitive modes are faster to check'
+      - text: 'Non-transitive modes compare with the latest version only, so a new reader may still fail on much older records'
+        correct: true
+      - 'Transitive modes allow breaking changes'
+      - 'Only transitive modes work with Protobuf'
+    explain: 'Each step can be safe against its predecessor while the chain is not.'
+
+  - id: e-apicurio-default
+    kind: command
+    question: 'Set the global compatibility level of the lab registry to BACKWARD with curl (use `-s`, `-X PUT`, the registry content type header and a `--data` body).'
+    accept:
+      - "curl -s -X PUT -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data '{\"compatibility\": \"BACKWARD\"}' http://localhost:8081/apis/ccompat/v7/config"
+    pattern: '^curl -s -X PUT -H ''Content-Type: application/vnd\.schemaregistry\.v1\+json'' --data ''\{"compatibility": ?"BACKWARD"\}'' http://localhost:8081/apis/ccompat/v7/config$'
+    placeholder: curl -s -X PUT …
+
+  - id: e-pubsub
+    question: 'Which service itself rejects a published message that does not match the topic''s schema?'
+    options:
+      - 'RabbitMQ'
+      - 'NATS JetStream'
+      - text: 'Google Pub/Sub'
+        correct: true
+      - 'Apache Kafka'
+    explain: 'In Kafka, RabbitMQ and NATS, validation is the client''s job.'
+
+  - id: e-pulsar
+    question: 'Where does Pulsar keep a topic''s schema?'
+    options:
+      - 'In a separate registry service the clients call'
+      - text: 'With the topic, stored and enforced per topic by the brokers'
+        correct: true
+      - 'Nowhere; Pulsar has no schemas'
+      - 'In each message''s payload'
+    explain: 'Each message carries its schema version; the default strategy for Avro and JSON is FULL.'
+
+practical:
+  intro: |
+    The registry starts empty and the programs `produce.mts` and `consume.mts` from the fourth lesson are in `~/lab/schemas`, with the files each task names. Use `http://localhost:8081/apis/ccompat/v7` as the registry's base URL.
+  setup: |
+    @include shared/fresh-topic.sh
+    @include shared/registry.sh
+    @include shared/programs.sh
+    fresh_registry
+    fresh_topic exam-payments --partitions 1
+    cd /home/learner/lab/schemas
+    printf '%s' '{"type":"record","name":"Account","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"owner","type":"string"}]}' > account.avsc
+    printf '%s' '{"type":"record","name":"Payment","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"account","type":"string"},{"name":"amount_cents","type":"long"}]}' > payment.avsc
+    printf '%s\n' '{"id":"pay-1","account":"acc-1","amount_cents":1250}' '{"id":"pay-2","account":"acc-2","amount_cents":99}' > payments.jsonl
+    printf '%s' '{"type":"record","name":"Event","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"source","type":"string"},{"name":"count","type":"int"}]}' > event-v1.avsc
+    printf '%s' '{"type":"record","name":"Event","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"count","type":"int"}]}' > event-a.avsc
+    printf '%s' '{"type":"record","name":"Event","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"source","type":"string"},{"name":"count","type":"int"},{"name":"region","type":"string"}]}' > event-b.avsc
+    printf '%s' '{"type":"record","name":"Event","namespace":"bank","fields":[{"name":"id","type":"string"},{"name":"source","type":"string"},{"name":"count","type":"long"}]}' > event-c.avsc
+    register exam-events-value event-v1.avsc >/dev/null
+    set_level exam-events-value FORWARD
+  tasks:
+    - id: p-account
+      title: Register and protect a subject
+      goal: |
+        Register `/home/learner/lab/schemas/account.avsc` as the value schema of the topic `accounts`, under the default subject name, and set that subject's compatibility level to `BACKWARD_TRANSITIVE`.
+      folder: /home/learner/lab/schemas
+      hints:
+        - "The subject is `accounts-value`. Register first: on Apicurio a subject's level can only be set once it exists."
+        - "`PUT /config/accounts-value` with `{\"compatibility\": \"BACKWARD_TRANSITIVE\"}`."
+      checks:
+        - name: accounts-value has one version, the Account record
+          run: curl -s http://localhost:8081/apis/ccompat/v7/subjects/accounts-value/versions/1 | jq -r .schema | jq -r .name
+          expect: Account
+        - name: accounts-value is BACKWARD_TRANSITIVE
+          run: curl -s http://localhost:8081/apis/ccompat/v7/config/accounts-value | jq -r .compatibilityLevel
+          expect: BACKWARD_TRANSITIVE
+      solution: |
+        jq -n --rawfile schema ~/lab/schemas/account.avsc '{schemaType: "AVRO", schema: $schema}' | curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @- http://localhost:8081/apis/ccompat/v7/subjects/accounts-value/versions
+        curl -s -X PUT -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data '{"compatibility": "BACKWARD_TRANSITIVE"}' http://localhost:8081/apis/ccompat/v7/config/accounts-value
+
+    - id: p-payments
+      title: Send payments through the registry
+      goal: |
+        Register `/home/learner/lab/schemas/payment.avsc` as the value schema of the topic `exam-payments`, then send the two payments in `/home/learner/lab/schemas/payments.jsonl` to that topic with `~/lab/schemas/produce.mts`.
+      folder: /home/learner/lab/schemas
+      hints:
+        - "The subject is `exam-payments-value`."
+        - "`node ~/lab/schemas/produce.mts exam-payments ~/lab/schemas/payments.jsonl`"
+      checks:
+        - name: exam-payments holds two records
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-payments
+          expect: "exam-payments:0:2"
+          within: 20
+        - name: the records carry magic byte 0 and the subject's schema id
+          run: id=$(curl -s http://localhost:8081/apis/ccompat/v7/subjects/exam-payments-value/versions/latest | jq .id); want=$(printf '00%08x' "$id"); got=$(kcat -b localhost:9092 -C -t exam-payments -o 1 -c 1 -e -q -f '%s' | head -c 5 | od -An -tx1 | tr -d ' \n'); [ "$got" = "$want" ] && echo match
+          expect: match
+        - name: the second record decodes as pay-2 for 99 cents
+          run: cd /home/learner && node lab/schemas/consume.mts exam-payments 2 2>/dev/null | grep -E '^[0-9]+ [{]' | tail -1 | cut -d' ' -f2- | jq -r '"\(.id) \(.amount_cents)"'
+          expect: pay-2 99
+      solution: |
+        jq -n --rawfile schema ~/lab/schemas/payment.avsc '{schemaType: "AVRO", schema: $schema}' | curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @- http://localhost:8081/apis/ccompat/v7/subjects/exam-payments-value/versions
+        node ~/lab/schemas/produce.mts exam-payments ~/lab/schemas/payments.jsonl
+
+    - id: p-forward
+      title: The change a FORWARD subject accepts
+      goal: |
+        The subject `exam-events-value` is `FORWARD` and has version 1, `event-v1.avsc`. Of the candidates `event-a.avsc`, `event-b.avsc` and `event-c.avsc` in `/home/learner/lab/schemas`, exactly one is compatible. Test them with the compatibility endpoint and register only that one as version 2.
+      folder: /home/learner/lab/schemas
+      hints:
+        - "`POST /compatibility/subjects/exam-events-value/versions/latest` answers `is_compatible` without registering."
+        - "Under FORWARD, the old schema must be able to read data written with the new one."
+      checks:
+        - name: exam-events-value has two versions
+          run: curl -s http://localhost:8081/apis/ccompat/v7/subjects/exam-events-value/versions
+          expect: "[1,2]"
+        - name: version 2 is the candidate that adds region
+          run: curl -s http://localhost:8081/apis/ccompat/v7/subjects/exam-events-value/versions/2 | jq -r .schema | jq -r '[.fields[].name] | join(",")'
+          expect: "id,source,count,region"
+      solution: |
+        for c in a b c; do jq -n --rawfile schema ~/lab/schemas/event-$c.avsc '{schemaType: "AVRO", schema: $schema}' | curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @- http://localhost:8081/apis/ccompat/v7/compatibility/subjects/exam-events-value/versions/latest; echo " event-$c"; done
+        jq -n --rawfile schema ~/lab/schemas/event-b.avsc '{schemaType: "AVRO", schema: $schema}' | curl -s -X POST -H 'Content-Type: application/vnd.schemaregistry.v1+json' --data @- http://localhost:8081/apis/ccompat/v7/subjects/exam-events-value/versions

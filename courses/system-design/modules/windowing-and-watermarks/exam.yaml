@@ -1,0 +1,512 @@
+id: windowing-and-watermarks-exam
+title: "[[windowing-and-watermarks]] exam: Windowing and watermarks"
+intro: |
+  This module's lessons cut one stream three ways -- tumbling, sliding and session -- drive a single
+  window with an early trigger and a watermark trigger, and keep a window's state alive past the
+  watermark with a bounded allowed lateness. The practical part rebuilds those labs on the node: window
+  the same stream three ways and compare the answers, fire a window early and on time, and correct a
+  window within its lateness horizon while an event past the horizon is lost on purpose.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-window
+    question: 'Why does an unbounded stream need windowing to compute an aggregate like a count, when a batch job over a file does not?'
+    options:
+      - text: 'A batch job has an end -- once the file is read, nothing more can change the total -- while a stream never ends, so you must draw a boundary in event time and declare the answer within it settled before you can emit anything'
+        correct: true
+      - 'Streams cannot hold more than one value in memory, so they must be chopped into pieces that fit'
+      - 'Windowing makes the stream faster; without it the aggregate is computed too slowly to keep up'
+      - 'A batch job is also windowed, into one window per file, so there is no real difference'
+    explain: 'A batch total is well defined because the input is finite and complete. A stream''s total is never final, so the only way to produce a finite, emittable answer is to bound a span of event time and treat it as complete once its window closes. Windowing is that boundary, and the watermark decides when it is reached.'
+
+  - id: e-tumbling-sum
+    question: 'You count a stream with tumbling windows of size 10. Across all windows, how do the counts relate to the number of events, and why?'
+    options:
+      - text: 'They sum to exactly the number of events, because tumbling windows tile event time with no overlap, so every event falls into exactly one window'
+        correct: true
+      - 'They sum to more than the number of events, because events near a boundary are counted in both adjacent windows'
+      - 'They sum to fewer than the number of events, because events in an empty window are dropped'
+      - 'There is no fixed relationship; it depends on how the events are distributed'
+    explain: 'Tumbling windows partition the timeline: contiguous, equal-size, non-overlapping, so each event goes to one and only one window. Summing the per-window counts recovers the total exactly, which is what makes tumbling correct for billing-style aggregates.'
+
+  - id: e-sliding-geometry
+    question: 'A sliding window has size 10 and slide 5. What is the consequence of that geometry, and what happens if you shrink the slide to 1?'
+    options:
+      - text: 'Each event lands in size/slide = 2 windows, so counts double-count on purpose; shrinking the slide to 1 puts each event in 10 windows, multiplying the per-event work and held state tenfold'
+        correct: true
+      - 'Each event lands in exactly one window regardless of the slide; the slide only moves where the boundaries fall'
+      - 'A smaller slide reduces the work, because each window covers less time'
+      - 'Shrinking the slide to 1 turns it into a session window, since the windows now follow the data'
+    explain: 'With size S and slide P, consecutive windows overlap and each event belongs to S/P of them -- two when S=10, P=5, ten when P=1. The overlap lets a sliding window center a span on a burst a fixed grid would split, but a fine slide over a large window is a classic way to overload a pipeline.'
+
+  - id: e-session-gap
+    question: 'A session window uses an inactivity gap of 5. The stream has events at 5, 7, 8, 9, 11, 12, then 30, 31. How many sessions, and why does the first burst stay in one window?'
+    options:
+      - text: 'Two sessions: 5..12 with six events and 30..31 with two. The first burst stays whole because every consecutive gap inside it is at most 5; the jump from 12 to 30 is 18, which exceeds the gap and closes the session'
+        correct: true
+      - 'Four sessions, because a session can hold at most two events before it must close'
+      - 'One session, because all eight events are part of the same stream'
+      - 'Three sessions, split on the tumbling boundaries at 10, 20 and 30'
+    explain: 'A session grows as long as no gap between consecutive events exceeds the inactivity gap and closes on the first one that does. Inside 5..12 the largest step is 2, well under 5, so all six merge; the 18-step from 12 to 30 breaks it. Sessions follow the data instead of imposing a grid.'
+
+  - id: e-tumbling-splits
+    question: 'With tumbling windows of size 10, the dense burst at event times 5, 7, 8, 9, 11, 12 produces what, and what about the window [20,30)?'
+    options:
+      - text: 'The burst is split into [0,10)=4 and [10,20)=2, because 5, 7, 8, 9 fall in the first window and 11, 12 in the second; [20,30) is empty and is not emitted at all'
+        correct: true
+      - 'The whole burst lands in [0,10)=6, because tumbling windows center on bursts'
+      - 'The burst is split into [0,10)=2 and [10,20)=4; [20,30) is emitted with a count of 0'
+      - 'The burst is dropped because it straddles a window boundary'
+    explain: 'The grid chops the burst of six into a four and a two because the events fall on either side of the boundary at 10. Tumbling windows are only emitted when something lands in them, so the empty [20,30) does not appear.'
+
+  - id: e-sliding-catches
+    question: 'Sliding windows of size 10, slide 5 over the same eight events: what does window [5,15) catch, and what do all the sliding counts sum to?'
+    options:
+      - text: '[5,15) catches the whole dense burst 5, 7, 8, 9, 11, 12 for a count of six; all the sliding counts sum to 16, which is twice the eight events'
+        correct: true
+      - '[5,15) catches only 5, 7, 8, 9 for a count of four; the counts sum to 8'
+      - '[5,15) catches nothing, because no window starts at an event; the counts sum to 8'
+      - '[5,15) catches all eight events; the counts sum to 8'
+    explain: 'By overlapping, [5,15) centers on the burst a tumbling grid would split, catching all six. Each event lands in two windows, so the counts sum to twice the event count: 16, which is the cost of the overlap in state and work.'
+
+  - id: e-session-whole
+    question: 'Why does a session window with gap 5 hold the burst from 5 to 12 whole, where a tumbling window of size 10 splits it into four and two?'
+    options:
+      - text: 'A session has no fixed boundaries: it grows to fit the activity and closes only on a gap larger than 5, and every consecutive gap inside 5..12 is at most 2, so nothing breaks it'
+        correct: true
+      - 'A session always spans exactly ten units, so it happens to cover 5 to 12'
+      - 'A session counts events twice, so the split halves cancel out'
+      - 'A session is closed by the tumbling grid, so it inherits the same boundaries'
+    explain: 'The session grows to fit the activity rather than forcing it into a grid. Every step inside the burst is at most 2, under the gap of 5, so all six events stay in one session, which is exactly what sessions are built to do for bursts of activity.'
+
+  - id: e-sliding-cost
+    question: 'Why is a sliding window of size one hour that slides every second a known way to melt a stream processor?'
+    options:
+      - text: 'Each event lands in size/slide = 3600 windows, so the processor emits and holds state for 3600 windows per event, which is enormous per-event work and memory'
+        correct: true
+      - 'A one-second slide drops almost every event, so the processor retries them endlessly'
+      - 'The windows never close, because a one-hour window is longer than the job runs'
+      - 'Sliding windows cannot be partitioned by key, so they all run on one machine'
+    explain: 'The overlap is the feature and also the cost: with size S and slide P each event belongs to S/P windows, so a one-hour window sliding every second puts each event in 3600 windows. Choose the slide for the resolution you actually need, not finer.'
+
+  - id: e-pick-shape
+    question: 'You have three needs: hourly billing where every event counts once; a smoothed rate over the last N seconds updated more often than N; and measuring bursts of activity whose length you cannot predict. Which window shape fits each?'
+    options:
+      - text: 'Tumbling for billing (each event once), sliding for the smoothed rate (overlapping windows updated every slide), session for the bursts (grows to fit, closes on a gap)'
+        correct: true
+      - 'Session for billing, tumbling for the rate, sliding for the bursts'
+      - 'Tumbling for all three, because it is the simplest and always correct'
+      - 'Sliding for all three, because overlapping windows subsume the other two'
+    explain: 'None is right in the abstract; each answers a different question. Tumbling counts each event once for billing, sliding overlaps for a moving average, and session follows the data for unpredictable bursts. The common mistake is reaching for tumbling out of habit.'
+
+  - id: e-three-questions
+    question: 'The Dataflow model separates a windowed aggregation into three questions. Which one does a trigger answer?'
+    options:
+      - text: 'When, in processing time, the window emits its current result -- distinct from what is computed (the aggregation) and where in event time the data belongs (the window)'
+        correct: true
+      - 'What is computed -- a trigger chooses between count, sum and average'
+      - 'Where in event time the events belong -- a trigger assigns events to tumbling or session windows'
+      - 'Which node the window runs on, so a trigger is a placement decision'
+    explain: 'What (the aggregation), where (the window) and when (the trigger) are independent. The trigger decides at which processing-time moments the window fires its running answer, which is what lets one window emit several times while what and where stay fixed.'
+
+  - id: e-panes-multiple
+    question: 'With a trigger attached, a window is no longer a thing that fires once. What does it fire, and how do the firings relate?'
+    options:
+      - text: 'It fires panes: an early pane while filling, an on-time pane when the watermark passes its end, and late panes afterward, and each pane is a refinement of the one before it'
+        correct: true
+      - 'It fires once per event, so the number of firings equals the number of events'
+      - 'It fires independent results that must be summed to get the window''s answer'
+      - 'It fires once and then re-opens as a brand new window for the next trigger'
+    explain: 'A trigger makes a window emit at several processing-time moments: early, on-time and late. Each emission is a pane, and each pane refines the previous one -- a later, more-complete view of the same window''s answer.'
+
+  - id: e-early-vs-ontime
+    question: 'What does an early trigger optimize for versus a watermark (on-time) trigger?'
+    options:
+      - text: 'The early trigger optimizes for latency -- a fast but partial answer destined to change -- while the watermark trigger optimizes for completeness -- one answer, as whole as the mark can make it, but nothing until the mark arrives'
+        correct: true
+      - 'The early trigger optimizes for completeness and the watermark trigger for latency'
+      - 'Both optimize for the same thing; the difference is only which node they run on'
+      - 'The early trigger optimizes for memory and the watermark trigger for CPU'
+    explain: 'An early trigger gives an answer fast at the price of it being partial and changing. A watermark trigger waits for the mark so the answer has the best chance to be whole, at the price of latency. Most pipelines run both.'
+
+  - id: e-ontime-larger
+    question: 'A window fires early counts of 2, 4, 6 and then an on-time count of 7. Why is the on-time pane larger, and what does the gap represent?'
+    options:
+      - text: 'An out-of-order event belonging to the window arrived after the last early firing, so only the on-time pane includes it; the gap is the completeness the early panes were missing because they fired before all the data had arrived'
+        correct: true
+      - 'The on-time pane sums the early panes, so 2 + 4 + 6 rounded down is 7'
+      - 'The watermark added a synthetic event to reach the window end, inflating the count by one'
+      - 'The early panes were wrong and the on-time pane corrected an off-by-one error in the trigger'
+    explain: 'Each early pane reports the window''s count at the moment it fired, before all out-of-order events have landed. The straggler arrived after the last early firing, so the early panes topped out at 6 while the on-time pane sees all seven. The gap is the completeness traded away by emitting early.'
+
+  - id: e-accumulate
+    question: 'A downstream consumer receives the panes 2, 4, 6, 7 from one window. How should it interpret them?'
+    options:
+      - text: 'Each pane replaces the previous one -- the window''s answer is now 7 -- so the consumer overwrites, and must never sum the panes into 19'
+        correct: true
+      - 'It should sum the panes, because each firing reports the events since the last firing'
+      - 'It should keep only the first pane, since the on-time pane is speculative'
+      - 'It should average the panes to smooth out the speculation'
+    explain: 'In accumulating mode each pane reports the window''s current running total, not an increment, so a later pane supersedes the earlier one. A consumer that sums the panes turns one window''s seven events into nineteen, a bug where every pane is correct and only the interpretation is wrong.'
+
+  - id: e-early-dashboard
+    question: 'An early trigger is what a live dashboard wants. What is the danger of an early pane, and who is it a danger to?'
+    options:
+      - text: 'Every early pane is a lower bound that has not finished growing, so the danger is a consumer that treats an early pane as final and acts on a number that was never the final truth'
+        correct: true
+      - 'The danger is that early panes are always wrong, so the dashboard should never fire early'
+      - 'The danger is to the processor''s memory, because early panes are stored forever'
+      - 'There is no danger; an early pane is identical to the on-time pane'
+    explain: 'A live dashboard prefers a count that is approximately right now over one that is exactly right in ten seconds, so early firing is correct for it. The danger is a consumer treating an early, still-growing lower bound as the final answer.'
+
+  - id: e-both-triggers
+    question: 'What do most real pipelines do about the latency-completeness tension triggers expose?'
+    options:
+      - text: 'Run both: an early trigger firing on a processing-time period to keep a dashboard live, plus the on-time watermark trigger for the authoritative result'
+        correct: true
+      - 'Pick the watermark trigger only, because the early trigger exists only for legacy pipelines'
+      - 'Pick the early trigger only, because waiting for the watermark is never worth the latency'
+      - 'Alternate between the two every window to average out their weaknesses'
+    explain: 'The Dataflow answer is not to choose one answer but to emit a fast speculative one and then correct it. Both triggers run: the early pane keeps the system live, the on-time pane is the authoritative result, and late data continues the correction afterward.'
+
+  - id: e-trigger-choice
+    question: 'The lesson frames the choice between an early and a watermark trigger as choosing between two things. What are they?'
+    options:
+      - text: 'When to be wrong fast versus when to be right slow -- the trigger is the place in the system where you decide how eager to be, pane by pane'
+        correct: true
+      - 'Whether to use event time or processing time as the window''s clock'
+      - 'Whether to count or to sum the events in the window'
+      - 'Whether to run the window on one node or spread it across many'
+    explain: 'An early trigger is wrong-fast: a timely partial answer. A watermark trigger is right-slow: a complete-ish answer once the mark arrives. The trigger is simply where you choose how eager to be, which is why pipelines often run both.'
+
+  - id: e-al-why-state
+    question: 'Why does handling late data force a window to keep its state past the watermark, and why can it not keep that state forever?'
+    options:
+      - text: 'To fold a late event into a corrected result the window needs its accumulator, which is gone if freed at the watermark; but the number of windows only grows, so keeping every window''s state forever exhausts memory -- allowed lateness keeps it for a bounded span and then frees it'
+        correct: true
+      - 'The watermark deletes the events themselves, so the window must re-read them from disk'
+      - 'State must be kept because the watermark can move backwards, invalidating earlier answers'
+      - 'It does not need to keep state; a late event simply reopens the window from scratch'
+    explain: 'A corrected answer is the old accumulator plus the late event, so the window must still hold its running count when the straggler arrives. But windows accumulate without bound, so retaining all of them forever is impossible. Allowed lateness holds each window''s state for a fixed span, then garbage-collects it.'
+
+  - id: e-al-horizon
+    question: 'A tumbling window [0,10) has an allowed lateness of 5. What is the finalization horizon, and what happens at it?'
+    options:
+      - text: 'The horizon is window_end + L = 15: within it a late event is folded and the window re-fires a corrected pane; once the watermark passes 15 the state is freed, the window is final, and later events are dropped or diverted'
+        correct: true
+      - 'The horizon is L = 5: the window is final 5 units after it opens, at event time 5'
+      - 'The horizon is window_end = 10: allowed lateness does not move it'
+      - 'There is no horizon; allowed lateness keeps the window open until the stream ends'
+    explain: 'Allowed lateness defines a horizon at window_end + L, here 15, measured against the watermark. Inside it late events are folded and the window re-fires; once the watermark passes it the state is garbage-collected and the window is final.'
+
+  - id: e-al-classify
+    question: 'Window [0,10) has allowed lateness 5 (horizon 15) and fired on time at count 3. A straggler for the window arrives when the watermark is 10, another when the watermark is 18. What happens to each?'
+    options:
+      - text: 'The first is folded (watermark 10 is within the horizon of 15) and the window re-emits a corrected count; the second is dropped (watermark 18 is past 15), so the window''s answer does not include it'
+        correct: true
+      - 'Both are folded, because they belong to the window regardless of when they arrive'
+      - 'Both are dropped, because the window already fired its on-time pane'
+      - 'The first is dropped and the second is folded, because later events take priority'
+    explain: 'A late event lands inside the horizon when the watermark is at most 15, so the one at watermark 10 is folded and the window re-fires; the one at watermark 18 is past the horizon, the state has been freed, and it is dropped.'
+
+  - id: e-al-bound-not-cure
+    question: 'With allowed lateness 5, a window''s true complete count is five but it finalizes at four. What does this show, and what would a larger bound cost?'
+    options:
+      - text: 'It is a bound, not a cure: it recovers lateness only up to the horizon, so an event past it is lost. A larger L would catch more, but at the cost of holding the window''s state longer and finalizing the answer later'
+        correct: true
+      - 'It shows a bug: a correctly configured allowed lateness always recovers every late event'
+      - 'It shows that allowed lateness should be infinite, since memory is cheap'
+      - 'It shows the watermark bound was wrong; fixing it would recover the fifth event for free'
+    explain: 'Allowed lateness recovers events within window_end + L and nothing beyond, so an event after the horizon is lost on purpose. A larger L catches more but holds every open window''s state longer and delays finalization -- the same completeness-versus-cost trade, moved one step out.'
+
+  - id: e-al-revisable
+    question: 'A window emits an on-time pane of 3 and then a late pane of 4. What must be true downstream, and how does this relate to triggers?'
+    options:
+      - text: 'Every consumer must treat the late pane as a revision that replaces the on-time pane -- the answer is 4, not 7 -- which is the same refinement contract triggers require; allowed lateness just fires panes after the watermark instead of before'
+        correct: true
+      - 'Downstream must sum the panes, so the window''s total is 3 + 4 = 7'
+      - 'Downstream must ignore the late pane, since the on-time pane is authoritative once the watermark passes'
+      - 'Nothing special is required, because late panes are identical to on-time panes'
+    explain: 'A late pane is a corrected running total, so it supersedes the earlier pane rather than adding to it. That is the same accumulating-refinement contract the triggers lesson described; allowed lateness is the post-watermark half of the same mechanism.'
+
+  - id: e-al-drop-or-divert
+    question: 'An event arrives past the horizon. What are the two choices, and what discipline does dropping require?'
+    options:
+      - text: 'Drop it (and count the drops, because a bulk-offline source can turn a rounding-error drop rate into a large uncounted hole) or divert it to a side output and reconcile it out of band'
+        correct: true
+      - 'Retry it against the window until it is accepted, or crash the job to force a replay'
+      - 'Fold it in anyway, or move it to the next window so nothing is lost'
+      - 'Always divert it, because dropping a past-horizon event is never acceptable'
+    explain: 'Dropping is often right -- a few events past a well-chosen L is a rounding error -- but it is silent, so count the drops or a bulk-offline source makes the dropped fraction enormous unnoticed. The alternative is a side output reconciled by a nightly batch job.'
+
+  - id: e-al-same-mechanism
+    question: 'How are allowed lateness and triggers described in the lesson?'
+    options:
+      - text: 'The same mechanism seen from two sides: a trigger fires panes before the watermark, allowed lateness fires them after, and in both cases a pane is a refinement the whole downstream path must accept'
+        correct: true
+      - 'Opposite mechanisms: triggers add events to a window and allowed lateness removes them'
+      - 'Unrelated features that happen to both involve windows'
+      - 'The same mechanism, but allowed lateness replaces triggers and should be used instead'
+    explain: 'A trigger fires panes before the watermark, allowed lateness fires them after. Both emit refinements that supersede the previous answer, so the downstream contract is identical: treat each emission as revisable.'
+
+  - id: e-cmd-mkdir-shapes
+    kind: command
+    question: 'Make the lab directory the windowing lesson works in, creating any missing parents.'
+    accept:
+      - mkdir -p ~/lab/windowing/shapes
+    pattern: '^mkdir -p ~/lab/windowing/shapes$'
+    explain: 'mkdir -p creates the whole path and does nothing if it already exists, which is why the lessons use it to set up a working directory idempotently.'
+
+  - id: e-cmd-cat-events
+    kind: command
+    question: 'Print the event stream events.txt, one event time per line.'
+    accept:
+      - cat events.txt
+    pattern: '^cat events\.txt$'
+    explain: 'events.txt holds the eight event times the lesson windows three ways: a dense burst from 5 to 12, a gap, then 30 and 31.'
+
+  - id: e-cmd-sort-events
+    kind: command
+    question: 'Sort the event times numerically, the order a session window needs to walk them.'
+    accept:
+      - sort -n events.txt
+    pattern: '^sort -n events\.txt$'
+    explain: 'A session carries the session start and the last event time and breaks on a gap larger than the inactivity gap, which only works if the events are in increasing order.'
+
+  - id: e-cmd-tumbling-starts
+    kind: command
+    question: 'Print the tumbling-window start for each event in events.txt with a window size of 10, using the floor-division assignment int(event/10)*10.'
+    accept:
+      - |-
+        awk -v W=10 '{ print int($1/W)*W }' events.txt
+    pattern: |-
+      ^awk -v W=10 '\{ print int\(\$1/W\)\*W \}' events\.txt$
+    explain: 'int($1/W)*W maps an event time to the one tumbling window it belongs to, since tumbling windows tile event time with no overlap. Piping this through sort | uniq -c gives the per-window counts.'
+
+  - id: e-cmd-cat-tumbling
+    kind: command
+    question: 'Print tumbling.txt, the stream windowed into fixed size-10 blocks.'
+    accept:
+      - cat tumbling.txt
+    pattern: '^cat tumbling\.txt$'
+    explain: 'tumbling.txt shows the grid chopping the burst into [0,10)=4 and [10,20)=2, with the counts summing to the eight events because each lands in exactly one window.'
+
+  - id: e-cmd-cat-sliding
+    kind: command
+    question: 'Print sliding.txt, the stream windowed with size 10 and slide 5.'
+    accept:
+      - cat sliding.txt
+    pattern: '^cat sliding\.txt$'
+    explain: 'sliding.txt shows [5,15) catching the whole burst for a count of six, with all the counts summing to sixteen because each event lands in two overlapping windows.'
+
+  - id: e-cmd-cat-session
+    kind: command
+    question: 'Print session.txt, the stream windowed by an inactivity gap of 5.'
+    accept:
+      - cat session.txt
+    pattern: '^cat session\.txt$'
+    explain: 'session.txt shows two sessions, 5..12 with six events and 30..31 with two, because the session grows to fit the burst and closes only on the 18-unit gap.'
+
+  - id: e-cmd-cat-early
+    kind: command
+    question: 'Print early.txt, the early-trigger firings of the window.'
+    accept:
+      - cat early.txt
+    pattern: '^cat early\.txt$'
+    explain: 'early.txt holds one processing_time|count line each time the window accumulated two more elements: 2, 4 and 6, each a speculative partial answer before the window is known complete.'
+
+  - id: e-cmd-cat-ontime
+    kind: command
+    question: 'Print ontime.txt, the single on-time firing of the window.'
+    accept:
+      - cat ontime.txt
+    pattern: '^cat ontime\.txt$'
+    explain: 'ontime.txt holds the one firing when the watermark passed the window end, reporting the complete count of seven -- larger than the last early pane because the straggler landed after it.'
+
+  - id: e-cmd-cat-panes
+    kind: command
+    question: 'Print panes.txt, the ordered record of the allowed-lateness window''s emissions.'
+    accept:
+      - cat panes.txt
+    pattern: '^cat panes\.txt$'
+    explain: 'panes.txt holds the on-time pane, a late pane that corrects the count within the horizon, and a drop for the straggler that arrived after the horizon closed.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's own labs on the node with the same awk and shell the lessons
+    use. The stream is fixed, so the checks assert the exact windows the lab produces rather than a value
+    that drifts with the machine.
+  tasks:
+    - id: p-three-ways
+      title: "Window one stream three ways"
+      goal: |
+        Work in `/home/learner/lab/exam-win-threeways`. The setup has written `events.txt`: eight event
+        times, one per line -- a dense burst from 5 to 12, then a gap, then 30 and 31.
+
+        Window the same stream three ways and write three files. In every file the lines must be sorted by
+        window start, ascending.
+
+        1. `tumbling.txt`: tumbling windows of size 10, one line per non-empty window as
+           `window_start|count`, where the start is `floor(event_time / 10) * 10`.
+        2. `sliding.txt`: sliding windows of size 10 with a slide of 5, one line per non-empty window as
+           `window_start|count`. An event belongs to every window start `s` (a multiple of 5) with
+           `s <= event_time < s + 10`, which is two windows per event here.
+        3. `session.txt`: session windows with an inactivity gap of 5, one line per session as
+           `session_start|session_end|count`. A session breaks when the gap to the next event exceeds 5.
+
+        The tumbling counts must sum to 8 (each event once); the sliding counts must sum to 16 (each event
+        twice).
+      folder: /home/learner/lab/exam-win-threeways
+      hints:
+        - "Tumbling: awk -v W=10 '{print int($1/W)*W}' then sort -n | uniq -c and swap the two columns."
+        - "Sliding: for each event walk the window starts with s=int(e/P)*P; while(s>e-S){print s; s-=P} with S=10 and P=5, then count like the tumbling case."
+        - "Session: sort by event time, carry the session start and the last event time, break when $1-last>5, and print the open session in END."
+      setup: |
+        mkdir -p /home/learner/lab/exam-win-threeways
+        cd /home/learner/lab/exam-win-threeways
+        rm -f tumbling.txt sliding.txt session.txt
+        printf '5\n7\n8\n9\n11\n12\n30\n31\n' > events.txt
+      checks:
+        - name: "tumbling splits the burst into four and two"
+          run: cd /home/learner/lab/exam-win-threeways && [ -s tumbling.txt ] && cat tumbling.txt
+          expect: |
+            0|4
+            10|2
+            30|2
+        - name: "sliding overlaps and catches the whole burst in [5,15)"
+          run: cd /home/learner/lab/exam-win-threeways && [ -s sliding.txt ] && cat sliding.txt
+          expect: |
+            0|4
+            5|6
+            10|2
+            25|2
+            30|2
+        - name: "the session holds the burst whole, then a second session"
+          run: cd /home/learner/lab/exam-win-threeways && [ -s session.txt ] && cat session.txt
+          expect: |
+            5|12|6
+            30|31|2
+      solution: |
+        cd /home/learner/lab/exam-win-threeways
+        awk -v W=10 '{ print int($1/W)*W }' events.txt | sort -n | uniq -c | awk '{ print $2"|"$1 }' > tumbling.txt
+        awk -v S=10 -v P=5 '{ e=$1; s=int(e/P)*P; while (s>e-S) { print s; s-=P } }' events.txt \
+          | sort -n | uniq -c | awk '{ print $2"|"$1 }' > sliding.txt
+        sort -n events.txt | awk -v G=5 '
+          NR==1 { s=$1; last=$1; c=1; next }
+          { if ($1-last>G) { print s"|"last"|"c; s=$1; c=1 } else { c++ } last=$1 }
+          END { print s"|"last"|"c }' > session.txt
+
+    - id: p-triggers
+      title: "Fire a window early and on time"
+      goal: |
+        Work in `/home/learner/lab/exam-win-trig`. The setup has written `events.tsv`: ten events,
+        tab-separated, event time first and processing time second. Seven events belong to the tumbling
+        window `[0,10)`, including one out-of-order event (event time 5) that arrives at processing time
+        7; the last three events drive the watermark past 10.
+
+        Drive window `[0,10)` with two triggers and write two files. Process the events in processing-time
+        (arrival) order.
+
+        1. `early.txt`: one line per early firing as `processing_time|count`. The early trigger fires every
+           time the window's running count of its own events (event time in 0..9) reaches a multiple of 2;
+           the count is the running total at that moment.
+        2. `ontime.txt`: one line, `processing_time|count`, for the on-time firing: the moment the
+           bounded-out-of-orderness watermark (bound 2, so `max event time seen - 2`) first reaches 10,
+           and the window's running count at that moment.
+
+        The last early count will be 6 and the on-time count 7, because the out-of-order event lands after
+        the last early firing -- the on-time pane is a refinement, not a sum.
+      folder: /home/learner/lab/exam-win-trig
+      hints:
+        - "Sort into arrival order with sort -t<tab> -k2,2n, where the tab comes from printf '\\t'."
+        - "Count only events with event time in 0..9 toward the window; print an early pane when that count mod 2 is zero."
+        - "Carry a running max event time m; the watermark is m-2; fire on-time once when it first reaches 10, printing the processing time and the current window count."
+      setup: |
+        mkdir -p /home/learner/lab/exam-win-trig
+        cd /home/learner/lab/exam-win-trig
+        rm -f early.txt ontime.txt
+        printf '1\t1\n2\t2\n3\t3\n4\t4\n6\t5\n7\t6\n5\t7\n10\t8\n11\t9\n12\t10\n' > events.tsv
+      checks:
+        - name: "the early trigger fires three times with climbing partial counts"
+          run: cd /home/learner/lab/exam-win-trig && [ -s early.txt ] && cat early.txt
+          expect: |
+            2|2
+            4|4
+            6|6
+        - name: "the on-time firing reports the complete count of seven"
+          run: cd /home/learner/lab/exam-win-trig && [ -s ontime.txt ] && cat ontime.txt
+          expect: "10|7"
+      solution: |
+        cd /home/learner/lab/exam-win-trig
+        TAB=$(printf '\t')
+        sort -t"$TAB" -k2,2n events.tsv | awk -F'\t' -v W=10 -v K=2 '{ et=$1; if (et>=0 && et<W) { c++; if (c%K==0) print $2"|"c } }' > early.txt
+        sort -t"$TAB" -k2,2n events.tsv | awk -F'\t' -v B=2 -v W=10 '
+              { et=$1; pt=$2;
+                if (et>=0 && et<W) c++;
+                if (et>m) m=et; wm=m-B;
+                if (wm>=W && !fired) { print pt"|"c; fired=1 } }' > ontime.txt
+
+    - id: p-allowed-lateness
+      title: "Correct a window within its lateness horizon"
+      goal: |
+        Work in `/home/learner/lab/exam-win-late`. The setup has written `events.tsv`: eight events,
+        tab-separated, event time first and processing time second. Three events belong to the tumbling
+        window `[0,10)` and arrive on time; the event at event time 12 drives the watermark to 10 and
+        fires the window; then two stragglers belong to the window -- event time 4 (arriving while the
+        horizon is open) and event time 3 (arriving after it closes) -- with events at 16 and 20 pushing
+        the watermark between them.
+
+        Run the window with a bounded-out-of-orderness watermark (bound 2) and an allowed lateness of 5,
+        so the finalization horizon is event time 15. Write two files. Process the events in
+        processing-time order.
+
+        1. `panes.txt`: one line per emission, in order, as `kind|processing_time|value`:
+           - `ontime|<pt>|<count>` when the watermark first reaches 10 -- the window's count at that moment.
+           - `late|<pt>|<count>` when a late window event lands with the watermark at most 15 -- the
+             corrected running count.
+           - `drop|<pt>|<event_time>` when a late window event lands with the watermark above 15.
+        2. `summary.txt`: one line, `complete|final|lost`: the window's true complete count (every event
+           with event time in 0..9), the final emitted count, and how many of the window's events were
+           lost to the horizon.
+
+        Classify each late event against the watermark computed from the events that arrived before it; a
+        window event counts toward the running total only while the watermark is below 10 or when it is
+        folded within the horizon.
+      folder: /home/learner/lab/exam-win-late
+      hints:
+        - "Sort into arrival order with sort -t<tab> -k2,2n; carry a running max m initialised far below any event time, and compute the watermark as m-2 from the events before the current one."
+        - "For a window event (event time 0..9): if the watermark is below 10 it is on-time (count it); else if the watermark is at most 15 fold it and print a late pane; else print a drop."
+        - "The complete count is the events with event time in 0..9 (five); lost is complete minus final."
+      setup: |
+        mkdir -p /home/learner/lab/exam-win-late
+        cd /home/learner/lab/exam-win-late
+        rm -f panes.txt summary.txt
+        printf '1\t1\n2\t2\n9\t3\n12\t4\n4\t5\n16\t6\n20\t7\n3\t8\n' > events.tsv
+      checks:
+        - name: "the panes show on-time three, a late correction to four, then a drop past the horizon"
+          run: cd /home/learner/lab/exam-win-late && [ -s panes.txt ] && cat panes.txt
+          expect: |
+            ontime|4|3
+            late|5|4
+            drop|8|3
+        - name: "the summary accounts for the one event the horizon lost"
+          run: cd /home/learner/lab/exam-win-late && [ -s summary.txt ] && cat summary.txt
+          expect: "5|4|1"
+      solution: |
+        cd /home/learner/lab/exam-win-late
+        TAB=$(printf '\t')
+        sort -t"$TAB" -k2,2n events.tsv | awk -F'\t' -v B=2 -v W=10 -v L=5 '
+              BEGIN { m=-1000000 }
+              { et=$1; pt=$2; wm=m-B;
+                if (et>=0 && et<W) {
+                  if (wm<W)         { c++ }
+                  else if (wm<=W+L) { c++; print "late|"pt"|"c }
+                  else              { print "drop|"pt"|"et }
+                }
+                if (et>m) m=et; nwm=m-B;
+                if (nwm>=W && !fired) { print "ontime|"pt"|"c; fired=1 } }' > panes.txt
+        COMPLETE=$(awk -F'\t' '$1>=0 && $1<10' events.tsv | wc -l | tr -d ' ')
+        FINAL=$(awk -F'|' '$1=="late"{v=$3} $1=="ontime" && v==""{v=$3} END{print v}' panes.txt)
+        printf '%s|%s|%s\n' "$COMPLETE" "$FINAL" "$((COMPLETE-FINAL))" > summary.txt

@@ -1,0 +1,41 @@
+name: redpanda
+title: Redpanda
+description: >-
+  Redpanda for the Kafka course's comparisons: Redpanda 26.2.7 and rpk from Redpanda's own apt
+  repository, one node in development mode with its Kafka API on localhost:19092 (Kafka keeps 9092),
+  its admin API on 19644 and its schema registry on 18081. It uses about 100 MB, and every lesson
+  starts it empty. Redpanda's Community Edition is source-available under the Redpanda Business
+  Source License, which the Redpanda lesson explains. About 150 MB on disk.
+files: files/
+install: |
+  # Redpanda's repository, its key checked against the SHA-256 pinned here (ASCII armoured, which
+  # apt reads as it is)
+  key=$(get https://linux.pkg.redpanda.com/redpanda-deb-signing-public.gpg 3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f redpanda.asc)
+  install -m 644 "$key" /etc/apt/keyrings/redpanda.asc
+  printf '%s\n' 'Types: deb' 'URIs: https://linux.pkg.redpanda.com/apt' 'Suites: redpanda-apt' 'Components: main' \
+    'Signed-By: /etc/apt/keyrings/redpanda.asc' >/etc/apt/sources.list.d/redpanda.sources
+  echo "Installing Redpanda 26.2.7"
+  v=26.2.7-1
+  packages install redpanda=$v redpanda-rpk=$v redpanda-tuner=$v
+  apt-mark hold redpanda redpanda-rpk redpanda-tuner >/dev/null
+  install -m 644 /etc/redpanda/redpanda.course.yaml /etc/redpanda/redpanda.yaml
+  /usr/local/lib/sandbox/start.d/redpanda
+remove: |
+  pkill -x -u redpanda redpanda 2>/dev/null || true
+  i=0
+  while pgrep -x -u redpanda redpanda >/dev/null && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x -u redpanda redpanda 2>/dev/null || true
+  apt-mark unhold redpanda redpanda-rpk redpanda-tuner >/dev/null 2>&1 || true
+  packages remove redpanda redpanda-rpk redpanda-tuner
+  rm -f /etc/apt/keyrings/redpanda.asc /etc/apt/sources.list.d/redpanda.sources
+  rm -rf /etc/redpanda /var/lib/redpanda /var/log/redpanda
+ready: { run: "rpk cluster health | grep -q 'Healthy:.*true' && rpk version | head -1", timeout: 120 }
+reset: |
+  # a lesson's topics, groups and schemas live in Redpanda's data directory, outside ~/lab
+  pkill -x -u redpanda redpanda 2>/dev/null || true
+  i=0
+  while pgrep -x -u redpanda redpanda >/dev/null && [ $i -lt 200 ]; do i=$((i + 1)); sleep 0.1; done
+  pkill -9 -x -u redpanda redpanda 2>/dev/null || true
+  rm -rf /var/lib/redpanda/data
+  install -m 644 /etc/redpanda/redpanda.course.yaml /etc/redpanda/redpanda.yaml
+  find /var/log/redpanda -mindepth 1 -delete 2>/dev/null || true

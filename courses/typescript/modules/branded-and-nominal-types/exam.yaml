@@ -2,7 +2,7 @@ id: branded-and-nominal-types-exam
 title: "Exam: [[branded-and-nominal-types]]"
 intro: |
   Six lessons on making structurally-equal types distinct when you need a
-  nominal guarantee. Why structural typing lets a wrong value through — a type
+  nominal guarantee. Why structural typing lets a wrong value through: a type
   alias is a label on a shape, so two aliases of `string`, or of `number`, are
   interchangeable and a swapped id or unit compiles clean. Branding with an
   intersection, where a phantom tag property like `string & { __brand:
@@ -10,7 +10,7 @@ intro: |
   with a single deliberate `as`. The `unique symbol` key that closes the
   forgery hole a string-literal brand leaves open. Smart constructors, the one
   function allowed to mint a brand and only after validating, so the brand
-  comes to certify a check — in the `Branded | null` form or the `x is Branded`
+  comes to certify a check, in the `Branded | null` form or the `x is Branded`
   type-guard form. Opaque types, where the brand symbol stays private to a
   module so the representation is sealed and only the module's constructors can
   make a value. And the costs: the brand is erased at runtime, every boundary
@@ -19,7 +19,7 @@ intro: |
   bearing values.
 
   The questions ask you to decide assignability for branded types, read the
-  error codes — `TS2322`, `TS2345` — and name what each technique buys and
+  error codes (`TS2322`, `TS2345`) and name what each technique buys and
   costs. The practical gives you a sandbox: build a file with two brands and
   their smart constructors, prove it type-checks under strict, and run it.
 passPercent: 80
@@ -38,12 +38,12 @@ questions:
   - id: e-bn-structural-letthrough
     question: "With `type UserId = string` and `type OrderId = string`, does passing an `OrderId` to a function wanting a `UserId` type-check?"
     options:
-      - text: "Yes — both are `string`, and TypeScript compares shapes, not names"
+      - text: "Yes: both are `string`, and TypeScript compares shapes, not names"
         correct: true
-      - "No — the declared names differ, so it is a type error"
+      - "No: the declared names differ, so it is a type error"
       - "Only with a type assertion"
       - "Only if the two aliases are in the same file"
-    explain: "Structural typing ignores the alias names. Both resolve to `string`, which is assignable to `string`, so the mismatched id passes silently — the gap branding exists to close."
+    explain: "Structural typing ignores the alias names. Both resolve to `string`, which is assignable to `string`, so the mismatched id passes silently, the gap branding exists to close."
   - id: e-bn-nominal
     question: "What distinguishes a nominal type system from TypeScript's structural one?"
     options:
@@ -61,15 +61,15 @@ questions:
       - "It converts the string to an object at runtime"
       - "It makes the string `readonly`"
       - "It renames the `string` type"
-    explain: "The intersection demands a value be both a `string` and an object with the tag property. A bare string lacks the tag, so it fails the object half and is not assignable — the brand is a compile-time-only marker."
+    explain: "The intersection demands a value be both a `string` and an object with the tag property. A bare string lacks the tag, so it fails the object half and is not assignable. The brand is a compile-time-only marker."
   - id: e-bn-ts2322
     question: "`type UserId = string & { readonly __brand: \"UserId\" }` and `const id: UserId = \"u1\"`. What does the compiler report?"
     options:
-      - text: "`TS2322` — `string` is not assignable to `UserId`"
+      - text: "`TS2322`: `string` is not assignable to `UserId`"
         correct: true
-      - "Nothing — a string is always a valid brand"
-      - "`TS2345` — argument mismatch"
-      - "`TS2741` — missing property"
+      - "Nothing: a string is always a valid brand"
+      - "`TS2345`: argument mismatch"
+      - "`TS2741`: missing property"
     explain: "Assigning a bare string to the branded type is a failed assignment, `TS2322`. The string has no `__brand`, so it does not satisfy the object half of the intersection."
   - id: e-bn-mint
     question: "How do you create a value of a branded type like `UserId`?"
@@ -92,11 +92,11 @@ questions:
   - id: e-bn-two-brands-arg
     question: "Passing an `OrderId` to a function wanting a `UserId`, when both are branded with distinct literals, reports which error?"
     options:
-      - text: "`TS2345` — the argument's `__brand` literal does not match"
+      - text: "`TS2345`: the argument's `__brand` literal does not match"
         correct: true
-      - "Nothing — both are strings underneath"
-      - "`TS2322` — assignment mismatch"
-      - "`TS2741` — missing property"
+      - "Nothing: both are strings underneath"
+      - "`TS2322`: assignment mismatch"
+      - "`TS2741`: missing property"
     explain: "A rejected function argument is `TS2345`. The message drills down to the incompatible `__brand` properties, since `\"OrderId\"` is not assignable to `\"UserId\"`."
   - id: e-bn-string-forgeable
     question: "Why is a string-literal brand key like `__brand` forgeable?"
@@ -106,7 +106,7 @@ questions:
       - "String keys are checked at runtime and can be edited"
       - "The `readonly` modifier can be removed"
       - "Literal types are not enforced"
-    explain: "`__brand` is a public property name. Code that produces a value with that exact property — for instance via `Object.assign` — matches the branded shape and is accepted, no assertion needed. A `unique symbol` key removes that possibility."
+    explain: "`__brand` is a public property name. Code that produces a value with that exact property (for instance via `Object.assign`) matches the branded shape and is accepted, no assertion needed. A `unique symbol` key removes that possibility."
   - id: e-bn-unique-symbol
     question: "Why is a `unique symbol` brand key harder to forge than a string one?"
     options:
@@ -119,16 +119,16 @@ questions:
   - id: e-bn-symforge-error
     question: "An `Object.assign(\"u1\", { __brand: \"UserId\" })` forge passed to a function wanting a `unique symbol`-keyed `UserId` reports what?"
     options:
-      - text: "`TS2345` — the `[brand]` symbol key is missing from the forged value"
+      - text: "`TS2345`: the `[brand]` symbol key is missing from the forged value"
         correct: true
-      - "Nothing — the forge succeeds"
-      - "`TS2322` — assignment mismatch"
+      - "Nothing: the forge succeeds"
+      - "`TS2322`: assignment mismatch"
       - "A runtime `TypeError`"
     explain: "The forge sets a string `__brand` property, not the symbol `[brand]` key, so the shapes differ. The compiler reports `TS2345` and names the missing `[brand]` property."
   - id: e-bn-declare-runtime
     question: "What does `declare const brand: unique symbol` contribute at runtime?"
     options:
-      - text: "Nothing — `declare` is type-only, so the symbol exists purely as a compile-time brand key"
+      - text: "Nothing: `declare` is type-only, so the symbol exists purely as a compile-time brand key"
         correct: true
       - "It creates a real symbol attached to each branded value"
       - "It adds a `brand` property to every branded value"
@@ -160,14 +160,14 @@ questions:
       - "Convert `raw` into an `Email` object at runtime"
       - "Throw if `raw` is not an `Email`"
       - "Require `raw` to already be an `Email`"
-    explain: "A type predicate `raw is Email` is a user-defined type guard. When it returns `true`, the compiler treats `raw` as `Email` in that branch — narrowing in place, no call-site assertion needed."
+    explain: "A type predicate `raw is Email` is a user-defined type guard. When it returns `true`, the compiler treats `raw` as `Email` in that branch, narrowing in place, no call-site assertion needed."
   - id: e-bn-raw-rejected
     question: "A function `send(to: Email)` is called with a bare string `send(\"a@b.com\")`. What happens?"
     options:
-      - text: "`TS2345` — a plain `string` is not assignable to `Email`, even if the address looks valid"
+      - text: "`TS2345`: a plain `string` is not assignable to `Email`, even if the address looks valid"
         correct: true
-      - "It is accepted — the string is a valid email"
-      - "`TS2322` — assignment mismatch"
+      - "It is accepted: the string is a valid email"
+      - "`TS2322`: assignment mismatch"
       - "It is accepted only at runtime"
     explain: "The compiler cannot know the string is valid; the only proof it accepts is that the value came from the constructor. A bare string is `TS2345`, which is the gate doing its job."
   - id: e-bn-opaque
@@ -178,16 +178,16 @@ questions:
       - "It is declared with an `opaque` keyword"
       - "Consumers import it as a type-only import"
       - "`number` values are hidden between modules"
-    explain: "Opacity comes from the private symbol. Because the brand symbol never leaves the module, no outside file can produce the branded shape — the only values come from the module's exported constructors."
+    explain: "Opacity comes from the private symbol. Because the brand symbol never leaves the module, no outside file can produce the branded shape. The only values come from the module's exported constructors."
   - id: e-bn-opaque-seal
     question: "A consumer file holds a `number` and calls `format(n)` where `format` wants the opaque `Cents`. What stops it?"
     options:
-      - text: "`TS2345` — the consumer cannot forge a `Cents` because the brand symbol is private to the module"
+      - text: "`TS2345`: the consumer cannot forge a `Cents` because the brand symbol is private to the module"
         correct: true
       - "`format` throws at runtime"
-      - "Nothing — numbers are always accepted"
-      - "`TS2322` — the import is invalid"
-    explain: "The only `Cents` values come from the module's constructor. A bare number cannot be branded from outside, so passing one is `TS2345` — the seal holding."
+      - "Nothing: numbers are always accepted"
+      - "`TS2322`: the import is invalid"
+    explain: "The only `Cents` values come from the module's constructor. A bare number cannot be branded from outside, so passing one is `TS2345`, the seal holding."
   - id: e-bn-tsx
     question: "Why run a multi-file opaque module with `tsx` rather than `node file.ts`?"
     options:
@@ -200,20 +200,20 @@ questions:
   - id: e-bn-erased
     question: "What is `typeof` of a branded string at runtime?"
     options:
-      - text: "`\"string\"` — the brand is erased, leaving the underlying primitive"
+      - text: "`\"string\"`: the brand is erased, leaving the underlying primitive"
         correct: true
-      - "`\"UserId\"` — the brand name survives"
-      - "`\"object\"` — brands wrap the value"
-      - "`\"symbol\"` — because of the brand symbol"
+      - "`\"UserId\"`: the brand name survives"
+      - "`\"object\"`: brands wrap the value"
+      - "`\"symbol\"`, because of the brand symbol"
     explain: "A brand exists only in the type system and is erased on compile. At runtime the value is its bare primitive, so `typeof` reports `\"string\"`. A brand cannot be checked with `typeof` or `instanceof`."
   - id: e-bn-rebrand
     question: "A value from `JSON.parse` typed `{ id: string }` is passed as `lookupUser(parsed.id)` where `lookupUser` wants a branded `UserId`. What happens, and what is the fix?"
     options:
       - text: "`TS2345`; route `parsed.id` through the smart constructor to re-establish the brand at the boundary"
         correct: true
-      - "It compiles — parsed strings are automatically branded"
+      - "It compiles: parsed strings are automatically branded"
       - "`TS2322`; add `--strict`"
-      - "It compiles — `JSON.parse` returns the branded type"
+      - "It compiles: `JSON.parse` returns the branded type"
     explain: "Parsed data is a plain `string`, so it is `TS2345` against the brand. Every boundary un-brands data; you re-validate it through the constructor, which is where validation belongs anyway."
   - id: e-bn-worth-it
     question: "Which situation most justifies a branded type?"
@@ -223,13 +223,13 @@ questions:
       - "A value used once, three lines after it is created"
       - "A throwaway script you will delete tomorrow"
       - "An object that already has distinct named properties and methods"
-    explain: "Branding earns its cost when values share a representation but not a meaning and confusing them is easy and harmful — classically two string id types. For local, short-lived, or already-distinct values the ceremony outweighs the benefit."
+    explain: "Branding earns its cost when values share a representation but not a meaning and confusing them is easy and harmful, classically two string id types. For local, short-lived, or already-distinct values the ceremony outweighs the benefit."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will write one file with two branded types and
-    their smart constructors — one returning `Branded | null`, one for a
-    numeric unit — prove it type-checks under strict, and run it to produce
+    their smart constructors: one returning `Branded | null`, one for a
+    numeric unit. Prove it type-checks under strict, and run it to produce
     the expected lines.
   tasks:
     - id: p-bn-two-brands

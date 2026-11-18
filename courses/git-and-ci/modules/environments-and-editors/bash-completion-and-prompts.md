@@ -1,7 +1,7 @@
 ---
 id: bash-completion-and-prompts
 title: "Git in Bash"
-summary: "Git ships two shell libraries that most people meet second-hand, through a dotfiles repository they copied: `git-sh-prompt`, which defines `__git_ps1`, and the Bash completion script, which defines `__git_wrap__git_main`. This lesson sources both by hand in the sandbox, reads every marker the prompt can show — dirty, staged, untracked, stashed, ahead, behind, detached, mid-merge — drives the completion function non-interactively to see the candidate lists it would have offered, and ends on what the prompt leaves out that `git status --short --branch` says plainly."
+summary: "Git ships two shell libraries that most people meet second-hand, through a dotfiles repository they copied: `git-sh-prompt`, which defines `__git_ps1`, and the Bash completion script, which defines `__git_wrap__git_main`. This lesson sources both by hand in the sandbox, reads every marker the prompt can show (dirty, staged, untracked, stashed, ahead, behind, detached, mid-merge), drives the completion function non-interactively to see the candidate lists it would have offered, and ends on what the prompt leaves out that `git status --short --branch` says plainly."
 minutes: 100
 objectives:
   - "Find the prompt and completion scripts the distribution installs and know which one defines what"
@@ -62,7 +62,7 @@ Everything in this lesson runs in Bash. Start one with the command of that name 
 
 Three files, and knowing which is which saves an hour of confusion later.
 
-`/usr/lib/git-core/git-sh-prompt` is the prompt library. It defines one function, `__git_ps1`, and nothing else. `/usr/share/bash-completion/completions/git` is the completion script: eighty-odd functions, none of which is the prompt. They were one file until Git 1.7.12 and are two now, which is why `/etc/bash_completion.d/git-prompt` exists — a five-line shim whose only job is to source the prompt library when the completion system loads, so that people whose dotfiles assumed the old arrangement keep working.
+`/usr/lib/git-core/git-sh-prompt` is the prompt library. It defines one function, `__git_ps1`, and nothing else. `/usr/share/bash-completion/completions/git` is the completion script: eighty-odd functions, none of which is the prompt. They were one file until Git 1.7.12 and are two now, which is why `/etc/bash_completion.d/git-prompt` exists: a five-line shim whose only job is to source the prompt library when the completion system loads, so that people whose dotfiles assumed the old arrangement keep working.
 
 The repository is a clone of a bare origin. It has one branch locally, two on the remote, and an annotated tag. That is enough for both scripts to have something to say.
 
@@ -83,7 +83,7 @@ $ echo "[$(__git_ps1 "(%s)")]"
 
 Sourcing the file prints nothing and defines one function; `type -t` confirms it is a function rather than a file or an alias.
 
-Called with no arguments, `__git_ps1` prints a leading space and the branch in parentheses. The space is deliberate — the function expects to be dropped into the middle of a prompt string, and the space keeps it off the preceding character. Called with one argument, that argument is a printf format and `%s` is where the branch description goes, so the leading space disappears and you choose the brackets.
+Called with no arguments, `__git_ps1` prints a leading space and the branch in parentheses. The space is deliberate: the function expects to be dropped into the middle of a prompt string, and the space keeps it off the preceding character. Called with one argument, that argument is a printf format and `%s` is where the branch description goes, so the leading space disappears and you choose the brackets.
 
 Outside a repository `__git_ps1` prints nothing at all, which is the behaviour that makes it safe to put in a prompt you use everywhere.
 
@@ -116,9 +116,9 @@ The branch name is all you get by default. Everything else is opt-in through an 
 
 `GIT_PS1_SHOWDIRTYSTATE` turns on two of them: an asterisk when the working tree differs from the index, and a plus when the index differs from HEAD. Modify a tracked file and you get the asterisk; stage it and the asterisk becomes a plus. Both appear together when you have staged part of your work and kept editing.
 
-`GIT_PS1_SHOWUNTRACKEDFILES` adds a percent sign when there is at least one untracked file. `GIT_PS1_SHOWSTASHSTATE` adds a dollar sign when the stash is not empty — which is the marker worth having, because a forgotten stash is the one piece of state nothing else reminds you about. Push the work onto the stash and the tree markers vanish while the dollar appears; pop it and they come back.
+`GIT_PS1_SHOWUNTRACKEDFILES` adds a percent sign when there is at least one untracked file. `GIT_PS1_SHOWSTASHSTATE` adds a dollar sign when the stash is not empty, which is the marker worth having, because a forgotten stash is the one piece of state nothing else reminds you about. Push the work onto the stash and the tree markers vanish while the dollar appears; pop it and they come back.
 
-Two refinements are worth knowing. `GIT_PS1_STATESEPARATOR` is the string printed between the branch name and the markers, a single space by default; setting it to the empty string packs them against the name. And `bash.showDirtyState`, set in a repository's own configuration, switches the dirty-state pair off for that repository alone — the escape hatch for the one enormous checkout where the diff is slow enough to notice. It is read with the ordinary configuration machinery from [[configuration-and-credentials]], and the stash and untracked markers are unaffected by it.
+Two refinements are worth knowing. `GIT_PS1_STATESEPARATOR` is the string printed between the branch name and the markers, a single space by default; setting it to the empty string packs them against the name. And `bash.showDirtyState`, set in a repository's own configuration, switches the dirty-state pair off for that repository alone, the escape hatch for the one enormous checkout where the diff is slow enough to notice. It is read with the ordinary configuration machinery from [[configuration-and-credentials]], and the stash and untracked markers are unaffected by it.
 
 ## Ahead, behind, and the upstream marker
 
@@ -143,7 +143,7 @@ $ unset GIT_PS1_SHOWUPSTREAM; echo "[$(__git_ps1)]"
 
 Add the word `verbose` to the value and the summary becomes a count after a vertical bar: `u+1` is one commit ahead with none behind. That is the same pair of numbers `git status --short --branch` prints as `ahead 1`, computed the same way, and the two agree because they are the same question asked twice.
 
-The comparison is against the remote-tracking branch in your own repository, not against the server. It is only as fresh as your last fetch — a prompt that says you are level is saying nothing about what the remote holds now. [[remotes-and-collaboration]] has the fetch half of that story.
+The comparison is against the remote-tracking branch in your own repository, not against the server. It is only as fresh as your last fetch. A prompt that says you are level is saying nothing about what the remote holds now. [[remotes-and-collaboration]] has the fetch half of that story.
 
 ## No branch to report
 
@@ -169,7 +169,7 @@ $ git checkout -q main; echo "[$(__git_ps1)]"
 
 With no branch to name, `__git_ps1` describes the commit instead and wraps the result in a second pair of parentheses, so a detached HEAD always looks different from a branch at a glance.
 
-The default is the abbreviated object id with three dots after it. `GIT_PS1_DESCRIBE_STYLE` picks something more useful. The value `describe` runs the equivalent of a plain `git describe`, giving the nearest annotated tag, the number of commits since it and the abbreviated id — `v1-1-g3e1a02d` reads as one commit after `v1`. The value `branch` asks instead which ref contains this commit, and the honest answer here is the remote's HEAD, because the first ref the search finds is not necessarily the one you were thinking of. A detached HEAD sitting exactly on a tag is reported as that tag under any style, because the default tries an exact tag match first.
+The default is the abbreviated object id with three dots after it. `GIT_PS1_DESCRIBE_STYLE` picks something more useful. The value `describe` runs the equivalent of a plain `git describe`, giving the nearest annotated tag, the number of commits since it and the abbreviated id: `v1-1-g3e1a02d` reads as one commit after `v1`. The value `branch` asks instead which ref contains this commit, and the honest answer here is the remote's HEAD, because the first ref the search finds is not necessarily the one you were thinking of. A detached HEAD sitting exactly on a tag is reported as that tag under any style, because the default tries an exact tag match first.
 
 `git status --short --branch` says the same thing in its own words: the branch line reads as HEAD with no branch. Detached HEADs, and why you end up on one, are [[branches-and-merging]].
 
@@ -196,11 +196,11 @@ $ git merge --abort; git branch -q -D side; echo "[$(__git_ps1)]"
 [ (main)]
 ```
 
-This is the marker that earns the whole arrangement. When a merge stops with conflicts, `__git_ps1` appends a vertical bar and the name of the operation in progress — here MERGING, and REBASE, AM/REBASE, BISECTING, CHERRY-PICKING and REVERTING for the others, a rebase additionally carrying its position in the todo list.
+This is the marker that earns the whole arrangement. When a merge stops with conflicts, `__git_ps1` appends a vertical bar and the name of the operation in progress: here MERGING, and REBASE, AM/REBASE, BISECTING, CHERRY-PICKING and REVERTING for the others, a rebase additionally carrying its position in the todo list.
 
 It is reading the same state files the commands themselves read, under the repository's own directory, so it cannot be out of date. If you have ever come back to a terminal after lunch and started working in a repository that was halfway through a rebase, this one marker is the reason to set up the prompt at all.
 
-Note what is beside it: the asterisk and plus are on, because a conflicted merge leaves both unmerged paths and staged resolutions in the tree. The branch name is still `main`, because a merge does not move you off your branch — only the suffix tells you anything unusual is happening. Aborting puts the markers back where they were.
+Note what is beside it: the asterisk and plus are on, because a conflicted merge leaves both unmerged paths and staged resolutions in the tree. The branch name is still `main`, because a merge does not move you off your branch. Only the suffix tells you anything unusual is happening. Aborting puts the markers back where they were.
 
 ## Putting it in PS1
 
@@ -219,9 +219,9 @@ $ echo "${PS1@P}"
 
 There are two ways to install the function, and the manual's own numbering calls them 3a and 3b.
 
-The first is a command substitution inside `PS1`. Bash re-evaluates `PS1` before every prompt, so the substitution runs each time and the branch is current. The prompt expansion operator — a variable name followed by `@P` — expands a string exactly as Bash would expand it as a prompt, which is how you can see the result here without a terminal: `\W` becomes the basename of the current directory, the substitution becomes the branch, and `\$` becomes a dollar because this is not root.
+The first is a command substitution inside `PS1`. Bash re-evaluates `PS1` before every prompt, so the substitution runs each time and the branch is current. The prompt expansion operator (a variable name followed by `@P`) expands a string exactly as Bash would expand it as a prompt, which is how you can see the result here without a terminal: `\W` becomes the basename of the current directory, the substitution becomes the branch, and `\$` becomes a dollar because this is not root.
 
-The second form passes two arguments, a prefix and a suffix, and then `__git_ps1` assigns `PS1` itself. Look at what it assigned: the branch is not there, only a reference to a variable that will be expanded when the prompt is printed. That is the point of the two-argument form — it is meant to be run from `PROMPT_COMMAND`, so the Git work happens once per prompt in the shell itself rather than in a subshell, and because the result is assembled rather than substituted it can contain the colour escapes that `GIT_PS1_SHOWCOLORHINTS` adds. Both forms print the same prompt.
+The second form passes two arguments, a prefix and a suffix, and then `__git_ps1` assigns `PS1` itself. Look at what it assigned: the branch is not there, only a reference to a variable that will be expanded when the prompt is printed. That is the point of the two-argument form: it is meant to be run from `PROMPT_COMMAND`, so the Git work happens once per prompt in the shell itself rather than in a subshell, and because the result is assembled rather than substituted it can contain the colour escapes that `GIT_PS1_SHOWCOLORHINTS` adds. Both forms print the same prompt.
 
 ## The completion script
 
@@ -277,9 +277,9 @@ $ GIT_COMPLETION_SHOW_ALL_COMMANDS=1 comp git "" | wc -l
 
 The completion script registers one function for the `git` command, and `complete -p` prints the registration: `-F __git_wrap__git_main` names it, `-o nospace` stops Bash adding a space after a candidate, and `-o bashdefault -o default` say to fall back to filename completion when the function offers nothing.
 
-Nothing stops you calling that function yourself. Bash hands a completion function the words of the command line in the array `COMP_WORDS` and the index of the word being completed in `COMP_CWORD`, and expects the candidates back in `COMPREPLY`. Set the first two, call the function, print the third, and you get exactly what pressing Tab would have offered — which is the honest way to find out what the completion knows, and a decent way to test a completion script you are writing.
+Nothing stops you calling that function yourself. Bash hands a completion function the words of the command line in the array `COMP_WORDS` and the index of the word being completed in `COMP_CWORD`, and expects the candidates back in `COMPREPLY`. Set the first two, call the function, print the third, and you get exactly what pressing Tab would have offered, which is the honest way to find out what the completion knows, and a decent way to test a completion script you are writing.
 
-The results repay reading. Subcommand prefixes complete against the command list. The argument to `checkout` completes against local branches, remote-tracking branches, tags and the special refs that happen to exist, and then a second group: `topic` is a branch that exists only on the remote, offered because `git checkout topic` would create it for you. Setting `GIT_COMPLETION_CHECKOUT_NO_GUESS` removes that second group, for people who would rather a typo not silently invent a branch. Long options complete per subcommand — both `--no-walk` and the form with the equals sign, since it takes an optional value. Subcommand names of subcommands complete too, as `git remote` shows. And after a colon in a revision, completion switches to paths inside that tree, which is how you can complete a filename that is not in your working directory.
+The results repay reading. Subcommand prefixes complete against the command list. The argument to `checkout` completes against local branches, remote-tracking branches, tags and the special refs that happen to exist, and then a second group: `topic` is a branch that exists only on the remote, offered because `git checkout topic` would create it for you. Setting `GIT_COMPLETION_CHECKOUT_NO_GUESS` removes that second group, for people who would rather a typo not silently invent a branch. Long options complete per subcommand: both `--no-walk` and the form with the equals sign, since it takes an optional value. Subcommand names of subcommands complete too, as `git remote` shows. And after a colon in a revision, completion switches to paths inside that tree, which is how you can complete a filename that is not in your working directory.
 
 The last pair of numbers is worth a note. The default candidate list for a bare `git` is sixty-seven commands, which is the porcelain plus whatever else is deemed commonly used; `GIT_COMPLETION_SHOW_ALL_COMMANDS` raises it to two hundred and eight, which is everything, including the plumbing from [[git-internals]] and the handful of helpers you would never type by hand.
 
@@ -302,7 +302,7 @@ $ git restore core.txt; git restore --staged note.txt; rm -f note.txt; echo "[$(
 
 Two characters is not a lot of information. The prompt says there are unstaged changes and staged changes; it does not say in which files, or whether the staged change is an addition or a deletion, or that a file was renamed.
 
-`git status --short --branch` is the same summary expanded to one line per path, and it is the command to reach for the moment the prompt tells you something is going on. The branch line carries the ahead and behind counts, and the two-character codes carry the index and working-tree state of each file. That division — a marker in the prompt to notice, a short status to find out — is the whole working arrangement, and it is why the prompt not being configurable to show more is not a limitation worth fixing.
+`git status --short --branch` is the same summary expanded to one line per path, and it is the command to reach for the moment the prompt tells you something is going on. The branch line carries the ahead and behind counts, and the two-character codes carry the index and working-tree state of each file. That division (a marker in the prompt to notice, a short status to find out) is the whole working arrangement, and it is why the prompt not being configurable to show more is not a limitation worth fixing.
 
 ## What the scripts say
 
@@ -345,9 +345,9 @@ $ sed -n "/^#   GIT_COMPLETION_CHECKOUT_NO_GUESS/,+4p" /usr/share/bash-completio
 
 Neither of these is a manual page; the documentation for both is the comment block at the top of the file, which is worth reading once in full.
 
-The prompt script's enabling instructions are the canonical ones: copy the file somewhere, source it from your shell's startup file, and then change `PS1` — and the numbered alternatives at step 3 are the two installation forms from earlier in this lesson, in the author's own ordering.
+The prompt script's enabling instructions are the canonical ones: copy the file somewhere, source it from your shell's startup file, and then change `PS1`. And the numbered alternatives at step 3 are the two installation forms from earlier in this lesson, in the author's own ordering.
 
-The dirty-state paragraph documents the asterisk and the plus, and the per-repository escape hatch, including the detail that the configuration variable defaults to true only once the environment variable is set — so the configuration cannot turn the feature on, only off.
+The dirty-state paragraph documents the asterisk and the plus, and the per-repository escape hatch, including the detail that the configuration variable defaults to true only once the environment variable is set, so the configuration cannot turn the feature on, only off.
 
 The completion script's header lists what it completes, and the list is longer than most people realise: branch and tag names local and remote, subcommand names, the addresses in the send-email aliases file, and tree paths inside a revision expression.
 
@@ -564,7 +564,7 @@ options:
   - text: "The completion script defines the prompt function but only inside an interactive shell"
   - text: "The prompt needs `PROMPT_COMMAND` set, and the completion script sets it for you"
 explain: |
-  The two scripts were one file until Git 1.7.12 and are separate now: the completion script defines around eighty functions and not one of them is the prompt, while the prompt library defines exactly one. On this distribution there is a shim at `/etc/bash_completion.d/git-prompt` whose whole purpose is to source the prompt library when the completion system loads, precisely so that dotfiles written against the old arrangement keep working — but a setup that sources the completion file directly bypasses the shim. Sourcing both is the fix.
+  The two scripts were one file until Git 1.7.12 and are separate now: the completion script defines around eighty functions and not one of them is the prompt, while the prompt library defines exactly one. On this distribution there is a shim at `/etc/bash_completion.d/git-prompt` whose whole purpose is to source the prompt library when the completion system loads, precisely so that dotfiles written against the old arrangement keep working, but a setup that sources the completion file directly bypasses the shim. Sourcing both is the fix.
 ```
 
 ```quiz
@@ -590,7 +590,7 @@ options:
   - text: "Because assigning the branch directly would break the backslash escapes in the prefix and suffix"
   - text: "Because the single-argument form is deprecated and the variable is a compatibility shim"
 explain: |
-  Both forms produce the same prompt; they differ in where the work happens. The single-argument form goes inside `PS1` as a command substitution, so Bash runs it in a subshell before every prompt. The two-argument form is called from `PROMPT_COMMAND`, does its Git work in the shell itself, and then assembles a `PS1` whose branch is a variable reference — expanded a moment later when the prompt is printed. Assembling rather than substituting is also what lets it insert colour escapes, which is why `GIT_PS1_SHOWCOLORHINTS` only works in that form.
+  Both forms produce the same prompt; they differ in where the work happens. The single-argument form goes inside `PS1` as a command substitution, so Bash runs it in a subshell before every prompt. The two-argument form is called from `PROMPT_COMMAND`, does its Git work in the shell itself, and then assembles a `PS1` whose branch is a variable reference, expanded a moment later when the prompt is printed. Assembling rather than substituting is also what lets it insert colour escapes, which is why `GIT_PS1_SHOWCOLORHINTS` only works in that form.
 ```
 
 ```quiz
@@ -603,5 +603,5 @@ options:
   - text: "A stale entry from the completion cache, refreshed by the next fetch"
   - text: "Nothing special; `topic` is a local branch that `git branch` does not list"
 explain: |
-  The candidate list for `checkout` has two groups: the refs that exist, and the names that would be created if you asked for them. The second group is the completion mirroring `git checkout`'s own guessing — give it a name that matches exactly one remote-tracking branch and it creates a local branch set up to track it. Useful until the day a typo matches something on the remote and you acquire a branch you did not mean to, which is what the no-guess variable exists for. The completion script's own header documents it with that example.
+  The candidate list for `checkout` has two groups: the refs that exist, and the names that would be created if you asked for them. The second group is the completion mirroring `git checkout`'s own guessing: give it a name that matches exactly one remote-tracking branch and it creates a local branch set up to track it. Useful until the day a typo matches something on the remote and you acquire a branch you did not mean to, which is what the no-guess variable exists for. The completion script's own header documents it with that example.
 ```

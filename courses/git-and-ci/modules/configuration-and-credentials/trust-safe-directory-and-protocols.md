@@ -38,7 +38,7 @@ resources:
 
 Git will sometimes stop before doing anything and print a `fatal:` line about ownership or about a transport. Both messages arrive out of nowhere on a command that worked yesterday, and both are deliberate: each one closes a way of turning a repository into a command somebody else chose.
 
-The first is about who owns the directory. The second is about which transports a URL may use. They are unrelated mechanisms with the same shape — a default that says no, a setting that says yes for one path or one protocol, and a blunt instrument that says yes to everything and should stay in its box.
+The first is about who owns the directory. The second is about which transports a URL may use. They are unrelated mechanisms with the same shape: a default that says no, a setting that says yes for one path or one protocol, and a blunt instrument that says yes to everything and should stay in its box.
 
 The lab has three repositories to try them on.
 
@@ -83,9 +83,9 @@ $ id -un
 learner
 ```
 
-Git compared the owner of the repository directory with the user running the command — `root` against `learner` — found they differ, and stopped. Not a permission error: the directory is `drwxr-xr-x`, so every one of those files is readable. Git refused on purpose.
+Git compared the owner of the repository directory with the user running the command (`root` against `learner`) found they differ, and stopped. Not a permission error: the directory is `drwxr-xr-x`, so every one of those files is readable. Git refused on purpose.
 
-The reason is that a repository is executable. `.git/config` can name a pager, an editor, an external diff driver, a `core.fsmonitor` program; `.git/hooks` holds scripts. Running `git log` in a directory somebody else controls can therefore run their program as you. On a shared machine, in a world-writable temporary directory, or in a container where the files came in as root, that is a real way in — and so Git decided in 2.35.2 that a repository you do not own is one it will not touch until you say otherwise.
+The reason is that a repository is executable. `.git/config` can name a pager, an editor, an external diff driver, a `core.fsmonitor` program; `.git/hooks` holds scripts. Running `git log` in a directory somebody else controls can therefore run their program as you. On a shared machine, in a world-writable temporary directory, or in a container where the files came in as root, that is a real way in, and so Git decided in 2.35.2 that a repository you do not own is one it will not touch until you say otherwise.
 
 The message tells you exactly which command fixes it, which is a kindness and also a trap: it is global, it is permanent, and it is the right answer only when the ownership is something you understand.
 
@@ -116,7 +116,7 @@ To add an exception for this directory, call:
 	git config --global --add safe.directory /home/learner/lab/configuration-and-credentials/trust/theirs
 ```
 
-The value is there, Git can read it, and Git ignores it. `safe.directory` is only honoured from the system configuration, from the global configuration and from the command line — never from the repository's own config, never from a worktree config, never from a `.gitmodules`.
+The value is there, Git can read it, and Git ignores it. `safe.directory` is only honoured from the system configuration, from the global configuration and from the command line, never from the repository's own config, never from a worktree config, never from a `.gitmodules`.
 
 Once you see why, the rest of the design follows. If a repository could declare itself trustworthy, the check would protect nothing: anyone handing you a malicious repository would simply include the exception in it. The same rule applies to everything else that would be dangerous to take from the repository being inspected, which is why `core.fsmonitor`, `core.hooksPath` and the `*.<name>.command` settings are all refused from an untrusted source as well.
 
@@ -144,7 +144,7 @@ The third is `*`, which switches the check off entirely for that command. It is 
 
 ## A lasting exception
 
-When a repository really is yours and the ownership is just an artefact — a volume mounted from elsewhere, a checkout made by a build agent, a container running as root — the exception belongs in the global configuration.
+When a repository really is yours and the ownership is just an artefact (a volume mounted from elsewhere, a checkout made by a build agent, a container running as root), the exception belongs in the global configuration.
 
 ```console runnable
 $ git config --global --add safe.directory /home/learner/lab/configuration-and-credentials/trust/theirs
@@ -182,7 +182,7 @@ The command the hint printed works as printed: `git config --global --add safe.d
 
 `git config unset --global --all safe.directory` takes them all away again, and the refusal comes straight back. Two details are worth knowing before you write one of these.
 
-The value may begin with `%(prefix)/`, which expands to Git's installation prefix — useful in a system configuration shipped with a package.
+The value may begin with `%(prefix)/`, which expands to Git's installation prefix, useful in a system configuration shipped with a package.
 
 A value of `*` matches everything, and a leading `*` is the only wildcard; there is no partial globbing, so `/home/*/repo` is not a pattern, it is a literal path that will never match.
 
@@ -200,7 +200,7 @@ explain: "A repository that could vouch for itself would make the check pointles
 
 ## Which transports are allowed
 
-The second refusal is about URLs. Every remote URL names a transport — `file`, `git`, `ssh`, `http`, `https`, `ext` and a few more — and each one has a policy.
+The second refusal is about URLs. Every remote URL names a transport (`file`, `git`, `ssh`, `http`, `https`, `ext` and a few more) and each one has a policy.
 
 ```console runnable
 $ git clone -q ../mine ../copy
@@ -223,13 +223,13 @@ fatal: transport 'file' not allowed
 
 A clone from a path on this machine works, because `file` is allowed when the URL came from you. Then three ways of stopping it.
 
-`protocol.file.allow=never` refuses that one transport. `protocol.allow=never` sets the default for every transport that has no policy of its own. And `GIT_PROTOCOL_FROM_USER=0` says that the URL did not come from a person typing it — which is the whole mechanism, because the three values a policy can take are:
+`protocol.file.allow=never` refuses that one transport. `protocol.allow=never` sets the default for every transport that has no policy of its own. And `GIT_PROTOCOL_FROM_USER=0` says that the URL did not come from a person typing it, which is the whole mechanism, because the three values a policy can take are:
 
-`always` — allowed however the URL arrived.
+`always`: allowed however the URL arrived.
 
-`never` — refused however it arrived.
+`never`: refused however it arrived.
 
-`user` — allowed only when the URL came from the user directly, and refused when Git found it somewhere else.
+`user`: allowed only when the URL came from the user directly, and refused when Git found it somewhere else.
 
 `user` is the default for `file`, and that is why the clone above worked while the next section fails. A URL you typed is from the user; a URL Git read out of a `.gitmodules` file, or followed from an HTTP redirect, is not.
 
@@ -265,7 +265,7 @@ yard.md
 
 The superproject's `.gitmodules` names a plain path. Cloning the superproject is fine; initialising the submodule is not, because that URL came from a file in the repository rather than from you, and the `user` policy refuses it. Git retries once and gives up, and the message is the same `transport 'file' not allowed`.
 
-This default arrived in 2.38.1, and the reason is worth knowing. A submodule URL of `../../x` is resolved against the superproject's own URL, and with enough `..` it reaches a path on your machine — one the superproject's author can arrange to contain a repository with hooks in it. Cloning a project, which feels like reading, would then run their script. Closing it cost everybody who legitimately keeps submodules as local paths, which is why the override exists and is used so often.
+This default arrived in 2.38.1, and the reason is worth knowing. A submodule URL of `../../x` is resolved against the superproject's own URL, and with enough `..` it reaches a path on your machine, one the superproject's author can arrange to contain a repository with hooks in it. Cloning a project, which feels like reading, would then run their script. Closing it cost everybody who legitimately keeps submodules as local paths, which is why the override exists and is used so often.
 
 `git -c protocol.file.allow=always submodule update --init` is that override, scoped to one command, and the submodule checks out. The habit worth forming is the `-c`: a `protocol.file.allow=always` in your global configuration restores the hole for every repository you clone from then on.
 
@@ -297,7 +297,7 @@ $ git config get --default unset protocol.ext.allow
 unset
 ```
 
-`ext::` is a transport whose URL *is* a command line: Git runs the program named in it and speaks the pack protocol over its standard input and output. It exists for tunnelling through something unusual, and it is refused by default — `never`, not `user` — because a URL that runs a program is a URL that must never arrive from anywhere but a deliberate decision.
+`ext::` is a transport whose URL *is* a command line: Git runs the program named in it and speaks the pack protocol over its standard input and output. It exists for tunnelling through something unusual, and it is refused by default (`never`, not `user`) because a URL that runs a program is a URL that must never arrive from anywhere but a deliberate decision.
 
 Both runs give the same `transport 'ext' not allowed`, and the explicit `protocol.ext.allow=never` only restates the default. Neither `protocol.allow` nor `protocol.ext.allow` is set here, which is the point: the policy that refuses `ext` is built in, and nothing in a repository can change it.
 
@@ -414,7 +414,7 @@ title: Stop a clone that would otherwise work
 goal: |
   From the lab's `mine`, clone it to `../copy` the ordinary way, so there is something to compare against.
 
-  Then attempt the same clone to `../blocked`, with the file transport refused for that one command, and write everything it says — ordinary output and complaints alike — to `../blocked.txt`.
+  Then attempt the same clone to `../blocked`, with the file transport refused for that one command, and write everything it says (ordinary output and complaints alike) to `../blocked.txt`.
 hints:
   - 'The setting is `protocol.file.allow`, and one of its three values refuses the transport outright.'
   - 'Set it for the single command rather than in any file.'
@@ -443,7 +443,7 @@ solution: |
 id: trust-submodule-override
 title: Get the submodule in anyway
 goal: |
-  Clone the lab's `super` to `../market`, then try to initialise its submodule and write everything that attempt says — ordinary output and complaints alike — to `../tried.txt`.
+  Clone the lab's `super` to `../market`, then try to initialise its submodule and write everything that attempt says (ordinary output and complaints alike) to `../tried.txt`.
 
   Then initialise it for real, allowing the transport for that one command only, so that `../market/yard` ends up checked out.
 

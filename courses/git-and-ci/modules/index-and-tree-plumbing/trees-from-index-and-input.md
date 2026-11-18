@@ -1,7 +1,7 @@
 ---
 id: trees-from-index-and-input
 title: "Trees from an index or stream"
-summary: "A tree object is a sorted list of mode, name and object name — nothing else, as the raw bytes show. This lesson reads trees with every useful form of `git ls-tree`, writes them from an index with `git write-tree --prefix`, and writes them straight from a stream with `git mktree`, which is `ls-tree` run backwards. Along the way: the sorting rule that puts `yard.md` before `yard`, and the two commands' matching refusals when an object named in a tree does not exist."
+summary: "A tree object is a sorted list of mode, name and object name, nothing else, as the raw bytes show. This lesson reads trees with every useful form of `git ls-tree`, writes them from an index with `git write-tree --prefix`, and writes them straight from a stream with `git mktree`, which is `ls-tree` run backwards. Along the way: the sorting rule that puts `yard.md` before `yard`, and the two commands' matching refusals when an object named in a tree does not exist."
 minutes: 90
 objectives:
   - "Read a tree one level at a time, recursively, and with its subtrees included"
@@ -18,7 +18,7 @@ sources:
     url: https://git-scm.com/docs/git-ls-tree
   - title: "git-mktree(1)"
     url: https://git-scm.com/docs/git-mktree
-  - title: "Git Internals — Git Objects"
+  - title: "Git Internals: Git Objects"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-Objects
 resources:
   - title: "git-write-tree(1)"
@@ -33,7 +33,7 @@ resources:
 
 ## What a tree is
 
-A tree object is a directory listing. For each entry it stores three things — a mode, a name, and the object name of what the entry points at — and it stores them sorted. There is no timestamp, no owner, no size, no path and no history in a tree. Every one of those comes from somewhere else.
+A tree object is a directory listing. For each entry it stores three things (a mode, a name, and the object name of what the entry points at), and it stores them sorted. There is no timestamp, no owner, no size, no path and no history in a tree. Every one of those comes from somewhere else.
 
 ```console runnable
 $ find . -path ./.git -prune -o -type f -print | sort
@@ -73,7 +73,7 @@ $ git ls-tree -d -r HEAD
 040000 tree 4ba89f889b0640774075efcd10eb669b15fde65b	yard/mill
 ```
 
-`-r` recurses, printing the files with their full paths and leaving the directories out. `-r -t` puts the directories back in, each one before its contents — this is the form a script walks when it needs the tree objects as well as the blobs. `-d` keeps only the directories, and with `-r` it gives every directory at every depth.
+`-r` recurses, printing the files with their full paths and leaving the directories out. `-r -t` puts the directories back in, each one before its contents: this is the form a script walks when it needs the tree objects as well as the blobs. `-d` keeps only the directories, and with `-r` it gives every directory at every depth.
 
 ```console runnable
 $ git ls-tree -l HEAD
@@ -112,9 +112,9 @@ $ git cat-file -p HEAD^{tree}
 040000 tree 9b2e183de046a8ec8d998221933a30b6aee7baf9	yard
 ```
 
-Sixty-seven bytes, and we can account for all of them. Each entry is the mode in ASCII, a space, the name, a NUL, and then **twenty raw bytes** of object name — not the forty hex characters you read on screen. `100644 hours.md\0` is sixteen bytes plus twenty, `40000 yard\0` is eleven plus twenty, and sixteen plus twenty plus eleven plus twenty is sixty-seven.
+Sixty-seven bytes, and we can account for all of them. Each entry is the mode in ASCII, a space, the name, a NUL, and then **twenty raw bytes** of object name, not the forty hex characters you read on screen. `100644 hours.md\0` is sixteen bytes plus twenty, `40000 yard\0` is eleven plus twenty, and sixteen plus twenty plus eleven plus twenty is sixty-seven.
 
-Two details in that dump are worth keeping. The mode of a directory is stored as `40000`, with no leading zero — the `040000` that `git ls-tree` prints is padding for the sake of a tidy column. And a name is just a name: there is no `yard/` and no path, which is why the same tree object can appear under any number of different paths in any number of repositories.
+Two details in that dump are worth keeping. The mode of a directory is stored as `40000`, with no leading zero: the `040000` that `git ls-tree` prints is padding for the sake of a tidy column. And a name is just a name: there is no `yard/` and no path, which is why the same tree object can appear under any number of different paths in any number of repositories.
 
 `git cat-file -p` prints the same listing as `git ls-tree`, in a readable form, which is the one you want for reading and the raw one you want for believing.
 
@@ -137,7 +137,7 @@ $ git write-tree --prefix=yard/bakery
 bf49cba658144f2a2985e3faad2df2fec877c555
 ```
 
-`HEAD^{tree}` is the tree of a commit; `HEAD:yard` is a path inside it. `git write-tree` writes a tree from the index and prints its name — identical to `HEAD^{tree}` here, because the index matches the commit.
+`HEAD^{tree}` is the tree of a commit; `HEAD:yard` is a path inside it. `git write-tree` writes a tree from the index and prints its name, identical to `HEAD^{tree}` here, because the index matches the commit.
 
 `--prefix=<dir>` writes only that part of the index, so `git write-tree --prefix=yard` gives the same object `HEAD:yard` already names. That is the command a repository-splitting tool reaches for, and the reason it costs nothing: if the subtree is unchanged, the tree object already exists and `write-tree` just recomputes its name.
 
@@ -158,7 +158,7 @@ $ git cat-file -s bf49cba658144f2a2985e3faad2df2fec877c555
 72
 ```
 
-`git mktree` reads `ls-tree` output on standard input and writes one tree object from it. Feeding it the listing of `yard/bakery` reproduced `bf49cba6…` exactly — the object it already was, because a tree is a function of its entries.
+`git mktree` reads `ls-tree` output on standard input and writes one tree object from it. Feeding it the listing of `yard/bakery` reproduced `bf49cba6…` exactly, the object it already was, because a tree is a function of its entries.
 
 ```console runnable
 $ git ls-tree -z HEAD | git mktree -z
@@ -167,7 +167,7 @@ fb7fa85c1eb4d3f3237e74dc3cf2cc7589affd83
 
 With `-z` on both sides, the top-level listing round-trips to `fb7fa85c…`, the very tree the commit points at. That is the strongest statement of the lesson: `git ls-tree` prints everything in a tree and nothing else, so running it backwards lands on the same object.
 
-Note which entries it round-tripped: the top-level listing contains a `tree` line for `yard`, and `mktree` wrote that entry as given. It does not recurse and it does not build subtrees for you — a `tree` entry must name a tree object that already exists, which is why building a deep layout means working from the leaves up.
+Note which entries it round-tripped: the top-level listing contains a `tree` line for `yard`, and `mktree` wrote that entry as given. It does not recurse and it does not build subtrees for you: a `tree` entry must name a tree object that already exists, which is why building a deep layout means working from the leaves up.
 
 ```console runnable
 $ printf "100644 blob 2561a0045b0e6ed8e800fe56f0cedcaa08f9625c\twheels.md\n100644 blob 6fcb3fa9811daf40a18595ff4b46c871736abc7f\tbread.md\n" | git mktree
@@ -189,7 +189,7 @@ $ git ls-tree -r 548996a69a1e1d1ecde2c790610fbb12448df9ab
 100644 blob 5b1b07f13e2bb7415e817f71692cb426264fee55	bakery/cakes.md
 ```
 
-And here is a tree built by hand holding only another tree, at a name the subtree has never had before. `git ls-tree -r` on it reports `bakery/bread.md` — a path that exists nowhere in the repository's history. Reusing an existing tree object under a new name costs one new object, and it is how subtree merges, vendoring and repository splits move whole directories about without copying anything. [[submodules-and-vendoring]] and [[rewriting-history]] both lean on it.
+And here is a tree built by hand holding only another tree, at a name the subtree has never had before. `git ls-tree -r` on it reports `bakery/bread.md`, a path that exists nowhere in the repository's history. Reusing an existing tree object under a new name costs one new object, and it is how subtree merges, vendoring and repository splits move whole directories about without copying anything. [[submodules-and-vendoring]] and [[rewriting-history]] both lean on it.
 
 ## The sorting rule
 
@@ -212,7 +212,7 @@ $ git ls-tree cba8fff129716c893d9d3b5c8d4a03943b01edf9
 
 Look at the order: `hours.md`, then `yard.md`, then `yard`. That is not a mistake and it is not plain alphabetical order, where `yard` would come before `yard.md`.
 
-Git sorts tree entries by name, **comparing a directory as though its name ended in a slash**. So the comparison is `yard.md` against `yard/`, and since `.` is 0x2E and `/` is 0x2F, the file comes first. Get this wrong in a program that writes trees and Git will accept the object — the bytes hash fine — while `git fsck` reports `not properly sorted` and other implementations disagree with yours about what the tree contains. [[embedding-git]] is where that becomes your problem; `git mktree` and `git write-tree` are where it stops being your problem.
+Git sorts tree entries by name, **comparing a directory as though its name ended in a slash**. So the comparison is `yard.md` against `yard/`, and since `.` is 0x2E and `/` is 0x2F, the file comes first. Get this wrong in a program that writes trees and Git will accept the object (the bytes hash fine) while `git fsck` reports `not properly sorted` and other implementations disagree with yours about what the tree contains. [[embedding-git]] is where that becomes your problem; `git mktree` and `git write-tree` are where it stops being your problem.
 
 ## What mktree refuses
 
@@ -224,7 +224,7 @@ $ printf "100644 blob 1111111111111111111111111111111111111111\tghost.md\n" | gi
 10039517c193e4cf0ac46aab2ffbe238c7e9b6cb
 ```
 
-`fatal: entry 'ghost.md' object 1111… is unavailable`, exit status 128: `mktree` looks up every object it is given. `--missing` turns the check off and writes the tree anyway, exactly as `git write-tree --missing-ok` does for an index, and with the same consequence — a tree pointing at an object the repository does not have, which is the `missing blob` of [[maintenance-and-integrity]].
+`fatal: entry 'ghost.md' object 1111… is unavailable`, exit status 128: `mktree` looks up every object it is given. `--missing` turns the check off and writes the tree anyway, exactly as `git write-tree --missing-ok` does for an index, and with the same consequence, a tree pointing at an object the repository does not have, which is the `missing blob` of [[maintenance-and-integrity]].
 
 ```console runnable
 $ git ls-tree -r -t HEAD | wc -l
@@ -245,7 +245,7 @@ title: Name every tree in the commit
 goal: |
   Work in `~/lab/index-and-tree-plumbing/treeread/book`.
 
-  Write the object names of the three directory trees in the current commit — `yard`, `yard/bakery` and `yard/mill`, in that order, one per line — into `~/lab/index-and-tree-plumbing/treeread/subtrees.txt`.
+  Write the object names of the three directory trees in the current commit (`yard`, `yard/bakery` and `yard/mill`, in that order, one per line) into `~/lab/index-and-tree-plumbing/treeread/subtrees.txt`.
 hints:
   - '`git ls-tree -d -r HEAD` lists every directory at every depth, in that order.'
   - 'The third column is the object name.'
@@ -327,7 +327,7 @@ goal: |
 hints:
   - 'A directory entry has mode `040000` and type `tree`.'
   - '`git rev-parse HEAD:yard/bakery` names the tree to reuse.'
-  - 'No new blob is needed — the contents already exist.'
+  - 'No new blob is needed: the contents already exist.'
 checks:
   - name: The tree
     run: "cd /home/learner/lab/index-and-tree-plumbing/treenest && cat tree.txt"
@@ -362,7 +362,7 @@ title: Write one directory out of the index
 goal: |
   Work in `~/lab/index-and-tree-plumbing/treeprefix/book`.
 
-  Using the index rather than a stream, write the tree for the `yard/mill` directory alone, and put its object name into `~/lab/index-and-tree-plumbing/treeprefix/mill.txt`. Then write the name that `HEAD:yard/mill` resolves to into `~/lab/index-and-tree-plumbing/treeprefix/head.txt` — the two should be the same.
+  Using the index rather than a stream, write the tree for the `yard/mill` directory alone, and put its object name into `~/lab/index-and-tree-plumbing/treeprefix/mill.txt`. Then write the name that `HEAD:yard/mill` resolves to into `~/lab/index-and-tree-plumbing/treeprefix/head.txt`: the two should be the same.
 hints:
   - '`git write-tree` takes a `--prefix` option.'
   - 'The prefix is a path inside the index, with no trailing slash.'
@@ -396,13 +396,13 @@ solution: |
 id: tree-what-is-stored
 question: "Which of these is stored inside a tree object?"
 options:
-  - text: "A mode, a name and an object name for each entry, sorted — and nothing else"
+  - text: "A mode, a name and an object name for each entry, sorted, and nothing else"
     correct: true
   - text: "The full path of every file beneath it"
   - text: "The size and modification time of each file"
   - text: "A pointer back to the commit that introduced it"
 explain: |
-  Paths are built by walking: `yard/bakery/bread.md` is three entries in three trees, and no single object holds that string. Sizes come from the blobs, times and authorship come from commits, and a tree has no idea which commits use it — which is exactly what lets one unchanged directory's tree be shared by thousands of commits.
+  Paths are built by walking: `yard/bakery/bread.md` is three entries in three trees, and no single object holds that string. Sizes come from the blobs, times and authorship come from commits, and a tree has no idea which commits use it, which is exactly what lets one unchanged directory's tree be shared by thousands of commits.
 ```
 
 ```quiz
@@ -428,7 +428,7 @@ options:
   - text: "`yard` first, plain alphabetical order"
   - text: "Either order; tree entries are unordered"
 explain: |
-  The slash is part of the comparison, and it changes the answer for exactly the names that share a prefix with a directory. Writing trees from another language and ignoring this gives objects Git will read but `git fsck` calls `not properly sorted` — and two implementations that disagree about a tree's bytes disagree about its name.
+  The slash is part of the comparison, and it changes the answer for exactly the names that share a prefix with a directory. Writing trees from another language and ignoring this gives objects Git will read but `git fsck` calls `not properly sorted`, and two implementations that disagree about a tree's bytes disagree about its name.
 ```
 
 ```quiz
@@ -439,7 +439,7 @@ options:
     correct: true
   - text: "A tree of the whole index, with every path prefixed by `yard/`"
   - text: "A tree of the working tree's `yard` directory, ignoring the index"
-  - text: "Nothing — it only prints the name of an existing tree"
+  - text: "Nothing: it only prints the name of an existing tree"
 explain: |
-  `--prefix` narrows which part of the index is written, and the result is an ordinary tree object for that directory. It writes objects when they are new and is free when they are not, because the name is computed from the entries either way — which is what makes splitting a directory out of a repository cheap.
+  `--prefix` narrows which part of the index is written, and the result is an ordinary tree object for that directory. It writes objects when they are new and is free when they are not, because the name is computed from the entries either way, which is what makes splitting a directory out of a repository cheap.
 ```

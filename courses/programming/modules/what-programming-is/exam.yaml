@@ -1,0 +1,419 @@
+id: what-programming-is-exam
+title: "[[what-programming-is]] exam: What programming is"
+intro: Questions on programs, state and algorithms, the terminal's commands, Cargo projects, compilers and interpreters, and reading the compiler's errors, many of them asking what a short program prints. Then three tasks in the sandbox.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-a-program-is
+    question: Which of these best describes a program?
+    options:
+      - text: A list of exact instructions that a computer carries out one at a time, in order
+        correct: true
+      - text: A description of what you want, which the computer works out how to do
+        why: A computer has no common sense. It needs every step spelled out exactly.
+      - text: A file of text that the computer reads all at once and does in any order
+        why: The computer does one instruction at a time, in the order the program gives.
+    explain: The order of the instructions is the order things happen, and each one has to say exactly what to do.
+
+  - id: e-predict-steps
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          println!("Step 3");
+          println!("Step 1");
+          println!("Step 2");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`Step 3`, then `Step 1`, then `Step 2`"
+        correct: true
+      - text: "`Step 1`, then `Step 2`, then `Step 3`"
+        why: The computer does not sort the lines. It prints them in the order the program has them.
+      - text: Nothing, because the steps are out of order
+        why: Every line is a correct instruction, so the program builds and runs.
+    explain: Instructions run top to bottom, whatever their text says.
+
+  - id: e-state
+    question: What is the state of a program?
+    options:
+      - text: Everything it is keeping track of at one moment, which each instruction can change
+        correct: true
+      - text: Whether the program builds or not
+        why: That is about the source code. State is what a running program knows from moment to moment.
+      - text: The list of instructions in the program
+        why: The instructions are the program itself. The state is what they change as they run.
+    explain: A table with a row for each step, like the tea table, shows a program's state as it changes.
+
+  - id: e-algorithm
+    question: What is an algorithm?
+    options:
+      - text: A list of steps that solves a problem and always comes to an end
+        correct: true
+      - text: A program that has been compiled
+        why: An algorithm can be written in plain words, like a recipe. A program is an algorithm written in a programming language.
+      - text: The fastest possible way to solve a problem
+        why: There are usually several algorithms for a problem, some faster than others. All of them are algorithms.
+    explain: The tea list and both ways of finding a name in a phone book are algorithms.
+
+  - id: e-halving
+    question: A list of 1,000,000 names is in alphabetical order. You look at the middle name, throw away the half the name you want cannot be in, and repeat. At most how many names do you look at?
+    options:
+      - text: "20"
+        correct: true
+      - text: "500,000"
+        why: That is how many are left after the first look. Each look halves what is left again.
+      - text: "1,000,000"
+        why: That is looking at the names one by one, from the start.
+    explain: Halving a million twenty times leaves nothing. Twice as many names would take only one more look.
+
+  - id: e-pwd
+    kind: command
+    question: Type the command that prints the folder you are in.
+    accept: [pwd]
+    placeholder: …
+
+  - id: e-relative-path
+    question: Which of these is a relative path?
+    options:
+      - text: "`lab/what-programming-is`"
+        correct: true
+      - text: "`/home/learner/lab`"
+        why: It starts with `/`, the root, so it is absolute.
+      - text: "`/`"
+        why: That is the root itself, the most absolute path there is.
+    explain: A relative path starts from the working directory, so it means something different in each folder.
+
+  - id: e-cd-up
+    question: "You are in `/home/learner/lab/what-programming-is/practice`. You type `cd ..`, then `cd ..` again. What does `pwd` print?"
+    options:
+      - text: "`/home/learner/lab`"
+        correct: true
+      - text: "`/home/learner/lab/what-programming-is`"
+        why: That is after one `cd ..`. The second goes up one more.
+      - text: "`/home/learner`"
+        why: That would take three `cd ..`, or a plain `cd`.
+    explain: "Each `cd ..` goes up one folder."
+
+  - id: e-rename
+    kind: command
+    question: Type the command that renames the file `draft.txt` to `final.txt`, in the same folder.
+    accept: [mv draft.txt final.txt]
+    placeholder: mv …
+
+  - id: e-append
+    question: "`list.txt` holds one line, `milk`. You type `echo bread >> list.txt`. What does `cat list.txt` print?"
+    options:
+      - text: "`milk`, then `bread`"
+        correct: true
+      - text: "`bread` only"
+        why: That is what one `>` would do, replacing the file. `>>` adds to the end.
+      - text: "`milk` only, and `bread` on the screen"
+        why: Both `>` and `>>` send the text into the file instead of to the screen.
+    explain: "`>` replaces what a file holds; `>>` adds to the end of it."
+
+  - id: e-rm-folder
+    question: "`rm old` prints `rm: cannot remove 'old': Is a directory`. What does that mean?"
+    options:
+      - text: "`old` is a folder, and plain `rm` deletes only files; `rm -r old` deletes a folder and everything in it"
+        correct: true
+      - text: "There is no file or folder named `old`"
+        why: That message would be "No such file or directory". This one says `old` is there, and is a folder.
+      - text: The folder is in use and cannot be deleted
+        why: "The message gives the reason: it is a directory, and `rm` without `-r` deletes files."
+    explain: "Read `rm -r` twice before running it: nothing deleted with `rm` can be taken back."
+
+  - id: e-cargo-new
+    kind: command
+    question: Type the command that makes a new Cargo project named `book_club` in the folder you are in.
+    accept: [cargo new book_club]
+    placeholder: cargo …
+
+  - id: e-project-name
+    question: Which is the best name for a new Cargo project for a library's opening hours?
+    options:
+      - text: "`opening_hours`"
+        correct: true
+      - text: "`opening hours`"
+        why: The space splits it into two arguments, and `cargo new` says `unexpected argument 'hours' found`.
+      - text: "`OpeningHours`"
+        why: Cargo makes it, but warns that the name is not snake_case and suggests a lower-case one.
+    explain: Rust's custom for project names is snake_case, lower-case words joined by underscores.
+
+  - id: e-main-rs
+    question: "In a project made with `cargo new`, what is `src/main.rs`?"
+    options:
+      - text: The source code of the program, where it starts running
+        correct: true
+      - text: The project's description, with its name and version
+        why: That is `Cargo.toml`.
+      - text: The program Cargo built
+        why: The built program is in `target/debug`, named after the project.
+    explain: "Every Rust program starts at the function `main`, and `src/main.rs` is where Cargo looks for it."
+
+  - id: e-built-program
+    question: "You ran `cargo run` in a project named `recipes`. Where is the program Cargo built?"
+    options:
+      - text: "`target/debug/recipes`"
+        correct: true
+      - text: "`src/recipes.rs`"
+        why: "`src` holds source code. Cargo builds into `target`."
+      - text: "`Cargo.lock`"
+        why: "`Cargo.lock` is Cargo's record of the versions of other people's code the project was built with."
+    explain: The program is named after the `name` in `Cargo.toml`, and `./target/debug/recipes` runs it.
+
+  - id: e-compiler-or-interpreter
+    question: How does a compiler differ from an interpreter?
+    options:
+      - text: A compiler translates the whole program into machine code before anything runs; an interpreter carries out the source code one instruction at a time as it reaches it
+        correct: true
+      - text: A compiler runs the program, and an interpreter only checks it
+        why: It is closer to the other way round. A compiler translates and runs nothing; an interpreter carries the code out.
+      - text: There is no difference; they are two names for the same thing
+        why: They find mistakes at different times, and only a compiler makes a separate program file.
+    explain: Rust is compiled, by rustc. Python is usually interpreted.
+
+  - id: e-predict-compile-error
+    question: |
+      What does `cargo run` print for this program?
+
+      ```rust
+      fn main() {
+          println!("Fill the kettle with water.");
+          println!("Switch the kettle on and wait until it boils.");
+          prnt!("Put a tea bag in the cup.");
+          println!("Pour the hot water into the cup.");
+      }
+      ```
+    options:
+      - text: An error saying it cannot find the macro `prnt`, and none of the four lines
+        correct: true
+      - text: The first two lines, then the error
+        why: That is what an interpreter would do. The compiler checks the whole program first and builds nothing if it finds a mistake.
+      - text: All the lines but the third
+        why: The compiler never skips a line it does not understand. It refuses to build the program.
+    explain: A compile-time error means no program is built, so nothing runs, not even the correct lines.
+
+  - id: e-stale-program
+    question: "You changed the text in `src/main.rs`, saved it, and ran `./target/debug/hello` without building. It printed the old text. Why?"
+    options:
+      - text: The program is a separate file built from the old source code, and it changes only when you build again
+        correct: true
+      - text: The file was not saved
+        why: It was saved. Even a saved change reaches the program only through a build.
+      - text: "`./target/debug/hello` always prints the text from the first build"
+        why: "It prints whatever the last build put in it. `cargo build` makes a new one."
+    explain: "`cargo run` builds first, then runs, so it always runs the program from the source code as it is."
+
+  - id: e-run-without-dot-slash
+    question: "In the folder that holds a program named `forecast`, you type `forecast` and get `zsh: command not found: forecast`. What should you type?"
+    options:
+      - text: "`./forecast`"
+        correct: true
+      - text: "`cat forecast`"
+        why: "`cat` prints a file's contents. A program is numbers, not text, so that prints a mess instead of running it."
+      - text: "`cargo forecast`"
+        why: Cargo has no command named `forecast`. To run a program in a folder, give its path.
+    explain: Without a path, the shell looks for a command with that name. `./` means "in this folder".
+
+  - id: e-error-location
+    question: "An error says `--> src/main.rs:3:20`. Where did the compiler notice the problem?"
+    options:
+      - text: In `src/main.rs`, on line 3, 20 characters along the line
+        correct: true
+      - text: In `src/main.rs`, on line 20, column 3
+        why: The line comes first, then the column.
+      - text: On line 3 of the program's output
+        why: The location is a place in the source code, not in the output. With an error, there is no output.
+    explain: File, line and column, joined by colons.
+
+  - id: e-error-below
+    question: "An error says `unterminated double quote string` and points at line 6, which has both its quotes. Where is the mistake most likely?"
+    options:
+      - text: On a line above line 6, where a quote is missing
+        correct: true
+      - text: On line 6, even though it looks right
+        why: Line 6 is where the compiler noticed. A quote missing earlier makes every later quote pair with the wrong partner.
+      - text: On a line below line 6
+        why: The compiler reads from the top and reports where it noticed, which is at or after the mistake.
+    explain: When the line an error points at looks fine, look above it.
+
+  - id: e-predict-print
+    question: |
+      What does this program print?
+
+      ```rust
+      fn main() {
+          print!("milk, ");
+          print!("eggs, ");
+          println!("bread");
+          println!("done");
+      }
+      ```
+    shuffle: false
+    options:
+      - text: "`milk, eggs, bread` on one line, then `done`"
+        correct: true
+      - text: "`milk,`, `eggs,`, `bread` and `done`, each on its own line"
+        why: "`print!` does not end the line, so the next text goes on the same line."
+      - text: "`milk, eggs, bread done` on one line"
+        why: "`println!(\"bread\")` ends the line after `bread`, so `done` goes on the next one."
+    explain: "`print!` prints and stays on the line; `println!` prints and then ends the line."
+
+  - id: e-wrong-help
+    question: "For `printn!(\"08:10 to the hospital\");` the help suggests `print!`. You want each departure on its own line. What should you change `printn!` to?"
+    options:
+      - text: "`println!`"
+        correct: true
+      - text: "`print!`, as the help says"
+        why: That builds, but `print!` does not end the line, so the next departure would join on to this one.
+      - text: Nothing; the line is correct and the compiler is wrong
+        why: There is no macro named `printn`. The help is right that the name is wrong, and wrong about which name you meant.
+    explain: A help line is a guess at what you meant. Read it, and keep it only when it is what you meant.
+
+  - id: e-fix-first
+    question: A build ends with `due to 2 previous errors`. What is the best thing to do?
+    options:
+      - text: Fix the first error, save, and build again before looking hard at the second
+        correct: true
+      - text: Fix the last error first, because it is the most recent
+        why: The errors are in the order the compiler found them. The first is the one most likely to cause others.
+      - text: Start again from a new project
+        why: Errors are fixed one at a time. A new project would throw away the work that is right.
+    explain: A later error is sometimes caused by an earlier one, and some fixes let the compiler get further and find more.
+
+  - id: e-explain
+    kind: command
+    question: Type the command that prints the compiler's explanation of error code E0423.
+    accept: [rustc --explain E0423]
+    placeholder: rustc …
+
+practical:
+  intro: Three tasks in `~/lab/what-programming-is/exam`. The tasks' **Prepare the sandbox for this task** button makes the folders they start from, if they are not there.
+  setup: mkdir -p /home/learner/lab/what-programming-is/exam
+  tasks:
+    - id: p-tidy-the-library
+      title: Tidy the library folder
+      goal: |
+        `~/lab/what-programming-is/exam/library` holds `borrowed.txt`, `returned.txt` and `overdue-old.txt`. Tidy it:
+
+        1. Make a folder named `archive` in `library`.
+        2. Move `returned.txt` into `archive`.
+        3. Copy `borrowed.txt` into `archive`, under the name `borrowed-copy.txt`, and keep the original where it is.
+        4. Delete `overdue-old.txt`.
+      hints:
+        - "`cp borrowed.txt archive/borrowed-copy.txt` copies into a folder under a new name."
+      folder: /home/learner/lab/what-programming-is/exam/library
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: library holds archive and borrowed.txt, and nothing else
+          run: LC_ALL=C ls -1 /home/learner/lab/what-programming-is/exam/library 2>&1
+          expect: |-
+            archive
+            borrowed.txt
+        - name: archive holds borrowed-copy.txt and returned.txt
+          run: LC_ALL=C ls -1 /home/learner/lab/what-programming-is/exam/library/archive 2>&1
+          expect: |-
+            borrowed-copy.txt
+            returned.txt
+        - name: The copy and the moved file hold what the originals held
+          run: cat /home/learner/lab/what-programming-is/exam/library/archive/borrowed-copy.txt /home/learner/lab/what-programming-is/exam/library/archive/returned.txt 2>&1
+          expect: |-
+            Treasure Island
+            Little Women
+            Emma
+      solution: |
+        cd /home/learner/lab/what-programming-is/exam/library
+        mkdir archive
+        mv returned.txt archive
+        cp borrowed.txt archive/borrowed-copy.txt
+        rm overdue-old.txt
+        ls
+
+    - id: p-opening-hours
+      title: A program of your own
+      goal: |
+        In `~/lab/what-programming-is/exam`, make a Cargo project named `opening_hours` that prints these four lines, exactly:
+
+        ```text
+        Opening hours
+        Monday to Friday: 9 to 5
+        Saturday: 10 to 2
+        Sunday: closed
+        ```
+      folder: /home/learner/lab/what-programming-is/exam/opening_hours
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: ~/lab/what-programming-is/exam/opening_hours is a project named opening_hours
+          run: sed -n 's/^name = "\(.*\)"$/\1/p' /home/learner/lab/what-programming-is/exam/opening_hours/Cargo.toml 2>&1
+          expect: opening_hours
+        - name: It prints the four lines
+          run: sy-run /home/learner/lab/what-programming-is/exam/opening_hours
+          expect: |-
+            Opening hours
+            Monday to Friday: 9 to 5
+            Saturday: 10 to 2
+            Sunday: closed
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/what-programming-is/exam/opening_hours
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/what-programming-is/exam
+        cargo new opening_hours
+        cd opening_hours
+        cat > src/main.rs <<'RS'
+        fn main() {
+            println!("Opening hours");
+            println!("Monday to Friday: 9 to 5");
+            println!("Saturday: 10 to 2");
+            println!("Sunday: closed");
+        }
+        RS
+        cargo run
+
+    - id: p-fix-bus-times
+      title: Fix the bus timetable
+      goal: |
+        `~/lab/what-programming-is/exam/bus_times` does not build. Fix it, so that it prints these four lines, each departure on its own line:
+
+        ```text
+        Buses from stop B
+        07:50 to the station
+        08:10 to the hospital
+        08:30 to the beach
+        ```
+      folder: /home/learner/lab/what-programming-is/exam/bus_times
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The timetable prints its four lines
+          run: sy-run /home/learner/lab/what-programming-is/exam/bus_times
+          expect: |-
+            Buses from stop B
+            07:50 to the station
+            08:10 to the hospital
+            08:30 to the beach
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/what-programming-is/exam/bus_times
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/what-programming-is/exam/bus_times
+        cat > src/main.rs <<'RS'
+        fn main() {
+            println!("Buses from stop B");
+            println!("07:50 to the station");
+            println!("08:10 to the hospital");
+            println!("08:30 to the beach");
+        }
+        RS
+        cargo run

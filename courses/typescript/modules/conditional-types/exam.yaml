@@ -4,7 +4,7 @@ intro: |
   Six lessons on the type-level ternary. The syntax `T extends U ? X : Y`,
   where `extends` is an assignability test and the result is one branch or
   the other. Distribution, where a conditional over a bare type parameter
-  splits a union and runs once per member — the engine behind `Exclude` and
+  splits a union and runs once per member: the engine behind `Exclude` and
   `Extract`, switched off by wrapping the check in a one-tuple `[T]`, and the
   source of the `never` and `boolean` edge cases. Nested conditionals as a
   type-level `if / else if / else`, where the first matching branch wins and
@@ -31,22 +31,22 @@ questions:
       - "If `T` inherits from the class `U`, the type is `X`; otherwise `Y`"
       - "At runtime, evaluate `X` when `T === U`, else `Y`"
       - "It is invalid unless `T` and `U` are both classes"
-    explain: "A conditional type is a type-level ternary. `T extends U` is an assignability test; true selects `X`, false selects `Y`. Nothing runs — the compiler resolves it."
+    explain: "A conditional type is a type-level ternary. `T extends U` is an assignability test; true selects `X`, false selects `Y`. Nothing runs. The compiler resolves it."
   - id: e-ct-extends-assignable
     question: "What does `1 extends number ? \"y\" : \"n\"` resolve to?"
     options:
-      - text: "`\"y\"` — the literal `1` is assignable to `number`"
+      - text: "`\"y\"`: the literal `1` is assignable to `number`"
         correct: true
-      - "`\"n\"` — `1` is not a `number`"
+      - "`\"n\"`: `1` is not a `number`"
       - "`\"y\" | \"n\"`"
-      - "An error — you cannot test a literal"
+      - "An error: you cannot test a literal"
     explain: "`extends` in a conditional is assignability. The literal `1` is assignable to `number`, so the condition is true and the type is `\"y\"`. The test is one-directional: `number extends 1` would be false."
   - id: e-ct-distribute-result
     question: "With `type ToArray<T> = T extends unknown ? T[] : never`, what is `ToArray<string | number>`?"
     options:
-      - text: "`string[] | number[]` — the conditional distributes over the union"
+      - text: "`string[] | number[]`: the conditional distributes over the union"
         correct: true
-      - "`(string | number)[]` — the union is wrapped once"
+      - "`(string | number)[]`: the union is wrapped once"
       - "`string[] & number[]`"
       - "`unknown[]`"
     explain: "A conditional over a bare type parameter distributes: it runs on `string` to give `string[]`, on `number` to give `number[]`, and unions the results."
@@ -57,34 +57,34 @@ questions:
         correct: true
       - "Add the `readonly` modifier to `T`"
       - "Use `&` instead of `extends`"
-      - "You cannot — distribution is always on"
+      - "You cannot: distribution is always on"
     explain: "Distribution only happens when the checked type is a bare type parameter. Wrapping it in a tuple, `[T] extends [U]`, makes it non-naked, so the union is tested as a whole."
   - id: e-ct-never-edge
     question: "With `type ToArray<T> = T extends unknown ? T[] : never`, what is `ToArray<never>`?"
     options:
-      - text: "`never` — distributing over the empty union runs the conditional zero times"
+      - text: "`never`: distributing over the empty union runs the conditional zero times"
         correct: true
-      - "`never[]` — the true branch applies"
+      - "`never[]`: the true branch applies"
       - "`unknown[]`"
       - "`[]`"
     explain: "`never` is the union of zero members. A distributive conditional runs once per member, so over `never` it runs zero times, and a union of no results is `never`."
   - id: e-ct-boolean-edge
     question: "What is `IsTrue<boolean>` given `type IsTrue<T> = T extends true ? \"y\" : \"n\"`?"
     options:
-      - text: "`\"n\" | \"y\"` — `boolean` is `true | false`, so the conditional distributes"
+      - text: "`\"n\" | \"y\"`: `boolean` is `true | false`, so the conditional distributes"
         correct: true
-      - "`\"y\"` — `boolean` matches `true`"
-      - "`\"n\"` — `boolean` is not exactly `true`"
+      - "`\"y\"`: `boolean` matches `true`"
+      - "`\"n\"`: `boolean` is not exactly `true`"
       - "`boolean`"
     explain: "`boolean` is the union `true | false`. A bare conditional distributes over it: `true` gives `\"y\"`, `false` gives `\"n\"`, unioned to `\"n\" | \"y\"`."
   - id: e-ct-nested-else
     question: "In `T extends A ? X : T extends B ? Y : Z`, what is `Z`?"
     options:
-      - text: "The result when `T` is neither `A` nor `B` — the final else"
+      - text: "The result when `T` is neither `A` nor `B`: the final else"
         correct: true
       - "The result when `T` is both `A` and `B`"
       - "The same as `X`"
-      - "A syntax error — only one `:` is allowed"
+      - "A syntax error: only one `:` is allowed"
     explain: "The second conditional sits in the false branch of the first. `Z` is its else, used when neither condition held. The chain reads `if A then X, else if B then Y, else Z`."
   - id: e-ct-first-match
     question: "A nested conditional tests `T extends object` before `T extends unknown[]`. What happens to an array argument?"
@@ -107,7 +107,7 @@ questions:
   - id: e-ct-per-call
     question: "With `function wrap<T>(x: T): T extends unknown[] ? T : T[]`, what is the type of `wrap(5)`?"
     options:
-      - text: "`number[]` — `5` is not an array, so the false branch `T[]` applies"
+      - text: "`number[]`: `5` is not an array, so the false branch `T[]` applies"
         correct: true
       - "`number`"
       - "`number | number[]`"
@@ -121,7 +121,7 @@ questions:
       - "Conditional types are not allowed as return types without a cast"
       - "The assertion makes the function run faster"
       - "It is required only under `strict`"
-    explain: "While the function is generic, `T` is unknown, so the conditional return type is not resolved. The compiler cannot check the return against it, so you assert — often `as never`, which fits any type."
+    explain: "While the function is generic, `T` is unknown, so the conditional return type is not resolved. The compiler cannot check the return against it, so you assert, often `as never`, which fits any type."
   - id: e-ct-returntype-shape
     question: "The built-in `ReturnType<T>` is defined roughly as which of these?"
     options:
@@ -143,7 +143,7 @@ questions:
   - id: e-ct-exclude-result
     question: "What is `Exclude<string | number | boolean, boolean>`?"
     options:
-      - text: "`string | number` — the `boolean` member is removed"
+      - text: "`string | number`: the `boolean` member is removed"
         correct: true
       - "`boolean`"
       - "`string | number | boolean`"
@@ -157,11 +157,11 @@ questions:
       - "The members of `T` that are not assignable to `U`"
       - "Every member of `T`"
       - "The keys shared by `T` and `U`"
-    explain: "`Extract<T, U>` is `T extends U ? T : never` — it keeps the members assignable to `U` and drops the rest. It is the mirror of `Exclude`."
+    explain: "`Extract<T, U>` is `T extends U ? T : never`. It keeps the members assignable to `U` and drops the rest. It is the mirror of `Exclude`."
   - id: e-ct-nonnullable
     question: "How is `NonNullable<T>` defined in current TypeScript?"
     options:
-      - text: "`T & {}` — intersecting with the empty object type removes `null` and `undefined`"
+      - text: "`T & {}`: intersecting with the empty object type removes `null` and `undefined`"
         correct: true
       - "`T extends null | undefined ? never : T`"
       - "`Exclude<T, null>`"
@@ -175,7 +175,7 @@ questions:
       - "It validates that `T` is defined"
       - "It converts `T` to `unknown`"
       - "It has no effect and should be removed"
-    explain: "`T extends unknown` is always true, so the conditional does no branching — it exists only to make a bare `T` distribute over a union. The transform lives in the true branch."
+    explain: "`T extends unknown` is always true, so the conditional does no branching. It exists only to make a bare `T` distribute over a union. The transform lives in the true branch."
   - id: e-ct-name-union
     question: "Why extract `type Primitive = string | number | ...` instead of inlining the union in a condition?"
     options:
@@ -184,7 +184,7 @@ questions:
       - "It makes the conditional more precise"
       - "Inlining a union in a condition is illegal"
       - "It changes how the conditional distributes"
-    explain: "Naming the union is a readability and reuse win only — the resolved type does not change. `T extends Primitive` states the question instead of making the reader decode a long union."
+    explain: "Naming the union is a readability and reuse win only. The resolved type does not change. `T extends Primitive` states the question instead of making the reader decode a long union."
   - id: e-ct-lookup
     question: "You have a conditional chain that returns a literal title per route name. What is the clearer alternative?"
     options:
@@ -206,10 +206,10 @@ questions:
   - id: e-ct-bare-else
     question: "A nested conditional ends in a bare type with no `? :`, like `... : \"object\"`. What is that bare type?"
     options:
-      - text: "The catch-all else — the type used when every condition above was false"
+      - text: "The catch-all else: the type used when every condition above was false"
         correct: true
       - "A default that applies when a condition is both true and false"
-      - "A syntax error — every branch needs a `?`"
+      - "A syntax error: every branch needs a `?`"
       - "The type of the first condition"
     explain: "The innermost conditional still needs a false branch, and that branch is a concrete type rather than another question. The final bare type is \"none of the above.\""
 practical:
@@ -226,7 +226,7 @@ practical:
 
         - a conditional type `type Unwrap<T> = T extends unknown[] ? T[number] : T`,
         - a generic `function firstOrSelf<T>(x: T): Unwrap<T>` that returns the
-          first element of an array and the value itself otherwise — assert the
+          first element of an array and the value itself otherwise. Assert the
           body with `as never`,
         - a union `type Role = "admin" | "editor" | "viewer"` and a derived
           `type Writable = Exclude<Role, "viewer">`,

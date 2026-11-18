@@ -83,7 +83,7 @@ chain/api:1
 
 Three things show in that output:
 
-- **`base` is built once.** Both lines are step `#10` — one step, printed once for each target waiting on it. Which target names appear there varies between runs, since it depends on which one asked first; the number is the part that means something.
+- **`base` is built once.** Both lines are step `#10`: one step, printed once for each target waiting on it. Which target names appear there varies between runs, since it depends on which one asked first; the number is the part that means something.
 - **`base` is not exported.** That last command greps for `base` as well as `chain`, and only the two tagged images come back. `base` exists as a step of `app` and `api` and nowhere else.
 - **Changing `base` changes both**, which `--set` can do from the command line without touching the file:
 
@@ -175,7 +175,7 @@ $ docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E 'tst|none'
 tst/app:1
 ```
 
-One `RUN echo` step for the shared stage, one `naming to` line for the one target that exports, and one image when it is over. The `[ "0" = 0 ]` in the step line is `FAIL` already substituted — the progress output prints the command after the build arguments are in it, not as it was written.
+One `RUN echo` step for the shared stage, one `naming to` line for the one target that exports, and one image when it is over. The `[ "0" = 0 ]` in the step line is `FAIL` already substituted. The progress output prints the command after the build arguments are in it, not as it was written.
 
 Leave `output` off that test target and the difference is visible in one line:
 
@@ -187,7 +187,7 @@ $ docker image ls --filter dangling=true --format '{{.ID}} {{.Repository}}:{{.Ta
 2685fda81d19 <none>:<none>
 ```
 
-The name BuildKit gives it says what it is: `moby-dangling@sha256:…`, an image with no tag, unpacked into the image store so it can be loaded. Run the tests on every commit and you collect one of those per run. `type=cacheonly` is what stops that — the stage is still built and still fails the build when it should, but nothing is written to the image store.
+The name BuildKit gives it says what it is: `moby-dangling@sha256:…`, an image with no tag, unpacked into the image store so it can be loaded. Run the tests on every commit and you collect one of those per run. `type=cacheonly` is what stops that: the stage is still built and still fails the build when it should, but nothing is written to the image store.
 
 A test can also run **on** a built image. `dockerfile-inline` writes a Dockerfile inside the Bake file, and a `target:` context gives it the image to test:
 

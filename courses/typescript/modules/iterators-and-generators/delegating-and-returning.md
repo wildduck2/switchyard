@@ -1,7 +1,7 @@
 ---
 id: delegating-and-returning
 title: "Delegating and returning"
-summary: "Two more pieces finish the generator picture. `yield*` delegates to another iterable — a generator, an array, even a string — splicing all of its values into the current sequence, which is how you compose generators out of smaller ones. And a generator can `return` a value: it rides out as the final result's `value` with `done: true`, where `yield*` can capture it, but `for...of` and spread quietly drop it. This lesson shows both, and the one surprise that trips people — why the return value vanishes from a loop."
+summary: "Two more pieces finish the generator picture. `yield*` delegates to another iterable (a generator, an array, even a string), splicing all of its values into the current sequence, which is how you compose generators out of smaller ones. And a generator can `return` a value: it rides out as the final result's `value` with `done: true`, where `yield*` can capture it, but `for...of` and spread quietly drop it. This lesson shows both, and the one surprise that trips people: why the return value vanishes from a loop."
 minutes: 24
 objectives:
   - "Splice one iterable into another with `yield*`"
@@ -22,12 +22,12 @@ resources:
   - title: "TypeScript Handbook: Iterators and Generators"
     url: https://www.typescriptlang.org/docs/handbook/iterators-and-generators.html
     kind: reference
-    note: "How the compiler types the return value — the `R` in `Generator<Y, R, N>` — which the module's final lesson reads in full."
+    note: "How the compiler types the return value (the `R` in `Generator<Y, R, N>`), which the module's final lesson reads in full."
 ---
 
 ## yield* splices in another iterable
 
-A single `yield` produces one value. `yield*` — with a star — takes a whole iterable and yields *every* value from it, one after another, as if you had written them out. It delegates. And it does not care what kind of iterable you give it: another generator, an array, a string all work, because all three satisfy the iterable protocol from this module's first lesson.
+A single `yield` produces one value. `yield*`, with a star, takes a whole iterable and yields *every* value from it, one after another, as if you had written them out. It delegates. And it does not care what kind of iterable you give it: another generator, an array, a string all work, because all three satisfy the iterable protocol from this module's first lesson.
 
 ```console runnable
 $ mkdir -p ~/lab/iterators-and-generators
@@ -53,7 +53,7 @@ $ node delegate.ts
 [ 'a', 'b', 10, 20, 'h', 'i' ]
 ```
 
-`both` yielded nothing of its own — it delegated three times. `yield* letters()` spliced in `"a"` and `"b"`; `yield* [10, 20]` spliced in the array's elements; `yield* "hi"` spliced in the string's characters. The result is one flat sequence. This is how you build a big generator out of small ones without manually looping and re-yielding each: `yield*` is the composition operator for sequences.
+`both` yielded nothing of its own. It delegated three times. `yield* letters()` spliced in `"a"` and `"b"`; `yield* [10, 20]` spliced in the array's elements; `yield* "hi"` spliced in the string's characters. The result is one flat sequence. This is how you build a big generator out of small ones without manually looping and re-yielding each: `yield*` is the composition operator for sequences.
 
 ```quiz
 id: dr-yield-star
@@ -64,12 +64,12 @@ options:
   - "They are identical"
   - "`yield* xs` produces the array; `yield xs` produces each element"
   - "`yield* xs` only works on generators, not arrays"
-explain: "`yield xs` yields the single value `xs` (the whole array). `yield* xs` delegates to the array's iterator and yields its elements one by one. `yield*` works on any iterable — generators, arrays, strings, Maps, Sets."
+explain: "`yield xs` yields the single value `xs` (the whole array). `yield* xs` delegates to the array's iterator and yields its elements one by one. `yield*` works on any iterable: generators, arrays, strings, Maps, Sets."
 ```
 
 ## A generator can return a value
 
-Everything so far used `yield`. A generator may also `return` — and that value is different from a yielded one. It becomes the `value` of the **final** result, the one with `done: true`. Drive a generator by hand to see it, then loop the same generator:
+Everything so far used `yield`. A generator may also `return`, and that value is different from a yielded one. It becomes the `value` of the **final** result, the one with `done: true`. Drive a generator by hand to see it, then loop the same generator:
 
 ```console runnable
 $ cat > returnval.ts <<'EOF'
@@ -99,7 +99,7 @@ $ node returnval.ts
 [ 1, 2 ]
 ```
 
-The manual `next()` calls show it plainly: `1` and `2` come out with `done: false`, and then `"done"` arrives as the `value` of the `done: true` result. But look at the loop and the spread below — they printed `1` and `2`, and the array is `[ 1, 2 ]`. **The return value is nowhere in them.** `for...of` and spread stop *at* `done: true` and never take that final `value`. The return is for the code driving the iterator directly, not for a loop. This is the one genuine surprise about generator returns: a value you `return` is invisible to the ordinary ways of consuming a generator.
+The manual `next()` calls show it plainly: `1` and `2` come out with `done: false`, and then `"done"` arrives as the `value` of the `done: true` result. But look at the loop and the spread below: they printed `1` and `2`, and the array is `[ 1, 2 ]`. **The return value is nowhere in them.** `for...of` and spread stop *at* `done: true` and never take that final `value`. The return is for the code driving the iterator directly, not for a loop. This is the one genuine surprise about generator returns: a value you `return` is invisible to the ordinary ways of consuming a generator.
 
 ## yield* captures the return
 
@@ -126,13 +126,13 @@ inner returned: inner-result
 [ 1, 2 ]
 ```
 
-Reading the order: spreading `outer()` drove it. `yield* inner()` passed `1` straight through, then `inner` hit `return "inner-result"` — which `done: true` ended the delegation and handed `"inner-result"` to the `yield*` expression, so `result` got it and the `console.log` fired. Then `outer` yielded `2`. The spread collected only the yielded values, `[ 1, 2 ]`, exactly as before. So a generator's return value is a private channel between it and a `yield*` that delegates to it — a way for a sub-generator to report a summary without putting it in the stream.
+Reading the order: spreading `outer()` drove it. `yield* inner()` passed `1` straight through, then `inner` hit `return "inner-result"`, which `done: true` ended the delegation and handed `"inner-result"` to the `yield*` expression, so `result` got it and the `console.log` fired. Then `outer` yielded `2`. The spread collected only the yielded values, `[ 1, 2 ]`, exactly as before. So a generator's return value is a private channel between it and a `yield*` that delegates to it, a way for a sub-generator to report a summary without putting it in the stream.
 
 ```quiz
 id: dr-return-loop
 question: "A generator ends with `return 42`. You collect it with `[...gen()]`. Is `42` in the array?"
 options:
-  - text: "No — spread and `for...of` stop at `done: true` and never include the return value"
+  - text: "No: spread and `for...of` stop at `done: true` and never include the return value"
     correct: true
   - "Yes, it is the last element"
   - "Yes, but only if you use `for...of`, not spread"
@@ -143,7 +143,7 @@ explain: "The return value is the `value` of the `done: true` result. `for...of`
 ```mistakes
 - **Expecting the return value in a `for...of` loop.** It is never there. A loop takes only yielded values and stops at `done: true`. Read the return with manual `next()` or capture it via `yield*`.
 - **Writing `yield* gen` to get the return value into the stream.** `yield*` yields the delegate's *yielded* values and gives you its return as the expression's value, not as another yielded item. Assign it: `const r = yield* gen()`.
-- **Using `yield* value` on a non-iterable.** `yield* 42` throws — `yield*` needs an iterable. Numbers and plain objects are not iterable; wrap them or use plain `yield`.
+- **Using `yield* value` on a non-iterable.** `yield* 42` throws: `yield*` needs an iterable. Numbers and plain objects are not iterable; wrap them or use plain `yield`.
 - **Thinking `return` in a generator stops yielding abruptly like a thrown error.** It ends the sequence cleanly with `done: true`. Values yielded before it still come out in order.
 ```
 

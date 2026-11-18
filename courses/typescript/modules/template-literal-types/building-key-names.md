@@ -1,7 +1,7 @@
 ---
 id: building-key-names
 title: "Building key names"
-summary: "A mapped type can rename every key as it copies it, and a template literal in the `as` clause is how you compute the new name. Writing `` { [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K] } `` turns a type's fields into a type of getter methods — `name` becomes `getName`, `age` becomes `getAge`. This lesson combines key remapping with template literals to prefix, suffix and transform keys, reads the generated key set out of the compiler, and builds a getters object that runs and prints real values."
+summary: "A mapped type can rename every key as it copies it, and a template literal in the `as` clause is how you compute the new name. Writing `` { [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K] } `` turns a type's fields into a type of getter methods: `name` becomes `getName`, `age` becomes `getAge`. This lesson combines key remapping with template literals to prefix, suffix and transform keys, reads the generated key set out of the compiler, and builds a getters object that runs and prints real values."
 minutes: 25
 objectives:
   - "Compute a new key name in a mapped type's `as` clause with a template literal"
@@ -43,7 +43,7 @@ $ tsc --noEmit getters.ts
 getters.ts(4,7): error TS2322: Type '123' is not assignable to type '"getAge" | "getName"'.
 ```
 
-The last line is the reveal: `keyof Getters<Person>` is `"getAge" | "getName"`. The mapped type walked each key of `Person` — `name` and `age` — ran it through `` `get${Capitalize<string & K>}` ``, and produced `getName` and `getAge` as the new keys. The value type stayed tied to the original with `() => T[K]`, so `getName` returns a `string` and `getAge` returns a `number`. The `api` object on line 3 satisfies the type because it has exactly those two methods.
+The last line is the reveal: `keyof Getters<Person>` is `"getAge" | "getName"`. The mapped type walked each key of `Person` (`name` and `age`), ran it through `` `get${Capitalize<string & K>}` ``, and produced `getName` and `getAge` as the new keys. The value type stayed tied to the original with `() => T[K]`, so `getName` returns a `string` and `getAge` returns a `number`. The `api` object on line 3 satisfies the type because it has exactly those two methods.
 
 Note the `string & K` again: in a mapped type `K` ranges over `keyof T`, which can include numbers and symbols, and the template needs a string, so the intersection narrows it.
 
@@ -61,7 +61,7 @@ explain: "In a mapped type, the `as` clause sets the *output key* for each input
 
 ## The generated keys describe a real object
 
-Because the generated key type is a real type, an object must carry exactly those keys to satisfy it — and then it runs:
+Because the generated key type is a real type, an object must carry exactly those keys to satisfy it, and then it runs:
 
 ```console runnable
 $ cat > run.ts <<'EOF'
@@ -82,11 +82,11 @@ Ada
 36
 ```
 
-The object had to spell `getName` and `getAge` exactly — a typo like `getname` would fail to satisfy `Getters<Person>` — and calling them returns the real values `"Ada"` and `36`. The type generated the contract; the object fulfilled it.
+The object had to spell `getName` and `getAge` exactly (a typo like `getname` would fail to satisfy `Getters<Person>`) and calling them returns the real values `"Ada"` and `36`. The type generated the contract; the object fulfilled it.
 
 ## Filtering while you rename
 
-The `as` clause has a second power worth knowing here: map a key to `never` and it is *dropped* from the result. Combined with a template, you can rename some keys and remove others. A common pattern keeps only the string-valued fields, renaming them, and discards the rest — but even the simple prefix case shows the shape:
+The `as` clause has a second power worth knowing here: map a key to `never` and it is *dropped* from the result. Combined with a template, you can rename some keys and remove others. A common pattern keeps only the string-valued fields, renaming them, and discards the rest, but even the simple prefix case shows the shape:
 
 ```console runnable
 $ cat > prefix.ts <<'EOF'
@@ -100,25 +100,25 @@ $ tsc --noEmit prefix.ts
 prefix.ts(4,7): error TS2322: Type '0' is not assignable to type '"flag_compact" | "flag_dark"'.
 ```
 
-Every key gained a `flag_` prefix: `"flag_compact" | "flag_dark"` (the compiler lists a union's members alphabetically, whatever order you wrote them in). The values kept their original types (`T[K]`), so `flag_dark` is still a `boolean`. Renaming and filtering keys this way — driven by a template literal — is how libraries build typed APIs out of a plain data shape: a store's state becomes its action names, a form's fields become its validators, a record's columns become its setters.
+Every key gained a `flag_` prefix: `"flag_compact" | "flag_dark"` (the compiler lists a union's members alphabetically, whatever order you wrote them in). The values kept their original types (`T[K]`), so `flag_dark` is still a `boolean`. Renaming and filtering keys this way, driven by a template literal, is how libraries build typed APIs out of a plain data shape: a store's state becomes its action names, a form's fields become its validators, a record's columns become its setters.
 
 ```quiz
 id: tlt-keys-value
 question: "In `` { [K in keyof T as `flag_${string & K}`]: T[K] } `` applied to `{ dark: boolean }`, what is the value type of `flag_dark`?"
 options:
-  - text: "`boolean` — the value type `T[K]` is preserved while the key is renamed"
+  - text: "`boolean`: the value type `T[K]` is preserved while the key is renamed"
     correct: true
-  - "`\"flag_dark\"` — the value becomes the key name"
-  - "`string` — the value is widened"
-  - "`never` — renamed keys lose their values"
+  - "`\"flag_dark\"`: the value becomes the key name"
+  - "`string`: the value is widened"
+  - "`never`: renamed keys lose their values"
 explain: "The `as` clause changes only the key. The value type after the colon, `T[K]`, is untouched, so `flag_dark` keeps the original `boolean`. Only mapping a key to `never` removes it entirely."
 ```
 
 ```mistakes
 - **Forgetting `string & K` in the template.** `K` can be a number or symbol; a template needs a string. Intersect with `string`, or the mapped type errors on non-string keys.
-- **Expecting the value to change with the key.** The `as` clause renames the key only. The value type is whatever you write after the colon — keep `T[K]` to preserve it.
+- **Expecting the value to change with the key.** The `as` clause renames the key only. The value type is whatever you write after the colon. Keep `T[K]` to preserve it.
 - **Spelling a generated key wrong in the object.** The object must carry exactly the generated names. `getname` does not satisfy a type whose key is `getName`.
-- **Reaching for a template when a plain rename will do.** If you are not computing the name from the key, you do not need a template literal — a fixed `as` key or no `as` at all is simpler.
+- **Reaching for a template when a plain rename will do.** If you are not computing the name from the key, you do not need a template literal: a fixed `as` key or no `as` at all is simpler.
 ```
 
 ## Practice
@@ -165,7 +165,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/template-literal-types
 hints:
-  - 'The generated keys are `getId` and `getOwner` — spell them exactly.'
+  - 'The generated keys are `getId` and `getOwner`. Spell them exactly.'
   - 'Each getter is a function returning the field value.'
   - 'Call `api.getId()` then `api.getOwner()`.'
 checks:

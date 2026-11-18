@@ -1,0 +1,318 @@
+id: topic-design-exam
+title: "[[topic-design]] exam: Topic design"
+intro: |
+  The theory part asks about topic names, sizing, keys and skew, event types per topic, topic configs and how other systems design their topics. The practical part asks you to size and create a topic, find a hot key, and cut a keyed topic over to more partitions.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rename
+    question: 'Why does a topic name deserve a convention agreed before the first topic?'
+    options:
+      - 'Kafka sorts topics by name'
+      - text: 'Kafka cannot rename a topic; a new name means a new topic and changing every client, ACL and subject'
+        correct: true
+      - 'Names decide which broker leads a partition'
+      - 'Long names slow down producers'
+    explain: 'The multi-tenancy guide recommends hierarchical names because topics cannot be renamed.'
+
+  - id: e-collide
+    question: 'The cluster has `payments.refunds`. What does creating `payments_refunds` do?'
+    options:
+      - 'Creates it, with a warning'
+      - text: 'Fails with InvalidTopicException: it collides with payments.refunds once . is replaced by _'
+        correct: true
+      - 'Renames payments.refunds'
+      - 'Creates an alias'
+    explain: 'The controller refuses names that collide after normalizing periods to underscores, because some metrics do the same.'
+
+  - id: e-249
+    question: 'What is the longest topic name Kafka accepts, and why?'
+    options:
+      - '255 characters, the protocol limit'
+      - text: '249 characters, so that the name, a dash and a partition number fit in a 255-character directory name'
+        correct: true
+      - '64 characters, for JMX'
+      - 'There is no limit'
+    explain: 'Each partition is a directory named topic-partition.'
+
+  - id: e-avoid
+    question: 'Which of these belong in a topic name, by the multi-tenancy guide''s advice? Choose all that apply.'
+    options:
+      - text: 'The owning domain or organization'
+        correct: true
+      - text: 'What the records are about'
+        correct: true
+      - 'The name of the consuming service'
+      - 'The partition count'
+    explain: 'Leave out anything likely to change over time, such as the intended consumer.'
+
+  - id: e-mm2
+    question: 'Which topic does MirrorMaker 2 skip with its default topics.exclude?'
+    options:
+      - 'orders.created'
+      - text: 'billing-internal'
+        correct: true
+      - 'billing.invoices'
+      - 'internal-billing'
+    explain: 'The default excludes .*[\-\.]internal, .*\.replica and __.*.'
+
+  - id: e-env
+    question: 'What is the usual home for a production environment''s topics?'
+    options:
+      - text: 'A cluster of its own, with the same topic names as the other environments'
+        correct: true
+      - 'A shared cluster with a prod. prefix'
+      - 'A topic per environment with environment headers'
+      - 'Any cluster with auto.create.topics.enable on'
+    explain: 'Only bootstrap.servers changes, and test traffic cannot reach production.'
+
+  - id: e-size
+    question: 'Planned peak 60 MB/s; one partition takes 25 MB/s from a producer; one consumer handles 4 MB/s; the largest group runs 12 instances. Which partition count fits best?'
+    options:
+      - '3'
+      - '12'
+      - '15'
+      - text: '24'
+        correct: true
+    explain: 'max(2.4, 15) = 15, at least 12, rounded up to a count that splits evenly over 12 consumers.'
+
+  - id: e-replicas
+    question: 'A topic has 12 partitions and replication factor 3 on 4 brokers. About how many of its replicas does each broker hold?'
+    options:
+      - '3'
+      - text: '9'
+        correct: true
+      - '12'
+      - '36'
+    explain: '12 × 3 = 36 replicas over 4 brokers.'
+
+  - id: e-bytes
+    question: 'A topic of 8 partitions may use at most 400 GB for one copy. What retention.bytes enforces that?'
+    options:
+      - '400000000000'
+      - text: '50000000000'
+        correct: true
+      - '3200000000000'
+      - 'retention.bytes cannot express it'
+    explain: 'retention.bytes is per partition: 400 GB / 8.'
+
+  - id: e-cutover
+    question: 'In what order does a cut-over from `orders` to `orders-v2` with more partitions go?'
+    options:
+      - 'Consumers switch first, then producers'
+      - text: 'Create orders-v2, switch producers, wait for the consumers'' lag on orders to reach 0, then start them on orders-v2 from the beginning'
+        correct: true
+      - 'Alter orders to more partitions, then rename it'
+      - 'Copy orders into orders-v2 with MirrorMaker, then delete orders at once'
+    explain: 'Each key''s old records then come before its new ones for every consumer.'
+
+  - id: e-key
+    question: 'Consumers of a payments topic need each payment''s events in order. Which key fits best?'
+    options:
+      - 'The country'
+      - 'The merchant id'
+      - text: 'The payment id'
+        correct: true
+      - 'No key'
+    explain: 'Key by the entity whose events must stay in order, and no coarser.'
+
+  - id: e-skew
+    question: 'kafka-get-offsets.sh shows 5 partitions with 10, 10, 10, 10 and 60 records (nothing deleted). What is the max-to-mean skew ratio?'
+    options:
+      - '6'
+      - text: '3'
+        correct: true
+      - '1.2'
+      - '0.5'
+    explain: 'The mean is 100 / 5 = 20, and 60 / 20 = 3.'
+
+  - id: e-hot-more
+    question: 'One key is 70% of a topic. What helps spread it? Choose all that apply.'
+    options:
+      - text: 'A finer composite key, if consumers only need order at that finer level'
+        correct: true
+      - text: 'A deterministic salt computed from a finer field of the record'
+        correct: true
+      - 'More partitions'
+      - 'A higher replication factor'
+    explain: 'A key maps to one partition at any count; only changing the key or its placement helps.'
+
+  - id: e-salt-break
+    question: 'What does a random salt per record break that a salt from the payment number keeps?'
+    options:
+      - 'The spread over partitions'
+      - text: 'Per-payment order'
+        correct: true
+      - 'The producer''s batching'
+      - 'Compaction of other keys'
+    explain: 'A deterministic salt sends every event of one payment to the same salted key.'
+
+  - id: e-kleppmann
+    question: 'Martin Kleppmann''s most important rule for event types per topic is:'
+    options:
+      - 'One event type per topic'
+      - 'One topic per team'
+      - text: 'Events that need to stay in a fixed order must go in the same topic'
+        correct: true
+      - 'All events in one topic'
+    explain: 'Splitting by event type is, in his words, the least important rule.'
+
+  - id: e-compacted-mixed
+    question: 'Why should a compacted topic not mix CustomerCreated and AddressChanged under one key?'
+    options:
+      - 'Compacted topics cannot have headers'
+      - text: 'Compaction keeps only the latest record per key, so the earlier event type disappears'
+        correct: true
+      - 'Compaction requires one partition'
+      - 'The broker rejects different schemas'
+    explain: 'A compacted topic should hold one snapshot kind per key; the events go in a delete-policy topic.'
+
+  - id: e-headers
+    question: 'In CloudEvents'' binary mode for Kafka, where does the event type go?'
+    options:
+      - 'In the record key'
+      - text: 'In a header named ce_type'
+        correct: true
+      - 'In the topic name'
+      - 'In a JSON envelope in the value'
+    explain: 'Attributes are headers prefixed with ce_; the data is the value. Structured mode puts everything in the value.'
+
+  - id: e-strategy
+    question: 'Which subject name strategy registers a schema per record type, checked within the one topic only?'
+    options:
+      - 'TopicNameStrategy'
+      - 'RecordNameStrategy'
+      - text: 'TopicRecordNameStrategy'
+        correct: true
+      - 'AssociatedStrategy'
+    explain: 'Its subject is <topic>-<record name>; RecordNameStrategy checks across all topics.'
+
+  - id: e-misr
+    question: 'Why do most data topics use replication factor 3 with min.insync.replicas 2?'
+    options:
+      - text: 'An acks=all write is on two brokers before it is acknowledged, and one broker can be down without stopping writes'
+        correct: true
+      - 'It makes writes faster'
+      - 'Kafka requires an even number'
+      - 'It disables unclean leader election'
+    explain: 'With 3 of 3, any broker restart stops acks=all writes.'
+
+  - id: e-terraform
+    question: 'Which change to a Terraform kafka_topic resource makes the provider destroy and recreate the topic?'
+    options:
+      - 'Raising partitions'
+      - 'Changing retention.ms'
+      - text: 'Lowering partitions, or changing the name'
+        correct: true
+      - 'Adding a config'
+    explain: 'Kafka cannot lower a count or rename, so the provider forces a new resource, which deletes the records.'
+
+  - id: e-others
+    question: 'Which system has no partitions for you to size, and limits each ordering key to 1 MBps?'
+    options:
+      - 'Kinesis Data Streams'
+      - text: 'Google Pub/Sub'
+        correct: true
+      - 'Azure Event Hubs'
+      - 'Pulsar'
+    explain: 'Pub/Sub orders per ordering key and manages capacity itself.'
+
+  - id: e-cmd-describe
+    kind: command
+    question: 'Show the configs set on the topic `shop.orders.created` (only the overrides), on the broker at localhost:9092, with kafka-configs.sh.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name shop.orders.created --describe
+      - kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name shop.orders.created
+    pattern: '^kafka-configs\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--entity-type topics)(?=.*--entity-name shop\.orders\.created)(?=.*--describe)(?!.*--all)[a-z0-9 .:=-]+$'
+    placeholder: kafka-configs.sh …
+
+  - id: e-cmd-keys
+    kind: command
+    question: 'Count the records per key in the topic `payments`, from the beginning, with kcat against localhost:9092, most frequent first. Print only each key with `-f`, and use sort and uniq.'
+    accept:
+      - "kcat -b localhost:9092 -C -t payments -o beginning -e -q -f '%k\\n' | sort | uniq -c | sort -rn"
+    pattern: '^kcat -b localhost:9092 -C -t payments -o beginning -e( -q)? -f ''%k\\n'' \| sort \| uniq -c \| sort -(rn|nr)$'
+    placeholder: kcat …
+
+practical:
+  intro: |
+    Three tasks on the lab's single node. Each one builds its own topics when you start the practical part.
+  setup: |
+    @include shared/reset.sh
+    reset_topic exam.orders.placed
+    reset_topic exam-tickets
+    reset_topic exam-bills
+    reset_topic exam-bills-v2
+    mkdir -p /home/learner/lab/exam-topic-design
+    rm -f /home/learner/lab/exam-topic-design/hot-key.txt /home/learner/lab/exam-topic-design/hot-partition.txt
+    make_topic exam-tickets 4
+    { for i in $(seq 1 150); do echo "stadium:t$i"; done; for i in $(seq 1 30); do echo "arena:t$i"; done; for i in $(seq 1 20); do echo "theatre:t$i"; done; for i in $(seq 1 10); do echo "club:t$i"; done; for i in $(seq 1 25); do echo "hall:t$i"; done; for i in $(seq 1 15); do echo "park:t$i"; done; } | kcat -b localhost:9092 -P -t exam-tickets -K: -X partitioner=murmur2_random
+    kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group exam-billing >/dev/null 2>&1 || true
+    make_topic exam-bills 2
+    printf 'b-1:x\nb-2:x\nb-3:x\nb-4:x\n' | kcat -b localhost:9092 -P -t exam-bills -K: -X partitioner=murmur2_random
+    kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-bills --group exam-billing --from-beginning --max-messages 4 --timeout-ms 20000 >/dev/null 2>&1 || true
+  tasks:
+    - id: p-size
+      title: Size and create a topic
+      goal: |
+        Create `exam.orders.placed` for these numbers: the planned peak is 48 MB/s; a producer writes 24 MB/s into one partition; one consumer instance processes 6 MB/s; the largest consumer group will run 12 instances. Use the smallest count that meets every bound. Keep 3 days of data and at most 120 GB for one copy of the whole topic, both set on the topic.
+      hints:
+        - "max(48/24, 48/6) = 8, and the group needs 12."
+        - "3 days is 259200000 ms; retention.bytes is per partition."
+      checks:
+        - name: exam.orders.placed has 12 partitions
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam.orders.placed 2>/dev/null | grep -c '^exam\.orders\.placed:'
+          expect: "12"
+          within: 20
+        - name: it keeps 3 days
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam.orders.placed --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:retention\.ms=[0-9-]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:retention.ms=259200000"
+        - name: it keeps 10 GB per partition
+          run: kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exam.orders.placed --describe 2>/dev/null | grep -o 'DYNAMIC_TOPIC_CONFIG:retention\.bytes=[0-9-]*'
+          expect: "DYNAMIC_TOPIC_CONFIG:retention.bytes=10000000000"
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam.orders.placed --partitions 12 --config retention.ms=259200000 --config retention.bytes=10000000000
+
+    - id: p-hot
+      title: Find the hot key
+      goal: |
+        The 4-partition topic `exam-tickets` is keyed by venue. Write the key with the most records to `~/lab/exam-topic-design/hot-key.txt`, and the number of the partition with the most records to `~/lab/exam-topic-design/hot-partition.txt`, each as plain text.
+      folder: /home/learner/lab/exam-topic-design
+      hints:
+        - "`kafka-get-offsets.sh` per partition; kcat with `-f '%k\\n'`, `sort | uniq -c` per key."
+      checks:
+        - name: hot-key.txt names stadium
+          run: tr -d ' \n' < /home/learner/lab/exam-topic-design/hot-key.txt
+          expect: stadium
+        - name: hot-partition.txt names partition 2
+          run: tr -d ' \n' < /home/learner/lab/exam-topic-design/hot-partition.txt
+          expect: "2"
+      solution: |
+        kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-tickets
+        kcat -b localhost:9092 -C -t exam-tickets -o beginning -e -q -f '%k\n' | sort | uniq -c | sort -rn | head -1
+        echo stadium > ~/lab/exam-topic-design/hot-key.txt
+        echo 2 > ~/lab/exam-topic-design/hot-partition.txt
+
+    - id: p-cutover
+      title: Cut over to more partitions
+      goal: |
+        The group `exam-billing` has read all of the 2-partition topic `exam-bills`, keyed by bill. Move to 4 partitions without breaking per-key order: create `exam-bills-v2` with 4 partitions, and set `exam-billing` to read it from its beginning. Leave `exam-bills` as it is.
+      hints:
+        - "A new topic, then `kafka-consumer-groups.sh --reset-offsets --group exam-billing --topic exam-bills-v2 --to-earliest --execute`."
+      checks:
+        - name: exam-bills-v2 has 4 partitions
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-bills-v2 2>/dev/null | grep -c '^exam-bills-v2:'
+          expect: "4"
+          within: 20
+        - name: exam-bills still has 2
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-bills 2>/dev/null | grep -c '^exam-bills:'
+          expect: "2"
+        - name: exam-billing has offset 0 on all four partitions of exam-bills-v2
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-billing 2>/dev/null | awk '$2=="exam-bills-v2" && $4=="0"' | wc -l | tr -d ' '
+          expect: "4"
+          within: 20
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-bills-v2 --partitions 4
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group exam-billing --topic exam-bills-v2 --to-earliest --execute

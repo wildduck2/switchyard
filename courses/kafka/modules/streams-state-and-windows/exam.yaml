@@ -1,0 +1,470 @@
+id: streams-state-and-windows-exam
+title: "[[streams-state-and-windows]] exam: Streams: state, windows and joins"
+intro: |
+  The practical part asks you to count sessions by event time, join two tables by a foreign key and follow an update through it, and make a count exactly-once.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-changelog-name
+    question: 'An application with application.id `fraud` has a store named `scores`. Which topic backs the store up?'
+    options:
+      - '`scores-changelog`'
+      - text: '`fraud-scores-changelog`'
+        correct: true
+      - '`fraud-scores-repartition`'
+      - '`__fraud_scores`'
+    explain: 'Internal topics are `<application.id>-<name>-<suffix>`, and changelogs are compacted.'
+
+  - id: e-in-memory
+    question: 'Which is true of a store made with `Stores.inMemoryKeyValueStore("totals")`?'
+    options:
+      - 'It has no changelog'
+      - text: 'It is restored from its whole changelog on every start, because nothing of it survives the process'
+        correct: true
+      - 'It is shared by every instance of the application'
+      - 'It keeps its data off the Java heap'
+    explain: 'In-memory stores are logged by default; RocksDB is the one that keeps data on disk and off-heap.'
+
+  - id: e-offheap
+    question: 'Why does a heap limit of `-Xmx512m` not bound the memory of a Streams application with many RocksDB stores?'
+    options:
+      - 'The record cache is off-heap'
+      - text: 'Each store partition is a RocksDB instance whose block cache and memtables are allocated off the Java heap'
+        correct: true
+      - 'Changelog topics are cached in memory'
+      - 'Streams ignores -Xmx'
+    explain: 'A RocksDBConfigSetter can share one block cache and write buffer manager to bound the total.'
+
+  - id: e-standby
+    question: 'What does `num.standby.replicas=1` do?'
+    options:
+      - 'Runs every task twice for twice the throughput'
+      - 'Sets the replication factor of the internal topics to 2'
+      - text: 'Keeps a copy of each store on another instance, applied from the changelog, so a failover restores only a short tail'
+        correct: true
+      - 'Keeps a backup of the state directory on the broker'
+    explain: 'Standby tasks never process input.'
+
+  - id: e-kip892
+    question: 'Kafka 4.4 adds `enable.transactional.statestores`. What does it change under exactly-once?'
+    options:
+      - 'Changelog topics are no longer needed'
+      - text: 'Stores buffer uncommitted writes, so a crashed task keeps its store and replays only the writes since the last commit instead of wiping and restoring it'
+        correct: true
+      - 'Interactive queries become writable'
+      - 'Exactly-once no longer uses Kafka transactions'
+    explain: '`statestore.uncommitted.max.bytes` (64 MB) bounds the buffer.'
+
+  - id: e-extractor
+    question: 'Click events carry their time in the value, and the producer sends them in batches hours later. How should a Streams application window them?'
+    options:
+      - 'With WallclockTimestampExtractor'
+      - 'With message.timestamp.type=LogAppendTime on the input topic'
+      - text: 'With a TimestampExtractor that reads the time from the value'
+        correct: true
+      - 'By setting commit.interval.ms to the delay'
+    explain: 'The other two give processing time and ingestion time.'
+
+  - id: e-stream-time
+    question: 'What moves a task''s stream time forward?'
+    options:
+      - 'The wall clock'
+      - 'Each commit'
+      - text: 'Records with a timestamp larger than any seen so far'
+        correct: true
+      - 'The broker''s heartbeats'
+    explain: 'A task that receives nothing keeps its windows open.'
+
+  - id: e-hopping
+    question: 'Which windows are created by `TimeWindows.ofSizeWithNoGrace(Duration.ofMinutes(4)).advanceBy(Duration.ofMinutes(1))`?'
+    options:
+      - 'Back-to-back 4-minute windows'
+      - text: 'Epoch-aligned 4-minute windows starting every minute, so each record is in 4 of them'
+        correct: true
+      - 'A window per record ending at its timestamp'
+      - 'Windows that close after 1 minute of inactivity'
+    explain: 'A tumbling window is a hopping window whose advance equals its size.'
+
+  - id: e-sliding
+    question: 'How are sliding windows (`SlidingWindows`) different from hopping windows?'
+    options:
+      - 'They are the same thing under another name'
+      - text: 'They are aligned to the records, not the epoch, and both their bounds are inclusive'
+        correct: true
+      - 'They have no size'
+      - 'They can only be used in joins'
+    explain: 'Kafka Streams keeps the academic meaning of "sliding".'
+
+  - id: e-session-tombstone
+    question: 'A session-windowed count emits a key with a `null` value. What happened?'
+    options:
+      - 'A record had no value'
+      - text: 'That session was merged into a larger one, and its result was deleted'
+        correct: true
+      - 'The session expired'
+      - 'The record cache was flushed'
+    explain: 'The merged session follows with the combined count.'
+
+  - id: e-grace
+    question: 'One-minute windows with a 30-second grace. Stream time is 10:01:40 when a record for 10:00:50 arrives. What happens?'
+    options:
+      - 'It is counted in the 10:00 window'
+      - text: 'It is dropped: the 10:00 window closed at 10:01:30'
+        correct: true
+      - 'It is counted in the 10:01 window'
+      - 'The application fails'
+    explain: 'A window closes when stream time reaches its end plus grace; drops show in dropped-records-total.'
+
+  - id: e-suppress
+    question: 'What does `suppress(Suppressed.untilWindowCloses(BufferConfig.unbounded()))` change?'
+    options:
+      - 'It drops late records'
+      - text: 'Each window comes out once, with its final result, when stream time passes its end plus grace'
+        correct: true
+      - 'It emits on every commit'
+      - 'It turns the windowed table into a stream'
+    explain: '`emitStrategy(EmitStrategy.onWindowClose())` gives the same results without a separate buffer.'
+
+  - id: e-stream-table
+    question: 'In a KStream-KTable join, which records produce output?'
+    options:
+      - 'Records on either side'
+      - text: 'Only stream records; table records only update the state later stream records see'
+        correct: true
+      - 'Only table records'
+      - 'Only records within a time window of each other'
+    explain: 'That is why its result is a stream.'
+
+  - id: e-stream-stream
+    question: 'Why does a KStream-KStream join take JoinWindows?'
+    options:
+      - 'To align the output to epoch windows'
+      - text: 'Each side must keep its records while it waits for a partner, and the window bounds that state'
+        correct: true
+      - 'Because the output key is Windowed'
+      - 'To deduplicate the inputs'
+    explain: 'Each side keeps a window store.'
+
+  - id: e-copartition
+    question: 'A stream-table join between a 6-partition and a 4-partition topic. What happens?'
+    options:
+      - 'Streams repartitions the smaller one on its own'
+      - text: 'The application fails with a TopologyException: the topics are not co-partitioned'
+        correct: true
+      - 'The join silently misses records'
+      - 'Only the first 4 partitions are joined'
+    explain: 'Fix it with `repartition(Repartitioned.numberOfPartitions(...))`; Streams checks the counts but cannot check the partitioners.'
+
+  - id: e-fk
+    question: 'Which join does not require its two inputs to be co-partitioned? Choose all that apply.'
+    options:
+      - text: 'A KTable-KTable foreign-key join'
+        correct: true
+      - text: 'A KStream-GlobalKTable join'
+        correct: true
+      - 'A KStream-KTable join'
+      - 'A KStream-KStream join'
+    explain: 'The foreign-key join routes through its own subscription topics; a GlobalKTable is complete on every instance.'
+
+  - id: e-eos-scope
+    question: 'Under `exactly_once_v2`, which writes are in one Streams transaction? Choose all that apply.'
+    options:
+      - text: 'Output records'
+        correct: true
+      - text: 'State store changelog writes'
+        correct: true
+      - text: 'The input offsets'
+        correct: true
+      - 'A database row written from a peek'
+    explain: 'Only writes to Kafka are in the transaction.'
+
+  - id: e-eos-commit
+    question: 'An exactly-once Streams application sets `commit.interval.ms=60000` and leaves the transaction timeout alone. What happens?'
+    options:
+      - 'Results are visible to read_committed readers within 100 ms'
+      - text: 'It fails at start: the transaction timeout (10 s under exactly-once) is lower than the commit interval'
+        correct: true
+      - 'Every transaction is aborted after 10 seconds'
+      - 'Nothing; the setting is ignored under exactly-once'
+    explain: 'Set `producer.transaction.timeout.ms` at least as high, and expect results to appear only every minute.'
+
+  - id: e-read-committed
+    question: 'A consumer at the default isolation level reads an exactly-once Streams application''s output after a crash and restart. What can it see?'
+    options:
+      - 'Each result exactly once'
+      - text: 'The aborted attempt''s records as well as the committed ones'
+        correct: true
+      - 'Nothing until the transaction expires'
+      - 'Only the aborted records'
+    explain: 'The Java consumer defaults to read_uncommitted; exactly-once needs read_committed downstream.'
+
+  - id: e-iq-route
+    question: 'What does an instance need to answer a query for a key that another instance owns?'
+    options:
+      - 'Nothing; KafkaStreams.store reads remote stores'
+      - text: 'application.server on every instance, queryMetadataForKey to find the owner, and its own RPC call to that owner'
+        correct: true
+      - 'A GlobalKTable'
+      - 'num.standby.replicas greater than 0'
+    explain: 'Streams only says where a key lives.'
+
+  - id: e-flink
+    question: 'How does Flink''s Kafka sink provide exactly-once output?'
+    options:
+      - 'With idempotent writes only'
+      - text: 'It writes in Kafka transactions committed on each checkpoint, so results become visible to read_committed readers at checkpoints'
+        correct: true
+      - 'With changelog topics, as Kafka Streams does'
+      - 'It cannot; Flink is at-least-once into Kafka'
+    explain: 'It also needs a unique transactional id prefix per application.'
+
+  - id: e-cmd-transactions
+    kind: command
+    question: 'List every transactional.id the broker on localhost:9092 knows, with its state.'
+    accept:
+      - kafka-transactions.sh --bootstrap-server localhost:9092 list
+    pattern: '^kafka-transactions\.sh --bootstrap-server localhost:9092 list$'
+
+  - id: e-cmd-changelog
+    kind: command
+    question: 'Read the changelog of the store `totals` of the application `lab-totals` from the beginning with the console consumer, printing keys, its values decoded as Long, stopping after 10 seconds without a record.'
+    accept:
+      - kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic lab-totals-totals-changelog --from-beginning --timeout-ms 10000 --formatter-property print.key=true --formatter-property value.deserializer=org.apache.kafka.common.serialization.LongDeserializer
+    pattern: '^kafka-console-consumer\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--topic lab-totals-totals-changelog)(?=.*--from-beginning)(?=.*--timeout-ms 10000)(?=.*--formatter-property print\.key=true)(?=.*--formatter-property value\.deserializer=org\.apache\.kafka\.common\.serialization\.LongDeserializer).*$'
+
+practical:
+  intro: |
+    Three tasks on the lab node. Each one prepares its own topics when you start it. Write each program under `~/lab/streams`, compile it with `javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out`, run it in the background with `java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out"`, and leave it running.
+  tasks:
+    - id: p-sessions
+      title: Sessions by event time
+      goal: |
+        The topic `exam-taps` holds taps keyed by user, each value an ISO-8601 event time. Write `ExamSessions.java` with `application.id` `exam-sessions`, state under `~/lab/streams/state` and the record cache off, that counts taps per user in session windows with an inactivity gap of 30 seconds and no grace, using the event time in the value, and writes every update to `exam-session-counts`. Each output key is `<user> <start>-<end>` with the times as `HH:MM:SS` in UTC, each value the count as text, or a `null` value when a session is deleted.
+      setup: |
+        @include shared/streams.sh
+        stop_app ExamSessions
+        drop_app exam-sessions
+        fresh_topic exam-taps 1
+        fresh_topic exam-session-counts 1 --config retention.ms=-1
+        printf 'u1,2026-01-01T08:00:00Z\nu2,2026-01-01T08:00:10Z\nu1,2026-01-01T08:00:20Z\nu1,2026-01-01T08:01:30Z\n' | $kbin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-taps --reader-property parse.key=true --reader-property key.separator=, >/dev/null 2>&1
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`windowedBy(SessionWindows.ofInactivityGapWithNoGrace(Duration.ofSeconds(30))).count()`"
+        - "The label: `w.key() + \" \" + TIME.format(w.window().startTime()) + \"-\" + TIME.format(w.window().endTime())` with `DateTimeFormatter.ISO_LOCAL_TIME.withZone(ZoneOffset.UTC)`."
+      checks:
+        - name: exam-session-counts, read as a table, holds the three sessions
+          run: |
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) if (c[k] != "null") print k "=" c[k]}' | sort
+          expect: |
+            u1 08:00:00-08:00:20=2
+            u1 08:01:30-08:01:30=1
+            u2 08:00:10-08:00:10=1
+          within: 90
+        - name: the merged session's first version was deleted with a tombstone
+          run: |
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '$1 == "u1 08:00:00-08:00:00" && $2 == "null"' | wc -l
+          expect: "1"
+      solution: |
+        cat > ~/lab/streams/ExamSessions.java <<'EOF'
+        import org.apache.kafka.clients.consumer.ConsumerRecord;
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.Consumed;
+        import org.apache.kafka.streams.kstream.SessionWindows;
+        import org.apache.kafka.streams.kstream.Windowed;
+        import org.apache.kafka.streams.processor.TimestampExtractor;
+
+        import java.time.Duration;
+        import java.time.Instant;
+        import java.time.ZoneOffset;
+        import java.time.format.DateTimeFormatter;
+        import java.util.Properties;
+
+        public class ExamSessions {
+            static final DateTimeFormatter TIME = DateTimeFormatter.ISO_LOCAL_TIME.withZone(ZoneOffset.UTC);
+
+            public static class EventTime implements TimestampExtractor {
+                @Override
+                public long extract(ConsumerRecord<Object, Object> record, long partitionTime) {
+                    return Instant.parse((String) record.value()).toEpochMilli();
+                }
+            }
+
+            static String label(Windowed<String> w) {
+                return w.key() + " " + TIME.format(w.window().startTime()) + "-" + TIME.format(w.window().endTime());
+            }
+
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-sessions");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+                props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                builder.stream("exam-taps", Consumed.with(Serdes.String(), Serdes.String()).withTimestampExtractor(new EventTime()))
+                    .groupByKey()
+                    .windowedBy(SessionWindows.ofInactivityGapWithNoGrace(Duration.ofSeconds(30)))
+                    .count()
+                    .toStream((window, count) -> label(window))
+                    .mapValues(count -> count == null ? null : count.toString())
+                    .to("exam-session-counts");
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/ExamSessions.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" ExamSessions > ~/lab/streams/examsessions.log 2>&1 &
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-session-counts --from-beginning --max-messages 5 --timeout-ms 60000 --formatter-property print.key=true 2>/dev/null
+
+    - id: p-staff
+      title: A foreign-key join that follows its table
+      goal: |
+        `exam-depts` holds departments keyed by id (`d1` is `sales`, `d2` is `ops`), and `exam-staff` holds employees keyed by id, each value `<department id> <name>`. Write `ExamStaff.java` with `application.id` `exam-staff`, state under `~/lab/streams/state` and the record cache off, that joins each employee with their department's name by the department id in the value and writes `<name> in <department>` to `exam-staff-named`, keyed by employee id. Once it has written all three employees, rename `d1` to `research` by sending the record `d1:research` to `exam-depts`.
+      setup: |
+        @include shared/streams.sh
+        stop_app ExamStaff
+        drop_app exam-staff
+        fresh_topic exam-depts 1
+        fresh_topic exam-staff 1
+        fresh_topic exam-staff-named 1
+        printf 'd1:sales\nd2:ops\n' | $kbin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-depts --reader-property parse.key=true --reader-property key.separator=: >/dev/null 2>&1
+        printf 'e1:d1 ana\ne2:d2 ben\ne3:d1 cy\n' | $kbin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-staff --reader-property parse.key=true --reader-property key.separator=: >/dev/null 2>&1
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`staff.join(depts, v -> v.split(\" \")[0], (person, dept) -> person.split(\" \")[1] + \" in \" + dept).toStream().to(...)`"
+        - "Send the rename with the console producer and `--reader-property parse.key=true --reader-property key.separator=:`."
+      checks:
+        - name: exam-staff-named, read as a table, has both d1 employees in research
+          run: |
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-staff-named --from-beginning --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
+          expect: |
+            e1=ana in research
+            e2=ben in ops
+            e3=cy in research
+          within: 90
+        - name: the application created the foreign-key join's subscription topics
+          run: kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -c '^exam-staff-.*SUBSCRIPTION-\(REGISTRATION\|RESPONSE\).*-topic$'
+          expect: "2"
+      solution: |
+        cat > ~/lab/streams/ExamStaff.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.KTable;
+
+        import java.util.Properties;
+
+        public class ExamStaff {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-staff");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.COMMIT_INTERVAL_MS_CONFIG, 1000);
+                props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                KTable<String, String> depts = builder.table("exam-depts");
+                KTable<String, String> staff = builder.table("exam-staff");
+                staff.join(depts,
+                           person -> person.split(" ")[0],
+                           (person, dept) -> person.split(" ")[1] + " in " + dept)
+                     .toStream()
+                     .to("exam-staff-named");
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/ExamStaff.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" ExamStaff > ~/lab/streams/examstaff.log 2>&1 &
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-staff-named --from-beginning --max-messages 3 --timeout-ms 60000 --formatter-property print.key=true 2>/dev/null
+        printf 'd1:research\n' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-depts --reader-property parse.key=true --reader-property key.separator=:
+
+    - id: p-eos
+      title: An exactly-once count
+      goal: |
+        `exam-events` holds six events keyed by account. Write `ExamEos.java` with `application.id` `exam-eos`, state under `~/lab/streams/state`, the record cache off and `processing.guarantee` `exactly_once_v2`, that counts events per account into a store named `events` and writes each count as text to `exam-event-counts`.
+      setup: |
+        @include shared/streams.sh
+        stop_app ExamEos
+        drop_app exam-eos
+        fresh_topic exam-events 1
+        fresh_topic exam-event-counts 1
+        printf 'x:1\ny:1\nx:1\nz:1\nx:1\ny:1\n' | $kbin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exam-events --reader-property parse.key=true --reader-property key.separator=: >/dev/null 2>&1
+        mkdir -p /home/learner/lab/streams
+      hints:
+        - "`props.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2)` and `groupByKey().count(Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as(\"events\"))`."
+      checks:
+        - name: a read_committed reader sees the final counts x 3, y 2, z 1
+          run: |
+            kafka-console-consumer.sh --command-property allow.auto.create.topics=false --bootstrap-server localhost:9092 --topic exam-event-counts --from-beginning --isolation-level read_committed --timeout-ms 8000 --formatter-property print.key=true 2>/dev/null | awk -F'\t' '{c[$1] = $2} END {for (k in c) print k "=" c[k]}' | sort
+          expect: |
+            x=3
+            y=2
+            z=1
+          within: 90
+        - name: exam-eos committed offset 6 on exam-events
+          run: kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-eos 2>/dev/null | awk '$2 == "exam-events" {print $4}'
+          expect: "6"
+          within: 30
+        - name: the counts were written by an exam-eos transactional producer
+          run: |
+            kafka-transactions.sh --bootstrap-server localhost:9092 list 2>/dev/null | awk '$1 ~ /^exam-eos-/ {f = 1} END {print (f ? "found" : "none")}'
+          expect: found
+      solution: |
+        cat > ~/lab/streams/ExamEos.java <<'EOF'
+        import org.apache.kafka.common.serialization.Serdes;
+        import org.apache.kafka.common.utils.Bytes;
+        import org.apache.kafka.streams.KafkaStreams;
+        import org.apache.kafka.streams.StreamsBuilder;
+        import org.apache.kafka.streams.StreamsConfig;
+        import org.apache.kafka.streams.kstream.Materialized;
+        import org.apache.kafka.streams.state.KeyValueStore;
+
+        import java.util.Properties;
+
+        public class ExamEos {
+            public static void main(String[] args) {
+                Properties props = new Properties();
+                props.put(StreamsConfig.APPLICATION_ID_CONFIG, "exam-eos");
+                props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
+                props.put(StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.StringSerde.class);
+                props.put(StreamsConfig.STATE_DIR_CONFIG, System.getProperty("user.home") + "/lab/streams/state");
+                props.put(StreamsConfig.STATESTORE_CACHE_MAX_BYTES_CONFIG, 0);
+                props.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2);
+
+                StreamsBuilder builder = new StreamsBuilder();
+                builder.<String, String>stream("exam-events")
+                    .groupByKey()
+                    .count(Materialized.<String, Long, KeyValueStore<Bytes, byte[]>>as("events"))
+                    .toStream()
+                    .mapValues(count -> Long.toString(count))
+                    .to("exam-event-counts");
+
+                KafkaStreams streams = new KafkaStreams(builder.build(), props);
+                Runtime.getRuntime().addShutdownHook(new Thread(streams::close));
+                streams.start();
+            }
+        }
+        EOF
+        javac -cp '/opt/kafka/libs/*' -d ~/lab/streams/out ~/lab/streams/ExamEos.java
+        java -Xmx128m -cp "/opt/kafka/libs/*:$HOME/lab/streams/out" ExamEos > ~/lab/streams/exameos.log 2>&1 &
+        kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic exam-event-counts --from-beginning --isolation-level read_committed --max-messages 6 --timeout-ms 60000 --formatter-property print.key=true 2>/dev/null

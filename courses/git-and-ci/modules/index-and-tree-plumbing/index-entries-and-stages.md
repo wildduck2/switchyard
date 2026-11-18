@@ -1,7 +1,7 @@
 ---
 id: index-entries-and-stages
 title: "Index entries and stages"
-summary: "The index is a sorted list of entries, and every column in it means something: a mode that makes the executable bit part of the content, an object name, a stage number that is zero except during a merge, and a block of cached `stat` data that lets `git status` answer without hashing a single file. This lesson reads all of it with `git ls-files --stage --debug`, then separates the two flags people confuse — `--assume-unchanged`, a promise you make to Git, from skip-worktree, the instruction sparse checkout gives it."
+summary: "The index is a sorted list of entries, and every column in it means something: a mode that makes the executable bit part of the content, an object name, a stage number that is zero except during a merge, and a block of cached `stat` data that lets `git status` answer without hashing a single file. This lesson reads all of it with `git ls-files --stage --debug`, then separates the two flags people confuse: `--assume-unchanged`, a promise you make to Git, from skip-worktree, the instruction sparse checkout gives it."
 minutes: 95
 objectives:
   - "Read mode, object name, stage and path from `git ls-files --stage`"
@@ -33,7 +33,7 @@ resources:
 
 ## A list, with columns
 
-The index is not a diff and not a staging *area* in any spatial sense. It is a single file, `.git/index`, holding a sorted list of entries — one per path Git is tracking — and each entry carries a mode, an object name, a stage number, the path, and a block of cached `stat` data about the file on disk.
+The index is not a diff and not a staging *area* in any spatial sense. It is a single file, `.git/index`, holding a sorted list of entries (one per path Git is tracking) and each entry carries a mode, an object name, a stage number, the path, and a block of cached `stat` data about the file on disk.
 
 Everything `git add`, `git status`, `git commit` and `git checkout` do is reading and rewriting that list. This lesson reads it directly.
 
@@ -69,16 +69,16 @@ $ git ls-files --stage
 120000 7ec9b2233f8f7e9b5a970dc10ebe6108b5e6e785 0	today
 ```
 
-`git ls-files` alone prints paths. `--stage` prints the whole entry: **mode, object name, stage number, path** — and the stage number is zero on every line, which is what "no merge in progress" looks like.
+`git ls-files` alone prints paths. `--stage` prints the whole entry: **mode, object name, stage number, path**, and the stage number is zero on every line, which is what "no merge in progress" looks like.
 
 ## The modes
 
 Four modes appear in a Git index, and the list is deliberately short:
 
-- `100644` — an ordinary file.
-- `100755` — an executable file.
-- `120000` — a symbolic link.
-- `040000` — a directory, which appears only in a sparse index, later in this lesson.
+- `100644`: an ordinary file.
+- `100755`: an executable file.
+- `120000`: a symbolic link.
+- `040000`: a directory, which appears only in a sparse index, later in this lesson.
 
 A fifth, `160000`, is a gitlink: a submodule's recorded commit, which [[submodules-and-vendoring]] covers. There is no mode for a group-writable file or a setuid bit; Git records exactly one bit of permission, the executable one, and nothing else.
 
@@ -147,7 +147,7 @@ $ git ls-files --stage --debug hours.md
   size: 24	flags: 0
 ```
 
-Watch what happened. `touch` changed the file's modification time without changing a byte of its contents. Immediately afterwards the index still held the old `mtime` — nothing updates an index entry just because a file changed. Then `git status` ran, found the cached `stat` no longer matching, read the file, hashed it, got the same object name as before, and wrote the fresh `mtime` back into the index.
+Watch what happened. `touch` changed the file's modification time without changing a byte of its contents. Immediately afterwards the index still held the old `mtime`: nothing updates an index entry just because a file changed. Then `git status` ran, found the cached `stat` no longer matching, read the file, hashed it, got the same object name as before, and wrote the fresh `mtime` back into the index.
 
 So the object name never moved, `git status` printed nothing, and the index quietly got a new stat block. That is also why a `git status` immediately after a large checkout is slow and the next one is fast: the first one is repairing the stat cache.
 
@@ -179,10 +179,10 @@ $ rm notes.md
 
 `-v` puts a letter in front of each path. The four in that block cover nearly every case you will see:
 
-- `H` — cached: an ordinary entry.
-- `R` — removed: the entry is in the index, the file is gone from the working tree.
-- `?` — other: not in the index at all, shown only because `--others` asked for untracked paths.
-- `h` — the lowercase of `H`, which is the next section's subject.
+- `H` is cached: an ordinary entry.
+- `R` is removed: the entry is in the index, the file is gone from the working tree.
+- `?` is other: not in the index at all, shown only because `--others` asked for untracked paths.
+- `h`: the lowercase of `H`, which is the next section's subject.
 
 Lowercase means assume-unchanged. `M` means unmerged, and it appears at the end of this lesson. [[inspecting-history]] is where the porcelain equivalents of all this live; `ls-files -v` is the version a script can rely on.
 
@@ -208,9 +208,9 @@ $ git status --short
 $ git checkout -- hours.md
 ```
 
-`git update-index --assume-unchanged` sets a bit in the index entry, and the letter goes lowercase. From then on Git takes the entry's word for it: the file was edited on disk, `git status` printed nothing, `git diff --stat` printed nothing. Clearing the bit made the modification appear at once — it had been there the whole time, unlooked-at.
+`git update-index --assume-unchanged` sets a bit in the index entry, and the letter goes lowercase. From then on Git takes the entry's word for it: the file was edited on disk, `git status` printed nothing, `git diff --stat` printed nothing. Clearing the bit made the modification appear at once: it had been there the whole time, unlooked-at.
 
-The bit is a promise in one direction only: you are telling Git *this file will not change, so do not bother checking it*. It is not a way to ignore a tracked file. Git is free to clear the bit whenever an operation rewrites the entry, and a merge, a checkout or a pull that touches the path will do exactly that — at which point the change you were hiding is suddenly real, usually at the least convenient moment. Its honest use is performance on a filesystem where stat-ing a huge tree is slow, and even then [[sparse-and-partial]] and [[packs-and-performance]] offer better tools.
+The bit is a promise in one direction only: you are telling Git *this file will not change, so do not bother checking it*. It is not a way to ignore a tracked file. Git is free to clear the bit whenever an operation rewrites the entry, and a merge, a checkout or a pull that touches the path will do exactly that, at which point the change you were hiding is suddenly real, usually at the least convenient moment. Its honest use is performance on a filesystem where stat-ing a huge tree is slow, and even then [[sparse-and-partial]] and [[packs-and-performance]] offer better tools.
 
 ## An instruction you give Git
 
@@ -242,7 +242,7 @@ $ git status --short
 $ git checkout -- mill/wheels.md
 ```
 
-Skip-worktree reads the same way in `ls-files -v` — a letter, `S` — and hides a modification just as thoroughly. The difference is in the other direction: it tells Git *the working-tree copy of this path is not under your control; do not write it, and do not trust it*.
+Skip-worktree reads the same way in `ls-files -v` (a letter, `S`) and hides a modification just as thoroughly. The difference is in the other direction: it tells Git *the working-tree copy of this path is not under your control; do not write it, and do not trust it*.
 
 The proof is in the `git add`. Asking Git to stage a skip-worktree path does not quietly work: it printed `The following paths and/or pathspecs matched paths that exist outside of your sparse-checkout definition, so will not be updated in the index`, suggested `--sparse` if that is really what you meant, and exited 1. Nothing was staged. Clearing the bit with `--no-skip-worktree` brought the modification back into view, exactly as clearing assume-unchanged did.
 
@@ -271,7 +271,7 @@ $ git sparse-checkout list
 bakery
 ```
 
-`git sparse-checkout set bakery` removed `mill/` from the working tree — the directory is simply not there in `ls` — and the way it did so was to set skip-worktree on `mill/wheels.md`. The index still has the entry, with its mode and its object name; `git sparse-checkout list` reports the cone that decides which paths are in.
+`git sparse-checkout set bakery` removed `mill/` from the working tree (the directory is simply not there in `ls`) and the way it did so was to set skip-worktree on `mill/wheels.md`. The index still has the entry, with its mode and its object name; `git sparse-checkout list` reports the cone that decides which paths are in.
 
 ```console runnable
 $ git sparse-checkout init --cone --sparse-index
@@ -302,9 +302,9 @@ With `--sparse-index`, the index itself gets smaller: instead of one entry per e
 
 Stage zero means "agreed". During a conflicted merge, Git keeps three entries for the contested path instead of one, and their stage numbers are the conflict:
 
-- stage 1 — the merge base, the version both sides started from.
-- stage 2 — ours, the version on the branch being merged into.
-- stage 3 — theirs, the version being merged in.
+- stage 1: the merge base, the version both sides started from.
+- stage 2: ours, the version on the branch being merged into.
+- stage 3: theirs, the version being merged in.
 
 The lab's second repository is sitting in exactly that state.
 
@@ -342,9 +342,9 @@ $ git cat-file -p :3:hours.md
 The yard opens at four in summer.
 ```
 
-`UU` in the porcelain status, three entries for `hours.md` in the index, and `git ls-files -u` showing only the unmerged ones — which is how a script finds the conflicts without parsing anything human-readable. `git ls-files -v` marks all three `M`.
+`UU` in the porcelain status, three entries for `hours.md` in the index, and `git ls-files -u` showing only the unmerged ones, which is how a script finds the conflicts without parsing anything human-readable. `git ls-files -v` marks all three `M`.
 
-The `:<n>:<path>` syntax reads a stage directly: `:1:hours.md` is the base text, `:2:` is ours, `:3:` is theirs. No temporary files, no merge tool, no working-tree copy involved — the three versions are in the index, and that is what every conflict-resolution command in [[merge-engine]] is working with.
+The `:<n>:<path>` syntax reads a stage directly: `:1:hours.md` is the base text, `:2:` is ours, `:3:` is theirs. No temporary files, no merge tool, no working-tree copy involved: the three versions are in the index, and that is what every conflict-resolution command in [[merge-engine]] is working with.
 
 ```console runnable
 $ git checkout --ours hours.md
@@ -361,7 +361,7 @@ H hours.md
 $ git status --short
 ```
 
-Resolving is nothing more than replacing three entries with one at stage zero. `git checkout --ours hours.md` wrote stage 2 into the working tree, `git add` put it in the index at stage zero, the three unmerged entries vanished, and `ls-files -v` is back to `H`. Status is silent here because stage 2 was already what `HEAD` contained — resolving to theirs instead would have left a staged modification to commit.
+Resolving is nothing more than replacing three entries with one at stage zero. `git checkout --ours hours.md` wrote stage 2 into the working tree, `git add` put it in the index at stage zero, the three unmerged entries vanished, and `ls-files -v` is back to `H`. Status is silent here because stage 2 was already what `HEAD` contained. Resolving to theirs instead would have left a staged modification to commit.
 
 ```console runnable
 $ git ls-files --stage | wc -l
@@ -417,7 +417,7 @@ title: Hide a change with assume-unchanged
 goal: |
   Work in `~/lab/index-and-tree-plumbing/assume/book`.
 
-  Set the assume-unchanged bit on `bakery/cakes.md`, then replace its contents with the single line `Cakes on Friday and Saturday.` — and leave both in place, so that `git status` reports nothing at all.
+  Set the assume-unchanged bit on `bakery/cakes.md`, then replace its contents with the single line `Cakes on Friday and Saturday.`, and leave both in place, so that `git status` reports nothing at all.
 
   Write the letter that `git ls-files -v` now prints for that path, and nothing else, into `~/lab/index-and-tree-plumbing/assume/letter.txt`.
 hints:
@@ -495,7 +495,7 @@ title: Collapse the stages to one entry
 goal: |
   Work in `~/lab/index-and-tree-plumbing/collapse/book`, which is sitting in a conflicted merge.
 
-  Resolve `hours.md` by taking the incoming version — the one being merged in — and leave the index holding a single stage-zero entry for that path. Do not commit the merge.
+  Resolve `hours.md` by taking the incoming version (the one being merged in) and leave the index holding a single stage-zero entry for that path. Do not commit the merge.
 hints:
   - 'The incoming version is stage 3, which `git checkout --theirs` writes out.'
   - '`git add` is what replaces the three entries with one.'
@@ -534,7 +534,7 @@ solution: |
 id: index-mode-meaning
 question: "`git status` reports `hours.md` as modified, but `git diff` shows no changed lines. What is the most likely explanation?"
 options:
-  - text: "The file's executable bit changed — the mode is part of the index entry, so Git calls that a modification"
+  - text: "The file's executable bit changed: the mode is part of the index entry, so Git calls that a modification"
     correct: true
   - text: "The index is corrupt and needs `git read-tree HEAD`"
   - text: "The file's mtime changed, which Git reports as a modification"
@@ -553,7 +553,7 @@ options:
   - text: "Because a commit records the timestamps of every file it contains"
   - text: "To detect whether another process is editing the file"
 explain: |
-  The cached block is a shortcut, nothing more. A commit stores no timestamps or ownership for files, and a checkout restores none — the only thing the cache does is let a status answer about thousands of files by comparing stat data, reading only the handful whose stat no longer matches.
+  The cached block is a shortcut, nothing more. A commit stores no timestamps or ownership for files, and a checkout restores none: the only thing the cache does is let a status answer about thousands of files by comparing stat data, reading only the handful whose stat no longer matches.
 ```
 
 ```quiz
@@ -573,11 +573,11 @@ explain: |
 id: index-stages
 question: "During a conflicted merge, `git ls-files -u` prints three entries for one path. What are they?"
 options:
-  - text: "Stage 1 the merge base, stage 2 ours, stage 3 theirs — readable individually as `:1:<path>`, `:2:<path>` and `:3:<path>`"
+  - text: "Stage 1 the merge base, stage 2 ours, stage 3 theirs: readable individually as `:1:<path>`, `:2:<path>` and `:3:<path>`"
     correct: true
   - text: "Three attempts at an automatic merge, best first"
   - text: "The file before, during and after conflict markers were written"
   - text: "One entry per branch involved, in the order the merge named them"
 explain: |
-  A conflicted path has no agreed content, so Git keeps all three inputs in the index under stage numbers instead of one entry at stage zero. Resolution means putting a single stage-zero entry in their place, which is all `git add` does to a conflicted file — and until that happens, `git commit` refuses.
+  A conflicted path has no agreed content, so Git keeps all three inputs in the index under stage numbers instead of one entry at stage zero. Resolution means putting a single stage-zero entry in their place, which is all `git add` does to a conflicted file, and until that happens, `git commit` refuses.
 ```

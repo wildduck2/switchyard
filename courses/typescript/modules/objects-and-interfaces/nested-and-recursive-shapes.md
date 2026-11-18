@@ -20,11 +20,11 @@ resources:
   - title: "MDN: Array.prototype.reduce"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce
     kind: reference
-    note: "The fold used to sum a tree's children in this lesson. Worth knowing well — it is the workhorse for turning a collection into a single value."
+    note: "The fold used to sum a tree's children in this lesson. Worth knowing well: it is the workhorse for turning a collection into a single value."
   - title: "MDN: JSON"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON
     kind: docs
-    note: "JSON is the canonical recursive shape — an object of values that are themselves objects, arrays or primitives. A recursive type is how you describe it precisely; the recursive-and-variadic-types module does exactly that."
+    note: "JSON is the canonical recursive shape, an object of values that are themselves objects, arrays or primitives. A recursive type is how you describe it precisely; the recursive-and-variadic-types module does exactly that."
 ---
 
 ## Nesting one shape in another
@@ -56,11 +56,11 @@ $ node nested.ts
 Ada London
 ```
 
-`User` has an `address` whose type is the `Address` interface. You reach a nested member by chaining keys: `u.address.city`. Composing from named pieces beats one giant inline type — `Address` can be reused on an `Order` or a `Company`, and each piece stays small enough to understand on its own.
+`User` has an `address` whose type is the `Address` interface. You reach a nested member by chaining keys: `u.address.city`. Composing from named pieces beats one giant inline type. `Address` can be reused on an `Order` or a `Company`, and each piece stays small enough to understand on its own.
 
 ## A shape that refers to itself
 
-A shape can name itself in its own definition. That is how you describe something recursive — a value whose parts are the same kind of value. A tree node holds a value and a list of child nodes, each of which is another tree node:
+A shape can name itself in its own definition. That is how you describe something recursive: a value whose parts are the same kind of value. A tree node holds a value and a list of child nodes, each of which is another tree node:
 
 ```console runnable
 $ cat > tree.ts <<'EOF'
@@ -85,9 +85,9 @@ $ node tree.ts
 10
 ```
 
-`children: TreeNode[]` is the self-reference — a `TreeNode` contains an array of `TreeNode`. The compiler is happy to let a type mention itself. The recursion *terminates* because a leaf has `children: []`, an empty array, so there is nothing more to descend into. The `sum` function mirrors the shape: it adds the node's own `value` to the sum of its children, calling itself on each child. The total is `1 + 2 + 3 + 4`, which is `10`.
+`children: TreeNode[]` is the self-reference: a `TreeNode` contains an array of `TreeNode`. The compiler is happy to let a type mention itself. The recursion *terminates* because a leaf has `children: []`, an empty array, so there is nothing more to descend into. The `sum` function mirrors the shape: it adds the node's own `value` to the sum of its children, calling itself on each child. The total is `1 + 2 + 3 + 4`, which is `10`.
 
-The thing that makes a recursive shape safe is a way to *stop*: an array that can be empty, or an optional member that can be absent (`parent?: TreeNode`). Without a base case the data would have to be infinite. The deep end of self-referential types — JSON values, linked lists, type-level recursion — is the [[recursive-and-variadic-types]] module; here the point is simply that a shape may name itself.
+The thing that makes a recursive shape safe is a way to *stop*: an array that can be empty, or an optional member that can be absent (`parent?: TreeNode`). Without a base case the data would have to be infinite. The deep end of self-referential types (JSON values, linked lists, type-level recursion) is the [[recursive-and-variadic-types]] module; here the point is simply that a shape may name itself.
 
 ```quiz
 id: nrs-recursion-terminates
@@ -105,7 +105,7 @@ explain: "A recursive shape needs a base case. Here it is the empty `children` a
 - **Writing one giant inline type.** Deeply nested inline braces are unreadable and unreusable. Name each level as its own interface and compose them.
 - **A recursive shape with no base case.** If every node must have a child, the data is infinite. Allow an empty array or an optional member so recursion can stop.
 - **Confusing a recursive type with infinite recursion at runtime.** The *type* references itself; a *walk* of the data still needs a base case in the data, or your function loops forever.
-- **Forgetting that nesting reaches deep.** `u.address.city` is three levels; if `address` were optional you would need `u.address?.city`. Optional members and chains interact — mind the `undefined`.
+- **Forgetting that nesting reaches deep.** `u.address.city` is three levels; if `address` were optional you would need `u.address?.city`. Optional members and chains interact: mind the `undefined`.
 ```
 
 ## Practice

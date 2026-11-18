@@ -1,7 +1,7 @@
 ---
 id: key-remapping-with-as
 title: "Key remapping with as"
-summary: "By default a mapped type keeps each key's name. An `as` clause changes that: `[K in keyof T as NewKey]` lets you rename every key — most often with a template literal type like `` `get${Capitalize<K>}` `` — or drop a key entirely by remapping it to `never`. Renaming builds types like a getter interface from a data shape; filtering with `never` keeps only the keys you want, such as the non-method members of a type. This lesson does both, and reads each result back from the error the compiler prints when a value does not match."
+summary: "By default a mapped type keeps each key's name. An `as` clause changes that: `[K in keyof T as NewKey]` lets you rename every key (most often with a template literal type like `` `get${Capitalize<K>}` ``), or drop a key entirely by remapping it to `never`. Renaming builds types like a getter interface from a data shape; filtering with `never` keeps only the keys you want, such as the non-method members of a type. This lesson does both, and reads each result back from the error the compiler prints when a value does not match."
 minutes: 25
 objectives:
   - "Rename every key of a mapped type with an `as` clause"
@@ -29,7 +29,7 @@ resources:
 
 ## Renaming keys
 
-An `as` clause sits after the key binding and replaces each key with whatever type you write. The new key is usually computed from the old one with a **template literal type** — a string type with `${...}` holes, where `Capitalize<K>` upper-cases the first letter. Build a getter interface from a plain data type:
+An `as` clause sits after the key binding and replaces each key with whatever type you write. The new key is usually computed from the old one with a **template literal type**: a string type with `${...}` holes, where `Capitalize<K>` upper-cases the first letter. Build a getter interface from a plain data type:
 
 ```console runnable
 $ mkdir -p ~/lab/mapped-types
@@ -53,7 +53,7 @@ type Getters = {
 };
 ```
 
-The `as` clause renames each key: `name` becomes `getName`, `age` becomes `getAge`, and each value becomes a function returning the original type. The `string & K` is a small necessity — `K` ranges over `string | number | symbol`, and `Capitalize` needs a `string`, so intersecting with `string` narrows it. To see the resolved keys, make a value that is missing them:
+The `as` clause renames each key: `name` becomes `getName`, `age` becomes `getAge`, and each value becomes a function returning the original type. The `string & K` is a small necessity: `K` ranges over `string | number | symbol`, and `Capitalize` needs a `string`, so intersecting with `string` narrows it. To see the resolved keys, make a value that is missing them:
 
 ```console runnable
 $ cat > getters.ts <<'EOF'
@@ -66,7 +66,7 @@ $ tsc --noEmit getters.ts
 getters.ts(3,7): error TS2739: Type '{}' is missing the following properties from type 'Getters': getAge, getName
 ```
 
-The error lists `getAge` and `getName` — proof the keys were renamed. A template literal in the `as` clause is the standard way to derive one interface's names from another's.
+The error lists `getAge` and `getName`: proof the keys were renamed. A template literal in the `as` clause is the standard way to derive one interface's names from another's.
 
 ```quiz
 id: mt-as-rename
@@ -82,7 +82,7 @@ explain: "The `as` clause replaces the key with the template literal result. `Ca
 
 ## Filtering keys with never
 
-The `as` clause has a second, equally important use: remap a key to `never` and it disappears from the result. Pair that with a conditional type — `Condition ? never : K` — and you keep only the keys that fail the condition. A classic use is stripping the method members from a type, keeping the data:
+The `as` clause has a second, equally important use: remap a key to `never` and it disappears from the result. Pair that with a conditional type (`Condition ? never : K`) and you keep only the keys that fail the condition. A classic use is stripping the method members from a type, keeping the data:
 
 ```console runnable
 $ cat > dataonly.ts <<'EOF'
@@ -117,13 +117,13 @@ $ tsc --noEmit dataonly.ts
 dataonly.ts(3,43): error TS2353: Object literal may only specify known properties, and 'onSave' does not exist in type 'DataOnly'.
 ```
 
-`onSave` "does not exist in type `DataOnly`" — it was filtered out, along with `onLoad`, because both are functions. The conditional in the `as` clause (`extends ... ? never : K`) is a preview of [[conditional-types]]; here it only decides, per key, between keeping the name and erasing it.
+`onSave` "does not exist in type `DataOnly`". It was filtered out, along with `onLoad`, because both are functions. The conditional in the `as` clause (`extends ... ? never : K`) is a preview of [[conditional-types]]; here it only decides, per key, between keeping the name and erasing it.
 
 ```mistakes
 - **Forgetting `string & K` before `Capitalize`.** `K` can be `string | number | symbol`, but `Capitalize` needs a `string`. Intersect with `string` first, or the compiler rejects the template.
 - **Thinking `as` changes the value type.** The `as` clause renames or removes the *key*. The value is still whatever you write after the colon; change that separately.
-- **Expecting a removed key to error loudly.** Remapping to `never` silently drops the key — there is no warning. If a key you expected is missing, check whether an `as ... ? never` condition matched it.
-- **Writing the filter condition backwards.** `extends Function ? never : K` *drops* functions. Swap the branches — `extends Function ? K : never` — to keep only the functions instead.
+- **Expecting a removed key to error loudly.** Remapping to `never` silently drops the key. There is no warning. If a key you expected is missing, check whether an `as ... ? never` condition matched it.
+- **Writing the filter condition backwards.** `extends Function ? never : K` *drops* functions. Swap the branches (`extends Function ? K : never`) to keep only the functions instead.
 ```
 
 ## Practice

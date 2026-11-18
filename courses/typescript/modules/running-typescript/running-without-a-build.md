@@ -1,7 +1,7 @@
 ---
 id: running-without-a-build
 title: Running without a build
-summary: "You do not have to compile to a .js file before running. Modern Node strips the types out of a .ts file and runs it directly, and tsx does the same with a transform that handles more. Both are fast because they skip type-checking entirely — which is the catch, and the reason tsc still has a job. You will also meet the line between syntax that can simply be erased and syntax that cannot."
+summary: "You do not have to compile to a .js file before running. Modern Node strips the types out of a .ts file and runs it directly, and tsx does the same with a transform that handles more. Both are fast because they skip type-checking entirely, which is the catch, and the reason tsc still has a job. You will also meet the line between syntax that can simply be erased and syntax that cannot."
 minutes: 25
 objectives:
   - Run a .ts file directly with node, with no separate compile step
@@ -24,7 +24,7 @@ resources:
   - title: "tsx on GitHub"
     url: https://github.com/privatenumber/tsx
     kind: docs
-    note: "The runner used for the test and tooling lessons later. Read what it adds over node and what it still does not do — type-checking."
+    note: "The runner used for the test and tooling lessons later. Read what it adds over node and what it still does not do: type-checking."
 ---
 
 ## Running the source directly
@@ -46,7 +46,7 @@ $ node run.ts
 count is 7
 ```
 
-No `tsc`, no `.js` file, no build. Node saw the `.ts` extension, removed the `: number` annotation — the only non-JavaScript part — and ran the rest. This is called **type stripping**, and it has been built into Node since version 22.18; on an older Node you would add the `--experimental-strip-types` flag to switch it on. The sandbox's Node has it on by default, which is why the bare `node run.ts` worked.
+No `tsc`, no `.js` file, no build. Node saw the `.ts` extension, removed the `: number` annotation (the only non-JavaScript part) and ran the rest. This is called **type stripping**, and it has been built into Node since version 22.18; on an older Node you would add the `--experimental-strip-types` flag to switch it on. The sandbox's Node has it on by default, which is why the bare `node run.ts` worked.
 
 Here is the crucial thing about it. Node strips the types; it does **not check them**. Watch what happens with a file that has a real type error:
 
@@ -60,7 +60,7 @@ $ node bad.ts
 not a number
 ```
 
-Node printed `not a number` and did not complain. It erased the `: number`, which left `const x = "not a number"` — perfectly good JavaScript — and ran it. The type error was never seen, because **nothing type-checked the file**. The checker is `tsc`, and it is still there to catch exactly this:
+Node printed `not a number` and did not complain. It erased the `: number`, which left `const x = "not a number"` (perfectly good JavaScript) and ran it. The type error was never seen, because **nothing type-checked the file**. The checker is `tsc`, and it is still there to catch exactly this:
 
 ```console runnable
 $ tsc --noEmit bad.ts
@@ -83,7 +83,7 @@ explain: "Node's type stripping removes annotations and runs the remaining JavaS
 
 ## tsx: a runner that transforms more
 
-`tsx` is a separate runner, installed in this sandbox, that also executes `.ts` files directly — and runs the same whether your Node is new or old, because it does the transforming itself with a fast bundler (esbuild) rather than relying on Node's built-in stripping:
+`tsx` is a separate runner, installed in this sandbox, that also executes `.ts` files directly, and runs the same whether your Node is new or old, because it does the transforming itself with a fast bundler (esbuild) rather than relying on Node's built-in stripping:
 
 ```console runnable
 $ tsx run.ts
@@ -93,11 +93,11 @@ $ tsx bad.ts
 not a number
 ```
 
-Same results, and — note — `tsx bad.ts` also printed `not a number` without objecting. **tsx does not type-check either.** Like Node, it erases the types and runs; it is a runner, not a checker. The difference between tsx and Node's stripping is not checking — neither checks — but *how much syntax they handle*, which the next section shows.
+Same results, and, note, `tsx bad.ts` also printed `not a number` without objecting. **tsx does not type-check either.** Like Node, it erases the types and runs; it is a runner, not a checker. The difference between tsx and Node's stripping is not checking (neither checks) but *how much syntax they handle*, which the next section shows.
 
 ## Erasable syntax, and syntax that is not
 
-Type stripping works by deleting the type parts and leaving the rest. That only works when the type parts can be *cleanly deleted* with nothing left to compute at runtime. A `: number` annotation, an `interface`, a `type` alias — all pure types, all erasable. But a few TypeScript constructs are not just types: they generate real JavaScript. An `enum` is the classic one — it builds an object at runtime — and Node's strip-only mode refuses it rather than guess:
+Type stripping works by deleting the type parts and leaving the rest. That only works when the type parts can be *cleanly deleted* with nothing left to compute at runtime. A `: number` annotation, an `interface`, a `type` alias, all pure types, all erasable. But a few TypeScript constructs are not just types: they generate real JavaScript. An `enum` is the classic one (it builds an object at runtime) and Node's strip-only mode refuses it rather than guess:
 
 ```console runnable
 $ cat > colors.ts <<'EOF'
@@ -143,7 +143,7 @@ options:
   - text: "A runner (node or tsx) for the running, plus `tsc --noEmit` for the checking"
     correct: true
   - "`tsc app.ts`, since compiling also runs the program"
-explain: "Runners execute by erasing types and never check them; `tsc --noEmit` checks and never runs. You need both: the runner for output, the checker for safety. `tsc app.ts` only emits JavaScript — it does not run anything."
+explain: "Runners execute by erasing types and never check them; `tsc --noEmit` checks and never runs. You need both: the runner for output, the checker for safety. `tsc app.ts` only emits JavaScript. It does not run anything."
 ```
 
 ```mistakes
@@ -163,7 +163,7 @@ goal: |
 
   Write `sum.ts` that declares an array of numbers, reduces it to a total, and prints `total: <n>`. The program must type-check cleanly.
 
-  Then confirm it runs three ways: with `node sum.ts`, with `tsx sum.ts`, and — after compiling with `tsc sum.ts` — with `node sum.js`. All three must print the same total line.
+  Then confirm it runs three ways: with `node sum.ts`, with `tsx sum.ts`, and, after compiling with `tsc sum.ts`, with `node sum.js`. All three must print the same total line.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/no-build
 hints:

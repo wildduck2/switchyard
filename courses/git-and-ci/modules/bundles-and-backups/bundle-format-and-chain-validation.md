@@ -66,7 +66,7 @@ Six bundles cut from one six-entry history, and they are the whole lesson:
 
 - `full.bundle` is a complete bundle taken when `main` was at entry 2, with the tag `v1` and `HEAD` in it;
 - `inc1.bundle` carries entries 3 and 4, `inc2.bundle` entries 5 and 6. Together with the full bundle they are a chain;
-- `allv2.bundle` and `allv3.bundle` are the same complete history — all six entries — written in the two bundle versions;
+- `allv2.bundle` and `allv3.bundle` are the same complete history (all six entries) written in the two bundle versions;
 - `odd.bundle` is a copy of `allv3.bundle` with one line of its header edited by hand, which is the only way to get the thing it demonstrates.
 
 `git bundle list-heads` on the first two shows the difference between a complete bundle and an incremental one from the outside: three refs against one. The rest of the lesson is about what the file says on the inside.
@@ -187,9 +187,9 @@ $ head -c 56 depot/allv3.bundle | od -c -A d
 
 Now the same productions in the files themselves.
 
-`full.bundle` opens with `# v2 git bundle`, three reference lines, and an empty line — the LF from the grammar, where the pack begins. `sed` is enough to read it because the header really is text.
+`full.bundle` opens with `# v2 git bundle`, three reference lines, and an empty line: the LF from the grammar, where the pack begins. `sed` is enough to read it because the header really is text.
 
-The incremental bundles each open with a prerequisite line, and it has all three parts the grammar promised: the `-` marker, the object id, and a comment. The comment here is the subject of the prerequisite commit, which `git bundle create` fills in as a courtesy — `yard: entry 2` for the first incremental, `yard: entry 4` for the second — and `git log` confirms it names the commit the id points at. A reader **must ignore** that text. It is a note for the human running `sed` on the file, and nothing in Git parses it; a bundle whose comment says something untrue is still a valid bundle.
+The incremental bundles each open with a prerequisite line, and it has all three parts the grammar promised: the `-` marker, the object id, and a comment. The comment here is the subject of the prerequisite commit, which `git bundle create` fills in as a courtesy (`yard: entry 2` for the first incremental, `yard: entry 4` for the second) and `git log` confirms it names the commit the id points at. A reader **must ignore** that text. It is a note for the human running `sed` on the file, and nothing in Git parses it; a bundle whose comment says something untrue is still a valid bundle.
 
 Then the version comparison, which is as small as it looks: `allv2.bundle` is 1610 bytes and `allv3.bundle` is 1630. Twenty bytes, which is `@object-format=sha1` and its newline. Same history, same refs, same pack, one extra header line declaring the hash algorithm the ids are written in. `od -c` on the first fifty-six bytes shows the signature, the capability and the beginning of the first reference line exactly as the grammar lays them out.
 
@@ -253,13 +253,13 @@ $ rm -rf odd
 
 Two capabilities are defined, and one sentence governs both: *because there is no opportunity for negotiation, unknown capabilities cause git bundle to abort*. Every other Git exchange has a round trip in which both ends say what they support, as [[protocols-and-negotiation]] describes at length. A file has nobody to talk to. So the rule is the only safe one available: if the header asks for something this Git does not understand, refuse the file rather than read half of it.
 
-`object-format` is the one you will meet. `filter` is in the format for a partial-clone-style bundle, and note what `git bundle -h` says the porcelain accepts: `-q`, `--progress`, `--version`, and a file name. There is no `--filter` here. You cannot write a filtered bundle with this command, which makes the capability something a reader must cope with and a writer — this one, at least — cannot produce.
+`object-format` is the one you will meet. `filter` is in the format for a partial-clone-style bundle, and note what `git bundle -h` says the porcelain accepts: `-q`, `--progress`, `--version`, and a file name. There is no `--filter` here. You cannot write a filtered bundle with this command, which makes the capability something a reader must cope with and a writer (this one, at least) cannot produce.
 
 `odd.bundle` is how the abort looks. The file is a byte-for-byte copy of `allv3.bundle` with `@object-format=sha1` replaced by `@frobnicate=yes`, so the pack and every reference line are intact and only the header lies. All three readers refuse it the same way, at the same point, before touching the pack:
 
 - `git bundle verify` prints `error: unknown capability 'frobnicate=yes'` and exits 1;
 - `git bundle list-heads`, which only ever reads the header, the same;
-- `git clone` prints the error twice — once per attempt to read the file — then `fatal: invalid gitfile format`, exits 128, and leaves no directory behind, which is why the `ls` that follows it fails with status 2.
+- `git clone` prints the error twice (once per attempt to read the file) then `fatal: invalid gitfile format`, exits 128, and leaves no directory behind, which is why the `ls` that follows it fails with status 2.
 
 Refusing a file you cannot fully understand is the right behaviour for a transport with no handshake, and it is worth remembering when a backup made by a newer Git refuses to open on an older one.
 
@@ -324,12 +324,12 @@ $ cd /home/learner/lab/bundles-and-backups/chain; pwd
 
 Read the two shapes of the output:
 
-- for a complete bundle it lists the refs and adds `The bundle records a complete history.` — no prerequisites, usable by anybody, including an empty repository;
+- for a complete bundle it lists the refs and adds `The bundle records a complete history.`: no prerequisites, usable by anybody, including an empty repository;
 - for an incremental it lists the ref it carries and then `The bundle requires this ref:` with the prerequisite id. That is a statement about *this* repository: the check passed because `site` has `c1447262`.
 
 `inc2.bundle` against the same repository fails, and the wording is the clearest error message in the whole module: `error: Repository lacks these prerequisite commits:` followed by the id, exit status 1. Nothing is missing from the file; the reader is simply not ready for it.
 
-Then `site` applies `inc1`, moves to entry 4, and the same `verify` on `inc2` now passes. Nothing about the bundle changed. **A bundle verifies against a repository, not in the abstract** — which is why a restore procedure verifies each link of a chain at the moment it is about to apply it, and not all of them up front.
+Then `site` applies `inc1`, moves to entry 4, and the same `verify` on `inc2` now passes. Nothing about the bundle changed. **A bundle verifies against a repository, not in the abstract**, which is why a restore procedure verifies each link of a chain at the moment it is about to apply it, and not all of them up front.
 
 Two practical details:
 
@@ -374,13 +374,13 @@ identical
 
 The last comparison. A bundle is a transport, so `git ls-remote` works on one, and that makes it easy to put the file and the repository restored from it side by side.
 
-`git ls-remote depot/full.bundle` lists three things: `HEAD`, the tag and the branch. `git ls-remote srv.git`, the mirror restored from exactly that file, lists four — the same three, and `refs/tags/v1^{}`. The extra line is the *peeled* tag: the annotated tag object is `650cfb0`, and the commit it points at is `c1447262`, and a real repository advertises both so a client can decide what it wants without fetching the tag object first. A bundle's header has no production for a peeled tag, so the bundle does not offer one. The objects are all in the pack either way; the advertisement is thinner.
+`git ls-remote depot/full.bundle` lists three things: `HEAD`, the tag and the branch. `git ls-remote srv.git`, the mirror restored from exactly that file, lists four: the same three, and `refs/tags/v1^{}`. The extra line is the *peeled* tag: the annotated tag object is `650cfb0`, and the commit it points at is `c1447262`, and a real repository advertises both so a client can decide what it wants without fetching the tag object first. A bundle's header has no production for a peeled tag, so the bundle does not offer one. The objects are all in the pack either way; the advertisement is thinner.
 
 The rest lines up:
 
 - `git ls-remote` on an incremental lists the one ref it carries, and says nothing at all about the prerequisite. An incremental bundle looks, from the outside, exactly like a tiny repository;
 - `--heads` and `--tags` filter a bundle's advertisement the same way they filter a server's;
-- `git ls-remote` on `site` — an ordinary non-bare clone — lists its remote-tracking refs too, because they are refs in that repository like any other;
+- `git ls-remote` on `site` (an ordinary non-bare clone) lists its remote-tracking refs too, because they are refs in that repository like any other;
 - and the last command proves the obvious thing worth proving: the names `ls-remote` advertises from a bundle and the names `git bundle list-heads` reads out of its header are the same set. The orders differ, so both lists are sorted before `diff` compares them. The two commands read the same header through different code: one over the transport machinery, one directly.
 
 [[hosting-and-transports]] is the module for `ls-remote` against a real server, where the same output comes from a process on the other side of a network instead of a file on a disk.
@@ -394,7 +394,7 @@ The four habits worth keeping from the module are small:
 1. cut incrementals with ranges whose right-hand side is a ref, and keep the chain in order;
 2. verify each link against the repository that is about to apply it, and branch on the exit status;
 3. restore a backup bundle with `--mirror`, so no ref hierarchy is quietly dropped;
-4. write down what a bundle does not carry — hooks, config, reflogs, LFS objects, submodule repositories, anybody's uncommitted work — and back those up separately.
+4. write down what a bundle does not carry (hooks, config, reflogs, LFS objects, submodule repositories, anybody's uncommitted work) and back those up separately.
 
 ```task
 id: bfc-read-the-header
@@ -499,7 +499,7 @@ solution: |
 id: bfc-unknown-capability
 title: Watch a reader refuse a capability it does not know
 goal: |
-  `~/lab/bundles-and-backups/broken` holds `yard` and a `depot` in which `odd.bundle` is a copy of `allv3.bundle` with one header line edited by hand. Everything else in the file — every reference line and the whole pack — is untouched.
+  `~/lab/bundles-and-backups/broken` holds `yard` and a `depot` in which `odd.bundle` is a copy of `allv3.bundle` with one header line edited by hand. Everything else in the file (every reference line and the whole pack) is untouched.
 
   Find out how the readers react, and write four files in the lab directory:
 
@@ -585,7 +585,7 @@ solution: |
 id: bfc-twenty-bytes
 question: "Two bundles of the same six-entry history differ by twenty bytes: 1610 for the v2 file and 1630 for the v3 one. What are the twenty bytes, and what are they for?"
 options:
-  - text: "The line `@object-format=sha1` and its newline — a v3 capability that names the hash algorithm the object ids are written in, which a v2 header has no way to express"
+  - text: "The line `@object-format=sha1` and its newline: a v3 capability that names the hash algorithm the object ids are written in, which a v2 header has no way to express"
     correct: true
   - text: "A checksum trailer that lets `git bundle verify` detect truncation without reading the pack"
   - text: "A second copy of the signature line, kept for readers that only understand v2"
@@ -604,20 +604,20 @@ options:
   - text: "The first run was a false negative caused by the missing object being packed rather than loose"
   - text: "Nothing changed; `verify` is non-deterministic and should be run with `--strict`"
 explain: |
-  The file is a constant: a pack plus a header that names what the reader must already have. Verification is a question about the reader, which is why a restore procedure checks each link of a chain at the moment it is about to apply it rather than checking the whole chain up front, and why the exit status — not the text — is the thing a script should branch on. `-q` exists for exactly that script.
+  The file is a constant: a pack plus a header that names what the reader must already have. Verification is a question about the reader, which is why a restore procedure checks each link of a chain at the moment it is about to apply it rather than checking the whole chain up front, and why the exit status, not the text, is the thing a script should branch on. `-q` exists for exactly that script.
 ```
 
 ```quiz
 id: bfc-no-negotiation
 question: "A v3 bundle whose header says `@frobnicate=yes` is refused by `git bundle verify`, by `git bundle list-heads` and by `git clone`, all with `error: unknown capability 'frobnicate=yes'`, even though its pack is intact. Why is refusing the right behaviour?"
 options:
-  - text: "A file has no round trip in which the two ends agree on what they support, so a reader that met an unknown capability could not know what it was being asked to do — the format says unknown capabilities abort"
+  - text: "A file has no round trip in which the two ends agree on what they support, so a reader that met an unknown capability could not know what it was being asked to do: the format says unknown capabilities abort"
     correct: true
   - text: "The capability line is part of the pack checksum, so an edited header makes the pack unreadable"
   - text: "Only `git clone` truly needs to refuse; `verify` and `list-heads` are being over-cautious"
   - text: "Git refuses any bundle it did not write itself, which is what the capability list records"
 explain: |
-  Every other Git exchange begins with both sides advertising what they can do. A bundle is read long after its writer has gone, so there is nobody to ask, and the manual states the consequence plainly: because there is no opportunity for negotiation, unknown capabilities cause `git bundle` to abort. Note where the refusal happens — before the pack is touched, which is why the clone leaves no directory behind. A capability is a requirement, not a hint.
+  Every other Git exchange begins with both sides advertising what they can do. A bundle is read long after its writer has gone, so there is nobody to ask, and the manual states the consequence plainly: because there is no opportunity for negotiation, unknown capabilities cause `git bundle` to abort. Note where the refusal happens: before the pack is touched, which is why the clone leaves no directory behind. A capability is a requirement, not a hint.
 ```
 
 ```quiz
@@ -630,5 +630,5 @@ options:
   - text: "The mirror clone fetched the tag's target from somewhere else, so it has an object the bundle did not"
   - text: "`^{}` marks a ref that failed to restore and is advertised as a placeholder"
 explain: |
-  The objects are identical on both sides — the annotated tag object and the commit it names are in the pack either way. What differs is the advertisement: a server peels its tags so a client can see what a tag resolves to without fetching the tag object first, and the bundle format has no line for it. Checking the names rather than the lines shows the two sources agree: `git ls-remote` on the bundle and `git bundle list-heads` on the same file, both sorted, are the same set.
+  The objects are identical on both sides: the annotated tag object and the commit it names are in the pack either way. What differs is the advertisement: a server peels its tags so a client can see what a tag resolves to without fetching the tag object first, and the bundle format has no line for it. Checking the names rather than the lines shows the two sources agree: `git ls-remote` on the bundle and `git bundle list-heads` on the same file, both sorted, are the same set.
 ```

@@ -1,0 +1,571 @@
+id: hybrid-logical-clocks-exam
+title: "[[hybrid-logical-clocks]] exam: Logical and hybrid clocks"
+intro: |
+  This module's lessons build three logical clocks and measure what each can and cannot tell you: a
+  Lamport clock that orders but cannot detect concurrency, a vector clock that detects it exactly at an
+  O(N) cost, and a hybrid logical clock that stays close to the wall clock while still respecting
+  causality. The practical part rebuilds each clock's evidence lab on the node and captures the run so
+  the checks assert the invariant the clock is meant to guarantee.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-happens-before
+    question: 'In Lamport''s model, what does `a -> b` (a happened-before b) assert?'
+    options:
+      - text: 'That there is a chain of same-process steps and messages carrying information from a to b, so a could have causally influenced b'
+        correct: true
+      - 'That a occurred at an earlier wall-clock time than b, on synchronised clocks'
+      - 'That a and b are in the same process, one immediately after the other'
+      - 'That a and b are concurrent and may be ordered arbitrarily'
+    explain: 'Happened-before is potential causality, defined without any clock: same-process order, a send and its matching receive, or a transitive chain of those. When no chain exists either way the events are concurrent -- causally independent, and unorderable in real time because no information passed between them.'
+
+  - id: e-rule-three
+    question: 'A process with Lamport clock L=4 receives a message stamped m=9. What is the receive event''s timestamp, and why that rule?'
+    options:
+      - text: '10, from max(4, 9) + 1: taking the max pulls the clock past everything the sender had seen, so the receive is strictly larger than the send and causality is preserved'
+        correct: true
+      - '5, from 4 + 1: a receive is just another local event and ignores the incoming timestamp'
+      - '9, the incoming timestamp, since the receiver adopts the sender''s clock exactly'
+      - '13, from 4 + 9: timestamps add so the clock reflects total work'
+    explain: 'Rule 3 is L = max(L, m) + 1. The max jumps the clock to at least the sender''s value and the +1 makes the receive strictly larger than the send, which is exactly what guarantees the clock condition.'
+
+  - id: e-clock-condition-oneway
+    question: 'You are handed two Lamport timestamps, L(a) = 3 < 7 = L(b). What can you conclude?'
+    options:
+      - text: 'Nothing definite: a -> b is possible, but so is a || b (concurrent); a smaller timestamp is consistent with causality or with coincidence'
+        correct: true
+      - 'a definitely happened-before b, since a smaller timestamp means an earlier cause'
+      - 'a and b are definitely concurrent, since their timestamps differ'
+      - 'b definitely happened-before a, since the larger number is the later event'
+    explain: 'The clock condition runs one way: a -> b implies L(a) < L(b), but not the reverse. A smaller number can mean a caused b, or that the two were concurrent and accumulated different counts on separate paths.'
+
+  - id: e-lamport-blind
+    question: 'In the three-process run, `c` is stamped 1 and `b` is stamped 4, yet they are concurrent. What does this show about a Lamport clock?'
+    options:
+      - text: 'It imposes an order (c before b) on two events that had no causal link, so it cannot tell a genuine cause-and-effect from two unrelated events that got different counts'
+        correct: true
+      - 'It detected that c caused b, which the vector clock later confirms'
+      - 'It correctly reports c and b as concurrent because their numbers differ'
+      - 'It assigned them the same number, honestly claiming no order'
+    explain: 'No chain links c and b, so they are concurrent, but the scalar gave c a smaller number simply because fewer events preceded it on its own path. The order is a fiction, which is the exact blind spot vector clocks exist to close.'
+
+  - id: e-concurrent-meaning
+    question: 'When two events are concurrent (`a || b`), what does that mean?'
+    options:
+      - text: 'They are causally independent -- no chain of steps or messages links them in either direction -- which is not the same as happening at the same instant'
+        correct: true
+      - 'They happened at exactly the same wall-clock time'
+      - 'They were produced by the same process at once'
+      - 'They have the same Lamport timestamp by definition'
+    explain: 'Concurrent means no information flowed between them, so neither could have influenced the other and no node can order them in real time. It is a statement about causality, not simultaneity.'
+
+  - id: e-total-order-tiebreak
+    question: 'Lamport clocks are used to build a total-order broadcast. Why is it acceptable that the order between concurrent operations is essentially arbitrary?'
+    options:
+      - text: 'The application only needs every node to agree on one order that never contradicts causality; where two operations were concurrent, any consistent tie-break (such as by process id) is correct by definition'
+        correct: true
+      - 'Concurrent operations never actually occur, so the tie-break is never used'
+      - 'The arbitrary order is corrected once the wall clocks resynchronise'
+      - 'Applying operations in the wrong order is harmless and replicas reconcile automatically'
+    explain: 'Causality already fixes the order of causally related operations; between concurrent ones there is no real order to get wrong, so breaking ties by (L, process_id) gives every node the same total order without violating happened-before. The arbitrariness is confined to pairs that were independent anyway.'
+
+  - id: e-lamport-no-realtime
+    question: 'Over six events, a Lamport clock counts 1 through 6. What do those numbers tell you about when the events happened?'
+    options:
+      - text: 'Nothing in real time: they count events on causal paths, not seconds, so two events stamped 1 and 4 may have happened in the opposite real-time order'
+        correct: true
+      - 'That roughly six seconds elapsed, one per event'
+      - 'That the events were evenly spaced in wall-clock time'
+      - 'That event 6 is guaranteed to be the most recent in real time'
+    explain: 'The counts measure how many events preceded each one on a path that could reach it, which has no connection to physical time. The order is a consistent fiction, useful when any agreed order will do and meaningless as a record of when things occurred.'
+
+  - id: e-forget-max
+    question: 'A buggy implementation drops the max in rule 3 and just increments on receive. What breaks?'
+    options:
+      - text: 'A receiver whose clock is behind the sender stamps the receive with a smaller number than the send, breaking the clock condition -- the one guarantee the scheme has'
+        correct: true
+      - 'Nothing; the max is only an optimisation'
+      - 'The clock overflows faster, but ordering is still correct'
+      - 'Concurrency detection stops working, but causal order survives'
+    explain: 'Without L = max(L, m) + 1 a behind receiver can stamp a receive lower than its send, so a reply carries a smaller number than its question. The max is what propagates causality through the counter and keeps the one-way promise.'
+
+  - id: e-lamport-conflict
+    question: 'Why is a Lamport clock the wrong tool for deciding which of two concurrent writes to discard?'
+    options:
+      - text: 'It cannot detect concurrency, so it imposes an order on two independent writes and lets you drop one that should have been kept; conflict resolution needs concurrency detection'
+        correct: true
+      - 'It is too slow to compute on the write path'
+      - 'Its timestamps are random, so the comparison is unreliable'
+      - 'It keeps both writes, so it never lets you resolve anything'
+    explain: 'Resolving a conflict means knowing whether two writes were concurrent (keep or merge) or causally ordered (the later supersedes). A Lamport clock hands you a number that looks like an answer and is not, which is why a vector clock is needed here.'
+
+  - id: e-vclock-per-process
+    question: 'What does keeping one counter per process (a vector) give you that a single Lamport counter cannot?'
+    options:
+      - text: 'Enough information to compare two vectors and decide definitively whether one event happened-before the other or the two were concurrent -- the strong clock condition, which holds both ways'
+        correct: true
+      - 'A timestamp closer to real wall-clock time'
+      - 'Lower metadata overhead per message'
+      - 'A guarantee that all processes increment at the same rate'
+    explain: 'A scalar collapses every process''s progress into one number. The vector keeps each process''s count separately, so a comparison can see whether one history dominates the other everywhere (causal) or each leads somewhere (concurrent), making the clock condition an if-and-only-if.'
+
+  - id: e-vclock-compare
+    question: 'Two versions of a key carry vectors V = [2,1,0] and W = [1,2,0]. What is their relationship, and what should a version-vector store do?'
+    options:
+      - text: 'Concurrent -- V leads slot 0, W leads slot 1, so neither dominates -- and the store keeps both as siblings for the application to merge'
+        correct: true
+      - 'V happened-before W, so the store keeps W and discards V'
+      - 'W happened-before V, so the store keeps V and discards W'
+      - 'They are equal, so the store keeps either one'
+    explain: 'Neither vector is element-wise <= the other, so the two writes are concurrent -- genuinely conflicting with no causal order. A correct store must not pick one; it keeps both as siblings and lets the application merge on the next read.'
+
+  - id: e-vclock-receive
+    question: 'What does a process do to its vector when it receives a message carrying vector W?'
+    options:
+      - text: 'Take the element-wise max of its vector and W -- absorbing the sender''s whole causal history -- then increment its own slot for the receive event'
+        correct: true
+      - 'Replace its vector with W, since the sender is more up to date'
+      - 'Add W to its vector slot by slot'
+      - 'Increment only its own slot and ignore W'
+    explain: 'The element-wise max merges everything the sender knew into the receiver, so the receiver''s vector dominates the sender''s in every slot; the final +1 on its own slot records the receive as a new local event.'
+
+  - id: e-vclock-vs-lww
+    question: 'How does resolving a write conflict with a version vector differ from last-write-wins by wall-clock timestamp?'
+    options:
+      - text: 'The version vector drops a write only when its causal history is genuinely superseded and surfaces true concurrency as a conflict; last-write-wins drops the smaller-timestamp write even when the clocks merely disagreed, losing it silently'
+        correct: true
+      - 'They are equivalent; the version vector is just a more precise timestamp'
+      - 'The version vector always keeps both writes, so it never resolves anything'
+      - 'Last-write-wins detects concurrency while version vectors cannot'
+    explain: 'Last-write-wins keeps the larger physical timestamp, which is the faster clock, not necessarily the later write. A version vector compares causal histories and discards a write only if another strictly dominates it, trading silent data loss for visible conflicts and sibling-merge logic.'
+
+  - id: e-vclock-cost
+    question: 'What is the dominant cost of vector clocks, and why did it bite production stores like Riak particularly hard?'
+    options:
+      - text: 'The vector is O(N) in the number of participants, and when participants are tagged per client it grows without bound with client churn, forcing risky pruning or a dotted-version-vector refinement'
+        correct: true
+      - 'Comparing two vectors is O(N^2), which dominates CPU on every read'
+      - 'Vector clocks require synchronised wall clocks, which are expensive to maintain'
+      - 'They cannot be serialised, so every write needs a custom encoding'
+    explain: 'Each vector carries one counter per participant. The sharp version is that a client-coordinated version vector counts every distinct writer as a participant, so a popular key accumulates an entry per client over its life. Fixes are pruning (which can resurrect superseded writes), server-side actors, or dotted version vectors.'
+
+  - id: e-vclock-siblings
+    question: 'A leaderless store finds two concurrent writes to a key. What is the correct handling, and who resolves it?'
+    options:
+      - text: 'Keep both as siblings and hand them to the application to merge on the next read -- a shopping cart, for example, unions its items'
+        correct: true
+      - 'Keep the write from the replica with the lowest id and drop the other'
+      - 'Merge them automatically by averaging their values'
+      - 'Reject both writes and ask the clients to retry'
+    explain: 'Concurrent writes are a genuine conflict with no causal order, so the store must not silently pick one. It preserves both as siblings and defers the merge to the application, which is how a version vector avoids the silent lost write last-write-wins would cause.'
+
+  - id: e-vclock-prune
+    question: 'Why is pruning old vector-clock entries risky?'
+    options:
+      - text: 'Dropping an entry erases part of the causal history, which can make a genuinely superseded write look concurrent again and reappear as a false sibling'
+        correct: true
+      - 'Pruning corrupts the serialised form so the vector can no longer be read'
+      - 'Pruning makes comparison O(N^2) instead of O(N)'
+      - 'Pruning forces every replica to resynchronise its wall clock'
+    explain: 'The vector''s slots are the causal history. Remove one and a write that was strictly superseded can no longer be seen as such, so it comes back as a false conflict. Prune only with a scheme like dotted version vectors designed to make it safe.'
+
+  - id: e-cassandra-lww
+    question: 'Cassandra deliberately chose last-write-wins over version vectors. What is it trading, and why might that be defensible?'
+    options:
+      - text: 'It accepts silent lost writes in exchange for O(1) metadata and no sibling-merge logic -- defensible when writes are interchangeable, dangerous otherwise'
+        correct: true
+      - 'It gains concurrency detection at the cost of extra latency'
+      - 'It keeps all conflicting writes, trading storage for safety'
+      - 'It trades real-time ordering for causal ordering'
+    explain: 'Version vectors cost metadata linear in the writers and require the application to merge siblings. Cassandra skips both by comparing timestamps and keeping the larger, which silently drops a concurrent write -- fine for interchangeable writes, dangerous when a dropped write matters.'
+
+  - id: e-hlc-why
+    question: 'What problem does a hybrid logical clock solve that neither a wall clock nor a Lamport clock solves alone?'
+    options:
+      - text: 'It produces a single timestamp that is both close to real physical time and guaranteed to respect happened-before, so it is safe to order by and still meaningful as a time'
+        correct: true
+      - 'It detects concurrency between independent events, which Lamport clocks cannot'
+      - 'It eliminates clock skew by synchronising the nodes'' physical clocks'
+      - 'It orders independent transactions by real time, like TrueTime, without hardware'
+    explain: 'A wall clock is meaningful but unsafe to order by; a Lamport clock is safe to order by but meaningless as a time. HLC keeps both: its logical part tracks the largest physical time seen, so the number reads as a real millisecond, while the rules guarantee a -> b implies HLC(a) < HLC(b).'
+
+  - id: e-hlc-pair
+    question: 'An HLC is a pair `(l, c)`. What are the two parts?'
+    options:
+      - text: '`l` is the largest physical-clock reading the node has seen (its own or carried in by a message); `c` is a small counter that orders events sharing an `l` and holds causality when the node''s clock is behind'
+        correct: true
+      - '`l` is the node id and `c` is the wall-clock time'
+      - '`l` is the Lamport count and `c` is the vector of per-process counts'
+      - '`l` is the message count and `c` is the error bound on the clock'
+    explain: 'l tracks real time but may run ahead when a message says the world is further along; c is the shock absorber that breaks ties within a millisecond and keeps the receive strictly after the send across a skewed link.'
+
+  - id: e-hlc-receive
+    question: 'A node whose physical clock reads 7 receives a message stamped (l_m=10, c_m=2). What does its clock become, and what does the counter accomplish?'
+    options:
+      - text: '(10, 3): l is set to 10 by the message, not the behind-by-3 local clock, and c becomes c_m + 1 = 3, which keeps the receive strictly after the send despite the node being behind'
+        correct: true
+      - '(7, 0): the node trusts its own physical clock and resets the counter'
+      - '(10, 0): l is set to 10 and the counter resets because physical time advanced'
+      - '(17, 0): the local and message times add together'
+    explain: 'l_new = max(7, 10) = 10, set by the message. That is neither a pt-driven advance nor a match to l_old, so c = c_m + 1 = 3. The result (10,3) is strictly greater than the send''s (10,2), so causality survives the skewed link -- the counter absorbed the lag.'
+
+  - id: e-hlc-reset
+    question: 'Why does the counter `c` reset to 0 whenever the node''s physical clock `pt` advances `l` to a strictly larger value?'
+    options:
+      - text: 'Real time has genuinely moved forward, so the new l already orders this event after everything at the old l, and keeping the counter near zero is what pins the timestamp to real time instead of letting it drift like a Lamport count'
+        correct: true
+      - 'The counter overflowed its 16 bits and must wrap'
+      - 'A reset signals to other nodes that a clock jump occurred'
+      - 'Resetting discards the causal history, trading correctness for a smaller number'
+    explain: 'When pt pushes l to a new value, that l is past every timestamp at the old l, so no counter is needed to separate them. Resetting c means the timestamp is just the real millisecond again, which is how HLC keeps l from drifting away from physical time. No causal history is lost, because l already dominates.'
+
+  - id: e-hlc-pack
+    question: 'How is an HLC stored and sent, and what constraint does that expose?'
+    options:
+      - text: 'Packed into one 64-bit integer -- physical time in the high bits, the counter in the low bits -- so comparison is plain integer comparison; the counter''s bit width is finite, so a stuck clock with a burst of events can exhaust it'
+        correct: true
+      - 'As an O(N) vector, one counter per node, like a version vector'
+      - 'As two separate 64-bit fields that must be compared in sequence'
+      - 'As a floating-point millisecond value with the counter after the decimal point'
+    explain: 'The pack (say 48 bits of l, 16 of c) makes an HLC a single comparable number, cheap to store and send like a timestamp and unlike a vector. The finite counter is the one real limit: at overflow the system refuses to issue a timestamp and waits for physical time to advance, which is what bounds l to real time.'
+
+  - id: e-hlc-vs-truetime
+    question: 'A team needs timestamps that order two independent transactions (no message between them) by real time, so that if T1 commits before T2 begins, T1''s timestamp is smaller. Does HLC give them this?'
+    options:
+      - text: 'No. HLC only orders causality that flowed through messages; ordering message-less transactions by real time is external consistency, which needs TrueTime''s bounded, waited-out uncertainty (or a configured max offset and retries)'
+        correct: true
+      - 'Yes. HLC''s physical part guarantees any earlier-in-real-time event gets a smaller timestamp'
+      - 'Yes, but only if every node runs NTP'
+      - 'No, and nothing can provide this guarantee in a distributed system'
+    explain: 'Two transactions with no message between them are concurrent to HLC, so their timestamps may order either way regardless of real time. Spanner achieves external consistency by bounding uncertainty with GPS and atomic clocks and waiting it out; HLC skips that cost, and CockroachDB recovers some of it with a max offset and retries.'
+
+  - id: e-hlc-not-vector
+    question: 'Where does an HLC sit relative to a vector clock?'
+    options:
+      - text: 'It gives a total order and cannot detect concurrency, like a Lamport clock -- it is Lamport''s guarantee with a physical timestamp welded on, not a vector-clock replacement'
+        correct: true
+      - 'It detects concurrency exactly, like a vector clock, but in O(1) space'
+      - 'It is strictly weaker than a Lamport clock because it adds a physical part'
+      - 'It is identical to a version vector but stored as one integer'
+    explain: 'HLC keeps Lamport''s one-way causal guarantee and makes the number close to wall time. It still gives only a total order, so if you need to know whether two writes were concurrent -- to keep both as siblings -- you still need a vector or version vector.'
+
+  - id: e-cmd-mkdir-lamport
+    kind: command
+    question: 'Create the lab directory for the Lamport clock, which the lesson places under /home/learner/lab/lamport.'
+    accept:
+      - mkdir -p /home/learner/lab/lamport
+      - mkdir -p /home/learner/lab/lamport && cd /home/learner/lab/lamport
+    pattern: '^mkdir -p /home/learner/lab/lamport( && cd /home/learner/lab/lamport)?$'
+    explain: 'mkdir -p creates the directory and succeeds if it already exists, which is where lamport.py and the driver live.'
+
+  - id: e-cmd-reset-evidence
+    kind: command
+    question: 'Empty the evidence log before a run so a check cannot pass on a stale capture.'
+    accept:
+      - ': > /tmp/evidence.jsonl'
+      - ':> /tmp/evidence.jsonl'
+    pattern: '^: ?> /tmp/evidence\.jsonl$'
+    explain: 'Truncating /tmp/evidence.jsonl to empty is what every task setup does so the checks start from no evidence and only pass after the solution captures it.'
+
+  - id: e-cmd-lamport-recv
+    kind: command
+    question: 'Using the module''s `recv(L, m)`, compute the Lamport timestamp of a receive when the clock is 4 and the message is stamped 9.'
+    accept:
+      - 'python3 -c "from lamport import recv; print(recv(4, 9))"'
+    pattern: '^python3 -c [''"]from lamport import recv; print\(recv\(4, ?9\)\)[''"]$'
+    explain: 'recv(L, m) is max(L, m) + 1, so recv(4, 9) is 10 -- strictly larger than the send it responds to, which is the clock condition in one call.'
+
+  - id: e-cmd-mkdir-vclock
+    kind: command
+    question: 'Create the lab directory for the vector clock, which the lesson places under /home/learner/lab/vclock.'
+    accept:
+      - mkdir -p /home/learner/lab/vclock
+      - mkdir -p /home/learner/lab/vclock && cd /home/learner/lab/vclock
+    pattern: '^mkdir -p /home/learner/lab/vclock( && cd /home/learner/lab/vclock)?$'
+    explain: 'The vclock lab holds vclock.py with local, receive and compare; mkdir -p makes the directory idempotently.'
+
+  - id: e-cmd-cap-lamport
+    kind: command
+    question: 'Record one line of evidence for the event `lamport` showing the clock condition held, with the flag `cond` set to `yes`.'
+    accept:
+      - cap lamport cond=yes
+    pattern: '^cap lamport cond=yes$'
+    explain: 'cap appends one JSON object to /tmp/evidence.jsonl; the check reads it back with assert-evidence instead of re-running the clock and racing the result.'
+
+  - id: e-cmd-assert-lamport
+    kind: command
+    question: 'Assert that the captured `lamport` event shows the clock condition held (`cond=yes`).'
+    accept:
+      - assert-evidence lamport --where cond=yes
+    pattern: '^assert-evidence lamport --where cond=yes$'
+    explain: 'assert-evidence passes when a line matching the event and the --where predicate exists, which is how a check reads back a captured fact rather than observing the live run.'
+
+  - id: e-cmd-mkdir-hlc
+    kind: command
+    question: 'Create the lab directory for the hybrid logical clock, which the lesson places under /home/learner/lab/hlc.'
+    accept:
+      - mkdir -p /home/learner/lab/hlc
+      - mkdir -p /home/learner/lab/hlc && cd /home/learner/lab/hlc
+    pattern: '^mkdir -p /home/learner/lab/hlc( && cd /home/learner/lab/hlc)?$'
+    explain: 'The hlc lab holds hlc.py with local, receive and enc; mkdir -p makes the directory idempotently.'
+
+  - id: e-cmd-hlc-enc
+    kind: command
+    question: 'Using the module''s `enc`, pack the HLC pair l=10, c=2 into its single comparable integer.'
+    accept:
+      - 'python3 -c "from hlc import enc; print(enc((10, 2)))"'
+    pattern: '^python3 -c [''"]from hlc import enc; print\(enc\(\(10, ?2\)\)\)[''"]$'
+    explain: 'enc packs l into the high bits and c into the low: enc((10, 2)) is 10 * 65536 + 2 = 655362, which is the send stamp from the lesson''s trace.'
+
+  - id: e-cmd-cap-vclock
+    kind: command
+    question: 'Record one line of evidence for the event `vclock_conc` showing two concurrent events were detected, with `conc` set to `yes`.'
+    accept:
+      - cap vclock_conc conc=yes
+    pattern: '^cap vclock_conc conc=yes$'
+    explain: 'The vector-clock task captures its concurrency result as its own event so the check can assert the detection the Lamport clock could not make.'
+
+  - id: e-cmd-assert-hlc
+    kind: command
+    question: 'Assert that the captured `hlc_recover` event shows the counter recovered to zero (`recovered=yes`).'
+    accept:
+      - assert-evidence hlc_recover --where recovered=yes
+    pattern: '^assert-evidence hlc_recover --where recovered=yes$'
+    explain: 'assert-evidence reads back the HLC recovery flag the solution captured, confirming the counter reset to 0 once physical time overtook the logical value.'
+
+practical:
+  intro: |
+    Each task rebuilds one clock's evidence lab on the node -- a Lamport clock, a vector clock and a
+    hybrid logical clock -- replays the lesson's own scenario in Python, and captures the result with
+    `cap` so the checks assert the invariant the clock is meant to guarantee.
+  tasks:
+    - id: p-lamport-blind-spot
+      title: "Run a Lamport clock and find its blind spot"
+      goal: |
+        Work in /home/learner/lab/exam-lamport. The setup drops a `lamport.py` there with `tick(L)` and
+        `recv(L, m)` exactly as in the lesson.
+
+        Replay the three-process scenario: `P1` does `a` then sends `m1`; `P2` receives `m1`, does `b`,
+        then sends `m2`; `P3` does `c` independently then receives `m2`. Stamp every event with its
+        Lamport timestamp, then establish two things and record them as evidence.
+
+        1. The clock condition held: for the one message chain you can check directly, every receive
+           carries a strictly larger timestamp than its matching send (`recv:m1` > `send:m1`, and
+           `recv:m2` > `send:m2`). Record the event `lamport` with a flag `cond` set to `yes` when both
+           receives are strictly larger than their sends.
+
+        2. The blind spot is real: find the pair `c` and `b`, which are concurrent (no message chain
+           links them either way), and confirm that despite being concurrent their timestamps are
+           ordered (`L(c)` is not equal to `L(b)`). Record the event `lamport_limit` with a flag
+           `concurrent_ordered` set to `yes` when two concurrent events came out with different,
+           i.e. ordered, timestamps.
+
+        Assert the invariants: causality always produces a larger number, yet an ordering appears
+        between two events that had no causal link.
+      folder: /home/learner/lab/exam-lamport
+      hints:
+        - "Keep each process's clock in its own variable; `recv(L, m)` is the only place the incoming timestamp matters."
+        - "The send timestamp `m1` is the value of `P1`'s clock at the moment it sends; carry it into `P2`'s `recv`."
+        - "`c` and `b` are concurrent because no message runs from `P3`'s `c` to `P2`'s `b` or back; their Lamport numbers (1 and 4) differ anyway, which is the whole point."
+        - "cap lamport cond=<yes|no>; cap lamport_limit concurrent_ordered=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-lamport
+        cd /home/learner/lab/exam-lamport
+        : > /tmp/evidence.jsonl
+        cat > lamport.py <<'PY'
+        def tick(L):
+            return L + 1
+        def recv(L, m):
+            return max(L, m) + 1
+        PY
+      checks:
+        - name: "the clock condition held across both messages"
+          run: assert-evidence lamport --where cond=yes && echo ok
+          expect: ok
+        - name: "two concurrent events still came out ordered"
+          run: assert-evidence lamport_limit --where concurrent_ordered=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-lamport
+        python3 -c "
+        from lamport import tick, recv
+        import subprocess
+        L1 = tick(0); a = L1
+        L1 = tick(L1); send_m1 = L1
+        L2 = recv(0, send_m1); recv_m1 = L2
+        L2 = tick(L2); b = L2
+        L2 = tick(L2); send_m2 = L2
+        L3 = tick(0); c = L3
+        L3 = recv(L3, send_m2); recv_m2 = L3
+        cond = (recv_m1 > send_m1) and (recv_m2 > send_m2)
+        subprocess.run(['cap','lamport','cond=' + ('yes' if cond else 'no')])
+        concurrent_ordered = (c != b)
+        subprocess.run(['cap','lamport_limit','concurrent_ordered=' + ('yes' if concurrent_ordered else 'no')])
+        "
+
+    - id: p-vclock-concurrency
+      title: "Detect the concurrency Lamport missed"
+      goal: |
+        Work in /home/learner/lab/exam-vclock. The setup drops a `vclock.py` there with `local(V, i)`,
+        `receive(V, W, i)` and `compare(V, W)` exactly as in the lesson, for three processes (slots 0,
+        1, 2).
+
+        Replay the three-process scenario: `P1` (slot 0) does `a` then sends `m1`; `P2` (slot 1)
+        receives `m1`, does `b`, then sends `m2`; `P3` (slot 2) does `c` independently then receives
+        `m2`. Build every event's vector, then establish two things and record them as evidence.
+
+        1. Causality is detected where it exists: `compare(a, b)` is `before`, because `a`'s send
+           reached `P2` ahead of `b`. Record the event `vclock` with a flag `causal` set to `yes` when
+           `a` compares `before` `b`.
+
+        2. Concurrency is detected where Lamport was blind: `compare(b, c)` is `concurrent`, because `b`
+           and `c` each lead in a slot the other does not. Record a second event `vclock_conc` with a
+           flag `conc` set to `yes` when `b` and `c` compare `concurrent`.
+
+        Assert the invariants: the vector reports a real causal edge as `before` and a real independence
+        as `concurrent`.
+      folder: /home/learner/lab/exam-vclock
+      hints:
+        - "Start every process from [0,0,0]; `local` ticks the acting process's own slot, `receive` merges then ticks."
+        - "Carry the sender's vector into `receive`: `P2` receives the vector `P1` had when it sent `m1`."
+        - "`b` ends up [2,2,0] and `c` ends up [0,0,1]; neither is <= the other, so `compare` returns `concurrent`."
+        - "cap vclock causal=<yes|no>; cap vclock_conc conc=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-vclock
+        cd /home/learner/lab/exam-vclock
+        : > /tmp/evidence.jsonl
+        cat > vclock.py <<'PY'
+        def local(V, i):
+            V = list(V)
+            V[i] += 1
+            return V
+        def receive(V, W, i):
+            V = [max(a, b) for a, b in zip(V, W)]
+            V[i] += 1
+            return V
+        def compare(V, W):
+            le = all(a <= b for a, b in zip(V, W))
+            ge = all(a >= b for a, b in zip(V, W))
+            if le and ge: return 'equal'
+            if le:        return 'before'
+            if ge:        return 'after'
+            return 'concurrent'
+        PY
+      checks:
+        - name: "a real causal edge was detected as before"
+          run: assert-evidence vclock --where causal=yes && echo ok
+          expect: ok
+        - name: "two concurrent events were detected as concurrent"
+          run: assert-evidence vclock_conc --where conc=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-vclock
+        python3 -c "
+        from vclock import local, receive, compare
+        import subprocess
+        Z = [0,0,0]
+        a     = local(Z, 0)
+        send1 = local(a, 0)
+        recv1 = receive(Z, send1, 1)
+        b     = local(recv1, 1)
+        send2 = local(b, 1)
+        c     = local(Z, 2)
+        recv2 = receive(c, send2, 2)
+        causal = (compare(a, b) == 'before')
+        conc   = (compare(b, c) == 'concurrent')
+        subprocess.run(['cap','vclock','causal=' + ('yes' if causal else 'no')])
+        subprocess.run(['cap','vclock_conc','conc=' + ('yes' if conc else 'no')])
+        "
+
+    - id: p-hlc-skew-recovery
+      title: "Absorb skew, then recover to real time"
+      goal: |
+        Work in /home/learner/lab/exam-hlc. The setup drops an `hlc.py` there with `local(clock, pt)`,
+        `receive(clock, msg, pt)` and `enc(clock)` exactly as in the lesson. Physical-clock readings are
+        supplied as plain numbers so your run is deterministic.
+
+        Replay the two-node scenario. Node A (starting `(0,0)`): a local event at `pt=10`, another local
+        event at `pt=10`, then a send at `pt=10` whose stamp becomes the message. Node B (starting
+        `(0,0)`): receive that message while B's own clock reads `pt=7` (behind A), then a local event at
+        `pt=8`, then a local event at `pt=12`. Establish three invariants and record them as evidence.
+
+        1. Causality held across the skewed link: the receive's encoded timestamp is strictly greater
+           than the send's. Record the event `hlc` with a flag `causality` set to `yes` when
+           `enc(recv) > enc(send)`.
+
+        2. The logical part stayed bounded by real time: at every event, `l` is at most the largest
+           physical reading seen so far across both nodes (which peaks at 12). Record a second event
+           `hlc_bound` with a flag `bounded` set to `yes` when no event's `l` exceeds the running maximum
+           physical reading.
+
+        3. The clock recovered to real time: B's final event, at `pt=12`, has counter `c` back to 0.
+           Record a third event `hlc_recover` with a flag `recovered` set to `yes` when the final clock's
+           counter is 0.
+
+        Assert the invariants: causality is preserved, `l` never drifts past real time, and the counter
+        recovers to zero.
+      folder: /home/learner/lab/exam-hlc
+      hints:
+        - "A's send stamp is A's clock after three events at pt=10, which is (10,2); carry that whole pair into B's receive."
+        - "B's receive has its own pt=7 behind the message's l=10, so l is set by the message and the counter becomes c_m+1."
+        - "Track the maximum pt seen so far (10 for A's events, then 12 for B's last) and check every event's l against it."
+        - "cap hlc causality=<yes|no>; cap hlc_bound bounded=<yes|no>; cap hlc_recover recovered=<yes|no>."
+      setup: |
+        mkdir -p /home/learner/lab/exam-hlc
+        cd /home/learner/lab/exam-hlc
+        : > /tmp/evidence.jsonl
+        cat > hlc.py <<'PY'
+        def local(clock, pt):
+            l_old, c_old = clock
+            l_new = max(l_old, pt)
+            c_new = c_old + 1 if l_new == l_old else 0
+            return (l_new, c_new)
+        def receive(clock, msg, pt):
+            l_old, c_old = clock
+            l_m, c_m = msg
+            l_new = max(l_old, l_m, pt)
+            if   l_new == l_old == l_m: c_new = max(c_old, c_m) + 1
+            elif l_new == l_old:        c_new = c_old + 1
+            elif l_new == l_m:          c_new = c_m + 1
+            else:                       c_new = 0
+            return (l_new, c_new)
+        def enc(clock):
+            l, c = clock
+            return l * 65536 + c
+        PY
+      checks:
+        - name: "causality held across the skewed link"
+          run: assert-evidence hlc --where causality=yes && echo ok
+          expect: ok
+        - name: "the logical part never drifted past real time"
+          run: assert-evidence hlc_bound --where bounded=yes && echo ok
+          expect: ok
+        - name: "the counter recovered to zero when the clock caught up"
+          run: assert-evidence hlc_recover --where recovered=yes && echo ok
+          expect: ok
+      solution: |
+        cd /home/learner/lab/exam-hlc
+        python3 -c "
+        from hlc import local, receive, enc
+        import subprocess
+        A = (0,0); B = (0,0)
+        maxpt = 0; bound_ok = True
+        def step(clock, pt):
+            global maxpt, bound_ok
+            maxpt = max(maxpt, pt)
+            bound_ok = bound_ok and (clock[0] <= maxpt)
+            return clock
+        A = step(local(A, 10), 10)
+        A = step(local(A, 10), 10)
+        A = step(local(A, 10), 10); send = A
+        B = step(receive(B, send, 7), 7); recv = B
+        B = step(local(B, 8), 8)
+        B = step(local(B, 12), 12)
+        causality = enc(recv) > enc(send)
+        recovered = (B[1] == 0)
+        subprocess.run(['cap','hlc','causality=' + ('yes' if causality else 'no')])
+        subprocess.run(['cap','hlc_bound','bounded=' + ('yes' if bound_ok else 'no')])
+        subprocess.run(['cap','hlc_recover','recovered=' + ('yes' if recovered else 'no')])
+        "

@@ -1,7 +1,7 @@
 ---
 id: recursive-type-aliases
 title: "Recursive type aliases"
-summary: "A type alias is allowed to mention itself, and that one permission is enough to describe data of unbounded depth — a JSON value that nests objects inside arrays inside objects forever, or a tree whose children are trees. This lesson writes a recursive `Json` alias and a generic `Tree<T>`, checks a real value against each, and reads the error the compiler gives when a value breaks the recursive shape, so you can see that the recursion is checked all the way down, not just at the top."
+summary: "A type alias is allowed to mention itself, and that one permission is enough to describe data of unbounded depth, a JSON value that nests objects inside arrays inside objects forever, or a tree whose children are trees. This lesson writes a recursive `Json` alias and a generic `Tree<T>`, checks a real value against each, and reads the error the compiler gives when a value breaks the recursive shape, so you can see that the recursion is checked all the way down, not just at the top."
 minutes: 24
 objectives:
   - "Write a type alias that references itself to describe nested data"
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Creating Types from Types"
     url: https://www.typescriptlang.org/docs/handbook/2/types-from-types.html
     kind: docs
-    note: "The index for every type-level tool in this part of the course. A recursive alias is the simplest of them — a type that names itself — and the chapter frames where it sits among the rest."
+    note: "The index for every type-level tool in this part of the course. A recursive alias is the simplest of them (a type that names itself) and the chapter frames where it sits among the rest."
   - title: "TypeScript Handbook: Object Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## A type that mentions itself
 
-Most of the types you have written describe data of a fixed shape: a `User` has a `name` and an `age`, and that is the end of it. But some data has no fixed depth. A JSON value is an object whose properties may be arrays, whose elements may be objects, whose properties may be arrays — nesting as deep as the data goes. You cannot write that shape out by hand, because you do not know how deep it is.
+Most of the types you have written describe data of a fixed shape: a `User` has a `name` and an `age`, and that is the end of it. But some data has no fixed depth. A JSON value is an object whose properties may be arrays, whose elements may be objects, whose properties may be arrays, nesting as deep as the data goes. You cannot write that shape out by hand, because you do not know how deep it is.
 
 A **recursive type alias** solves this. A `type` alias is allowed to refer to its own name inside its definition, and that single permission is enough to describe unbounded nesting. Here is the type of any JSON value:
 
@@ -61,7 +61,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is silent and exits 0 — the value fits the type. Look at the two branches that make it recursive: `Json[]` says a JSON value may be an *array of JSON values*, and `{ [key: string]: Json }` says it may be an *object whose every property is a JSON value*. Both mention `Json` again, so the type unfolds as far as the data does. The `config` object nests an object inside an object inside an array of numbers and `null`, and every layer is checked against `Json`.
+`tsc` is silent and exits 0: the value fits the type. Look at the two branches that make it recursive: `Json[]` says a JSON value may be an *array of JSON values*, and `{ [key: string]: Json }` says it may be an *object whose every property is a JSON value*. Both mention `Json` again, so the type unfolds as far as the data does. The `config` object nests an object inside an object inside an array of numbers and `null`, and every layer is checked against `Json`.
 
 Run it to confirm the value is real:
 
@@ -72,11 +72,11 @@ $ node json.ts
 {"name":"switchyard","version":2,"active":true,"tags":["ts","course"],"meta":{"nested":{"deep":[1,2,null]}}}
 ```
 
-The type is not magic — `config` is an ordinary object. The recursion lives entirely in the *type*, which describes every object this one could have been.
+The type is not magic: `config` is an ordinary object. The recursion lives entirely in the *type*, which describes every object this one could have been.
 
 ## The recursion is checked all the way down
 
-A recursive type is not a loose "anything nested" type. It is checked at every level, so a value that breaks the shape deep inside is still caught. A JSON value may not hold a function — functions are not in the union — so burying one in a property fails:
+A recursive type is not a loose "anything nested" type. It is checked at every level, so a value that breaks the shape deep inside is still caught. A JSON value may not hold a function (functions are not in the union), so burying one in a property fails:
 
 ```console runnable
 $ cat > badjson.ts <<'EOF'
@@ -97,7 +97,7 @@ badjson.ts(9,7): error TS2322: Type '{ run: () => number; }' is not assignable t
     Type '() => number' is not assignable to type 'Json | undefined'.
 ```
 
-`TS2322` rejects the object because its `run` property is a function, and a function is not a `Json`. The second line names the exact property — `run` — and the third shows what was expected there: `Json | undefined` (the `undefined` is there because an index signature's lookup may miss). The compiler walked into the object, checked the property's value against `Json`, and found a function instead. That is the whole point of a recursive alias: the shape is enforced at depth, not just at the surface.
+`TS2322` rejects the object because its `run` property is a function, and a function is not a `Json`. The second line names the exact property, `run`, and the third shows what was expected there: `Json | undefined` (the `undefined` is there because an index signature's lookup may miss). The compiler walked into the object, checked the property's value against `Json`, and found a function instead. That is the whole point of a recursive alias: the shape is enforced at depth, not just at the surface.
 
 ```quiz
 id: rta-why-recursive
@@ -108,12 +108,12 @@ options:
   - "The compiler special-cases a type named `Json`"
   - "`as const` freezes the depth at compile time"
   - "It uses a loop to expand the type a fixed number of times"
-explain: "The alias mentions its own name in two branches — an array of `Json` and an object whose values are `Json` — so the type matches arbitrarily deep nesting. There is nothing special about the name."
+explain: "The alias mentions its own name in two branches (an array of `Json` and an object whose values are `Json`), so the type matches arbitrarily deep nesting. There is nothing special about the name."
 ```
 
 ## A generic recursive alias: a tree
 
-The same self-reference works through a type parameter. A tree is a node with a value and a list of child trees — and "child trees" is the recursion. Make it generic so the node value can be any type:
+The same self-reference works through a type parameter. A tree is a node with a value and a list of child trees, and "child trees" is the recursion. Make it generic so the node value can be any type:
 
 ```console runnable
 $ cat > tree.ts <<'EOF'
@@ -145,7 +145,7 @@ $ node tree.ts
 4
 ```
 
-`Tree<T>` refers to itself in `children: Tree<T>[]`, so a `Tree<string>` is a string-valued node whose children are string-valued trees, all the way down. The value prints `4` — the root, plus `a`, `b`, and `b1`. Notice the pattern: the *type* recurses to describe the shape, and the *function* `countNodes` recurses to walk it. They mirror each other. A recursive type almost always comes with a recursive function that processes values of that type.
+`Tree<T>` refers to itself in `children: Tree<T>[]`, so a `Tree<string>` is a string-valued node whose children are string-valued trees, all the way down. The value prints `4`: the root, plus `a`, `b`, and `b1`. Notice the pattern: the *type* recurses to describe the shape, and the *function* `countNodes` recurses to walk it. They mirror each other. A recursive type almost always comes with a recursive function that processes values of that type.
 
 ```quiz
 id: rta-type-vs-function
@@ -184,7 +184,7 @@ goal: |
   }
   ```
 
-  It nests an object inside an array inside an object — three levels — so the recursion is checked below the surface. Print it with `console.log(JSON.stringify(menu))`. The output must be exactly:
+  It nests an object inside an array inside an object (three levels), so the recursion is checked below the surface. Print it with `console.log(JSON.stringify(menu))`. The output must be exactly:
 
   ```
   {"title":"Lunch","items":[{"name":"Soup","price":6,"tags":["warm",null]},{"name":"Salad","price":8,"tags":[]}]}
@@ -233,7 +233,7 @@ solution: |
 id: rta-tree-depth
 title: Measure the depth of a recursive tree
 goal: |
-  Still in `~/lab/recursive-and-variadic-types`, write `depth.ts` with the generic `type Tree<T> = { value: T; children: Tree<T>[] }`, a `const root: Tree<number>` that is at least three levels deep, and a recursive function `depth(tree: Tree<number>): number` that returns the number of levels — a leaf is depth 1, and a node's depth is 1 plus the deepest child.
+  Still in `~/lab/recursive-and-variadic-types`, write `depth.ts` with the generic `type Tree<T> = { value: T; children: Tree<T>[] }`, a `const root: Tree<number>` that is at least three levels deep, and a recursive function `depth(tree: Tree<number>): number` that returns the number of levels: a leaf is depth 1, and a node's depth is 1 plus the deepest child.
 
   Build the tree so its depth is exactly `3`, and print it:
 

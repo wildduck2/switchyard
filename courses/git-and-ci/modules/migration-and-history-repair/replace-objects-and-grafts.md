@@ -1,7 +1,7 @@
 ---
 id: replace-objects-and-grafts
 title: "Replace objects and grafted ancestry"
-summary: "A repository with two unconnected histories and one commit whose message is `wip`. This lesson fixes both without rewriting anything: a replacement commit built by hand with `git hash-object`, a `git replace --graft` that joins the old history to the new one, `git --no-replace-objects` to see the truth underneath, the deprecated grafts file converted away, the refspec that shares replace refs, and the two endings — bake them in with filter-repo, or take them off with `git replace -d`."
+summary: "A repository with two unconnected histories and one commit whose message is `wip`. This lesson fixes both without rewriting anything: a replacement commit built by hand with `git hash-object`, a `git replace --graft` that joins the old history to the new one, `git --no-replace-objects` to see the truth underneath, the deprecated grafts file converted away, the refspec that shares replace refs, and the two endings (bake them in with filter-repo, or take them off with `git replace -d`)."
 minutes: 115
 objectives:
   - "Build a replacement commit object with `git cat-file` and `git hash-object`, and install it with `git replace`"
@@ -77,7 +77,7 @@ $ git show --stat --oneline main~3 | head -5
  2 files changed, 4 insertions(+)
 ```
 
-Seven commits in one repository and no path between them. `legacy` holds the three commits of the original yardstick project, `main` holds the four of the rewrite, and `git rev-list --max-parents=0 --all` finds two root commits — one per history. `git merge-base main legacy` says nothing and exits 1: there is no common ancestor to name.
+Seven commits in one repository and no path between them. `legacy` holds the three commits of the original yardstick project, `main` holds the four of the rewrite, and `git rev-list --max-parents=0 --all` finds two root commits, one per history. `git merge-base main legacy` says nothing and exits 1: there is no common ancestor to name.
 
 This is what a repository looks like after somebody imported an old project beside a new one, or after an import tool stopped halfway, or after a `--orphan` branch was started and never joined up. The work is all here. The ancestry that would let `git log main` show it is not.
 
@@ -118,11 +118,11 @@ $ git --no-replace-objects log --oneline main
 45f48c3 a fresh start
 ```
 
-A commit object is a short piece of text: a tree, its parents, the author and committer lines, a blank line, and the message. `git cat-file -p` prints exactly that, and nothing stops you from printing it, changing one line, and writing the result back into the object store with `git hash-object -t commit -w --stdin`. What comes back is a new commit — `48a6567` — with the same tree, the same parent and the same timestamps as `2947a5c`, differing only in its message. Nothing references it yet.
+A commit object is a short piece of text: a tree, its parents, the author and committer lines, a blank line, and the message. `git cat-file -p` prints exactly that, and nothing stops you from printing it, changing one line, and writing the result back into the object store with `git hash-object -t commit -w --stdin`. What comes back is a new commit, `48a6567`, with the same tree, the same parent and the same timestamps as `2947a5c`, differing only in its message. Nothing references it yet.
 
 `git replace <object> <replacement>` is what wires it in. After that, `git log --oneline main` reads `2947a5c parse the manifest`: the abbreviated id of the commit that is *in* the history, next to the message of the commit that replaced it. Git walked the history, found the child's parent pointer naming `2947a5c`, asked the object store for that id, and the object store handed back `48a6567`'s content instead.
 
-`git --no-replace-objects log` shows what is really stored — `2947a5c wip` — and the option goes immediately after `git`, before the subcommand, because it changes how the object layer behaves rather than what the subcommand does.
+`git --no-replace-objects log` shows what is really stored (`2947a5c wip`), and the option goes immediately after `git`, before the subcommand, because it changes how the object layer behaves rather than what the subcommand does.
 
 Nothing was rewritten. The commit that named `2947a5c` as its parent still names it. Every id in the history is the id it always was, so nobody has to re-clone and no branch moved. What changed is what this repository shows when it reads that one object.
 
@@ -161,9 +161,9 @@ The overlay is a ref, which is why it survives a restart, shows up in `git for-e
 
 `git replace -l` lists the replaced ids; `--format=long` prints the pair with both types, which is the form worth remembering when you have more than one.
 
-Then the line that explains why people are nervous about this feature: ask `git cat-file -p` for `2947a5c`, pipe what it hands you into `git hash-object`, and the answer is `48a6567`. The object you got back does not hash to the name you asked for. Everything in [[git-internals]] rests on content addressing, and inside a repository with a replace ref that correspondence is deliberately broken — for every command, by default, until you pass `--no-replace-objects` or set `GIT_NO_REPLACE_OBJECTS`. The same two commands with and without the variable print the same abbreviated id and two different subjects.
+Then the line that explains why people are nervous about this feature: ask `git cat-file -p` for `2947a5c`, pipe what it hands you into `git hash-object`, and the answer is `48a6567`. The object you got back does not hash to the name you asked for. Everything in [[git-internals]] rests on content addressing, and inside a repository with a replace ref that correspondence is deliberately broken: for every command, by default, until you pass `--no-replace-objects` or set `GIT_NO_REPLACE_OBJECTS`. The same two commands with and without the variable print the same abbreviated id and two different subjects.
 
-So `git fsck` has nothing to say — zero lines. The repository is not corrupt and nothing is dangling: the replacement commit is reachable from a real ref, the original object is still there and still intact, and both hash correctly to their own names. The dishonesty is only in the lookup.
+So `git fsck` has nothing to say: zero lines. The repository is not corrupt and nothing is dangling: the replacement commit is reachable from a real ref, the original object is still there and still intact, and both hash correctly to their own names. The dishonesty is only in the lookup.
 
 ## Joining the two histories with a graft
 
@@ -209,7 +209,7 @@ $ git merge-base main legacy
 
 Now `git log --oneline main` walks all seven commits, oldest first the original yardstick, and `git --no-replace-objects log` still walks four. Compare the two objects and the whole trick is visible: the replacement has a `parent` line, the real root does not.
 
-The second `git replace` on the same object is refused — `replace ref ... already exists` — because the manual says that unless `-f` is given the replace reference must not yet exist. One replaced object has at most one replacement, and changing your mind means `-f` or a `-d` first.
+The second `git replace` on the same object is refused (`replace ref ... already exists`) because the manual says that unless `-f` is given the replace reference must not yet exist. One replaced object has at most one replacement, and changing your mind means `-f` or a `-d` first.
 
 The last command is the one that shows this is more than a display trick. `git merge-base main legacy` failed at the start of this lesson; now it answers `954111c`. Every ancestry computation goes through the same object reader: `log`, `merge-base`, `blame`, `bisect`, `describe`, `rev-list --count`. A graft is a real answer to "what is this commit's parent", which is exactly what makes it useful for an import join and exactly what makes it dangerous to forget about. Note too that `rev-list --all` counts the replacement objects themselves, because `refs/replace/*` are refs: a repository with two of them answers nine for a seven-commit history.
 
@@ -246,7 +246,7 @@ $ git log --oneline | wc -l
 7
 ```
 
-Before `git replace` existed there was `$GIT_DIR/info/grafts`: one line per commit, the child first and then its invented parents, and Git believed it. The clone here starts at four commits, gets one line in that file, and reports seven — with eight lines of advice about the file being deprecated, printed on every command that reads it.
+Before `git replace` existed there was `$GIT_DIR/info/grafts`: one line per commit, the child first and then its invented parents, and Git believed it. The clone here starts at four commits, gets one line in that file, and reports seven, with eight lines of advice about the file being deprecated, printed on every command that reads it.
 
 `git replace --convert-graft-file` does the conversion in one step: a graft commit per entry, a replace ref per graft commit, and the file deleted on success, leaving only `exclude` in `.git/info`. The view is the same seven commits, and the advice is gone.
 
@@ -283,11 +283,11 @@ $ git -C ../fresh config set --append remote.origin.fetch "+refs/replace/*:refs/
 
 A fresh clone of the same repository sees four commits and no replace refs. This is the single most important fact about the feature: the default fetch refspec is `+refs/heads/*:refs/remotes/origin/*`, and `refs/replace/*` is not in it. Your colleague's history is unjoined and their `wip` commit still says `wip`.
 
-They are not hidden, though — `git ls-remote` lists them, because they are real refs in a real refs namespace. What is missing is only the default that would bring them along.
+They are not hidden, though: `git ls-remote` lists them, because they are real refs in a real refs namespace. What is missing is only the default that would bring them along.
 
-Pushing them is one explicit refspec: `git push origin "refs/replace/*"`, and the server reports two new references. Fetching them is the mirror image, `refs/replace/*:refs/replace/*`, after which that clone also walks seven commits. Appending `+refs/replace/*:refs/replace/*` to `remote.origin.fetch` makes it automatic for that clone from then on — `config set --append` adds a second value rather than overwriting the first, and `config get --all` shows both. [[remotes-and-collaboration]] is where refspecs are taken apart in detail.
+Pushing them is one explicit refspec: `git push origin "refs/replace/*"`, and the server reports two new references. Fetching them is the mirror image, `refs/replace/*:refs/replace/*`, after which that clone also walks seven commits. Appending `+refs/replace/*:refs/replace/*` to `remote.origin.fetch` makes it automatic for that clone from then on. `config set --append` adds a second value rather than overwriting the first, and `config get --all` shows both. [[remotes-and-collaboration]] is where refspecs are taken apart in detail.
 
-Decide deliberately which of those you want. A join everyone should see — the imported history of a project, as here — belongs on the server with a note in the readme saying how to fetch it. A private overlay for one afternoon's archaeology belongs nowhere but your own clone, and pushing it would change what every colleague's `git log` says without changing a single commit, which is a confusing thing to do to somebody.
+Decide deliberately which of those you want. A join everyone should see (the imported history of a project, as here) belongs on the server with a note in the readme saying how to fetch it. A private overlay for one afternoon's archaeology belongs nowhere but your own clone, and pushing it would change what every colleague's `git log` says without changing a single commit, which is a confusing thing to do to somebody.
 
 ## Making it permanent, or taking it off
 
@@ -340,9 +340,9 @@ $ git log --oneline main
 45f48c3 a fresh start
 ```
 
-A clone with both replace refs fetched walks seven commits and finds one root. That is the view you wanted. Making it the history is one filter-repo run: it parses nine commit objects — the seven in the view plus the two replacements, which are reachable through `refs/replace/*` — and writes the joined, re-worded history out for real.
+A clone with both replace refs fetched walks seven commits and finds one root. That is the view you wanted. Making it the history is one filter-repo run: it parses nine commit objects (the seven in the view plus the two replacements, which are reachable through `refs/replace/*`) and writes the joined, re-worded history out for real.
 
-Afterwards there are no replace refs left, which is what `--replace-refs delete-no-add` asked for, and the single root is `5bb3d92`, the original yardstick's first commit. The subject that was `wip` is now `parse the manifest` in the stored object. And every commit from the join onwards has a new id: `b80dde1`, the replacement object the graft created, is now an actual commit in the history, with its own descendants recomputed above it. This is a rewrite like every other rewrite in this module, with the same price — a force-push, and everybody re-clones. The difference is that you got to look at the result first, in a repository you could throw away.
+Afterwards there are no replace refs left, which is what `--replace-refs delete-no-add` asked for, and the single root is `5bb3d92`, the original yardstick's first commit. The subject that was `wip` is now `parse the manifest` in the stored object. And every commit from the join onwards has a new id: `b80dde1`, the replacement object the graft created, is now an actual commit in the history, with its own descendants recomputed above it. This is a rewrite like every other rewrite in this module, with the same price: a force-push, and everybody re-clones. The difference is that you got to look at the result first, in a repository you could throw away.
 
 The other ending is `git replace -d`, which takes one or more replaced object ids and deletes their refs. Two deletions, and `git log --oneline main` is back to four commits with `wip` on one of them. Nothing has to be undone because nothing was ever written: the overlay was two refs and two unreferenced commit objects, and the next garbage collection will take the objects away.
 
@@ -426,15 +426,15 @@ $ MANWIDTH=78 git help filter-repo 2>/dev/null | col -bx | sed -n "/^       --re
            new refs/replace/ reference to map from the old commit ID to the
 ```
 
-The description of `git replace` is four short paragraphs and they are the whole model. A replace reference lives in `refs/replace/`. Its name is the object id of what is replaced and its content is the object id of the replacement. The two objects must be the same type unless you force it. Unless `-f` is given the ref must not already exist. And then the sentence that tells you how few rules there are: there is no other restriction on the replaced and replacement objects — merge commits can be replaced by non-merge commits and vice versa.
+The description of `git replace` is four short paragraphs and they are the whole model. A replace reference lives in `refs/replace/`. Its name is the object id of what is replaced and its content is the object id of the replacement. The two objects must be the same type unless you force it. Unless `-f` is given the ref must not already exist. And then the sentence that tells you how few rules there are: there is no other restriction on the replaced and replacement objects. Merge commits can be replaced by non-merge commits and vice versa.
 
 The `--no-replace-objects` paragraph is worth reading twice, because the manual's own example is the thing people trip over: with a replacement in place, `git cat-file commit foo` shows information about `bar`. The environment variable `GIT_NO_REPLACE_OBJECTS` does the same job, which is what you want in a script that must see the stored history whatever overlays the repository has.
 
-`--graft` is documented exactly as it behaves — same content, different parents, replacement ref created — and points at `--convert-graft-file` for the old file, which creates the graft commits and deletes the file upon success.
+`--graft` is documented exactly as it behaves (same content, different parents, replacement ref created) and points at `--convert-graft-file` for the old file, which creates the graft commits and deletes the file upon success.
 
 Then BUGS, which is short and worth taking seriously: comparing blobs or trees that have been replaced with those that replace them does not work properly, and `git reset --hard` back to a replaced commit moves the branch to the **replacement** instead. An overlay is for reading. Do not build a release, a bisect that writes, or a reset-based workflow on top of one without checking what the command sees.
 
-Finally filter-repo's `--replace-refs`, whose six choices answer two questions at once: what to do with the replace refs that already exist, and whether to add new ones mapping old commit ids to new ones. That second half is a different use of the same mechanism — after a rewrite, replace refs let people paste a pre-rewrite id into a `git` command and still get an answer. It is the kindest thing you can do for colleagues after the kind of rewrite the last three lessons performed, and it is one flag.
+Finally filter-repo's `--replace-refs`, whose six choices answer two questions at once: what to do with the replace refs that already exist, and whether to add new ones mapping old commit ids to new ones. That second half is a different use of the same mechanism: after a rewrite, replace refs let people paste a pre-rewrite id into a `git` command and still get an answer. It is the kindest thing you can do for colleagues after the kind of rewrite the last three lessons performed, and it is one flag.
 
 That closes this module: analysis and reports, planning, fast-import and fast-export, author and ref maps, filter-repo against filter-branch, path extraction and rewriting, a secret removed and republished, and now the overlay that changes a view without changing a history. The next module goes looking for the commit that broke something, with `git bisect` and scripts that answer with their exit status.
 
@@ -639,7 +639,7 @@ options:
   - text: "An entry in `.git/info/grafts`; the log prints `48a6567`, the id of the object it actually read"
   - text: "A note attached to `2947a5c…`; the log prints both ids, the original and the replacement"
 explain: |
-  The manual states it in two sentences: the name of the replace reference is the object id of the object that is replaced, and its content is the object id of the replacement. Nothing is edited in place — Git objects are immutable, and `2947a5c` is still there with `wip` in it. The log prints `2947a5c` because that is the id the child commit's parent pointer names and the id the walk reached; what the object layer hands back for that id is the replacement's content, which is where the new message comes from. `git --no-replace-objects log` reads the same history without the substitution.
+  The manual states it in two sentences: the name of the replace reference is the object id of the object that is replaced, and its content is the object id of the replacement. Nothing is edited in place: Git objects are immutable, and `2947a5c` is still there with `wip` in it. The log prints `2947a5c` because that is the id the child commit's parent pointer names and the id the walk reached; what the object layer hands back for that id is the replacement's content, which is where the new message comes from. `git --no-replace-objects log` reads the same history without the substitution.
 ```
 
 ```quiz
@@ -665,7 +665,7 @@ options:
   - text: "The unjoined history, because replace refs cannot be pushed to a server at all"
   - text: "An error, because their clone has commits whose parents it cannot resolve"
 explain: |
-  `refs/replace/*` is an ordinary refs namespace: real refs, listed by `git ls-remote`, pushable with `git push origin "refs/replace/*"` and fetchable with `refs/replace/*:refs/replace/*`. What it is not is part of any default refspec, so an overlay stays local until somebody makes a deliberate decision. That is usually what you want — but it also means an import join that everybody should see has to be pushed and documented, or every colleague will keep seeing two unconnected histories while your clone shows one.
+  `refs/replace/*` is an ordinary refs namespace: real refs, listed by `git ls-remote`, pushable with `git push origin "refs/replace/*"` and fetchable with `refs/replace/*:refs/replace/*`. What it is not is part of any default refspec, so an overlay stays local until somebody makes a deliberate decision. That is usually what you want, but it also means an import join that everybody should see has to be pushed and documented, or every colleague will keep seeing two unconnected histories while your clone shows one.
 ```
 
 ```quiz
@@ -678,5 +678,5 @@ options:
   - text: "Baking is reversible with `git replace -d` as well, because filter-repo keeps the old objects in `refs/original`"
   - text: "The overlay changes commit ids as soon as it is pushed; baking leaves them alone"
 explain: |
-  An overlay is two refs and some unreferenced objects. No commit id changes, no branch moves, nothing has to be published, and `git replace -d` takes it off in one command — which is why it is the right tool for archaeology, for a view you need this afternoon, and for trying out a join before committing to it. Baking the same view in with `git filter-repo --replace-refs delete-no-add` makes it the stored history: the graft commit becomes a real commit, every descendant is recomputed with a new id, and you are back in force-push-and-re-clone territory. Decide which one you need before you run the rewrite, not after.
+  An overlay is two refs and some unreferenced objects. No commit id changes, no branch moves, nothing has to be published, and `git replace -d` takes it off in one command, which is why it is the right tool for archaeology, for a view you need this afternoon, and for trying out a join before committing to it. Baking the same view in with `git filter-repo --replace-refs delete-no-add` makes it the stored history: the graft commit becomes a real commit, every descendant is recomputed with a new id, and you are back in force-push-and-re-clone territory. Decide which one you need before you run the rewrite, not after.
 ```

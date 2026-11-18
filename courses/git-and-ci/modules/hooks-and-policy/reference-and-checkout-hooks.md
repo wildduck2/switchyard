@@ -128,7 +128,7 @@ refs/heads/two
 refs/tags/marker
 ```
 
-Three `prepared` lines, then three `committed` lines. That grouping is the whole point: the hook sees all three before any of them is in force, so a rule about the combination — a tag that must accompany a branch, two branches that must move together — has everything it needs at `prepared` time.
+Three `prepared` lines, then three `committed` lines. That grouping is the whole point: the hook sees all three before any of them is in force, so a rule about the combination (a tag that must accompany a branch, two branches that must move together) has everything it needs at `prepared` time.
 
 ## Deleting, and the transaction that is abandoned
 
@@ -171,7 +171,7 @@ protect-release committed: refs/heads/autumn
 
 The branch was never created. Git reports `fatal: ref updates aborted by hook` and exits 128, and the hook is then called once more with `aborted`, so a hook that was holding something open gets a chance to let go. A branch outside the protected namespace goes through untouched.
 
-This is the closest Git has to a general rule about references on the client side. It sees far more than `pre-commit` or `pre-push` do — fetches, resets, rebases, tag creation, anything that writes a reference — which makes it powerful and makes it easy to write one that is unbearably slow. It runs on every transaction, so it must be quick.
+This is the closest Git has to a general rule about references on the client side. It sees far more than `pre-commit` or `pre-push` do (fetches, resets, rebases, tag creation, anything that writes a reference), which makes it powerful and makes it easy to write one that is unbearably slow. It runs on every transaction, so it must be quick.
 
 ## The names Git keeps for itself
 
@@ -326,7 +326,7 @@ options:
     correct: true
   - text: "One of the references in it could not be written, but the others were"
   - text: "Git is about to retry the transaction"
-explain: "`aborted` means the transaction was abandoned as a whole. It can follow a hook's own refusal, but Git also opens and abandons transactions in normal work — a deletion opens one against the packed references first — so a hook must not treat `aborted` as a sign that something went wrong."
+explain: "`aborted` means the transaction was abandoned as a whole. It can follow a hook's own refusal, but Git also opens and abandons transactions in normal work (a deletion opens one against the packed references first), so a hook must not treat `aborted` as a sign that something went wrong."
 ```
 
 ```quiz

@@ -1,7 +1,7 @@
 ---
 id: web-streams
 title: "Web streams"
-summary: "The WHATWG Streams API — `ReadableStream`, `WritableStream`, `TransformStream` — is the platform's built-in async-iteration machinery, and the same one runs in browsers, Node and Deno. This lesson reads a `ReadableStream<number>` two ways, first with `for await...of` and then with the lower-level `getReader()` and `read()` loop, then wires a source through a `TransformStream` into a `WritableStream` with `pipeThrough` and `pipeTo` — watching the typed generics carry the element type from one end of the pipe to the other."
+summary: "The WHATWG Streams API (`ReadableStream`, `WritableStream`, `TransformStream`) is the platform's built-in async-iteration machinery, and the same one runs in browsers, Node and Deno. This lesson reads a `ReadableStream<number>` two ways, first with `for await...of` and then with the lower-level `getReader()` and `read()` loop, then wires a source through a `TransformStream` into a `WritableStream` with `pipeThrough` and `pipeTo`, watching the typed generics carry the element type from one end of the pipe to the other."
 minutes: 28
 objectives:
   - "Construct a `ReadableStream<T>` with an underlying source and `controller.enqueue`"
@@ -33,7 +33,7 @@ resources:
 
 ## The platform's own async iterable
 
-The last lesson's `builtins.ts` probe showed that `ReadableStream.prototype` carries `[Symbol.asyncIterator]`. That is not an accident — the **WHATWG Streams API** is the web platform's standard way to model data that arrives in chunks, and it is deliberately async-iterable so `for await...of` consumes it directly. The same three types — `ReadableStream`, `WritableStream`, `TransformStream` — exist in browsers, in Node (as globals and under `node:stream/web`), and in Deno, with one shape.
+The last lesson's `builtins.ts` probe showed that `ReadableStream.prototype` carries `[Symbol.asyncIterator]`. That is not an accident: the **WHATWG Streams API** is the web platform's standard way to model data that arrives in chunks, and it is deliberately async-iterable so `for await...of` consumes it directly. The same three types (`ReadableStream`, `WritableStream`, `TransformStream`) exist in browsers, in Node (as globals and under `node:stream/web`), and in Deno, with one shape.
 
 A `ReadableStream<T>` is built from an **underlying source**: an object whose `start(controller)` (or `pull(controller)`) pushes chunks in with `controller.enqueue` and ends the stream with `controller.close`. Here a stream enqueues three numbers, then `for await` reads them:
 
@@ -65,11 +65,11 @@ read 2
 read 3
 ```
 
-The generic `ReadableStream<number>` fixes the chunk type: inside the loop, `chunk` is a `number`. The `start` method received a `ReadableStreamDefaultController<number>`, so `enqueue` only accepts numbers too — the type flows from the stream's declaration into both ends. Consuming with `for await...of` is the high-level way; it handles acquiring a reader, awaiting each chunk, and releasing the reader at the end for you.
+The generic `ReadableStream<number>` fixes the chunk type: inside the loop, `chunk` is a `number`. The `start` method received a `ReadableStreamDefaultController<number>`, so `enqueue` only accepts numbers too. The type flows from the stream's declaration into both ends. Consuming with `for await...of` is the high-level way; it handles acquiring a reader, awaiting each chunk, and releasing the reader at the end for you.
 
 ## Reading at the low level
 
-`for await...of` is sugar over a **reader**. Call `stream.getReader()` and you get a `ReadableStreamDefaultReader<T>` whose `read()` returns a `Promise<{ value, done }>` — the same result shape as an iterator, awaited the same way. Looping on it by hand shows what the `for await` did under the surface:
+`for await...of` is sugar over a **reader**. Call `stream.getReader()` and you get a `ReadableStreamDefaultReader<T>` whose `read()` returns a `Promise<{ value, done }>`, the same result shape as an iterator, awaited the same way. Looping on it by hand shows what the `for await` did under the surface:
 
 ```console runnable
 $ cat > reader.ts <<'EOF'
@@ -102,17 +102,17 @@ got two
 end
 ```
 
-Each `await reader.read()` resolves to `{ value, done }`: while chunks remain, `done` is `false` and `value` is the chunk; after `close()` drains, `done` is `true` and the loop breaks. This is exactly the async-iterator protocol from the first lesson, spelled out — `for await (const chunk of stream)` is the shorthand for this loop. Reach for the reader directly when you need to interleave reads with other logic, read from two streams at once, or stop without the loop's automatic `return()`.
+Each `await reader.read()` resolves to `{ value, done }`: while chunks remain, `done` is `false` and `value` is the chunk; after `close()` drains, `done` is `true` and the loop breaks. This is exactly the async-iterator protocol from the first lesson, spelled out: `for await (const chunk of stream)` is the shorthand for this loop. Reach for the reader directly when you need to interleave reads with other logic, read from two streams at once, or stop without the loop's automatic `return()`.
 
 ```quiz
 id: ws-read-result
 question: "What does `await reader.read()` resolve to for a stream obtained from `stream.getReader()`?"
 options:
-  - text: "`{ value, done }` — the same result shape as an iterator's `next()`, awaited"
+  - text: "`{ value, done }`: the same result shape as an iterator's `next()`, awaited"
     correct: true
   - "The chunk value directly, with no wrapper"
   - "An array of all remaining chunks"
-  - "`void` — `read()` only signals readiness"
+  - "`void`: `read()` only signals readiness"
 explain: "A reader's `read()` returns a `Promise<{ value, done }>`, the async-iterator result shape. `for await...of` is sugar over exactly this loop: await `read()`, use `value`, stop on `done`."
 ```
 
@@ -156,7 +156,7 @@ wrote GOOSE
 piped
 ```
 
-Read the generics as a type-checked pipeline. `TransformStream<string, string>` declares a writable side that accepts `string` and a readable side that produces `string`, so its `transform(chunk, controller)` gets a `string` chunk and enqueues a `string`. `WritableStream<string>` declares a sink that accepts `string`, so its `write(chunk)` gets a `string`. `pipeThrough` only type-checks when the source's chunk type matches the transform's input, and `pipeTo` only when the transform's output matches the sink's input — the compiler verifies the whole chain lines up. `await ... pipeTo(sink)` resolves after the last chunk has been written, which is why `piped` prints last.
+Read the generics as a type-checked pipeline. `TransformStream<string, string>` declares a writable side that accepts `string` and a readable side that produces `string`, so its `transform(chunk, controller)` gets a `string` chunk and enqueues a `string`. `WritableStream<string>` declares a sink that accepts `string`, so its `write(chunk)` gets a `string`. `pipeThrough` only type-checks when the source's chunk type matches the transform's input, and `pipeTo` only when the transform's output matches the sink's input. The compiler verifies the whole chain lines up. `await ... pipeTo(sink)` resolves after the last chunk has been written, which is why `piped` prints last.
 
 ```quiz
 id: ws-pipe
@@ -167,11 +167,11 @@ options:
   - "A promise that resolves when everything has been written"
   - "The original source stream, unchanged"
   - "The writable side of the transform"
-explain: "`pipeThrough(transform)` connects the source into the transform's writable side and returns the transform's *readable* side — a `ReadableStream` you pipe onward. `pipeTo(writable)` is the one that returns the completion promise."
+explain: "`pipeThrough(transform)` connects the source into the transform's writable side and returns the transform's *readable* side, a `ReadableStream` you pipe onward. `pipeTo(writable)` is the one that returns the completion promise."
 ```
 
 ```mistakes
-- **Forgetting `controller.close()`.** A `ReadableStream` whose source never closes never ends — `for await` waits forever for a `done` that never comes. Close the stream when the source is exhausted.
+- **Forgetting `controller.close()`.** A `ReadableStream` whose source never closes never ends. `for await` waits forever for a `done` that never comes. Close the stream when the source is exhausted.
 - **Reusing a stream after it is locked.** `getReader()` and `pipeThrough`/`pipeTo` *lock* the stream; a second reader or pipe on the same stream throws `TypeError: locked`. A stream is consumed once. `tee()` it first if two consumers need it.
 - **Confusing `pipeThrough` with `pipeTo`.** `pipeThrough(transform)` returns a readable to keep piping; `pipeTo(writable)` returns a promise that settles when done. Chain `pipeThrough`, finish with `pipeTo`.
 - **Expecting the sink's `write` to run after `pipeTo` resolves.** It is the reverse: every `write` runs *first*, and `pipeTo`'s promise resolves only once the stream has fully drained into the sink.

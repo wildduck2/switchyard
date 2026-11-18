@@ -1239,7 +1239,7 @@ The two answers mean different things to a resolver library. NXDOMAIN says the n
 
 `ndots` is a resolver library setting (from the docs: resolv.conf(5)):
 
-> ndots:n — Sets a threshold for the number of dots which must appear in a name given to res_query(3) (see resolver(3)) before an initial absolute query will be made. The default for n is 1, meaning that if there are any dots in a name, the name will be tried first as an absolute name before any search list elements are appended to it. The value for this option is silently capped to 15.
+> ndots:n. Sets a threshold for the number of dots which must appear in a name given to res_query(3) (see resolver(3)) before an initial absolute query will be made. The default for n is 1, meaning that if there are any dots in a name, the name will be tried first as an absolute name before any search list elements are appended to it. The value for this option is silently capped to 15.
 
 Docker writes `ndots:0` into every container on a user-defined network (`ResolverOptions` in `resolver.go` returns `["ndots:0"]`), so every name, even one with no dots, is tried as it is first. That keeps container names fast: `web` is asked as `web`, not `web.<search domain>` first. What happens next depends on the C library. Alpine uses musl:
 

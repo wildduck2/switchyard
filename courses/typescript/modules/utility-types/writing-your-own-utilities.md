@@ -1,7 +1,7 @@
 ---
 id: writing-your-own-utilities
 title: "Writing your own utilities"
-summary: "The standard utilities are not magic — each is a short mapped or conditional type you can read in `lib.es5.d.ts`, and the same tools build utilities the standard library does not ship. This lesson writes three: `Mutable<T>` strips `readonly` with the `-readonly` modifier, the mirror of the `+readonly` that `Readonly` adds; `PartialBy<T, K>` makes only chosen keys optional by composing `Omit`, `Pick` and `Partial`; and `DeepReadonly<T>` freezes a nested object by recursing through a conditional type. Each is read from a declaration file and proven with a deliberate error, so you see exactly what the utility produced rather than its unexpanded name."
+summary: "The standard utilities are not magic. Each is a short mapped or conditional type you can read in `lib.es5.d.ts`, and the same tools build utilities the standard library does not ship. This lesson writes three: `Mutable<T>` strips `readonly` with the `-readonly` modifier, the mirror of the `+readonly` that `Readonly` adds; `PartialBy<T, K>` makes only chosen keys optional by composing `Omit`, `Pick` and `Partial`; and `DeepReadonly<T>` freezes a nested object by recursing through a conditional type. Each is read from a declaration file and proven with a deliberate error, so you see exactly what the utility produced rather than its unexpanded name."
 minutes: 30
 objectives:
   - "Strip a modifier with `-readonly` and `-?` in a mapped type"
@@ -18,16 +18,16 @@ resources:
   - title: "TypeScript source: lib.es5.d.ts"
     url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
     kind: reference
-    note: "Read the real definitions. `Readonly`, `Partial`, `Pick`, `Omit`, `Exclude` and the rest are a few lines each — nothing you cannot write yourself once you know mapped and conditional types."
+    note: "Read the real definitions. `Readonly`, `Partial`, `Pick`, `Omit`, `Exclude` and the rest are a few lines each, nothing you cannot write yourself once you know mapped and conditional types."
   - title: "type-fest"
     url: https://github.com/sindresorhus/type-fest
     kind: reference
-    note: "A library of ready-made utilities, including `PartialDeep`, `ReadonlyDeep`, `SetOptional` and `Merge`. Worth reaching for before hand-rolling a complex one — but read a couple of its definitions to see the same techniques at a larger scale."
+    note: "A library of ready-made utilities, including `PartialDeep`, `ReadonlyDeep`, `SetOptional` and `Merge`. Worth reaching for before hand-rolling a complex one, but read a couple of its definitions to see the same techniques at a larger scale."
 ---
 
 ## The utilities are just types you can write
 
-Every utility in this module is a short definition you could have written. `Readonly<T>` adds `readonly` to each property; its opposite — remove `readonly` — is not in the standard library, but you write it with the subtracting modifier `-readonly` from [[mapped-types]]. The pattern is a mapped type where you *subtract* the modifier instead of adding it:
+Every utility in this module is a short definition you could have written. `Readonly<T>` adds `readonly` to each property; its opposite (remove `readonly`) is not in the standard library, but you write it with the subtracting modifier `-readonly` from [[mapped-types]]. The pattern is a mapped type where you *subtract* the modifier instead of adding it:
 
 ```console runnable
 $ mkdir -p ~/lab/utility-types
@@ -55,7 +55,7 @@ type Thawed = Mutable<Frozen>;
 declare const t: Thawed;
 ```
 
-The `-readonly` says "take the `readonly` off every key you copy." (The matching `-?` removes optionality — that is exactly how `Required` from earlier in this module is built.) To prove it works, first confirm the original is genuinely read-only:
+The `-readonly` says "take the `readonly` off every key you copy." (The matching `-?` removes optionality: that is exactly how `Required` from earlier in this module is built.) To prove it works, first confirm the original is genuinely read-only:
 
 ```console runnable
 $ cat > frozen.ts <<'EOF'
@@ -83,7 +83,7 @@ $ node thaw.ts
 2 draft
 ```
 
-`m.id = 2` was an error on `Frozen` and is fine on `Mutable<Frozen>` — the modifier was stripped. That is the whole utility: one line, doing the exact opposite of `Readonly`.
+`m.id = 2` was an error on `Frozen` and is fine on `Mutable<Frozen>`: the modifier was stripped. That is the whole utility: one line, doing the exact opposite of `Readonly`.
 
 ```quiz
 id: ut-minus-readonly
@@ -99,7 +99,7 @@ explain: "In a mapped type, `+` adds a modifier and `-` removes one. `-readonly`
 
 ## Composing existing utilities
 
-You rarely start from scratch. The most useful custom utilities snap the standard ones together. A common need: make *some* keys optional while the rest stay required — `Partial` makes them all optional, which is too blunt. Build `PartialBy<T, K>` by keeping the untouched keys with `Omit`, making the chosen keys optional with `Partial<Pick<...>>`, and intersecting the two:
+You rarely start from scratch. The most useful custom utilities snap the standard ones together. A common need: make *some* keys optional while the rest stay required. `Partial` makes them all optional, which is too blunt. Build `PartialBy<T, K>` by keeping the untouched keys with `Omit`, making the chosen keys optional with `Partial<Pick<...>>`, and intersecting the two:
 
 ```console runnable
 $ cat > partialby.ts <<'EOF'
@@ -122,7 +122,7 @@ type Draft = PartialBy<User, "email">;
 declare const d: Draft;
 ```
 
-Read the definition left to right: `Omit<T, K>` is everything except the chosen keys (here `{ id, name }`, both required), and `Partial<Pick<T, K>>` is the chosen keys made optional (here `{ email?: string }`). The `&` glues them into one object type. The `K extends keyof T` constraint — from [[keyof-and-indexed-access]] — is what makes `PartialBy<User, "passwrd">` a compile error instead of a silent no-op. Prove that only `email` became optional by assigning an empty object:
+Read the definition left to right: `Omit<T, K>` is everything except the chosen keys (here `{ id, name }`, both required), and `Partial<Pick<T, K>>` is the chosen keys made optional (here `{ email?: string }`). The `&` glues them into one object type. The `K extends keyof T` constraint (from [[keyof-and-indexed-access]]) is what makes `PartialBy<User, "passwrd">` a compile error instead of a silent no-op. Prove that only `email` became optional by assigning an empty object:
 
 ```console runnable
 $ cat > draft.ts <<'EOF'
@@ -137,7 +137,7 @@ draft.ts(4,7): error TS2322: Type '{}' is not assignable to type 'Draft'.
   Type '{}' is missing the following properties from type 'Omit<User, "email">': id, name
 ```
 
-The error names `id` and `name` as missing but says nothing about `email` — because `email` is now optional and an empty object satisfies it. That is the proof the utility did its one job. A value with the required keys and no `email` is accepted and runs:
+The error names `id` and `name` as missing but says nothing about `email`, because `email` is now optional and an empty object satisfies it. That is the proof the utility did its one job. A value with the required keys and no `email` is accepted and runs:
 
 ```console runnable
 $ cat > signup.ts <<'EOF'
@@ -154,7 +154,7 @@ Ada no email
 
 ## Recursing for depth
 
-`Readonly` is shallow — it freezes the top level but not a nested object. To freeze all the way down, combine a mapped type with a conditional from [[conditional-types]]: for each property, if its value is an object, recurse; otherwise keep it as is.
+`Readonly` is shallow: it freezes the top level but not a nested object. To freeze all the way down, combine a mapped type with a conditional from [[conditional-types]]: for each property, if its value is an object, recurse; otherwise keep it as is.
 
 ```console runnable
 $ cat > deep.ts <<'EOF'
@@ -183,7 +183,7 @@ type Locked = DeepReadonly<Config>;
 declare const c: Locked;
 ```
 
-The utility refers to itself — `DeepReadonly<T[K]>` inside its own body — which is allowed and is how the freeze reaches every level. Shallow `Readonly<Config>` would stop `config.name = "x"` but still allow `config.db.port = 5`. `DeepReadonly` catches the nested write too:
+The utility refers to itself (`DeepReadonly<T[K]>` inside its own body), which is allowed and is how the freeze reaches every level. Shallow `Readonly<Config>` would stop `config.name = "x"` but still allow `config.db.port = 5`. `DeepReadonly` catches the nested write too:
 
 ```console runnable
 $ cat > freeze.ts <<'EOF'
@@ -200,7 +200,7 @@ $ tsc --noEmit freeze.ts
 freeze.ts(7,6): error TS2540: Cannot assign to 'port' because it is a read-only property.
 ```
 
-`c.db.port` is two levels deep, and it is read-only — the recursion carried the modifier down into `db`. This version treats arrays and functions as objects too (they satisfy `T[K] extends object`), which is usually fine but worth knowing; a production-grade `ReadonlyDeep` handles those cases specially, which is a good reason to reach for a library like `type-fest` once a utility grows past a few lines.
+`c.db.port` is two levels deep, and it is read-only: the recursion carried the modifier down into `db`. This version treats arrays and functions as objects too (they satisfy `T[K] extends object`), which is usually fine but worth knowing; a production-grade `ReadonlyDeep` handles those cases specially, which is a good reason to reach for a library like `type-fest` once a utility grows past a few lines.
 
 ```quiz
 id: ut-deep-recursion

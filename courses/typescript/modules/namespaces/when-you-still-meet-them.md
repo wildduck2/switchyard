@@ -10,14 +10,14 @@ objectives:
   - "Add to a host's globals with `declare global { namespace ... }`"
   - "Decide when to leave a namespace in place versus convert it"
 sources:
-  - title: "TypeScript Handbook: Declaration Files — Library Structures (UMD)"
+  - title: "TypeScript Handbook: Declaration Files (Library Structures (UMD))"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/library-structures.html#umd
-  - title: "TypeScript Handbook: Declaration Merging — Global Augmentation"
+  - title: "TypeScript Handbook: Declaration Merging (Global Augmentation)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#global-augmentation
-  - title: "TypeScript Handbook: Namespaces and Modules — Pitfalls"
+  - title: "TypeScript Handbook: Namespaces and Modules (Pitfalls)"
     url: https://www.typescriptlang.org/docs/handbook/namespaces-and-modules.html#pitfalls-of-namespaces-and-modules
 resources:
-  - title: "TypeScript Handbook: Declaration File Templates — Module: UMD"
+  - title: "TypeScript Handbook: Declaration File Templates (Module: UMD)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/templates/module-d-ts.html
     kind: docs
     note: "The template for authoring a UMD library's typings, with `export as namespace`. This lesson reads that shape; the declaration-files module is where you write one."
@@ -31,9 +31,9 @@ resources:
 
 Namespaces are not the tool for new application code, but they have not gone away. Three settings keep them in front of you:
 
-- **`@types` packages.** A great many entries on DefinitelyTyped — the source of every `@types/*` package — were written when namespaces were current, and they group a library's types with `declare namespace`. You read these every time you hover a type from an older dependency.
+- **`@types` packages.** A great many entries on DefinitelyTyped (the source of every `@types/*` package) were written when namespaces were current, and they group a library's types with `declare namespace`. You read these every time you hover a type from an older dependency.
 - **UMD globals.** A library meant to be dropped in with a script tag (loaded from a CDN, attached to `window`) ships typings that declare a global with `export as namespace Name`, so you can use it without importing.
-- **Global augmentation.** When you need to add to a host's built-in globals — most famously typing your own `process.env` keys on `NodeJS.ProcessEnv` — the mechanism is `declare global { namespace ... }`. This one you may well write yourself.
+- **Global augmentation.** When you need to add to a host's built-in globals (most famously typing your own `process.env` keys on `NodeJS.ProcessEnv`), the mechanism is `declare global { namespace ... }`. This one you may well write yourself.
 
 The first you only read. The second and third are worth seeing close up.
 
@@ -61,7 +61,7 @@ declare namespace confetti {
 EOF
 ```
 
-Read it top to bottom: `confetti` is a callable (`declare function confetti`), it carries an `Options` type (the merged `declare namespace`), and `export as namespace confetti` publishes it as a global under that name. A file that uses the global writes no import — it just calls `confetti(...)`:
+Read it top to bottom: `confetti` is a callable (`declare function confetti`), it carries an `Options` type (the merged `declare namespace`), and `export as namespace confetti` publishes it as a global under that name. A file that uses the global writes no import, it just calls `confetti(...)`:
 
 ```console runnable
 $ cat > confetti-use.ts <<'EOF'
@@ -75,7 +75,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean. The global resolved because `confetti-use.ts` is a **script**, not a module — it has no top-level `import` or `export`. UMD globals are available only in script files; the moment a file becomes a module, you are expected to `import` the library instead, and reaching for the global there is flagged. That is the rule to remember when a UMD global "disappears": check whether the file turned into a module. (The deeper story of how the compiler classifies a file as script or module is in [[module-resolution]].)
+Clean. The global resolved because `confetti-use.ts` is a **script**, not a module: it has no top-level `import` or `export`. UMD globals are available only in script files; the moment a file becomes a module, you are expected to `import` the library instead, and reaching for the global there is flagged. That is the rule to remember when a UMD global "disappears": check whether the file turned into a module. (The deeper story of how the compiler classifies a file as script or module is in [[module-resolution]].)
 
 ```quiz
 id: wysm-umd
@@ -91,7 +91,7 @@ explain: "`export as namespace` exposes the library as a global for UMD/script c
 
 ## Augmenting a host global
 
-The namespace you are most likely to *write* appears inside `declare global`. A module file opens a `declare global` block to add to the ambient scope, and groups the additions in a `namespace`. This is the shape that types project-specific globals — the real-world case being extra keys on Node's `NodeJS.ProcessEnv`:
+The namespace you are most likely to *write* appears inside `declare global`. A module file opens a `declare global` block to add to the ambient scope, and groups the additions in a `namespace`. This is the shape that types project-specific globals, the real-world case being extra keys on Node's `NodeJS.ProcessEnv`:
 
 ```console runnable
 $ cat > augment.d.ts <<'EOF'
@@ -119,7 +119,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-The `export {}` at the top is what makes `augment.d.ts` a module, which is required before `declare global` is allowed — global augmentation has to happen from inside a module. Within the block, `namespace Analytics` groups the types and `var track` declares a global function, both now visible everywhere in the program: `track-use.ts` uses `Analytics.Event` and `track` with no import, and it type-checks. Typing your own `process.env` keys is this same pattern with `namespace NodeJS { interface ProcessEnv { ... } }` in place of `Analytics`. Here you keep the namespace deliberately, because the global API you are describing is itself shaped as a namespace.
+The `export {}` at the top is what makes `augment.d.ts` a module, which is required before `declare global` is allowed: global augmentation has to happen from inside a module. Within the block, `namespace Analytics` groups the types and `var track` declares a global function, both now visible everywhere in the program: `track-use.ts` uses `Analytics.Event` and `track` with no import, and it type-checks. Typing your own `process.env` keys is this same pattern with `namespace NodeJS { interface ProcessEnv { ... } }` in place of `Analytics`. Here you keep the namespace deliberately, because the global API you are describing is itself shaped as a namespace.
 
 ```quiz
 id: wysm-global
@@ -133,13 +133,13 @@ options:
 explain: "Global augmentation must come from a module. An empty `export {}` turns a file that has no other import or export into a module, so the `declare global` block is permitted. Without it, the compiler rejects `declare global` in a script file."
 ```
 
-## Read, augment, convert — in that order
+## Read, augment, convert: in that order
 
-Put the module's advice together into a rule for what to do when you meet a namespace. If it is in a declaration file for a dependency, **read** it — you are not going to edit third-party typings. If you need to extend a host global, **augment** it with `declare global { namespace ... }`, keeping the namespace because the thing you are describing is one. Only when the namespace is in *your own* application source, structuring code you control, do you **convert** it to modules, the way the previous lesson showed. The keyword surviving in a `.d.ts` is normal and correct; the keyword appearing in your `src/` is the signal to modernise.
+Put the module's advice together into a rule for what to do when you meet a namespace. If it is in a declaration file for a dependency, **read** it, as you are not going to edit third-party typings. If you need to extend a host global, **augment** it with `declare global { namespace ... }`, keeping the namespace because the thing you are describing is one. Only when the namespace is in *your own* application source, structuring code you control, do you **convert** it to modules, the way the previous lesson showed. The keyword surviving in a `.d.ts` is normal and correct; the keyword appearing in your `src/` is the signal to modernise.
 
 ```mistakes
 - **Trying to convert a dependency's `declare namespace`.** Third-party typings are not yours to rewrite. Read them; if they are wrong, fix them upstream on DefinitelyTyped, not in your tree.
-- **Reaching for a UMD global from a module file.** Once a file has a top-level `import`/`export`, it is a module and the global is off-limits — import the library instead. The global is for script files.
+- **Reaching for a UMD global from a module file.** Once a file has a top-level `import`/`export`, it is a module and the global is off-limits. Import the library instead. The global is for script files.
 - **Writing `declare global` in a script file.** It is only allowed inside a module. Add `export {}` to make the file a module first.
 - **Deleting a namespace in `.d.ts` because "namespaces are legacy".** In declaration files the construct is alive and expected, especially for globals and UMD libraries. Legacy-for-new-code does not mean wrong-to-read.
 ```
@@ -150,7 +150,7 @@ Put the module's advice together into a rule for what to do when you meet a name
 id: wysm-use-umd-global
 title: Use a UMD global from a script
 goal: |
-  Work in `~/lab/namespaces/umd`. Write `toast.d.ts` for a UMD library: `export as namespace toast`, `export = toast`, a `declare function toast(msg: string): number`, and a `declare namespace toast { interface Options { ms: number } }`. Then write `app.ts` (a script — no import/export) that calls `const id: number = toast("hi")` and logs `id`. Type-check `tsc --noEmit toast.d.ts app.ts` and confirm it is clean (exits 0).
+  Work in `~/lab/namespaces/umd`. Write `toast.d.ts` for a UMD library: `export as namespace toast`, `export = toast`, a `declare function toast(msg: string): number`, and a `declare namespace toast { interface Options { ms: number } }`. Then write `app.ts` (a script with no import/export) that calls `const id: number = toast("hi")` and logs `id`. Type-check `tsc --noEmit toast.d.ts app.ts` and confirm it is clean (exits 0).
 setup: |
   mkdir -p /home/learner/lab/namespaces/umd
 hints:
@@ -190,7 +190,7 @@ solution: |
 id: wysm-augment-global
 title: Augment a global with a namespace
 goal: |
-  Work in `~/lab/namespaces/global`. Write `env.d.ts` that augments a global: start with `export {}`, then `declare global { namespace Build { interface Info { version: string } } var buildInfo: Build.Info }`. Then write `use.ts` that reads `const v: string = buildInfo.version` and logs `v.length`. Type-check `tsc --noEmit env.d.ts use.ts` and confirm it is clean. Also confirm that removing the `export {}` would break it — check that `env.d.ts` contains `export {}`.
+  Work in `~/lab/namespaces/global`. Write `env.d.ts` that augments a global: start with `export {}`, then `declare global { namespace Build { interface Info { version: string } } var buildInfo: Build.Info }`. Then write `use.ts` that reads `const v: string = buildInfo.version` and logs `v.length`. Type-check `tsc --noEmit env.d.ts use.ts` and confirm it is clean. Also confirm that removing the `export {}` would break it: check that `env.d.ts` contains `export {}`.
 setup: |
   mkdir -p /home/learner/lab/namespaces/global
 hints:

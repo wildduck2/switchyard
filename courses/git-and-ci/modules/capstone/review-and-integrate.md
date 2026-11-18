@@ -36,7 +36,7 @@ resources:
     note: "The hosted version of the two rules this lesson adds to the hook, with the same gaps in the same places."
 ---
 
-The pipeline from the previous lesson produced four green records, and every one of them is a file in one directory on one machine. `status/` is in `.gitignore`. It is not in a commit, so it is not in a clone, so the maintainer — who is a different person in a different directory — has no way to ask whether a contribution passed. They can take the contributor's word for it, which is not a gate, or run the pipeline themselves, which answers a question about *their* checkout rather than about the commit they were offered.
+The pipeline from the previous lesson produced four green records, and every one of them is a file in one directory on one machine. `status/` is in `.gitignore`. It is not in a commit, so it is not in a clone, so the maintainer (who is a different person in a different directory) has no way to ask whether a contribution passed. They can take the contributor's word for it, which is not a gate, or run the pipeline themselves, which answers a question about *their* checkout rather than about the commit they were offered.
 
 So this lesson moves the evidence. It attaches a run's conclusions to the commit as a git note, pushes that note to the origin as a ref of its own, and then makes the origin hard about two things: `main` does not move onto a merge whose contribution has no green evidence here, and it does not move onto work nobody but its author has read.
 
@@ -77,7 +77,7 @@ statuses.sh
 test.sh
 ```
 
-`ash` is where the last lesson ended. The contribution is one commit on `contrib/ash/health-endpoint`, the origin has accepted the branch, and the pipeline has run green on the exact commit that is checked out — `require.sh` says so out of `status/`, the directory on this machine.
+`ash` is where the last lesson ended. The contribution is one commit on `contrib/ash/health-endpoint`, the origin has accepted the branch, and the pipeline has run green on the exact commit that is checked out: `require.sh` says so out of `status/`, the directory on this machine.
 
 `reviews.sh` asks the question this lesson is about, and gets two noes: nothing has been published about this commit, and nobody has read it. Those are the two things the origin is about to insist on.
 
@@ -107,7 +107,7 @@ pipeline itself.
 a reviewer in another clone can actually ask. `tools/reviews.sh <commit>` prints both notes.
 ```
 
-Rule 5 has grown teeth and a second half. The pipeline evidence is no longer something a contributor is asked to have, it is something that has to *arrive* — and the sentence that matters is *for the exact commit merged, not for the branch*, which is the previous lesson's lesson restated where it can be enforced.
+Rule 5 has grown teeth and a second half. The pipeline evidence is no longer something a contributor is asked to have, it is something that has to *arrive*, and the sentence that matters is *for the exact commit merged, not for the branch*, which is the previous lesson's lesson restated where it can be enforced.
 
 Rule 6 is new, and it is the one every project has in some form. The wording is deliberate: somebody other than its author has read it. Not approved by a committee, not two of four maintainers; one other person, recorded.
 
@@ -145,9 +145,9 @@ $ sed -n "/refs\/heads\/main)/,/^\t\t;;$/p" ../origin.git/hooks/pre-receive
 		;;
 ```
 
-The first four tests are the previous lesson's, and the hook is the one [[hooks-and-policy]] built: not a delete, not a rewind, a merge, and a merge of something this origin accepted. Then the two new ones, and both of them are asked of `$p2` — the merge's **second parent**, which is the contribution being integrated, not the merge commit itself. That choice is the whole design in one variable. Evidence is about the work somebody did; a merge commit is a thing the maintainer made a moment ago, and nobody has ever run a pipeline on it.
+The first four tests are the previous lesson's, and the hook is the one [[hooks-and-policy]] built: not a delete, not a rewind, a merge, and a merge of something this origin accepted. Then the two new ones, and both of them are asked of `$p2`: the merge's **second parent**, which is the contribution being integrated, not the merge commit itself. That choice is the whole design in one variable. Evidence is about the work somebody did; a merge commit is a thing the maintainer made a moment ago, and nobody has ever run a pipeline on it.
 
-Each new test comes in two halves: is there a note at all, and does the note say what it needs to say. The first half gets its own message, because *no evidence has arrived* and *the evidence is not good enough* are different problems for the person being refused — the first one usually means they forgot to push a ref.
+Each new test comes in two halves: is there a note at all, and does the note say what it needs to say. The first half gets its own message, because *no evidence has arrived* and *the evidence is not good enough* are different problems for the person being refused: the first one usually means they forgot to push a ref.
 
 The accept line carries what the hook learned: the contribution it integrated and the reviewer who approved it. A log of accepts that records only what moved is a log that cannot answer why.
 
@@ -194,7 +194,7 @@ for c in ("lint", "test", "build", "scan"):
 print("green")
 ```
 
-The notes case is short because notes need less policing than branches: they are append-only by nature, since adding a note to a new commit makes a new notes commit on top of the old one. So the hook asks for a fast-forward and refuses deletes, with a message that says what the refusal is protecting — what this origin has been told stays told.
+The notes case is short because notes need less policing than branches: they are append-only by nature, since adding a note to a new commit makes a new notes commit on top of the old one. So the hook asks for a fast-forward and refuses deletes, with a message that says what the refusal is protecting: what this origin has been told stays told.
 
 `check-evidence.py` is twenty lines and it is the whole of the origin's opinion about pipelines. It reads JSON on standard input, requires the `sha` field to be the commit the note is attached to, and then requires all four checks with `success`. It never runs anything, it has no idea what a test is, and it cannot tell a real run from a well-formed lie. That is not a hole to be patched here but a fact to be stated: a note is a claim, and the origin checks the claim's shape and its subject, not its truth. Who may *make* such a claim is the question signing answers, and the next lesson starts answering it.
 
@@ -216,7 +216,7 @@ $ git diff --stat main...origin/contrib/ash/health-endpoint
 
 The maintainer's clone already has the branch, because the origin accepted it and `git fetch` brought it.
 
-Two ranges, two meanings, and the difference matters more here than anywhere else in git. `git log main..branch` is the commits on the branch that are not on `main` — the contribution's own history, one commit in this case. `git diff --stat main...branch`, with three dots, is the diff from the **merge base** of the two to the branch's tip: what this branch changed, with anything `main` did in the meantime left out of the picture.
+Two ranges, two meanings, and the difference matters more here than anywhere else in git. `git log main..branch` is the commits on the branch that are not on `main` (the contribution's own history, one commit in this case). `git diff --stat main...branch`, with three dots, is the diff from the **merge base** of the two to the branch's tip: what this branch changed, with anything `main` did in the meantime left out of the picture.
 
 Two dots in a diff would be different, and usually wrong for a review: `git diff main..branch` is the plain difference between the two tips, so every commit that landed on `main` since the branch started shows up backwards, as though the contributor had deleted it. On a branch cut this morning the two forms agree, which is exactly why the habit of writing three catches you only on the day it matters.
 
@@ -309,7 +309,7 @@ $ tail -n 2 ../origin.git/policy.log
 2026-10-21T18:02:38Z reject refs/heads/main no pipeline evidence has arrived for db9a6998c88c; publish a green run before integrating it
 ```
 
-The merge happens locally — `git merge --no-ff` always makes a merge commit, which rule 3 demands, and nothing about the merge needs the origin's permission. The push is where the policy lives, and the refusal names the commit, the missing thing, and what to do about it.
+The merge happens locally: `git merge --no-ff` always makes a merge commit, which rule 3 demands, and nothing about the merge needs the origin's permission. The push is where the policy lives, and the refusal names the commit, the missing thing, and what to do about it.
 
 Then the important half: `git reset --hard origin/main` and `main` is back where it was. A refused push changed nothing on either side, and the maintainer's local history was theirs to throw away. The log shows the refusal recorded beside the accept from earlier, which is the origin's own account of what it has been asked for.
 
@@ -341,7 +341,7 @@ printf 'publish: %s now carries %s conclusions as a note on refs/notes/pipeline\
 
 `publish.sh` reads the four status files a run left and folds them into one object: the commit, and for each check its conclusion, when it happened, and the note the check printed. Then it hands that to `git notes --ref=pipeline add -f -F -`, which attaches it to the commit.
 
-Three details worth stopping on. The `--ref=pipeline` puts these notes in `refs/notes/pipeline` rather than the default `refs/notes/commits`, so evidence and reviews cannot tread on each other and neither collides with whatever `git notes` was last used for in this repository. The `-F -` reads the note from standard input rather than opening an editor. And `-f` overwrites an existing note for the same commit, which is what you want when a commit is re-run — the record of the run is the status directory, the note is a summary of the latest one.
+Three details worth stopping on. The `--ref=pipeline` puts these notes in `refs/notes/pipeline` rather than the default `refs/notes/commits`, so evidence and reviews cannot tread on each other and neither collides with whatever `git notes` was last used for in this repository. The `-F -` reads the note from standard input rather than opening an editor. And `-f` overwrites an existing note for the same commit, which is what you want when a commit is re-run: the record of the run is the status directory, the note is a summary of the latest one.
 
 The summary keeps the conclusions and drops the rest of each record. A note is pushed to everybody who fetches it and stored forever; a log is not. Publishing a conclusion and a sentence is a different act from publishing a build log.
 
@@ -395,7 +395,7 @@ blob
 
 Nothing new is going on underneath, and [[git-internals]] named every piece of it. `refs/notes/pipeline` is a ref pointing at a commit; that commit's tree has one entry per annotated object, named with the **full forty characters of the commit it annotates**; and the entry is a blob holding the note's text.
 
-That is why notes behave the way they do. They are a parallel history, so pushing them is pushing a ref and merging two people's notes is merging two trees. They are addressed by the commit's name, so a note follows a commit and nothing else — not a branch, not a tag. And a rewritten commit has a different name, so it has no note, which this lesson's second round is about to demonstrate the hard way.
+That is why notes behave the way they do. They are a parallel history, so pushing them is pushing a ref and merging two people's notes is merging two trees. They are addressed by the commit's name, so a note follows a commit and nothing else: not a branch, not a tag. And a rewritten commit has a different name, so it has no note, which this lesson's second round is about to demonstrate the hard way.
 
 ## Pushing a ref that is not a branch
 
@@ -434,7 +434,7 @@ db9a6998c88c
   review    nobody has read it
 ```
 
-Here is the other half of the same gap, and it is worth seeing in this order. The maintainer fetches — a plain, successful `git fetch` — and has no notes at all. The origin has them, as `git ls-remote` shows. The reason is in the line above it: `remote.origin.fetch` is a single refspec covering `refs/heads/*` — the one [[remotes-and-collaboration]] read apart — and a notes ref is not a head.
+Here is the other half of the same gap, and it is worth seeing in this order. The maintainer fetches (a plain, successful `git fetch`) and has no notes at all. The origin has them, as `git ls-remote` shows. The reason is in the line above it: `remote.origin.fetch` is a single refspec covering `refs/heads/*` (the one [[remotes-and-collaboration]] read apart) and a notes ref is not a head.
 
 Fetch them by name and the gate answers. The same `evidence.sh`, in a clone that has never run a check, reading a claim that travelled with the commit: green on all four, with the image the build produced. `reviews.sh` now says one of its two lines has an answer.
 
@@ -481,7 +481,7 @@ printf '{\n  "commit": "%s",\n  "reviewer": "%s",\n  "verdict": "%s",\n  "at": "
 printf 'review: %s %s %s\n' "$me" "$verdict" "$short"
 ```
 
-`review.sh` is twenty-three lines and the interesting ones are the guards. A verdict is `approved` or `rejected` and nothing else, because a free-text verdict is a thing a machine has to guess about. And the reviewer may not be the author, which is checked here, in the contributor's own tool, as a courtesy — the origin checks it again, because a check that only runs in the tool you were asked to use is a suggestion.
+`review.sh` is twenty-three lines and the interesting ones are the guards. A verdict is `approved` or `rejected` and nothing else, because a free-text verdict is a thing a machine has to guess about. And the reviewer may not be the author, which is checked here, in the contributor's own tool, as a courtesy. The origin checks it again, because a check that only runs in the tool you were asked to use is a suggestion.
 
 ```console runnable
 $ cd ../ash; sh tools/review.sh HEAD approved
@@ -520,9 +520,9 @@ $ git reset -q --hard origin/main; tail -n 1 ../origin.git/policy.log
 2026-10-21T18:02:38Z reject refs/heads/main the review of db9a6998c88c says rejected
 ```
 
-A rejection is evidence too, and it travels the same way. The origin accepts the note — it accepts *any* well-formed review, because recording what a reviewer said is not the same as agreeing with it — and then refuses the integration, naming the verdict.
+A rejection is evidence too, and it travels the same way. The origin accepts the note (it accepts *any* well-formed review, because recording what a reviewer said is not the same as agreeing with it) and then refuses the integration, naming the verdict.
 
-This is worth contrasting with a hosted service, where *request changes* is a state on a pull request rather than an object in the repository. Here the verdict is attached to a commit, which means that when the commit changes the verdict does not come along — and that is the correct behaviour, as the next two sections show.
+This is worth contrasting with a hosted service, where *request changes* is a state on a pull request rather than an object in the repository. Here the verdict is attached to a commit, which means that when the commit changes the verdict does not come along, and that is the correct behaviour, as the next two sections show.
 
 ## The second round
 
@@ -543,7 +543,7 @@ The reviewer asked for the endpoint to be documented. Ash writes `docs/HEALTH.md
 
 The push needs `--force-with-lease` because the branch no longer fast-forwards. The lease is the safety: it tells the origin to accept the overwrite only if the ref is still where this clone last saw it, so a second contributor who pushed in the meantime is not silently discarded. A bare `--force` would make that promise to nobody.
 
-The origin accepts the forced update — the contribution namespace has no fast-forward rule, because a contribution is a proposal and proposals get rewritten — and re-runs rules 1 and 2 on the new tip, which is why the acceptance line prints again with the proposal's id.
+The origin accepts the forced update (the contribution namespace has no fast-forward rule, because a contribution is a proposal and proposals get rewritten) and re-runs rules 1 and 2 on the new tip, which is why the acceptance line prints again with the proposal's id.
 
 ## What changed between the rounds
 
@@ -568,11 +568,11 @@ $ git range-diff main..origin/contrib/ash/health-endpoint@{1} main..origin/contr
 
 The maintainer has already read round one. The question now is not *what does this branch do* but *what did the contributor change since I read it*, and `git range-diff` is the command for exactly that.
 
-It takes two ranges — here the branch as it was and the branch as it is, both measured from `main` — pairs their commits up, and prints a diff of the diffs. The header line is the pairing: commit 1 of the old range against commit 1 of the new, with `!` meaning *same commit, different content*. An unchanged commit would be `=`, a dropped one `<`, and an added one `>`.
+It takes two ranges (here the branch as it was and the branch as it is, both measured from `main`), pairs their commits up, and prints a diff of the diffs. The header line is the pairing: commit 1 of the old range against commit 1 of the new, with `!` meaning *same commit, different content*. An unchanged commit would be `=`, a dropped one `<`, and an added one `>`.
 
 Inside, the lines with a leading `+` on top of the diff markers are what the new version of this commit adds to what the old version did. Here that is the new file and nothing else: the Dockerfile hunk and the proposal are shown as context, unchanged between rounds. On a ten-commit series rebased onto a moved `main`, this is the only practical way to answer *did they change anything other than the rebase*.
 
-The old tip is addressable because the maintainer's clone remembers where its remote-tracking ref used to point: `origin/contrib/ash/health-endpoint@{1}` is the reflog of that ref, one move ago. That reflog is local, which is worth knowing — it is the maintainer's memory of their own fetches, not something the origin keeps for them.
+The old tip is addressable because the maintainer's clone remembers where its remote-tracking ref used to point: `origin/contrib/ash/health-endpoint@{1}` is the reflog of that ref, one move ago. That reflog is local, which is worth knowing: it is the maintainer's memory of their own fetches, not something the origin keeps for them.
 
 ## The evidence did not follow
 
@@ -620,7 +620,7 @@ ae60cb2a8ae903576acd10d31cba687dae03faa2 4c3a1a759169a8e7cc7d31361c4496969916edb
 A new event, a green run, a new note, pushed.
 
 `event.sh` names each event file after the commit it is about and keeps the old ones, copying the
-newest to `events/push.json` for the run to use — so the file the run is given is current while the
+newest to `events/push.json` for the run to use, so the file the run is given is current while the
 history of what was asked for stays on disk. The run is the previous lesson's four jobs, and the
 grep keeps the lines that say what each one concluded.
 
@@ -712,7 +712,7 @@ Removing note for object HEAD~1
 Copying a note from one commit onto another is caught, and by the cheapest possible test: the field
 inside the note that says what it is about. The note is attached to the first commit of the project
 now, and it still says it is about `59d41f56cb79`, so `evidence.sh` says so and refuses. That is the
-same redundancy the status files carried in the previous lesson, for the same reason — a reader that
+same redundancy the status files carried in the previous lesson, for the same reason: a reader that
 trusted the attachment alone would believe whatever it was handed.
 
 What is *not* caught is the obvious thing. Ash could write a note by hand saying four checks passed,
@@ -744,7 +744,7 @@ $ git fetch -q origin; git for-each-ref refs/notes
 d834beb01408de2039bc89069bce657ab06bd375 commit	refs/notes/reviews
 ```
 
-The maintainer throws their local notes refs away first, so the next fetch has something to prove —
+The maintainer throws their local notes refs away first, so the next fetch has something to prove:
 `git update-ref -d` deletes a ref, and after two of them `refs/notes` holds nothing.
 
 Then one line of configuration. `--append` adds a second refspec rather than replacing the first,
@@ -790,7 +790,7 @@ capture exit 0
 Eleven lines, in order, written by a hook that has no memory other than this file.
 
 Four refusals, and every one of them names the rule that was not met rather than merely saying no:
-three for `main` — no evidence, no review, a review that said no — and one for a notes ref somebody
+three for `main` (no evidence, no review, a review that said no) and one for a notes ref somebody
 tried to rewind. Six accepts for things that are not `main` at all: the contribution twice, once per
 round, and the two notes refs twice each. And one line this whole lesson was for: `main` moved, it
 integrated a named commit, and that commit was approved by a named person.
@@ -802,7 +802,7 @@ The capstone has three things it still needs to do with this. The next lesson re
 
 ## What to remember
 
-- `git log main..branch` is the branch's own commits. `git diff main...branch` — three dots — is the diff from the merge base, which is what the branch changed; two dots in a diff shows you `main`'s own progress backwards.
+- `git log main..branch` is the branch's own commits. `git diff main...branch` (three dots) is the diff from the merge base, which is what the branch changed; two dots in a diff shows you `main`'s own progress backwards.
 - A note is a blob, in a tree keyed by the full commit name, on a commit, on a ref under `refs/notes/`. That is why a note belongs to one commit and never follows a rewrite.
 - `git notes --ref=NAME add -f -F -` writes a note from standard input into a named notes ref.
 - Notes are not pushed by `git push` and not fetched by `git fetch`. Push by name; fetch with `refs/notes/*:refs/notes/*`, or append that refspec to `remote.origin.fetch` once.
@@ -1020,7 +1020,7 @@ title: Send it back, then let it in
 goal: |
   `~/lab/capstone/rounds` holds the same lab, untouched. This task is the whole story: a contribution read once, sent back, rewritten, read again, and integrated.
 
-  Publish the contribution's evidence from `ash` and send it to the origin. In `day`, bring it in, record a `rejected` verdict on the contribution, send that to the origin, and then try to integrate it anyway — save both streams of that refused push to `rejected.txt` in the lab directory and put `main` back.
+  Publish the contribution's evidence from `ash` and send it to the origin. In `day`, bring it in, record a `rejected` verdict on the contribution, send that to the origin, and then try to integrate it anyway. Save both streams of that refused push to `rejected.txt` in the lab directory and put `main` back.
 
   In `ash`, answer the review by adding `docs/HEALTH.md` to the contribution, keeping it to one commit on top of `main`, and offer the rewritten commit to the origin. In `day`, bring in the new tip and save a comparison of the two rounds of this contribution to `rounds.txt`.
 
@@ -1124,7 +1124,7 @@ options:
   - text: "`$new` is not yet in the origin's object store when `pre-receive` runs, so the hook has no way to look anything up about it"
   - text: "Notes made in a clone are attached to the second parent automatically, so that is simply where `git notes` puts them"
 explain: |
-  Evidence is about work somebody did and a reading is about work somebody read, and both of those happened to the contribution. The merge commit is a thing the maintainer produced a moment before pushing; demanding evidence for it would demand that the maintainer run a pipeline on a commit that will not exist until they make it, and no review could ever have been recorded for it. So the hook reaches past the merge to `$new^2` and asks there. Answer **b** is wrong about notes twice over: a note is addressed by the annotated object's name, not by its tree, and a merge commit can carry one perfectly well. Answer **c** is the opposite of how a push works — the objects are written to the repository before `pre-receive` runs, which is exactly why the hook can inspect them and why rejecting leaves them unreferenced. Answer **d** invents a behaviour git does not have; `git notes add` annotates the object you name and nothing else.
+  Evidence is about work somebody did and a reading is about work somebody read, and both of those happened to the contribution. The merge commit is a thing the maintainer produced a moment before pushing; demanding evidence for it would demand that the maintainer run a pipeline on a commit that will not exist until they make it, and no review could ever have been recorded for it. So the hook reaches past the merge to `$new^2` and asks there. Answer **b** is wrong about notes twice over: a note is addressed by the annotated object's name, not by its tree, and a merge commit can carry one perfectly well. Answer **c** is the opposite of how a push works: the objects are written to the repository before `pre-receive` runs, which is exactly why the hook can inspect them and why rejecting leaves them unreferenced. Answer **d** invents a behaviour git does not have; `git notes add` annotates the object you name and nothing else.
 ```
 
 ```quiz
@@ -1137,7 +1137,7 @@ options:
   - text: "Notes are fetched lazily, and the objects only come down the first time something asks for a note that is missing"
   - text: "The fetch skipped them because the clone has no notes ref of its own to fast-forward, and a fetch will not create a ref it did not clone"
 explain: |
-  A fetch brings exactly what its refspec names. The default one a clone is given is `+refs/heads/*:refs/remotes/origin/*`, so branches come down and everything else — notes, and any other ref namespace a project invents — stays on the server. The fetch is not failing or hiding anything; it is doing precisely what it was configured to do, which is why the symptom is so confusing in practice. Answer **b** describes a mapping nothing sets up: notes are fetched into `refs/notes/*` by the refspec in the lesson, and the clone in question has no notes refs at all, as `git for-each-ref refs/notes` shows. Answer **c** invents a lazy-fetch mechanism that git does not have for notes; partial clone fetches objects on demand, but it does not conjure refs. Answer **d** is wrong because a fetch creates refs all the time — that is how a new branch appears in a clone — and the notes ref is created the moment you ask for it by name.
+  A fetch brings exactly what its refspec names. The default one a clone is given is `+refs/heads/*:refs/remotes/origin/*`, so branches come down and everything else (notes, and any other ref namespace a project invents) stays on the server. The fetch is not failing or hiding anything; it is doing precisely what it was configured to do, which is why the symptom is so confusing in practice. Answer **b** describes a mapping nothing sets up: notes are fetched into `refs/notes/*` by the refspec in the lesson, and the clone in question has no notes refs at all, as `git for-each-ref refs/notes` shows. Answer **c** invents a lazy-fetch mechanism that git does not have for notes; partial clone fetches objects on demand, but it does not conjure refs. Answer **d** is wrong because a fetch creates refs all the time (that is how a new branch appears in a clone) and the notes ref is created the moment you ask for it by name.
 ```
 
 ```quiz
@@ -1150,18 +1150,18 @@ options:
   - text: "It only works for rebases and would copy nothing here, so switching it on would give a false sense of safety"
   - text: "It copies notes in the direction the origin cannot follow, leaving the maintainer's clone and the origin permanently disagreeing about the same commit"
 explain: |
-  The evidence says that a named commit was built, tested and scanned. An amended commit is a different tree with a different name, and nothing has run on it. Copying the note forward would produce a claim that is simply false, made by a setting rather than by a person, and the gate would then wave it through — which is worse than the gate failing, because it fails silently in the direction of yes. The note not following a rewrite is the property that makes it usable as evidence, and for a notes ref holding review *comments* the same setting is often exactly right. Answer **b** invents a rule the hook does not have; it checks that the notes ref moves forward, and a copied note would move it forward like any other. Answer **c** is wrong on the facts: `notes.rewriteRef` applies to `git commit --amend` as well as to rebase, which is precisely the case in this lesson. Answer **d** describes a sync problem that would not arise — a copied note is pushed and fetched like any other, and the disagreement here is not about refs but about truth.
+  The evidence says that a named commit was built, tested and scanned. An amended commit is a different tree with a different name, and nothing has run on it. Copying the note forward would produce a claim that is simply false, made by a setting rather than by a person, and the gate would then wave it through, which is worse than the gate failing, because it fails silently in the direction of yes. The note not following a rewrite is the property that makes it usable as evidence, and for a notes ref holding review *comments* the same setting is often exactly right. Answer **b** invents a rule the hook does not have; it checks that the notes ref moves forward, and a copied note would move it forward like any other. Answer **c** is wrong on the facts: `notes.rewriteRef` applies to `git commit --amend` as well as to rebase, which is precisely the case in this lesson. Answer **d** describes a sync problem that would not arise: a copied note is pushed and fetched like any other, and the disagreement here is not about refs but about truth.
 ```
 
 ```quiz
 id: review-what-the-note-proves
 question: "Ash copies the evidence note from the contribution onto the project's first commit, and `evidence.sh` refuses it. What does that refusal actually establish about the evidence the origin trusts?"
 options:
-  - text: "That the evidence says which commit it is about, so it cannot be moved onto another one — but nothing about who wrote it, which only a signature could answer"
+  - text: "That the evidence says which commit it is about, so it cannot be moved onto another one, but nothing about who wrote it, which only a signature could answer"
     correct: true
   - text: "That only the machine which ran the pipeline can produce a note the origin will accept, since the conclusions are derived from the status files"
   - text: "That the origin verified the four conclusions against its own copy of the run, and found the copied note disagreed with them"
   - text: "That a note copied between commits loses its attachment, so git itself rejected the second `git notes add`"
 explain: |
-  The check that caught the copy is one comparison: the `sha` field inside the note against the name of the commit it hangs on. That is cheap and worth having, and it is the whole of what it proves — the note is about the commit it is attached to. It says nothing about where the note came from. Ash could write four green conclusions by hand, put their own commit's name in the `sha` field and push it, and every test the origin makes would pass, because every test the origin makes is about shape and subject. Closing that needs a signature by a key the origin trusts. Answer **b** is the comfortable assumption the lesson sets out to break: `publish.sh` is a convenience, not a gate, and nothing stops a note being written by hand. Answer **c** credits the origin with knowledge it does not have — it never runs the pipeline and holds no status files, which is the reason the evidence has to travel at all. Answer **d** is contradicted by the output: the second `git notes add` succeeded without complaint, and the refusal came from the tool reading the note afterwards.
+  The check that caught the copy is one comparison: the `sha` field inside the note against the name of the commit it hangs on. That is cheap and worth having, and it is the whole of what it proves: the note is about the commit it is attached to. It says nothing about where the note came from. Ash could write four green conclusions by hand, put their own commit's name in the `sha` field and push it, and every test the origin makes would pass, because every test the origin makes is about shape and subject. Closing that needs a signature by a key the origin trusts. Answer **b** is the comfortable assumption the lesson sets out to break: `publish.sh` is a convenience, not a gate, and nothing stops a note being written by hand. Answer **c** credits the origin with knowledge it does not have: it never runs the pipeline and holds no status files, which is the reason the evidence has to travel at all. Answer **d** is contradicted by the output: the second `git notes add` succeeded without complaint, and the refusal came from the tool reading the note afterwards.
 ```

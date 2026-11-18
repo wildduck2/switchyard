@@ -88,7 +88,7 @@ warning: function `unused` is never used
 warning: 1 warning emitted
 ```
 
-So the rule looks past the `#!`: the line is a shebang unless the next token is a `[`. The next token, not the next character — a line break in between changes nothing:
+So the rule looks past the `#!`: the line is a shebang unless the next token is a `[`. The next token, not the next character. A line break in between changes nothing:
 
 ```console runnable
 $ cat split.rs
@@ -131,7 +131,7 @@ rustc's note is that the token sequence looks like the start of a shebang interp
 
 ### A mark in front of the file
 
-Editors that came from Windows sometimes write a byte order mark — the three bytes `ef bb bf`, which are U+FEFF encoded as UTF-8 — in front of a file. The rule is one sentence: "If the first character in the sequence is U+FEFF (BYTE ORDER MARK), it is removed."
+Editors that came from Windows sometimes write a byte order mark (the three bytes `ef bb bf`, which are U+FEFF encoded as UTF-8) in front of a file. The rule is one sentence: "If the first character in the sequence is U+FEFF (BYTE ORDER MARK), it is removed."
 
 ```console runnable
 $ printf '\xef\xbb\xbffn main() {\n    println!("there is a byte order mark in front of this file");\n}\n' > bom.rs
@@ -167,7 +167,7 @@ error: unknown start of token: \u{feff}
 error: aborting due to 1 previous error
 ```
 
-The encoding itself is not negotiable either — "It is an error if the file is not valid UTF-8":
+The encoding itself is not negotiable either, "It is an error if the file is not valid UTF-8":
 
 ```console runnable
 $ printf 'fn main() {}\n// \xff\n' > notutf8.rs
@@ -203,7 +203,7 @@ $ rustc --edition 2024 crlf.rs && ./crlf
 [97, 10, 98]
 ```
 
-`cat -A` ends each line with a `$` and writes a carriage return as `^M`, so the file really does have a CRLF inside the raw string, and the program still prints 97, 10, 98 — an `a`, one line feed, a `b`. The replacement is made once over the file, not repeatedly, and a carriage return that is not part of a pair is left alone: "Other occurrences of the character U+000D (CR) are left in place (they are treated as whitespace)."
+`cat -A` ends each line with a `$` and writes a carriage return as `^M`, so the file really does have a CRLF inside the raw string, and the program still prints 97, 10, 98: an `a`, one line feed, a `b`. The replacement is made once over the file, not repeatedly, and a carriage return that is not part of a pair is left alone: "Other occurrences of the character U+000D (CR) are left in place (they are treated as whitespace)."
 
 ### The same three, inside include!
 
@@ -941,7 +941,7 @@ options:
     why: Both are handled before tokenizing; only a byte sequence that is not valid UTF-8 is rejected.
   - text: It keeps both, and the mark becomes whitespace in front of the first item
     why: "A mark is removed only as the first character; anywhere else it is an error, since no token starts with U+FEFF."
-explain: A mark at the front is removed, CRLF pairs become LFs, and a shebang goes — in that order — and only then does the file become tokens.
+explain: A mark at the front is removed, CRLF pairs become LFs, and a shebang goes, in that order, and only then does the file become tokens.
 ```
 
 ```quiz

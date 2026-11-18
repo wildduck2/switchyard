@@ -1,7 +1,7 @@
 ---
 id: lease-races-and-coordination
 title: Lease races and coordinated rewrites
-summary: "Pushing a rewritten branch means replacing what is on the server, and the only question that matters is whether anybody else got there first. --force answers it by not asking. --force-with-lease answers it by comparing the server's ref with what you last saw — which is exactly as trustworthy as your last fetch, so this lesson also breaks it, fixes it with an explicit lease and with --force-if-includes, and then locks the branch from the server side."
+summary: "Pushing a rewritten branch means replacing what is on the server, and the only question that matters is whether anybody else got there first. --force answers it by not asking. --force-with-lease answers it by comparing the server's ref with what you last saw, which is exactly as trustworthy as your last fetch, so this lesson also breaks it, fixes it with an explicit lease and with --force-if-includes, and then locks the branch from the server side."
 minutes: 50
 objectives:
   - "Reproduce a rewritten branch being rejected as a non-fast-forward and understand why"
@@ -24,7 +24,7 @@ resources:
 
 ## The one question a force push should ask
 
-A rewritten branch cannot be pushed normally. The new tip is not a descendant of the old one, so the push is a non-fast-forward and the server refuses it — which is the right default, because accepting it would make commits unreachable.
+A rewritten branch cannot be pushed normally. The new tip is not a descendant of the old one, so the push is a non-fast-forward and the server refuses it, which is the right default, because accepting it would make commits unreachable.
 
 Forcing it through is sometimes correct: a topic branch you rewrote on purpose has to be replaced on the server eventually. The danger is not the rewrite, it is the gap between looking at the branch and pushing over it. If somebody pushed in that gap, a force push throws their work away without a word.
 
@@ -209,7 +209,7 @@ error: failed to push some refs to '/home/learner/lab/rewriting-history/lease/ya
 
 A fetch updates `origin/topic`. The push that was correctly rejected a moment ago is now accepted, and nothing has changed about the situation: the day baker still has not looked at the night baker's commit, still does not have it in their branch, and the force push would still destroy it.
 
-Any fetch does this — an explicit one, a `git pull`, a background fetch from an editor, a prompt that shows the ahead and behind counts. The default lease trusts a cache that other tools refresh behind you.
+Any fetch does this: an explicit one, a `git pull`, a background fetch from an editor, a prompt that shows the ahead and behind counts. The default lease trusts a cache that other tools refresh behind you.
 
 The fix is to say what you actually saw. `--force-with-lease=<ref>:<expected>` names the value the server must have, and a value captured before that fetch is rejected properly.
 
@@ -256,7 +256,7 @@ To /home/learner/lab/rewriting-history/lease/yard.git
 
 The real fix for a race is not a cleverer force. It is to take what the other person did into your branch first.
 
-`git pull --rebase` replays the local commits onto the fetched tip, and reports that it skipped one: the amended commit's change is already on the server, inside the commit the night baker built on. Git recognises that by patch, not by hash, so the duplicate is dropped. What is left is a branch that contains both people's work, with nothing to force — the next push is an ordinary fast-forward.
+`git pull --rebase` replays the local commits onto the fetched tip, and reports that it skipped one: the amended commit's change is already on the server, inside the commit the night baker built on. Git recognises that by patch, not by hash, so the duplicate is dropped. What is left is a branch that contains both people's work, with nothing to force. The next push is an ordinary fast-forward.
 
 ## Refusing rewrites from the server
 
@@ -466,7 +466,7 @@ goal: |
 
   Get both pieces of work onto the shared branch: the day baker's rewritten message on the delivery commit, and the night baker's loaves commit on top of it. The shared `topic` should end up with three commits and no sign of the old message.
 
-  The night loaves commit will have to be replayed onto the rewritten history, so the push will still be a forced one — make it a leased force, from a clone that is up to date.
+  The night loaves commit will have to be replayed onto the rewritten history, so the push will still be a forced one: make it a leased force, from a clone that is up to date.
 hints:
   - 'Fetch first, so that origin/topic is the version the server really has.'
   - 'git cherry-pick origin/topic replays the one commit you are missing on top of your rewritten branch.'

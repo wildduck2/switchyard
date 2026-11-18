@@ -1,7 +1,7 @@
 ---
 id: detached-and-orphan-heads
 title: Detached and orphan histories
-summary: "HEAD normally names a branch, and the branch moves when a commit is made. Detach it and HEAD holds a commit hash instead: commits still work, but nothing follows them, and leaving without a branch abandons them. An orphan branch is the other end of the same idea — a branch with no commits at all, whose first commit has no parent and starts a second, unconnected history in one repository."
+summary: "HEAD normally names a branch, and the branch moves when a commit is made. Detach it and HEAD holds a commit hash instead: commits still work, but nothing follows them, and leaving without a branch abandons them. An orphan branch is the other end of the same idea: a branch with no commits at all, whose first commit has no parent and starts a second, unconnected history in one repository."
 minutes: 45
 objectives:
   - "Read HEAD as a symbolic ref, and recognize a detached HEAD in .git/HEAD, git status and git branch"
@@ -31,7 +31,7 @@ resources:
 
 ## What being on a branch means
 
-`HEAD` is a file in the repository that answers one question: which commit is checked out. Normally it answers indirectly, by naming a branch — it is a **symbolic ref**, a ref that points at another ref. That indirection is what makes a commit move the branch: a commit updates whatever ref `HEAD` names, and `HEAD` keeps naming it.
+`HEAD` is a file in the repository that answers one question: which commit is checked out. Normally it answers indirectly, by naming a branch: it is a **symbolic ref**, a ref that points at another ref. That indirection is what makes a commit move the branch: a commit updates whatever ref `HEAD` names, and `HEAD` keeps naming it.
 
 `HEAD` can also hold a commit hash directly. That is a **detached HEAD**: a commit is checked out, nothing is named, and a commit made there updates no branch at all. It is not a broken state; it is the state for looking at an old commit, building it, testing it, and throwing the result away.
 
@@ -119,7 +119,7 @@ v1.0
 Everything that reports the current branch changes its answer at once:
 
 - `.git/HEAD` holds a forty-character hash instead of a `ref:` line
-- `git symbolic-ref HEAD` fails, because `HEAD` is no longer symbolic — that failure is a reliable test in a script, and the exit status is non-zero
+- `git symbolic-ref HEAD` fails, because `HEAD` is no longer symbolic. That failure is a reliable test in a script, and the exit status is non-zero
 - `git branch --show-current` prints nothing at all, because there is no current branch
 - `git rev-parse --abbrev-ref HEAD` prints the literal word `HEAD`
 - `git status` says `HEAD detached at v1.0`, naming what was asked for rather than the hash
@@ -240,7 +240,7 @@ ebe9fd8 HEAD@{1}: commit: Try a rack oven line
 
 Git does not stop the switch, and it does not keep the commit. It warns, names the commit it is about to leave unreachable, and prints the command that would have kept it. After the switch the working tree is main's again and the change is gone from it.
 
-The commit is not deleted. It sits in the object database, unreachable, until garbage collection removes it — which is weeks away by default. The reflog is the record of where HEAD has been, so the abandoned commit is still named there, at `HEAD@{1}`.
+The commit is not deleted. It sits in the object database, unreachable, until garbage collection removes it, which is weeks away by default. The reflog is the record of where HEAD has been, so the abandoned commit is still named there, at `HEAD@{1}`.
 
 ## Getting it back
 
@@ -264,7 +264,7 @@ $ git branch -D rescue
 Deleted branch rescue (was ebe9fd8).
 ```
 
-`HEAD@{1}` is the position HEAD held one move ago, which is the abandoned commit; `git branch rescue "HEAD@{1}"` points a new branch at it. The hash from the warning does the same job, and so does any hash read out of `git reflog` — a branch is a name for a commit, and it does not matter how the name was found.
+`HEAD@{1}` is the position HEAD held one move ago, which is the abandoned commit; `git branch rescue "HEAD@{1}"` points a new branch at it. The hash from the warning does the same job, and so does any hash read out of `git reflog`: a branch is a name for a commit, and it does not matter how the name was found.
 
 ## Keeping it in the first place
 
@@ -298,7 +298,7 @@ $ git switch main
 Switched to branch 'main'
 ```
 
-`git switch -c <name>` from a detached HEAD creates the branch at the current commit and attaches HEAD to it. Nothing is copied and nothing moves — the same commit that had no name now has one, and the warning never appears because there is nothing to leave behind.
+`git switch -c <name>` from a detached HEAD creates the branch at the current commit and attaches HEAD to it. Nothing is copied and nothing moves: the same commit that had no name now has one, and the warning never appears because there is nothing to leave behind.
 
 ## A branch with no history at all
 
@@ -334,7 +334,7 @@ $ cat .git/HEAD
 ref: refs/heads/recipes
 ```
 
-Three things are worth noticing. `git status` says `No commits yet`, because the branch has no commits — and `git log` fails outright, with a non-zero exit status, for the same reason. `ls -a` shows an empty directory apart from `.git`: every tracked file is gone, because none of them belong to this history. And `git branch -v` does not list `recipes` at all, because a branch ref is a file holding a commit hash and there is no commit yet to put in it. `.git/HEAD` names the branch regardless: this is a symbolic ref pointing at a ref that does not exist, which is exactly what a repository looks like immediately after `git init`.
+Three things are worth noticing. `git status` says `No commits yet`, because the branch has no commits, and `git log` fails outright, with a non-zero exit status, for the same reason. `ls -a` shows an empty directory apart from `.git`: every tracked file is gone, because none of them belong to this history. And `git branch -v` does not list `recipes` at all, because a branch ref is a file holding a commit hash and there is no commit yet to put in it. `.git/HEAD` names the branch regardless: this is a symbolic ref pointing at a ref that does not exist, which is exactly what a repository looks like immediately after `git init`.
 
 ## The second root
 
@@ -379,7 +379,7 @@ yard.md
 
 The commit has no `parent` line. Every other commit in this repository has one; this one is a **root commit**, the start of a history, like the very first commit of the repository. The branch has exactly one commit, and its tree has exactly one file.
 
-The graph is the one place to be careful: `git log --graph --all` prints the two histories one after another in a single column, which looks like one line of work. It is not. The proof is in the objects — no parent, and a commit count of one — not in the picture.
+The graph is the one place to be careful: `git log --graph --all` prints the two histories one after another in a single column, which looks like one line of work. It is not. The proof is in the objects (no parent, and a commit count of one), not in the picture.
 
 Switching back to `main` restores main's files and takes `recipes.md` away with it. Two histories, one repository, one working tree at a time. Documentation branches like GitHub Pages' `gh-pages`, vendored imports and generated-output branches are what this is for.
 
@@ -421,14 +421,14 @@ $ git branch -v
   recipes    bc78a9b Start the recipe book
 ```
 
-The files stay, and the index keeps them — staged as additions, because against a branch with no commits every file is new. It is the form to use when the new history should start as a copy of the current one, with no ancestry: stage, commit, and the result is a root commit with the same tree.
+The files stay, and the index keeps them: staged as additions, because against a branch with no commits every file is new. It is the form to use when the new history should start as a copy of the current one, with no ancestry: stage, commit, and the result is a root commit with the same tree.
 
-Abandoning it is just as easy: switch away. There is nothing to delete, which `git branch -D scratch` proves by failing — the branch never existed as a ref.
+Abandoning it is just as easy: switch away. There is nothing to delete, which `git branch -D scratch` proves by failing: the branch never existed as a ref.
 
 Two caveats worth carrying out of this lesson:
 
 - detached work is only as safe as the reflog, which expires; the recovery tools for the rest are in [[undo-and-recovery]]
-- a detached HEAD is the normal state during a rebase, a bisect and some merges, which is why `git status` reporting it is not by itself a problem — see [[rewriting-history]] and [[advanced-git]]
+- a detached HEAD is the normal state during a rebase, a bisect and some merges, which is why `git status` reporting it is not by itself a problem. See [[rewriting-history]] and [[advanced-git]]
 
 ```quiz
 id: detached-what-head-holds
@@ -574,7 +574,7 @@ goal: |
 
   Then switch back to `main` without creating a branch first, so Git warns that the commit is being left behind.
 
-  Recover it: point a new branch called `rescue` at the abandoned commit, and write `rescued.txt` with two lines — the subject line of the recovered commit, and the short hash of its parent. Leave the repository on `main`.
+  Recover it: point a new branch called `rescue` at the abandoned commit, and write `rescued.txt` with two lines (the subject line of the recovered commit, and the short hash of its parent). Leave the repository on `main`.
 setup: |
   DETACH_DIR=/home/learner/lab/branches-and-merging/rescue
   @include shared/detach-start.sh
@@ -626,7 +626,7 @@ goal: |
 
   On it, create `recipes.md` holding the single line `Sourdough: 20 hours` and commit it with the message `Start the recipe book`.
 
-  Then write `root.txt` with two lines — the number of commits on `recipes`, and the names of the files that branch contains — and go back to `main`.
+  Then write `root.txt` with two lines (the number of commits on `recipes`, and the names of the files that branch contains) and go back to `main`.
 setup: |
   DETACH_DIR=/home/learner/lab/branches-and-merging/orphan
   @include shared/detach-start.sh

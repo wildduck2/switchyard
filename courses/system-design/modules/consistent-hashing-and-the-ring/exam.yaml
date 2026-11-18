@@ -1,0 +1,542 @@
+id: consistent-hashing-and-the-ring-exam
+title: "[[consistent-hashing-and-the-ring]] exam: Consistent hashing and the ring"
+intro: |
+  This module's lessons build a hash ring where ownership is the first node clockwise, add virtual nodes
+  to flatten a lumpy load and weight nodes by capacity, and measure how few keys a membership change
+  moves compared with mod-N. The practical part rebuilds those labs in Python: prove the ring's fast
+  lookup matches the clockwise definition for every key, watch two hundred virtual nodes tighten the
+  spread, and count the keys that move when a node joins under each scheme.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-modn-break
+    question: 'Under mod-N placement, you add one node to a cluster of 3, going to N=4. What happens to the keys?'
+    options:
+      - text: 'Almost every key changes owner, because hash(key) % N is a different function once N changes -- not just the keys that belong on the new node'
+        correct: true
+      - 'Only the keys that should move to the new node change owner; the rest stay where they were'
+      - 'Nothing moves until you manually rebalance, because mod-N placement is stable'
+      - 'Exactly a quarter of the keys move, since the new node should hold 1/4 of them'
+    explain: 'N is inside the formula, so changing it reassigns nearly every key at once and scatters them across all nodes. That cluster-wide reshuffle is the defect consistent hashing exists to remove.'
+
+  - id: e-ownership-rule
+    question: 'On a hash ring, how is the owner of a key defined?'
+    options:
+      - text: 'The first node encountered going clockwise from the key''s position on the ring, wrapping past the top back to zero'
+        correct: true
+      - 'The node whose hash value is numerically closest to the key''s, in either direction'
+      - 'The node with the smallest hash value, since it is the ring''s starting point'
+      - 'hash(key) modulo the number of nodes, read off the sorted node list'
+    explain: 'Ownership is adjacency on the circle: walk clockwise and the first node you hit owns the key, and keys past the last node belong to the first node around through zero. It is a local question, not a function of the node count.'
+
+  - id: e-stable-hash
+    question: 'Why does the ring code hash node and key names with `hashlib.md5` rather than Python''s built-in `hash()`?'
+    options:
+      - text: 'Built-in hash() is randomly salted per process, so node and key positions would differ between runs and between client and server, who must independently agree on owners'
+        correct: true
+      - 'md5 is faster than the built-in hash for short strings, which matters on the per-request path'
+      - 'Built-in hash() cannot hash strings, only integers and tuples'
+      - 'md5 already returns a value in 0 to 2^32, so no modulo is needed'
+    explain: 'Consistent hashing needs everyone to compute the same positions without coordinating. CPython salts hash() per interpreter start, so the same string lands differently on different runs -- fatal for a ring. A fixed digest is stable everywhere.'
+
+  - id: e-one-space
+    question: 'What single idea lets consistent hashing break mod-N''s coupling of placement to node count?'
+    options:
+      - text: 'Hash the nodes into the same circular space as the keys, so a key''s position depends only on the key and a node''s only on the node, and the count N appears nowhere in the ownership rule'
+        correct: true
+      - 'Keep hash(key) % N but cache the result so it does not recompute'
+      - 'Number the nodes and let each claim a fixed quarter of the keys'
+      - 'Store a central table mapping every key to a node'
+    explain: 'Putting nodes and keys in one space and defining ownership by clockwise adjacency removes N from the placement, so a membership change disturbs only a local arc rather than every key.'
+
+  - id: e-lookup-cost
+    question: 'The ring''s `owner` does a `bisect_right` over the sorted node positions. Why does its cost matter?'
+    options:
+      - text: 'Every read and write computes the owner, so the lookup runs on the request path; the binary search makes it O(log N) instead of scanning all positions'
+        correct: true
+      - 'It only runs once at startup, so its cost is irrelevant'
+      - 'A slow lookup corrupts the ring, so speed protects correctness'
+      - 'The lookup must be O(1) or the ring cannot wrap around'
+    explain: 'Placement is computed on every request, so an O(log N) binary search over node positions keeps the hot path cheap, which is why the ring is a sorted list plus a search.'
+
+  - id: e-wraparound
+    question: 'Which node owns the keys whose positions fall past the highest node on the ring?'
+    options:
+      - text: 'The node with the smallest position, because the space wraps and the first node clockwise from the top is the one back around through zero'
+        correct: true
+      - 'No node; those keys are unowned until a node is added above them'
+      - 'The node with the highest position, since it is nearest'
+      - 'They are split evenly among all the nodes'
+    explain: 'The ring wraps, so the arc running off the top and back through zero belongs to the lowest-positioned node. That is why `% len` is applied to the search index -- to fold the lookup back to the first node.'
+
+  - id: e-locality
+    question: 'Why does adding a node to the ring disturb only a small, local set of keys?'
+    options:
+      - text: 'The new node drops onto one point and claims only the arc between itself and its clockwise neighbour, carved out of one existing node''s arc; every other arc, and so every other key, is untouched'
+        correct: true
+      - 'Because the ring rehashes every key against the new node count'
+      - 'Because virtual nodes freeze the other arcs in place'
+      - 'Because the new node starts empty and never takes existing keys'
+    explain: 'Ownership by adjacency means a new node affects only the neighbour whose arc it splits. That locality -- the opposite of mod-N''s reshuffle -- is the entire payoff of the ring.'
+
+  - id: e-ring-invariant
+    question: 'The ring task checks `owner` against `owner_bruteforce`. What invariant is it proving, and why not assert specific assignments?'
+    options:
+      - text: 'That the fast binary search returns the clockwise owner for every key and that every key resolves to exactly one real node; the specific key-to-node assignments are just hash outputs, not a property worth pinning'
+        correct: true
+      - 'That key 42 lives on node B, which must hold on every machine'
+      - 'That the ring assigns each node an equal number of keys'
+      - 'That the brute-force method is faster than the binary search'
+    explain: 'Who owns a given key is a hash accident; the invariant is that the lookup always agrees with the definition and ownership is total. Asserting an accident would be flaky; asserting the invariant is stable.'
+
+  - id: e-vn-lumpy
+    question: 'With a perfectly uniform hash and one point per node, why is the load across a few nodes still uneven?'
+    options:
+      - text: 'A uniform hash makes each node''s arc even in expectation, but a handful of random points cut the circle into arcs of random, unequal size; the unevenness is variance, not a flaw in the hash'
+        correct: true
+      - 'The hash is not actually uniform for short node names, so some nodes attract more keys'
+      - 'Keys are not uniformly distributed, so they pile up in one region of the ring'
+      - 'The binary-search lookup rounds toward lower-numbered nodes, biasing load to them'
+    explain: 'A single random arc per node is a high-variance estimate of 1/N. With few points the variance is large relative to the mean, so one node routinely owns far more than its share.'
+
+  - id: e-vn-flatten
+    question: 'Why does giving each node many virtual points flatten the load distribution?'
+    options:
+      - text: 'A node''s share becomes the sum of many independent random arcs instead of one, and the sum of many small pieces clusters tightly around its mean -- the law of large numbers'
+        correct: true
+      - 'More points make the hash function itself more uniform'
+      - 'The extra points let the ring detect and avoid busy nodes'
+      - 'Each node is given one larger contiguous arc'
+    explain: 'Replacing one random arc per node with the sum of hundreds shrinks the relative variance, so each node''s total lands close to 1/N. The lookup is unchanged; there are just more points.'
+
+  - id: e-vn-failure
+    question: 'A node dies. Why does a ring with many virtual nodes per physical node handle this better than one point per node?'
+    options:
+      - text: 'The dead node''s many arcs are scattered around the ring, so each passes to a different clockwise neighbour and its load spreads across all survivors instead of landing on one'
+        correct: true
+      - 'Virtual nodes keep serving the dead node''s keys from its tokens until it returns'
+      - 'With more points the dead node owned fewer keys, so there is simply less to move'
+      - 'The lookup skips dead physical nodes and retries the next token, halving the load'
+    explain: 'On a one-point ring the whole arc passes to the single next node, overloading one survivor. With many tokens the dead node''s arcs disperse, each to a different neighbour, so the load divides across every surviving node.'
+
+  - id: e-vn-weighting
+    question: 'One machine has twice the capacity of the others. How does the vnode scheme let it carry about twice the keys?'
+    options:
+      - text: 'Give it twice as many virtual points; since each point owns roughly one average arc, twice the points means roughly twice the keys -- capacity weighting with one integer'
+        correct: true
+      - 'Change its hash function so its positions cover a larger span of the ring'
+      - 'Place it at position zero so it owns the largest wrap-around arc'
+      - 'You cannot; consistent hashing requires every node to own an equal share by construction'
+    explain: 'A node''s share scales with its total arc length, and each token owns about one average arc, so load tracks token count. Double the tokens for the big machine and it owns about double the keys, with no change to the ownership rule.'
+
+  - id: e-vn-imbalance
+    question: 'The vnode lab measures an `imbalance` ratio of the busiest node''s share over the average. What does 1.0 mean, and 1.8?'
+    options:
+      - text: '1.0 means a perfectly even ring; 1.8 means the busiest node carries eighty percent more than its fair share'
+        correct: true
+      - '1.0 means one node is idle; 1.8 means the ring is 80 percent full'
+      - '1.0 means one vnode per node; 1.8 means 1.8 vnodes per node'
+      - 'The ratio is a latency in milliseconds, not a share'
+    explain: 'Max-over-mean is 1.0 when every node owns its 1/N share and rises above 1.0 as one node pulls ahead; 1.8 is eighty percent over fair. More vnodes drive it toward 1.0.'
+
+  - id: e-vn-cost
+    question: 'What is the cost of giving each node more virtual points?'
+    options:
+      - text: 'Every point sits in the sorted ring, so more points mean a longer structure to binary-search, cache on every client, and gossip around on a membership change'
+        correct: true
+      - 'More points slow down the hash function proportionally'
+      - 'More points make the load less even, so you must compensate elsewhere'
+      - 'There is no cost; you should always use as many as possible'
+    explain: 'The ring length is nodes times tokens, and that length is searched, cached and gossiped. A few hundred tokens per node flattens load while keeping the ring cheap to hold and move.'
+
+  - id: e-vn-fewnodes
+    question: 'Why do clusters with fewer nodes need more virtual points per node?'
+    options:
+      - text: 'The lumpiness is worst when the node count is small, because variance is largest relative to the mean with few arcs, so more tokens each are needed to flatten it'
+        correct: true
+      - 'Fewer nodes have less memory, so they must store more tokens'
+      - 'More nodes already prune the range queries, so tokens are redundant'
+      - 'The token count must always equal the node count'
+    explain: 'With few nodes a single random arc per node is a very noisy estimate of 1/N, so you need more tokens per node to average the variance away; large clusters are already smoother and need fewer.'
+
+  - id: e-modn-fraction
+    question: 'A cluster uses mod-N placement with 8 nodes. You add one, going to 9. Roughly what fraction of keys change owner, and where do they go?'
+    options:
+      - text: 'About 8/9 of keys move, scattered across all nodes, because hash % 8 and hash % 9 are different functions that agree only about one time in nine'
+        correct: true
+      - 'About 1/9 of keys move, all to the new node'
+      - 'About 1/8 of keys move, each old node giving an equal slice'
+      - 'No keys move until the next rebalance job runs'
+    explain: 'Changing the modulus replaces the owner function. The two remainder sequences agree roughly 1 in 9 of the time, so about 8/9 of keys land elsewhere -- and across all nine nodes, not just the newcomer, which is why mod-N has no bounded migration.'
+
+  - id: e-ring-fraction
+    question: 'The same cluster uses a hash ring with virtual nodes and goes from 8 nodes to 9. What moves?'
+    options:
+      - text: 'About 1/9 of keys move, and only to the new node, because it claims the arcs it landed on and every other arc is untouched'
+        correct: true
+      - 'About 8/9 of keys move, the same as mod-N, since adding a node disturbs the whole ring'
+      - 'Nothing moves, because virtual nodes share ownership without taking keys'
+      - 'Exactly half the keys move, split between the new node and its clockwise neighbour'
+    explain: 'The new node claims about one node''s worth of the circle, 1/(N+1), and the keys in those arcs move to it; every other arc is undisturbed. That is the mirror image of mod-N, and it shrinks as the cluster grows.'
+
+  - id: e-mirror-fractions
+    question: 'How do the two movement fractions compare as the cluster grows?'
+    options:
+      - text: 'They are near mirror images -- mod-N moves about N/(N+1), the ring about 1/(N+1) -- so as N grows the ring touches an ever smaller share while mod-N stays pinned near moving everything'
+        correct: true
+      - 'Both shrink toward zero as N grows'
+      - 'Both grow toward one as N grows'
+      - 'The ring moves more as N grows, eventually matching mod-N'
+    explain: 'N/(N+1) and 1/(N+1) are complements. The ring gets better with scale -- a join touches a smaller fraction -- while mod-N moves essentially everything no matter how large N is.'
+
+  - id: e-cost-cache
+    question: 'Why does the fraction of keys moved matter so much when the ring sits in front of a cache?'
+    options:
+      - text: 'A moved key is a cache miss, so a mod-N resize that moves about 90% of keys drops about 90% of the cache at once and stampedes the origin, while the ring''s roughly 10% is a small, survivable blip'
+        correct: true
+      - 'Moved keys corrupt the cache, so fewer moves means fewer corrupted entries to repair'
+      - 'The cache cannot serve any requests while keys are moving, so a bigger move means a longer outage'
+      - 'Cache keys never move; the fraction only matters for stateful stores that copy bytes'
+    explain: 'A key whose owner changed is no longer where it is cached, so it misses and falls through to the origin. Mod-N vanishing about 90% of the cache triggers a stampede; the ring''s 10% is a bounded miss blip and the cache keeps serving throughout.'
+
+  - id: e-cost-store
+    question: 'What does the fraction of keys moved cost in a stateful store, as opposed to a cache?'
+    options:
+      - text: 'Every moved key is bytes copied over the network before the new placement is safe to serve, so mod-N''s reshuffle copies almost the whole dataset to add one node, while the ring copies one node''s worth'
+        correct: true
+      - 'Nothing; stateful stores move only metadata, not data'
+      - 'The cost is the same as a cache miss, paid at read time'
+      - 'Moved keys are recomputed on the new node, so no bytes cross the wire'
+    explain: 'In a store a moved key is real data migration. Mod-N copies nearly everything -- hours of transfer and a window of flux; the ring copies the one node''s worth it must put on the newcomer, the smallest migration a join can require.'
+
+  - id: e-measure-method
+    question: 'How does the lab measure the fraction of keys moved for each scheme?'
+    options:
+      - text: 'It hashes the same hundred thousand keys, records each key''s owner before the join and after, and tallies how many changed -- the same keys and the same join under both schemes'
+        correct: true
+      - 'It times how long each scheme takes to rebalance'
+      - 'It counts how many nodes exist before and after'
+      - 'It asserts the exact fractions 0.889 and 0.111 as fixed constants'
+    explain: 'Comparing each key''s owner before and after over the same keys and join isolates the movement each scheme causes. The exact fractions are where this hash fell; the invariant is that the ring moves far fewer.'
+
+  - id: e-ring-migration
+    question: 'Why is the ring''s movement described as a migration you can actually run, while mod-N''s is not?'
+    options:
+      - text: 'The ring moves a bounded set of keys with a known destination -- the new node -- and no disturbance to the rest, so you can plan and throttle it; mod-N scatters its share across the whole cluster with no small set of transfers'
+        correct: true
+      - 'The ring moves zero keys, so there is nothing to run'
+      - 'The ring moves every key, so the plan is simply copy everything'
+      - 'The ring picks a random destination per key, which spreads the migration load'
+    explain: 'Mod-N scatters its nine-tenths across every node. The ring moves about one node''s worth, all to the new node -- a transfer you can bound, schedule and rate-limit.'
+
+  - id: e-dynamo
+    question: 'The lessons note Dynamo-style stores adopted consistent hashing. For which property?'
+    options:
+      - text: 'Minimal, bounded movement on a membership change -- adding or removing a node shifts only about one node''s worth of keys rather than reshuffling the cluster'
+        correct: true
+      - 'Because consistent hashing guarantees strong consistency across replicas'
+      - 'Because it removes the need to replicate data between nodes'
+      - 'Because it makes every lookup O(1) instead of O(log N)'
+    explain: 'Dynamo adopted the ring because a membership change costs only a membership change''s worth of movement, which is exactly the property the mod-N comparison measures.'
+
+  - id: e-cmd-truncate-evidence
+    kind: command
+    question: 'Truncate the evidence log to empty before capturing, the way the labs reset it.'
+    accept:
+      - ': > /tmp/evidence.jsonl'
+    pattern: '^: *> */tmp/evidence\.jsonl$'
+    explain: 'Each lab starts from a clean evidence file so the assertions read only this run''s captures; `:` is the shell no-op whose redirect truncates the file.'
+
+  - id: e-cmd-cap-place
+    kind: command
+    question: 'Record an evidence line for event `place` with fields key=key:0, owner=nodeC, match=1 and real=1.'
+    accept:
+      - 'cap place key=key:0 owner=nodeC match=1 real=1'
+    pattern: '^cap place key=key:0 owner=nodeC match=1 real=1$'
+    explain: 'cap writes one JSON line per call to /tmp/evidence.jsonl; here it records that key:0''s fast owner was nodeC and both the match and real flags held.'
+
+  - id: e-cmd-assert-placed
+    kind: command
+    question: 'Assert that at least 5000 `place` events were recorded, so every key was placed.'
+    accept:
+      - assert-evidence place --min 5000
+    pattern: '^assert-evidence place --min 5000$'
+    explain: 'The --min bound checks that the full set of keys produced evidence, so none were silently skipped.'
+
+  - id: e-cmd-assert-no-mismatch
+    kind: command
+    question: 'Assert there were zero `place` events where match=0, so the binary search never disagreed with the clockwise definition.'
+    accept:
+      - assert-evidence place --where match=0 --count 0
+    pattern: '^assert-evidence place --where match=0 --count 0$'
+    explain: '--count 0 over match=0 means exactly none of the keys violated the clockwise rule, which is the invariant the ring task proves.'
+
+  - id: e-cmd-assert-real
+    kind: command
+    question: 'Assert there were zero `place` events where real=0, so every key resolved to a real node.'
+    accept:
+      - assert-evidence place --where real=0 --count 0
+    pattern: '^assert-evidence place --where real=0 --count 0$'
+    explain: 'Zero rows with real=0 means ownership is total: every key landed on one of the actual nodes, nothing fell off the ring.'
+
+  - id: e-cmd-assert-improved
+    kind: command
+    question: 'Assert the 200-vnode run improved the balance, by checking the `balance_many` event has improved=yes.'
+    accept:
+      - assert-evidence balance_many --where improved=yes
+    pattern: '^assert-evidence balance_many --where improved=yes$'
+    explain: 'improved=yes was recorded when the 200-point imbalance ratio came in below the 1-point ratio, the direction the lab asserts rather than any exact ratio.'
+
+  - id: e-cmd-assert-under
+    kind: command
+    question: 'Assert the 200-vnode run brought the busiest node within 30 percent of the average, via the `under` flag.'
+    accept:
+      - assert-evidence balance_many --where under=yes
+    pattern: '^assert-evidence balance_many --where under=yes$'
+    explain: 'under=yes means the 200-point ratio was at most 1.3, so 200 tokens per node flattened the load close to even.'
+
+  - id: e-cmd-assert-modn-big
+    kind: command
+    question: 'Assert that mod-N moved at least half the keys, via the `remap_modn` event''s big flag.'
+    accept:
+      - assert-evidence remap_modn --where big=yes
+    pattern: '^assert-evidence remap_modn --where big=yes$'
+    explain: 'big=yes was recorded when the mod-N fraction moved was at least 0.5, capturing that a resize reshuffles most of the keys.'
+
+  - id: e-cmd-assert-ring-beats
+    kind: command
+    question: 'Assert the ring moved strictly fewer keys than mod-N, via the `remap_ring` event''s beats_modn flag.'
+    accept:
+      - assert-evidence remap_ring --where beats_modn=yes
+    pattern: '^assert-evidence remap_ring --where beats_modn=yes$'
+    explain: 'beats_modn=yes means the ring fraction was below the mod-N fraction, the core comparison the movement lab makes.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's Python labs -- the hash ring, the virtual-node imbalance
+    measurement, and the key-movement count -- and asserts the invariant on captured evidence rather than
+    on any exact assignment or ratio, which is just where this hash fell.
+  tasks:
+    - id: p-ring-ownership
+      title: "Every key has one owner, and it is the clockwise one"
+      goal: |
+        Work in `/home/learner/lab/exam-consistent-hashing/ring`. The setup drops a `ring.py` there with a
+        `Ring` class over the three nodes nodeA, nodeB, nodeC. It gives you `owner` (a binary search) and
+        `owner_bruteforce` (the clockwise definition, the slow way).
+
+        For 5000 keys named key:0 through key:4999, record one evidence line per key for the event `place`,
+        carrying the key, the owner the binary search returned, a flag `match` that is 1 when `owner`
+        equals `owner_bruteforce` for that key and 0 otherwise, and a flag `real` that is 1 when the owner
+        is one of the three nodes.
+
+        Prove the invariant, not the assignments: the fast lookup agrees with the definition for every key
+        (no mismatches), and every owner it returned is a real node (ownership is total). Capture each
+        result with `cap` so the checks assert a stable record.
+      folder: /home/learner/lab/exam-consistent-hashing/ring
+      hints:
+        - "Build the ring once: `r = Ring(['nodeA','nodeB','nodeC'])`, then loop `key:0`..`key:4999`."
+        - "Per key: `match = 1 if r.owner(k) == r.owner_bruteforce(k) else 0`, and `real = 1` when `r.owner(k)` is in the node set."
+        - "Record with `cap place key=... owner=... match=... real=...` via `subprocess.run([...])`; `--count 0` over match=0 means exactly zero mismatches."
+      setup: |
+        mkdir -p /home/learner/lab/exam-consistent-hashing/ring
+        cd /home/learner/lab/exam-consistent-hashing/ring
+        : > /tmp/evidence.jsonl
+        cat > ring.py <<'PY'
+        import hashlib, bisect
+        RING = 2**32
+        def h(s):
+            return int(hashlib.md5(s.encode()).hexdigest(), 16) % RING
+        class Ring:
+            def __init__(self, nodes):
+                self.ring = sorted((h(n), n) for n in nodes)
+                self.positions = [p for p, _ in self.ring]
+            def owner(self, key):
+                i = bisect.bisect_right(self.positions, h(key)) % len(self.ring)
+                return self.ring[i][1]
+            def owner_bruteforce(self, key):
+                p = h(key); best, bestd = None, RING + 1
+                for pos, node in self.ring:
+                    d = (pos - p) % RING
+                    if d < bestd:
+                        bestd, best = d, node
+                return best
+        PY
+      checks:
+        - name: "All 5000 keys were placed"
+          run: assert-evidence place --min 5000 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The binary search matched the clockwise definition for every key"
+          run: assert-evidence place --where match=0 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "Every key resolved to a real node (ownership is total)"
+          run: assert-evidence place --where real=0 --count 0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-consistent-hashing/ring
+        python3 -c "
+        from ring import Ring
+        import subprocess
+        nodes = ['nodeA','nodeB','nodeC']
+        r = Ring(nodes)
+        nodeset = set(nodes)
+        for i in range(5000):
+            k = f'key:{i}'
+            o = r.owner(k)
+            m = 1 if o == r.owner_bruteforce(k) else 0
+            x = 1 if o in nodeset else 0
+            subprocess.run(['cap','place','key='+k,'owner='+o,'match='+str(m),'real='+str(x)])
+        "
+
+    - id: p-vnodes-balance
+      title: "More virtual nodes, flatter load"
+      goal: |
+        Work in `/home/learner/lab/exam-consistent-hashing/vnodes`. The setup drops a `vring.py` there with
+        a `VRing` class (vnodes points per physical node) and an `imbalance(nodes, vnodes, nkeys)` helper
+        that returns the busiest node's share divided by the average share -- 1.0 is perfectly even.
+
+        Over eight nodes n0..n7 and 100000 keys, compute the imbalance ratio two ways: with 1 point per
+        node and with 200 points per node. Record two evidence lines:
+
+          - `balance_one` with field `ratio` set to the one-point ratio.
+          - `balance_many` with field `ratio` set to the 200-point ratio, a flag `improved` that is yes
+            when the 200-point ratio is below the one-point ratio, and a flag `under` that is yes when the
+            200-point ratio is at most 1.3.
+
+        Assert the invariant -- adding vnodes tightened the spread and brought it close to even -- not any
+        exact ratio, since the exact value is just where the hash fell.
+      folder: /home/learner/lab/exam-consistent-hashing/vnodes
+      hints:
+        - "`from vring import imbalance`; nodes = [f'n{i}' for i in range(8)]."
+        - "r1 = imbalance(nodes, 1, 100000); r2 = imbalance(nodes, 200, 100000)."
+        - "cap balance_one ratio=<r1>; cap balance_many ratio=<r2> improved=<yes/no> under=<yes/no>; format floats like f'ratio={r2:.3f}'."
+      setup: |
+        mkdir -p /home/learner/lab/exam-consistent-hashing/vnodes
+        cd /home/learner/lab/exam-consistent-hashing/vnodes
+        : > /tmp/evidence.jsonl
+        cat > vring.py <<'PY'
+        import hashlib, bisect
+        RING = 2**32
+        def h(s):
+            return int(hashlib.md5(s.encode()).hexdigest(), 16) % RING
+        class VRing:
+            def __init__(self, nodes, vnodes=1):
+                pts = []
+                for n in nodes:
+                    for i in range(vnodes):
+                        pts.append((h(f'{n}#{i}'), n))
+                pts.sort()
+                self.ring = pts
+                self.positions = [p for p, _ in pts]
+            def owner(self, key):
+                i = bisect.bisect_right(self.positions, h(key)) % len(self.ring)
+                return self.ring[i][1]
+        def imbalance(nodes, vnodes, nkeys):
+            r = VRing(nodes, vnodes)
+            counts = {n: 0 for n in nodes}
+            for i in range(nkeys):
+                counts[r.owner(f'key:{i}')] += 1
+            hi = max(counts.values())
+            mean = nkeys / len(nodes)
+            return hi / mean
+        PY
+      checks:
+        - name: "The one-point imbalance was recorded"
+          run: assert-evidence balance_one --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "200 vnodes improved the balance over 1 point per node"
+          run: assert-evidence balance_many --where improved=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "With 200 vnodes the busiest node is within 30 percent of the average"
+          run: assert-evidence balance_many --where under=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-consistent-hashing/vnodes
+        python3 -c "
+        from vring import imbalance
+        import subprocess
+        nodes = [f'n{i}' for i in range(8)]
+        r1 = imbalance(nodes, 1,   100000)
+        r2 = imbalance(nodes, 200, 100000)
+        subprocess.run(['cap','balance_one', f'ratio={r1:.3f}'])
+        subprocess.run(['cap','balance_many', f'ratio={r2:.3f}',
+                        'improved=' + ('yes' if r2 < r1 else 'no'),
+                        'under='    + ('yes' if r2 <= 1.3 else 'no')])
+        "
+
+    - id: p-movement-fraction
+      title: "Count the keys that move when a node joins"
+      goal: |
+        Work in `/home/learner/lab/exam-consistent-hashing/modn`. The setup drops a `move.py` there with a
+        `fraction_moved()` helper that hashes 100000 keys, places them on 8 nodes and then on 9 (one node
+        joining), and returns a pair (modn, ring): the fraction of keys that changed owner under mod-N
+        placement and under the ring with virtual nodes.
+
+        Call it once and record two evidence lines:
+
+          - `remap_modn` with field `moved` set to the mod-N fraction and a flag `big` that is yes when
+            that fraction is at least 0.5.
+          - `remap_ring` with field `moved` set to the ring fraction, a flag `small` that is yes when that
+            fraction is at most 0.2, and a flag `beats_modn` that is yes when the ring moved a smaller
+            fraction than mod-N.
+
+        Assert the invariant: mod-N moves most of the keys, the ring moves few of them, and the ring moves
+        strictly fewer than mod-N. Those hold for any uniform hash; the exact fractions are just where this
+        one fell.
+      folder: /home/learner/lab/exam-consistent-hashing/modn
+      hints:
+        - "`from move import fraction_moved`; `modn, ring = fraction_moved()`."
+        - "cap remap_modn moved=<modn> big=<yes if modn>=0.5 else no>."
+        - "cap remap_ring moved=<ring> small=<yes if ring<=0.2 else no> beats_modn=<yes if ring<modn else no>; format like f'moved={modn:.3f}'."
+      setup: |
+        mkdir -p /home/learner/lab/exam-consistent-hashing/modn
+        cd /home/learner/lab/exam-consistent-hashing/modn
+        : > /tmp/evidence.jsonl
+        cat > move.py <<'PY'
+        import hashlib, bisect
+        RING = 2**32
+        def h(s):
+            return int(hashlib.md5(s.encode()).hexdigest(), 16) % RING
+        def modn_owner(key, nodes):
+            return nodes[h(key) % len(nodes)]
+        def build_ring(nodes, vnodes=100):
+            pts = sorted((h(f'{n}#{i}'), n) for n in nodes for i in range(vnodes))
+            return pts, [p for p, _ in pts]
+        def ring_owner(key, ring, positions):
+            i = bisect.bisect_right(positions, h(key)) % len(ring)
+            return ring[i][1]
+        def fraction_moved(nkeys=100000):
+            before = [f'n{i}' for i in range(8)]
+            after  = [f'n{i}' for i in range(9)]
+            moved = sum(1 for i in range(nkeys)
+                        if modn_owner(f'key:{i}', before) != modn_owner(f'key:{i}', after))
+            modn = moved / nkeys
+            rb, pb = build_ring(before)
+            ra, pa = build_ring(after)
+            moved = sum(1 for i in range(nkeys)
+                        if ring_owner(f'key:{i}', rb, pb) != ring_owner(f'key:{i}', ra, pa))
+            ring = moved / nkeys
+            return modn, ring
+        PY
+      checks:
+        - name: "mod-N moved most of the keys (at least half)"
+          run: assert-evidence remap_modn --where big=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The ring moved only a small fraction (at most a fifth)"
+          run: assert-evidence remap_ring --where small=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The ring moved strictly fewer keys than mod-N"
+          run: assert-evidence remap_ring --where beats_modn=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        cd /home/learner/lab/exam-consistent-hashing/modn
+        python3 -c "
+        from move import fraction_moved
+        import subprocess
+        modn, ring = fraction_moved()
+        subprocess.run(['cap','remap_modn', f'moved={modn:.3f}', 'big=' + ('yes' if modn >= 0.5 else 'no')])
+        subprocess.run(['cap','remap_ring', f'moved={ring:.3f}',
+                        'small=' + ('yes' if ring <= 0.2 else 'no'),
+                        'beats_modn=' + ('yes' if ring < modn else 'no')])
+        "

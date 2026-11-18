@@ -55,7 +55,7 @@ $ git -C srv/yard.git log --oneline main | wc -l
 42
 ```
 
-The lab is a bare repository and one clone of it. `base` has forty commits on `main` and the two branches `east` and `west`, which left `main` at entries ten and twenty-five and have three commits each — 138 objects in a single pack. Since the clone was taken, two more commits have landed on the remote's `main`, so the server is at forty-two and the clone does not know it.
+The lab is a bare repository and one clone of it. `base` has forty commits on `main` and the two branches `east` and `west`, which left `main` at entries ten and twenty-five and have three commits each: 138 objects in a single pack. Since the clone was taken, two more commits have landed on the remote's `main`, so the server is at forty-two and the clone does not know it.
 
 Every experiment below starts from a copy of `base`, so each one negotiates from exactly the same starting point. That is the only way to compare them: a fetch changes what the client has, and the second measurement of a repository is never the first measurement again.
 
@@ -102,9 +102,9 @@ fetch< 0001
 fetch< packfile
 ```
 
-The request is the v2 `fetch` command from the previous lesson, with one `want` for the commit the client lacks. What the previous lesson did not show is the `have` lines, and there are sixteen of them — the batch size Git sends before pausing to listen.
+The request is the v2 `fetch` command from the previous lesson, with one `want` for the commit the client lacks. What the previous lesson did not show is the `have` lines, and there are sixteen of them: the batch size Git sends before pausing to listen.
 
-Map those sixteen object names back to commits and the walk is obvious. The three branch tips first, since every ref is a starting point, then their parents in step, then `main` at entry forty and straight back down: thirty-nine, thirty-eight, thirty-seven. This is `consecutive`, the default, and it is exactly what the name says — offer the newest commits one after another until the server says it has enough.
+Map those sixteen object names back to commits and the walk is obvious. The three branch tips first, since every ref is a starting point, then their parents in step, then `main` at entry forty and straight back down: thirty-nine, thirty-eight, thirty-seven. This is `consecutive`, the default, and it is exactly what the name says: offer the newest commits one after another until the server says it has enough.
 
 The server's answer is the `acknowledgments` section: three `ACK` lines for commits it also has, then `ready`, which means *stop talking, I can build the pack now*. The negotiation took one round.
 
@@ -139,7 +139,7 @@ $ grep -c "^fetch< ACK" skip.txt
 15
 ```
 
-The `skipping` algorithm sends fifteen haves and makes them count. After the tips it offers entry forty, then thirty-eight, then eight, twenty-three, thirty-five, three, eighteen, thirty, one, twenty-six, eleven — a binary search through the history rather than a march down it.
+The `skipping` algorithm sends fifteen haves and makes them count. After the tips it offers entry forty, then thirty-eight, then eight, twenty-three, thirty-five, three, eighteen, thirty, one, twenty-six, eleven: a binary search through the history rather than a march down it.
 
 Every one of those is acknowledged, which on this repository means the server recognised all fifteen. The point is not the fifteen, it is the spread: with a thousand commits of common history, `consecutive` offers the first sixteen and pauses, while `skipping` has already bracketed the fork point. Fewer rounds, at the price of sometimes naming a commit the server does not have and learning nothing from it.
 
@@ -172,7 +172,7 @@ fetch< 0000
 fetch< packfile
 ```
 
-`noop` answers the obvious question — what if the client says nothing? The request carries the `want`, then `done`, and no haves at all. There is no `acknowledgments` section in the reply, because there is nothing to acknowledge; the server goes straight to `packfile`.
+`noop` answers the obvious question: what if the client says nothing? The request carries the `want`, then `done`, and no haves at all. There is no `acknowledgments` section in the reply, because there is nothing to acknowledge; the server goes straight to `packfile`.
 
 It still works. The client gets what it asked for. It just pays for every object behind it.
 
@@ -196,7 +196,7 @@ $ git -C none log --oneline -1 FETCH_HEAD
 bbec598 yard: late 2
 ```
 
-Here is the bill. The negotiated fetch received six loose objects — two commits, two trees and two blobs — leaving the original pack of 138 untouched. The `noop` fetch received a second pack and now holds 264 objects: the entire history, again, because the server had no reason to believe the client had any of it.
+Here is the bill. The negotiated fetch received six loose objects (two commits, two trees and two blobs), leaving the original pack of 138 untouched. The `noop` fetch received a second pack and now holds 264 objects: the entire history, again, because the server had no reason to believe the client had any of it.
 
 Both repositories end with `FETCH_HEAD` at `yard: late 2`. The answer is identical and the transfer is twenty-one times the size. That is what the `have` lines buy, and it is why a fetch of two commits over a slow link is usually quick and occasionally, when negotiation goes wrong, is not. [[packs-and-performance]] is where the pack the server builds gets taken apart.
 
@@ -220,7 +220,7 @@ $ grep -c "^fetch< ACK" tip.txt
 1
 ```
 
-`--negotiation-tip=main` changes which refs the client is willing to talk about. The count is still sixteen, but all sixteen are now `main` commits — entry forty, thirty-nine, thirty-eight and down — where the default spent six of its sixteen on `east` and `west`.
+`--negotiation-tip=main` changes which refs the client is willing to talk about. The count is still sixteen, but all sixteen are now `main` commits (entry forty, thirty-nine, thirty-eight and down) where the default spent six of its sixteen on `east` and `west`.
 
 That is the trade. The server gets a deeper look at the branch being fetched and no look at the others, which is the right shape when the repository has a thousand stale topic branches whose tips tell the server nothing useful about `main`. One `ACK` came back instead of three, and the pack was the same six objects.
 
@@ -246,7 +246,7 @@ count: 0
 in-pack: 138
 ```
 
-`--negotiate-only` runs the conversation and stops there. It prints the object names the server acknowledged — here one commit, `yard: entry 40`, the newest commit both sides have — exits 0, and changes nothing: `origin/main` still points where it did, and the repository has not gained an object.
+`--negotiate-only` runs the conversation and stops there. It prints the object names the server acknowledged (here one commit, `yard: entry 40`, the newest commit both sides have), exits 0, and changes nothing: `origin/main` still points where it did, and the repository has not gained an object.
 
 This is a question, not a transfer: *what is the latest commit we agree on?* Build systems use it to decide whether a fetch is worth starting, and it is the cheapest way to find the real fork point between a clone and a remote without downloading anything.
 
@@ -269,9 +269,9 @@ $ git -C base config get fetch.negotiationAlgorithm; print "status $?"
 status 1
 ```
 
-Three refusals worth recognising. Without a `--negotiation-tip`, `--negotiate-only` has nothing to offer and exits 128 saying so. Forced onto protocol version 0 it warns that it needs v2 and the connection ends — the negotiate-only exchange has no v0 spelling, because v0 has no way to ask for a negotiation and no pack. And an unknown algorithm name is refused before anything is sent.
+Three refusals worth recognising. Without a `--negotiation-tip`, `--negotiate-only` has nothing to offer and exits 128 saying so. Forced onto protocol version 0 it warns that it needs v2 and the connection ends: the negotiate-only exchange has no v0 spelling, because v0 has no way to ask for a negotiation and no pack. And an unknown algorithm name is refused before anything is sent.
 
-`fetch.negotiationAlgorithm` is unset in this repository, which `git config get` reports by printing nothing and exiting 1. The accepted values are `default`, `consecutive`, `skipping` and `noop`, and the one to reach for deliberately is `skipping` on a repository with deep shared history, measured — as above — by copying the clone and counting what arrives.
+`fetch.negotiationAlgorithm` is unset in this repository, which `git config get` reports by printing nothing and exiting 1. The accepted values are `default`, `consecutive`, `skipping` and `noop`, and the one to reach for deliberately is `skipping` on a repository with deep shared history, measured, as above, by copying the clone and counting what arrives.
 
 ## Practice
 
@@ -468,7 +468,7 @@ options:
   - text: "The number of commits the client is behind"
   - text: "The maximum number of object names that fit in one pkt-line"
 explain: |
-  Negotiation is a conversation in rounds. The client offers a batch of commits, reads what the server acknowledges, and either stops — because the server said `ready` — or offers another batch. On this repository one batch was enough, which is why the trace shows a single round.
+  Negotiation is a conversation in rounds. The client offers a batch of commits, reads what the server acknowledges, and either stops, because the server said `ready`, or offers another batch. On this repository one batch was enough, which is why the trace shows a single round.
 ```
 
 ```quiz
@@ -490,7 +490,7 @@ question: "The `noop` fetch and the negotiated fetch both ended with `FETCH_HEAD
 options:
   - text: "The negotiated fetch received six objects; the `noop` fetch received the whole history again, 126 more objects in a second pack"
     correct: true
-  - text: "Nothing measurable — `noop` only skips the acknowledgements, and the pack is built the same way"
+  - text: "Nothing measurable: `noop` only skips the acknowledgements, and the pack is built the same way"
   - text: "The `noop` fetch left the repository corrupt until the next `git gc`"
   - text: "The `noop` fetch updated `origin/main` but not `FETCH_HEAD`"
 explain: |
@@ -507,5 +507,5 @@ options:
   - text: "Checking that the remote is reachable before a push"
   - text: "Pre-warming the server's negotiation cache so the next real fetch is faster"
 explain: |
-  It runs the negotiation and prints what the server acknowledged. Nothing is downloaded and no ref moves, which makes it the cheapest way to ask how far apart two repositories are — and it needs both a `--negotiation-tip` and protocol v2, since there is no v0 way to have the conversation without the pack.
+  It runs the negotiation and prints what the server acknowledged. Nothing is downloaded and no ref moves, which makes it the cheapest way to ask how far apart two repositories are, and it needs both a `--negotiation-tip` and protocol v2, since there is no v0 way to have the conversation without the pack.
 ```

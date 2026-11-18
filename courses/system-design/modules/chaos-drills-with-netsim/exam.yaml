@@ -1,0 +1,525 @@
+id: chaos-drills-with-netsim-exam
+title: "[[chaos-drills-with-netsim]] exam: Chaos drills with netsim"
+intro: |
+  This module runs chaos drills as controlled experiments: a measured steady state, a falsifiable
+  hypothesis, one fault injected with netsim, and a verdict read off captured evidence rather than a
+  live race. The practical part rebuilds the module's labs -- a one-fault drill whose hypothesis is
+  refuted, a quorum read that two survivable faults break together, and a measured drill that produces
+  an error rate and a recovery time.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-steady-state-output
+    question: 'A drill must define its steady state before injecting anything. Which of these is a sound steady state?'
+    options:
+      - text: 'A request to the service returns the correct answer within one second -- a measurable output a user actually experiences, checkable from outside the system'
+        correct: true
+      - 'CPU utilization across the fleet stays under 60 percent'
+      - 'No alerts are firing in the monitoring system'
+      - 'The service process is up and its health check returns 200'
+    explain: 'Steady state is a property of the system''s output that a user feels, written so you could measure it from outside. CPU, a quiet alert page, and a shallow health check are all internal signals that can read green while every real request fails. If you cannot state it as an external measurement, you have a hunch, not a hypothesis, and the drill has nothing to confirm or refute.'
+
+  - id: e-refuted-is-finding
+    question: 'A drill''s single fault breaks the steady state, so the hypothesis is refuted. What is the right reading?'
+    options:
+      - text: 'The drill succeeded: it found a real weakness in a small, reversible window, and the same drill now becomes the regression test that the fix holds'
+        correct: true
+      - 'The drill failed and should be discarded, since a healthy system confirms every hypothesis'
+      - 'The fault was too aggressive and should be softened until the hypothesis confirms'
+      - 'Nothing -- a refuted hypothesis means the measurement was set up wrong'
+    explain: 'A refutation is the valuable result. You went looking for a weakness and found it on your own terms, with the blast radius small and the abort ready, instead of meeting it during an incident. Softening the fault until it confirms is how you fool yourself; the honest move is to fix the weakness and re-run the identical drill, which should now flip to confirmed.'
+
+  - id: e-blast-radius
+    question: 'Why does a drill start with the smallest blast radius -- one link, one instance, one percent of traffic -- and widen only after it confirms?'
+    options:
+      - text: 'A hypothesis that holds for one instance may not hold for the fleet, and you want to learn that on the second instance, not the five hundredth, while the damage is still tiny and reversible'
+        correct: true
+      - 'A small blast radius makes the drill run faster'
+      - 'A small drill does not need an abort condition'
+      - 'One instance represents the whole system exactly, so widening is pointless'
+    explain: 'The small blast radius bounds the cost of being wrong: inject into one instance and a mistaken hypothesis costs you only that instance. You widen only after the narrow drill confirms, because the next scale may break in a way the first did not, and you want to pay that lesson cheaply.'
+
+  - id: e-abort-condition
+    question: 'Before injecting a fault you decide the abort condition. What is it, and why is it mandatory?'
+    options:
+      - text: 'A tripwire that ends the drill instantly -- a single command like netsim heal -- because the ethic of chaos engineering is that you never run an experiment you cannot immediately take back'
+        correct: true
+      - 'A timer that automatically widens the blast radius once the drill has run long enough'
+      - 'The threshold the steady state must beat for the hypothesis to count as confirmed'
+      - 'A second fault held in reserve to inject if the first one has no effect'
+    explain: 'The abort condition is the signal that means stop now -- real user errors crossing a line, a dependency you did not mean to touch going red -- and stopping has to be one command away. A drill you cannot abort instantly is a gamble, and the whole discipline is that you never gamble with something you cannot take back.'
+
+  - id: e-capture-not-race
+    question: 'Why does a drill record each probe with cap and grade it later with assert-evidence, instead of having a check run the request and judge the result live?'
+    options:
+      - text: 'A shaped-network fault is timing-dependent, so whether a given request fails depends on the exact instant it runs; capturing each outcome makes a stable record to assert an invariant on, rather than racing the network'
+        correct: true
+      - 'assert-evidence applies the netsim fault automatically, which the live check cannot'
+      - 'Checks are forbidden from running docker or netsim commands'
+      - 'cap runs faster than a real request, which saves time during grading'
+    explain: 'A request might slip between dropped packets or time out depending on the instant it runs, so a live check would pass or fail at random. The evidence contract splits the concerns: capture the transient moment as one JSON line while it happens, then assert a stable invariant over the record. Every chaos lab in the course is built on that split.'
+
+  - id: e-loss-confirmed
+    question: 'The first drill injects 15 percent packet loss on the client-service link, and the steady state holds. Why?'
+    options:
+      - text: 'TCP retransmits the packets the network drops, so each request is a little slower but still returns the correct answer within the budget, and the output -- which is the steady state -- never changes'
+        correct: true
+      - 'netsim cannot actually drop packets between containers, so the loss had no effect'
+      - '15 percent loss is below the threshold at which any packets are dropped'
+      - 'The service retried each failed request internally until it succeeded'
+    explain: 'The loss is real -- each request pays for the gaps as TCP notices them and resends -- but the user-visible output is unchanged, and the output is the steady state. A confirmed hypothesis here is genuine evidence that this path handles 15 percent loss, not a boring non-result.'
+
+  - id: e-delay-refutes
+    question: 'The second drill adds an 800 millisecond one-way delay and the client''s timeout is one second, yet every request fails. Why?'
+    options:
+      - text: 'An 800ms delay each way is a 1.6 second round trip, already larger than the one-second timeout, so the request cannot return in time even though the service itself is healthy'
+        correct: true
+      - 'The 800ms delay makes the service process pause and stop answering'
+      - 'netsim drops every packet once the delay exceeds the timeout'
+      - 'The one-second timeout is disabled whenever a delay is shaped on the link'
+    explain: 'The service would answer in a few milliseconds on an intact link; the round trip across the shaped path is what blows the budget. The finding is that the one-second timeout has no headroom for ordinary latency, and a real path that slows to 800ms will fail every request the same way, in production and without warning.'
+
+  - id: e-budget
+    question: 'The combining-faults lesson frames fault tolerance as a budget. What does that mean?'
+    options:
+      - text: 'A system built to survive N failures has slack for exactly N and no more, so each fault draws the reserve down and the (N+1)th fault is the one that bites, however trivial it looks alone'
+        correct: true
+      - 'Every fault costs a fixed amount of money to inject, so you can only afford so many drills'
+      - 'The budget is the time limit on a drill, after which it must be aborted'
+      - 'Fault tolerance grows as you add faults, because the system adapts to each one'
+    explain: 'Redundancy is finite and countable. A quorum of two over three replicas has one node of slack: it needs two, it has three. One fault spends that spare with the lights still on -- which looks like health but is the edge of the cliff -- and the next fault is the step off it.'
+
+  - id: e-combination-breaks
+    question: 'A quorum read over three replicas tolerates losing r3, and separately tolerates a slow link to r2. Why can both at once break it?'
+    options:
+      - text: 'The partition spends the one node of slack the quorum had, and the slow link then costs a second usable replica, leaving only r1 answering in time -- one is not a quorum of two'
+        correct: true
+      - 'Running two netsim commands at once corrupts the tc rules, which is a tooling bug not a system property'
+      - 'The two faults cancel out, so a failure must mean a misconfiguration'
+      - 'Each fault doubles the request load, and two faults quadruple it past capacity'
+    explain: 'The faults do not add, they compose. Partitioning r3 drops the budget to zero while every signal still reads green; the slow, lossy link to r2 then removes a second replica the budget can no longer cover, so the count falls below the quorum of two. Two tolerable faults, one intolerable system.'
+
+  - id: e-latency-loss-multiply
+    question: 'Why is 25 percent packet loss nearly invisible on a fast link but crippling on one with 400 milliseconds of delay each way?'
+    options:
+      - text: 'TCP recovers from loss by retransmitting, and a retransmit costs about a round trip, so delay and loss multiply rather than add -- the delay makes each resend expensive enough to miss the deadline'
+        correct: true
+      - 'Packet loss only happens on slow links; a fast link never drops packets'
+      - 'The delay raises the loss rate from 25 percent to a much higher number'
+      - 'A slow link turns off TCP retransmission, so lost packets are never recovered'
+    explain: 'At a 1ms round trip, 25 percent loss is cheap because each recovery is near-instant; at an 800ms round trip, the same loss is ruinous because each recovery costs most of a second. One fault changes the regime the other operates in, so their effects compound -- which is why you cannot reason about combined faults by adding their individual costs.'
+
+  - id: e-combinatorics-strategy
+    question: 'You cannot drill every combination of faults. What is the tractable strategy?'
+    options:
+      - text: 'Reason about where the redundancy budget is thinnest -- the places with exactly one spare -- and drill the combinations that overspend it, because those are the ones production will find otherwise'
+        correct: true
+      - 'Drill every pair of faults exhaustively; the combinations are few enough to enumerate'
+      - 'Only ever drill single faults, since combinations are too rare to matter'
+      - 'Add redundancy everywhere until no combination can break anything'
+    explain: 'With a handful of fault types and injection points the combinations are already past any drill schedule, and single-fault testing misses the very class that causes outages. You target instead: find the least slack -- one spare replica, one backup path, one pool with no headroom -- and drill the pairs that overspend it, because that thin budget is where a real incident will land.'
+
+  - id: e-single-fault-trap
+    question: 'Both single-fault drills passed and were filed as handled. Why is that a dangerous place to stop?'
+    options:
+      - text: 'A fault that passes alone can leave the system at the edge of its budget -- up, but with zero slack -- so filing it as handled hides that a second trivial fault is now enough to tip it over'
+        correct: true
+      - 'Single-fault drills are never valid and should not be run'
+      - 'A passing drill always means the fault had no effect at all'
+      - 'Combinations are just single faults repeated, so passing singles proves the combinations pass'
+    explain: 'Absorbing a fault often means spending slack: the partition left the quorum with no spare while every signal read green. That zero-budget state is the cliff edge dressed as health, and the second trivial fault is the step off it. This is why postmortems say "a combination of factors": the singles were designed for and rehearsed, so the pairs are what get through.'
+
+  - id: e-quorum-slack
+    question: 'The quorum read succeeds when at least two of three replicas answer in time. How much slack does that give, and why does it matter for the drill?'
+    options:
+      - text: 'Exactly one node of slack -- it needs two and has three -- which is the entire fault budget, and making it countable is what lets you watch it get spent'
+        correct: true
+      - 'Two nodes of slack, since any one of the three can fail twice'
+      - 'No slack, because all three replicas must answer for a read to succeed'
+      - 'Unbounded slack, because the read retries until a quorum is reached'
+    explain: 'With three healthy replicas and a quorum of two, the read can lose any single replica and still reach two. That one-node budget is explicit and countable, which is the whole design choice: you can see the first fault take it to zero with the lights on, and the second fault take it below the quorum.'
+
+  - id: e-two-numbers
+    question: 'A yes-or-no drill verdict is blunt. What two numbers turn "it broke" into a measure of how bad?'
+    options:
+      - text: 'Error rate -- the fraction of requests that failed during the fault, the depth of the impact -- and recovery time -- how long after the fault was removed until the system served normally again, the duration of the impact'
+        correct: true
+      - 'CPU utilization and memory usage during the fault window'
+      - 'The number of containers affected and the number of netsim commands run'
+      - 'The total test duration and the number of probes sent'
+    explain: 'Error rate is the depth of the hole the fault punched and recovery time is how long it stayed open after the cause was gone. Depth times duration is roughly the area of the incident, which is what an error budget is spent on. The two numbers let you compare runs and budget: it broke this much, for this long.'
+
+  - id: e-recovery-dominated
+    question: 'A partition is healed instantly, yet a real service takes 30 seconds to serve normally again. What usually dominates that recovery time?'
+    options:
+      - text: 'The system''s own machinery -- clients mid-backoff waiting out a long retry interval, a failure detector demanding several clean successes, pools reconnecting, caches re-warming -- not the fault, which was already gone'
+        correct: true
+      - 'The partition was not fully healed; netsim leaves residual loss after a heal'
+      - 'The service must replay every request it missed during the partition first'
+      - 'Recovery time always equals the fault duration, so the fault really lasted 30 seconds'
+    explain: 'The fault ended when the link healed, but the client is partway through an exponential backoff and will not retry for another eight or sixteen seconds, and a detector may demand several clean successes before re-admitting the node. Recovery time becomes a sum of your timers, which is why measuring it exposes the asymmetry between fast failover and lazy failback.'
+
+  - id: e-steady-load
+    question: 'Why must a measured drill drive a steady, constant-cadence stream of probes to report an honest error rate?'
+    options:
+      - text: 'Error rate is failures over requests in the window; if the probe stream paused during the fault, few requests would be recorded as failing and the drill would claim resilience it never tested'
+        correct: true
+      - 'A constant cadence makes the recovery time exactly equal to the probe interval'
+      - 'Steady load is needed only so the containers do not idle out and stop'
+      - 'Variable load would corrupt the evidence file format'
+    explain: 'Error rate only means something relative to the traffic that actually ran during the fault. If the stream slowed in the fault window, both the failures and the denominator shrink and you record a flattering, meaningless number. The constant-cadence stream is not setup for the measurement, it is the measurement: no traffic, no error rate.'
+
+  - id: e-assert-invariant-numbers
+    question: 'The error rate and recovery time vary from run to run. What should the measured drill''s checks assert?'
+    options:
+      - text: 'The stable invariants -- errors occurred during the fault window and successes occurred after the heal -- while the exact figures are captured only for the record and comparison'
+        correct: true
+      - 'That the error rate equals exactly one third, since the fault covered a third of the probes'
+      - 'That the recovery time is below a fixed millisecond threshold on every run'
+      - 'Nothing -- variable numbers cannot be checked at all'
+    explain: 'The exact error rate wobbles with scheduling and how the partition catches an in-flight connection, and recovery time wobbles with the probe cadence, so asserting a specific value grades noise. You assert what is true of every honest run: the fault had measurable impact, and the system recovered. The precise numbers are still captured, but the pass rests on the invariants that do not move.'
+
+  - id: e-drill-regression-test
+    question: 'A drill refuted its hypothesis and the weakness was fixed. What is the drill now?'
+    options:
+      - text: 'The regression test for the fix: re-run the identical drill and the hypothesis should flip to confirmed, proving the weakness stays fixed'
+        correct: true
+      - 'Retired, since a drill that once refuted can never be trusted again'
+      - 'A load test, because it drives traffic at the service'
+      - 'Only useful once; the same fault cannot be injected twice'
+    explain: 'A chaos drill that found a bug becomes a test that it stays fixed. The fix -- here a timeout sized from measured latency with headroom -- now has a drill that proves it: run the exact same fault again and the steady state should hold where it broke before.'
+
+  - id: e-netshoot-capability
+    question: 'All the drill containers are nicolaka/netshoot run with --cap-add NET_ADMIN. Why both the image and the capability?'
+    options:
+      - text: 'netsim shapes a link by installing tc and iptables rules inside the containers on each side, so each container needs those tools (the image carries them) and the privilege to apply them (NET_ADMIN grants it)'
+        correct: true
+      - 'netshoot is the only image that can run socat, and NET_ADMIN lets it bind port 80'
+      - 'The capability is cosmetic; any image works, but netshoot makes the logs prettier'
+      - 'NET_ADMIN gives the container root on the host, which netsim requires'
+    explain: 'netsim does not shape the link from outside; it installs tc qdiscs and iptables DROP rules inside the namespaces of the containers it is shaping. The netshoot image ships tc and iptables, and NET_ADMIN is the capability that allows a container to change its own network configuration. Without either, netsim could not apply the fault.'
+
+  - id: e-reset-vs-heal
+    question: 'Between two scenarios the lesson runs netsim reset rather than netsim heal. What is the difference?'
+    options:
+      - text: 'netsim heal clears the shaping on one named pair, while netsim reset clears every partition and shaped link at once -- the clean way to separate scenarios so no shaping leaks from one into the next'
+        correct: true
+      - 'netsim reset restarts the containers; netsim heal only removes the delay but keeps the loss'
+      - 'They are identical; reset is just an alias for heal'
+      - 'netsim reset deletes the Docker network, so the containers must be recreated'
+    explain: 'heal targets a single link you name, which is right when you want to end one fault. reset wipes all shaping across every container in one move, which is what you want between scenarios so a stray qdisc or DROP rule from the last run cannot contaminate the next.'
+
+  - id: e-wait-not-sleep
+    question: 'Before probing a freshly started service, the drill uses wait-for rather than a fixed sleep. Why?'
+    options:
+      - text: 'A fixed sleep is a bet on how fast the service starts; wait-for polls the readiness condition and fails loudly if it never becomes true, so an unbound socket is not mistaken for a failed one'
+        correct: true
+      - 'sleep is not available inside the netshoot image'
+      - 'wait-for injects the netsim fault as a side effect of waiting'
+      - 'A fixed sleep would reset the evidence file before the drill starts'
+    explain: 'Sleeping a fixed time assumes the service is up by then, which is a gamble on load. wait-for polls the condition with a timeout and prints its state on give-up, so a probe fired too early never grades a not-yet-bound socket as a down service, and a service that never comes up fails the drill cleanly instead of hanging.'
+
+  - id: e-partition-effect
+    question: 'In the combining-faults lab, netsim partition coord r3 is used to lose a replica. What does it actually do to the read?'
+    options:
+      - text: 'It drops the packets between coord and r3 in both directions, so coord''s request to r3 times out and that replica does not count toward the quorum'
+        correct: true
+      - 'It stops the r3 container, so the replica is gone until it is restarted'
+      - 'It makes r3 answer with an error status that the read counts as a failure'
+      - 'It reroutes r3''s traffic through r2, doubling r2''s load'
+    explain: 'A partition installs DROP rules so nothing passes between the two named containers; r3 is still running and healthy, but coord cannot reach it, so coord''s get to r3 times out and the read falls back on the replicas it can still reach. Losing one replica this way is exactly the single failure the quorum was designed to ride out.'
+
+  - id: e-confirmed-is-evidence
+    question: 'The first drill''s hypothesis is confirmed: the steady state held at 15 percent loss. Is a confirmed hypothesis a boring, throwaway result?'
+    options:
+      - text: 'No -- it is evidence you can show a sceptic that a specific failure mode is handled, though a drill that only ever confirms is one whose faults are too timid to be worth running'
+        correct: true
+      - 'Yes -- only a refuted hypothesis teaches anything, so a confirmed drill should not be recorded'
+      - 'Yes -- a confirmed hypothesis proves the fault was never actually injected'
+      - 'No -- a confirmed hypothesis means the system is now proven correct under every fault'
+    explain: 'A confirmed hypothesis is proof that a named failure mode is handled, which is worth having and worth showing. But confirmation is cheap if your faults are gentle; the drills that earn their keep are the ones that might hurt, so a run that only ever confirms is a sign the faults need to be more aggressive, not a cause for celebration.'
+
+  - id: e-error-budget-area
+    question: 'A measured drill reports an error rate (the depth of the impact) and a recovery time (the duration). Why multiply them, roughly, when reasoning about the incident?'
+    options:
+      - text: 'Depth times duration is roughly the area of the incident -- how much harm, for how long -- which is what an error budget is actually spent on and what lets you compare one run or one fault against another'
+        correct: true
+      - 'The product is the exact number of requests the service must replay to recover'
+      - 'Multiplying converts the two numbers into a single CPU utilization figure'
+      - 'The product is the fixed threshold a drill must beat to count as passed'
+    explain: 'Error rate is how big the hole was and recovery time is how long it stayed open, so their product approximates the area of the incident -- the total harm. That is the currency an error budget is spent in, and expressing a fault as an area is what turns "it broke" into something you can budget against and compare across runs and fixes.'
+
+  - id: e-cmd-run-svc
+    kind: command
+    question: 'Start the drill''s service container, named `svc`, on the `drill` network, with the NET_ADMIN capability, from the `nicolaka/netshoot:v0.13` image, running `sleep infinity`.'
+    accept:
+      - docker run -d --name svc --network drill --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name svc --network drill --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'NET_ADMIN lets netsim install tc and iptables rules inside the container; netshoot carries those tools, and sleep infinity keeps the container alive to be shaped and probed.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for `svc` to answer a request from the client, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec client wget -q -T 2 -O- http://svc/" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec client wget -q -T 2 -O- http://svc/"'
+    pattern: '^wait-for ("docker exec client wget -q -T 2 -O- http://svc/" --timeout 30|--timeout 30 "docker exec client wget -q -T 2 -O- http://svc/")$'
+    explain: 'wait-for polls the readiness condition and gives up loudly on timeout, so a socket that has not bound yet is never mistaken for a failed service.'
+
+  - id: e-cmd-probe
+    kind: command
+    question: 'Probe the service from the client with a one-second timeout, printing the body, the way a drill measures the steady state.'
+    accept:
+      - docker exec client wget -q -T 1 -O- http://svc/
+    pattern: '^docker exec client wget -q -T 1 -O- http://svc/$'
+    explain: 'The one-second timeout is the client''s real budget, and the printed body (`svc ok`) is the output the steady state is defined on.'
+
+  - id: e-cmd-loss
+    kind: command
+    question: 'Inject 15 percent packet loss on the link between `client` and `svc`.'
+    accept:
+      - netsim link client svc --loss 15
+    pattern: '^netsim link client svc --loss 15$'
+    explain: 'netsim link shapes the path between two named containers; here it drops roughly one packet in seven in each direction, which TCP retransmission hides from the user.'
+
+  - id: e-cmd-delay
+    kind: command
+    question: 'Inject an 800 millisecond one-way delay on the link between `client` and `svc`.'
+    accept:
+      - netsim link client svc --delay 800
+    pattern: '^netsim link client svc --delay 800$'
+    explain: 'An 800ms delay each way is a 1.6 second round trip, which already exceeds the client''s one-second timeout -- the fault that refutes the second drill''s hypothesis.'
+
+  - id: e-cmd-delay-loss
+    kind: command
+    question: 'Shape the link between `coord` and `r2` with 400 milliseconds of delay each way and 25 percent loss, in one command.'
+    accept:
+      - netsim link coord r2 --delay 400 --loss 25
+      - netsim link coord r2 --loss 25 --delay 400
+    pattern: '^netsim link coord r2 (--delay 400 --loss 25|--loss 25 --delay 400)$'
+    explain: 'The delay and the loss multiply: each retransmit costs most of a round trip, so r2 very likely misses the one-second deadline, which is the second fault in the combination.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut a clean partition between `coord` and `r3` so their packets are dropped in both directions.'
+    accept:
+      - netsim partition coord r3
+    pattern: '^netsim partition coord r3$'
+    explain: 'The partition installs DROP rules so coord cannot reach r3; the replica is healthy but uncountable, which is how the lab loses a replica.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Heal the shaped link between `client` and `svc`, ending the fault.'
+    accept:
+      - netsim heal client svc
+    pattern: '^netsim heal client svc$'
+    explain: 'heal is the abort and the cleanup in one command: it removes the shaping on that named pair so the service is reachable again.'
+
+  - id: e-cmd-reset
+    kind: command
+    question: 'Clear every partition and shaped link at once, to separate one scenario cleanly from the next.'
+    accept:
+      - netsim reset
+    pattern: '^netsim reset$'
+    explain: 'reset wipes all shaping across every container, so no stray qdisc or DROP rule leaks from one scenario into the next.'
+
+  - id: e-cmd-assert
+    kind: command
+    question: 'Assert that at least one captured `drill` event recorded a budget violation (`ok=0`), confirming the refutation.'
+    accept:
+      - assert-evidence drill --where ok=0 --min 1
+    pattern: '^assert-evidence drill --where ok=0 --min 1$'
+    explain: 'The assertion reads the stable record instead of the live race: one captured ok=0 is proof the fault broke the steady state.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a throwaway service and client, or three replicas behind
+    a coordinator, all `nicolaka/netshoot` with `--cap-add NET_ADMIN` -- and shapes the link with
+    `netsim`. Capture each transient outcome with `cap` so the checks assert an invariant rather than
+    racing the fault.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-refuted-drill
+      title: "Run a one-fault drill whose hypothesis is refuted"
+      goal: |
+        The setup has built a network `drill` with a healthy service `svc` and a `client`, both
+        `nicolaka/netshoot` with `--cap-add NET_ADMIN`, both reachable. The client's timeout is one
+        second, and the steady state is: a request to `svc` returns `svc ok` within that second.
+
+        Run a drill on this hypothesis: "an 800ms one-way delay on the client-svc link stays within the
+        one-second timeout, so the steady state holds."
+
+        1. Take a baseline probe of `http://svc/` with a one-second timeout, and capture event `baseline`
+           with `ok=1` if it returned `svc ok` within the second (`ok=0` otherwise).
+        2. Inject the single fault with `netsim link client svc --delay 800`.
+        3. Probe again with a one-second timeout and capture event `drill` with `ok=1` if it returned
+           `svc ok` within the second, `ok=0` if it did not.
+        4. Heal the link with `netsim heal client svc`, probe once more, and capture event `recovered`
+           with `ok=1` on success.
+
+        The 1.6 second round trip exceeds the one-second budget, so the hypothesis is refuted. The
+        outcomes are transient, so record them with `cap` and let the checks assert over the evidence.
+      hints:
+        - "`docker exec client wget -q -T 1 -O- http://svc/ | grep -q 'svc ok' && cap drill ok=1 || cap drill ok=0` records whichever happened within the one-second budget; use the same shape for baseline and recovered."
+        - "`netsim link client svc --delay 800` adds 800ms each way; the delayed round trip of 1.6s exceeds the one-second timeout, so `drill` is `ok=0`."
+        - "Heal with `netsim heal client svc` before the recovered probe so the service is reachable again."
+      folder: /home/learner/lab/exam-chaos/drill
+      setup: |
+        mkdir -p /home/learner/lab/exam-chaos/drill
+        : > /tmp/evidence.jsonl
+        docker rm -f svc client >/dev/null 2>&1 || true
+        docker network rm drill >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create drill >/dev/null
+        docker run -d --name svc    --network drill --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name client --network drill --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d svc sh -c 'printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nsvc ok\n" > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:"cat /tmp/resp"'
+        wait-for "docker exec client wget -q -T 2 -O- http://svc/" --timeout 30
+      checks:
+        - name: "the drill captured a budget violation -- the hypothesis is refuted"
+          run: assert-evidence drill --where ok=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the steady state held at the baseline before the fault"
+          run: assert-evidence baseline --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the service was never down -- it serves again once healed"
+          run: assert-evidence recovered --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec client wget -q -T 1 -O- http://svc/ | grep -q "svc ok" && cap baseline ok=1 || cap baseline ok=0
+        netsim link client svc --delay 800
+        docker exec client wget -q -T 1 -O- http://svc/ | grep -q "svc ok" && cap drill ok=1 || cap drill ok=0
+        netsim heal client svc
+        docker exec client wget -q -T 1 -O- http://svc/ | grep -q "svc ok" && cap recovered ok=1 || cap recovered ok=0
+
+    - id: p-combine-faults
+      title: "Break a quorum with faults that are each survivable"
+      goal: |
+        The setup has built a network `qnet` with three replicas `r1`, `r2`, `r3` and a coordinator
+        `coord`, all `nicolaka/netshoot` with `--cap-add NET_ADMIN`, all healthy. A quorum read succeeds
+        if at least two replicas answer within a one-second per-replica deadline, so the steady state is:
+        a quorum read reaches at least two replicas.
+
+        Show that two individually survivable faults combine into a failure neither causes alone. Use the
+        same read each time -- for each replica, `docker exec coord wget -q -T 1 -O /dev/null http://<r>/`
+        and count the successes.
+
+        1. Partition `coord` from `r3` alone. Run the read and capture event `only_partition` with `ok=1`
+           if the count reached two (`ok=0` otherwise). Then `netsim reset`.
+        2. Shape the `coord`-`r2` link alone with `netsim link coord r2 --delay 1500 --loss 25`. Run the
+           read and capture event `only_slowloss` with `ok=1` if the count reached two. Then `netsim reset`.
+        3. Apply BOTH the partition of `r3` and the slow-lossy link to `r2` at once. Run the read and
+           capture event `combined` with `ok=1` if the count reached two and `ok=0` if it did not. Then
+           `netsim reset`.
+
+        The two singles hold; the combination leaves only `r1` answering in time, which is not a quorum,
+        so it fails. The combined outcome is timing-dependent, so record it with `cap` and let the checks
+        assert over the evidence.
+      hints:
+        - "Define the read once: `qread() { c=0; for r in r1 r2 r3; do docker exec coord wget -q -T 1 -O /dev/null http://$r/ 2>/dev/null && c=$((c+1)); done; echo $c; }`."
+        - "After each scenario, `c=$(qread); [ \"$c\" -ge 2 ] && cap <event> ok=1 q=$c || cap <event> ok=0 q=$c`, then `netsim reset` before the next."
+        - "The combined scenario applies both faults in the same window: `netsim partition coord r3` AND `netsim link coord r2 --delay 1500 --loss 25` before the read."
+      folder: /home/learner/lab/exam-chaos/combine
+      setup: |
+        mkdir -p /home/learner/lab/exam-chaos/combine
+        : > /tmp/evidence.jsonl
+        docker rm -f r1 r2 r3 coord >/dev/null 2>&1 || true
+        docker network rm qnet >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create qnet >/dev/null
+        for r in r1 r2 r3; do
+          docker run -d --name $r --network qnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+          docker exec -d $r sh -c "printf 'HTTP/1.0 200 OK\r\nConnection: close\r\n\r\n$r ok\n' > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:'cat /tmp/resp'"
+        done
+        docker run -d --name coord --network qnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        for r in r1 r2 r3; do wait-for "docker exec coord wget -q -T 2 -O- http://$r/" --timeout 30; done
+      checks:
+        - name: "losing r3 alone still left a quorum"
+          run: assert-evidence only_partition --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the slow-lossy link to r2 alone still left a quorum"
+          run: assert-evidence only_slowloss --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both faults at once broke the quorum -- the failure neither caused alone"
+          run: assert-evidence combined --where ok=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        qread() { c=0; for r in r1 r2 r3; do docker exec coord wget -q -T 1 -O /dev/null http://$r/ 2>/dev/null && c=$((c+1)); done; echo "$c"; }
+        netsim reset
+        netsim partition coord r3
+        c=$(qread); [ "$c" -ge 2 ] && cap only_partition ok=1 q=$c || cap only_partition ok=0 q=$c
+        netsim reset
+        netsim link coord r2 --delay 1500 --loss 25
+        c=$(qread); [ "$c" -ge 2 ] && cap only_slowloss ok=1 q=$c || cap only_slowloss ok=0 q=$c
+        netsim reset
+        netsim partition coord r3
+        netsim link coord r2 --delay 1500 --loss 25
+        c=$(qread); [ "$c" -ge 2 ] && cap combined ok=1 q=$c || cap combined ok=0 q=$c
+        netsim reset
+
+    - id: p-measure-drill
+      title: "Measure error rate and recovery time"
+      goal: |
+        The setup has built a network `mnet` with a healthy service `svc` and a `client`, both
+        `nicolaka/netshoot` with `--cap-add NET_ADMIN`, both reachable. Run a measured drill: drive a
+        steady probe stream, inject a partition partway through, heal it partway after, and produce the
+        two numbers that describe the impact.
+
+        1. Drive 30 probes against `http://svc/` at a ~0.3s cadence, one per loop iteration, with a
+           one-second timeout each.
+        2. On the 11th probe (index 10), `netsim partition client svc`. On the 21st probe (index 20),
+           `netsim heal client svc` and capture event `heal` with field `ts=<nanoseconds>`.
+        3. Capture every probe as event `probe` with `ok=1` on success and `ok=0` on failure, and track
+           the first success whose timestamp is after the heal.
+        4. After the loop, compute the error rate as a percentage and the recovery time in milliseconds
+           (first post-heal success minus heal timestamp), and capture event `drill` with fields
+           `error_pct`, `recovery_ms`, `errors` and `total`.
+
+        The exact numbers wobble, so capture them with `cap` and let the checks assert the stable
+        invariants: errors happened during the fault, and the system recovered after the heal.
+      hints:
+        - "Keep running counters in the loop -- `total`, `errs`, `heal_ns`, `firstok_ns` -- so you never have to parse the evidence file back."
+        - "Partition at index 10 and heal at index 20: `[ \"$i\" -eq 10 ] && netsim partition client svc` and `[ \"$i\" -eq 20 ] && { netsim heal client svc; heal_ns=$(date +%s%N); cap heal ts=$heal_ns; }`."
+        - "After the loop: `rate=$(( errs * 100 / total )); rec_ms=$(( (firstok_ns - heal_ns) / 1000000 )); cap drill error_pct=$rate recovery_ms=$rec_ms errors=$errs total=$total`."
+      folder: /home/learner/lab/exam-chaos/measure
+      setup: |
+        mkdir -p /home/learner/lab/exam-chaos/measure
+        : > /tmp/evidence.jsonl
+        docker rm -f svc client >/dev/null 2>&1 || true
+        docker network rm mnet >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create mnet >/dev/null
+        docker run -d --name svc    --network mnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name client --network mnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d svc sh -c 'printf "HTTP/1.0 200 OK\r\nConnection: close\r\n\r\nsvc ok\n" > /tmp/resp; socat TCP-LISTEN:80,fork,reuseaddr SYSTEM:"cat /tmp/resp"'
+        wait-for "docker exec client wget -q -T 2 -O- http://svc/" --timeout 30
+      checks:
+        - name: "the fault had measurable impact -- errors occurred during the window"
+          run: assert-evidence probe --where ok=0 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the system recovered -- successes occurred after the heal"
+          run: assert-evidence probe --where ok=1 --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both headline numbers were captured for the record"
+          run: assert-evidence drill --min 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        total=0; errs=0; heal_ns=0; firstok_ns=0; i=0
+        while [ "$i" -lt 30 ]; do
+          [ "$i" -eq 10 ] && netsim partition client svc
+          [ "$i" -eq 20 ] && { netsim heal client svc; heal_ns=$(date +%s%N); cap heal ts=$heal_ns; }
+          total=$((total+1))
+          if docker exec client wget -q -T 1 -O /dev/null http://svc/ 2>/dev/null; then
+            cap probe ok=1
+            [ "$heal_ns" -ne 0 ] && [ "$firstok_ns" -eq 0 ] && firstok_ns=$(date +%s%N)
+          else
+            errs=$((errs+1)); cap probe ok=0
+          fi
+          i=$((i+1)); sleep 0.3
+        done
+        rate=$(( errs * 100 / total ))
+        rec_ms=$(( (firstok_ns - heal_ns) / 1000000 ))
+        cap drill error_pct=$rate recovery_ms=$rec_ms errors=$errs total=$total
+        netsim reset

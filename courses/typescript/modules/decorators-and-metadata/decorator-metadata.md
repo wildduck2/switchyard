@@ -1,7 +1,7 @@
 ---
 id: decorator-metadata
 title: "Decorator metadata"
-summary: "Decorators can leave notes for later: each decorator's `context.metadata` is one shared object per class, and whatever decorators write there can be read back from the class through the well-known symbol `Symbol.metadata`. That is how a validation library marks which fields are required, or a serializer records a column name, without the class declaring any of it. There is one sharp edge: `Symbol.metadata` is so new that current Node does not define it, so you add a one-line polyfill — `(Symbol as { metadata: symbol }).metadata ??= Symbol(\"Symbol.metadata\")` — and you compile with the `esnext` library so the types exist. This lesson shows the runtime gap, the polyfill that closes it, a tag written by one decorator and read off the class, and a `required`-fields list that three field decorators build into the same shared bag."
+summary: "Decorators can leave notes for later: each decorator's `context.metadata` is one shared object per class, and whatever decorators write there can be read back from the class through the well-known symbol `Symbol.metadata`. That is how a validation library marks which fields are required, or a serializer records a column name, without the class declaring any of it. There is one sharp edge: `Symbol.metadata` is so new that current Node does not define it, so you add a one-line polyfill, `(Symbol as { metadata: symbol }).metadata ??= Symbol(\"Symbol.metadata\")`, and you compile with the `esnext` library so the types exist. This lesson shows the runtime gap, the polyfill that closes it, a tag written by one decorator and read off the class, and a `required`-fields list that three field decorators build into the same shared bag."
 minutes: 27
 objectives:
   - "Write to `context.metadata` from a decorator"
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript tsconfig reference: lib"
     url: https://www.typescriptlang.org/tsconfig/#lib
     kind: docs
-    note: "The `lib` option controls which built-in type declarations are in scope. Decorator metadata's types live in the `esnext` (decorators) library, which `--target esnext` pulls in — the reason the metadata examples use that target."
+    note: "The `lib` option controls which built-in type declarations are in scope. Decorator metadata's types live in the `esnext` (decorators) library, which `--target esnext` pulls in, the reason the metadata examples use that target."
   - title: "MDN: Symbol"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol
     kind: reference
@@ -44,7 +44,7 @@ $ tsx gap.ts
 undefined
 ```
 
-The type-check passes — `--target esnext` brings the `Symbol.metadata` *type* into scope — but at runtime `typeof Symbol.metadata` is `undefined`, because the engine has no such symbol. Read metadata off a class with `Class[Symbol.metadata]` as things stand and you are really writing `Class[undefined]`, which is `undefined`. The metadata the decorators carefully wrote is unreachable until you supply the symbol yourself.
+The type-check passes (`--target esnext` brings the `Symbol.metadata` *type* into scope), but at runtime `typeof Symbol.metadata` is `undefined`, because the engine has no such symbol. Read metadata off a class with `Class[Symbol.metadata]` as things stand and you are really writing `Class[undefined]`, which is `undefined`. The metadata the decorators carefully wrote is unreachable until you supply the symbol yourself.
 
 ## The one-line polyfill
 
@@ -83,7 +83,7 @@ $ tsx tag.ts
 [Object: null prototype] { tag: 'widget' }
 ```
 
-The factory `tagged("widget")` returns a class decorator that writes `context.metadata.tag = "widget"`. After the class is built, `Button[Symbol.metadata]` returns that metadata object, and it holds `{ tag: 'widget' }`. The `[Object: null prototype]` prefix is the runtime telling you this object has **no prototype** — the metadata bag is created with `Object.create(null)` so stray inherited keys like `toString` can never collide with your metadata. It is a plain bag of exactly what the decorators put there.
+The factory `tagged("widget")` returns a class decorator that writes `context.metadata.tag = "widget"`. After the class is built, `Button[Symbol.metadata]` returns that metadata object, and it holds `{ tag: 'widget' }`. The `[Object: null prototype]` prefix is the runtime telling you this object has **no prototype**: the metadata bag is created with `Object.create(null)` so stray inherited keys like `toString` can never collide with your metadata. It is a plain bag of exactly what the decorators put there.
 
 ```quiz
 id: dm-symbol-undefined
@@ -99,7 +99,7 @@ explain: "Current Node does not ship `Symbol.metadata`, so the well-known symbol
 
 ## One bag, many decorators
 
-The power of metadata is that `context.metadata` is the **same object** for every decorator on a class. Several decorators can contribute to one shared record — the classic use is marking which fields a validator must check:
+The power of metadata is that `context.metadata` is the **same object** for every decorator on a class. Several decorators can contribute to one shared record. The classic use is marking which fields a validator must check:
 
 ```console runnable
 $ cd ~/lab/decorators-and-metadata/decorator-metadata
@@ -128,25 +128,25 @@ $ tsx required.ts
 [ 'name', 'age' ]
 ```
 
-Two fields carry `@required`; `email` does not. Each `@required` application runs the same decorator, which finds the shared `context.metadata`, makes a `required` array on it the first time (`??= []`), and pushes its own field name. The result, read off the class, is `[ 'name', 'age' ]` — exactly the fields marked, in the order their decorators ran. A validator can now read `Form[Symbol.metadata].required` and know what to check, with no hand-maintained list anywhere. The `meta?.required` uses optional chaining because the metadata type is still "possibly absent" to the compiler; in practice the polyfill guarantees it is there.
+Two fields carry `@required`; `email` does not. Each `@required` application runs the same decorator, which finds the shared `context.metadata`, makes a `required` array on it the first time (`??= []`), and pushes its own field name. The result, read off the class, is `[ 'name', 'age' ]`, exactly the fields marked, in the order their decorators ran. A validator can now read `Form[Symbol.metadata].required` and know what to check, with no hand-maintained list anywhere. The `meta?.required` uses optional chaining because the metadata type is still "possibly absent" to the compiler; in practice the polyfill guarantees it is there.
 
 ```quiz
 id: dm-shared-bag
 question: "Three field decorators on one class each write to `context.metadata`. How many metadata objects are there?"
 options:
-  - text: "One — `context.metadata` is the same shared object for every decorator on the class, so they all contribute to it"
+  - text: "One: `context.metadata` is the same shared object for every decorator on the class, so they all contribute to it"
     correct: true
-  - "Three — each decorator gets its own private metadata object"
+  - "Three: each decorator gets its own private metadata object"
   - "One per field, so three, merged at the end"
   - "None until you call a merge function"
-explain: "All decorators on a class share a single metadata object, reachable later as `Class[Symbol.metadata]`. That is what lets separate decorators cooperate — building one list of required fields, say — without coordinating directly."
+explain: "All decorators on a class share a single metadata object, reachable later as `Class[Symbol.metadata]`. That is what lets separate decorators cooperate (building one list of required fields, say) without coordinating directly."
 ```
 
 ```mistakes
 - **Forgetting the polyfill.** Without `Symbol.metadata ??= Symbol("Symbol.metadata")`, current Node leaves the symbol `undefined` and `Class[Symbol.metadata]` reads as `undefined`. Add it once at the entry point.
 - **Compiling metadata code without `esnext`.** The `Symbol.metadata` and `context.metadata` *types* live in the esnext library. Type-check with `--target esnext` (or set `lib`), or you get `TS2550` and friends.
 - **Dropping the cast in the polyfill.** `Symbol.metadata` is typed as a read-only `unique symbol`. Assigning to it needs `(Symbol as { metadata: symbol })`, or the compiler rejects the write.
-- **Expecting a normal prototype on the bag.** The metadata object is `Object.create(null)` — hence `[Object: null prototype]`. It has no `hasOwnProperty`, `toString`, and so on; treat it as a plain key/value store.
+- **Expecting a normal prototype on the bag.** The metadata object is `Object.create(null)`, hence `[Object: null prototype]`. It has no `hasOwnProperty`, `toString`, and so on; treat it as a plain key/value store.
 ```
 
 ## Practice
@@ -177,7 +177,7 @@ setup: |
 hints:
   - 'First line: `(Symbol as { metadata: symbol }).metadata ??= Symbol("Symbol.metadata")`.'
   - 'The factory returns `function (value: undefined, context: ClassFieldDecoratorContext) { ... }`; inside, do `const cols = (context.metadata.columns ??= {}) as Record<string, string>` then `cols[String(context.name)] = name`.'
-  - 'Because the shared `columns` object is itself a null-prototype metadata entry, printing it shows the `[Object: null prototype]` prefix — assign into the metadata bag directly rather than a fresh `{}` to match the expected output.'
+  - 'Because the shared `columns` object is itself a null-prototype metadata entry, printing it shows the `[Object: null prototype]` prefix. Assign into the metadata bag directly rather than a fresh `{}` to match the expected output.'
 checks:
   - name: The file type-checks under esnext
     run: cd /home/learner/lab/decorators-and-metadata/decorator-metadata && tsc --target esnext --noEmit columns.ts && echo ok

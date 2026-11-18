@@ -5,7 +5,7 @@ summary: "Events have to live somewhere, and for eventd that is one SQLite table
 minutes: 55
 objectives:
   - "Write a migration and run it from the program with `sqlx::migrate!`, and say what the migrations table is for"
-  - "Give a row two types — one for what comes in, one for what goes out — and say what each derive is for"
+  - "Give a row two types (one for what comes in, one for what goes out) and say what each derive is for"
   - "Open a pool once and hand it to every statement"
   - "Let the database supply a value the sender left out, with `coalesce`"
   - "Say why sqlx 0.9 refuses a query built with `format!`, and what that refusal is protecting"
@@ -36,7 +36,7 @@ resources:
 
 The service keeps one kind of thing, so it has one table. Six columns, and the only one the sender does not supply is the id.
 
-Putting the schema in a migration rather than a `CREATE TABLE IF NOT EXISTS` somewhere in the code buys two things. The file is the record of what the schema is, so a change is a new file next to it rather than an edit nobody can date. And `sqlx::migrate!` reads the directory at compile time and puts the SQL inside the binary, so the program that ships is the program that knows how to set up its own database — there is no step where somebody has to remember to run a script first.
+Putting the schema in a migration rather than a `CREATE TABLE IF NOT EXISTS` somewhere in the code buys two things. The file is the record of what the schema is, so a change is a new file next to it rather than an edit nobody can date. And `sqlx::migrate!` reads the directory at compile time and puts the SQL inside the binary, so the program that ships is the program that knows how to set up its own database: there is no step where somebody has to remember to run a script first.
 
 ```console runnable
 $ cat Cargo.toml
@@ -78,7 +78,7 @@ CREATE INDEX event_level ON event (level);
 
 The file name is the version and the description, in that order, separated by an underscore: a number sqlx sorts by, then a name for people. A second migration is a second file with a later number, and the order never changes afterwards.
 
-`id INTEGER PRIMARY KEY` is SQLite's own trick: a column declared exactly that way is an alias for the hidden rowid, so inserting without an id gives you the next one, and `last_insert_rowid` says which. `at TEXT` is a timestamp as text, which is what SQLite has — there is no date type, and the format the service writes is the one everything else can read back. The index on `level` is there because every filter the capstone will answer starts by narrowing on it.
+`id INTEGER PRIMARY KEY` is SQLite's own trick: a column declared exactly that way is an alias for the hidden rowid, so inserting without an id gives you the next one, and `last_insert_rowid` says which. `at TEXT` is a timestamp as text, which is what SQLite has. There is no date type, and the format the service writes is the one everything else can read back. The index on `level` is there because every filter the capstone will answer starts by narrowing on it.
 
 ## Two types for one row
 
@@ -168,13 +168,13 @@ pub async fn one(pool: &SqlitePool, id: i64) -> Result<Option<Event>, sqlx::Erro
 
 One row, two types, and the split is the point. `Event` is what the service has: every column, including the id the database chose and the time it may have supplied. `NewEvent` is what a sender hands over: no id, no guarantee of a time. A single type with `Option` fields would have to pretend that an event read back out of the table might have no id, which is false, and every reader would carry an unwrap to prove it.
 
-The derives say which direction each type travels. `FromRow` is sqlx building an `Event` out of a row by matching field names to column names. `Serialize` is serde turning it into the JSON the next lesson sends. `Deserialize` on `NewEvent` is the other direction — JSON arriving from a client, or in this lesson, arguments arriving from a terminal. `#[serde(default)]` on `bytes` means a sender who has nothing to say about size can leave the field out and get a zero, and `at: Option<String>` means the same for the time, explicitly.
+The derives say which direction each type travels. `FromRow` is sqlx building an `Event` out of a row by matching field names to column names. `Serialize` is serde turning it into the JSON the next lesson sends. `Deserialize` on `NewEvent` is the other direction: JSON arriving from a client, or in this lesson, arguments arriving from a terminal. `#[serde(default)]` on `bytes` means a sender who has nothing to say about size can leave the field out and get a zero, and `at: Option<String>` means the same for the time, explicitly.
 
-`open` is the only place a connection is made. `SqlitePoolOptions::new().max_connections(4)` builds a pool of at most four connections, `connect` opens them lazily against the URL, and `sqlx::migrate!().run(&pool)` brings the schema up to date before the pool is handed to anybody. The URL carries its own options: `sqlite:events.db?mode=rwc` is a file in the working directory, created if it is not there — without `mode=rwc` a missing file is an error rather than a new database.
+`open` is the only place a connection is made. `SqlitePoolOptions::new().max_connections(4)` builds a pool of at most four connections, `connect` opens them lazily against the URL, and `sqlx::migrate!().run(&pool)` brings the schema up to date before the pool is handed to anybody. The URL carries its own options: `sqlite:events.db?mode=rwc` is a file in the working directory, created if it is not there. Without `mode=rwc` a missing file is an error rather than a new database.
 
 `insert` is where the `coalesce` sits. The statement binds five values and the first of them goes into `coalesce(?, datetime('now'))`, which means: use what was bound, unless it is null, in which case use the database's own clock. A sender that knows when the event happened says so; a sender that does not gets the time the row was written, and neither case needs an `if` in Rust.
 
-`list` and `one` are the two reads the service needs, and both are written as literal strings. That is not a style choice. In sqlx 0.9 the query functions take an `impl SqlSafeStr`, which `&'static str` satisfies and `String` does not, so a query built with `format!` does not compile at all. That is worth seeing once — this is a detour, not an edit to keep:
+`list` and `one` are the two reads the service needs, and both are written as literal strings. That is not a style choice. In sqlx 0.9 the query functions take an `impl SqlSafeStr`, which `&'static str` satisfies and `String` does not, so a query built with `format!` does not compile at all. That is worth seeing once. This is a detour, not an edit to keep:
 
 ```console
 $ sed -n '/One event by id/,/^}/p' src/store.rs
@@ -203,7 +203,7 @@ error[E0277]: dynamic SQL strings should be audited for possible injections
             For details, see the docs for `SqlSafeStr`.
 ```
 
-The compiler is drawing a line between the two kinds of thing a query is made of. The shape — the columns, the table, the order — is written by you, at compile time. The values are bound, one question mark at a time, and never pasted in. A `format!` blurs that line, so sqlx makes you say out loud, with `AssertSqlSafe`, that the text you built is still only shape. The query endpoint in lesson four is exactly that case, and it will have to say it.
+The compiler is drawing a line between the two kinds of thing a query is made of. The shape (the columns, the table, the order) is written by you, at compile time. The values are bound, one question mark at a time, and never pasted in. A `format!` blurs that line, so sqlx makes you say out loud, with `AssertSqlSafe`, that the text you built is still only shape. The query endpoint in lesson four is exactly that case, and it will have to say it.
 
 ## The same binary, from a terminal
 
@@ -278,7 +278,7 @@ $ cargo build 2>&1 | tail -2
 
 `main` is a match over the arguments, and the shape that makes it readable is the slice pattern. `args.as_slice()` gives a `&[&str]`, and each arm is a literal list: `["list"]` is the word on its own, `["list", limit]` is the word and one more thing, with `limit` bound to it. `["add", rest @ ..]` binds everything after the first word in one go, and the guard then asks for three or four of them. The last arm, `_`, is every other way of being wrong, and it prints the usage line.
 
-Two arms are worth a second look. `["serve"] | []` makes serving the default — the binary with no arguments is the service, which is what a container will run — and `["get", id]` parses its argument with `unwrap_or(0)`, so `eventd get banana` asks for event zero and is told there is none, rather than panicking in front of whoever typed it.
+Two arms are worth a second look. `["serve"] | []` makes serving the default (the binary with no arguments is the service, which is what a container will run) and `["get", id]` parses its argument with `unwrap_or(0)`, so `eventd get banana` asks for event zero and is told there is none, rather than panicking in front of whoever typed it.
 
 The pool is opened once, before the match, because every arm needs it and opening it is where migrations run. `db_url` reads `EVENTD_DB` and falls back to the file, which is the one knob the service has: point it somewhere else and the same binary works against another database.
 
@@ -305,7 +305,7 @@ $ ls *.db
 events.db
 ```
 
-Three events in, and `list` gives them back newest first, which is `ORDER BY id DESC` doing its work. `list 2` takes the limit from the command line. `get 2` finds one, `get 99` says there is none — and note that it says so rather than printing nothing, because `one` returns an `Option` and the `None` arm has words of its own.
+Three events in, and `list` gives them back newest first, which is `ORDER BY id DESC` doing its work. `list 2` takes the limit from the command line. `get 2` finds one, `get 99` says there is none, and note that it says so rather than printing nothing, because `one` returns an `Option` and the `None` arm has words of its own.
 
 The last line is the one to notice: a file called `events.db` appeared in the directory where the command was run. Nobody created it; the first `open` did, because of `mode=rwc`, and the migration ran into it before the first insert.
 
@@ -338,7 +338,7 @@ $ sqlite3 events.db 'SELECT count(*) FROM _sqlx_migrations'
 1
 ```
 
-The sqlite3 command-line tool is in the sandbox, and reaching for it is the fastest way to find out whether the program did what you think. Two tables are there: `event`, exactly as the migration wrote it, and `_sqlx_migrations`, which sqlx created for itself. That second table is how a migration runs once and not twice — it holds the version, the description, when it was installed, whether it worked, and a checksum of the SQL. Run the program again and sqlx reads that table, sees version 20260101000000 already applied, and does nothing.
+The sqlite3 command-line tool is in the sandbox, and reaching for it is the fastest way to find out whether the program did what you think. Two tables are there: `event`, exactly as the migration wrote it, and `_sqlx_migrations`, which sqlx created for itself. That second table is how a migration runs once and not twice: it holds the version, the description, when it was installed, whether it worked, and a checksum of the SQL. Run the program again and sqlx reads that table, sees version 20260101000000 already applied, and does nothing.
 
 The checksum is the part that saves you later. Edit a migration that has already run, and the next start fails with a complaint that the checksum does not match, rather than silently leaving two databases in different shapes. The rule that falls out of it is the one every team learns once: a migration that has been applied anywhere is finished, and a change to the schema is a new file.
 
@@ -354,7 +354,7 @@ options:
     why: "One column, one value. `coalesce` returns the first argument that is not null."
   - text: "It is a default that only applies when the column is missing from the insert"
     why: "A column default would do that, but this column is in the insert on every row. `coalesce` is about the value being null, not about the column being absent."
-explain: "Which is why `at` is an `Option<String>` in `NewEvent` — `None` binds as null, and the database fills it in."
+explain: "Which is why `at` is an `Option<String>` in `NewEvent`; `None` binds as null, and the database fills it in."
 ```
 
 ```quiz
@@ -366,7 +366,7 @@ options:
   - text: "sqlx does not allow a type to derive both `FromRow` and `Deserialize`"
     why: "It allows it; plenty of code does exactly that. The reason to split here is the fields, not the derives."
   - text: "`Serialize` and `Deserialize` cannot be derived on the same struct"
-    why: "They are routinely derived together — serde even has a shorthand for it."
+    why: "They are routinely derived together. Serde even has a shorthand for it."
   - text: "One type would make the insert slower"
     why: "Nothing about the number of types changes what the insert does."
 explain: "Two types means the compiler knows which stage you are at, and neither carries a field that is a lie."
@@ -394,7 +394,7 @@ options:
   - text: "Once: sqlx records the migration in `_sqlx_migrations` and skips any version already in that table"
     correct: true
   - text: "Twice, but the second one is harmless because of IF NOT EXISTS"
-    why: "There is no IF NOT EXISTS in the migration — a second run of that statement would be an error."
+    why: "There is no IF NOT EXISTS in the migration. A second run of that statement would be an error."
   - text: "Once per connection in the pool, so four times"
     why: "Migrations run once against the pool, not once per connection."
   - text: "Never, after the file exists; sqlx checks for the table"
@@ -421,7 +421,7 @@ explain: "It is the habit worth keeping with this crate. Four named features com
 id: events-db-appeared
 question: "A file called `events.db` appears in whichever directory the command was run from. Who made it, and what decides where?"
 options:
-  - text: "The first `open`, because the URL ends in `mode=rwc` — and the path comes from `EVENTD_DB`, which falls back to a relative file name"
+  - text: "The first `open`, because the URL ends in `mode=rwc`, and the path comes from `EVENTD_DB`, which falls back to a relative file name"
     correct: true
   - text: "The migration runner, which creates the database before applying the first file"
     correct: false
@@ -439,7 +439,7 @@ goal: |
   Add a `counts` command: `eventd counts` prints one line per level, the level and how many events have it, in alphabetical order of level and with a single space between the two.
 
   - The counting is the database's work, not Rust's: one `GROUP BY` statement, not a `list` followed by a loop.
-  - It goes in the store as a function of its own — `counts(pool) -> Result<Vec<(String, i64)>, sqlx::Error>` — and `main` only prints what it gets back.
+  - It goes in the store as a function of its own, `counts(pool) -> Result<Vec<(String, i64)>, sqlx::Error>`, and `main` only prints what it gets back.
 hints:
   - "A query that returns two columns can be read as a tuple: `sqlx::query_as::<_, (String, i64)>(…)`."
   - "`SELECT level, count(*) FROM event GROUP BY level ORDER BY level` is the whole statement, and it takes no bound values."

@@ -1,0 +1,502 @@
+id: process-pauses-exam
+title: "[[process-pauses]] exam: Process pauses"
+intro: |
+  This module's lessons show the third state a single machine never had: a node that is frozen, not dead,
+  running no code while real time moves on. A stop-the-world pause makes the cluster write the node off,
+  a pause in the gap between checking a lease and acting on it produces two writers, and the fixes are to
+  bound the pause or fence the resource. The practical part rebuilds those labs -- a frozen heartbeat and
+  takeover, a lease split brain, and a fencing token that refuses the zombie's stale write.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-stw-frozen-state
+    question: 'The lesson says a distributed node has a third behaviour between running and dead. What is it?'
+    options:
+      - text: 'Frozen: every thread stopped, no instruction executing, memory intact, and the wall clock outside ticking on without it'
+        correct: true
+      - 'Degraded: the process runs but answers every request with an error code'
+      - 'Partitioned: the process runs normally but its network link is cut'
+      - 'Throttled: the process runs at a fraction of its normal speed but never fully stops'
+    explain: 'On a single box a running function is running -- it holds the CPU and makes progress until the whole process dies. A distributed node has a third state: frozen. Every thread stopped, no code executing, all memory kept, and real time passing outside. The process is not told, gets no callback on either edge, and resumes mid-instruction as if no time passed.'
+
+  - id: e-stw-causes
+    question: 'Which of these can freeze a running process for several seconds without killing it or telling it afterwards?'
+    options:
+      - text: 'A full stop-the-world garbage collection, a hypervisor pausing the VM, the scheduler starving the process on an overloaded box, or a page fault into swapped-out memory -- any of them, with no notification of the gap'
+        correct: true
+      - 'Only a garbage collector, since that is the one pause a program creates deliberately'
+      - 'Only an explicit SIGSTOP from an operator; the kernel never freezes a process on its own'
+      - 'None of them freeze a whole process; modern runtimes pause at most one thread at a time'
+    explain: 'Stop-the-world pauses come from many sources and they stop every thread. GC walking a large heap, a hypervisor descheduling or live-migrating the guest, the OS scheduler under CPU pressure, a blocking page fault into swap, or a SIGSTOP all freeze the process whole. The defining property is that the process runs no code during the gap and resumes mid-instruction believing no time passed.'
+
+  - id: e-stw-docker-pause
+    question: 'Why is `docker pause` an honest way to reproduce a stop-the-world pause?'
+    options:
+      - text: 'It does not kill or signal the process; it uses the kernel freezer cgroup to stop every thread, which is precisely what a hypervisor does to a descheduled VM, so the process keeps its memory and its place in the code'
+        correct: true
+      - 'It sends SIGKILL, which is the same signal a crashed process receives'
+      - 'It throttles the container''s CPU to one percent, slowing it without stopping it'
+      - 'It disconnects the container''s network so it looks paused to its peers'
+    explain: 'docker pause freezes every thread in the container through the freezer cgroup -- the same mechanism a hypervisor uses to deschedule a VM. The process is not killed and not signalled; it keeps its memory, its open files, and its position in the code, and simply stops running. That is exactly a stop-the-world pause.'
+
+  - id: e-stw-looks-like-crash
+    question: 'Why does a pause belong in the chapter on the trouble with distributed systems rather than one on performance?'
+    options:
+      - text: 'From any other node a pause is indistinguishable from a crash -- a frozen node and a dead node produce the same silence -- so the cluster cannot tell them apart and must act on a timeout'
+        correct: true
+      - 'A pause always corrupts the paused node''s memory, which is a correctness problem'
+      - 'A pause slows the node down, which is purely a throughput concern'
+      - 'A pause only happens on overloaded hardware, which is a capacity-planning problem'
+    explain: 'A dead node and a slow node produce the same silence, and a frozen node is the sharpest form of slow: it will answer in four seconds, or ten, or never, and nothing narrows the range. The rest of the cluster cannot wait forever, so it starts a timer and reorganises when the timer expires. The trouble is the node that was only frozen and wakes into a cluster that wrote it off.'
+
+  - id: e-stw-detector-right
+    question: 'During a five-second pause the worker''s heartbeat stops and the standby, whose rule is dead after 3s of no heartbeat, promotes itself. Is the standby wrong?'
+    options:
+      - text: 'No -- a node that misses its heartbeats by that margin is indistinguishable from a dead one, and leaving its work undone would be the real failure; the standby did the correct and necessary thing'
+        correct: true
+      - 'Yes -- the standby should have waited longer, because a frozen node always resumes eventually'
+      - 'Yes -- the standby should have queried the worker directly to confirm it was dead before promoting'
+      - 'No, but only because three seconds happens to be the correct threshold for every workload'
+    explain: 'The detector cannot tell a frozen worker from a dead one -- both make the heartbeat stop -- and it cannot wait forever, so it must act on a timeout. Promoting the standby is correct: a node silent that long has to be treated as gone or its work never gets done. There is nothing to query, because a frozen worker would not answer. The threshold is a tunable guess, not a right answer.'
+
+  - id: e-stw-zombie
+    question: 'When the worker is unpaused it is called a zombie. Why?'
+    options:
+      - text: 'It resumes still believing the active role it held before the freeze, unaware the standby was promoted, so for a window two nodes each believe they are in charge -- a split brain'
+        correct: true
+      - 'It lost all its state in the freeze and must rebuild it from scratch'
+      - 'Its memory was corrupted by the pause, so its next writes are garbage'
+      - 'It comes back as a read-only replica that can no longer accept writes'
+    explain: 'The worker keeps all of its state across the freeze -- that is why the heartbeat counter continued rather than resetting -- including its belief that it is the active node. Nothing ran to tell it the standby took over, so on resume there are two nodes that each think they are in charge. It is alive, confident, and wrong about its own role.'
+
+  - id: e-stw-monotonic-no-help
+    question: 'Would a monotonic clock have let the worker notice it had been frozen?'
+    options:
+      - text: 'No -- during the freeze the worker executed nothing, so the elapsed-time check it would have made never ran; you cannot detect your own pause from inside it, only an outside observer with its own clock saw the time pass'
+        correct: true
+      - 'Yes -- the monotonic clock keeps counting during a freeze, so on resume the worker sees the jump'
+      - 'Yes -- the monotonic clock would have rolled back, flagging the gap'
+      - 'No, but only because docker pause stops the monotonic clock, which a real GC pause would not'
+    explain: 'A monotonic clock measures elapsed time correctly only while code runs to read it. During the freeze the worker read nothing, so the check it would have made about elapsed time never fired. The monotonic clock is the right tool for measuring a duration you are present for, but it cannot reveal a gap during which you ran no code at all.'
+
+  - id: e-stw-threshold-guess
+    question: 'The standby''s three-second rule is described as the same tunable guess the dead-node lesson warned about. What is the trade-off in the number?'
+    options:
+      - text: 'Too short and a healthy-but-busy worker gets evicted; too long and a truly dead worker keeps its job -- three seconds is safe only if pauses are reliably shorter than it'
+        correct: true
+      - 'Too short and the detector uses too much CPU; too long and it uses too much memory'
+      - 'The number has no trade-off; any value works as long as it is positive'
+      - 'A shorter threshold is always better because it reacts faster'
+    explain: 'The threshold is a bet on how long a legitimate pause can be. Set it short and a worker that merely stalled gets wrongly evicted and flaps; set it long and a genuinely dead worker holds its role far longer than it should. There is no universally right value -- three seconds is only safe if real pauses stay reliably below it, which is the whole subject of the bounding lesson.'
+
+  - id: e-lease-why-timeout
+    question: 'A lease is a lock with an expiry. Why is that expiry both the reason leases survive a crash and the reason a pause breaks them?'
+    options:
+      - text: 'The expiry lets a crashed leader''s grip be pried loose after a bounded wait, so the system is not wedged forever; but a pause after the leader''s lease check can push the write past that same expiry, so the lease is handed to another node while the first still intends to act'
+        correct: true
+      - 'The expiry is purely a performance optimisation and has nothing to do with either crashes or pauses'
+      - 'A pause breaks the lease because it resets the expiry to zero, which a crash does not'
+      - 'The expiry protects against pauses and a crash is what actually breaks the lease'
+    explain: 'Without an expiry, a lock held by a crashed leader would never release and no one could take over -- so the expiry makes leadership recoverable. But the same expiry means the grant is valid only for a window, and a pause between the leader''s check and its write can stretch across the end of that window. The lease expires mid-pause, the coordinator reassigns it, and the resumed leader acts on a check that was true when made and false when used.'
+
+  - id: e-lease-gap
+    question: 'In a leader loop that renews a lease, checks it is valid, then does the work, where exactly is the hole a pause exploits?'
+    options:
+      - text: 'In the gap between the check and the act: a pause there, long enough for the lease to expire, lets the coordinator grant the lease to another node while the first resumes and does the work anyway, because its check already passed'
+        correct: true
+      - 'In the renewal step, which is not atomic, so two nodes can renew the same lease at once'
+      - 'In the check itself, which reads a stale copy of the lease from a cache'
+      - 'There is no hole as long as the leader renews the lease on time'
+    explain: 'Normally the gap between the check and the act is a few microseconds. A pause stretches it to seconds, during which the lease expires, the coordinator reassigns it, and a new leader starts writing. The first leader then resumes the instruction it was frozen on and writes too -- it never rechecks, because its check passed before the freeze. The failure is not a late renewal; it is a pause after an honest check.'
+
+  - id: e-lease-recheck
+    question: 'Would having leader A re-check its lease just before the write, or use a monotonic deadline, close the hole?'
+    options:
+      - text: 'No -- the gap is between any check and the act, so a pause can land right after whichever check A makes; and a monotonic deadline cannot help because during the freeze A runs no code and makes no check at all'
+        correct: true
+      - 'Yes -- re-checking the lease immediately before the write guarantees A never writes on an expired lease'
+      - 'Yes -- a monotonic clock cannot jump, so A''s deadline computation would stay correct and block the write'
+      - 'No, but only because docker pause is unrealistic; a real GC pause gives A a chance to re-check'
+    explain: 'Any check A performs is just another point a pause can land immediately after. Move the check to the instruction before the write and a freeze there still lets the lease expire first. A monotonic clock does not rescue A either: it measures elapsed time only while A executes, and during the freeze A executes nothing, so the deadline check never fires. Closing the hole needs bounding the pause or moving enforcement onto the resource.'
+
+  - id: e-lease-where-bug
+    question: 'In the lease split-brain reproduction, which component had the bug?'
+    options:
+      - text: 'None of them -- A renewed on time until it froze, the coordinator reassigned an expired lease correctly, and B wrote as the legitimate leader; the corruption came from the pause stretching the check-to-act gap across the lease boundary'
+        correct: true
+      - 'The coordinator, which should have waited for A to confirm it was dead before granting the lease to B'
+      - 'Leader B, which should have checked whether A was really gone before writing'
+      - 'Leader A, which renewed its lease too late and so lost leadership'
+    explain: 'Trace it and no single component is at fault. A held a valid lease and intended to write under it; the coordinator could not tell A''s pause from a crash and correctly handed the lease onward when the expiry passed; B wrote as the rightful leader. The split brain is emergent -- a system of individually correct parts produced a wrong result -- which is why the fix is structural, not a bug fix in any one node.'
+
+  - id: e-lease-not-enough
+    question: 'What does the lesson conclude about a lease on its own as a single-writer guarantee?'
+    options:
+      - text: 'A lease solves the crash case beautifully and the pause case not at all, so a lease by itself is not enough to guarantee single-writer safety'
+        correct: true
+      - 'A lease guarantees single-writer safety against both crashes and pauses'
+      - 'A lease is useless, because it fails against a crash as well as a pause'
+      - 'A lease guarantees safety as long as the leader uses a monotonic deadline'
+    explain: 'The lease is correct against the failure it was designed for -- a crash -- and silently wrong against a failure it was not -- a pause. That is why the literature is blunt that a lease alone does not guarantee single-writer safety. Two defences remain: bound the pause so the gap cannot cross the lease, or fence the resource so a superseded writer is refused.'
+
+  - id: e-lease-no-clock-lied
+    question: 'The lease split brain happened even though no clock in the experiment was wrong. What does that show?'
+    options:
+      - text: 'The bug is not clock skew but the pause itself: the deadline A verified was true when verified and false when used, and nothing in A''s own frame of reference could tell it so'
+        correct: true
+      - 'The clocks must have been skewed after all, because split brain is always a clock problem'
+      - 'The bug was a late renewal by A, which a correct clock would have prevented'
+      - 'The coordinator used the wrong clock to decide the lease had expired'
+    explain: 'This is a different failure from the clocks module. No clock lied and A renewed on time until it froze. The split brain came purely from a pause landing in the check-to-act gap and stretching it across the lease boundary. A monotonic clock inside A would not have helped, because during the freeze A measured no time and ran no check -- the pause, not a clock, is the cause.'
+
+  - id: e-bt-two-strategies
+    question: 'How do bounding a pause and tolerating a pause differ in what they promise?'
+    options:
+      - text: 'Bounding makes pauses reliably short so timeouts are safe -- a bet on duration that keeps the system fast but can be lost; tolerating assumes any pause length and makes the resource reject a stale actor -- a guarantee of correctness regardless of duration'
+        correct: true
+      - 'They are two names for the same technique; both prevent pauses from occurring'
+      - 'Bounding guarantees correctness and tolerating only improves performance'
+      - 'Tolerating eliminates pauses at the source, while bounding merely hides them'
+    explain: 'Neither prevents pauses -- nothing can. Bounding shrinks the distribution of pause lengths (GC tuning, no swap, priority, a watchdog that kills an overrunner) so a chosen timeout is very likely longer than any real pause; that keeps the common case fast but is a probabilistic bet. Tolerating moves enforcement onto the resource with a fencing token, so a stale write is refused no matter how long the pause. Serious systems do both.'
+
+  - id: e-bt-bounding-craft
+    question: 'Which of these is part of the craft side of bounding a pause -- shrinking the distribution of pause lengths?'
+    options:
+      - text: 'Choosing a low-pause garbage collector and sizing the heap so full collections are rare, locking memory so the process is never swapped, and giving it elevated scheduling priority'
+        correct: true
+      - 'Adding a fencing token so the resource rejects a superseded writer'
+      - 'Having the resource call back to the lock service on every write'
+      - 'Replacing the lease with a lock that never expires'
+    explain: 'The craft of bounding is everything that makes pauses short in the first place: a low-pause collector and a heap sized so full GCs are rare, locking memory so the process is never swapped out, elevated or real-time scheduling priority, and keeping the work per request small. All of it shrinks the distribution of pause lengths -- and all of it is a bet that the worst pause is shorter than the timeout.'
+
+  - id: e-bt-watchdog
+    question: 'A watchdog kills a node whose heartbeat goes stale past a hard budget instead of letting it resume. Why kill it rather than wait for recovery?'
+    options:
+      - text: 'A frozen node that resumes is a zombie with stale beliefs -- the hard case -- whereas a killed node refuses connections and the cluster routes around it cleanly; the watchdog deliberately converts the dangerous failure into the safe one'
+        correct: true
+      - 'Killing the node recovers its memory faster than waiting, which improves throughput'
+      - 'A watchdog cannot tell the node is paused, so killing is a random guess with no benefit'
+      - 'Resuming a paused node always corrupts its local disk, so it must be killed first'
+    explain: 'The whole trouble with a pause is the resumed zombie, which wakes believing a role it no longer holds. A clean crash has none of that danger: connections are refused, the detector fires, failover routes around the hole, and the node rejoins fresh when restarted. The watchdog turns the long pause (dangerous) into a clean crash (safe) on purpose -- though it is still a bet, because the budget is a guess and the node can act before it is killed.'
+
+  - id: e-bt-fencing
+    question: 'With fencing, leader A holds token 33 and pauses; B is granted token 34 and writes; A resumes and writes with token 33. What does the resource do, and why is this a guarantee rather than a bet?'
+    options:
+      - text: 'The resource accepted B''s 34 and recorded it as the highest seen, so it refuses A''s 33 (not greater than 34); the decision is a comparison of two integers at the resource, independent of how long A paused, whether clocks agreed, or what A believed'
+        correct: true
+      - 'The resource accepts A''s write because A still believes it holds the lease, so fencing does not help'
+      - 'The resource accepts whichever write arrives last, so A''s 33 overwrites B''s 34'
+      - 'The resource rejects both writes because their tokens differ, wedging the system'
+    explain: 'The token only ever increases on each grant, and the resource keeps the maximum it has accepted and refuses anything not strictly greater. B''s 34 becomes the floor; A''s 33 is below it and bounces. This needs no assumption about pause length, clock accuracy, or the node noticing anything -- it is two integers compared at the resource, which is why fencing makes the wrong write impossible while bounding only makes it unlikely.'
+
+  - id: e-bt-fencing-requires
+    question: 'What does the fencing token NOT require in order to refuse the zombie''s write?'
+    options:
+      - text: 'It does not require A to notice its pause, does not require the clocks to agree, and does not require the pause to be short -- only that the token increases on every grant and the resource checks it'
+        correct: true
+      - 'It requires A to re-read the lease and abort its own write on resume'
+      - 'It requires the clocks on A, B and the resource to be synchronised'
+      - 'It requires the pause to be shorter than the lease for the token to work'
+    explain: 'The authority to write no longer lives in the leader''s belief, where a pause can corrupt it; it lives in a number the resource compares. So the fence needs nothing from the zombie and nothing from the clocks and no bound on the pause. It needs only that each grant hands out a strictly larger token and that the resource keeps the highest it has seen and refuses anything not above it.'
+
+  - id: e-bt-resource-holds
+    question: 'After the fencing reproduction -- B writes valB with token 34, A thaws and writes valA with token 33 -- what value does the resource hold, and what does that prove?'
+    options:
+      - text: 'It holds valB: A''s stale token 33 was refused (33 <= 34), so the zombie''s write never landed, which is the guarantee the lease alone could not give'
+        correct: true
+      - 'It holds valA, because A''s write arrived last and overwrote B'
+      - 'It holds neither, because the conflicting tokens cancelled both writes'
+      - 'It holds both valA and valB appended in order'
+    explain: 'The resource recorded 34 as the highest token when B wrote valB, so A''s write carrying 33 is rejected as not greater than 34 and valA never lands. The resource ends holding valB alone. That is exactly the outcome the lease could not guarantee in the previous lesson, where the identical pause left A''s stale write on top.'
+
+  - id: e-bt-token-source
+    question: 'The lesson says the one piece still taken on faith is where the ever-increasing token comes from. What must that source be, and why?'
+    options:
+      - text: 'A consistent, fault-tolerant counter whose token increases even across failures of the service that issues it -- which is consensus, the subject of the next part'
+        correct: true
+      - 'A single Redis INCR, which is always monotonic enough for any resource'
+      - 'The leader''s own wall clock, since timestamps only ever increase'
+      - 'A random number large enough that collisions are unlikely'
+    explain: 'Fencing only works if the token comes from the same place that grants the lease and keeps increasing even when that service fails -- otherwise a failover could reissue a number already handed out, and two holders would share a token. That demands a consistent, fault-tolerant counter, which is consensus. Building one is the whole of the next part.'
+
+  - id: e-bt-both
+    question: 'The lesson says bounding and tolerating are not alternatives you choose between. Why use both?'
+    options:
+      - text: 'Bound your pauses so the system is fast and the common case never hits the fence, and fence your resources so that the day a pause beats the bound, the worst that happens is a rejected write instead of a corrupted one'
+        correct: true
+      - 'Using both is wasteful; a serious system picks one and commits to it'
+      - 'They cancel out, so running both is equivalent to running neither'
+      - 'Bounding is only for testing and fencing is only for production'
+    explain: 'They answer different questions. Bounding keeps the system fast and makes the common case smooth, but it is a bet that can be lost. Fencing keeps the system correct no matter how long the pause, but it is the slow path you hope never to exercise. Do both: bound for speed so you rarely hit the fence, and fence for safety so the lost bet costs a rejected write, not corruption.'
+
+  - id: e-bt-bet-lost
+    question: 'Why is bounding -- even with a watchdog that kills an overrunner -- still a bet rather than a guarantee?'
+    options:
+      - text: 'The watchdog''s budget is itself a guess, and a node can do damage in the window between pausing and being killed, so a bad enough pause can still beat the bound'
+        correct: true
+      - 'The watchdog occasionally fails to start, leaving the node unwatched'
+      - 'Killing a node always corrupts its local disk, which is a new failure'
+      - 'It is not a bet; a watchdog makes pauses impossible'
+    explain: 'All bounding can buy is making the paused node honest by killing it before it lies, and that still rests on guesses. The watchdog''s budget is a chosen number that a long enough pause can exceed, and even then the node can act in the gap between freezing and being shot. The distribution of pause lengths is shrunk, not capped, which is why bounding is never the whole answer.'
+
+  - id: e-bt-impossible-vs-unlikely
+    question: 'The lesson draws one line between fencing and bounding, about the wrong write. What is it?'
+    options:
+      - text: 'Fencing makes the wrong write impossible -- a guarantee -- while bounding only makes the wrong write unlikely -- a bet; that is why fencing is the structural answer and bounding the performance one'
+        correct: true
+      - 'Fencing makes the wrong write unlikely and bounding makes it impossible'
+      - 'Both make the wrong write impossible, so the choice between them is only about speed'
+      - 'Neither affects whether the wrong write happens; they only change how fast it is detected'
+    explain: 'Fencing moves the authority to write out of the leader''s belief, where a pause can corrupt it, into a number the resource compares -- so a superseded write cannot land, whatever the pause did. Bounding only shrinks the chance of a pause beating a timeout. Impossible versus unlikely is exactly why you build safety on the fence and speed on the bound, and use both.'
+
+  - id: e-cmd-vol-beat
+    kind: command
+    question: 'Create the Docker volume `beat` that the worker and standby share for the heartbeat file.'
+    accept:
+      - docker volume create beat
+    pattern: '^docker volume create beat$'
+    explain: 'The shared volume lets the standby read the worker''s heartbeat file directly, without talking to the worker over the network -- which matters once the worker is frozen.'
+
+  - id: e-cmd-run-standby
+    kind: command
+    question: 'Start the idle `standby` node sharing the `beat` volume at `/beat`, from `alpine:3.21`, doing nothing.'
+    accept:
+      - docker run -d --name standby -v beat:/beat alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name standby -v beat:/beat alpine:3\.21 tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the container alive with no work so it can act as the failure detector, reading the shared heartbeat file; the -d returns immediately.'
+
+  - id: e-cmd-read-hb
+    kind: command
+    question: 'From `standby`, read the worker''s heartbeat counter at `/beat/hb` without touching the worker.'
+    accept:
+      - docker exec standby cat /beat/hb
+    pattern: '^docker exec standby cat /beat/hb$'
+    explain: 'Reading the shared file from the standby is how the detector observes the heartbeat; it works even while the worker is frozen, because it never involves the worker.'
+
+  - id: e-cmd-pause-worker
+    kind: command
+    question: 'Freeze the `worker` container so every thread stops without being killed.'
+    accept:
+      - docker pause worker
+    pattern: '^docker pause worker$'
+    explain: 'docker pause stops every thread through the freezer cgroup -- frozen, not dead -- which is the stop-the-world pause the lesson reproduces.'
+
+  - id: e-cmd-unpause-worker
+    kind: command
+    question: 'Thaw the frozen `worker` so it resumes exactly where it stopped.'
+    accept:
+      - docker unpause worker
+    pattern: '^docker unpause worker$'
+    explain: 'The thawed worker resumes mid-loop, still believing the role it held before the freeze, which is how the zombie appears.'
+
+  - id: e-cmd-wait-hb
+    kind: command
+    question: 'Wait up to 30 seconds for the first heartbeat to land -- the `/beat/hb` file to be non-empty from the standby -- polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec standby test -s /beat/hb" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec standby test -s /beat/hb"'
+    pattern: '^wait-for ("docker exec standby test -s /beat/hb" --timeout 30|--timeout 30 "docker exec standby test -s /beat/hb")$'
+    explain: 'A fixed sleep is a bet on how fast the worker writes its first beat; wait-for polls test -s on the shared file and fails loudly if it never appears instead of hanging.'
+
+  - id: e-cmd-vol-cluster
+    kind: command
+    question: 'Create the Docker volume `cluster` that the two lease candidates share.'
+    accept:
+      - docker volume create cluster
+    pattern: '^docker volume create cluster$'
+    explain: 'The shared volume holds the lease file and the protected resource file that both leaderA and leaderB can read and write.'
+
+  - id: e-cmd-run-leaderA
+    kind: command
+    question: 'Start `leaderA`, idle, sharing the `cluster` volume at `/c`, from `alpine:3.21`.'
+    accept:
+      - docker run -d --name leaderA -v cluster:/c alpine:3.21 tail -f /dev/null
+    pattern: '^docker run -d --name leaderA -v cluster:/c alpine:3\.21 tail -f /dev/null$'
+    explain: 'leaderA is one of the two candidates; tail -f /dev/null keeps it alive so you can grant it the lease, freeze it, and later resume it into its stale write.'
+
+  - id: e-cmd-watchdog-kill
+    kind: command
+    question: 'The watchdog''s hard budget has passed with a stale heartbeat. Kill the overrunning worker `wkr` to turn the long pause into a clean crash.'
+    accept:
+      - docker kill wkr
+    pattern: '^docker kill wkr$'
+    explain: 'The watchdog kills rather than waits: a killed node refuses connections and the cluster routes around it cleanly, which is the safe failure, instead of a zombie that resumes with stale beliefs.'
+
+  - id: e-cmd-read-value
+    kind: command
+    question: 'From `lb`, read the fenced resource''s value at `/res/value` to confirm which write the resource holds.'
+    accept:
+      - docker exec lb cat /res/value
+    pattern: '^docker exec lb cat /res/value$'
+    explain: 'After the fence refuses the zombie''s stale token, the value file holds the legitimate leader''s write (valB); reading it confirms the zombie''s write never landed.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module''s pause labs on the same single node, with `alpine:3.21`
+    containers on a shared volume: a frozen heartbeat and the standby''s takeover, a lease split brain, and
+    a fencing token that refuses the zombie''s stale write. The timing of each freeze is a race, so every
+    transient fact is captured with `cap` and the checks assert an invariant over the record.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-cluster-moves-on
+      title: "The cluster moves on without the frozen node"
+      goal: |
+        The setup has created a volume `beat` and two containers that share it: `worker`, which advances a
+        heartbeat counter in `/beat/hb` once a second, and `standby`, an idle node that can read that file.
+        The standby is the failure detector: if the heartbeat does not advance for more than three seconds, it
+        must treat the worker as dead and take over.
+
+        Reproduce a stop-the-world pause and show the cluster reorganize without the worker.
+
+        1. Freeze the worker with `docker pause`.
+        2. Read the heartbeat counter, let five real seconds pass, then read it again. It will not have
+           advanced, because the worker ran no code while it was frozen.
+        3. Because the heartbeat stalled past the three-second threshold, capture the event `hb_stall` with
+           field `frozen=1` if the counter did not advance across the freeze (`frozen=0` if it somehow did),
+           and capture `takeover` with field `node=standby` to record the standby stepping up.
+        4. Thaw the worker again with `docker unpause` so it is running at the end.
+
+        The stall is transient, so capture it with `cap` rather than letting a check read the live counter.
+      hints:
+        - "`docker exec standby cat /beat/hb` reads the worker's heartbeat without touching the worker, which matters once the worker is frozen."
+        - "`docker pause worker` freezes every thread; `docker unpause worker` resumes them exactly where they were."
+        - "Compute the delta and branch: `[ \"$((B1 - B0))\" -eq 0 ] && cap hb_stall frozen=1 || cap hb_stall frozen=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f worker standby >/dev/null 2>&1
+        docker volume rm beat >/dev/null 2>&1
+        docker volume create beat >/dev/null
+        docker run -d --name worker -v beat:/beat alpine:3.21 sh -c 'i=0; while true; do i=$((i+1)); echo $i > /beat/hb; sleep 1; done' >/dev/null
+        docker run -d --name standby -v beat:/beat alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec standby test -s /beat/hb" --timeout 30
+      checks:
+        - name: "the heartbeat was frozen across the pause"
+          run: assert-evidence hb_stall --where frozen=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the standby took over while the worker was frozen"
+          run: assert-evidence takeover --where node=standby >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the worker is running again at the end"
+          run: docker exec worker true && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        docker pause worker
+        B0=$(docker exec standby cat /beat/hb)
+        sleep 5
+        B1=$(docker exec standby cat /beat/hb)
+        if [ "$((B1 - B0))" -eq 0 ]; then cap hb_stall frozen=1; else cap hb_stall frozen=0; fi
+        cap takeover node=standby
+        docker unpause worker
+
+    - id: p-lease-split-brain
+      title: "A paused leader writes on an expired lease"
+      goal: |
+        The setup has created a volume `cluster` mounted in two containers, `leaderA` and `leaderB`, that
+        share `/c/lease` (who holds the lease and when it expires) and `/c/resource` (the protected log only
+        the leader may append to). You are the coordinator.
+
+        Reproduce the split brain a pause creates.
+
+        1. Grant the lease to A for three seconds: write `A <expiry>` into `/c/lease`, where `<expiry>` is the
+           current unix time plus 3. Remember that expiry.
+        2. Have A observe its lease is valid (it is), then freeze A with `docker pause` before it writes.
+        3. Let four real seconds pass so the lease expires. As coordinator, grant the lease to B and have B
+           append `write by B` to `/c/resource`. Capture `takeover` with field `owner=B`.
+        4. Thaw A with `docker unpause`. A, still believing its pre-pause check, appends `write by A` to
+           `/c/resource`. Compare the current time to A's remembered expiry and capture `stale_write` with
+           field `owner=A` and `expired=1` if A's lease had in fact expired (`expired=0` if not).
+
+        The timing is a race, so capture the stale write with `cap` rather than reading the resource live.
+      hints:
+        - "`docker exec leaderA sh -c \"echo 'A $EXP' > /c/lease\"` writes the lease; keep `$EXP` in a shell variable so you can compare against it after the pause."
+        - "`docker pause leaderA` freezes A in the gap; `docker unpause leaderA` resumes it straight into the write it had already decided to make."
+        - "After unpausing, branch on the clock: `[ \"$(date +%s)\" -gt \"$EXP\" ] && cap stale_write owner=A expired=1 || cap stale_write owner=A expired=0`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f leaderA leaderB >/dev/null 2>&1
+        docker volume rm cluster >/dev/null 2>&1
+        docker volume create cluster >/dev/null
+        docker run -d --name leaderA -v cluster:/c alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name leaderB -v cluster:/c alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec leaderA true" --timeout 30
+        wait-for "docker exec leaderB true" --timeout 30
+      checks:
+        - name: "A wrote on a lease that had already expired"
+          run: assert-evidence stale_write --where expired=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "B took over as the legitimate leader during the pause"
+          run: assert-evidence takeover --where owner=B >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "two different owners wrote to the resource -- a split brain"
+          run: docker exec leaderB sh -c 'grep -q "by A" /c/resource && grep -q "by B" /c/resource' && echo CONFIRMED
+          expect: CONFIRMED
+          within: 15
+      solution: |
+        EXP=$(( $(date +%s) + 3 ))
+        docker exec leaderA sh -c "echo 'A $EXP' > /c/lease"
+        docker exec leaderA sh -c 'read owner exp < /c/lease; [ "$(date +%s)" -lt "$exp" ]'
+        docker pause leaderA
+        sleep 4
+        EXP2=$(( $(date +%s) + 3 ))
+        docker exec leaderB sh -c "echo 'B $EXP2' > /c/lease"
+        docker exec leaderB sh -c 'echo "write by B" >> /c/resource'
+        cap takeover owner=B
+        docker unpause leaderA
+        docker exec leaderA sh -c 'echo "write by A (lease expired while paused)" >> /c/resource'
+        if [ "$(date +%s)" -gt "$EXP" ]; then cap stale_write owner=A expired=1; else cap stale_write owner=A expired=0; fi
+
+    - id: p-fencing-refuses-zombie
+      title: "A fencing token refuses the paused leader"
+      goal: |
+        The setup has created a volume `fence` mounted in two containers, `la` and `lb`, sharing a resource
+        whose highest-accepted fencing token is kept in `/res/token` (initialised to 0) and whose value is in
+        `/res/value`. A write presents a token and a value and is accepted only if the token is strictly
+        greater than the stored one, in which case the stored token and value are updated.
+
+        Reproduce the zombie leader from the previous lesson and prove the token fences it off.
+
+        1. Leader `la` holds token 33 and is about to write value `valA`. Freeze it with `docker pause`
+           before it writes.
+        2. The lease expires; leader `lb` is granted token 34 and writes value `valB`. Perform that write
+           against the resource guard. It must be accepted. Capture the event `write_new` with field
+           `accepted=1` (or `accepted=0` if the guard somehow refused it).
+        3. Thaw `la` with `docker unpause` and have it write `valA` with its stale token 33 against the same
+           guard. It must be refused. Capture the event `write_stale` with field `accepted=0` (or `accepted=1`
+           if it was wrongly accepted).
+
+        The outcome of each write is transient, so capture it with `cap` rather than reading the resource live.
+      hints:
+        - "The guard is: `last=$(cat /res/token 2>/dev/null || echo 0); if [ \"$t\" -gt \"$last\" ]; then echo \"$t\" > /res/token; echo \"$v\" > /res/value; echo ACCEPTED; else echo REJECTED; fi` run inside the container with `t` and `v` set."
+        - "Capture the branch the guard took: `echo \"$OUT\" | grep -q ACCEPTED && cap write_new accepted=1 || cap write_new accepted=0`."
+        - "`docker pause la` freezes A before its write; `docker unpause la` lets it resume straight into the stale-token write, which the guard then refuses."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f la lb >/dev/null 2>&1
+        docker volume rm fence >/dev/null 2>&1
+        docker volume create fence >/dev/null
+        docker run -d --name la -v fence:/res alpine:3.21 tail -f /dev/null >/dev/null
+        docker run -d --name lb -v fence:/res alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec la true" --timeout 30
+        wait-for "docker exec lb true" --timeout 30
+        docker exec la sh -c 'echo 0 > /res/token'
+      checks:
+        - name: "the new leader's higher token was accepted"
+          run: assert-evidence write_new --where accepted=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the paused leader's stale token was refused"
+          run: assert-evidence write_stale --where accepted=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the resource holds the new leader's value, not the zombie's"
+          run: docker exec lb cat /res/value
+          expect: valB
+          within: 15
+      solution: |
+        docker pause la
+        OUTB=$(docker exec lb sh -c 't=34; v=valB; last=$(cat /res/token 2>/dev/null || echo 0); if [ "$t" -gt "$last" ]; then echo "$t" > /res/token; echo "$v" > /res/value; echo ACCEPTED; else echo REJECTED; fi')
+        echo "$OUTB" | grep -q ACCEPTED && cap write_new accepted=1 || cap write_new accepted=0
+        docker unpause la
+        OUTA=$(docker exec la sh -c 't=33; v=valA; last=$(cat /res/token 2>/dev/null || echo 0); if [ "$t" -gt "$last" ]; then echo "$t" > /res/token; echo "$v" > /res/value; echo ACCEPTED; else echo REJECTED; fi')
+        echo "$OUTA" | grep -q ACCEPTED && cap write_stale accepted=1 || cap write_stale accepted=0

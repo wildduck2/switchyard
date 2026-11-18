@@ -1,0 +1,426 @@
+id: traefik-compared-exam
+title: "[[traefik-compared]] exam: Traefik compared"
+intro: |
+  The theory part draws 15 of a pool of 20 questions on Traefik's two configurations, routers and services, middlewares, TLS and ACME, observability, plugins and when to pick it, each next to what nginx does for the same job. The practical part asks you to strip a path on its way to a health-checked service on Traefik, put a host behind basic auth on both servers, and give a host a canary and a rate limit on both.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-two-configs
+    question: "Which change needs Traefik started again, rather than a saved file in the folder the file provider watches?"
+    options:
+      - text: "Adding an entry point on a new port"
+        correct: true
+      - "Adding a router for a new host"
+      - "Changing the servers of a service"
+      - "Adding a middleware to a router"
+    explain: "Entry points, providers, certificate resolvers, logs, metrics and plugins are install configuration, read once at start. Routers, services, middlewares and TLS certificates are routing configuration, which the file provider applies as soon as a file changes, with no reload."
+
+  - id: e-start-cmd
+    kind: command
+    question: "Start Traefik with the install configuration `~/lab/traefik/traefik.yml` through the lab's helper."
+    accept:
+      - nlab start traefik ~/lab/traefik/traefik.yml
+      - nlab start traefik /home/learner/lab/traefik/traefik.yml
+    pattern: '^nlab start traefik (~|/home/learner)/lab/traefik/traefik\.yml$'
+    placeholder: nlab …
+
+  - id: e-rule-length
+    question: "Two routers on one entry point have the rules ``Host(`api.example.test`)`` and ``Host(`api.example.test`) && PathPrefix(`/v1`)``, and neither sets `priority`. Which one handles `/v1/users` on that host?"
+    options:
+      - text: "The second: a router's default priority is the length of its rule, and the longest is tried first"
+        correct: true
+      - "The first, because it was defined first"
+      - "Whichever file the provider read last"
+      - "Neither: Traefik refuses two routers for one host"
+    explain: "Traefik sorts routers by priority, which defaults to the rule's length. nginx picks a location by its own rules instead: an exact match, then the longest prefix, then regular expressions in order."
+
+  - id: e-prefix-boundary
+    question: "A router has the rule ``PathPrefix(`/api`)``. Which request does it match besides `/api` and `/api/...`?"
+    options:
+      - text: "`/apiary`"
+        correct: true
+      - "`/v1/api`"
+      - "`/static/api.js`"
+      - "None: PathPrefix stops at a slash"
+    explain: "PathPrefix compares characters, not path segments, just as nginx's `location /api` does. Write ``PathPrefix(`/api/`)`` to stop at the boundary."
+
+  - id: e-weighted
+    question: "Which Traefik setting sends about 10 % of real traffic to a canary, the job `split_clients` does in nginx?"
+    options:
+      - text: "A `weighted` service with the stable service at weight 9 and the canary at weight 1"
+        correct: true
+      - "A `mirroring` service with the canary at `percent: 10`"
+      - "A sticky cookie on the stable service"
+      - "A `healthCheck` with `interval: 10s` on the canary"
+    explain: "Mirroring only copies requests and throws the copies' answers away, so the canary would never answer a client. A weighted service splits real requests between services."
+
+  - id: e-health
+    question: "app2's `/health` starts answering 503 while its other pages still work. Open-source nginx with a plain `upstream` and Traefik with a `healthCheck` on `/health` both balance between app1 and app2. Which one keeps sending requests to app2?"
+    options:
+      - text: "nginx: it has only passive checks, and app2's answers to real requests succeed"
+        correct: true
+      - "Traefik: its health check runs only at start"
+      - "Both"
+      - "Neither"
+    explain: "Traefik's active check asks `/health` on every interval and takes the server out. Open-source nginx learns only from failed real requests; active checks (`health_check`) are NGINX Plus only."
+
+  - id: e-mirror
+    question: "A `mirroring` service has the main service `pair` and `mirrors: [{name: shadow, percent: 20}]`. What happens to the shadow's answers?"
+    options:
+      - text: "Traefik throws them away; every client gets the answer from `pair`"
+        correct: true
+      - "20 % of clients get the shadow's answer"
+      - "Each client gets whichever answer comes first"
+      - "Traefik compares both answers and logs the differences"
+    explain: "Like nginx's `mirror` directive, mirroring copies requests and ignores the answers. Unlike `mirror`, which copies every request of the location, it can copy a share."
+
+  - id: e-mw-order
+    question: "A router lists `middlewares: [strip-api, add-v1]`, where strip-api removes the prefix `/api` and add-v1 adds the prefix `/v1`. Which path reaches the back end for `/api/users`?"
+    options:
+      - text: "`/v1/users`"
+        correct: true
+      - "`/v1/api/users`"
+      - "`/users`"
+      - "`/api/v1/users`"
+    explain: "Middlewares run in the order listed. Reversed, add-v1 makes `/v1/api/users`, and strip-api then finds no `/api` at the start and changes nothing. nginx runs directives by phase, whatever order they are written in."
+
+  - id: e-redirect-codes
+    question: "A RedirectScheme middleware with `scheme: https` and `permanent: true` redirects a GET and a POST. Which codes do they get?"
+    options:
+      - text: "301 for the GET and 308 for the POST"
+        correct: true
+      - "301 for both"
+      - "308 for both"
+      - "302 for the GET and 307 for the POST"
+    explain: "308 tells the client to repeat the same method and body. nginx's `return 301` sends 301 whatever the method; write `return 308` where a POST must stay a POST."
+
+  - id: e-error-headers
+    question: "A Headers middleware adds `X-Env: lab` to responses, and the back end answers 404. Does the client get `X-Env`, and what would nginx's `add_header X-Env lab;` do with the same 404?"
+    options:
+      - text: "Traefik adds it; nginx adds it only with the `always` parameter"
+        correct: true
+      - "Both add it"
+      - "Neither adds it to an error"
+      - "nginx adds it; Traefik drops custom headers on errors"
+    explain: "Without `always`, add_header acts only on 200, 201, 204, 206, 301, 302, 303, 304, 307 and 308. Traefik's Headers middleware sets its response headers whatever the status."
+
+  - id: e-preflight
+    question: "A Headers middleware sets `accessControlAllowOriginList` and `accessControlAllowMethods`. A browser sends an `OPTIONS` preflight with `Origin` and `Access-Control-Request-Method`. Who answers it?"
+    options:
+      - text: "Traefik itself; the preflight never reaches the service"
+        correct: true
+      - "The service, and Traefik adds the CORS headers to its answer"
+      - "The service, without CORS headers"
+      - "Nobody: Traefik refuses OPTIONS requests"
+    explain: "Traefik's docs: \"If CORS headers are set, then the middleware does not pass preflight requests to any service\". In nginx the preflight answer is written by hand, usually with `return 204` in an `if ($request_method = OPTIONS)` block."
+
+  - id: e-forwardauth
+    question: 'The auth service answers 401 with a JSON body and `WWW-Authenticate: Bearer realm="lab"`. What does the client get through Traefik''s ForwardAuth and through nginx''s `auth_request`?'
+    options:
+      - text: "Traefik: the auth service's 401 with its JSON body and header. nginx: its own 401 page, with the WWW-Authenticate header copied"
+        correct: true
+      - "The auth service's JSON body from both"
+      - "Each server's own 401 page, without the header"
+      - "Traefik: 403. nginx: 401"
+    explain: "ForwardAuth passes a refusal from the auth service to the client as it is. nginx's `auth_request` turns a 401 into nginx's own 401 page and copies only the `WWW-Authenticate` header from the subrequest."
+
+  - id: e-limit-status
+    question: "Which status do Traefik's RateLimit and nginx's `limit_req` send for the requests they refuse, with their defaults?"
+    options:
+      - text: "Traefik 429; nginx 503 unless `limit_req_status 429` is set"
+        correct: true
+      - "429 from both"
+      - "503 from both"
+      - "Traefik 503; nginx 429"
+    explain: "`limit_req_status` defaults to 503. Traefik's 429 also carries `Retry-After`, which nginx never sends for a refused request."
+
+  - id: e-sni
+    question: "Traefik's `tls.certificates` holds certificates for api.example.test and shop.example.test only. A client connects to `https://www.example.test:8443/`, which a router serves with `tls: {}`. With the default TLS options, what certificate does it get?"
+    options:
+      - text: "Traefik's generated, self-signed default certificate; with `sniStrict: true` the handshake would fail instead"
+        correct: true
+      - "The api.example.test certificate, the first in the list"
+      - "A certificate issued on the spot by the ACME resolver"
+      - "None: Traefik falls back to plain HTTP"
+    explain: "Traefik picks a certificate from one pool by the SNI name, never by router. With no match and no `defaultCertificate`, it uses the one it generated. nginx uses the default server's certificate, or refuses with `ssl_reject_handshake on`."
+
+  - id: e-acme-80
+    question: "In the lab, why did nginx forward `/.well-known/acme-challenge/` for shop.example.test to Traefik on 8480?"
+    options:
+      - text: "The HTTP-01 challenge is fetched on port 80, which nginx holds, and Traefik's challenge entry point is on 8480"
+        correct: true
+      - "Traefik cannot read Pebble's root certificate"
+      - "Pebble talks to nginx only"
+      - "acme.json can only be written by root"
+    explain: "The docs say the challenge entry point \"Must be reachable by Let's Encrypt through port 80\". Whatever holds port 80 must pass the challenge path on, or Traefik keeps its default certificate."
+
+  - id: e-api-cmd
+    kind: command
+    question: "Ask Traefik's API on 127.0.0.1:8488 for the HTTP services it built, with their `serverStatus`, using curl with `-sS -m 10`."
+    accept:
+      - curl -sS -m 10 http://127.0.0.1:8488/api/http/services
+      - curl -m 10 -sS http://127.0.0.1:8488/api/http/services
+      - curl -sS -m 10 http://localhost:8488/api/http/services
+    pattern: '^curl (-sS -m ?10|-m ?10 -sS|-sSm ?10) http://(127\.0\.0\.1|localhost):8488/api/http/services/?$'
+    placeholder: curl -sS -m 10 …
+
+  - id: e-metrics
+    question: "Traefik runs with `metrics: {prometheus: {}}` and its API entry point `traefik` on 127.0.0.1:8488. Where are the metrics, and which one counts requests per service?"
+    options:
+      - text: "`http://127.0.0.1:8488/metrics`, with `traefik_service_requests_total`"
+        correct: true
+      - "`http://127.0.0.1:8480/metrics`, with `nginx_http_requests_total`"
+      - "`http://127.0.0.1:8488/api/metrics`, with `traefik_requests`"
+      - "Nowhere: Traefik counts requests only in the access log"
+    explain: "The Prometheus endpoint is on the `traefik` entry point by default, with counters per entry point, service and, if enabled, router. Open-source nginx's stub_status has only server-wide totals."
+
+  - id: e-lacks
+    question: "A PHP site has static files and runs PHP-FPM. Which of its jobs can Traefik do on its own?"
+    options:
+      - text: "Redirect HTTP to HTTPS and get the site's certificate from an ACME CA"
+        correct: true
+      - "Serve the static files from disk"
+      - "Pass `.php` requests to PHP-FPM over FastCGI"
+      - "Cache the rendered pages"
+    explain: "Traefik has no file serving, no cache and no FastCGI. A web server such as nginx stays between Traefik and PHP-FPM, or replaces Traefik."
+
+  - id: e-plugins
+    question: "What can a Traefik plugin built as WebAssembly (http-wasm) provide, next to one in Go run by Yaegi?"
+    options:
+      - text: "Wasm: middlewares only. Yaegi: middlewares and providers"
+        correct: true
+      - "Both: middlewares and providers"
+      - "Wasm: providers only. Yaegi: middlewares only"
+      - "Neither: plugins only add pages to the dashboard"
+    explain: "Yaegi plugins \"support both middleware and provider functionality\"; Wasm \"Currently supports middleware only\". Both are declared in the install configuration and run inside the proxy."
+
+  - id: e-pick
+    question: "A shop serves a large catalogue of images from disk and caches API answers for a minute to absorb peaks, on two virtual machines whose setup changes a few times a year. Which fits better at the front?"
+    options:
+      - text: "nginx: it serves the files and caches the answers itself"
+        correct: true
+      - "Traefik: its routes follow the platform"
+      - "Traefik with a weighted service"
+      - "Either; they do the same jobs"
+    explain: "Files and a cache are nginx's jobs, and a setup that rarely changes gains little from Traefik's providers. Traefik fits where containers and their routes come and go all day."
+
+practical:
+  intro: |
+    Starting the practical part starts `app1`, `app2` and `app3` on 127.0.0.1:8081-8083, with `app1` sick (its `/health` answers 503, though `/` works), and Traefik as in the lessons: `web` on 8480, `websecure` on 8443, the API on 127.0.0.1:8488, and an empty routing folder `~/lab/traefik/dynamic`. It also writes `~/lab/staff.htpasswd` with the user `staff` and the password `staff-pass`. Traefik applies a saved file by itself; for nginx, run `sudo nginx -t && sudo nginx -s reload`. Router, middleware and service names must be unique across Traefik's files.
+  setup: |
+    nlab backends 3 > /dev/null
+    nlab sick app1 > /dev/null
+    printf '%s\n' staff-pass | htpasswd -i -c /home/learner/lab/staff.htpasswd staff 2>/dev/null
+    chmod 644 /home/learner/lab/staff.htpasswd
+    @include shared/traefik-on-8480.sh
+  tasks:
+    - id: p-files-health
+      title: Strip a path on its way to a checked service
+      goal: |
+        On Traefik's `web` entry point, send requests for `static.example.test` whose path starts with `/files/` to a service holding `app1` and `app2`:
+
+        - with `/files` removed from the path, so `/files/report/q1` arrives as `/report/q1`;
+        - with an active health check of `/health` every 2 seconds, so the sick `app1` gets nothing.
+
+        Other paths on that host, `/filesystem` among them, stay unrouted and get 404.
+      hints:
+        - "The rule ``Host(`static.example.test`) && PathPrefix(`/files/`)`` stops at the slash; a `stripPrefix` middleware with `prefixes: [/files]` removes the prefix."
+        - "`loadBalancer.healthCheck: {path: /health, interval: 2s}`. `curl -sS -m 10 http://127.0.0.1:8488/api/http/services | jq -c '.[] | {name, serverStatus}'` shows what the check found."
+      checks:
+        - name: The health check marks app1 down
+          run: |
+            curl -sS -m 10 http://127.0.0.1:8488/api/http/services 2>&1 | jq -r '[.[] | .serverStatus // {} | to_entries[] | select(.key | test(":8081")) | .value] | unique | join(" ")' 2>&1
+          expect: DOWN
+          within: 30
+        - name: /files/report/q1 reaches app2 alone, as /report/q1
+          run: |
+            for i in 1 2 3 4; do r=$(curl -sS -m 10 http://static.example.test:8480/files/report/q1 2>&1); printf '%s\n' "$r" | jq -r '"\(.app) \(.path)"' 2>/dev/null || printf '%s\n' "$r" | head -n 1; done | sort -u
+          expect: app2 /report/q1
+          within: 30
+        - name: /other and /filesystem get 404
+          run: |
+            for u in /other /filesystem; do curl -sS -m 10 -o /dev/null -w '%{http_code} ' "http://static.example.test:8480$u" 2>&1; done; echo
+          expect: 404 404
+          within: 30
+      solution: |
+        cat > ~/lab/traefik/dynamic/files.yml <<'EOF'
+        http:
+          routers:
+            files:
+              entryPoints: [web]
+              rule: "Host(`static.example.test`) && PathPrefix(`/files/`)"
+              middlewares: [strip-files]
+              service: files-pair
+          middlewares:
+            strip-files:
+              stripPrefix:
+                prefixes: [/files]
+          services:
+            files-pair:
+              loadBalancer:
+                healthCheck:
+                  path: /health
+                  interval: 2s
+                  timeout: 1s
+                servers:
+                  - url: "http://127.0.0.1:8081"
+                  - url: "http://127.0.0.1:8082"
+        EOF
+
+    - id: p-staff-both
+      title: Basic auth on both servers
+      goal: |
+        Put `admin.example.test` behind basic auth on both servers, with the users in `~/lab/staff.htpasswd` and the realm `staff`, proxying to `app3` (127.0.0.1:8083):
+
+        - nginx on port 80, in `/etc/nginx/conf.d/staff.conf`;
+        - Traefik on its `web` entry point, 8480.
+      hints:
+        - "nginx: `auth_basic \"staff\";` and `auth_basic_user_file /home/learner/lab/staff.htpasswd;` beside `proxy_pass http://127.0.0.1:8083;`."
+        - "Traefik: a `basicAuth` middleware with `usersFile` and `realm: staff` on a router for ``Host(`admin.example.test`)``."
+      checks:
+        - name: nginx asks with realm staff and lets staff through to app3
+          run: |
+            h=$(curl -sS -m 10 -o /dev/null -D - http://admin.example.test/ 2>&1 | tr -d '\r')
+            { printf '%s\n' "$h" | head -n 1 | cut -d' ' -f2; printf '%s\n' "$h" | grep -i '^www-authenticate:' | cut -d' ' -f2-; curl -sS -m 10 -u staff:staff-pass http://admin.example.test/ 2>&1 | jq -r .app 2>&1; } | tr '\n' ' '
+          expect: '401 Basic realm="staff" app3'
+          within: 30
+        - name: Traefik asks with realm staff and lets staff through to app3
+          run: |
+            h=$(curl -sS -m 10 -o /dev/null -D - http://admin.example.test:8480/ 2>&1 | tr -d '\r')
+            { printf '%s\n' "$h" | head -n 1 | cut -d' ' -f2; printf '%s\n' "$h" | grep -i '^www-authenticate:' | cut -d' ' -f2-; curl -sS -m 10 -u staff:staff-pass http://admin.example.test:8480/ 2>&1 | jq -r .app 2>&1; } | tr '\n' ' '
+          expect: '401 Basic realm="staff" app3'
+          within: 30
+        - name: A wrong password gets 401 from both
+          run: |
+            for p in 80 8480; do curl -sS -m 10 -o /dev/null -w '%{http_code} ' -u staff:wrong "http://admin.example.test:$p/" 2>&1; done; echo
+          expect: 401 401
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/staff.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+
+            location / {
+                auth_basic "staff";
+                auth_basic_user_file /home/learner/lab/staff.htpasswd;
+                proxy_pass http://127.0.0.1:8083;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        cat > ~/lab/traefik/dynamic/staff.yml <<'EOF'
+        http:
+          routers:
+            staff:
+              entryPoints: [web]
+              rule: "Host(`admin.example.test`)"
+              middlewares: [staff-auth]
+              service: staff-app
+          middlewares:
+            staff-auth:
+              basicAuth:
+                usersFile: /home/learner/lab/staff.htpasswd
+                realm: staff
+          services:
+            staff-app:
+              loadBalancer:
+                servers:
+                  - url: "http://127.0.0.1:8083"
+        EOF
+
+    - id: p-shop-both
+      title: A canary and a rate limit on both servers
+      goal: |
+        For `shop.example.test` on both servers, nginx on port 80 in `/etc/nginx/conf.d/shop.conf` and Traefik on 8480:
+
+        - send about **a quarter** of requests to `app3` and the rest to `app2`: nginx choosing per request with `split_clients`, Traefik with a weighted service;
+        - refuse more than **5** requests a second from one client address, after a burst of **10**, with **429**.
+
+        The checks send each request of the ratio test from an address of its own, so the limit does not get in its way.
+      hints:
+        - "nginx: `limit_req_zone $binary_remote_addr zone=shop:10m rate=5r/s;`, two `upstream` groups and `split_clients $request_id $shop_pool { 25% shop_canary; * shop_stable; }` above the server; in the location, `limit_req zone=shop burst=10 nodelay;`, `limit_req_status 429;` and `proxy_pass http://$shop_pool;`."
+        - "Traefik: a `rateLimit` middleware with `average: 5` and `burst: 10`, and a `weighted` service with app2's service at weight 3 and app3's at weight 1."
+      checks:
+        - name: Twenty quick requests from one address get 200 and 429 on each server
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            ip=127.$((r % 200 + 20)).$((r / 256 % 250 + 2)).1
+            for p in 80 8480; do printf '%s ' "$p"; for i in $(seq 20); do curl -sS -m 10 --interface $ip -o /dev/null -w '%{http_code}\n' "http://shop.example.test:$p/" 2>&1; done | sort -u | tr '\n' ' '; done
+          expect: 80 200 429 8480 200 429
+          within: 30
+        - name: nginx sends about a quarter to app3 and the rest to app2
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            a=$((r % 200 + 20)); b=$((r / 256 % 250 + 2))
+            n=0; o=0; i=0; while [ $i -lt 80 ]; do x=$(curl -sS -m 10 --interface 127.$a.$b.$((i + 2)) -o /dev/null -D - http://shop.example.test/ 2>&1 | tr -d '\r' | sed -n 's/^x-app: //Ip'); case "$x" in app3) n=$((n+1)) ;; app2) ;; *) o=$((o+1)) ;; esac; i=$((i+1)); done
+            if [ $o -eq 0 ] && [ $n -ge 6 ] && [ $n -le 40 ]; then echo ok; else echo "app3 answered $n of 80, $o answers came from neither app2 nor app3"; fi
+          expect: ok
+          within: 30
+        - name: Traefik sends about a quarter to app3 and the rest to app2
+          run: |
+            r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+            a=$((r % 200 + 20)); b=$((r / 256 % 250 + 2))
+            n=0; o=0; i=0; while [ $i -lt 80 ]; do x=$(curl -sS -m 10 --interface 127.$a.$b.$((i + 2)) -o /dev/null -D - http://shop.example.test:8480/ 2>&1 | tr -d '\r' | sed -n 's/^x-app: //Ip'); case "$x" in app3) n=$((n+1)) ;; app2) ;; *) o=$((o+1)) ;; esac; i=$((i+1)); done
+            if [ $o -eq 0 ] && [ $n -ge 10 ] && [ $n -le 30 ]; then echo ok; else echo "app3 answered $n of 80, $o answers came from neither app2 nor app3"; fi
+          expect: ok
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        upstream shop_stable {
+            server 127.0.0.1:8082;
+        }
+        upstream shop_canary {
+            server 127.0.0.1:8083;
+        }
+        split_clients $request_id $shop_pool {
+            25%     shop_canary;
+            *       shop_stable;
+        }
+        limit_req_zone $binary_remote_addr zone=shop:10m rate=5r/s;
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location / {
+                limit_req zone=shop burst=10 nodelay;
+                limit_req_status 429;
+                proxy_pass http://$shop_pool;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+        cat > ~/lab/traefik/dynamic/shop.yml <<'EOF'
+        http:
+          routers:
+            shop:
+              entryPoints: [web]
+              rule: "Host(`shop.example.test`)"
+              middlewares: [shop-limit]
+              service: shop-split
+          middlewares:
+            shop-limit:
+              rateLimit:
+                average: 5
+                burst: 10
+          services:
+            shop-split:
+              weighted:
+                services:
+                  - name: shop-stable
+                    weight: 3
+                  - name: shop-canary
+                    weight: 1
+            shop-stable:
+              loadBalancer:
+                servers:
+                  - url: "http://127.0.0.1:8082"
+            shop-canary:
+              loadBalancer:
+                servers:
+                  - url: "http://127.0.0.1:8083"
+        EOF

@@ -1,7 +1,7 @@
 ---
 id: async-disposal
 title: "Async disposal"
-summary: "Some resources cannot be torn down instantly — a database connection flushes before it closes, a stream drains, a file syncs to disk. For those, the feature's asynchronous half: a `[Symbol.asyncDispose]()` method and an `await using` declaration that awaits the disposer as the block exits. This lesson writes an async-disposable resource, watches `await using` wait for its cleanup to finish, and meets the two rules the compiler enforces — `await using` lives only in async contexts, and its disposer settles before the block moves on."
+summary: "Some resources cannot be torn down instantly: a database connection flushes before it closes, a stream drains, a file syncs to disk. For those, the feature's asynchronous half: a `[Symbol.asyncDispose]()` method and an `await using` declaration that awaits the disposer as the block exits. This lesson writes an async-disposable resource, watches `await using` wait for its cleanup to finish, and meets the two rules the compiler enforces: `await using` lives only in async contexts, and its disposer settles before the block moves on."
 minutes: 25
 objectives:
   - "Implement `[Symbol.asyncDispose]()` for a resource that cleans up asynchronously"
@@ -15,7 +15,7 @@ sources:
   - title: "MDN: await using"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/await_using
 resources:
-  - title: "TC39: Explicit Resource Management — async"
+  - title: "TC39: Explicit Resource Management (async)"
     url: https://github.com/tc39/proposal-explicit-resource-management#await-using-declarations
     kind: reference
     note: "The proposal's rules for `await using`: it awaits the `Symbol.asyncDispose` method, falling back to `Symbol.dispose` if only the synchronous one exists."
@@ -60,7 +60,7 @@ flushed and disconnected
 next task
 ```
 
-The ordering is the proof. `flushed and disconnected` prints *before* `next task`, even though the disposer waited 10ms. `await using` did not just schedule the cleanup and move on — it suspended the function at the closing brace until `[Symbol.asyncDispose]()` resolved, and only then let `query()`'s own promise settle. Asynchronous cleanup is finished before anything downstream runs, which is the guarantee you want when the next task depends on this connection being truly closed.
+The ordering is the proof. `flushed and disconnected` prints *before* `next task`, even though the disposer waited 10ms. `await using` did not just schedule the cleanup and move on: it suspended the function at the closing brace until `[Symbol.asyncDispose]()` resolved, and only then let `query()`'s own promise settle. Asynchronous cleanup is finished before anything downstream runs, which is the guarantee you want when the next task depends on this connection being truly closed.
 
 ```quiz
 id: rm-async-await
@@ -110,7 +110,7 @@ flush+close a
 done
 ```
 
-`b` closes before `a`, same reverse order as the synchronous case, and each close is awaited before the next begins. The type that describes such a value is `AsyncDisposable` — an object with a `[Symbol.asyncDispose]()` method, the async twin of `Disposable`:
+`b` closes before `a`, same reverse order as the synchronous case, and each close is awaited before the next begins. The type that describes such a value is `AsyncDisposable`, an object with a `[Symbol.asyncDispose]()` method, the async twin of `Disposable`:
 
 ```console runnable
 $ cat > stream.ts <<'EOF'
@@ -135,7 +135,7 @@ A value can implement both `[Symbol.dispose]` and `[Symbol.asyncDispose]`; `awai
 
 ## await using needs an async context
 
-`await using` contains an `await`, so it obeys the same rule as any other `await`: it is only legal where awaiting is — inside an `async` function, or at the top level of a module. Put it in a plain synchronous function and the compiler stops you:
+`await using` contains an `await`, so it obeys the same rule as any other `await`: it is only legal where awaiting is (inside an `async` function, or at the top level of a module). Put it in a plain synchronous function and the compiler stops you:
 
 ```console runnable
 $ cat > sync.ts <<'EOF'
@@ -150,7 +150,7 @@ $ tsc --lib esnext,dom --noEmit sync.ts
 sync.ts(2,3): error TS2852: 'await using' statements are only allowed within async functions and at the top levels of modules.
 ```
 
-`TS2852` names both legal homes. If you need async cleanup from a synchronous function, you cannot — make the function `async`, which is almost always what you wanted, since a resource that disposes asynchronously was doing asynchronous work to begin with.
+`TS2852` names both legal homes. If you need async cleanup from a synchronous function, you cannot. Make the function `async`, which is almost always what you wanted, since a resource that disposes asynchronously was doing asynchronous work to begin with.
 
 ```quiz
 id: rm-async-where
@@ -228,7 +228,7 @@ solution: |
 id: rm-async-type
 title: Type an async-disposable
 goal: |
-  Still in `~/lab/resource-management/async`, write `sub.ts` with a function `subscribe()` that returns an `AsyncDisposable` — an object literal with an `async [Symbol.asyncDispose]()` method (it can just `console.log("unsubscribed")`). Type the return as `AsyncDisposable` explicitly.
+  Still in `~/lab/resource-management/async`, write `sub.ts` with a function `subscribe()` that returns an `AsyncDisposable`, an object literal with an `async [Symbol.asyncDispose]()` method (it can just `console.log("unsubscribed")`). Type the return as `AsyncDisposable` explicitly.
 
   Type-check it with `tsc --lib esnext,dom --noEmit sub.ts`; it must pass cleanly (no output, exit 0).
 setup: |

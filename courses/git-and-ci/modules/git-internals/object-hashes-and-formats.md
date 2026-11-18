@@ -1,7 +1,7 @@
 ---
 id: object-hashes-and-formats
 title: "Object hashes and formats"
-summary: "An object's name is `sha1sum` run over its type, its length, a NUL byte and its contents — this lesson proves it at a shell prompt, then runs `sha256sum` over the same bytes and keeps the number. The batch interfaces of `git cat-file` come next, then `--literally` writes an object Git itself calls bogus, and finally `git init --object-format=sha256` builds a repository where that remembered SHA-256 number is the blob's real name, and where a fetch from its SHA-1 twin is refused outright."
+summary: "An object's name is `sha1sum` run over its type, its length, a NUL byte and its contents. This lesson proves it at a shell prompt, then runs `sha256sum` over the same bytes and keeps the number. The batch interfaces of `git cat-file` come next, then `--literally` writes an object Git itself calls bogus, and finally `git init --object-format=sha256` builds a repository where that remembered SHA-256 number is the blob's real name, and where a fetch from its SHA-1 twin is refused outright."
 minutes: 90
 objectives:
   - "Reproduce a blob's object name with `printf` and `sha1sum`"
@@ -38,7 +38,7 @@ Git does not assign names to objects. It computes them, from the object itself, 
 <type> <length in bytes>\0<contents>
 ```
 
-Hash those bytes and you have the object's name. That is the whole of content addressing, and everything else — deduplication, integrity, two people independently producing the same hash for the same file, a commit whose identity depends on its parent's — falls out of it.
+Hash those bytes and you have the object's name. That is the whole of content addressing, and everything else (deduplication, integrity, two people independently producing the same hash for the same file, a commit whose identity depends on its parent's) falls out of it.
 
 The lab is a repository with one commit over two small files.
 
@@ -78,7 +78,7 @@ $ printf "Bread at six.\n" | git hash-object --stdin
 
 Four lines, one claim. `bakery.md` is 14 bytes, Git calls its blob `6fcb3fa9…`, and `printf 'blob 14\0Bread at six.\n' | sha1sum` prints the same forty characters. No Git was involved in the third command: a shell, a `printf` and the ordinary SHA-1 program produced an object name.
 
-`git hash-object --stdin` does exactly that computation and nothing else — it does not look in the repository, it does not write anything without `-w`, and it would print the same name in an empty directory.
+`git hash-object --stdin` does exactly that computation and nothing else: it does not look in the repository, it does not write anything without `-w`, and it would print the same name in an empty directory.
 
 ## The same bytes, a different function
 
@@ -117,7 +117,7 @@ $ printf 'HEAD\n' | git cat-file --batch-check='%(objectname) is a %(objecttype)
 b1066779316fff25c211139e06839cdc4fd8b25d is a commit of 179 bytes
 ```
 
-A format string picks the fields, in any order and with any text around them. `%(objectname)`, `%(objecttype)`, `%(objectsize)` and `%(objectsize:disk)` are the common ones, and `--batch-all-objects` replaces standard input with every object in the repository — the inventory command from earlier in this module, now with a shape you choose. This is the interface a tool written against Git should be using, rather than parsing the output of porcelain, as [[embedding-git]] goes into.
+A format string picks the fields, in any order and with any text around them. `%(objectname)`, `%(objecttype)`, `%(objectsize)` and `%(objectsize:disk)` are the common ones, and `--batch-all-objects` replaces standard input with every object in the repository, the inventory command from earlier in this module, now with a shape you choose. This is the interface a tool written against Git should be using, rather than parsing the output of porcelain, as [[embedding-git]] goes into.
 
 ```console runnable
 $ printf "info HEAD:bakery.md\ncontents HEAD:bakery.md\n" | git cat-file --batch-command
@@ -181,7 +181,7 @@ notice: No default references
 
 `git hash-object -t commit` checks what you gave it before writing: `error: object fails fsck: missingTree: invalid format - expected 'tree' line`, then `fatal: refusing to create malformed object`, exit status 128. The check is a courtesy, added because people wrote broken objects by accident.
 
-`--literally` turns it off. Now the object exists, Git reports its type as `commit` because the header says so, and prints its contents without complaint — the storage layer never parsed them. It is `git fsck` that notices, with `error: bogus commit object`, and exits 1.
+`--literally` turns it off. Now the object exists, Git reports its type as `commit` because the header says so, and prints its contents without complaint: the storage layer never parsed them. It is `git fsck` that notices, with `error: bogus commit object`, and exits 1.
 
 The lesson in that is worth stating plainly: **the hash does not validate anything**. It proves the bytes are the bytes that were hashed, and nothing more. Structural correctness is a separate check, run by separate commands, which is why [[maintenance-and-integrity]] treats `git fsck` as its own job rather than something storage does for you.
 
@@ -210,7 +210,7 @@ object.format=sha256
 references.format=files
 ```
 
-`--object-format=sha256` writes two things into the config: `extensions.objectformat = sha256`, and `core.repositoryformatversion = 1` — the version number that tells an older Git "there is an extension here you may not understand; refuse rather than guess". `git repo info --all` reports `object.format=sha256` without your having to read the file.
+`--object-format=sha256` writes two things into the config: `extensions.objectformat = sha256`, and `core.repositoryformatversion = 1`, the version number that tells an older Git "there is an extension here you may not understand; refuse rather than guess". `git repo info --all` reports `object.format=sha256` without your having to read the file.
 
 ```console runnable
 $ git config set --local user.name "Day Baker"
@@ -232,7 +232,7 @@ $ printf "Bread at six.\n" | git hash-object --stdin
 c05c37357d3487c278f49b64dcfaa0055f6cac3fb92635d10f503f6bccce4187
 ```
 
-The same two files, the same message, the same dates. And `bakery.md`'s blob is `c05c3735…` — the number `sha256sum` printed at the start of this lesson, before this repository existed.
+The same two files, the same message, the same dates. And `bakery.md`'s blob is `c05c3735…`, the number `sha256sum` printed at the start of this lesson, before this repository existed.
 
 That is the payoff. The rule did not change: type, space, length, NUL, contents. Only the function applied to those bytes did.
 
@@ -267,9 +267,9 @@ $ git fetch ../yard256 main
 fatal: mismatched algorithms: client sha1; server sha256
 ```
 
-`fatal: mismatched algorithms: client sha256; server sha1`, exit status 128 — in both directions. There is no translation today: a repository is SHA-1 or SHA-256 for its whole life, and the two cannot fetch from each other, which [[hosting-and-transports]] has to take as given when you choose a format for a new project.
+`fatal: mismatched algorithms: client sha256; server sha1`, exit status 128, in both directions. There is no translation today: a repository is SHA-1 or SHA-256 for its whole life, and the two cannot fetch from each other, which [[hosting-and-transports]] has to take as given when you choose a format for a new project.
 
-Interoperability is designed and partially built — the transition document in the sources is the plan — but it is not something you can use now. The practical advice is dull: use SHA-1 for anything that must exchange history with the world, and SHA-256 when a repository is self-contained and you want the stronger hash.
+Interoperability is designed and partially built (the transition document in the sources is the plan) but it is not something you can use now. The practical advice is dull: use SHA-1 for anything that must exchange history with the world, and SHA-256 when a repository is self-contained and you want the stronger hash.
 
 ```console runnable
 $ git -C /home/learner/lab/git-internals/hash/book rev-parse HEAD:bakery.md
@@ -346,7 +346,7 @@ title: Report every object with one command
 goal: |
   Work in `~/lab/git-internals/hash-report/book`.
 
-  Using a single `git cat-file` invocation with a format string, write one line per object — the type, a space, the size, nothing else — sorted, into `~/lab/git-internals/hash-report/objects.txt`. Then write the total of those sizes, the number alone, into `~/lab/git-internals/hash-report/total.txt`.
+  Using a single `git cat-file` invocation with a format string, write one line per object (the type, a space, the size, nothing else), sorted, into `~/lab/git-internals/hash-report/objects.txt`. Then write the total of those sizes, the number alone, into `~/lab/git-internals/hash-report/total.txt`.
 hints:
   - '`--batch-all-objects` replaces standard input with every object there is.'
   - 'A format string looks like `--batch-check=%(objecttype) %(objectsize)`; quote it.'
@@ -385,7 +385,7 @@ title: Build the same repository with SHA-256
 goal: |
   Work in `~/lab/git-internals/hash-256`.
 
-  Create a repository called `yard256` whose objects are named with SHA-256, on a branch called `main`, with `Day Baker <day@yard.example>` as its identity. Put the same two files in it — `hours.md` holding `The yard opens at five.` and `bakery.md` holding `Bread at six.` — and commit them with the message `book: the opening page`.
+  Create a repository called `yard256` whose objects are named with SHA-256, on a branch called `main`, with `Day Baker <day@yard.example>` as its identity. Put the same two files in it (`hours.md` holding `The yard opens at five.` and `bakery.md` holding `Bread at six.`) and commit them with the message `book: the opening page`.
 
   Then write the object name of `bakery.md`'s blob into `~/lab/git-internals/hash-256/sha256.txt`.
 hints:
@@ -464,13 +464,13 @@ solution: |
 id: hash-what-is-hashed
 question: "Two files in different repositories hold exactly the same bytes. What are their blob names?"
 options:
-  - text: "Identical, as long as both repositories use the same hash function — the name depends only on the type, the length and the contents"
+  - text: "Identical, as long as both repositories use the same hash function: the name depends only on the type, the length and the contents"
     correct: true
   - text: "Different, because the hash includes the file's path"
   - text: "Different, because the hash includes the repository's identity"
   - text: "Identical only if both files were committed by the same author"
 explain: |
-  The hashed bytes are `<type> <length>\0<contents>` and nothing else — no path, no author, no repository, no timestamp. That is what lets two people who have never met produce the same object, what makes a fetch able to say "I already have that one", and what makes `printf … | sha1sum` reproduce Git's answer exactly.
+  The hashed bytes are `<type> <length>\0<contents>` and nothing else: no path, no author, no repository, no timestamp. That is what lets two people who have never met produce the same object, what makes a fetch able to say "I already have that one", and what makes `printf … | sha1sum` reproduce Git's answer exactly.
 ```
 
 ```quiz
@@ -483,20 +483,20 @@ options:
   - text: "It was written to the index rather than the object store"
   - text: "Nothing at all; `git fsck` accepts it because the header says `commit`"
 explain: |
-  Storage and meaning are separate layers. The object store takes a type, a length and some bytes, computes a name and writes a file — it never parses the contents. Everything that cares what a commit looks like, from `git log` to `git fsck`, is above that layer, which is why the write succeeds and the structural check later fails.
+  Storage and meaning are separate layers. The object store takes a type, a length and some bytes, computes a name and writes a file: it never parses the contents. Everything that cares what a commit looks like, from `git log` to `git fsck`, is above that layer, which is why the write succeeds and the structural check later fails.
 ```
 
 ```quiz
 id: hash-sha256-same-rule
 question: "You compute `printf 'blob 14\\0Bread at six.\\n' | sha256sum` on a machine with no SHA-256 repository. Later you create one and commit that file. What is the blob's name?"
 options:
-  - text: "Exactly the number `sha256sum` printed — the rule is the same, only the hash function differs"
+  - text: "Exactly the number `sha256sum` printed: the rule is the same, only the hash function differs"
     correct: true
   - text: "A different number, because Git salts SHA-256 names with the repository's format version"
   - text: "A SHA-1 name, because the blob content is converted before hashing"
   - text: "Unpredictable, because SHA-256 names include the commit date"
 explain: |
-  The header is built the same way, the contents are the same bytes, and only the function applied to them changes. That is the whole of the SHA-256 work from a user's point of view — the names are 64 characters instead of 40, trees are correspondingly larger, and nothing about the model moves.
+  The header is built the same way, the contents are the same bytes, and only the function applied to them changes. That is the whole of the SHA-256 work from a user's point of view: the names are 64 characters instead of 40, trees are correspondingly larger, and nothing about the model moves.
 ```
 
 ```quiz
@@ -509,5 +509,5 @@ options:
   - text: "Convert the client with `git init --object-format` in the existing repository"
   - text: "Use a bundle instead of a fetch; bundles are format-neutral"
 explain: |
-  Every name in the history — every tree entry, every parent line — is written in one algorithm, so exchanging history means translating all of it, which is what the hash function transition document specifies and what Git cannot yet do. A repository's format is chosen at `git init` or `git clone` time and is effectively permanent, so choose SHA-1 for anything that must exchange history with other people.
+  Every name in the history (every tree entry, every parent line) is written in one algorithm, so exchanging history means translating all of it, which is what the hash function transition document specifies and what Git cannot yet do. A repository's format is chosen at `git init` or `git clone` time and is effectively permanent, so choose SHA-1 for anything that must exchange history with other people.
 ```

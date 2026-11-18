@@ -32,7 +32,7 @@ resources:
 
 `main` means whatever was committed last. That is the whole point of a branch, and it is exactly what a release must not do. Something that shipped has to keep meaning the same commit a year later, and a tag is the reference that does not move.
 
-Two kinds of tag can be made, and the difference is not cosmetic. A lightweight tag is a file under `refs/tags/` holding a commit's name, and nothing else: no author, no date, no message. An annotated tag is a reference pointing at a real object of its own — a tag object — which records who made it, when, and why, and which in turn points at the commit.
+Two kinds of tag can be made, and the difference is not cosmetic. A lightweight tag is a file under `refs/tags/` holding a commit's name, and nothing else: no author, no date, no message. An annotated tag is a reference pointing at a real object of its own, a tag object, which records who made it, when, and why, and which in turn points at the commit.
 
 The lab has a history with both in it.
 
@@ -85,7 +85,7 @@ tagger Day Baker <day@yard.example> 1789286400 +0000
 The first opening.
 ```
 
-Three of them point at an object of type `tag`. `nightly` points straight at a commit. The names in the second column are the tag objects' own names, not the commits' — `v1.0.0` is `4ee476e`, and what it points at is something else again.
+Three of them point at an object of type `tag`. `nightly` points straight at a commit. The names in the second column are the tag objects' own names, not the commits'. `v1.0.0` is `4ee476e`, and what it points at is something else again.
 
 A tag object is as plain as a commit object.
 
@@ -126,7 +126,7 @@ v1.0.0 The first opening.
 v1.1.0 The second opening, with the ovens.
 ```
 
-`git tag -n` prints the first line of each tag's message. For `nightly`, which has no message, it prints the commit's subject instead — a lightweight tag has nothing of its own to say.
+`git tag -n` prints the first line of each tag's message. For `nightly`, which has no message, it prints the commit's subject instead: a lightweight tag has nothing of its own to say.
 
 `--format` takes the same placeholders `git for-each-ref` does, which is the way to get exactly one line per tag in a shape a script can read.
 
@@ -198,7 +198,7 @@ $ git describe --tags --match "v1.0*"
 v1.0.0-5-g7fa3458
 ```
 
-`v1.1.0-3-g7fa3458` has three parts. `v1.1.0` is the nearest tag reachable from here. `3` is how many commits have been made since it. `g7fa3458` is the commit itself, with a `g` in front to say it is a Git name — a convention inherited from the days when the same string had to work for other systems too.
+`v1.1.0-3-g7fa3458` has three parts. `v1.1.0` is the nearest tag reachable from here. `3` is how many commits have been made since it. `g7fa3458` is the commit itself, with a `g` in front to say it is a Git name, a convention inherited from the days when the same string had to work for other systems too.
 
 Plain `git describe` only looks at annotated tags. `--tags` tells it to consider lightweight ones too, which is why the answer changes to `nightly-2-g7fa3458`: `nightly` is closer.
 

@@ -1,7 +1,7 @@
 ---
 id: enabling-jsx
 title: "Enabling JSX"
-summary: "JSX is the XML-looking syntax `<h1>Hello</h1>` embedded in code, and TypeScript will not read it until you ask: the `--jsx` flag turns the parsing on, the file must be named `.tsx`, and a set of types must be in scope to give the tags meaning. This lesson turns JSX on, meets the three emit modes — `preserve` keeps the JSX for a downstream tool, `react-jsx` compiles to the modern automatic runtime, and `react` compiles to the classic `createElement` call — sees why JSX belongs in a `.tsx` and not a `.ts` file, and learns that the old angle-bracket type cast is gone there and `as` takes its place."
+summary: "JSX is the XML-looking syntax `<h1>Hello</h1>` embedded in code, and TypeScript will not read it until you ask: the `--jsx` flag turns the parsing on, the file must be named `.tsx`, and a set of types must be in scope to give the tags meaning. This lesson turns JSX on, meets the three emit modes (`preserve` keeps the JSX for a downstream tool, `react-jsx` compiles to the modern automatic runtime, and `react` compiles to the classic `createElement` call), sees why JSX belongs in a `.tsx` and not a `.ts` file, and learns that the old angle-bracket type cast is gone there and `as` takes its place."
 minutes: 26
 objectives:
   - "Turn JSX parsing on with the `jsx` compiler option and the `.tsx` extension"
@@ -24,7 +24,7 @@ resources:
   - title: "React docs: the new JSX transform"
     url: https://react.dev/blog/2020/09/22/introducing-the-new-jsx-transform
     kind: docs
-    note: "The write-up of the automatic runtime that `react-jsx` targets — why a JSX element no longer needs `React` in scope, and what the compiled output imports instead."
+    note: "The write-up of the automatic runtime that `react-jsx` targets: why a JSX element no longer needs `React` in scope, and what the compiled output imports instead."
 ---
 
 ## JSX needs a flag and a file extension
@@ -54,7 +54,7 @@ $ npm install --no-save @types/react @types/react-dom
 added 7 packages in 2s
 ```
 
-`@types/react` carries the `JSX` namespace, the catalogue of intrinsic tags like `h1` and their attributes, and the hooks you will type later. (The later lesson on JSX without React shows that you can supply these types yourself, with no React at all — JSX is a language feature, not a React feature.) With the types installed, name a mode and the file compiles.
+`@types/react` carries the `JSX` namespace, the catalogue of intrinsic tags like `h1` and their attributes, and the hooks you will type later. (The later lesson on JSX without React shows that you can supply these types yourself, with no React at all: JSX is a language feature, not a React feature.) With the types installed, name a mode and the file compiles.
 
 ## The three emit modes
 
@@ -70,7 +70,7 @@ export function Hello(props) {
 }
 ```
 
-The compiler turned `<h1>...</h1>` into a call to `_jsxs`, imported from `react/jsx-runtime`. (`jsxs`, the plural, is the variant for an element with several children; a single child uses `jsx`.) Notice the source file never imported `React`, and the output still works — that is the whole point of the automatic runtime, and why it is the mode to reach for today.
+The compiler turned `<h1>...</h1>` into a call to `_jsxs`, imported from `react/jsx-runtime`. (`jsxs`, the plural, is the variant for an element with several children; a single child uses `jsx`.) Notice the source file never imported `React`, and the output still works. That is the whole point of the automatic runtime, and why it is the mode to reach for today.
 
 The `react` mode is the **classic runtime**, the way JSX compiled for years:
 
@@ -93,9 +93,9 @@ export function Hello(props) {
 }
 ```
 
-Here each element becomes a `React.createElement(...)` call, so `React` has to be imported and in scope — leave the import out and the output references a name that is not there. This is the mode the automatic runtime was designed to replace.
+Here each element becomes a `React.createElement(...)` call, so `React` has to be imported and in scope: leave the import out and the output references a name that is not there. This is the mode the automatic runtime was designed to replace.
 
-The third mode, `preserve`, compiles nothing away: it strips the types but leaves the JSX untouched, emitting a `.jsx` file for a downstream tool — a bundler or Babel — to transform:
+The third mode, `preserve`, compiles nothing away: it strips the types but leaves the JSX untouched, emitting a `.jsx` file for a downstream tool (a bundler or Babel) to transform:
 
 ```console runnable
 $ tsc --jsx preserve --module esnext --outDir out-preserve classic.tsx
@@ -116,7 +116,7 @@ options:
   - text: "A `jsx`/`jsxs` function from `react/jsx-runtime`"
     correct: true
   - "`React` from `react`, and calls `React.createElement`"
-  - "Nothing — the JSX is left in the output unchanged"
+  - "Nothing: the JSX is left in the output unchanged"
   - "A `createElement` function from `react-dom`"
 explain: "`react-jsx` is the automatic runtime: it imports `jsx`/`jsxs` from `react/jsx-runtime` and needs no `React` in scope. The classic `react` mode uses `React.createElement`; `preserve` leaves the JSX in a `.jsx` file."
 ```
@@ -134,11 +134,11 @@ $ tsc --jsx react-jsx --noEmit oops.ts
 oops.ts(1,19): error TS1161: Unterminated regular expression literal.
 ```
 
-`TS1161` is baffling until you know the cause: the compiler tried to parse `<div>hi</div>` as ordinary TypeScript and fell into reading `/div` as a regular expression. The fix is never to decode the error — it is to rename the file to `.tsx`, which tells the compiler to parse JSX in the first place. JSX goes in `.tsx`; everything else can stay `.ts`.
+`TS1161` is baffling until you know the cause: the compiler tried to parse `<div>hi</div>` as ordinary TypeScript and fell into reading `/div` as a regular expression. The fix is never to decode the error. It is to rename the file to `.tsx`, which tells the compiler to parse JSX in the first place. JSX goes in `.tsx`; everything else can stay `.ts`.
 
 ## The angle-bracket cast is gone in .tsx
 
-There is a cost to turning JSX on, and it is worth knowing before it surprises you. TypeScript has two ways to write a type assertion: the `as` form, `value as string`, and an older **angle-bracket** form, `<string>value`. In a `.tsx` file the angle-bracket form is impossible — `<string>` reads as the opening of a JSX element:
+There is a cost to turning JSX on, and it is worth knowing before it surprises you. TypeScript has two ways to write a type assertion: the `as` form, `value as string`, and an older **angle-bracket** form, `<string>value`. In a `.tsx` file the angle-bracket form is impossible. `<string>` reads as the opening of a JSX element:
 
 ```console runnable
 $ cat > cast.tsx <<'EOF'
@@ -171,7 +171,7 @@ This is one more reason the ecosystem settled on `as` as the one assertion form 
 - **Forgetting the `--jsx` flag.** JSX in a file with no mode set is `TS17004`. Set `jsx` in your tsconfig once and every `.tsx` picks it up.
 - **Putting JSX in a `.ts` file.** You get a cryptic parse error like `TS1161`, not a helpful one. Rename to `.tsx`.
 - **Expecting `react-jsx` to need a `React` import.** The automatic runtime imports from `react/jsx-runtime` itself; only the classic `react` mode needs `React` in scope.
-- **Reaching for `<T>value` in a `.tsx` file.** The angle-bracket cast is unavailable there — it collides with JSX. Use `value as T`.
+- **Reaching for `<T>value` in a `.tsx` file.** The angle-bracket cast is unavailable there. It collides with JSX. Use `value as T`.
 ```
 
 ## Practice

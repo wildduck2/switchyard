@@ -1,0 +1,321 @@
+id: replication-and-isr-exam
+title: "[[replication-and-isr]] exam: Replication and the ISR"
+intro: |
+  The theory part asks about leaders and followers, the ISR, the high watermark, leader epochs, eligible leader replicas and leader elections, and how other systems replicate. The practical part uses the three-node cluster: create a replicated topic, find and heal the topics a node outage blocks, and read a partition's high watermark, log end and ELR while a node is down.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rf
+    question: 'What does a replication factor of 3 give each partition?'
+    options:
+      - 'Three leaders'
+      - text: 'One leader and two followers, on three different brokers'
+        correct: true
+      - 'Three copies on the leader''s disk'
+      - 'One leader and three followers'
+    explain: 'The factor counts the leader, and Kafka never puts two replicas of a partition on one broker.'
+
+  - id: e-preferred
+    question: 'Which replica of a partition is its preferred leader?'
+    options:
+      - 'The one with the lowest broker id'
+      - 'The one with the most data'
+      - text: 'The first in its replica list'
+        correct: true
+      - 'The current leader'
+    explain: 'Kafka moves leadership back to it with preferred elections.'
+
+  - id: e-fetch
+    question: 'How do followers replicate a partition?'
+    options:
+      - 'The leader pushes each batch to them'
+      - text: 'They send fetch requests to the leader, like consumers, and append what comes back'
+        correct: true
+      - 'The controller copies segments to them'
+      - 'They read from the producer directly'
+    explain: 'The offset a follower fetches from tells the leader how far it has got.'
+
+  - id: e-default-rf
+    question: 'A topic is created on a three-broker cluster without `--replication-factor`, and the brokers set nothing. How many replicas does it get?'
+    options:
+      - '3'
+      - '2'
+      - text: '1'
+        correct: true
+      - 'It is refused'
+    explain: '`default.replication.factor` is 1 by default.'
+
+  - id: e-isr
+    question: 'What is the ISR?'
+    options:
+      - 'A majority of the replicas'
+      - text: 'The replicas that are caught up with the leader; only they may become leader in a clean election'
+        correct: true
+      - 'The replicas that are running'
+      - 'The replicas in the same rack'
+    explain: 'It shrinks around slow or dead replicas and grows when they catch up.'
+
+  - id: e-commit
+    question: 'When is a record committed?'
+    options:
+      - 'When the leader has written it'
+      - 'When a majority of the replicas have it'
+      - text: 'When every member of the ISR has it, and the ISR is at least min.insync.replicas'
+        correct: true
+      - 'When a consumer has read it'
+    explain: 'That is what the high watermark marks. Since 3.7 it does not advance while the ISR is below min.insync.replicas (capped at the replication factor), whether eligible leader replicas are on or not.'
+
+  - id: e-lag
+    question: 'Which setting removes a follower that is alive but has not caught up to the leader''s log end?'
+    options:
+      - text: '`replica.lag.time.max.ms`'
+        correct: true
+      - '`broker.session.timeout.ms`'
+      - '`replica.fetch.wait.max.ms`'
+      - '`leader.imbalance.check.interval.seconds`'
+    explain: '30 seconds by default; the leader shrinks the ISR with an AlterPartition request.'
+
+  - id: e-crash
+    question: 'A broker is killed with SIGKILL. With the defaults, about how long until the controller removes it from the ISRs?'
+    options:
+      - 'At once'
+      - text: 'About 9 seconds'
+        correct: true
+      - '30 seconds'
+      - '5 minutes'
+    explain: 'The controller fences it after `broker.session.timeout.ms` without heartbeats. A controlled shutdown removes it at once.'
+
+  - id: e-under-min
+    question: 'Which describe filter prints the partitions where `acks=all` writes are refused right now?'
+    options:
+      - '`--under-replicated-partitions`'
+      - text: '`--under-min-isr-partitions`'
+        correct: true
+      - '`--at-min-isr-partitions`'
+      - '`--unavailable-partitions`'
+    explain: 'Under the minimum, acks=all fails with NOT_ENOUGH_REPLICAS.'
+
+  - id: e-hw
+    question: 'What does `kafka-get-offsets.sh` return as the latest offset of a partition?'
+    options:
+      - 'The leader''s log end offset'
+      - text: 'The high watermark'
+        correct: true
+      - 'The last committed consumer offset'
+      - 'The size of the partition'
+    explain: 'Consumers read only below it.'
+
+  - id: e-offsetlag
+    question: 'What does `offsetLag` in `kafka-log-dirs.sh` measure?'
+    options:
+      - 'How far the leader''s log end is above the high watermark'
+      - text: 'How far a future copy, being moved to another log directory, is behind the current one; it is 0 for an ordinary replica'
+        correct: true
+      - 'How far a consumer group lags'
+      - 'How many followers are out of the ISR'
+    explain: 'For an ordinary replica the broker reports the high watermark minus the log end, floored at 0, which is always 0. The leader''s log end is one past the last batch''s lastOffset in kafka-dump-log.sh.'
+
+  - id: e-acks-all
+    question: 'When does the leader answer an `acks=all` produce request?'
+    options:
+      - 'When the batch is on its disk'
+      - text: 'When the high watermark has passed the batch'
+        correct: true
+      - 'When one follower has it'
+      - 'When a consumer has read it'
+    explain: 'That is when every ISR member has fetched past it.'
+
+  - id: e-epoch
+    question: 'What is a leader epoch?'
+    options:
+      - 'A timestamp of the last write'
+      - text: 'A number that goes up each time a partition gets a new leader, stamped on every batch'
+        correct: true
+      - 'The broker''s registration number'
+      - 'The count of records since the last election'
+    explain: 'Each replica keeps the epochs and their start offsets in leader-epoch-checkpoint.'
+
+  - id: e-kip101
+    question: 'Since KIP-101, how does a returning follower decide where to cut its log?'
+    options:
+      - 'At its own high watermark'
+      - 'At the leader''s high watermark'
+      - text: 'At the end offset the leader reports for the follower''s latest leader epoch'
+        correct: true
+      - 'It never cuts; it fetches the whole log again'
+    explain: 'Its own high watermark can be one round out of date, which lost committed records before.'
+
+  - id: e-elr
+    question: 'Which replicas does the controller keep in the ELR?'
+    options:
+      - 'Every replica outside the ISR'
+      - text: 'Replicas that left the ISR when it dropped below min.insync.replicas, and have not come back from an unclean shutdown'
+        correct: true
+      - 'The preferred replicas'
+      - 'Replicas in another rack'
+    explain: 'The high watermark cannot advance while the ISR is short, so they still have every committed record.'
+
+  - id: e-elr-clear
+    question: 'During an outage, an operator lowers a topic''s `min.insync.replicas`. What happens to its ELR?'
+    options:
+      - 'Nothing'
+      - text: 'It is cleared'
+        correct: true
+      - 'Its members rejoin the ISR'
+      - 'It moves to LastKnownElr'
+    explain: 'The operations page says updating a topic''s min.insync.replicas cleans its ELR.'
+
+  - id: e-elr-default
+    question: 'Which clusters have eligible leader replicas on by default?'
+    options:
+      - 'Every 4.x cluster'
+      - text: 'Clusters created new with 4.1 or later'
+        correct: true
+      - 'Only clusters with unclean.leader.election.enable=true'
+      - 'None; it is still a preview'
+    explain: 'Upgraded clusters raise eligible.leader.replicas.version with kafka-features.sh.'
+
+  - id: e-unclean
+    question: 'Every in-sync replica of a partition is down, and an out-of-sync replica is alive. With the defaults, what happens?'
+    options:
+      - 'The out-of-sync replica becomes leader'
+      - text: 'The partition stays offline until an in-sync (or eligible) replica returns'
+        correct: true
+      - 'The controller copies the data from a consumer'
+      - 'The topic is deleted'
+    explain: '`unclean.leader.election.enable` is false by default.'
+
+  - id: e-preferred-safe
+    question: 'What does a preferred leader election risk?'
+    options:
+      - 'Losing records above the high watermark'
+      - 'Changing the replica lists'
+      - text: 'Nothing but a short leader change for clients; it only elects the preferred replica if it is in the ISR'
+        correct: true
+      - 'An unclean election'
+    explain: 'With auto.leader.rebalance.enable the controller runs one every 300 seconds.'
+
+  - id: e-raft
+    question: 'RabbitMQ quorum queues, NATS JetStream and Redpanda acknowledge a write when a majority of replicas has it. How many replicas do they need to survive one failure and keep accepting writes?'
+    options:
+      - '2'
+      - text: '3'
+        correct: true
+      - '4'
+      - '5'
+    explain: '2f+1. Kafka keeps committed records with f+1 copies, and needs min.insync.replicas to keep writes from depending on one copy.'
+
+  - id: e-cmd-assign
+    kind: command
+    question: 'Create the topic `ledger` on the cluster at localhost:9092 with one partition on nodes 3, 1 and 2, node 3 preferred.'
+    accept:
+      - kafka-topics.sh --bootstrap-server localhost:9092 --create --topic ledger --replica-assignment 3:1:2
+    pattern: '^kafka-topics\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--create)(?=.*--topic ledger)(?=.*--replica-assignment 3:1:2)(?:--bootstrap-server localhost:9092|--create|--topic ledger|--replica-assignment 3:1:2| )+$'
+    explain: 'Partitions are separated by commas, replicas by colons; the first replica is preferred.'
+
+  - id: e-cmd-preferred
+    kind: command
+    question: 'Move every partition of every topic back to its preferred leader, on the cluster at localhost:9092.'
+    accept:
+      - kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type preferred --all-topic-partitions
+    pattern: '^kafka-leader-election\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--election-type (preferred|PREFERRED))(?=.*--all-topic-partitions)(?:--bootstrap-server localhost:9092|--election-type (preferred|PREFERRED)|--all-topic-partitions| )+$'
+    explain: 'The reply names the partitions it moved; with --all-topic-partitions, those already led by their preferred replica are left out.'
+
+practical:
+  intro: |
+    Each task starts the three-node cluster with `klab cluster` if it is not running. Stop at most one node at a time: all three are controllers.
+  tasks:
+    - id: p-create
+      title: A topic that keeps two copies
+      goal: |
+        Create the topic `exam-orders` with three partitions, three replicas each, and a `min.insync.replicas` of 2.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        kafka-topics.sh --bootstrap-server $B3 --delete --if-exists --topic exam-orders >/dev/null 2>&1 || true
+      hints:
+        - "`--partitions 3 --replication-factor 3 --config min.insync.replicas=2`"
+      checks:
+        - name: three partitions, three replicas
+          run: 'kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-orders 2>/dev/null | head -1 | grep -o ''PartitionCount: [0-9]*\|ReplicationFactor: [0-9]*'''
+          expect: |
+            PartitionCount: 3
+            ReplicationFactor: 3
+          within: 20
+        - name: two must be in sync
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-orders 2>/dev/null | grep -o 'min.insync.replicas=[0-9]*'
+          expect: min.insync.replicas=2
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-orders --partitions 3 --replication-factor 3 --config min.insync.replicas=2
+
+    - id: p-triage
+      title: Triage an outage
+      goal: |
+        A node is down. Write the names of the topics whose ISR is below their `min.insync.replicas`, one per line, sorted, to `/home/learner/lab/exam-isr/blocked.txt`, leaving out internal topics. Then start the node again and wait until no partition is under-replicated.
+      folder: /home/learner/lab/exam-isr
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        labdir exam-isr
+        rm -f /home/learner/lab/exam-isr/blocked.txt
+        ctopic exam-a --partitions 2 --replication-factor 3 --config min.insync.replicas=2
+        ctopic exam-b --partitions 1 --replication-factor 3 --config min.insync.replicas=3
+        ctopic exam-c --partitions 1 --replication-factor 3 --config min.insync.replicas=3
+        klab kill 2 >/dev/null
+      hints:
+        - "`kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal --under-min-isr-partitions`, topic names in the second field."
+        - "`klab status` shows the missing node; `klab start N` brings it back."
+      checks:
+        - name: blocked.txt names exam-b and exam-c
+          run: cat /home/learner/lab/exam-isr/blocked.txt
+          expect: |
+            exam-b
+            exam-c
+        - name: all three nodes run
+          run: klab status | grep -c '^cluster node'
+          expect: "3"
+        - name: nothing is under-replicated
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --under-replicated-partitions 2>/dev/null | grep -c Partition
+          expect: "0"
+          within: 60
+      solution: |
+        kafka-topics.sh --bootstrap-server localhost:9092 --describe --exclude-internal --under-min-isr-partitions | awk '{print $2}' | sort -u > ~/lab/exam-isr/blocked.txt
+        klab start 2
+        i=0; while kafka-topics.sh --bootstrap-server localhost:9092 --describe --under-replicated-partitions | grep -q . && [ $i -lt 60 ]; do i=$((i+1)); sleep 1; done
+
+    - id: p-ends
+      title: Read a held partition
+      goal: |
+        Node 3 is down and the topic `exam-held`, which needs all three replicas in sync, has records written with `acks=1` that are not committed. Write its high watermark to `/home/learner/lab/exam-hw/hw.txt`, the leader's log end offset to `/home/learner/lab/exam-hw/leo.txt`, and the node id in its ELR to `/home/learner/lab/exam-hw/elr.txt`, each as a bare number. Leave node 3 stopped.
+      folder: /home/learner/lab/exam-hw
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        labdir exam-hw
+        ctopic exam-held --replica-assignment 1:2:3 --config min.insync.replicas=3
+        printf 'a\nb\n' | kafka-console-producer.sh --bootstrap-server $B3 --topic exam-held 2>/dev/null
+        klab kill 3 >/dev/null
+        printf 'c\nd\ne\n' | kafka-console-producer.sh --bootstrap-server $B3 --topic exam-held --command-property acks=1 2>/dev/null
+      hints:
+        - "`kafka-get-offsets.sh` gives the high watermark. Node 1 leads; its log end is one past the `lastOffset` of the last batch `kafka-dump-log.sh` prints for `/var/lib/klab/n1/data/exam-held-0/00000000000000000000.log`."
+        - "The ELR is the `Elr:` field of the partition line in `--describe`."
+      checks:
+        - name: node 3 is still stopped
+          run: klab status | grep -c '^cluster node 3:'
+          expect: "0"
+        - name: hw.txt says 2
+          run: cat /home/learner/lab/exam-hw/hw.txt
+          expect: "2"
+        - name: leo.txt says 5
+          run: cat /home/learner/lab/exam-hw/leo.txt
+          expect: "5"
+        - name: elr.txt says 3
+          run: cat /home/learner/lab/exam-hw/elr.txt
+          expect: "3"
+      solution: |
+        kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-held | cut -d: -f3 > ~/lab/exam-hw/hw.txt
+        last=$(kafka-dump-log.sh --files /var/lib/klab/n1/data/exam-held-0/00000000000000000000.log | grep -o 'lastOffset: [0-9]*' | tail -1 | cut -d' ' -f2)
+        echo $((last + 1)) > ~/lab/exam-hw/leo.txt
+        kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic exam-held | grep Partition: | grep -o 'Elr: [0-9,]*' | head -1 | cut -d' ' -f2 > ~/lab/exam-hw/elr.txt

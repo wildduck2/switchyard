@@ -1,7 +1,7 @@
 ---
 id: closures-in-typescript
 title: "Closures in TypeScript"
-summary: "Everything about closures is runtime behavior, but TypeScript types it precisely — a factory that returns a function has a *function type* as its return type, and the compiler tracks the captured state's type through the closure. This lesson annotates a factory's returned function explicitly, reads the function type the compiler infers for one left unannotated by emitting a declaration file, and writes a generic factory whose type parameter flows into the captured variable so a wrong assignment is caught as `TS2345` — closures with the type safety the rest of the course has trained you to expect."
+summary: "Everything about closures is runtime behavior, but TypeScript types it precisely. A factory that returns a function has a *function type* as its return type, and the compiler tracks the captured state's type through the closure. This lesson annotates a factory's returned function explicitly, reads the function type the compiler infers for one left unannotated by emitting a declaration file, and writes a generic factory whose type parameter flows into the captured variable so a wrong assignment is caught as `TS2345`, closures with the type safety the rest of the course has trained you to expect."
 minutes: 25
 objectives:
   - "Annotate a factory's return type as a function type"
@@ -14,7 +14,7 @@ sources:
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
-  - title: "TypeScript Handbook: Everyday Types — Function types"
+  - title: "TypeScript Handbook: Everyday Types (Function types)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions
 resources:
   - title: "MDN: Arrow function expressions"
@@ -24,12 +24,12 @@ resources:
   - title: "TypeScript Handbook: Type inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
     kind: docs
-    note: "How the compiler works out the function type of a returned closure without an annotation — the inference this lesson reads back out of a declaration file."
+    note: "How the compiler works out the function type of a returned closure without an annotation, the inference this lesson reads back out of a declaration file."
 ---
 
 ## A factory's return type is a function type
 
-A factory returns a function, so its return type is a **function type** — written `(params) => ReturnType`. You can state it explicitly, and the returned arrow is then checked against it:
+A factory returns a function, so its return type is a **function type**, written `(params) => ReturnType`. You can state it explicitly, and the returned arrow is then checked against it:
 
 ```console runnable
 $ mkdir -p ~/lab/closures-and-scope/typed
@@ -48,11 +48,11 @@ $ node typed-adder.ts
 15
 ```
 
-The return type `(n: number) => number` says `makeAdder` hands back a function that takes a `number` and returns a `number`. Inside, the returned arrow `(n) => base + n` needs no annotation on `n` — the compiler reads it from the declared return type (contextual typing). `add5` is that returned function, `add5(10)` is `5 + 10`, and the program prints `15`. The captured `base` is typed `number` because the parameter was.
+The return type `(n: number) => number` says `makeAdder` hands back a function that takes a `number` and returns a `number`. Inside, the returned arrow `(n) => base + n` needs no annotation on `n`: the compiler reads it from the declared return type (contextual typing). `add5` is that returned function, `add5(10)` is `5 + 10`, and the program prints `15`. The captured `base` is typed `number` because the parameter was.
 
 ## The compiler infers the function type
 
-You do not have to write the return type; the compiler infers it from what you return. To *see* what it inferred, emit a declaration file — the `.d.ts` shows the computed types with nothing hidden:
+You do not have to write the return type; the compiler infers it from what you return. To *see* what it inferred, emit a declaration file. The `.d.ts` shows the computed types with nothing hidden:
 
 ```console runnable
 $ cat > infer-factory.ts <<'EOF'
@@ -79,11 +79,11 @@ There was no return-type annotation, yet the declaration reads `makeCounter(star
 id: ct-return-type
 question: "What is the return type of `function makeAdder(base: number)` that returns `(n) => base + n`?"
 options:
-  - text: "`(n: number) => number` — a function type, since the factory returns a function"
+  - text: "`(n: number) => number`: a function type, since the factory returns a function"
     correct: true
-  - "`number` — the type of `base`"
-  - "`void` — factories do not return a value type"
-  - "`any` — the returned function is untyped"
+  - "`number`: the type of `base`"
+  - "`void`: factories do not return a value type"
+  - "`any`: the returned function is untyped"
 explain: "A factory returns a function, so its return type is a function type. The compiler infers `(n: number) => number`: it takes a `number` and returns a `number`, with the captured `base` typed `number` as well."
 ```
 
@@ -113,7 +113,7 @@ $ node box.ts
 
 `makeBox(1)` infers `T` as `number` from the argument, so `value` is a `number`, `get` returns a `number`, and `set` accepts a `number`. Start at `1`, set `2`, read `2`. The closure keeps `value` private exactly as before; the generic only adds that the compiler now knows its type.
 
-Because `set` is typed `(next: T) => void`, a wrong assignment is a compile error — the captured state cannot be corrupted:
+Because `set` is typed `(next: T) => void`, a wrong assignment is a compile error. The captured state cannot be corrupted:
 
 ```console runnable
 $ cat > box-wrong.ts <<'EOF'
@@ -134,7 +134,7 @@ $ tsc --noEmit box-wrong.ts
 box-wrong.ts(11,9): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
 ```
 
-`makeBox(1)` fixed `T` to `number`, so `box.set("two")` is `TS2345` — a `string` where a `number` is required. The generic turned the closure's private state into something the type system protects: the only values that can ever reach `value` are `number`s. This is the payoff of typing closures — the pattern from [[generics]] applied to captured state.
+`makeBox(1)` fixed `T` to `number`, so `box.set("two")` is `TS2345`, a `string` where a `number` is required. The generic turned the closure's private state into something the type system protects: the only values that can ever reach `value` are `number`s. This is the payoff of typing closures, the pattern from [[generics]] applied to captured state.
 
 ```quiz
 id: ct-generic
@@ -145,14 +145,14 @@ options:
   - "`set` takes no arguments"
   - "Generic factories cannot be called with a literal"
   - "`box` is read-only"
-explain: "The argument `1` fixes `T` to `number`, so the captured `value` and `set`'s parameter are both `number`. Passing a `string` violates that, and the compiler reports `TS2345` — the generic keeps the closure's state type-safe."
+explain: "The argument `1` fixes `T` to `number`, so the captured `value` and `set`'s parameter are both `number`. Passing a `string` violates that, and the compiler reports `TS2345`: the generic keeps the closure's state type-safe."
 ```
 
 ```mistakes
 - **Annotating a factory's return as the state's type.** It returns a *function*, so the return type is a function type like `(n: number) => number`, not `number`.
 - **Over-annotating the returned arrow.** With an explicit factory return type, the arrow's parameters are contextually typed; you rarely need to annotate them again.
 - **Forgetting the type parameter on a generic factory.** Without `<T>`, the captured state falls back to the argument's inferred type with no flexibility; `<T>` is what lets one factory serve many types.
-- **Assuming types protect runtime state.** They catch wrong *assignments* at compile time. At runtime the closure is plain JavaScript — `tsx` or a compile is still what runs it.
+- **Assuming types protect runtime state.** They catch wrong *assignments* at compile time. At runtime the closure is plain JavaScript: `tsx` or a compile is still what runs it.
 ```
 
 ## Practice
@@ -172,7 +172,7 @@ setup: |
   mkdir -p /home/learner/lab/closures-and-scope/typed
 hints:
   - 'Write the signature as `function makeMultiplier(factor: number): (n: number) => number`.'
-  - 'Return `(n) => n * factor` — `n` is typed from the return annotation.'
+  - 'Return `(n) => n * factor`: `n` is typed from the return annotation.'
   - 'Call the returned function with `14`.'
 checks:
   - name: The typed multiplier returns the product

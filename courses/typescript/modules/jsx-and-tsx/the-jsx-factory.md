@@ -1,7 +1,7 @@
 ---
 id: the-jsx-factory
 title: "The JSX factory"
-summary: "JSX compiles to function calls, and which function it calls is configurable — that is the factory. The classic runtime calls a factory you name with `jsxFactory` (default `React.createElement`) and closes fragments with `jsxFragmentFactory`; the automatic runtime imports its `jsx`/`jsxs` helpers from a package you name with `jsxImportSource` (default `react`). This lesson changes both: it points the classic factory at a function `h` and watches the emitted call change, and points the automatic runtime at a different package with the per-file `@jsxImportSource` pragma and watches the import change. These knobs are what let JSX target Preact, Solid, or a library of your own."
+summary: "JSX compiles to function calls, and which function it calls is configurable. That is the factory. The classic runtime calls a factory you name with `jsxFactory` (default `React.createElement`) and closes fragments with `jsxFragmentFactory`; the automatic runtime imports its `jsx`/`jsxs` helpers from a package you name with `jsxImportSource` (default `react`). This lesson changes both: it points the classic factory at a function `h` and watches the emitted call change, and points the automatic runtime at a different package with the per-file `@jsxImportSource` pragma and watches the import change. These knobs are what let JSX target Preact, Solid, or a library of your own."
 minutes: 25
 objectives:
   - "Explain that JSX compiles to a factory call you can configure"
@@ -14,7 +14,7 @@ sources:
     url: https://www.typescriptlang.org/tsconfig/#jsxFactory
   - title: "tsconfig reference: jsxImportSource"
     url: https://www.typescriptlang.org/tsconfig/#jsxImportSource
-  - title: "TypeScript Handbook: JSX — Configuring JSX"
+  - title: "TypeScript Handbook: JSX (Configuring JSX)"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#configuring-jsx
 resources:
   - title: "tsconfig reference: jsxFragmentFactory"
@@ -29,7 +29,7 @@ resources:
 
 ## JSX is a function call in disguise
 
-You saw in the first lesson that `<h1>Hi</h1>` compiles to either `React.createElement("h1", ...)` or a `jsx("h1", ...)` call imported from `react/jsx-runtime`. Neither `React.createElement` nor `react` is wired into the language — both are *defaults* you can change. That is the factory: the specific function JSX turns into. Change it and you can make JSX produce calls to any library, or to code you wrote yourself.
+You saw in the first lesson that `<h1>Hi</h1>` compiles to either `React.createElement("h1", ...)` or a `jsx("h1", ...)` call imported from `react/jsx-runtime`. Neither `React.createElement` nor `react` is wired into the language: both are *defaults* you can change. That is the factory: the specific function JSX turns into. Change it and you can make JSX produce calls to any library, or to code you wrote yourself.
 
 There are two sets of knobs, one per runtime.
 
@@ -69,17 +69,17 @@ function h(tag, props, ...children) {
 const markup = h("button", { type: "button" }, "Save");
 ```
 
-Each JSX element is now `h(tag, props, ...children)` — `<button type="button">Save</button>` became `h("button", { type: "button" }, "Save")`. Two things made this work: `--jsxFactory h` told the compiler which function to call, and the local `namespace JSX` told it how to *type-check* the elements. The factory controls the emit; the `JSX` namespace controls the types. They are independent, which is why the last lesson of this module can supply both itself and drop React entirely.
+Each JSX element is now `h(tag, props, ...children)`: `<button type="button">Save</button>` became `h("button", { type: "button" }, "Save")`. Two things made this work: `--jsxFactory h` told the compiler which function to call, and the local `namespace JSX` told it how to *type-check* the elements. The factory controls the emit; the `JSX` namespace controls the types. They are independent, which is why the last lesson of this module can supply both itself and drop React entirely.
 
-A companion option, `jsxFragmentFactory`, sets what a fragment `<>...</>` compiles to — `React.Fragment` by default. And a per-file comment pragma `/** @jsx h */` sets the factory for one file, overriding the compiler option, the same way a pragma can override `jsxImportSource` below.
+A companion option, `jsxFragmentFactory`, sets what a fragment `<>...</>` compiles to, `React.Fragment` by default. And a per-file comment pragma `/** @jsx h */` sets the factory for one file, overriding the compiler option, the same way a pragma can override `jsxImportSource` below.
 
 ```quiz
 id: tjf-factory
 question: "With `--jsx react --jsxFactory h`, what does `<span>hi</span>` compile to?"
 options:
-  - text: "`h(\"span\", null, \"hi\")` — the factory is the function each element calls"
+  - text: "`h(\"span\", null, \"hi\")`: the factory is the function each element calls"
     correct: true
-  - "`React.createElement(\"span\", null, \"hi\")` — the factory option is ignored in classic mode"
+  - "`React.createElement(\"span\", null, \"hi\")`: the factory option is ignored in classic mode"
   - "`<span>hi</span>` unchanged"
   - "`jsx(\"span\", { children: \"hi\" })`"
 explain: "`jsxFactory` replaces the default `React.createElement` with the function you name, so each element becomes a call to `h`. The automatic runtime's `jsx` form comes from `jsxImportSource`, a different knob."
@@ -87,7 +87,7 @@ explain: "`jsxFactory` replaces the default `React.createElement` with the funct
 
 ## The automatic runtime's package: jsxImportSource
 
-The automatic runtime does not call a factory you name — it *imports* `jsx`, `jsxs`, and `Fragment` from a package, and `jsxImportSource` is the name of that package. It defaults to `react`, which is why `react-jsx` emits `import { jsx } from "react/jsx-runtime"`. Point it at a different package and the import target moves. The cleanest way to set it for one file is the `/** @jsxImportSource ... */` pragma:
+The automatic runtime does not call a factory you name. It *imports* `jsx`, `jsxs`, and `Fragment` from a package, and `jsxImportSource` is the name of that package. It defaults to `react`, which is why `react-jsx` emits `import { jsx } from "react/jsx-runtime"`. Point it at a different package and the import target moves. The cleanest way to set it for one file is the `/** @jsxImportSource ... */` pragma:
 
 ```console runnable
 $ cat > src.tsx <<'EOF'
@@ -105,13 +105,13 @@ const node = _jsx("button", { type: "button", children: "Save" });
 export { node };
 ```
 
-The emitted import now reads `from "tinyjsx/jsx-runtime"` instead of `react/jsx-runtime`. That one setting is how Preact, Solid, and other libraries opt a project into their own JSX: Preact's docs ask you to set `jsxImportSource` to `preact`, and every element then resolves and compiles against `preact/jsx-runtime`. For the import above to also *type-check*, a package named `tinyjsx` has to exist and export a `jsx-runtime` with the right shape — exactly what the next lesson, on JSX without React, builds from scratch.
+The emitted import now reads `from "tinyjsx/jsx-runtime"` instead of `react/jsx-runtime`. That one setting is how Preact, Solid, and other libraries opt a project into their own JSX: Preact's docs ask you to set `jsxImportSource` to `preact`, and every element then resolves and compiles against `preact/jsx-runtime`. For the import above to also *type-check*, a package named `tinyjsx` has to exist and export a `jsx-runtime` with the right shape, exactly what the next lesson, on JSX without React, builds from scratch.
 
 ```quiz
 id: tjf-import-source
 question: "What does `jsxImportSource` control?"
 options:
-  - text: "The package the automatic runtime imports `jsx`/`jsxs`/`Fragment` from — default `react`, so `react/jsx-runtime`"
+  - text: "The package the automatic runtime imports `jsx`/`jsxs`/`Fragment` from: default `react`, so `react/jsx-runtime`"
     correct: true
   - "The name of the `React.createElement` factory in classic mode"
   - "Whether JSX is emitted or preserved"

@@ -1,0 +1,501 @@
+id: relational-document-graph-exam
+title: "[[relational-document-graph]] exam: Relational, document, graph"
+intro: |
+  This module puts the three data models side by side in one Postgres: the relational model built on
+  the cheap join, the document model built on locality, and the property graph built on traversal, and
+  the rule that the model follows the access pattern. The practical part rebuilds each lab -- a
+  normalized schema whose join and foreign key you exercise, a resume as a JSONB document and as
+  tables, and a property graph walked to arbitrary depth with a recursive query.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rel-promise
+    question: 'What is the central promise of the relational model that the earlier navigational (CODASYL/hierarchical) databases did not make?'
+    options:
+      - text: 'You declare the result you want and the query optimizer chooses the access path, so the physical layout can change without changing the query'
+        correct: true
+      - 'Data is stored as records connected by explicit pointers you follow in order'
+      - 'Every table is kept physically sorted on disk so reads are always fast'
+      - 'The application controls exactly which index and scan order each query uses'
+    explain: 'Codd''s model decouples the query from the access path: you describe the answer as relations and predicates, and the optimizer decides how to compute it, re-deciding each run against current statistics. That is physical data independence. The navigational databases baked the access path into the application as navigation code, which is what relational replaced.'
+
+  - id: e-rel-relations
+    question: 'In Codd''s model, what is a relation, and what does that forbid?'
+    options:
+      - text: 'An unordered set of tuples, each a fixed set of named, typed fields; no row has a position and no row contains a pointer to another, so a relationship is a shared value you match on rather than a link you follow'
+        correct: true
+      - 'An ordered list of records linked by pointers you follow in sequence'
+      - 'A tree of nested objects with a single root record at the top'
+      - 'A file on disk whose byte layout the application controls directly'
+    explain: 'A relation is a set of tuples with named columns, and the restriction is the point: no row has a position and no row points at another, so a relationship is expressed as a shared value matched at query time instead of a pointer navigated in code. That is what makes the access path the engine''s to choose.'
+
+  - id: e-rel-optimizer-won
+    question: 'Why did the relational model overtake the navigational databases, according to the lesson?'
+    options:
+      - text: 'An optimizer that re-derives the access path from current statistics beats a human who hard-coded it, and beats them again every time the data changes shape'
+        correct: true
+      - 'Tables are prettier to look at than pointers'
+      - 'Relational databases were the first to support transactions'
+      - 'SQL is a faster language to parse than navigation code'
+    explain: 'The win was not tables over pointers but the optimizer. The navigational databases forced the application to commit to a physical access path; the relational model lets the storage layout, indexes and even the engine change under a query that never changes, and an optimizer re-chooses the plan each run as the statistics move.'
+
+  - id: e-rel-physical-independence
+    question: 'You add an index tomorrow and an unchanged SELECT gets faster with no edit. What is this property called and why does it hold?'
+    options:
+      - text: 'Physical data independence: the query describes the result and withholds the access path, so the optimizer is free to use the new index without the query changing'
+        correct: true
+      - 'Schema-on-read: the index is applied when the data is read'
+      - 'Denormalization: the index copies the data into a faster layout'
+      - 'Referential integrity: the index enforces the foreign keys'
+    explain: 'Because the query committed to nothing but the answer, the storage layout and indexes can change underneath it. Add an index and today''s query gets faster for free, because the optimizer picks the cheaper access path with no change to the SQL. That decoupling is physical data independence.'
+
+  - id: e-rel-normalization
+    question: 'A company''s name is stored once in a company row and referenced by company_id from many position rows. Why is this practical rather than merely tidy?'
+    options:
+      - text: 'Because the join is cheap, so a fact can live in one place and still be read alongside the rows that reference it, and a rename touches one row'
+        correct: true
+      - 'Because Postgres copies the name into each position row behind the scenes'
+      - 'Because normalized tables are stored contiguously, making scans faster'
+      - 'Because foreign keys make referencing rows read-only'
+    explain: 'Normalization keeps each fact in one place, which is only tolerable because assembling the facts at query time is cheap. The payoff is concrete: rename the company in one row and every join to it reads the new value, with no duplicated copies to chase down.'
+
+  - id: e-rel-join-cheap
+    question: 'What single property underneath the relational model makes a join cheap, and why could the navigational databases not match it?'
+    options:
+      - text: 'A relationship is a shared value, not a traversal, so the engine can satisfy it with a hash, a merge or an index probe; a navigational relationship was the traversal, which has exactly one implementation'
+        correct: true
+      - 'Relational engines keep every table in memory, so joins never touch disk'
+      - 'A join is cheap because foreign keys pre-compute the matching rows'
+      - 'Joins are cheap only on sorted tables, which relational engines require'
+    explain: 'Because a relationship is a shared value matched at query time, the optimizer can pick whichever join method the statistics favour. The navigational databases encoded the relationship as a pointer you follow, and a traversal has one implementation, so they could not re-choose the access path the way an optimizer does.'
+
+  - id: e-rel-explain
+    question: 'On a four-row table EXPLAIN shows sequential scans, but the lesson says the same query on a million rows would use an index scan. What does that illustrate?'
+    options:
+      - text: 'Physical data independence: the question is stable while the method is the optimizer''s to revise from statistics, so the SQL does not change a character'
+        correct: true
+      - 'That EXPLAIN is unreliable on small tables and should be ignored'
+      - 'That you must rewrite the query to add the index scan'
+      - 'That sequential scans are always slower than index scans'
+    explain: 'On tiny tables the optimizer picks sequential scans because an index would not pay; load a million rows and the same unchanged query gets an index scan and a different join order, chosen from statistics. The query text is stable and the method is the engine''s to revise.'
+
+  - id: e-rel-fit
+    question: 'For which workload is the relational model the strongest default?'
+    options:
+      - text: 'Data with many-to-one and many-to-many relationships, queried in open-ended, often-unanticipated ways, where correctness and transactions matter'
+        correct: true
+      - 'A single self-contained document read and written as a whole, with no cross-references'
+      - 'Variable-depth traversal of a highly connected graph, like friends-of-friends to arbitrary depth'
+      - 'Append-only event logs read back strictly in write order'
+    explain: 'The relational model is organised around the join, so it fits richly cross-referenced data -- orders, accounts, inventory -- especially when the query set is open-ended, because declaring the result means you never committed to an access path. A self-contained document favours locality, and arbitrary-depth traversal favours a graph.'
+
+  - id: e-doc-locality
+    question: 'What does locality mean in the document model, and when is it a genuine win?'
+    options:
+      - text: 'Related data accessed together is stored together, so fetching a self-contained tree is one read instead of a multi-table join -- a win when the one-to-many parts point only downward and it is read as a whole'
+        correct: true
+      - 'Documents are stored on the disk nearest the client, reducing network latency'
+      - 'Each document is locked locally so concurrent writers never conflict'
+      - 'Fields with the same name across documents are stored in one shared location'
+    explain: 'A resume, an order, a product with its parts is one nested tree, so storing and reading it as a single document is one lookup rather than a join across the tables a normalized design would shred it into. The win is real precisely when the relationships point downward from a root and the thing is accessed as a unit.'
+
+  - id: e-doc-schema-on-read
+    question: 'The document model offers schema flexibility, sometimes called schema-on-read. What exactly does that mean?'
+    options:
+      - text: 'There is no table definition enforced on write; the shape is expected by the code that reads the document, so the schema is enforced at read time by the application rather than at write time by the database'
+        correct: true
+      - 'The document has no schema at all, so any field is valid everywhere'
+      - 'The database infers and migrates a schema automatically on every write'
+      - 'The schema is read from a separate catalog before each query'
+    explain: 'Schema-on-read means the schema still exists -- the reading code expects a shape -- but it is enforced when the data is read, not when it is written. That liberates genuinely irregular data and is a loaded gun for data that quietly needs to be consistent, since nothing stops the next document from spelling a field differently.'
+
+  - id: e-doc-anomaly
+    question: 'A resume embeds each position''s company name as a string. Many resumes mention Acme. Acme renames itself. What is the problem, and what is it called?'
+    options:
+      - text: 'The name is copied into every position in every resume, so there is no single row to change; you must rewrite every document that mentions it -- an update anomaly'
+        correct: true
+      - 'No problem: the document database propagates the rename to every embedded copy automatically'
+      - 'The documents become unreadable until a schema migration adds the new name'
+      - 'The rename is rejected because the string is referenced by other documents'
+    explain: 'Embedding a shared entity denormalizes it: the same fact lives in many places and drifts out of agreement. A rename becomes a read-modify-write of every document that named the company, not an UPDATE of one row. That is the update anomaly, the oldest argument for normalization, invited by forcing a many-to-one relationship into embedding.'
+
+  - id: e-doc-reference-cost
+    question: 'Instead of embedding the company name, you store a company_id reference inside the document. What does that cost you in a document store?'
+    options:
+      - text: 'Document stores join weakly or not at all, so you join in application code (a query per company -- the N+1 problem), and the model is no longer buying you locality for that relationship'
+        correct: true
+      - 'Nothing: a reference is always faster than an embedded value'
+      - 'The reference forces a schema migration on every read'
+      - 'The database refuses references between documents entirely'
+    explain: 'A reference out to a shared entity has to be joined back at read time, and document databases join weakly -- historically with no join at all, so you issued a second query per company in application code, which is the N+1 problem. Either way you are assembling pieces again, the thing the relational model does better.'
+
+  - id: e-doc-decide
+    question: 'Which single question should decide whether to model something as a document or as normalized tables?'
+    options:
+      - text: 'Is it read and written as a self-contained whole, with one-to-many parts pointing only downward and nothing outside reaching into its middle?'
+        correct: true
+      - 'Is the data larger than a few kilobytes, in which case normalize it?'
+      - 'Does the team prefer JSON or SQL syntax?'
+      - 'Will the data ever change shape, in which case always use a document?'
+    explain: 'The model follows the access pattern, not the data''s intrinsic nature. A self-contained tree accessed as a unit embeds well and takes the locality win; data with references out to shared entities, or relationships crossing records, wants the relational model or a graph. Most real systems do some of each.'
+
+  - id: e-doc-interconnected
+    question: 'DDIA''s blunt summary of the document model''s weakness is which of these?'
+    options:
+      - text: 'It is precisely many-to-one and many-to-many relationships, and the more interconnected the data, the worse the document model fits -- the mirror image of where relational is strong'
+        correct: true
+      - 'It cannot store nested arrays, so one-to-many data has to be flattened'
+      - 'It has no way to read a whole record in a single lookup'
+      - 'It is slower than relational for every workload, interconnected or not'
+    explain: 'The document model makes the one-to-many, self-contained read trivial and charges you back exactly when data has references out to shared entities or links that cross documents. The more interconnected the data, the worse it fits, which is the exact mirror of where the relational model, organised around the join, is strong.'
+
+  - id: e-graph-firstclass
+    question: 'What does the property-graph model treat as a first-class thing that relational and document do not?'
+    options:
+      - text: 'The relationship itself -- an edge you store and follow directly, with its own type and properties'
+        correct: true
+      - 'The transaction, which graphs support and the other models do not'
+      - 'The schema, which a graph enforces more strictly than tables'
+      - 'The index, which only graph databases provide'
+    explain: 'A graph stores entities as vertices and connections as edges that carry their own type and properties, so a relationship is a thing you follow directly rather than a key you join on or a subtree you embed. That makes traversal the native operation, which is why deeply connected data fits a graph where it strains the other two.'
+
+  - id: e-graph-fixed-joins
+    question: 'Why can a query written as N fixed joins not answer "is Dot reachable from Ada, and in how few hops?"'
+    options:
+      - text: 'N joins reach exactly N hops; reachability requires looping -- try one hop, then two, then stop when you arrive -- and a fixed join list cannot express "stop when you arrive"'
+        correct: true
+      - 'Joins cannot follow a relationship more than once in a single query'
+      - 'The join would return duplicates that make the hop count unreadable'
+      - 'Foreign keys forbid a row from being joined to itself'
+    explain: 'The number of joins is fixed when you write the SQL, and it equals the number of hops, so each query reaches one specific depth. Reachability is variable-length: you follow edges until you arrive, which you cannot know in advance. Expressing that needs a recursive CTE or a graph language''s variable-length edge.'
+
+  - id: e-graph-recursive-cte
+    question: 'How does a WITH RECURSIVE query walk a graph to arbitrary depth?'
+    options:
+      - text: 'It seeds from a starting set, repeatedly applies the edge step to the rows found so far, and unions the results until a step adds nothing new'
+        correct: true
+      - 'It runs a fixed number of joins decided by Postgres from the table size'
+      - 'It sorts the edges and reads them in order until it reaches the target'
+      - 'It copies the whole graph into memory and does a manual loop in SQL'
+    explain: 'The recursive CTE has a base case (the seed), a recursive case (follow one more edge from the rows found so far), and a UNION that combines them. The recursion halts when a step produces no new vertices -- the "until you got there" that fixed joins could not say.'
+
+  - id: e-graph-union
+    question: 'In the recursive CTE, what does UNION (rather than UNION ALL) accomplish for a graph that may contain cycles?'
+    options:
+      - text: 'It dedupes vertices already seen, so a vertex reached by multiple paths is kept once and the recursion halts when a step adds nothing new, which terminates it on a cycle'
+        correct: true
+      - 'It sorts the results by hop count so the shortest path appears first'
+      - 'It makes the recursion run in parallel across edges'
+      - 'It converts the edges to undirected so traversal can go both ways'
+    explain: 'UNION removes duplicate rows between iterations, so once every reachable vertex has appeared, the next step produces nothing new and the recursion stops. UNION ALL would keep re-adding vertices around a loop forever. Deduping is also why a vertex reachable by several paths is reported once, at its shortest hop count.'
+
+  - id: e-graph-cypher-star
+    question: 'In Neo4j''s Cypher, the reachability query is (a {name:''Ada''})-[:KNOWS*]->(b). What is the little star doing?'
+    options:
+      - text: 'It means "one or more KNOWS edges," so the traversal depth is part of the pattern rather than baked into the query''s structure the way a fixed join count is'
+        correct: true
+      - 'It means "exactly one KNOWS edge," the same as a single join'
+      - 'It is a wildcard that matches any relationship type, not just KNOWS'
+      - 'It tells the engine to return the edges instead of the vertices'
+    explain: 'The [:KNOWS*] variable-length edge lets the engine walk the graph to an unknown depth; you can bound it (*1..3) or ask for the shortest path. It is the declarative equivalent of the whole recursive CTE, and it is a built-in because traversal is what the language is for.'
+
+  - id: e-graph-fit
+    question: 'When is a graph the right model, and when is it overkill?'
+    options:
+      - text: 'Right when the data is densely connected and queries traverse to a depth you cannot fix in advance; overkill when relationships are shallow and known, where a foreign key and one join suffice'
+        correct: true
+      - 'Right whenever the data has any relationship at all; overkill only for single-table data'
+      - 'Right for append-only logs; overkill for social networks'
+      - 'Right when you need transactions; overkill when you do not'
+    explain: 'Reach for a graph when the important queries follow connections to depths you cannot write down -- social networks, dependency trees, fraud rings. For shallow, known relationships like "a post has an author," the relational model does it with a foreign key and a single join, and a graph is power you pay for and never use.'
+
+  - id: e-wm-rule
+    question: 'What is the right first question when choosing between relational, document and graph for a dataset?'
+    options:
+      - text: 'How is the data accessed -- what do the relationships look like and how do the hot queries move through them?'
+        correct: true
+      - 'Which model is the most powerful or most modern in general?'
+      - 'What type is the data: text, numbers, or nested objects?'
+      - 'Which database does the team already run in production?'
+    explain: 'All three can store the same facts, so "which is correct" has no answer. The decision follows the access pattern and the relationship shape: a self-contained tree read as a unit wants a document, cross-referenced data queried openly wants relational, variable-depth traversal wants a graph. It is a query-shape decision wearing a data-shape costume.'
+
+  - id: e-wm-shapes
+    question: 'The decision table keys on the relationship shape. Which shape maps to which model?'
+    options:
+      - text: 'Self-contained tree read as a whole to document; many-to-one/many-to-many queried openly to relational; densely connected variable-depth traversal to graph'
+        correct: true
+      - 'Self-contained tree to graph; many-to-many to document; traversal to relational'
+      - 'All nested data to document; all flat data to relational; all text to graph'
+      - 'Small data to document; large data to relational; connected data to graph'
+    explain: 'A self-contained tree with downward links wants the document model''s locality; many-to-one and many-to-many data queried in open-ended ways wants the relational join; densely connected data traversed to a depth you cannot fix wants the graph. Each has a price, and the shape of the relationships is what chooses.'
+
+  - id: e-wm-three-winners
+    question: 'The lesson loads one dataset into Postgres three ways and asks each model its best question. What is the conclusion?'
+    options:
+      - text: 'Three questions over one dataset have three different winners -- there is no best model, only a best fit for a query shape, and a real application usually has more than one shape'
+        correct: true
+      - 'The relational form won all three, proving it is the best default'
+      - 'The three forms gave different answers, proving one of them was wrong'
+      - 'The document form was fastest, so the others are never needed'
+    explain: 'The document wins "give me Ada''s whole resume," the relational form wins "how many people per company," and the graph wins "is Cyd reachable from Ada." Same data, three winners. That is the whole point: pick the model per query shape, and most applications have several.'
+
+  - id: e-wm-polyglot
+    question: 'A product catalog''s dominant query fetches one whole product to render a page, but it also needs "recommend across three degrees of co-purchase." What is the mature design, and what is it called?'
+    options:
+      - text: 'Keep the product as a document for the page render and add a graph (or graph queries) for the co-purchase traversal -- one application, two models, each matched to its access pattern: polyglot persistence'
+        correct: true
+      - 'Migrate the entire catalog to a graph database so one model serves everything'
+      - 'Store the recommendations as a deeper nested array inside each product document'
+      - 'Drop the recommendation feature because it conflicts with the document model'
+    explain: 'A three-degree co-purchase query is a variable-depth traversal the product document cannot serve, but that does not mean abandoning the document that serves the page render well. The mature answer matches each access pattern to its own model within one application -- polyglot persistence -- increasingly inside a single engine as Postgres jsonb and graph layers converge.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start a Postgres container named `pg` from the `postgres:17` image with trust authentication, in the background.'
+    accept:
+      - 'docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17'
+    pattern: '^docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17$'
+    explain: 'Trust auth means no password to juggle inside a lab, and -d returns immediately so the command does not block on the server.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for the `pg` container to accept connections, polling with pg_isready rather than sleeping.'
+    accept:
+      - 'wait-for --timeout 60 "docker exec pg pg_isready -U postgres"'
+      - 'wait-for "docker exec pg pg_isready -U postgres" --timeout 60'
+    pattern: '^wait-for (--timeout 60 "docker exec pg pg_isready -U postgres"|"docker exec pg pg_isready -U postgres" --timeout 60)$'
+    explain: 'pg_isready succeeds only once the server is listening, so a slow image pull becomes a slow pass rather than a flaky failure.'
+
+  - id: e-cmd-pg-isready
+    kind: command
+    question: 'Run the readiness probe itself inside the `pg` container as the postgres user.'
+    accept:
+      - 'docker exec pg pg_isready -U postgres'
+    pattern: '^docker exec pg pg_isready -U postgres$'
+    explain: 'pg_isready returns success only when the server is ready for connections; wait-for wraps this probe to poll until it passes.'
+
+  - id: e-cmd-psql-heredoc
+    kind: command
+    question: 'Open psql in the `pg` container as the postgres user, reading SQL from stdin (so a heredoc can be piped in).'
+    accept:
+      - 'docker exec -i pg psql -U postgres'
+    pattern: '^docker exec -i pg psql -U postgres$'
+    explain: 'The -i flag keeps stdin open, so `docker exec -i pg psql -U postgres <<''SQL'' ... SQL` feeds a whole script in one call.'
+
+  - id: e-cmd-psql-flags
+    kind: command
+    question: 'Invoke psql in the `pg` container reading from stdin, printing tuples only, unaligned, with a pipe as the field separator.'
+    accept:
+      - "docker exec -i pg psql -U postgres -tA -F '|'"
+    pattern: '^docker exec -i pg psql -U postgres -tA -F ''\|''$'
+    explain: 'The -tA flags drop the header, borders and row-count footer, and -F ''|'' sets the column separator, so the output is clean piped columns a check can match exactly.'
+
+  - id: e-cmd-psql-tuples
+    kind: command
+    question: 'Invoke psql in the `pg` container reading from stdin, printing tuples only and unaligned -- no header, borders or row-count footer.'
+    accept:
+      - 'docker exec -i pg psql -U postgres -tA'
+    pattern: '^docker exec -i pg psql -U postgres -tA$'
+    explain: 'The -tA flags strip the header, borders and footer, leaving one clean value per line, which is the form the graph-traversal checks read.'
+
+  - id: e-cmd-read-doc
+    kind: command
+    question: 'Read the whole resume document for id 1 out of the `resume` table, tuples-only, in one lookup.'
+    accept:
+      - 'docker exec -i pg psql -U postgres -tA -c "SELECT doc FROM resume WHERE id = 1"'
+      - 'docker exec -i pg psql -U postgres -tA -c "SELECT doc FROM resume WHERE id=1"'
+    pattern: '^docker exec -i pg psql -U postgres -tA -c "SELECT doc FROM resume WHERE id ?= ?1"$'
+    explain: 'The whole nested resume is one jsonb value in one row, so reading it is a single lookup with no join -- the locality the document model is built for.'
+
+  - id: e-cmd-read-doc-name
+    kind: command
+    question: 'Read just the `name` field out of the resume document for id 1, tuples-only.'
+    accept:
+      - "docker exec -i pg psql -U postgres -tA -c \"SELECT doc->>'name' FROM resume WHERE id = 1\""
+      - "docker exec -i pg psql -U postgres -tA -c \"SELECT doc->>'name' FROM resume WHERE id=1\""
+    pattern: '^docker exec -i pg psql -U postgres -tA -c "SELECT doc->>''name'' FROM resume WHERE id ?= ?1"$'
+    explain: 'The ->> operator reads a jsonb field as text, reaching into the document by key without unnesting or joining.'
+
+  - id: e-cmd-rename-company
+    kind: command
+    question: 'In the normalized schema, rename the company with id 1 to `AcmeCorp` -- the one-row update that a rename costs.'
+    accept:
+      - "docker exec pg psql -U postgres -c \"UPDATE company SET name = 'AcmeCorp' WHERE id = 1\""
+      - "docker exec pg psql -U postgres -c \"UPDATE company SET name='AcmeCorp' WHERE id=1\""
+    pattern: '^docker exec pg psql -U postgres -c "UPDATE company SET name ?= ?''AcmeCorp'' WHERE id ?= ?1;?"$'
+    explain: 'Because the name lives once in the company row, a rename is a single UPDATE and every join to it reads the new value -- the opposite of the document model''s rewrite-every-copy anomaly.'
+
+  - id: e-cmd-rm-pg
+    kind: command
+    question: 'Tear down the `pg` container when the lab is done.'
+    accept:
+      - 'docker rm -f pg'
+    pattern: '^docker rm -f pg$'
+    explain: 'docker rm -f stops and removes the container in one step, so the next lab starts from a clean slate.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module's labs in a single Postgres -- the normalized relational
+    schema, the resume as a document and as tables, and the property graph -- and the checks assert
+    invariants over the data you load, not values that vary with the sandbox.
+  setup: docker pull -q postgres:17
+  tasks:
+    - id: p-relational-join
+      title: "Normalize, join, and prove the fact lives in one place"
+      goal: |
+        The setup has started a Postgres container named `pg` (trust auth, ready) with an empty
+        database. Work entirely through `docker exec -i pg psql -U postgres`.
+
+        1. Create three tables: `company(id int primary key, name text not null, hq text not null)`,
+           `person(id int primary key, name text not null)`, and
+           `position(id int primary key, person_id int not null references person(id),
+           company_id int not null references company(id), title text not null)`.
+        2. Insert: companies `(1,'Acme','Portland')`, `(2,'Globex','Austin')`; people `(1,'Ada')`,
+           `(2,'Ber')`; positions `(1,1,1,'Engineer')`, `(2,1,2,'Architect')`, `(3,2,1,'Engineer')`.
+
+        The checks run the join, a rename, and an orphan insert for you. Everything is deterministic --
+        invariants over the data you insert, not values that vary with the sandbox.
+      hints:
+        - "You can pipe a heredoc straight in: `docker exec -i pg psql -U postgres <<'SQL' ... SQL`."
+        - "Store the company name once in the company row, never copied into position; the person_id and company_id are the relationships."
+        - "Use -tA -F '|' on the query checks so there are no borders or row-count footer, only the piped columns."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for --timeout 60 "docker exec pg pg_isready -U postgres"
+      checks:
+        - name: "the three positions join cleanly to people and companies"
+          run: docker exec -i pg psql -U postgres -tA -F '|' -c "SELECT p.name, po.title, c.name FROM position po JOIN person p ON p.id=po.person_id JOIN company c ON c.id=po.company_id ORDER BY p.name, c.name"
+          expect: |
+            Ada|Engineer|Acme
+            Ada|Architect|Globex
+            Ber|Engineer|Acme
+        - name: "a rename touches one row and every join picks it up"
+          run: docker exec -i pg psql -U postgres -tA -c "UPDATE company SET name='AcmeCorp' WHERE id=1; SELECT count(*) FROM position po JOIN company c ON c.id=po.company_id WHERE c.name='AcmeCorp'" | tail -1
+          expect: "2"
+        - name: "the foreign key refuses an orphan position"
+          run: docker exec -i pg psql -U postgres -c "INSERT INTO position VALUES (9,1,99,'Ghost')" 2>&1 | grep -o "violates foreign key constraint"
+          expect: violates foreign key constraint
+      solution: |
+        docker exec -i pg psql -U postgres <<'SQL'
+        CREATE TABLE company (id int PRIMARY KEY, name text NOT NULL, hq text NOT NULL);
+        CREATE TABLE person (id int PRIMARY KEY, name text NOT NULL);
+        CREATE TABLE position (
+          id int PRIMARY KEY,
+          person_id int NOT NULL REFERENCES person(id),
+          company_id int NOT NULL REFERENCES company(id),
+          title text NOT NULL
+        );
+        INSERT INTO company VALUES (1,'Acme','Portland'),(2,'Globex','Austin');
+        INSERT INTO person VALUES (1,'Ada'),(2,'Ber');
+        INSERT INTO position VALUES (1,1,1,'Engineer'),(2,1,2,'Architect'),(3,2,1,'Engineer');
+        SQL
+
+    - id: p-document-two-shapes
+      title: "Model a resume as a document and as tables"
+      goal: |
+        The setup has started a Postgres container `pg` (trust auth, ready). Through
+        `docker exec -i pg psql -U postgres`, model the same resume both ways.
+
+        1. Create `resume(id int primary key, doc jsonb not null)` and insert one row with `id=1` whose
+           `doc` has `"name": "Ada"` and a `"positions"` array of two objects, each with `title`,
+           `company` and `year`: Engineer/Acme/2019 and Architect/Globex/2022.
+        2. Create the normalized pair `person(id int primary key, name text not null)` and
+           `position(id int primary key, person_id int not null references person(id), title text not
+           null, company text not null, year int not null)`, and insert the same two positions for
+           person 1 (Ada): `(1,1,'Engineer','Acme',2019)` and `(2,1,'Architect','Globex',2022)`.
+
+        The checks read the whole person from the document in one lookup, reassemble it from the tables
+        with a join, and count Acme mentions in the embedded form. These are invariants over the data
+        you insert.
+      hints:
+        - "A jsonb literal is a quoted JSON string in the INSERT; `doc->>'name'` reads a text field, `doc->'positions'` reads the array."
+        - "`jsonb_array_length(doc->'positions')` counts the embedded positions without a join."
+        - "To count Acme mentions, unnest with `jsonb_array_elements(doc->'positions')` and filter on `->>'company'`."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for --timeout 60 "docker exec pg pg_isready -U postgres"
+      checks:
+        - name: "the document holds the whole resume and reads in one lookup"
+          run: docker exec -i pg psql -U postgres -tA -F '|' -c "SELECT doc->>'name', jsonb_array_length(doc->'positions') FROM resume WHERE id=1"
+          expect: "Ada|2"
+        - name: "the normalized form reassembles the same positions with a join"
+          run: docker exec -i pg psql -U postgres -tA -F '|' -c "SELECT p.name, po.title, po.company FROM person p JOIN position po ON po.person_id=p.id WHERE p.id=1 ORDER BY po.year"
+          expect: |
+            Ada|Engineer|Acme
+            Ada|Architect|Globex
+        - name: "counting a shared entity in the embedded form means unnesting every document"
+          run: docker exec -i pg psql -U postgres -tA -c "SELECT count(*) FROM resume, jsonb_array_elements(doc->'positions') pos WHERE pos->>'company'='Acme'"
+          expect: "1"
+      solution: |
+        docker exec -i pg psql -U postgres <<'SQL'
+        CREATE TABLE resume (id int PRIMARY KEY, doc jsonb NOT NULL);
+        INSERT INTO resume VALUES (1, '{
+          "name": "Ada",
+          "positions": [
+            {"title": "Engineer",  "company": "Acme",   "year": 2019},
+            {"title": "Architect", "company": "Globex", "year": 2022}
+          ]
+        }');
+        CREATE TABLE person (id int PRIMARY KEY, name text NOT NULL);
+        CREATE TABLE position (
+          id int PRIMARY KEY, person_id int NOT NULL REFERENCES person(id),
+          title text NOT NULL, company text NOT NULL, year int NOT NULL
+        );
+        INSERT INTO person VALUES (1,'Ada');
+        INSERT INTO position VALUES (1,1,'Engineer','Acme',2019),(2,1,'Architect','Globex',2022);
+        SQL
+
+    - id: p-graph-reach
+      title: "Walk a graph to arbitrary depth"
+      goal: |
+        The setup has started a Postgres container `pg` (trust auth, ready). Through
+        `docker exec -i pg psql -U postgres`, build a property graph and traverse it.
+
+        1. Create `vertex(id int primary key, label text not null)` and
+           `edge(src int not null references vertex(id), dst int not null references vertex(id),
+           type text not null)`.
+        2. Insert five vertices: `(1,'Ada')`, `(2,'Ber')`, `(3,'Cyd')`, `(4,'Dot')`, `(5,'Eve')`.
+        3. Insert five KNOWS edges forming two paths from Ada to Dot: `1->2`, `2->3`, `3->4` (the
+           three-hop path through Ber and Cyd) and `1->5`, `5->4` (the two-hop path through Eve).
+
+        The checks run a two-fixed-join query (reaches exactly two hops) and a recursive CTE (reaches
+        every depth and reports the shortest). These are invariants over the graph you build.
+      hints:
+        - "The edge table is generic: src, dst, type. Direction matters -- insert the edges exactly as listed."
+        - "A RECURSIVE CTE seeds with Ada and zero hops, then `SELECT e.dst, hops+1 FROM reach JOIN edge ON edge.src = reach.id`, combined with UNION so it terminates."
+        - "GROUP BY the vertex and take min(hops) to report the shortest distance when a vertex is reachable more than one way."
+      setup: |
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+        wait-for --timeout 60 "docker exec pg pg_isready -U postgres"
+      checks:
+        - name: "two fixed joins reach exactly the two-hop vertices"
+          run: docker exec -i pg psql -U postgres -tA -c "SELECT DISTINCT v2.label FROM edge e1 JOIN edge e2 ON e2.src=e1.dst JOIN vertex v2 ON v2.id=e2.dst WHERE e1.src=1 ORDER BY v2.label"
+          expect: |
+            Cyd
+            Dot
+        - name: "the recursive walk reaches every vertex at its shortest hop count"
+          run: docker exec -i pg psql -U postgres -tA -F '|' -c "WITH RECURSIVE reach(id,hops) AS (SELECT 1,0 UNION SELECT e.dst, r.hops+1 FROM reach r JOIN edge e ON e.src=r.id) SELECT v.label, min(reach.hops) FROM reach JOIN vertex v ON v.id=reach.id WHERE reach.id<>1 GROUP BY v.label ORDER BY min(reach.hops), v.label"
+          expect: |
+            Ber|1
+            Eve|1
+            Cyd|2
+            Dot|2
+        - name: "Dot is reachable, at shortest distance 2 (not 3)"
+          run: docker exec -i pg psql -U postgres -tA -c "WITH RECURSIVE reach(id,hops) AS (SELECT 1,0 UNION SELECT e.dst, r.hops+1 FROM reach r JOIN edge e ON e.src=r.id) SELECT min(hops) FROM reach WHERE id=4"
+          expect: "2"
+      solution: |
+        docker exec -i pg psql -U postgres <<'SQL'
+        CREATE TABLE vertex (id int PRIMARY KEY, label text NOT NULL);
+        CREATE TABLE edge (
+          src int NOT NULL REFERENCES vertex(id),
+          dst int NOT NULL REFERENCES vertex(id),
+          type text NOT NULL
+        );
+        INSERT INTO vertex VALUES (1,'Ada'),(2,'Ber'),(3,'Cyd'),(4,'Dot'),(5,'Eve');
+        INSERT INTO edge VALUES (1,2,'KNOWS'),(2,3,'KNOWS'),(3,4,'KNOWS'),(1,5,'KNOWS'),(5,4,'KNOWS');
+        SQL

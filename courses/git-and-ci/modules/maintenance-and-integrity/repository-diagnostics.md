@@ -1,7 +1,7 @@
 ---
 id: repository-diagnostics
 title: "Repository diagnostics"
-summary: "Git can describe a repository for you: `git repo info` and `git repo structure` print facts, `git bugreport` fills in a form, and `git diagnose` packs an archive. Each one reveals more than the last, and the most useful one puts your config file — identity, remote URL and all — into a zip you were about to email. This lesson collects all four and then reads them the way the person receiving them would."
+summary: "Git can describe a repository for you: `git repo info` and `git repo structure` print facts, `git bugreport` fills in a form, and `git diagnose` packs an archive. Each one reveals more than the last, and the most useful one puts your config file (identity, remote URL and all) into a zip you were about to email. This lesson collects all four and then reads them the way the person receiving them would."
 minutes: 85
 objectives:
   - "Print machine-readable repository facts with `git repo info --all`"
@@ -9,7 +9,7 @@ objectives:
   - "Write a `git bugreport` with a fixed filename and identify its two sections"
   - "Show that a bug report carries no identity, remote or path by default"
   - "Collect `git diagnose` in stats mode and list the three files it archives"
-  - "Collect it in all mode and see which parts of `.git` are added — and which are not"
+  - "Collect it in all mode and see which parts of `.git` are added, and which are not"
   - "Find a credential inside a diagnostics archive with a single scan"
   - "Redact at the source and prove the next archive is clean"
 sources:
@@ -77,7 +77,7 @@ objects.blobs.count=8
 objects.tags.count=0
 ```
 
-`git repo info` answers questions about how the repository is laid out: not bare, not shallow, SHA-1 objects, `files` reference backend. `git repo structure` counts what is in it — one branch, no tags, twenty-one reachable objects split into six commits, seven trees and eight blobs, with inflated and on-disk sizes for each kind.
+`git repo info` answers questions about how the repository is laid out: not bare, not shallow, SHA-1 objects, `files` reference backend. `git repo structure` counts what is in it. One branch, no tags, twenty-one reachable objects split into six commits, seven trees and eight blobs, with inflated and on-disk sizes for each kind.
 
 The table is for reading. `--format=keyvalue` is for scripts, and it is the same numbers with names you can `grep` for. Neither command prints a path, an author, a remote or a file name, which makes them the two commands you can paste into a public issue without reading them first.
 
@@ -119,9 +119,9 @@ $ grep -c "labpass" ../out/git-bugreport-lesson.txt
 
 `git bugreport` writes a template with the questions a maintainer will ask anyway, then appends what it knows about the build. `-o` chooses the directory and `-s` the filename suffix, which is how this report is called `git-bugreport-lesson.txt` instead of carrying a timestamp. The command opens the file in an editor when it finishes, so a scripted run needs `GIT_EDITOR=true`, as here.
 
-Two sections follow the questionnaire. `[System Info]` is the build: version, architecture, hash implementations, the kernel string, compiler and libc. `[Enabled Hooks]` lists the hooks that would actually run — `pre-commit` here, because this repository has one installed.
+Two sections follow the questionnaire. `[System Info]` is the build: version, architecture, hash implementations, the kernel string, compiler and libc. `[Enabled Hooks]` lists the hooks that would actually run, `pre-commit` here, because this repository has one installed.
 
-The last two commands are the ones worth remembering. The report contains no identity and no credential: the counts are zero. A bug report is the safe thing to attach, and Git says so in the file — *you can delete any lines you don't wish to share* — because the review is still yours to do.
+The last two commands are the ones worth remembering. The report contains no identity and no credential: the counts are zero. A bug report is the safe thing to attach, and Git says so in the file (*you can delete any lines you don't wish to share*) because the review is still yours to do.
 
 ## Diagnostics, the narrow version
 
@@ -176,7 +176,7 @@ $ unzip -Z1 ../all/git-diagnostics-lesson.zip | grep -c "^.git/objects/"
 0
 ```
 
-`--mode=all` adds the contents of `.git` itself: the config, the index, `HEAD`, the reflogs, and every file in `hooks` — twenty-six entries here against the three from stats mode.
+`--mode=all` adds the contents of `.git` itself: the config, the index, `HEAD`, the reflogs, and every file in `hooks`, twenty-six entries here against the three from stats mode.
 
 One thing it does not add is `objects`. The last command counts zero entries under `.git/objects/`, which is why an archive of a large repository stays small and why none of your file contents travel in it. What travels instead is metadata: branch names, file names in the index, the hooks somebody wrote, and the config.
 
@@ -193,7 +193,7 @@ $ unzip -p ../all/git-diagnostics-lesson.zip "*" 2>/dev/null | grep -c labpass
 1
 ```
 
-There it is. The config in the archive carries the author identity on line 8 and, on line 10, a remote URL with a password in it. One scan over every file in the archive finds it, and that scan — `unzip -p <archive> "*"` piped into a search for whatever you must not share — is the review step that turns `--mode=all` from a liability into a tool.
+There it is. The config in the archive carries the author identity on line 8 and, on line 10, a remote URL with a password in it. One scan over every file in the archive finds it, and that scan (`unzip -p <archive> "*"` piped into a search for whatever you must not share) is the review step that turns `--mode=all` from a liability into a tool.
 
 Remote URLs are the usual offender, because a URL with credentials in it works, so people keep them. Index entries and reflogs are the next: file names from a private tree and branch names like `fix-for-customer-acme` say a great deal about work nobody agreed to publish.
 
@@ -312,7 +312,7 @@ title: Look inside the archives
 goal: |
   Work in `~/lab/maintenance-and-integrity/archive/yard`.
 
-  Collect diagnostics twice — once in the default mode into `../stats` and once in all mode into `../all`, both with the filename suffix `check` — then describe the two archives. Write four files in the directory above the yard:
+  Collect diagnostics twice (once in the default mode into `../stats` and once in all mode into `../all`, both with the filename suffix `check`), then describe the two archives. Write four files in the directory above the yard:
 
   - `../stats.txt`: the number of entries in the stats archive;
   - `../config.txt`: the number of entries in the all archive whose name is `.git/config`;
@@ -399,11 +399,11 @@ solution: |
 id: diag-which-to-attach
 question: "A maintainer asks for information about a repository you cannot share the contents of. Which collection is safe to attach without reading it first?"
 options:
-  - text: "`git repo info` and `git repo structure` — counts, sizes and layout, with no paths, identities, remotes or file names"
+  - text: "`git repo info` and `git repo structure`: counts, sizes and layout, with no paths, identities, remotes or file names"
     correct: true
   - text: "`git diagnose --mode=stats`, because stats mode never copies files out of `.git`"
   - text: "`git bugreport`, because it asks you to fill in the answers yourself"
-  - text: "Any of them — none of these commands reads repository configuration"
+  - text: "Any of them: none of these commands reads repository configuration"
 explain: |
   The `git repo` subcommands print facts about shape and size and nothing else. A bug report is close behind and usually fine, but it still lists your enabled hooks and build details, so it deserves the read-through its own text asks for. Stats-mode diagnostics already carry the absolute path of the repository, and all-mode carries the config.
 ```
@@ -412,13 +412,13 @@ explain: |
 id: diag-all-mode-objects
 question: "An all-mode diagnostics archive of a repository with two gigabytes of history comes out at a few hundred kilobytes. Why?"
 options:
-  - text: "`.git/objects` is not copied — the archive takes config, index, refs, logs and hooks, plus statistics about the objects"
+  - text: "`.git/objects` is not copied: the archive takes config, index, refs, logs and hooks, plus statistics about the objects"
     correct: true
   - text: "The objects are included but deduplicated against the pack index"
   - text: "All mode stores only objects changed in the last thirty days"
   - text: "Zip compresses packs extremely well, since they are already delta-encoded"
 explain: |
-  All mode is about the repository's configuration and state, not its content. That keeps the archive small and keeps your file contents out of it, but everything that describes the work — branch names, the index's file list, hooks, remotes — is in there.
+  All mode is about the repository's configuration and state, not its content. That keeps the archive small and keeps your file contents out of it, but everything that describes the work (branch names, the index's file list, hooks, remotes) is in there.
 ```
 
 ```quiz
@@ -429,7 +429,7 @@ options:
     correct: true
   - text: "Unzip the archive, edit the config, zip it back up and send that"
   - text: "Collect in stats mode instead, which never includes the config"
-  - text: "Send it anyway — the archive is only readable by the maintainer you send it to"
+  - text: "Send it anyway: the archive is only readable by the maintainer you send it to"
 explain: |
   Editing the archive leaves the password where it was, so the next archive, the next backup and anybody with read access to the directory still has it. Moving the credential out of the URL and into a helper fixes the archive as a side effect. Stats mode avoids this particular leak but also avoids the information the maintainer asked for.
 ```
@@ -438,11 +438,11 @@ explain: |
 id: diag-scan-step
 question: "Which command reviews a whole diagnostics archive for a string you must not share?"
 options:
-  - text: "`unzip -p <archive> \"*\" | grep -c <string>` — every entry written to standard output and searched in one pass"
+  - text: "`unzip -p <archive> \"*\" | grep -c <string>`: every entry written to standard output and searched in one pass"
     correct: true
-  - text: "`unzip -Z1 <archive> | grep <string>` — the entry listing contains each file's contents"
+  - text: "`unzip -Z1 <archive> | grep <string>`: the entry listing contains each file's contents"
   - text: "`git diagnose --check <string>`, which refuses to write an archive that matches"
   - text: "`zipgrep` only; `unzip` cannot read entries without extracting them to disk"
 explain: |
-  `unzip -p` writes entries to standard output, and a wildcard selects all of them, so one pipeline reads the archive without unpacking it anywhere. `unzip -Z1` lists names only — useful for seeing *that* `.git/config` is in there, not for seeing what it says.
+  `unzip -p` writes entries to standard output, and a wildcard selects all of them, so one pipeline reads the archive without unpacking it anywhere. `unzip -Z1` lists names only, useful for seeing *that* `.git/config` is in there, not for seeing what it says.
 ```

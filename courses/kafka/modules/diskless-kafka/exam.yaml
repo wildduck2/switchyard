@@ -1,0 +1,305 @@
+id: diskless-kafka-exam
+title: "[[diskless-kafka]] exam: Diskless Kafka"
+intro: |
+  The theory part asks about the cost of replication across zones, the diskless write and read paths, the latency trade and the products and proposals. The practical part asks you to measure replication's copies on the three-node cluster, measure the producer's half of the latency trade with its metrics, and work out a cross-zone bill.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-copies
+    question: 'A topic has replication factor 3 and receives 1 GB. How many bytes do its replicas hold in all, once caught up?'
+    options:
+      - 'About 1 GB'
+      - text: 'About 3 GB, three byte-identical copies'
+        correct: true
+      - 'About 1.5 GB'
+      - 'It depends on acks'
+    explain: 'Followers append the leader''s batches unchanged.'
+
+  - id: e-cross-repl
+    question: 'Three brokers in three zones, replication factor 3, one replica per zone. How many GB do followers fetch across zones per GB produced?'
+    options:
+      - '0'
+      - '1'
+      - text: '2'
+        correct: true
+      - '3'
+    explain: 'Two followers, both in other zones.'
+
+  - id: e-cross-prod
+    question: 'Producers are spread evenly over three zones and every partition has one leader. What share of produce traffic crosses a zone?'
+    options:
+      - 'None'
+      - 'One third'
+      - text: 'Two thirds'
+        correct: true
+      - 'All of it'
+    explain: 'The leader is in the producer''s zone one time in three.'
+
+  - id: e-fff
+    question: 'What does follower fetching (KIP-392) need to keep consumer reads in their zone?'
+    options:
+      - 'Only `client.rack` on the consumers'
+      - text: '`broker.rack` on the brokers, `client.rack` on the consumers, and a rack-aware `replica.selector.class`'
+        correct: true
+      - 'Replication factor 1'
+      - 'Tiered storage'
+    explain: 'The default selector returns the leader.'
+
+  - id: e-prices
+    question: 'According to KIP-1150, which major cloud does not charge for cross-AZ traffic?'
+    options:
+      - 'AWS'
+      - 'Google Cloud'
+      - text: 'Azure'
+        correct: true
+      - 'None of them'
+    explain: 'AWS 0.02$ per GiB and Google Cloud 0.01$ per GiB, as the KIP quotes them.'
+
+  - id: e-sequencer
+    question: 'In classic Kafka, who sets a batch''s base offset?'
+    options:
+      - 'The producer'
+      - text: 'The partition leader, when it appends the batch'
+        correct: true
+      - 'The controller'
+      - 'The consumer'
+    explain: 'Which is why every write goes to the leader.'
+
+  - id: e-sequencer-diskless
+    question: 'In the KIP-1163 and KIP-1164 design, who assigns offsets to diskless batches?'
+    options:
+      - 'The broker that received the produce'
+      - text: 'The Diskless Coordinator, when the broker commits the uploaded object''s batches'
+        correct: true
+      - 'The object store'
+      - 'The producer'
+    explain: 'Offsets are assigned during DisklessCommitFile.'
+
+  - id: e-shared
+    question: 'What does a diskless broker upload at the end of each commit interval?'
+    options:
+      - 'One object per partition'
+      - text: 'One shared object holding batches of many partitions'
+        correct: true
+      - 'A copy of its local segments'
+      - 'Only metadata'
+    explain: 'Fewer, larger PUTs; the objects are merged into per-partition ones later.'
+
+  - id: e-ack
+    question: 'A producer with acks=1 writes to an Aiven diskless topic. When is it acknowledged?'
+    options:
+      - 'When the broker has it in memory'
+      - 'When one follower has it'
+      - text: 'Only after the data is stored in object storage, whatever acks says'
+        correct: true
+      - 'Never; acks=1 is refused'
+    explain: 'There are no followers to wait for.'
+
+  - id: e-isr
+    question: 'What is the ISR of a diskless partition in KIP-1163?'
+    options:
+      - 'All replicas'
+      - 'The leader only'
+      - text: 'Empty is valid and healthy: diskless replicas are never in the ISR'
+        correct: true
+      - 'The coordinator'
+    explain: 'Replicas exist for caching and client placement.'
+
+  - id: e-tiered
+    question: 'Why does Kafka''s tiered storage (KIP-405) not remove the cross-zone replication bill?'
+    options:
+      - 'It is not supported in KRaft'
+      - text: 'Writes still go to the leader and are replicated to followers on local disks before closed segments are uploaded'
+        correct: true
+      - 'It uploads every segment three times'
+      - 'It only works on Azure'
+    explain: 'It cuts disk cost, not replication traffic.'
+
+  - id: e-latency-kip
+    question: 'What produce latency does KIP-1163 aim for?'
+    options:
+      - 'P50 ~5 ms'
+      - 'P50 ~50 ms'
+      - text: 'P50 ~500 ms, P99 ~1-2 s'
+        correct: true
+      - 'P99 ~10 s'
+    explain: 'The buffer is up to 250 ms or 4 MiB, then a PUT and a commit.'
+
+  - id: e-half
+    question: 'At a fixed rate where batches never fill, how long does a record wait in the producer on average with linger.ms=L?'
+    options:
+      - 'L'
+      - text: 'About L / 2'
+        correct: true
+      - '2L'
+      - 'Nothing'
+    explain: 'Records arrive evenly through each batch''s window. The producer metric record-queue-time-avg reads about L instead, because it times each batch from its first record.'
+
+  - id: e-batchsize
+    question: 'You measure linger.ms=1000 at 300 records/s of 200 bytes with the default batch.size of 16384. What goes wrong?'
+    options:
+      - 'Nothing'
+      - text: 'Batches fill in about a quarter of a second and are sent before the linger runs out, so the 1000 ms is never applied'
+        correct: true
+      - 'The producer refuses the setting'
+      - 'Records are lost'
+    explain: 'A batch is sent at whichever limit comes first.'
+
+  - id: e-puts
+    question: 'A diskless cluster of 4 brokers uploads one object per broker every 250 ms. How many PUTs a day?'
+    options:
+      - '345,600'
+      - text: '1,382,400'
+        correct: true
+      - '86,400'
+      - '5,529,600'
+    explain: '4 x 86400 x 4.'
+
+  - id: e-warpstream
+    question: 'Which statement about WarpStream is right?'
+    options:
+      - 'It is a fork of Kafka under Apache 2.0'
+      - text: 'Its stateless agents run in the customer''s cloud and its metadata in WarpStream''s control plane; Confluent acquired it in 2024'
+        correct: true
+      - 'It has no transactions'
+      - 'It stores data on agents'' disks'
+    explain: 'Its docs state transaction and EOS support, and compaction with limits.'
+
+  - id: e-automq
+    question: 'What WAL does AutoMQ''s open-source edition support?'
+    options:
+      - 'EBS only'
+      - 'NFS only'
+      - text: 'Only S3-compatible storage, with latency in the hundreds of milliseconds'
+        correct: true
+      - 'Local disks'
+    explain: 'The commercial editions add EBS and NFS WALs.'
+
+  - id: e-aiven-limits
+    question: 'Which features does Aiven list as unsupported on its diskless topics?'
+    options:
+      - text: 'Transactions'
+        correct: true
+      - text: 'Compacted topics'
+        correct: true
+      - 'Consumer groups'
+      - 'Ordering within a partition'
+    explain: 'Also Kafka Streams state stores, and switching back to classic.'
+
+  - id: e-kip-state
+    kind: command
+    question: 'Type the state KIP-1150 has on its wiki page, as one lowercase word.'
+    accept: [accepted]
+    pattern: '^accepted$'
+    placeholder: state
+
+  - id: e-pick
+    question: 'Which workload is the better fit for a diskless design?'
+    options:
+      - 'A payment service needing p99 under 20 ms and transactions'
+      - text: 'High-volume logs on AWS across three zones, read by an indexer that tolerates seconds of delay'
+        correct: true
+      - 'A compacted profile table on a product that does not support compaction'
+      - 'A cluster on your own hardware with free networking'
+    explain: 'Latency-tolerant, high-volume, cross-zone billed traffic is where diskless pays.'
+
+practical:
+  intro: |
+    Three tasks. The first two run on the three-node cluster; start it with `klab cluster` if it is not running, and run one tool at a time. The third is worked out on paper and written to a file.
+  tasks:
+    - id: p-copies
+      title: Measure the copies
+      goal: |
+        On the three-node cluster, create the topic `exam-rf3` with 1 partition and replication factor 3 and the topic `exam-rf1` with 1 partition and replication factor 1. Write 4000 records of 1000 bytes to each with `kafka-producer-perf-test.sh` and `acks=all`. Then write `~/lab/exam/copies.txt` with two lines built from `kafka-log-dirs.sh`, `exam-rf1 N replicas` then `exam-rf3 N replicas`, where N is the number of replicas the tool reports.
+      setup: |
+        @include shared/diskless.sh
+        labdir exam
+        rm -f /home/learner/lab/exam/copies.txt
+        cluster_up
+        for t in exam-rf1 exam-rf3; do kafka-topics.sh --bootstrap-server $B3 --delete --if-exists --topic $t >/dev/null 2>&1 || true; done
+        i=0
+        while [ "$i" -lt 30 ] && kafka-topics.sh --bootstrap-server $B3 --list 2>/dev/null | grep -qE '^exam-rf[13]$'; do i=$((i + 1)); sleep 1; done
+      hints:
+        - "`kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe --topic-list exam-rf3 | tail -1 | grep -o '\"size\":[0-9]*' | wc -l`"
+      checks:
+        - name: both topics hold 4000 records
+          run: for t in exam-rf1 exam-rf3; do kafka-get-offsets.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --topic $t 2>/dev/null; done
+          expect: |
+            exam-rf1:0:4000
+            exam-rf3:0:4000
+        - name: exam-rf3 has three replicas of the same size
+          run: "kafka-log-dirs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic-list exam-rf3 2>/dev/null | tail -1 | grep -o '\"size\":[0-9]*' | sort | uniq -c | awk '{print $1}'"
+          expect: "3"
+          within: 30
+        - name: copies.txt has the two lines
+          run: cat /home/learner/lab/exam/copies.txt
+          expect: |
+            exam-rf1 1 replicas
+            exam-rf3 3 replicas
+      solution: |
+        mkdir -p ~/lab/exam
+        klab status | grep -q '^cluster node' || klab cluster
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-rf3 --partitions 1 --replication-factor 3
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-rf1 --partitions 1 --replication-factor 1
+        for t in exam-rf1 exam-rf3; do kafka-producer-perf-test.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --topic $t --num-records 4000 --record-size 1000 --throughput -1 --command-property acks=all | tail -1; done
+        for t in exam-rf1 exam-rf3; do echo "$t $(kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe --topic-list $t | tail -1 | grep -o '"size":[0-9]*' | wc -l | tr -d ' ') replicas"; done > ~/lab/exam/copies.txt
+
+    - id: p-linger
+      title: Measure what lingering buys
+      goal: |
+        On the three-node cluster, create the topic `exam-linger` with 1 partition, replication factor 3 and `min.insync.replicas=2`. Run `kafka-producer-perf-test.sh` on it twice, `linger.ms=0` then `linger.ms=500`: each 2000 records of 200 bytes at 200 records a second, the first 400 as warm-up, `acks=all`, `batch.size=1048576`, and `--print-metrics`. Save, for each run in that order, its steady-state summary line (the one that begins `1600 steady state records sent`) and its `producer-metrics:records-per-request-avg:` line to `~/lab/exam/linger.txt` (four lines; the tool's `In steady state.` marker may be left in or out).
+      setup: |
+        @include shared/diskless.sh
+        labdir exam
+        rm -f /home/learner/lab/exam/linger.txt
+        cluster_up
+        kafka-topics.sh --bootstrap-server $B3 --delete --if-exists --topic exam-linger >/dev/null 2>&1 || true
+        i=0
+        while [ "$i" -lt 30 ] && kafka-topics.sh --bootstrap-server $B3 --list 2>/dev/null | grep -qx exam-linger; do i=$((i + 1)); sleep 1; done
+      hints:
+        - "`--warmup-records 400 --command-property acks=all linger.ms=$l batch.size=1048576 --print-metrics`"
+        - "`grep -E 'steady state records|^producer-metrics:records-per-request-avg:'`"
+      checks:
+        - name: exam-linger has 3 replicas and min.insync.replicas=2
+          run: "kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic exam-linger 2>/dev/null | grep -oE 'ReplicationFactor: [0-9]+|min\\.insync\\.replicas=[0-9]+'"
+          expect: |
+            ReplicationFactor: 3
+            min.insync.replicas=2
+        - name: a steady-state line, then its records-per-request line, twice
+          run: "awk '{ if ($0 == \"In steady state.\") next; if ($0 ~ /^1600 steady state records sent, .* 99\\.9th\\.$/) print \"perf\"; else if ($0 ~ /^producer-metrics:records-per-request-avg:/) print \"metric\"; else print \"other\" }' /home/learner/lab/exam/linger.txt"
+          expect: |
+            perf
+            metric
+            perf
+            metric
+        - name: exam-linger holds the records of both runs
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --topic exam-linger 2>/dev/null
+          expect: "exam-linger:0:4000"
+      solution: |
+        mkdir -p ~/lab/exam
+        klab status | grep -q '^cluster node' || klab cluster
+        kafka-topics.sh --bootstrap-server localhost:9092 --create --topic exam-linger --partitions 1 --replication-factor 3 --config min.insync.replicas=2
+        for l in 0 500; do kafka-producer-perf-test.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --topic exam-linger --num-records 2000 --record-size 200 --throughput 200 --warmup-records 400 --command-property acks=all linger.ms=$l batch.size=1048576 --print-metrics | grep -E 'steady state records|^producer-metrics:records-per-request-avg:'; done > ~/lab/exam/linger.txt
+
+    - id: p-bill
+      title: Work out a cross-zone bill
+      goal: |
+        A cluster has three brokers in three zones, a topic with replication factor 3 (one replica per zone), and producers and two consumer groups spread evenly over the zones. In one day the producers write **30 GB**. Write `~/lab/exam/bill.txt` with four lines, in this order, each `name=GB` as a whole number: `classic=` the GB that cross a zone with consumers reading from leaders; `follower_fetch=` the same with both groups fetching from replicas in their own zone; `replication=` the part of either that is follower replication; `diskless=` the GB of broker-to-broker replication in a diskless design.
+      setup: |
+        mkdir -p /home/learner/lab/exam
+        rm -f /home/learner/lab/exam/bill.txt
+      hints:
+        - "Producers: 2/3 of 30. Replication: 2 x 30. Each group reading from leaders: 2/3 of 30."
+      checks:
+        - name: bill.txt has the four numbers
+          run: cat /home/learner/lab/exam/bill.txt
+          expect: |
+            classic=120
+            follower_fetch=80
+            replication=60
+            diskless=0
+      solution: |
+        mkdir -p ~/lab/exam
+        printf '%s\n' classic=120 follower_fetch=80 replication=60 diskless=0 > ~/lab/exam/bill.txt

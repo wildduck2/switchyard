@@ -19,6 +19,14 @@ import { SetupProgress } from "./setup-progress"
 import { lessonSandboxHref } from "./setup"
 import { terminalFocus } from "./terminal-focus"
 
+/**
+ * The terminal and the editor sit on top of each other and cross-fade when one is picked, or when
+ * Run takes the dock from the editor to the terminal it types into. The one behind is hidden, not
+ * unmounted, and takes no clicks while it fades.
+ */
+const PANE = "absolute inset-0 transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none"
+const PANE_BEHIND = "pointer-events-none invisible opacity-0"
+
 const Terminal = lazy(() => import("./terminal").then((m) => ({ default: m.Terminal })))
 
 function IconAction({ label, onClick, children, disabled }: { label: string; onClick?: () => void; children: React.ReactNode; disabled?: boolean }) {
@@ -118,14 +126,12 @@ export function TerminalDock({
     terminalFocus.ask(termId(n, shell))
   }
 
-  // "Run" on a code block switches to the node it runs on, whose terminal it types into
+  // "Run" on a code block switches to the node it runs on, whose terminal it types into; Run itself
+  // keeps the node and puts the editor behind, so a dock that opens for it starts there too
   useEffect(() => {
     const onRun = (e: Event) => {
       const d = (e as CustomEvent<{ node?: number }>).detail
-      const n = d?.node ?? 1
-      setTab(n)
-      saveNode(n)
-      editorStore.hide()
+      setTab(d?.node ?? 1)
     }
     window.addEventListener("switchyard:terminal", onRun)
     return () => window.removeEventListener("switchyard:terminal", onRun)
@@ -208,14 +214,14 @@ export function TerminalDock({
       </header>
       {view === "work" ? (
         <div className="relative min-h-0 flex-1">
-          <div className={cn("absolute inset-0", showEditor && "invisible")}>
+          <div className={cn(PANE, showEditor && PANE_BEHIND)}>
             <Suspense fallback={<div className="h-full bg-card" />}>
               <Terminal key={term} term={term} shown={!showEditor} />
             </Suspense>
           </div>
           {/* invisible, not unmounted, when a terminal shows: VS Code keeps its files and its language servers' state */}
           {editor && ed.opened && (
-            <div className={cn("absolute inset-0", !showEditor && "invisible")}>
+            <div className={cn(PANE, !showEditor && PANE_BEHIND)}>
               <EditorFrame base={sb.url} editor={editor} folder={ed.folder} file={ed.file} />
             </div>
           )}

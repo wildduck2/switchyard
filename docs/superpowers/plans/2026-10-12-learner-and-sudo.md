@@ -41,16 +41,16 @@
 
 ## Files
 
-- `packages/kit/src/profile.ts` — the `user` field (Task 1)
-- `packages/kit/src/protocol.ts` — protocol 5, `TermAs`, term ids per account, `ProfileInfo.user` (Task 2)
-- `apps/runner/src/accounts.ts` (new) — whom a command runs as: `accountOf`, `accountEnv`, `ownerOf`, `WRITE_SCRIPT` (Tasks 2, 3)
-- `apps/runner/src/messages.ts`, `server.ts`, `sandbox.ts`, `verify.ts` — terminals, exec, write and the workdir as the account (Tasks 2, 3)
-- `apps/runner/src/__tests__/fake-docker.ts` — an exec's `User` and `WorkingDir` (Task 3)
-- `apps/web/src/sandbox/dock-tabs.ts` (new), `dock-user.ts` (new), `terminal-user.tsx` (new), `terminal-dock.tsx`, `terms.ts`, `apps/web/src/pages/sandbox.tsx` — the switch (Tasks 2, 4)
-- `sandboxes/linux/profile.yaml` and `sandboxes/linux/files/**` — the account, sudo, prompts, VS Code, reset, dockerd (Task 5)
-- `sandboxes/linux/files/usr/local/lib/sandbox/stash`, `sandboxes/linux/addons/{rust,docker}/**` — the add-ons on the learner (Task 6)
-- `courses/rust/**` — the paths (Task 7)
-- `docs/sandboxes.md`, `docs/authoring.md` — the field, the protocol, the stages, sudo (Tasks 1, 2, 3, 5)
+- `packages/kit/src/profile.ts`: the `user` field (Task 1)
+- `packages/kit/src/protocol.ts`: protocol 5, `TermAs`, term ids per account, `ProfileInfo.user` (Task 2)
+- `apps/runner/src/accounts.ts` (new). Whom a command runs as: `accountOf`, `accountEnv`, `ownerOf`, `WRITE_SCRIPT` (Tasks 2, 3)
+- `apps/runner/src/messages.ts`, `server.ts`, `sandbox.ts`, `verify.ts`: terminals, exec, write and the workdir as the account (Tasks 2, 3)
+- `apps/runner/src/__tests__/fake-docker.ts`: an exec's `User` and `WorkingDir` (Task 3)
+- `apps/web/src/sandbox/dock-tabs.ts` (new), `dock-user.ts` (new), `terminal-user.tsx` (new), `terminal-dock.tsx`, `terms.ts`, `apps/web/src/pages/sandbox.tsx`: the switch (Tasks 2, 4)
+- `sandboxes/linux/profile.yaml` and `sandboxes/linux/files/**`: the account, sudo, prompts, VS Code, reset, dockerd (Task 5)
+- `sandboxes/linux/files/usr/local/lib/sandbox/stash`, `sandboxes/linux/addons/{rust,docker}/**`: the add-ons on the learner (Task 6)
+- `courses/rust/**`: the paths (Task 7)
+- `docs/sandboxes.md`, `docs/authoring.md`: the field, the protocol, the stages, sudo (Tasks 1, 2, 3, 5)
 
 ---
 
@@ -64,7 +64,7 @@
 **Interfaces:**
 - Produces: `Profile.user?: string` (an account name, never `root`); `Profile.workdir` defaults to `/home/<user>` when `user` is set, else `/root`.
 
-- [ ] **Step 1: Write the failing test** — append to `profile.test.ts`:
+- [ ] **Step 1: Write the failing test**. Append to `profile.test.ts`:
 
 ```ts
 describe("user", () => {
@@ -87,9 +87,9 @@ describe("user", () => {
 })
 ```
 
-- [ ] **Step 2: Run it** — `bun test packages/kit/src/__tests__/profile.test.ts`. Expected: FAIL, `unknown key "user"`.
+- [ ] **Step 2: Run it**. `bun test packages/kit/src/__tests__/profile.test.ts`. Expected: FAIL, `unknown key "user"`.
 
-- [ ] **Step 3: Implement** — in `profile.ts`, add to `Profile` above `workdir`, and reword `workdir`'s comment:
+- [ ] **Step 3: Implement**. In `profile.ts`, add to `Profile` above `workdir`, and reword `workdir`'s comment:
 
 ```ts
   /** the account the learner works as, its home /home/<user>; root when absent */
@@ -118,9 +118,9 @@ In `parseProfile`, before the `return`: `const user = userOf(o, file)`; in the r
     workdir: str(o, "workdir", file, null, false) || (user ? `/home/${user}` : "/root"),
 ```
 
-- [ ] **Step 4: Run it** — same command. Expected: PASS.
+- [ ] **Step 4: Run it**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Docs** — in `docs/sandboxes.md`, the `workdir:` line's comment becomes `# the learner's folder, made when a node is ready; default the user's home, or /root`, and after the paragraph that follows the block add:
+- [ ] **Step 5: Docs**. In `docs/sandboxes.md`, the `workdir:` line's comment becomes `# the learner's folder, made when a node is ready; default the user's home, or /root`, and after the paragraph that follows the block add:
 
 ```md
 `user` names the account the learner works as, such as `learner` in the Linux profile: an account name other than `root`, whose home is `/home/<user>`. The terminal, a lesson's checks and setup steps, and the `workdir` are that user's; the profile's own scripts, its reset and readiness, and its add-ons run as root. The terminal then has a User/Admin switch, Admin being a root shell. A profile without `user`, such as Docker, runs everything as root.
@@ -268,7 +268,7 @@ it("tells the app the account a profile's terminals run as, and nothing for one 
   })
 ```
 
-- [ ] **Step 2: Run them** — `bun test packages/kit/src/__tests__/protocol.test.ts apps/runner/src/__tests__/messages.test.ts apps/runner/src/__tests__/server.test.ts apps/runner/src/__tests__/accounts.test.ts apps/runner/src/__tests__/sandbox.test.ts apps/runner/src/__tests__/sandbox-user.test.ts apps/web/src/sandbox/__tests__/terms.test.ts`. Expected: FAIL (no `asOfTerm`, no `../accounts`, no `shellExec`, no `as`).
+- [ ] **Step 2: Run them**. `bun test packages/kit/src/__tests__/protocol.test.ts apps/runner/src/__tests__/messages.test.ts apps/runner/src/__tests__/server.test.ts apps/runner/src/__tests__/accounts.test.ts apps/runner/src/__tests__/sandbox.test.ts apps/runner/src/__tests__/sandbox-user.test.ts apps/web/src/sandbox/__tests__/terms.test.ts`. Expected: FAIL (no `asOfTerm`, no `../accounts`, no `shellExec`, no `as`).
 
 - [ ] **Step 3: Implement**
 
@@ -366,9 +366,9 @@ export function shellExec(p: Profile, a: Account, session: string) {
 
 `apps/web/src/sandbox/terms.ts`: import `asOfTerm`; `this.send({ t: "term.start", term, node, as: asOfTerm(term), ...t.size })`.
 
-- [ ] **Step 4: Run them** — same command. Expected: PASS.
+- [ ] **Step 4: Run them**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Docs** — `docs/sandboxes.md` Protocol: the version is **5**; the rows become
+- [ ] **Step 5: Docs**. `docs/sandboxes.md` Protocol: the version is **5**; the rows become
 
 ```md
 | `term.start {term, node, as, cols, rows}` | open a terminal on a node, as `user` (the profile's user, root where it names none) or `root`; `term` is `node<n>` or `node<n>-root` to match |
@@ -378,7 +378,7 @@ export function shellExec(p: Profile, a: Account, session: string) {
 
 and `welcome`'s row says the profiles carry their `user`.
 
-- [ ] **Step 6: Gate and commit** — gate as in Task 1 (`gate-t2`), then `git add` the files above and commit: "protocol 5: a terminal opens as the profile's user or as root, each with an id of its own, and the app learns which profiles have a user".
+- [ ] **Step 6: Gate and commit**. Gate as in Task 1 (`gate-t2`), then `git add` the files above and commit: "protocol 5: a terminal opens as the profile's user or as root, each with an id of its own, and the app learns which profiles have a user".
 
 ### Task 3: Checks, setup files and the workdir as the user
 
@@ -494,7 +494,7 @@ it("writes as root, and gives the user what it writes in their home, and nothing
 })
 ```
 
-- [ ] **Step 2: Run them** — `bun test apps/runner/src/__tests__/accounts.test.ts apps/runner/src/__tests__/sandbox-user.test.ts`. Expected: FAIL (no `ownerOf`, no `WRITE_SCRIPT`; execs have no `User`).
+- [ ] **Step 2: Run them**. `bun test apps/runner/src/__tests__/accounts.test.ts apps/runner/src/__tests__/sandbox-user.test.ts`. Expected: FAIL (no `ownerOf`, no `WRITE_SCRIPT`; execs have no `User`).
 
 - [ ] **Step 3: Implement**
 
@@ -558,15 +558,15 @@ with `User: account.user, WorkingDir: account.home` in its body; `waitReady`'s w
     if (r.code !== 0) throw new Error(`Could not write ${file}: ${r.stderr.trim() || `exit ${r.code}`}`)
 ```
 
-- [ ] **Step 4: Run them** — same command. Expected: PASS.
+- [ ] **Step 4: Run them**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Docs** — in `docs/authoring.md`, after the task example:
+- [ ] **Step 5: Docs**. In `docs/authoring.md`, after the task example:
 
 ```md
 Checks and `setup` run as the profile's user, in their home: `learner` in `/home/learner` in the Linux profile, root in `/root` in the Docker profile. A step that needs root says `sudo`, which asks for no password in the sandbox. Exercise files are written as root, and those under the user's home become the user's.
 ```
 
-- [ ] **Step 6: Gate and commit** — gate (`gate-t3`); commit: "runner: a lesson's checks and the workdir are the profile's user's, and a file written under their home is theirs with every folder it made".
+- [ ] **Step 6: Gate and commit**. Gate (`gate-t3`); commit: "runner: a lesson's checks and the workdir are the profile's user's, and a file written under their home is theirs with every folder it made".
 
 ### Task 4: The User/Admin switch
 
@@ -633,7 +633,7 @@ describe("TerminalUser", () => {
 })
 ```
 
-- [ ] **Step 2: Run them** — `bun test apps/web/src/sandbox/__tests__/dock-user.test.ts apps/web/src/sandbox/__tests__/terminal-user.test.tsx`. Expected: FAIL (modules missing).
+- [ ] **Step 2: Run them**. `bun test apps/web/src/sandbox/__tests__/dock-user.test.ts apps/web/src/sandbox/__tests__/terminal-user.test.tsx`. Expected: FAIL (modules missing).
 
 - [ ] **Step 3: Implement**
 
@@ -721,9 +721,9 @@ export function TerminalUser({ user, as, onPick }: { user: string; as: TermAs; o
 
 `pages/sandbox.tsx:311`: `description="Empties the sandbox and the lab folder on every node. What the profile keeps between resets, like pulled images, stays."`
 
-- [ ] **Step 4: Run them** — same command. Expected: PASS.
+- [ ] **Step 4: Run them**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Gate and commit** — gate (`gate-t4`); commit: "web: the dock's User/Admin switch opens the profile's user's terminal or root's, kept across reloads, where the profile has a user".
+- [ ] **Step 5: Gate and commit**. Gate (`gate-t4`); commit: "web: the dock's User/Admin switch opens the profile's user's terminal or root's, kept across reloads, where the profile has a user".
 
 ### Task 5: The base: the learner, sudo, the prompts and VS Code as the learner
 
@@ -847,7 +847,7 @@ it("empties the learner's lab on a reset, and gives it back to them", () => {
   })
 ```
 
-- [ ] **Step 2: Run them** — `bun test apps/runner/src/__tests__/learner.test.ts apps/runner/src/__tests__/profiles.test.ts apps/runner/src/__tests__/sandbox-editor.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run them**. `bun test apps/runner/src/__tests__/learner.test.ts apps/runner/src/__tests__/profiles.test.ts apps/runner/src/__tests__/sandbox-editor.test.ts`. Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
@@ -963,11 +963,11 @@ fi
 
 `manifest.sh`: `-path /home/learner/.openvscode-server -o -path /home/learner/lab` in place of root's two.
 
-- [ ] **Step 4: Run them** — same command. Expected: PASS.
+- [ ] **Step 4: Run them**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Docs** — `docs/sandboxes.md`: the stages example's last line is `install -d -o learner -g learner /home/learner/lab`; after the sandbox-dockerd table: "In the Linux profile, where the learner is not root, `restart`, `stop`, `start`, `reload` and `config-reset` need `sudo`; without root they say so and change nothing."
+- [ ] **Step 5: Docs**. `docs/sandboxes.md`: the stages example's last line is `install -d -o learner -g learner /home/learner/lab`; after the sandbox-dockerd table: "In the Linux profile, where the learner is not root, `restart`, `stop`, `start`, `reload` and `config-reset` need `sudo`; without root they say so and change nothing."
 
-- [ ] **Step 6: Gate and commit** — gate (`gate-t5`); commit: "sandboxes: the Linux base works as the learner, with sudo that asks no password, Ubuntu's prompts, VS Code's server and extensions theirs, and the docker group from the start".
+- [ ] **Step 6: Gate and commit**. Gate (`gate-t5`); commit: "sandboxes: the Linux base works as the learner, with sudo that asks no password, Ubuntu's prompts, VS Code's server and extensions theirs, and the docker group from the start".
 
 ### Task 6: The add-ons on the learner
 
@@ -1037,7 +1037,7 @@ it("fails with no stash of another version, so the install builds everything", (
 
 `profiles.test.ts`, the Rust test: `ready` is `{ run: "runuser -u learner -- rustc --version | cut -d' ' -f2", timeout: 120 }`; `install` contains `--default-toolchain none`, `toolchain install --no-self-update 1.99.0`, `toolchain install --no-self-update nightly-2026-10-11`, `stash seed 's,^root/,home/learner/,'`, `if stash restore $keep; then`, `stash save $keep`, `install -d -o learner -g learner /var/cache/sy-grade`; `remove` contains `rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/.cache/miri`; the files list has `home/learner/.gdbinit 644` and `home/learner/.lldbinit 644` after `etc/profile.d/rust.sh 644`; `rust-analyzer.server.path` is `/home/learner/.cargo/bin/rust-analyzer`. The Docker test: `remove` contains ` /root/.docker /home/learner/.docker` and not `groupdel`.
 
-- [ ] **Step 2: Run them** — `bun test apps/runner/src/__tests__/stash.test.ts apps/runner/src/__tests__/profiles.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run them**. `bun test apps/runner/src/__tests__/stash.test.ts apps/runner/src/__tests__/profiles.test.ts`. Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
@@ -1175,9 +1175,9 @@ Rust `remove`: `rm -rf /home/learner/.rustup /home/learner/.cargo /home/learner/
 
 Docker `remove`: `/root/.docker /home/learner/.docker` end the `rm -rf` list; the `groupdel` line goes, and its comment becomes `# the folders its socket's links were in, which no unit of the base has. The group docker is the base's, made before docker-ce, which keeps it`.
 
-- [ ] **Step 4: Run them** — same command. Expected: PASS.
+- [ ] **Step 4: Run them**. Same command. Expected: PASS.
 
-- [ ] **Step 5: Gate and commit** — gate (`gate-t6`); `git add` the files and the moves; commit: "sandboxes: the Rust add-on installs into the learner's home, seeded from root's old stash so nothing is downloaded again, and Docker's leaves the docker group to the base".
+- [ ] **Step 5: Gate and commit**. Gate (`gate-t6`); `git add` the files and the moves; commit: "sandboxes: the Rust add-on installs into the learner's home, seeded from root's old stash so nothing is downloaded again, and Docker's leaves the docker group to the base".
 
 ### Task 7: The Rust course's paths
 
@@ -1189,7 +1189,7 @@ Docker `remove`: `/root/.docker /home/learner/.docker` end the `rm -rf` list; th
 - Consumes: the lab at `/home/learner/lab` (Task 5).
 - Produces: no `/root` left in `courses/rust`.
 
-- [ ] **Step 1: Write the transform** — `<scratch>/learner-paths.py`:
+- [ ] **Step 1: Write the transform**. `<scratch>/learner-paths.py`:
 
 ```python
 # The Rust course's paths, moved from root's home to the learner's: /home/learner in commands,
@@ -1296,19 +1296,19 @@ git diff -U0 -- courses/rust | grep '^+' | grep -E 'run:|setup:|^\+\s*cd ' | hea
 
 Expected: no `/root` left; prose lines read `~/lab`, `~/.cargo`, `~/.rustup`; commands, checks, setups and outputs read `/home/learner/…`. A line in the wrong kind is fixed by hand.
 
-- [ ] **Step 3: Check the course compiles** — `bun run check`. Expected: exit 0.
+- [ ] **Step 3: Check the course compiles**. `bun run check`. Expected: exit 0.
 
-- [ ] **Step 4: Gate and commit** — gate (`gate-t7`); `git add courses/rust`; commit: "courses: the Rust course works in the learner's lab, /home/learner in commands, checks and outputs and ~/lab in its prose".
+- [ ] **Step 4: Gate and commit**. Gate (`gate-t7`); `git add courses/rust`; commit: "courses: the Rust course works in the learner's lab, /home/learner in commands, checks and outputs and ~/lab in its prose".
 
 ### Task 8: Build it, and check it in node 1
 
 No new code: the image, the add-ons and the first lesson, checked in a running sandbox. Every finding that needs a change goes back to the task that owns the file, with a test, and is committed on its own.
 
-- [ ] **Step 1: Room and the runner** — `df -h /System/Volumes/Data` shows more than 5 GB free. Restart the runner on `:4839` (the runner holds the profile) and wait for `Listening` after the restart's marker.
+- [ ] **Step 1: Room and the runner**. `df -h /System/Volumes/Data` shows more than 5 GB free. Restart the runner on `:4839` (the runner holds the profile) and wait for `Listening` after the restart's marker.
 
-- [ ] **Step 2: Build** — ensure the `linux` sandbox with the Rust add-on through the runner's socket (`<scratch>/sy.ts`, speaking protocol 5). Expected: the system, editor and tidy stages build; the Rust level's log has "Starting from the stash of an earlier version of the add-on" and no "Installing rustup 1.29.1".
+- [ ] **Step 2: Build**. Ensure the `linux` sandbox with the Rust add-on through the runner's socket (`<scratch>/sy.ts`, speaking protocol 5). Expected: the system, editor and tidy stages build; the Rust level's log has "Starting from the stash of an earlier version of the add-on" and no "Installing rustup 1.29.1".
 
-- [ ] **Step 3: The account** — in node 1:
+- [ ] **Step 3: The account**. In node 1:
 
 ```bash
 docker exec switchyard-linux-1 id learner                      # uid=1000(learner) gid=1000(learner) groups=1000(learner),27(sudo),<n>(docker)
@@ -1317,15 +1317,15 @@ docker exec -u learner switchyard-linux-1 sh -c 'apt-get install -y -q htop 2>&1
 docker exec switchyard-linux-1 stat -c '%a %U' /etc/sudoers.d/learner   # 440 root
 ```
 
-- [ ] **Step 4: The terminals, the writes and VS Code** — through `sy.ts`: a User terminal shows `learner@node1:~$`, and `sudo -i` in it shows `root@node1:~#` with no motd; an Admin terminal shows `root@node1:~#`; `write` of `/home/learner/lab/w/a/b.txt` leaves `w`, `a` and `b.txt` the learner's (`stat -c %U`); `ps -o user= -C node` lists `learner` for VS Code's server, and its `/proc/<pid>/status` `Groups:` line has the docker group.
+- [ ] **Step 4: The terminals, the writes and VS Code**. Through `sy.ts`: a User terminal shows `learner@node1:~$`, and `sudo -i` in it shows `root@node1:~#` with no motd; an Admin terminal shows `root@node1:~#`; `write` of `/home/learner/lab/w/a/b.txt` leaves `w`, `a` and `b.txt` the learner's (`stat -c %U`); `ps -o user= -C node` lists `learner` for VS Code's server, and its `/proc/<pid>/status` `Groups:` line has the docker group.
 
-- [ ] **Step 5: Docker** — with a User terminal opened before the Docker add-on goes on, turn it on; then in that same terminal `docker ps` prints the header line. `sandbox-dockerd restart` without sudo says to use sudo.
+- [ ] **Step 5: Docker**. With a User terminal opened before the Docker add-on goes on, turn it on; then in that same terminal `docker ps` prints the header line. `sandbox-dockerd restart` without sudo says to use sudo.
 
-- [ ] **Step 6: Rust as the learner** — through `exec` (the learner): `cd ~/lab && cargo new -q t1 && cd t1 && sy-build .`, then `find /home/learner/lab /var/cache/sy-grade -user root` prints nothing. `bun run verify rust/getting-started/hello-cargo` passes (output filtered as the runner's logs are).
+- [ ] **Step 6: Rust as the learner**. Through `exec` (the learner): `cd ~/lab && cargo new -q t1 && cd t1 && sy-build .`, then `find /home/learner/lab /var/cache/sy-grade -user root` prints nothing. `bun run verify rust/getting-started/hello-cargo` passes (output filtered as the runner's logs are).
 
-- [ ] **Step 7: The clean test** — for each add-on: copy `manifest.sh` into node 1, take the list as root, turn the add-on on, then off, take it again: the two lists are the same.
+- [ ] **Step 7: The clean test**. For each add-on: copy `manifest.sh` into node 1, take the list as root, turn the add-on on, then off, take it again: the two lists are the same.
 
-- [ ] **Step 8: No orphans** — `docker image ls` and `docker volume ls` show no image or volume of ours that no profile, stage or level uses. Commit nothing unless a step found a defect.
+- [ ] **Step 8: No orphans**. `docker image ls` and `docker volume ls` show no image or volume of ours that no profile, stage or level uses. Commit nothing unless a step found a defect.
 
 ---
 

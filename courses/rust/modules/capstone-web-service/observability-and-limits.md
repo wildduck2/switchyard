@@ -57,7 +57,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 ```
 
-`tower` is the shape — one `Service` wrapped in another, which is what a layer is. `tower-http` is the layers themselves, and the three features name the three this lesson uses: `trace`, `timeout` and, for one of the tasks, `limit`. `tracing` is how a program says what is happening, and `tracing-subscriber` is what turns those sayings into lines. The split matters: a library depends on `tracing` and never on a subscriber, because where the lines go is the binary's decision, not the library's.
+`tower` is the shape (one `Service` wrapped in another, which is what a layer is). `tower-http` is the layers themselves, and the three features name the three this lesson uses: `trace`, `timeout` and, for one of the tasks, `limit`. `tracing` is how a program says what is happening, and `tracing-subscriber` is what turns those sayings into lines. The split matters: a library depends on `tracing` and never on a subscriber, because where the lines go is the binary's decision, not the library's.
 
 ## Layers in the router, a subscriber in the binary
 
@@ -107,13 +107,13 @@ $ cargo build 2>&1 | tail -2
 
 The router grew one `.layer` call, and inside it a `ServiceBuilder` with two layers of its own.
 
-`TraceLayer::new_for_http` is the one that knows what a request is. By default its own events are at `DEBUG`, which the service's default filter does not show, so all three of its parts are moved up to `INFO`: the span it makes per request, the event when a request starts and the event when the answer is finished. `TimeoutLayer::with_status_code` is the deadline, and it takes the status to answer with as well as the duration — the deprecated `new` is the same call with `408` chosen for you.
+`TraceLayer::new_for_http` is the one that knows what a request is. By default its own events are at `DEBUG`, which the service's default filter does not show, so all three of its parts are moved up to `INFO`: the span it makes per request, the event when a request starts and the event when the answer is finished. `TimeoutLayer::with_status_code` is the deadline, and it takes the status to answer with as well as the duration. The deprecated `new` is the same call with `408` chosen for you.
 
-Then the binary. `tracing_subscriber::fmt()` is the subscriber that writes lines, and three calls shape it: `with_env_filter` reads `RUST_LOG` and falls back to the service's own default when it is not set, `with_ansi(false)` keeps the escape codes out of a log that is usually a file, and `without_time` leaves the timestamp out because whatever collects the lines — a terminal, a journal, a container runtime — stamps them itself.
+Then the binary. `tracing_subscriber::fmt()` is the subscriber that writes lines, and three calls shape it: `with_env_filter` reads `RUST_LOG` and falls back to the service's own default when it is not set, `with_ansi(false)` keeps the escape codes out of a log that is usually a file, and `without_time` leaves the timestamp out because whatever collects the lines (a terminal, a journal, a container runtime) stamps them itself.
 
 The subscriber is set up inside the serve arm, not at the top of `main`. The other commands are a command line talking to a person; only the server has an operator.
 
-And there is one event of the service's own, in `create`, next to the insert. It names the id and the level and nothing else — no path, no method, no request id — because the span does all of that. An event written inside a handler comes out with the span's fields attached, which is the whole reason spans exist.
+And there is one event of the service's own, in `create`, next to the insert. It names the id and the level and nothing else (no path, no method, no request id) because the span does all of that. An event written inside a handler comes out with the span's fields attached, which is the whole reason spans exist.
 
 ## One request, four lines
 
@@ -137,9 +137,9 @@ $ cat /var/tmp/eventd.log
 
 Three requests, and the log underneath them is the shape every tower-http log has.
 
-The first line is the service's own, written before any layer exists: the address it got. Then every request is three lines with the same prefix, and that prefix is the span — `request{method=POST uri=/events version=HTTP/1.1}` — repeated on every event that happened inside it. After the prefix comes the target, which is the module the event came from: `tower_http::trace::on_request` for the layer's start event, `eventd::http` for the line `create` wrote, `tower_http::trace::on_response` for the end.
+The first line is the service's own, written before any layer exists: the address it got. Then every request is three lines with the same prefix, and that prefix is the span, `request{method=POST uri=/events version=HTTP/1.1}`, repeated on every event that happened inside it. After the prefix comes the target, which is the module the event came from: `tower_http::trace::on_request` for the layer's start event, `eventd::http` for the line `create` wrote, `tower_http::trace::on_response` for the end.
 
-The end event is the one an operator reads first. It carries `latency` and `status`, which together answer the two questions anybody has about a service: is it answering, and how fast. The 404 for event 99 is in there as an answer like any other, because a 404 is an answer — the service was asked for something that is not there, and said so.
+The end event is the one an operator reads first. It carries `latency` and `status`, which together answer the two questions anybody has about a service: is it answering, and how fast. The 404 for event 99 is in there as an answer like any other, because a 404 is an answer: the service was asked for something that is not there, and said so.
 
 The POST's three lines also show the order the parts run in: the layer's start event, then the handler's own event, then the layer's end event. The handler is inside, which is what a layer being outside means.
 
@@ -153,7 +153,7 @@ $ wc -l < /var/tmp/eventd.log
 0
 ```
 
-`RUST_LOG=warn` and the log is empty — not even the address line, because that one is an `INFO` too. An operator who wants quiet gets silence, and the service still answers exactly as before. That is the part worth noticing: nothing about what the service does depends on whether anybody is listening.
+`RUST_LOG=warn` and the log is empty, not even the address line, because that one is an `INFO` too. An operator who wants quiet gets silence, and the service still answers exactly as before. That is the part worth noticing: nothing about what the service does depends on whether anybody is listening.
 
 ```console runnable
 $ curl -s http://127.0.0.1:3000/health; echo
@@ -165,7 +165,7 @@ $ cat /var/tmp/eventd.log
 DEBUG request{method=GET uri=/health version=HTTP/1.1}: tower_http::trace::on_eos: end of stream stream_duration=0 ms
 ```
 
-`RUST_LOG=eventd=info,tower_http=debug` is two filters in one string: the service's own events at `INFO`, and the layer's at `DEBUG`. One line appears that was not there before — `on_eos`, the end of the response stream, with the duration of the stream rather than of the handler. A per-target filter is how you turn up the one thing you are chasing without drowning in everything else.
+`RUST_LOG=eventd=info,tower_http=debug` is two filters in one string: the service's own events at `INFO`, and the layer's at `DEBUG`. One line appears that was not there before: `on_eos`, the end of the response stream, with the duration of the stream rather than of the handler. A per-target filter is how you turn up the one thing you are chasing without drowning in everything else.
 
 The service's default, in the source, is `eventd=info,tower_http=info`, and it only applies when `RUST_LOG` says nothing. A service with no default is a service that starts silent on a machine where nobody thought to set a variable.
 
@@ -195,7 +195,7 @@ $ cargo build 2>&1 | tail -1
 
 To see the deadline, something has to miss it. A handler that sleeps for three seconds behind a one-second timeout does, and the answer is a `408 Request Timeout` with no body at all, sent a second after the request arrived. The log line says the same thing from the service's side: `latency=1005 ms status=408`.
 
-What happened to the handler is the part worth being clear about. The timeout did not tell it to stop; it dropped the future it was polling. A dropped future stops where it was, its locals are dropped with it, and nothing it had not finished gets finished. That is why an `async` function that must clean up after itself cannot rely on code after an `await` — the deadline it never hears about is the one that ends it.
+What happened to the handler is the part worth being clear about. The timeout did not tell it to stop; it dropped the future it was polling. A dropped future stops where it was, its locals are dropped with it, and nothing it had not finished gets finished. That is why an `async` function that must clean up after itself cannot rely on code after an `await`: the deadline it never hears about is the one that ends it.
 
 Five seconds is the real setting in the router, chosen for the same reason any deadline is chosen: it is longer than every answer this service means to give, and shorter than a client's patience. A request that reaches it is a bug being capped, not a feature.
 
@@ -203,7 +203,7 @@ Five seconds is the real setting in the router, chosen for the same reason any d
 
 Layers in a `ServiceBuilder` wrap outside-in: the first `.layer` call is the outermost, and the request passes through it first on the way in and last on the way out. Here that order is the one that matters. The trace layer is outside the timeout layer, so the 408 the timeout writes is an answer the trace layer sees and logs. Swap them and the timeout would be outside the trace, the connection would be cut before the end event was written, and the one case you most want in the log would be the one case missing from it.
 
-The whole stack is attached with one `.layer` on the `Router`, after the routes and the fallback, so it covers every path the service answers — including the ones it does not have, which is why a request for a path that is not there is in the log with its 404.
+The whole stack is attached with one `.layer` on the `Router`, after the routes and the fallback, so it covers every path the service answers, including the ones it does not have, which is why a request for a path that is not there is in the log with its 404.
 
 Here is the whole service in one picture: the layers a request passes on the way in, the handler and the filter and the statement underneath them, and every answer it can leave by.
 
@@ -223,7 +223,7 @@ options:
     why: "Speed is not the reason. Those commands talk to a person, not an operator, so they have nothing to log."
   - text: "`tracing_subscriber` is a binary-only dependency in Cargo"
     why: "It is an ordinary dependency. The separation here is a design decision, not something Cargo enforces."
-explain: "A library that installs a subscriber takes that choice away from every program that depends on it — and only one subscriber can be installed."
+explain: "A library that installs a subscriber takes that choice away from every program that depends on it, and only one subscriber can be installed."
 ```
 
 ```quiz
@@ -237,7 +237,7 @@ options:
   - text: "axum puts the path into every event automatically"
     why: "axum does not. The trace layer's span does, and only for events inside it."
   - text: "The fields would be too long for one line otherwise"
-    why: "Length is not the issue — the span prefix prints them on every line anyway."
+    why: "Length is not the issue. The span prefix prints them on every line anyway."
 explain: "That is what spans are for: the context is recorded once, per request, and every event inside inherits it."
 ```
 
@@ -252,7 +252,7 @@ options:
   - text: "Makes the service log both an INFO and a DEBUG copy of every event"
     why: "An event has one level. The filter decides whether it is shown, not how many times."
   - text: "Overrides the default only for events the service wrote itself"
-    why: "`tower_http=debug` is the layer's target, not the service's — the string sets both."
+    why: "`tower_http=debug` is the layer's target, not the service's. The string sets both."
 explain: "A per-target filter is how you turn up one part of a program without turning up all of it."
 ```
 
@@ -290,7 +290,7 @@ explain: "Cancellation in async Rust is a drop, and that is the thing to hold on
 id: default-log-filter
 question: "The service has `eventd=info,tower_http=info` written in its source. When does that string apply?"
 options:
-  - text: "Only when `RUST_LOG` says nothing — an operator who sets the variable replaces it entirely"
+  - text: "Only when `RUST_LOG` says nothing: an operator who sets the variable replaces it entirely"
     correct: true
   - text: "Always, with `RUST_LOG` added on top of it"
     correct: false
@@ -469,7 +469,7 @@ goal: |
 hints:
   - "`axum::middleware::from_fn` turns an `async fn(Request, Next) -> Response` into a layer."
   - "`next.run(request).await` gives you the response; `response.headers_mut().insert(…)` is where the header goes."
-  - "A `static NEXT_ID: AtomicU64 = AtomicU64::new(1)` and `fetch_add(1, Ordering::Relaxed)` is the whole counter — no lock, no state field."
+  - "A `static NEXT_ID: AtomicU64 = AtomicU64::new(1)` and `fetch_add(1, Ordering::Relaxed)` is the whole counter, no lock, no state field."
 folder: /home/learner/lab/eventd
 setup: |
   @include shared/lib.sh

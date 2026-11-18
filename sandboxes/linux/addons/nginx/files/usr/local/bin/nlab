@@ -1,0 +1,584 @@
+#!/bin/sh
+# nlab: the nginx course's lab services, as plain processes on this machine, run as the learner.
+# Each command waits until what it started answers (30 s at most, then it says what it saw), and
+# prints one line. Everything nlab starts stops at the next reset.
+#
+#   nlab backends [--tls] [N]   N copies of labapp (default 3), app1..appN on 127.0.0.1:8081 and up
+#   nlab kill appK              stop one back end;  nlab revive appK  start it again
+#   nlab sick NAME              appK's /health answers 503 (grpcK's health check NOT_SERVING)
+#   nlab well NAME              and 200 (SERVING) again
+#   nlab auth                   the auth_request service on 127.0.0.1:9001
+#   nlab tcp [N]                TCP echo servers tcp1..tcpN on 127.0.0.1:9101 and up (default 3)
+#   nlab udp [N]                UDP echo servers udp1..udpN on 127.0.0.1:9201 and up (default 1)
+#   nlab dns                    a DNS server on 127.0.0.1:8053 answering 127.0.0.1 for every name
+#   nlab acme                   Pebble at https://localhost:14000/dir, with that DNS
+#   nlab cert [--rsa] NAME...   a lab-CA server certificate for the names: ~/lab/certs/NAME.crt, .key
+#   nlab client-cert NAME       a lab-CA client certificate: ~/lab/certs/client-NAME.crt, .key
+#   nlab grpc [--tls] [N]       gRPC Greeters on 127.0.0.1:50051 and up (add-on: Application servers)
+#   nlab php                    PHP-FPM on /run/php/php-fpm.sock, scripts in /srv/php (same add-on)
+#   nlab uwsgi                  uWSGI on 127.0.0.1:3031 (same add-on)
+#   nlab start PRODUCT CONFIG   apache, haproxy, caddy, traefik, envoy or angie, with CONFIG
+#                               (add-on: Servers compared with nginx); runs it again if it runs
+#   nlab status                 what nlab runs now, and the ports it listens on
+#   nlab stop [NAME...]         stop those, or everything nlab started
+set -u
+
+LIB=/usr/local/lib/nlab
+RUN=/var/lib/nlab/run
+LOG=/var/lib/nlab/log
+CA=/etc/nlab/ca
+CERTS=/home/learner/lab/certs
+PEBBLE_ROOT=/etc/nlab/pebble/pebble.minica.pem
+
+# what nlab starts runs as the learner, and its files are theirs, so root (sudo, a reset) runs the
+# same command as them
+if [ "$(id -u)" = 0 ]; then
+  exec setpriv --reuid=learner --regid=learner --init-groups \
+    env HOME=/home/learner USER=learner LOGNAME=learner "$0" "$@"
+fi
+
+say() { printf '%s\n' "$*"; }
+die() {
+  printf 'nlab: %s\n' "$*" >&2
+  exit 1
+}
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+
+[ -d "$RUN" ] && [ -w "$RUN" ] || die "$RUN is missing or not writable: is the nginx add-on on?"
+
+# ---- processes -----------------------------------------------------------------------------
+
+# the session a service runs in, from its pid file: its first process, which setsid made the
+# leader of a session of its own, so the session holds everything it forked
+sid_of() {
+  so=$(cat "$RUN/$1.pid" 2>/dev/null) || return 1
+  case "$so" in '' | *[!0-9]* | 0 | 1) return 1 ;; esac
+  printf '%s\n' "$so"
+}
+# a process is alive while it exists and is not a zombie
+alive_pid() {
+  ap=$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)
+  [ -n "$ap" ] && [ "$ap" != Z ]
+}
+alive() {
+  as=$(sid_of "$1") || return 1
+  alive_pid "$as"
+}
+# spawn NAME CMD...: CMD in a session of its own, with no terminal, its output in NAME's log. The
+# subshell exits at once, so the service's parent is PID 1, which reaps it, and nlab leaves no
+# zombie behind. Started in the background of a shell that is not a process group leader, setsid
+# makes no second fork, so $! is the service's own pid. The log is emptied, then opened to append,
+# so a program that opens it again by /proc/self/fd/2, as PHP-FPM does, writes after the rest
+spawn() {
+  sp_name=$1
+  shift
+  : >"$LOG/$sp_name.log"
+  (
+    setsid "$@" </dev/null >>"$LOG/$sp_name.log" 2>&1 &
+    echo $! >"$RUN/$sp_name.pid"
+  )
+}
+# stop NAME...: TERM to every process in each one's session, up to 10 s for all of them to end,
+# then KILL to what is left
+stop_names() {
+  sn_sids=''
+  for sn_name in "$@"; do
+    if sn_s=$(sid_of "$sn_name"); then
+      pkill -TERM -s "$sn_s" 2>/dev/null
+      sn_sids="$sn_sids $sn_s"
+    fi
+    rm -f "$RUN/$sn_name.pid"
+  done
+  [ -n "$sn_sids" ] || return 0
+  sn_i=0
+  while [ $sn_i -lt 50 ]; do
+    sn_left=''
+    for sn_s in $sn_sids; do pgrep -s "$sn_s" >/dev/null 2>&1 && sn_left="$sn_left $sn_s"; done
+    [ -n "$sn_left" ] || return 0
+    sn_i=$((sn_i + 1))
+    sleep 0.2
+  done
+  for sn_s in $sn_left; do pkill -KILL -s "$sn_s" 2>/dev/null; done
+  return 0
+}
+# the end of a service's log on stderr, the service stopped, and nlab exits 1
+gave_up() {
+  printf 'nlab: %s %s. The end of %s:\n' "$1" "$2" "$LOG/$1.log" >&2
+  tail -n 8 "$LOG/$1.log" >&2 2>/dev/null
+  stop_names "$1"
+  exit 1
+}
+# wait_for NAME TEST...: TEST every 0.2 s for up to 30 s, giving up at once if NAME exits
+wait_for() {
+  wf_name=$1
+  shift
+  wf_i=0
+  while [ $wf_i -lt 150 ]; do
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    alive "$wf_name" || gave_up "$wf_name" "exited as it started"
+    wf_i=$((wf_i + 1))
+    sleep 0.2
+  done
+  gave_up "$wf_name" "did not answer within 30 s"
+}
+# the tests
+logged() { grep -q "$2" "$LOG/$1.log" 2>/dev/null; }
+tcp_up() { [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]; }
+udp_up() { [ -n "$(ss -Hlun "sport = :$1" 2>/dev/null)" ]; }
+# the ports a service's processes listen on, UDP ones marked /udp
+ports_of() {
+  po_s=$(sid_of "$1") || return 0
+  po_pids=" $(pgrep -s "$po_s" | tr '\n' ' ') "
+  ss -Hlntup 2>/dev/null | while read -r po_net po_state po_rq po_sq po_addr po_peer po_users; do
+    for po_p in $(printf '%s\n' "${po_users:-}" | grep -o 'pid=[0-9]*' | cut -d= -f2); do
+      case "$po_pids" in
+        *" $po_p "*)
+          if [ "$po_net" = udp ]; then echo "${po_addr##*:}/udp"; else echo "${po_addr##*:}"; fi
+          break
+          ;;
+      esac
+    done
+  done | sort -u -t/ -k1,1n -k2,2 | tr '\n' ' ' | sed 's/ $//'
+}
+# a number from 1 to 9, or the default
+count_arg() {
+  c=${1:-$2}
+  case "$c" in [1-9]) printf '%s\n' "$c" ;; *) die "$3: N is a number from 1 to 9" ;; esac
+}
+# "name1..nameN on SCHEME://127.0.0.1:FIRST-LAST", or just the one
+range() {
+  if [ "$2" = 1 ]; then
+    say "${1}1 on $3://127.0.0.1:$4$5"
+  else
+    say "${1}1..$1$2 on $3://127.0.0.1:$4-$(($4 + $2 - 1))$5"
+  fi
+}
+
+# ---- certificates --------------------------------------------------------------------------
+
+is_ip() {
+  case "$1" in
+    *:*) return 0 ;;
+    *[!0-9.]*) return 1 ;;
+    *.*.*.*) return 0 ;;
+  esac
+  return 1
+}
+# issue BASE CN SANS EKU KEYTYPE: BASE.key and BASE.crt, signed by the lab CA for 365 days
+issue() {
+  [ -r "$CA/ca.key" ] || die "the lab CA's key, $CA/ca.key, is missing"
+  t=$(mktemp -d) || die "could not make a temporary folder"
+  if [ "$5" = rsa ]; then
+    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$1.key" 2>"$t/err"
+    ku="digitalSignature, keyEncipherment"
+  else
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1.key" 2>"$t/err"
+    ku="digitalSignature"
+  fi
+  chmod 600 "$1.key"
+  {
+    echo "basicConstraints = critical, CA:FALSE"
+    echo "keyUsage = critical, $ku"
+    echo "extendedKeyUsage = $4"
+    [ -z "$3" ] || echo "subjectAltName = $3"
+    echo "subjectKeyIdentifier = hash"
+    echo "authorityKeyIdentifier = keyid"
+  } >"$t/ext"
+  if ! openssl req -new -key "$1.key" -subj "/CN=$2" -out "$t/csr" 2>>"$t/err" ||
+    ! openssl x509 -req -in "$t/csr" -CA "$CA/ca.crt" -CAkey "$CA/ca.key" -set_serial "0x$(openssl rand -hex 16)" \
+      -days 365 -sha256 -extfile "$t/ext" -out "$1.crt" 2>>"$t/err"; then
+    cat "$t/err" >&2
+    rm -rf "$t"
+    die "could not make $1.crt"
+  fi
+  chmod 644 "$1.crt"
+  rm -rf "$t"
+}
+sans_for() {
+  sa=''
+  for nm in "$@"; do
+    if is_ip "$nm"; then sa="$sa, IP:$nm"; else sa="$sa, DNS:$nm"; fi
+  done
+  printf '%s\n' "${sa#, }"
+}
+cert_cmd() {
+  kt=ec
+  if [ "${1:-}" = --rsa ]; then
+    kt=rsa
+    shift
+  fi
+  [ $# -ge 1 ] || die "usage: nlab cert [--rsa] NAME..."
+  for nm in "$@"; do
+    case "$nm" in '' | */* | *' '*) die "\"$nm\" is not a host name or an address" ;; esac
+  done
+  # the files are named after the first name; a wildcard's * is written as "wildcard"
+  base=$1
+  case "$base" in '*.'*) base="wildcard.${base#\*.}" ;; esac
+  mkdir -p "$CERTS"
+  issue "$CERTS/$base" "$1" "$(sans_for "$@")" serverAuth "$kt"
+  say "$CERTS/$base.crt and $base.key for $*, signed by the lab CA $CA/ca.crt"
+}
+client_cert_cmd() {
+  [ $# -eq 1 ] || die "usage: nlab client-cert NAME"
+  case "$1" in '' | */* | *' '*) die "\"$1\" is not a name" ;; esac
+  mkdir -p "$CERTS"
+  issue "$CERTS/client-$1" "$1" "" clientAuth ec
+  say "$CERTS/client-$1.crt and client-$1.key for CN=$1, signed by the lab CA $CA/ca.crt"
+}
+# a certificate for a lab back end that speaks TLS, for localhost, 127.0.0.1 and ::1, made once
+# per reset
+service_cert() {
+  [ -s "$RUN/$1.crt" ] && return 0
+  issue "$RUN/$1" localhost "DNS:localhost, DNS:$1.test, IP:127.0.0.1, IP:::1" serverAuth ec
+}
+
+# ---- the back ends -------------------------------------------------------------------------
+
+start_app() {
+  echo "$2" >"$RUN/app$1.mode"
+  if [ "$2" = https ]; then
+    spawn "app$1" "$LIB/labapp" --name "app$1" --port $((8080 + $1)) --tls-cert "$RUN/backend.crt" --tls-key "$RUN/backend.key"
+  else
+    spawn "app$1" "$LIB/labapp" --name "app$1" --port $((8080 + $1))
+  fi
+}
+backends_cmd() {
+  mode=http
+  if [ "${1:-}" = --tls ]; then
+    mode=https
+    shift
+  fi
+  n=$(count_arg "${1:-}" 3 "nlab backends [--tls] [N]") || exit 1
+  [ "$mode" = http ] || service_cert backend
+  k=1
+  while [ $k -le 9 ]; do
+    if [ $k -le "$n" ]; then
+      if ! alive "app$k" || [ "$(cat "$RUN/app$k.mode" 2>/dev/null)" != "$mode" ]; then
+        stop_names "app$k"
+        start_app $k $mode
+      fi
+    elif [ -f "$RUN/app$k.pid" ]; then
+      stop_names "app$k"
+      rm -f "$RUN/app$k.mode" "$RUN/app$k.sick"
+    fi
+    k=$((k + 1))
+  done
+  k=1
+  while [ $k -le "$n" ]; do
+    wait_for "app$k" logged "app$k" "app$k listening on"
+    k=$((k + 1))
+  done
+  range app "$n" "$mode" 8081 ""
+}
+app_arg() {
+  case "${2:-}" in app[1-9]) ;; *) die "usage: nlab $1 appK, K from 1 to 9" ;; esac
+}
+kill_cmd() {
+  app_arg kill "${1:-}"
+  if alive "$1"; then
+    stop_names "$1"
+    say "$1 stopped"
+  else
+    rm -f "$RUN/$1.pid"
+    say "$1 was not running"
+  fi
+}
+revive_cmd() {
+  app_arg revive "${1:-}"
+  k=${1#app}
+  mode=$(cat "$RUN/$1.mode" 2>/dev/null) || mode=http
+  if alive "$1"; then
+    say "$1 is already running on $mode://127.0.0.1:$((8080 + k))"
+    return 0
+  fi
+  [ "$mode" = http ] || service_cert backend
+  start_app "$k" "$mode"
+  wait_for "$1" logged "$1" "$1 listening on"
+  say "$1 on $mode://127.0.0.1:$((8080 + k))"
+}
+health_is() {
+  hk=${1#app}
+  [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "$3://127.0.0.1:$((8080 + hk))/health")" = "$2" ]
+}
+sick_cmd() {
+  want=$1
+  nm=${2:-}
+  case "$nm" in app[1-9] | grpc[1-9]) ;; *) die "usage: nlab sick|well appK or grpcK" ;; esac
+  if [ "$want" = sick ]; then : >"$RUN/$nm.sick"; else rm -f "$RUN/$nm.sick"; fi
+  case "$nm" in
+    app*)
+      code=200
+      [ "$want" = well ] || code=503
+      if alive "$nm"; then
+        mode=$(cat "$RUN/$nm.mode" 2>/dev/null) || mode=http
+        wait_for "$nm" health_is "$nm" "$code" "$mode"
+        say "$nm: /health answers $code"
+      else
+        say "$nm is not running; /health will answer $code once it is"
+      fi
+      ;;
+    grpc*)
+      st=SERVING
+      [ "$want" = well ] || st=NOT_SERVING
+      say "$nm: grpc.health.v1.Health/Check answers $st"
+      ;;
+  esac
+}
+
+# ---- auth, echo servers, ACME --------------------------------------------------------------
+
+auth_cmd() {
+  if ! alive auth; then
+    spawn auth "$LIB/lab-auth" --port 9001
+  fi
+  wait_for auth logged auth "auth listening on"
+  say "auth on http://127.0.0.1:9001: GET /auth answers 200 with X-User: alice for Bearer lab-token, else 401"
+}
+echo_cmd() {
+  kind=$1
+  if [ "$kind" = tcp ]; then
+    n=$(count_arg "${2:-}" 3 "nlab tcp [N]") || exit 1
+    base=9100
+  else
+    n=$(count_arg "${2:-}" 1 "nlab udp [N]") || exit 1
+    base=9200
+  fi
+  k=1
+  while [ $k -le 9 ]; do
+    if [ $k -le "$n" ]; then
+      alive "$kind$k" || spawn "$kind$k" "$LIB/lab-$kind-echo" --name "$kind$k" --port $((base + k))
+    elif [ -f "$RUN/$kind$k.pid" ]; then
+      stop_names "$kind$k"
+    fi
+    k=$((k + 1))
+  done
+  k=1
+  while [ $k -le "$n" ]; do
+    wait_for "$kind$k" logged "$kind$k" "$kind$k listening on"
+    k=$((k + 1))
+  done
+  range "$kind" "$n" "$kind" $((base + 1)) ""
+}
+pebble_up() { curl -fsS -m 2 --cacert "$PEBBLE_ROOT" -o /dev/null https://localhost:14000/dir; }
+# pebble-challtestsrv's DNS alone, on 127.0.0.1:8053, answering every A query with 127.0.0.1 and
+# no AAAA query: Pebble checks a challenge at the first address it gets, and nginx listens on
+# IPv4 by default. nginx's own resolver asks a DNS server and never reads /etc/hosts, so this is
+# what `resolver 127.0.0.1:8053;` finds the lab's names in. Its management API on 127.0.0.1:8055
+# changes the answers (POST /add-a {"host":"api.example.test","addresses":["127.0.0.2"]})
+dns_start() {
+  command -v pebble-challtestsrv >/dev/null || die "pebble-challtestsrv is not installed"
+  if ! alive challtestsrv; then
+    spawn challtestsrv pebble-challtestsrv -dnsserver 127.0.0.1:8053 -management 127.0.0.1:8055 \
+      -http01= -https01= -tlsalpn01= -doh= -defaultIPv4 127.0.0.1 -defaultIPv6=
+  fi
+  wait_for challtestsrv udp_up 8053
+  wait_for challtestsrv tcp_up 8055
+}
+dns_cmd() {
+  dns_start
+  say "challtestsrv: DNS on 127.0.0.1:8053 answers 127.0.0.1 for every name, its API on http://127.0.0.1:8055"
+}
+acme_cmd() {
+  command -v pebble >/dev/null || die "Pebble is not installed"
+  dns_start
+  if ! alive pebble; then
+    # no random sleeps before a validation, no nonces refused at random, and no authorization
+    # reused from an earlier order, so every order checks its challenges and every run looks alike
+    spawn pebble env PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 PEBBLE_AUTHZREUSE=0 \
+      pebble -config "$LIB/pebble-config.json" -dnsserver 127.0.0.1:8053
+  fi
+  wait_for pebble pebble_up
+  say "pebble: directory https://localhost:14000/dir (API certificate's root $PEBBLE_ROOT), DNS on 127.0.0.1:8053, roots at https://localhost:15000/roots/0"
+}
+
+# ---- the add-on Application servers for nginx ----------------------------------------------
+
+need_apps() {
+  [ -x "$LIB/lab-greeter" ] || die "nlab $1 needs the add-on Application servers for nginx (nginx-apps)"
+}
+grpc_cmd() {
+  need_apps grpc
+  mode=plaintext
+  if [ "${1:-}" = --tls ]; then
+    mode=tls
+    shift
+  fi
+  n=$(count_arg "${1:-}" 1 "nlab grpc [--tls] [N]") || exit 1
+  [ "$mode" = plaintext ] || service_cert grpc
+  k=1
+  while [ $k -le 9 ]; do
+    if [ $k -le "$n" ]; then
+      if ! alive "grpc$k" || [ "$(cat "$RUN/grpc$k.mode" 2>/dev/null)" != "$mode" ]; then
+        stop_names "grpc$k"
+        echo "$mode" >"$RUN/grpc$k.mode"
+        if [ "$mode" = tls ]; then
+          spawn "grpc$k" "$LIB/lab-greeter" --name "grpc$k" --port $((50050 + k)) --tls-cert "$RUN/grpc.crt" --tls-key "$RUN/grpc.key"
+        else
+          spawn "grpc$k" "$LIB/lab-greeter" --name "grpc$k" --port $((50050 + k))
+        fi
+      fi
+    elif [ -f "$RUN/grpc$k.pid" ]; then
+      stop_names "grpc$k"
+      rm -f "$RUN/grpc$k.mode" "$RUN/grpc$k.sick"
+    fi
+    k=$((k + 1))
+  done
+  k=1
+  while [ $k -le "$n" ]; do
+    wait_for "grpc$k" logged "grpc$k" "grpc$k listening on"
+    k=$((k + 1))
+  done
+  range grpc "$n" grpc 50051 " (helloworld.Greeter, $mode)"
+}
+php_cmd() {
+  need_apps php
+  fpm=$(ls /usr/sbin/php-fpm[0-9]* 2>/dev/null | head -n 1)
+  [ -n "$fpm" ] || die "nlab php: no PHP-FPM in /usr/sbin"
+  if ! alive php-fpm; then
+    # /run/php is the learner's, so their PHP-FPM can make its socket there
+    [ -w /run/php ] || sudo -n install -d -o learner -g learner -m 755 /run/php || die "cannot write /run/php"
+    rm -f /run/php/php-fpm.sock
+    spawn php-fpm "$fpm" --nodaemonize --fpm-config "$LIB/php-fpm.conf"
+  fi
+  wait_for php-fpm test -S /run/php/php-fpm.sock
+  say "php-fpm on unix:/run/php/php-fpm.sock, as the learner, scripts in /srv/php"
+}
+uwsgi_cmd() {
+  need_apps uwsgi
+  uw=$(command -v uwsgi || command -v uwsgi-core) || die "nlab uwsgi: uWSGI is not installed"
+  if ! alive uwsgi; then
+    spawn uwsgi "$uw" --plugin python3 --socket 127.0.0.1:3031 --wsgi-file "$LIB/lab-wsgi.py" \
+      --master --processes 2 --die-on-term --need-app
+  fi
+  wait_for uwsgi logged uwsgi "spawned uWSGI worker"
+  say "uwsgi on 127.0.0.1:3031 (the uwsgi protocol), the app $LIB/lab-wsgi.py"
+}
+
+# ---- the add-on Servers compared with nginx ------------------------------------------------
+
+start_cmd() {
+  pr=${1:-}
+  cfg=${2:-}
+  case "$pr" in
+    apache) bin=apache2 port=8180 ;;
+    haproxy) bin=haproxy port=8280 ;;
+    caddy) bin=caddy port=8380 ;;
+    traefik) bin=traefik port=8480 ;;
+    envoy) bin=envoy port=8580 ;;
+    angie) bin=angie port=8680 ;;
+    *) die "usage: nlab start apache|haproxy|caddy|traefik|envoy|angie CONFIG" ;;
+  esac
+  command -v "$bin" >/dev/null || die "nlab start $pr needs the add-on Servers compared with nginx (nginx-compare)"
+  [ -n "$cfg" ] || die "usage: nlab start $pr CONFIG"
+  [ -f "$cfg" ] || die "no such file: $cfg"
+  cfg=$(realpath "$cfg")
+  stop_names "$pr"
+  case "$pr" in
+    apache)
+      # what Debian's apache2ctl takes from /etc/apache2/envvars, pointed at folders the learner
+      # can write; started by the learner, Apache keeps running as them and ignores User
+      mkdir -p "$RUN/apache/lock" "$LOG/apache"
+      spawn apache env APACHE_RUN_USER=learner APACHE_RUN_GROUP=learner APACHE_PID_FILE="$RUN/apache/apache2.pid" \
+        APACHE_RUN_DIR="$RUN/apache" APACHE_LOCK_DIR="$RUN/apache/lock" APACHE_LOG_DIR="$LOG/apache" LANG=C \
+        apache2 -f "$cfg" -DFOREGROUND
+      ;;
+    haproxy) spawn haproxy haproxy -W -f "$cfg" ;;
+    caddy)
+      # a file that is not JSON is a Caddyfile, whatever its name
+      case "$cfg" in
+        *.json) spawn caddy caddy run --config "$cfg" ;;
+        *) spawn caddy caddy run --config "$cfg" --adapter caddyfile ;;
+      esac
+      ;;
+    traefik) spawn traefik traefik --configFile="$cfg" ;;
+    envoy) spawn envoy envoy -c "$cfg" ;;
+    # in the foreground, so nlab holds its master: the config must not set daemon itself
+    angie) spawn angie angie -c "$cfg" -g 'daemon off;' ;;
+  esac
+  # ready once it listens on its lab port; one whose config uses other ports counts after 30 s
+  st_i=0
+  while [ $st_i -lt 150 ]; do
+    alive "$pr" || gave_up "$pr" "exited as it started"
+    case " $(ports_of "$pr") " in
+      *" $port "*)
+        say "$pr runs $cfg, listening on $(ports_of "$pr")"
+        return 0
+        ;;
+    esac
+    st_i=$((st_i + 1))
+    sleep 0.2
+  done
+  got=$(ports_of "$pr")
+  [ -n "$got" ] || gave_up "$pr" "listened on no port within 30 s"
+  say "$pr runs $cfg, listening on $got, not on its lab port $port"
+}
+
+# ---- status and stop -----------------------------------------------------------------------
+
+all_names() {
+  for f in "$RUN"/*.pid; do
+    [ -f "$f" ] || continue
+    f=${f##*/}
+    printf '%s\n' "${f%.pid}"
+  done
+}
+status_cmd() {
+  any=0
+  for nm in $(all_names); do
+    alive "$nm" || continue
+    any=1
+    where=$(ports_of "$nm")
+    [ "$nm" != php-fpm ] || where="unix:/run/php/php-fpm.sock"
+    [ ! -f "$RUN/$nm.sick" ] || where="$where (sick)"
+    printf '%-14s %s\n' "$nm" "$where"
+  done
+  [ $any = 1 ] || say "nothing nlab started is running"
+}
+stop_cmd() {
+  if [ $# -eq 0 ]; then
+    names=$(all_names)
+    ran=''
+    for nm in $names; do alive "$nm" && ran="$ran $nm"; done
+    # shellcheck disable=SC2086
+    [ -z "$names" ] || stop_names $names
+    rm -f "$RUN"/*.sick "$RUN"/*.mode
+    if [ -n "$ran" ]; then say "stopped:$ran"; else say "nothing nlab started was running"; fi
+    return 0
+  fi
+  ran=''
+  for nm in "$@"; do
+    case "$nm" in '' | */* | .*) die "\"$nm\" is not a name nlab knows" ;; esac
+    alive "$nm" && ran="$ran $nm"
+  done
+  stop_names "$@"
+  if [ -n "$ran" ]; then say "stopped:$ran"; else say "none of them was running: $*"; fi
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  backends) backends_cmd "$@" ;;
+  kill) kill_cmd "$@" ;;
+  revive) revive_cmd "$@" ;;
+  sick | well) sick_cmd "$cmd" "$@" ;;
+  auth) auth_cmd ;;
+  tcp | udp) echo_cmd "$cmd" "$@" ;;
+  dns) dns_cmd ;;
+  acme) acme_cmd ;;
+  cert) cert_cmd "$@" ;;
+  client-cert) client_cert_cmd "$@" ;;
+  grpc) grpc_cmd "$@" ;;
+  php) php_cmd ;;
+  uwsgi) uwsgi_cmd ;;
+  start) start_cmd "$@" ;;
+  status) status_cmd ;;
+  stop) stop_cmd "$@" ;;
+  -h | --help | help | '')
+    usage
+    [ -n "$cmd" ]
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

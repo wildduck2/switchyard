@@ -37,7 +37,7 @@ resources:
 
 A merge is not two files being combined. It is three: the version the branches last agreed on, the version on your branch, and the version on theirs. Git works out what each side changed relative to the common ancestor, and if the two sets of changes do not overlap it applies both.
 
-The program that does that work for one file is a **merge driver**. The default one compares lines, which suits anything where a line is a meaningful unit. For a file where it is not — a list whose order does not matter, a format where one line holds the whole document, an image — the line-by-line answer is somewhere between useless and wrong.
+The program that does that work for one file is a **merge driver**. The default one compares lines, which suits anything where a line is a meaningful unit. For a file where it is not (a list whose order does not matter, a format where one line holds the whole document, an image), the line-by-line answer is somewhere between useless and wrong.
 
 Attributes are how a path says which driver it wants. The lab has three files that each want a different one.
 
@@ -113,11 +113,11 @@ $ git merge --abort
 
 Three files, three conflicts, and only one of them is a real disagreement.
 
-`prices.csv` conflicts because both sides appended a line to the end of the file. As rows they do not clash at all — one is cheese, the other is honey — but as lines they occupy the same position, so Git cannot tell which should come first.
+`prices.csv` conflicts because both sides appended a line to the end of the file. As rows they do not clash at all (one is cheese, the other is honey) but as lines they occupy the same position, so Git cannot tell which should come first.
 
 `CHANGELOG.md` conflicts for the same reason one line higher up.
 
-`logo.png` conflicts because Git found a NUL byte, concluded it was binary, and refused to merge it at all. That message — `Cannot merge binary files` — is the built-in `binary` driver's behaviour, chosen automatically.
+`logo.png` conflicts because Git found a NUL byte, concluded it was binary, and refused to merge it at all. That message (`Cannot merge binary files`) is the built-in `binary` driver's behaviour, chosen automatically.
 
 `git merge --abort` puts everything back, and every experiment in this lesson ends with it.
 
@@ -147,7 +147,7 @@ $ git merge --abort
 
 `merge=union` is one of the three drivers Git has built in. It takes both sides' versions of every conflicting region and concatenates them, ours first, with no markers and no conflict.
 
-That is exactly right for a changelog, a list of contributors, a set of imports, an append-only ledger. It is exactly wrong for anything where a duplicated line is a bug, because `union` will happily produce one. It never fails, so a file with `merge=union` can never stop a merge — which is the point, and the risk.
+That is exactly right for a changelog, a list of contributors, a set of imports, an append-only ledger. It is exactly wrong for anything where a duplicated line is a bug, because `union` will happily produce one. It never fails, so a file with `merge=union` can never stop a merge, which is the point, and the risk.
 
 ## Refusing to merge
 
@@ -284,7 +284,7 @@ Git runs the command once per file that needs merging, with the placeholders exp
 
 `%O` is a temporary file holding the common ancestor's version.
 
-`%A` is a temporary file holding our version — **and the file the driver must write its result into**. This is the part people get wrong: there is no standard output to collect, and nothing else is read.
+`%A` is a temporary file holding our version, **and the file the driver must write its result into**. This is the part people get wrong: there is no standard output to collect, and nothing else is read.
 
 `%B` is a temporary file holding their version.
 
@@ -292,7 +292,7 @@ Git runs the command once per file that needs merging, with the placeholders exp
 
 `%P` is the path the file will have in the working tree, which is for messages; the driver must not write to it.
 
-`%S`, `%X` and `%Y` are the labels Git would have put on its own conflict markers — the ancestor, ours and theirs.
+`%S`, `%X` and `%Y` are the labels Git would have put on its own conflict markers: the ancestor, ours and theirs.
 
 The **exit status** is the whole of the driver's report. Zero means the result in `%A` is a clean merge. Anything else means a conflict: Git keeps the file the driver wrote, marks the path unmerged, and stops.
 
@@ -387,7 +387,7 @@ $ git merge --abort
 
 The driver wrote its message to standard error, which Git passed straight through, and exited non-zero. Git then did what it does for any conflict: left the file as the driver wrote it, marked the path `UU`, and stopped the merge.
 
-Notice that the conflict is one row rather than the whole file. That is the advantage of a driver that understands the format — the merge stops on the part that genuinely needs a decision, and everything else is already resolved.
+Notice that the conflict is one row rather than the whole file. That is the advantage of a driver that understands the format: the merge stops on the part that genuinely needs a decision, and everything else is already resolved.
 
 ```console runnable
 $ git config set --local merge.prices.driver "python3 ~/lab/attributes-and-portability/mergedrivers/tools/merge-prices.py %O %A %B %L %P %S %X %Y"
@@ -416,7 +416,7 @@ $ git switch main
 Switched to branch 'main'
 ```
 
-The markers said `ours` and `theirs` because the driver invented those words. Add `%S %X %Y` to the command line and it receives the labels Git itself would have used — here `HEAD` and `dusk` — which is what makes a driver's conflicts look like every other conflict to the tools that read them.
+The markers said `ours` and `theirs` because the driver invented those words. Add `%S %X %Y` to the command line and it receives the labels Git itself would have used (here `HEAD` and `dusk`), which is what makes a driver's conflicts look like every other conflict to the tools that read them.
 
 ## When every line looks changed
 
@@ -465,7 +465,7 @@ The bins are emptied on Monday.$
 The keys live in the office.$
 ```
 
-`winsrv` was committed with CRLF endings. Every line of its `yard.md` differs from every line of ours, so there is nothing for the three-way merge to agree on, and the one real change — a different day for the bins — is buried in a whole-file conflict.
+`winsrv` was committed with CRLF endings. Every line of its `yard.md` differs from every line of ours, so there is nothing for the three-way merge to agree on, and the one real change (a different day for the bins) is buried in a whole-file conflict.
 
 Declaring the file text is necessary but not sufficient: the attribute decides what gets stored from now on, and the commits that already exist are untouched.
 
@@ -501,7 +501,7 @@ merge.prices.driver
 merge.renormalize
 ```
 
-The merge is undone, the tree is clean, and the three local config entries are still there — a driver's command and the renormalize setting are machine-local by design.
+The merge is undone, the tree is clean, and the three local config entries are still there: a driver's command and the renormalize setting are machine-local by design.
 
 What to take away. A merge driver gets three files and writes its answer into `%A`; its exit status is how it reports a conflict. `merge=union` keeps both sides and never fails; `merge=binary` refuses and always fails; anything else is `merge.<name>.driver` in your config plus `merge=<name>` on a path. A driver that understands the file can conflict on one row instead of the whole file, and `%S %X %Y` make its markers look like Git's own. And `merge.renormalize` is what keeps a line-ending difference from conflicting with everything.
 

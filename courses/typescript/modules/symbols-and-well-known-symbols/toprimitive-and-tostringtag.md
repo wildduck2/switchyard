@@ -1,7 +1,7 @@
 ---
 id: toprimitive-and-tostringtag
 title: "toPrimitive and toStringTag"
-summary: "Two more well-known symbols control how an object collapses to a primitive and how it labels itself. `Symbol.toPrimitive` is the single method the runtime calls whenever your object is coerced — to a number, a string, or in a default context — and it receives a hint telling it which. `Symbol.toStringTag` sets the word that appears inside `Object.prototype.toString.call(x)`, the `[object Tag]` form. This lesson implements both and watches `+obj`, template strings, and the default `toString` each route through them."
+summary: "Two more well-known symbols control how an object collapses to a primitive and how it labels itself. `Symbol.toPrimitive` is the single method the runtime calls whenever your object is coerced (to a number, a string, or in a default context) and it receives a hint telling it which. `Symbol.toStringTag` sets the word that appears inside `Object.prototype.toString.call(x)`, the `[object Tag]` form. This lesson implements both and watches `+obj`, template strings, and the default `toString` each route through them."
 minutes: 25
 objectives:
   - "Implement `[Symbol.toPrimitive]` and read the `number`/`string`/`default` hint"
@@ -21,15 +21,15 @@ resources:
     url: https://developer.mozilla.org/en-US/docs/Glossary/Type_coercion
     kind: docs
     note: "What the runtime is doing when it turns an object into a primitive for `+`, a template string, or a comparison. `Symbol.toPrimitive` is the hook that intercepts that conversion for your own objects."
-  - title: "MDN: Symbol.toPrimitive — the hint parameter"
+  - title: "MDN: Symbol.toPrimitive (the hint parameter)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/toPrimitive#description
     kind: reference
-    note: "The exact rules for which hint — `\"number\"`, `\"string\"` or `\"default\"` — each coercion context passes. The reference for the branch logic in the first example."
+    note: "The exact rules for which hint (`\"number\"`, `\"string\"` or `\"default\"`) each coercion context passes. The reference for the branch logic in the first example."
 ---
 
 ## One method for every coercion
 
-When JavaScript needs a primitive out of your object — for arithmetic, for a template string, for a comparison — it calls the object's `[Symbol.toPrimitive]` method if it has one, passing a **hint** that says which kind of primitive the context wants: `"number"`, `"string"`, or `"default"`. One method, three contexts, and you decide each:
+When JavaScript needs a primitive out of your object (for arithmetic, for a template string, for a comparison) it calls the object's `[Symbol.toPrimitive]` method if it has one, passing a **hint** that says which kind of primitive the context wants: `"number"`, `"string"`, or `"default"`. One method, three contexts, and you decide each:
 
 ```console runnable
 $ mkdir -p ~/lab/symbols-and-well-known-symbols/coerce
@@ -67,7 +67,7 @@ Three coercions of the same object, three different results. `+m` is arithmetic,
 id: tpt-hint
 question: "In `+money`, what hint does `[Symbol.toPrimitive]` receive?"
 options:
-  - text: "`\"number\"` — the unary `+` wants a number"
+  - text: "`\"number\"`: the unary `+` wants a number"
     correct: true
   - "`\"string\"`"
   - "`\"default\"`"
@@ -77,7 +77,7 @@ explain: "The unary `+` operator is a numeric context, so it passes the hint `\"
 
 ## Labelling with toStringTag
 
-The other half of self-presentation is `Symbol.toStringTag`. It does not change coercion — it sets the word the runtime puts inside the `[object Tag]` string that `Object.prototype.toString` produces. By default a plain object is `[object Object]`; a getter under `Symbol.toStringTag` overrides the tag:
+The other half of self-presentation is `Symbol.toStringTag`. It does not change coercion. It sets the word the runtime puts inside the `[object Tag]` string that `Object.prototype.toString` produces. By default a plain object is `[object Object]`; a getter under `Symbol.toStringTag` overrides the tag:
 
 ```console runnable
 $ cat > tostringtag.ts <<'EOF'
@@ -109,7 +109,7 @@ options:
   - "How the object is coerced to a number"
   - "Whether the object is iterable"
   - "The object's `console.log` output directly"
-explain: "`Symbol.toStringTag` sets only the tag in `Object.prototype.toString.call(x)` — the `Tag` in `[object Tag]`. Coercion to a primitive is `Symbol.toPrimitive`'s job, and iteration is `Symbol.iterator`'s; it does not change `console.log` formatting, which uses its own inspection."
+explain: "`Symbol.toStringTag` sets only the tag in `Object.prototype.toString.call(x)`, the `Tag` in `[object Tag]`. Coercion to a primitive is `Symbol.toPrimitive`'s job, and iteration is `Symbol.iterator`'s; it does not change `console.log` formatting, which uses its own inspection."
 ```
 
 ```mistakes

@@ -42,7 +42,7 @@ And it is broken in three places at once.
 
 That is the normal case. Nothing in this lesson is a trick: every one of the three failures was produced by somebody doing something reasonable. Two contributors each wrote a change that passed on its own. Somebody rebuilt a release to get a fresh image and pointed an environment at it by hand. The pipeline was never run on `main` after the second merge, so nobody found out.
 
-Repairing it is four separate pieces of work, and they go in this order: find out what is failing and why, find out which commit made it fail, get the repair in through the same gate every other change goes through, and then make the deployment say something true again. The tools are the ones you already have — `act` from [[github-actions]], `git bisect` from [[debugging-and-automation]], `git revert` from [[undo-and-recovery]], and the hook from [[hooks-and-policy]] — but this is the first time they are pointed at a project you did not break on purpose.
+Repairing it is four separate pieces of work, and they go in this order: find out what is failing and why, find out which commit made it fail, get the repair in through the same gate every other change goes through, and then make the deployment say something true again. The tools are the ones you already have: `act` from [[github-actions]], `git bisect` from [[debugging-and-automation]], `git revert` from [[undo-and-recovery]], and the hook from [[hooks-and-policy]], but this is the first time they are pointed at a project you did not break on purpose.
 
 ## What the lab starts with
 
@@ -75,7 +75,7 @@ released: v0.1.0 is 3cebaad88f16, 127.0.0.1:5001/yard/app at sha256:b478d25a313a
 
 Read the graph from the bottom. The commit at the bottom is the merge the release was cut from: `v0.1.0` names it, and the release note says which image was published from it. Above it, two contributions went in. The first added a second line to the page. The second added assertions to the test.
 
-`main` and `origin/main` agree, so nothing here is a local mess waiting to be pushed — whatever is wrong is wrong at the origin too. `VERSION` still says 0.1.0, which is a fact worth keeping: the last two merges changed the project without changing what it would call itself if it were released again.
+`main` and `origin/main` agree, so nothing here is a local mess waiting to be pushed. Whatever is wrong is wrong at the origin too. `VERSION` still says 0.1.0, which is a fact worth keeping: the last two merges changed the project without changing what it would call itself if it were released again.
 
 ```console runnable
 $ sh tools/deployed.sh staging
@@ -110,9 +110,9 @@ Error: Job 'test' failed
 
 `tools/event.sh` writes the push event for `HEAD` and the current branch into `events/`, the way [[github-actions]] showed: `act` needs a payload to tell the workflow which commit the run is about, and the project's own `tools/event-sha.sh` reads it back out inside the job.
 
-The run gets through `lint` and stops in `test`. The lines to read are the project's own, not act's: the pipeline printed which commit it is testing, `tools/status.sh` recorded a conclusion of failure for the test check, and the test itself printed the reason — the page is one line, and this one is two. Then act prints that the job failed, and `Error: Job 'test' failed` with a non-zero exit status for the run as a whole.
+The run gets through `lint` and stops in `test`. The lines to read are the project's own, not act's: the pipeline printed which commit it is testing, `tools/status.sh` recorded a conclusion of failure for the test check, and the test itself printed the reason. The page is one line, and this one is two. Then act prints that the job failed, and `Error: Job 'test' failed` with a non-zero exit status for the run as a whole.
 
-`build` and `scan` never ran at all. Each job in this workflow names the one before it with `needs:`, so a failure in `test` means the jobs after it are not attempted — which is why the statuses that got recorded are only two.
+`build` and `scan` never ran at all. Each job in this workflow names the one before it with `needs:`, so a failure in `test` means the jobs after it are not attempted, which is why the statuses that got recorded are only two.
 
 ```console runnable
 $ sh tools/statuses.sh HEAD
@@ -127,7 +127,7 @@ $ sh tools/require.sh HEAD
 require: test on aa2acb2e8ec0 concluded failure
 ```
 
-`tools/statuses.sh` lists every check recorded against one commit: `lint` succeeded with its summary line, `test` failed with the test's own message. The log the job kept is in `logs/`, named after the twelve-character commit id, and it holds exactly the one line the test printed. And `tools/require.sh` — the gate the hook calls through `tools/evidence.sh` — refuses, naming the check and the conclusion it found rather than the absence of one.
+`tools/statuses.sh` lists every check recorded against one commit: `lint` succeeded with its summary line, `test` failed with the test's own message. The log the job kept is in `logs/`, named after the twelve-character commit id, and it holds exactly the one line the test printed. And `tools/require.sh` (the gate the hook calls through `tools/evidence.sh`) refuses, naming the check and the conclusion it found rather than the absence of one.
 
 This is the state the project is in: `main` is red, and the origin would refuse to release it.
 
@@ -150,9 +150,9 @@ $ grep -c "DEBUG" logs/verbose.log
 
 Two flags do that. `-j test` selects one job by name, and `--verbose` turns on act's debug logging. The output is long enough to be worth a file rather than a terminal, so it goes to `logs/verbose.log`, and act still exits 1 because the job it ran still failed.
 
-The plan lines are the first thing to read. Act prepared a plan with one job, planned `test`, and then produced two stages: one that runs `lint` and one that runs `test`. Selecting a job with `-j` does not mean running only that job — act brings in what the job needs, in dependency order, which is why the red run earlier printed `lint` first too.
+The plan lines are the first thing to read. Act prepared a plan with one job, planned `test`, and then produced two stages: one that runs `lint` and one that runs `test`. Selecting a job with `-j` does not mean running only that job: act brings in what the job needs, in dependency order, which is why the red run earlier printed `lint` first too.
 
-The last command counts the lines act tagged as debug, and that is what the rest of the file is: act's own bookkeeping — which workflow it read, which event it filtered on, what the job's fields evaluated to, which environment variables it set for the step. None of it is interesting until something does not behave, and all of it is there when something does.
+The last command counts the lines act tagged as debug, and that is what the rest of the file is: act's own bookkeeping (which workflow it read, which event it filtered on, what the job's fields evaluated to, which environment variables it set for the step). None of it is interesting until something does not behave, and all of it is there when something does.
 
 ```console runnable
 $ grep -n "Wrote command" logs/verbose.log
@@ -168,7 +168,7 @@ cat "logs/test-$s.log"
 [ "$c" = success ]
 ```
 
-This is the part worth remembering. A `run:` block in a workflow is not interpreted by act line by line: act writes the whole block to a file and runs that file. The debug log says so four times for this run — twice per job, once per step — and the second of the `test` job's two is the step that failed.
+This is the part worth remembering. A `run:` block in a workflow is not interpreted by act line by line: act writes the whole block to a file and runs that file. The debug log says so four times for this run (twice per job, once per step) and the second of the `test` job's two is the step that failed.
 
 Read the script back and the failure stops being act's. The step makes `logs/`, shortens the commit id, runs `tools/test.sh` with the version and that id while redirecting both streams into a log file, records a conclusion with `tools/status.sh`, prints the log, and ends with a test of the conclusion variable. That last line is the step's exit status, and therefore the job's. Nothing about the failure belongs to the runner: the project's own test said no, and the step faithfully reported it.
 
@@ -203,9 +203,9 @@ Date:   Wed Oct 21 19:04:36 2026 +0000
 bisect found first bad commit
 ```
 
-`git bisect start main v0.1.0` gives git a bad commit and a good one, in that order, and git checks out something in the middle — here the first merge, with two revisions left to test.
+`git bisect start main v0.1.0` gives git a bad commit and a good one, in that order, and git checks out something in the middle: here the first merge, with two revisions left to test.
 
-`git bisect run` then does the rest. It takes a command, runs it at every commit it checks out, and reads the exit status: zero means good, non-zero means bad. The command here is the project's own test, with the arguments the pipeline gives it — the version from the tree and the short id of whatever commit bisect has checked out. Writing it as `sh -c` with the substitutions inside single quotes matters: they have to be evaluated at each commit, not once when you type the line.
+`git bisect run` then does the rest. It takes a command, runs it at every commit it checks out, and reads the exit status: zero means good, non-zero means bad. The command here is the project's own test, with the arguments the pipeline gives it: the version from the tree and the short id of whatever commit bisect has checked out. Writing it as `sh -c` with the substitutions inside single quotes matters: they have to be evaluated at each commit, not once when you type the line.
 
 Two verdicts come back, both good: the first merge renders the two-line page and passes, and the tip of the second contribution renders the one-line page and passes. With both of those good and `main` bad, only one commit is left, and git names it: the first bad commit is the second merge.
 
@@ -240,7 +240,7 @@ d5a3182 merge: show the build on the page
 6960d61 test: refuse an empty page
 ```
 
-The first bad commit has two parents, which tells you everything about the shape of this failure. A merge commit introduces no changes of its own — git builds its tree from the two sides — so there is no patch to read and no author to ask. Both parents are good. Their combination is not.
+The first bad commit has two parents, which tells you everything about the shape of this failure. A merge commit introduces no changes of its own (git builds its tree from the two sides) so there is no patch to read and no author to ask. Both parents are good. Their combination is not.
 
 ```console runnable
 $ git show $bad^1:src/index.html.in
@@ -276,7 +276,7 @@ index 95d2736..8818671 100755
 
 There it is. The first parent's page is two lines: the application line and a build line naming the server. The second parent's page is one line, because that contribution was cut from the release rather than from `main` and never saw the first change. And the test that came in with it asserts that the rendered page is exactly one line.
 
-Neither side is wrong on its own, and git had nothing to complain about: the two changes touch different files, so the merge was clean. This is a semantic conflict — the merge is textually fine and behaviourally broken — and it is the reason the merge, not either contribution, is the first bad commit. The `ort` strategy from [[merge-engine]] resolves text. Nothing resolves meaning.
+Neither side is wrong on its own, and git had nothing to complain about: the two changes touch different files, so the merge was clean. This is a semantic conflict (the merge is textually fine and behaviourally broken) and it is the reason the merge, not either contribution, is the first bad commit. The `ort` strategy from [[merge-engine]] resolves text. Nothing resolves meaning.
 
 Note what the diff of the merge against its first parent shows: the merge brought in both of the second contribution's assertions, the one-line rule and the empty-page rule. Only the first of them is a problem.
 
@@ -300,7 +300,7 @@ $ sh tools/test.sh $(cat VERSION) $(git rev-parse --short=12 HEAD)
 test: the page renders to [app 0.1.0 9f7c17d99e4d build 9f7c17d99e4d on nginx ] and the health page says ok
 ```
 
-`git revert -m 1` reverts a merge, and the `-m 1` is required: a merge has two parents, so git has to be told which side to treat as the mainline. Parent 1 is the branch the merge was made on, so `-m 1` means undo everything the merge brought in from the other side. `--no-edit` takes the message git generates — the subject is the word Revert and the merge's own subject in quotes — instead of opening an editor, which is what you want in any script and most of the time by hand.
+`git revert -m 1` reverts a merge, and the `-m 1` is required: a merge has two parents, so git has to be told which side to treat as the mainline. Parent 1 is the branch the merge was made on, so `-m 1` means undo everything the merge brought in from the other side. `--no-edit` takes the message git generates (the subject is the word Revert and the merge's own subject in quotes) instead of opening an editor, which is what you want in any script and most of the time by hand.
 
 What came back out is the whole of the second contribution's merge: its assertions in `tools/test.sh` and the proposal file it carried. That is correct and worth understanding. A revert of a merge is not a revert of one file's worth of damage; it is the inverse of everything that merge introduced. The project's own test passes again at that commit.
 
@@ -335,9 +335,9 @@ aa2acb2 merge: demand a page of one line
 ## contrib/day/page-shape-revert
 ```
 
-Four moves. `tools/propose.sh` makes the contribution branch and writes the proposal JSON the hook insists on — and because it creates the branch at the current commit, the revert is already on it. The proposal is committed. `VERSION` goes to 0.1.1, because a release has already shipped from 0.1.0 and the repaired tree is not that release.
+Four moves. `tools/propose.sh` makes the contribution branch and writes the proposal JSON the hook insists on, and because it creates the branch at the current commit, the revert is already on it. The proposal is committed. `VERSION` goes to 0.1.1, because a release has already shipped from 0.1.0 and the repaired tree is not that release.
 
-Then `git branch -f main origin/main`. Read it carefully: it moves the `main` ref back to where the origin has it, without touching the working tree, because `HEAD` is on the contribution branch. The revert commit is not lost — the branch holds it. This is the shortest way out of the common accident of committing on `main` by mistake: make a branch where you are, then put `main` back.
+Then `git branch -f main origin/main`. Read it carefully: it moves the `main` ref back to where the origin has it, without touching the working tree, because `HEAD` is on the contribution branch. The revert commit is not lost: the branch holds it. This is the shortest way out of the common accident of committing on `main` by mistake: make a branch where you are, then put `main` back.
 
 The log shows the three commits of the contribution on top of the merge that is being reverted, and the status line says the branch, with no pending changes.
 
@@ -405,7 +405,7 @@ To /home/learner/lab/capstone/fixing/origin.git
    2a02783..f9ae69f  refs/notes/reviews -> refs/notes/reviews
 ```
 
-The review is somebody else's job: the origin requires an approval from a person who is not the author, so this happens in the contributor's clone. Two fetches, because this clone pulls notes by an explicit refspec — the branches come in with the default fetch and the notes do not. Then the range to read, the evidence for the tip, the approval, and the note pushed.
+The review is somebody else's job: the origin requires an approval from a person who is not the author, so this happens in the contributor's clone. Two fetches, because this clone pulls notes by an explicit refspec: the branches come in with the default fetch and the notes do not. Then the range to read, the evidence for the tip, the approval, and the note pushed.
 
 Reading `origin/main..origin/contrib/day/page-shape-revert` is the whole review here: three commits, one of which is a revert of a merge whose number you can check against the bisect. `tools/evidence.sh` is the same reader the hook uses, so an approval given after it says green is an approval of a commit the origin will accept.
 
@@ -430,7 +430,7 @@ To /home/learner/lab/capstone/fixing/origin.git
    aa2acb2..a7d8c5d  main -> main
 ```
 
-The merge is the maintainer's, on `main`, with `--no-ff` so that there is a merge commit for the hook to inspect and for the history to remember. The diff of the merge names what it changed: `VERSION`, the new proposal, the reverted proposal, and `tools/test.sh`. And the push is accepted — the tip is a merge, its second parent is an accepted contribution with green evidence, and somebody other than the author approved it.
+The merge is the maintainer's, on `main`, with `--no-ff` so that there is a merge commit for the hook to inspect and for the history to remember. The diff of the merge names what it changed: `VERSION`, the new proposal, the reverted proposal, and `tools/test.sh`. And the push is accepted: the tip is a merge, its second parent is an accepted contribution with green evidence, and somebody other than the author approved it.
 
 ```console runnable
 $ sh tools/event.sh
@@ -461,7 +461,7 @@ To /home/learner/lab/capstone/fixing/origin.git
    f811cfd..4ec4ff1  refs/notes/pipeline -> refs/notes/pipeline
 ```
 
-One more run, on `main` itself. This is the lesson the previous one paid for: the merge is a commit no pipeline has ever seen, and evidence belongs to a commit id, not to a change. Without this run the project would be back where this lesson started — a green contribution, a merge nobody tested — and the release in a moment would be refused for want of evidence.
+One more run, on `main` itself. This is the lesson the previous one paid for: the merge is a commit no pipeline has ever seen, and evidence belongs to a commit id, not to a change. Without this run the project would be back where this lesson started (a green contribution, a merge nobody tested) and the release in a moment would be refused for want of evidence.
 
 ## The deployment
 
@@ -506,7 +506,7 @@ Status: Downloaded newer image for 127.0.0.1:5001/yard/app:production
 app 0.1.0 3cebaad88f16
 ```
 
-Two more things. The registry's `0.1.0` name is put back on the released digest with `crane tag`, so that a human reading the registry sees what the project released rather than what somebody rebuilt — `crane digest` confirms it. And then the image is run.
+Two more things. The registry's `0.1.0` name is put back on the released digest with `crane tag`, so that a human reading the registry sees what the project released rather than what somebody rebuilt. `crane digest` confirms it. And then the image is run.
 
 `--pull always` is not decoration. A tag you have pulled before is a tag your node already has, and a node will happily use its local copy of a name whose meaning has changed under it. The flag makes docker resolve the name against the registry again, and the pull line prints the digest it resolved to, which is the digest the release note records. The page it prints is the released page: one line, the released version, the released commit.
 
@@ -524,7 +524,7 @@ To /home/learner/lab/capstone/fixing/origin.git
  * [new tag]         v0.1.1 -> v0.1.1
 ```
 
-`GNUPGHOME` names the lab's keyring, the way [[signing-and-releases]] and the previous lesson set up — the signing key lives in the lab, not in your account. `git tag -s` makes the signed annotated tag, and the push is accepted in one line.
+`GNUPGHOME` names the lab's keyring, the way [[signing-and-releases]] and the previous lesson set up. The signing key lives in the lab, not in your account. `git tag -s` makes the signed annotated tag, and the push is accepted in one line.
 
 That one line is five rules passing at once: the object is an annotated tag, its signature verifies against a key the origin itself holds, that key's fingerprint is on the origin's authorized list, the commit it names is on `main` and carries green evidence, and the tree it names says the version in the tag's name. The last of those is why `VERSION` was bumped on the repair branch and not afterwards.
 
@@ -606,7 +606,7 @@ v0.1.1
 2
 ```
 
-That is the end state, and every line of it is checkable by somebody who was not here. The history says how the repair got in: a merge of a reviewed contribution that reverted a merge. Two releases are recorded, each with its own digest. Both environments serve the digest of the release they name. And the tags are the two releases, with two notes on the releases ref — one per release, written once.
+That is the end state, and every line of it is checkable by somebody who was not here. The history says how the repair got in: a merge of a reviewed contribution that reverted a merge. Two releases are recorded, each with its own digest. Both environments serve the digest of the release they name. And the tags are the two releases, with two notes on the releases ref: one per release, written once.
 
 ## What this lesson settled
 
@@ -630,7 +630,7 @@ goal: |
 
   Find out what is failing and which commit made it fail. Run the pipeline on `main` as it stands. Then run the failing job on its own with act's debug logging and keep that output in `logs/verbose.log` inside the maintainer's clone. Then find the first bad commit with `git bisect run`, using the project's own test as the command, and write that commit's full forty-character id to `bad.txt` in the lab directory.
 
-  End the search when it is over, and change nothing else — no revert, no push, no promotion.
+  End the search when it is over, and change nothing else: no revert, no push, no promotion.
 hints:
   - 'The run needs an event first. `tools/event.sh`, then act with `-W .github/workflows/ci.yml`.'
   - 'A job is selected with `-j <name>`, and `--verbose` is act''s debug logging. Redirect both streams into the file.'
@@ -693,7 +693,7 @@ title: Take the repair through the gate
 goal: |
   `~/lab/capstone/repairing` holds the same project, and the merge at the tip of `main` is the one the search found.
 
-  Repair it. Revert that merge, and offer the revert to the origin on `main` first so that you have the refusal in writing — save both streams of that push to `refused.txt` in the lab directory. Then take the repair the way every other change goes: a contribution branch made with `tools/propose.sh`, the proposal committed, `VERSION` moved to 0.1.1 because 0.1.0 has already shipped, a green pipeline run with its evidence published and pushed, an approval from the contributor's clone, a `--no-ff` merge into `main`, and a push the origin accepts.
+  Repair it. Revert that merge, and offer the revert to the origin on `main` first so that you have the refusal in writing. Save both streams of that push to `refused.txt` in the lab directory. Then take the repair the way every other change goes: a contribution branch made with `tools/propose.sh`, the proposal committed, `VERSION` moved to 0.1.1 because 0.1.0 has already shipped, a green pipeline run with its evidence published and pushed, an approval from the contributor's clone, a `--no-ff` merge into `main`, and a push the origin accepts.
 
   Then run the pipeline on `main` itself and publish that evidence too. Leave the maintainer's clone on `main` with nothing uncommitted, and release nothing.
 hints:
@@ -786,7 +786,7 @@ title: Repair the deployment from the release note
 goal: |
   `~/lab/capstone/deploying` holds the same project, and production is serving an image no release claims.
 
-  Make production serve what the project says it released as `v0.1.0`, taking the digest from the release note rather than from the registry. Put the registry's `0.1.0` name back on that digest too, so that a person reading the registry sees what was released. Then run the production image and save the page it serves to `page.txt` in the lab directory — the page itself, nothing else.
+  Make production serve what the project says it released as `v0.1.0`, taking the digest from the release note rather than from the registry. Put the registry's `0.1.0` name back on that digest too, so that a person reading the registry sees what was released. Then run the production image and save the page it serves to `page.txt` in the lab directory: the page itself, nothing else.
 
   Leave staging alone, move no branch, and release nothing new.
 hints:
@@ -938,7 +938,7 @@ options:
 explain: |
   A merge introduces no patch, but it does introduce a tree, and that tree is the first place the two-line page and the one-line assertion exist together. Each side is correct about the world it was written in: the page change was written against a test that said nothing about line counts, and the assertion was written against a page that had one line. The merge is where those two worlds meet, which is exactly what makes it the first bad commit.
 
-  B is wrong: the test reads files out of the working tree and knows nothing about commits. C is wrong and is worth being precise about — there was no conflict at all. The two changes touch different files, so the `ort` strategy had nothing to decide; a conflict git can see is the easy case, and this is the other one. D is wrong: the second parent genuinely passes, which you can see in the bisect log and reproduce by checking it out.
+  B is wrong: the test reads files out of the working tree and knows nothing about commits. C is wrong and is worth being precise about: there was no conflict at all. The two changes touch different files, so the `ort` strategy had nothing to decide; a conflict git can see is the easy case, and this is the other one. D is wrong: the second parent genuinely passes, which you can see in the bisect log and reproduce by checking it out.
 ```
 
 ```quiz
@@ -954,7 +954,7 @@ options:
   - text: "It selects the first of several revert strategies, and a different number would have left the proposal file in place"
     correct: false
 explain: |
-  A merge has two parents, so the question what did this commit change has no answer until you say which side you are asking about. `-m 1` says: treat parent 1, the branch the merge was made on, as the mainline, and undo the difference between it and the merge. That difference is the whole of what came in from the other side — the assertion, the second assertion that was harmless, and the proposal file the contribution carried.
+  A merge has two parents, so the question what did this commit change has no answer until you say which side you are asking about. `-m 1` says: treat parent 1, the branch the merge was made on, as the mainline, and undo the difference between it and the merge. That difference is the whole of what came in from the other side: the assertion, the second assertion that was harmless, and the proposal file the contribution carried.
 
   B is wrong on both counts: `-m` has nothing to do with files, and nothing is sorted. C describes reverting each commit of the branch separately, which is a different thing you could do by hand and which would leave the merge commit in the history as a merge of changes that are no longer there. D is wrong: the only other value is `-m 2`, which would treat the contribution as the mainline and undo everything `main` had, which is almost never what anyone wants.
 ```
@@ -963,7 +963,7 @@ explain: |
 id: fix-why-the-repair-needed-a-branch
 question: "The revert commit sat on `main` and the push was refused with the message that `main` advances by merging a contribution and this commit is not a merge. What did that refusal cost, and what did `git branch -f main origin/main` do about it?"
 options:
-  - text: "Nothing was lost — the commit stayed on the new contribution branch, and the force moved only the `main` ref back to the origin's value, leaving the working tree alone"
+  - text: "Nothing was lost: the commit stayed on the new contribution branch, and the force moved only the `main` ref back to the origin's value, leaving the working tree alone"
     correct: true
   - text: "The revert commit was discarded and had to be made again on the branch"
     correct: false
@@ -974,7 +974,7 @@ options:
 explain: |
   The order is the trick. `tools/propose.sh` creates the branch at the commit you are standing on, so by the time `main` is moved, the revert is already reachable from the contribution branch. `git branch -f` only writes a ref: `HEAD` was on the contribution branch, so neither the index nor the working tree is touched, and `main` simply goes back to pointing where the origin has it.
 
-  B is wrong — nothing was discarded, which is the point of making the branch first. C describes `git reset --hard`, which does move the working tree and is the thing you reach for when `HEAD` is on the branch being moved. D is wrong because nothing was pushed: the rejected push never updated the origin, so there was nothing there to undo.
+  B is wrong: nothing was discarded, which is the point of making the branch first. C describes `git reset --hard`, which does move the working tree and is the thing you reach for when `HEAD` is on the branch being moved. D is wrong because nothing was pushed: the rejected push never updated the origin, so there was nothing there to undo.
 ```
 
 ```quiz
@@ -992,5 +992,5 @@ options:
 explain: |
   Two records disagreed, so the question is which one can be trusted, and the answer is the one nothing can quietly change. The release note was written by the release run, pushed to a notes ref the origin refuses to move backwards, and never touched again. The `0.1.0` tag in the registry is a name, and `crane tag` moves a name onto any digest in a second, which is exactly what happened here.
 
-  B is wrong: the released image was still in the registry the whole time, which is why promoting by digest worked immediately. C is wrong — the note is not signed either, and what makes it worth believing is the append-only ref it lives on and the rule the origin enforces about it. D is wrong: both digests are in `yard/app`; one was built by the release run and the other by a later rebuild of the same commit.
+  B is wrong: the released image was still in the registry the whole time, which is why promoting by digest worked immediately. C is wrong: the note is not signed either, and what makes it worth believing is the append-only ref it lives on and the rule the origin enforces about it. D is wrong: both digests are in `yard/app`; one was built by the release run and the other by a later rebuild of the same commit.
 ```

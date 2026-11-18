@@ -1,0 +1,526 @@
+id: multi-leader-exam
+title: "[[multi-leader]] exam: Multi-leader replication"
+intro: |
+  This module's lessons put a leader in more than one place so writes land locally, measure the
+  wide-area round trip that makes that worth doing, and then pay the bill: write conflicts and the
+  three ways to resolve them. The practical part rebuilds those labs: measure the WAN a local leader
+  saves, induce a write conflict between two leaders and capture both versions, and resolve a conflict
+  with last-write-wins and a CRDT while measuring what each loses.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-second-leader
+    question: 'You run a single-leader database in one datacenter and latency inside it is fine. What is the strongest reason to consider a second leader?'
+    options:
+      - text: 'Writers are far from the leader -- another region, offline devices, or live collaboration -- so a local leader removes the round trip to the distant leader and keeps writes working when it is unreachable'
+        correct: true
+      - 'A second leader removes write conflicts by sharing the write load'
+      - 'A second leader is always faster, so every system should have one'
+      - 'Reads are slow, and a second leader doubles read capacity'
+    explain: 'Multi-leader earns its cost when writers are far apart in space or time: multiple datacenters, offline clients, collaborative editing. A local leader accepts the write immediately and replicates in the background. Inside one datacenter single-leader is better, because a second leader does not remove conflicts -- it creates them. Followers, not a second leader, add read capacity.'
+
+  - id: e-the-price
+    question: 'What does multi-leader replication give up that single-leader guaranteed for free?'
+    options:
+      - text: 'A single ordering point, so two leaders can accept writes to the same data with no agreed order between them -- a write conflict, which single-leader made impossible by construction'
+        correct: true
+      - 'Durability: multi-leader cannot persist writes to disk'
+      - 'The ability to read data, since leaders only accept writes'
+      - 'Asynchronous replication, which only single-leader supports'
+    explain: 'Single-leader routes every write through one node that decides the order, so two writes to a row can never disagree about which came first. Multi-leader removes that single decision point: each leader applies local writes immediately, so two leaders can independently accept conflicting writes, and the conflict surfaces only when they replicate.'
+
+  - id: e-three-cases
+    question: 'In which three situations does a second leader earn its cost?'
+    options:
+      - text: 'Multiple datacenters, clients that work offline, and real-time collaborative editing -- all cases where writers are far apart in space or time'
+        correct: true
+      - 'High read load, large datasets, and strict durability requirements'
+      - 'A single datacenter with microsecond latency, a backup site, and nightly batch jobs'
+      - 'Anywhere write throughput is high, since a second leader always doubles it'
+    explain: 'The three cases are variations on writers far apart or disconnected: a leader per region, a leader on each offline device, a leader for each live editor. In all three a local leader accepts the write at once and replicates in the background, and in all three the price is concurrent writes to the same data.'
+
+  - id: e-wan-measure
+    question: 'You shape the link between `west` and `east` with `netsim link west east --delay 100` and the ping round trip jumps to about 200 ms while still succeeding. What has that shown about where a write belongs?'
+    options:
+      - text: 'The wide-area round trip is paid on every single-leader write to a distant leader; putting a leader near the writer lets the write land locally in under a millisecond and spend the 200 ms replicating in the background'
+        correct: true
+      - 'The link is partitioned, so no write can get through until it heals'
+      - 'The two leaders are now in conflict, because the delay reorders their writes'
+      - 'Latency has no effect on writes, only on reads'
+    explain: 'The ping still returns, so the link is shaped, not cut -- link adds delay, it does not drop traffic like partition. That 200 ms is the tax a single-leader design pays on every write from a distant user; a local leader accepts it in well under a millisecond and spends the 200 ms replicating where no user waits.'
+
+  - id: e-star-spof
+    question: 'In a star replication topology, one designated root relays every leader''s writes to all the others. What does that cost?'
+    options:
+      - text: 'The root is a single point of failure for replication, and relaying through it adds a hop of latency'
+        correct: true
+      - 'Writes can arrive out of causal order, which a star specifically prevents'
+      - 'Each write must carry the list of nodes it has already visited to avoid looping forever'
+      - 'The root must be synchronous, so it blocks every write'
+    explain: 'A star is simple but centralises replication on the root: if the root is down, replication stops, and every write takes the extra hop through it. All-to-all avoids the single relay but risks out-of-order arrival; a ring breaks when one node is down.'
+
+  - id: e-circular-ring
+    question: 'In a circular topology each leader forwards writes to the next in a ring. What does each write have to carry, and why?'
+    options:
+      - text: 'The list of nodes it has already visited, so a leader does not forward a write it has already seen and the write is not passed around the ring forever'
+        correct: true
+      - 'A wall-clock timestamp, so the ring can order the writes'
+      - 'A copy of the whole dataset, so each node can rebuild from any message'
+      - 'The root node''s address, so writes can shortcut back to the centre'
+    explain: 'A ring is cheap but each write travels node to node, so each must record where it has been or it would circulate endlessly. A ring also breaks when one node is down until it is reconfigured, which is the trade against the all-to-all and star shapes.'
+
+  - id: e-all-to-all
+    question: 'In an all-to-all topology, every leader sends its writes directly to every other. What problem does that trade away, and what does it introduce?'
+    options:
+      - text: 'It avoids a single node whose failure stops replication, but writes can arrive out of causal order, so an update may land at a leader before the insert it depends on'
+        correct: true
+      - 'It guarantees writes arrive in the same order everywhere, but it is slower than a star'
+      - 'It removes write conflicts, but each write must visit every node in a ring'
+      - 'It needs a designated root node, which is a single point of failure'
+    explain: 'All-to-all has no relay node to fail, unlike a star or a ring. What it introduces is an ordering hazard: two causally related writes can travel different paths and arrive out of order at some leader, a consistent-prefix violation. Every non-trivial topology reasons about ordering and node failure on top of conflicts.'
+
+  - id: e-concurrent
+    question: 'You set a key''s value; I read your value and then change it. Separately, we both set the key at the same instant without either seeing the other. Which pair is a write conflict, and why?'
+    options:
+      - text: 'The second pair: our writes are concurrent because neither saw the other, so there is no happened-before order; the first pair is not a conflict because my write happened after yours'
+        correct: true
+      - 'Both pairs, because any two writes to the same key always conflict'
+      - 'The first pair, because reading then writing is what creates a conflict'
+      - 'Neither, because conflicts only happen when writes are far apart in wall-clock time'
+    explain: 'Concurrency is about information, not the clock. In the first pair my write saw yours -- it happened-after it -- so there is a clear order. In the second neither saw the other, so neither happened-before the other: concurrent, no order to appeal to, a conflict. Two writes a week apart are still concurrent if neither writer saw the other''s.'
+
+  - id: e-concurrency-not-clock
+    question: 'Two writes to the same key were made a week apart, and neither writer ever saw the other''s write. Are they concurrent?'
+    options:
+      - text: 'Yes: concurrency is about information, not wall-clock time -- since neither write knew about the other, neither happened-before the other, so they are concurrent and conflict'
+        correct: true
+      - 'No: a week is far too long apart for two writes to be concurrent'
+      - 'No: the earlier write always happened-before the later one by timestamp'
+      - 'Only if their timestamps are within a few milliseconds'
+    explain: 'Happened-before is defined by whether a write saw the other, not by the clock. Two writes a week apart with no information flow between them are concurrent; two writes a millisecond apart are ordered if one read the other first. The clock is irrelevant to whether an order exists.'
+
+  - id: e-detect-late
+    question: 'Why does a multi-leader system accept a write locally and detect conflicts later, rather than checking the other leaders before accepting each write?'
+    options:
+      - text: 'Checking synchronously means a wide-area round trip on every write and refusing writes when a leader is unreachable -- which throws away the local latency and write availability multi-leader exists for'
+        correct: true
+      - 'Synchronous checking is impossible to implement, so no system does it'
+      - 'Late detection is faster because it never has to resolve the conflict at all'
+      - 'The leaders cannot communicate once a write has been accepted'
+    explain: 'Synchronous prevention means every write waits for the other leaders to confirm nobody else is writing the key -- the wide-area round trip on every write, and a refusal if a leader is down. That is single-leader''s coordination rebuilt. Multi-leader instead accepts locally and discovers conflicts when leaders replicate. If you want synchronous prevention, you want a single leader.'
+
+  - id: e-converge-on-conflict
+    question: 'After the partition heals and the two leaders replicate, both print two values for `title`. What does that tell you about replication versus resolution?'
+    options:
+      - text: 'Replication converged the leaders on the full set of writes -- both versions survive on both nodes -- but it does not pick a winner; collapsing two concurrent versions into one is conflict resolution, a separate policy step'
+        correct: true
+      - 'Replication failed, because a correct system would show one value everywhere'
+      - 'One leader is lagging and will eventually drop a value on its own'
+      - 'The two writes were not actually concurrent, since both survived'
+    explain: 'The leaders agree completely -- that is convergence -- but what they agree on is that there are two concurrent writes, not a single value. Replication''s job ends at "both nodes hold the same set of writes". Choosing one value is a policy decision replication deliberately does not make, which is why nothing in the lesson resolved it.'
+
+  - id: e-no-conflicts-single
+    question: 'Why does single-leader replication never produce a write conflict, by construction?'
+    options:
+      - text: 'Every write funnels through one node that sees them all in some order and stamps that order on them, so for any two writes one provably came after the other -- concurrency is impossible'
+        correct: true
+      - 'Single-leader refuses any write that would conflict, after checking the followers'
+      - 'Followers merge concurrent writes automatically before replaying them'
+      - 'Single-leader uses timestamps to break every tie, so no conflict remains'
+    explain: 'The one leader is a funnel: it orders every write it receives, so no two writes are concurrent -- there is always an after. Multi-leader removes the funnel, so two leaders can each accept a write to the same key while neither has heard of the other''s, which is the definition of concurrent.'
+
+  - id: e-conflict-is-data
+    question: 'When two leaders converge on two values for one key, what did NOT happen?'
+    options:
+      - text: 'No write was lost, none was refused, and no leader crashed or errored -- a conflict is data, not a fault; the system behaved exactly as designed and the data model now needs a decision'
+        correct: true
+      - 'A leader crashed, which is why both values are present'
+      - 'One write was silently dropped during replication'
+      - 'The replication link reported an error that must be cleared'
+    explain: 'Each leader accepted its local write instantly, both survived the merge, and nothing errored. A conflict is not a fault -- it is two concurrent truths for one key. The system is healthy; it is the data model, one key with two concurrent values, that needs a resolution policy.'
+
+  - id: e-lww-loss
+    question: 'You resolve a concurrent conflict with last-write-wins. What exactly is lost, and what does "last" depend on?'
+    options:
+      - text: 'Every concurrent write but the one with the largest timestamp is dropped silently, and "last" depends on a clock -- which in a distributed system can disagree, so the winner may be the write that really happened first'
+        correct: true
+      - 'Nothing is lost; LWW merges the values and keeps both'
+      - 'The write with the smallest timestamp wins, and clocks are always accurate'
+      - 'Only duplicate writes are dropped; genuinely different values are both kept'
+    explain: 'LWW keeps one value -- the maximum timestamp -- and discards every other concurrent write with no record. That is its appeal (trivial, always converges) and its danger (silent loss). And "last" is only as trustworthy as the clock that stamped it, so the larger timestamp can belong to the write that genuinely occurred first.'
+
+  - id: e-lww-when-ok
+    question: 'When is last-write-wins the right choice despite dropping a concurrent write?'
+    options:
+      - text: 'When losing a concurrent write is genuinely acceptable -- a cache entry, a last-seen marker, a value cheap to re-derive -- where simplicity and guaranteed convergence outweigh the silent loss'
+        correct: true
+      - 'Whenever two writes conflict, because LWW is always safe'
+      - 'For any scalar value, since scalars cannot be merged'
+      - 'Only when the two clocks are perfectly synchronized'
+    explain: 'LWW is trivial and always converges, so it is right exactly where a dropped concurrent write costs nothing -- a cache, a last-seen timestamp, a re-derivable value. It is a dangerous default anywhere a lost write matters, which is most data; there you keep both and merge, or use a CRDT.'
+
+  - id: e-merge-scalar
+    question: 'An application merge combined the collaborator set losslessly with a union. Why does the same approach fail for the `title` scalar?'
+    options:
+      - text: 'A set has a natural order-independent combine (union), but two scalar titles have no honest merge -- concatenation invents a value nobody wrote -- so you are back to choosing a loser or asking a human'
+        correct: true
+      - 'Scalars cannot be stored in a multi-leader system at all'
+      - 'The merge works for the scalar too; the lesson simply chose not to show it'
+      - 'Titles conflict only because they are strings; numbers would merge fine'
+    explain: 'An application merge works when the type has a natural, order-independent combine, and a set does: adding different collaborators are compatible intentions, so union honours both. A scalar title has none -- "Pizza Night / Film Night" is a string neither user wrote. The merge did not remove the hard case; it revealed which values combine and which force a choice.'
+
+  - id: e-union-right-merge
+    question: 'Why is union the right merge for the collaborator set but not a loss-free trick that works on everything?'
+    options:
+      - text: 'Adding a collaborator on one side and a different one on the other are not really in conflict -- both intentions can be honoured -- which is only true for data with a natural, order-independent combine, not for a scalar that holds one value'
+        correct: true
+      - 'Union works on any data type, including scalars, as long as duplicates are removed'
+      - 'Union is just faster than the alternatives, which is why it is preferred'
+      - 'Union works because sets are smaller than scalars'
+    explain: 'Union honours both additions and dedups the overlap because adding different members are compatible intentions, not a disagreement. That depends on the data having an order-independent combine. A scalar holds exactly one value, so two concurrent scalars genuinely disagree and union has nothing to combine.'
+
+  - id: e-crdt-converge
+    question: 'A grow-only set is a CRDT because its merge (union) is commutative, associative and idempotent. Why do those three properties guarantee the replicas converge?'
+    options:
+      - text: 'Together they mean every replica that has seen the same set of updates computes the same state regardless of the order updates arrived or how many times each was delivered -- so no coordination or clock is needed'
+        correct: true
+      - 'They make the merge faster, and speed is what makes replicas agree'
+      - 'They guarantee updates are delivered exactly once, which forces agreement'
+      - 'They let the set elect a leader to decide the final state'
+    explain: 'Commutative kills order dependence, associative kills grouping dependence, idempotent kills duplicate-delivery dependence. With all three, the final state is a pure function of the set of updates seen, so any two replicas that saw the same updates are identical -- no timestamps, no coordination, no leader -- even over a network that reorders and redelivers.'
+
+  - id: e-idempotent-redelivery
+    question: 'Why does the idempotent property of a G-Set merge matter on a real network?'
+    options:
+      - text: 'An at-least-once network redelivers messages constantly, and idempotence means merging the same update twice changes nothing, so duplicates never corrupt the converged state'
+        correct: true
+      - 'Idempotence makes each message smaller, saving bandwidth on redelivery'
+      - 'Idempotence guarantees messages arrive exactly once, so duplicates never happen'
+      - 'Idempotence orders the messages so duplicates sort to the end'
+    explain: 'merge(A, A) = A means a redelivered update has no effect. Real networks deliver at least once and so redeliver often; without idempotence a duplicate would double-count. With it, the state depends only on the set of updates seen, not how many times each arrived.'
+
+  - id: e-crdt-cost
+    question: 'The G-Set could not remove `alice`: she reappeared after merging with a replica that still had her. What does this reveal about the cost of CRDTs?'
+    options:
+      - text: 'Convergence is bought by restricting operations -- a grow-only set has no remove, because a removal cannot win against a concurrent presence under union -- and richer CRDTs that support remove carry tombstones or per-element tags that only grow'
+        correct: true
+      - 'The G-Set is simply buggy; a correct CRDT would have removed alice cleanly'
+      - 'CRDTs cannot store sets, only counters'
+      - 'The remove failed because the two replicas were partitioned'
+    explain: 'The reappearance is the convergence guarantee working: under union a remove cannot beat a concurrent presence, so a grow-only set has no remove. Supporting remove needs a two-phase set with tombstones or an observed-remove set tagging each add, both accumulating metadata never safe to discard. That is the CRDT trade: coordination-free convergence for constrained operations and growing metadata.'
+
+  - id: e-or-set
+    question: 'You need a replicated set that supports removing elements and still converges without coordination. What kind of CRDT do you reach for, and what does it cost?'
+    options:
+      - text: 'An observed-remove set (or a two-phase set with tombstones) that tags each add with a unique id so a remove targets exactly the adds it has seen -- at the cost of per-element tags or tombstones that are never safe to delete'
+        correct: true
+      - 'A grow-only set, which already supports remove'
+      - 'A last-write-wins register, since a set is just a register of elements'
+      - 'A plain set with no metadata, relying on timestamps to order removes'
+    explain: 'A grow-only set cannot remove, so you need a richer type: an observed-remove set tags each add uniquely so a remove cancels exactly the adds it observed, or a two-phase set tombstones removed elements. Both converge, and both carry metadata that grows and can never be safely forgotten, since a dropped tombstone lets a stale add resurrect.'
+
+  - id: e-availability-under-partition
+    question: 'What does multi-leader replication keep working during a network partition that single-leader does not?'
+    options:
+      - text: 'Writes: each side of the partition still has a leader, so each region keeps accepting local writes, where a single leader on the far side of the partition would leave the other side unable to write'
+        correct: true
+      - 'Reads, which single-leader cannot serve during a partition'
+      - 'Conflict-free writes, since a partition prevents concurrency'
+      - 'Synchronous replication across the partition'
+    explain: 'Each leader applies local writes immediately without reaching the others, so a datacenter cut off from the rest still serves writes to its own region. A single leader on the far side of the partition leaves the near side unable to write until failover. The price is that writes on both sides can conflict.'
+
+  - id: e-sync-prevention-is-single
+    question: 'A team proposes making every multi-leader write wait for all leaders to confirm nobody else is writing the key, to prevent conflicts. What have they built?'
+    options:
+      - text: 'Single-leader''s coordination rebuilt: a wide-area round trip on every write and a refusal when any leader is unreachable, which discards the local latency and partition availability multi-leader was for'
+        correct: true
+      - 'A faster multi-leader system with no downside'
+      - 'A CRDT, since waiting for all leaders is how CRDTs converge'
+      - 'A leaderless quorum system'
+    explain: 'Synchronous conflict prevention means every write coordinates with every leader before being accepted -- exactly the wide-area round trip and the unavailability under partition that a single leader has. If you want synchronous prevention, use a single leader; multi-leader''s whole point is to avoid that coordination.'
+
+  - id: e-offline-client
+    question: 'Your phone''s calendar app accepts a new event while you are on a plane with no signal, then syncs when you land. In multi-leader terms, what is the app?'
+    options:
+      - text: 'A leader: it applies the write to its local database immediately and replicates to the server later, so every device is a leader and the link between them can be down for hours'
+        correct: true
+      - 'A follower: it only queues the write and cannot apply it until the server confirms'
+      - 'A read replica that caches events but never originates one'
+      - 'A client of a single leader, which is why the write fails offline'
+    explain: 'An offline client is a leader -- it accepts and applies writes with no coordination and reconciles when it reconnects, over a network as unreliable as networks get. That is exactly the multi-leader model, and its conflict case is real: editing the same event on your phone and your laptop while both are offline.'
+
+  - id: e-ml-cmd-net
+    kind: command
+    question: 'Create the Docker network `dc` that the two leaders `west` and `east` share.'
+    accept:
+      - docker network create dc
+    pattern: '^docker network create dc$'
+    explain: 'The two leaders run on one user-defined network so they can reach each other by name, and so netsim can shape the link between them.'
+
+  - id: e-ml-cmd-link
+    kind: command
+    question: 'Shape the link between `west` and `east` with 100 ms of one-way delay, standing in for a cross-continent WAN.'
+    accept:
+      - netsim link west east --delay 100
+      - netsim link east west --delay 100
+    pattern: '^netsim link (west east|east west) --delay 100$'
+    explain: 'netsim link adds a one-way delay in each direction, so a 100 ms setting is about a 200 ms round trip. The link is slow, not cut -- the ping still returns.'
+
+  - id: e-ml-cmd-partition
+    kind: command
+    question: 'Cut the link between `west` and `east` so neither leader can see the other, forcing concurrent writes.'
+    accept:
+      - netsim partition west east
+      - netsim partition east west
+    pattern: '^netsim partition (west east|east west)$'
+    explain: 'netsim partition drops traffic both ways, so each leader applies its own write with no round trip and no sign of the other -- the writes are concurrent by construction.'
+
+  - id: e-ml-cmd-heal
+    kind: command
+    question: 'Heal the partition between `west` and `east` so the two leaders can replicate again.'
+    accept:
+      - netsim heal west east
+      - netsim heal east west
+    pattern: '^netsim heal (west east|east west)$'
+    explain: 'Healing restores the link; the leaders then replicate both ways and each receives a write that disagrees with the one it already holds.'
+
+  - id: e-ml-cmd-ping
+    kind: command
+    question: 'From `west`, send a single ping to `east` with a 3 second wait, to read the round-trip time.'
+    accept:
+      - docker exec west ping -c 1 -W 3 east
+    pattern: '^docker exec west ping -c 1 -W 3 east$'
+    explain: 'One ping with -W 3 still returns inside the timeout even on a slow shaped link, and its time= field is the wide-area round trip a distant single-leader write would pay.'
+
+  - id: e-ml-cmd-write
+    kind: command
+    question: 'On `west`, append the write `west|title|Pizza Night` to the append-only store at `/data/log`.'
+    accept:
+      - docker exec west sh -c 'echo "west|title|Pizza Night" >> /data/log'
+    pattern: '^docker exec west sh -c ''echo "west\|title\|Pizza Night" >> /data/log''$'
+    explain: 'Each write is a line `origin|key|value` carrying its origin, so replication is just the union of the two logs. west applies this locally with no round trip.'
+
+  - id: e-ml-cmd-union
+    kind: command
+    question: 'Merge the two leaders'' logs `/tmp/w.log` and `/tmp/e.log` into the sorted union, the way replication combines them.'
+    accept:
+      - cat /tmp/w.log /tmp/e.log | sort -u
+    pattern: '^cat /tmp/w\.log /tmp/e\.log \| sort -u$'
+    explain: 'Each line carries its origin, so concatenate-and-dedup is the whole of replication here; both versions of a conflicting key survive in the merged log.'
+
+  - id: e-ml-cmd-lww
+    kind: command
+    question: 'From the two register lines in `/tmp/a.reg` and `/tmp/b.reg` (each `ts|origin|value`), print the last-write-wins survivor: the line with the largest timestamp.'
+    accept:
+      - cat /tmp/a.reg /tmp/b.reg | sort -t'|' -k1,1n | tail -1
+    pattern: '^cat /tmp/a\.reg /tmp/b\.reg \| sort -t''\|'' -k1,1n \| tail -1$'
+    explain: 'Sorting numerically on the first field and taking the tail keeps the maximum timestamp and drops every other concurrent write -- the silent loss that defines last-write-wins.'
+
+  - id: e-ml-cmd-gset
+    kind: command
+    question: 'Merge the two replicas'' collaborator sets `/tmp/a.set` and `/tmp/b.set` as a grow-only set: the sorted union of both.'
+    accept:
+      - cat /tmp/a.set /tmp/b.set | sort -u
+    pattern: '^cat /tmp/a\.set /tmp/b\.set \| sort -u$'
+    explain: 'A G-Set''s merge is set union, which is commutative, associative and idempotent, so both replicas converge on the same set no matter the order or how many times each add arrives.'
+
+  - id: e-ml-cmd-read-values
+    kind: command
+    question: 'On `west`, print the distinct values held for the key `title` in `/data/log`.'
+    accept:
+      - docker exec west sh -c "grep '|title|' /data/log | cut -d'|' -f3 | sort -u"
+    pattern: '^docker exec west sh -c "grep ''\|title\|'' /data/log \| cut -d''\|'' -f3 \| sort -u"$'
+    explain: 'After a conflict replicates, this prints two distinct values, not one -- the leaders converged on the set of writes, both versions side by side, rather than on a single value.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab the lessons use -- two leaders on a shared network with an append-only
+    store, or two replicas holding divergent state -- and captures the transient moment with `cap` so
+    the checks assert an invariant rather than racing the partition.
+  setup: docker pull -q alpine:3.21
+  tasks:
+    - id: p-measure-wan
+      title: "Measure the round trip a local leader saves"
+      goal: |
+        The setup has built a network `dc` with two leader containers `west` and `east`, both reachable,
+        both carrying the `tc` and `iptables` tools netsim needs. The evidence file is fresh.
+
+        Show, with a measurement, why a write belongs on a leader near the writer.
+
+        1. Shape the link between `west` and `east` with `netsim link west east --delay 100`, so each
+           direction carries a 100 ms delay (about a 200 ms round trip).
+        2. From `west`, ping `east` once and read the round-trip time in milliseconds -- this is what a
+           single-leader write across datacenters would pay. Also ping the loopback `127.0.0.1`, which
+           stands in for a write to a local leader.
+        3. Capture the comparison: `cap wan ok=1 cross=<C> local=<L>` when the cross-datacenter time is at
+           least 80 ms and the local one is under 20 ms, else `cap wan ok=0 ...`.
+        4. Heal the link with `netsim heal west east` so the leaders are a room apart again.
+
+        The wide-area time is transient and varies run to run, so capture the comparison rather than
+        grading it live. The service was never down, so `east` must still be reachable at the end.
+      hints:
+        - "`netsim link west east --delay 100` shapes both directions; it adds delay, it does not partition."
+        - "Busybox ping prints `time=200.123 ms`; `sed -n 's/.*time=\\([0-9]*\\).*/\\1/p'` pulls out the integer milliseconds. Use `-W 3` so a slow reply still arrives in time."
+        - "`cap wan ok=1 cross=$C local=$L` appends one JSON line; `assert-evidence wan --where ok=1` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f west east >/dev/null 2>&1 || true
+        docker network rm dc >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create dc >/dev/null
+        docker run -d --name west --cap-add NET_ADMIN --network dc alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; tail -f /dev/null' >/dev/null
+        docker run -d --name east --cap-add NET_ADMIN --network dc alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; tail -f /dev/null' >/dev/null
+        wait-for "docker exec west sh -c 'command -v tc >/dev/null && command -v iptables >/dev/null'" --timeout 60
+        wait-for "docker exec east sh -c 'command -v tc >/dev/null && command -v iptables >/dev/null'" --timeout 60
+      checks:
+        - name: "the measurement recorded the WAN as far slower than local"
+          run: assert-evidence wan --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the link was shaped, not cut -- east is still reachable"
+          run: docker exec west ping -c 1 -W 3 east >/dev/null 2>&1 && echo UP
+          expect: UP
+          within: 15
+      solution: |
+        netsim link west east --delay 100
+        C=$(docker exec west ping -c 1 -W 3 east | sed -n 's/.*time=\([0-9]*\).*/\1/p')
+        L=$(docker exec west ping -c 1 -W 3 127.0.0.1 | sed -n 's/.*time=\([0-9]*\).*/\1/p')
+        if [ "${C:-0}" -ge 80 ] && [ "${L:-0}" -lt 20 ]; then
+          cap wan ok=1 cross=${C} local=${L}
+        else
+          cap wan ok=0 cross=${C:-NA} local=${L:-NA}
+        fi
+        netsim heal west east
+
+    - id: p-induce-conflict
+      title: "Induce a write conflict and capture both versions"
+      goal: |
+        The setup has built a network `dc` with two leader containers `west` and `east`, each holding an
+        empty append-only store at `/data/log` where one write is a line `origin|key|value`. Both are
+        reachable and carry the tools netsim needs. The evidence file is fresh.
+
+        Induce a write conflict on the key `title` and capture it.
+
+        1. Partition the leaders with `netsim partition west east` so neither can see the other.
+        2. On `west`, append `west|title|Pizza Night`. On `east`, append `east|title|Film Night`. These
+           two writes are concurrent -- the partition guarantees neither writer saw the other.
+        3. Heal with `netsim heal west east`, then replicate both ways by making each leader''s `/data/log`
+           the sorted union of both logs, so each holds every write.
+        4. Capture the conflict: `cap conflict key=title`, and `cap version origin=west` and
+           `cap version origin=east`, so the evidence shows both versions survived.
+
+        After that, both leaders must hold two distinct values for `title` -- they converge on the
+        conflict, not on a value.
+      hints:
+        - "`netsim partition west east` cuts both directions; each leader then applies its own write locally with no round trip."
+        - "Replicate by unioning the logs: `cat /tmp/w.log /tmp/e.log | sort -u` written back into each leader's /data/log."
+        - "Read the distinct values with `grep '|title|' /data/log | cut -d'|' -f3 | sort -u`; after the merge there are two."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f west east >/dev/null 2>&1 || true
+        docker network rm dc >/dev/null 2>&1 || true
+        netsim reset >/dev/null 2>&1 || true
+        docker network create dc >/dev/null
+        docker run -d --name west --cap-add NET_ADMIN --network dc alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; : > /data/log; tail -f /dev/null' >/dev/null
+        docker run -d --name east --cap-add NET_ADMIN --network dc alpine:3.21 \
+          sh -c 'apk add --no-cache iptables iproute2 >/dev/null 2>&1; mkdir -p /data; : > /data/log; tail -f /dev/null' >/dev/null
+        wait-for "docker exec west sh -c 'command -v iptables >/dev/null && test -f /data/log'" --timeout 60
+        wait-for "docker exec east sh -c 'command -v iptables >/dev/null && test -f /data/log'" --timeout 60
+      checks:
+        - name: "a conflict on title was captured"
+          run: assert-evidence conflict --where key=title >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the west version survived the merge"
+          run: assert-evidence version --where origin=west >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the east version survived the merge"
+          run: assert-evidence version --where origin=east >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both leaders converged on two distinct values for title"
+          run: W=$(docker exec west sh -c "grep '|title|' /data/log | cut -d'|' -f3 | sort -u | wc -l | tr -d ' '"); E=$(docker exec east sh -c "grep '|title|' /data/log | cut -d'|' -f3 | sort -u | wc -l | tr -d ' '"); test "$W" = 2 && test "$E" = 2 && echo CONVERGED
+          expect: CONVERGED
+          within: 20
+      solution: |
+        netsim partition west east
+        docker exec west sh -c 'echo "west|title|Pizza Night" >> /data/log'
+        docker exec east sh -c 'echo "east|title|Film Night" >> /data/log'
+        netsim heal west east
+        docker exec west cat /data/log > /tmp/w.log
+        docker exec east cat /data/log > /tmp/e.log
+        cat /tmp/w.log /tmp/e.log | sort -u | docker exec -i west sh -c 'cat > /data/log'
+        cat /tmp/w.log /tmp/e.log | sort -u | docker exec -i east sh -c 'cat > /data/log'
+        cap conflict key=title
+        cap version origin=west
+        cap version origin=east
+
+    - id: p-resolve-three-ways
+      title: "Resolve a conflict and measure the loss"
+      goal: |
+        The setup has built two replicas `rA` and `rB`, each holding divergent state from a conflict:
+        a register at `/data/reg` (one line `ts|origin|value`): `rA` has `100|rA|Pizza Night`, `rB` has
+        `200|rB|Film Night`; and a grow-only set at `/data/set` (one element per line): `rA` has alice
+        and bob, `rB` has alice and carol. The evidence file is fresh.
+
+        Resolve the conflict two ways and capture what each did.
+
+        1. Last-write-wins on the register: across both replicas keep the line with the largest `ts` and
+           write it back to both. The winner is `rB`''s (ts 200). Capture `cap lww winner=rB` (the origin
+           whose write survived), since `rA`''s concurrent write is dropped.
+        2. G-Set merge on the set: make each replica''s `/data/set` the union of both. Both must then hold
+           exactly alice, bob and carol.
+        3. G-Set limitation: remove `alice` from `rA`''s set only, then re-merge `rB` (which still has
+           alice) into `rA`. `alice` comes back. Capture `cap gset_readd element=alice ok=1` when alice
+           is present in the re-merged set (`ok=0` otherwise).
+      hints:
+        - "The largest timestamp wins: `cat a.reg b.reg | sort -t'|' -k1,1n | tail -1` is the surviving line; its origin is field 2."
+        - "Union merge is `cat a.set b.set | sort -u`, written back into each replica's /data/set."
+        - "Remove alice with `grep -v '^alice$'`, then union with rB's still-present alice to show it reappears; `cap lww winner=rB` and `cap gset_readd element=alice ok=1` append the evidence."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f rA rB >/dev/null 2>&1 || true
+        docker network rm dc2 >/dev/null 2>&1 || true
+        docker network create dc2 >/dev/null
+        docker run -d --name rA --network dc2 alpine:3.21 sh -c 'mkdir -p /data; tail -f /dev/null' >/dev/null
+        docker run -d --name rB --network dc2 alpine:3.21 sh -c 'mkdir -p /data; tail -f /dev/null' >/dev/null
+        wait-for "docker exec rA test -d /data" --timeout 30
+        wait-for "docker exec rB test -d /data" --timeout 30
+        docker exec rA sh -c 'printf "100|rA|Pizza Night\n" > /data/reg; printf "alice\nbob\n" > /data/set'
+        docker exec rB sh -c 'printf "200|rB|Film Night\n" > /data/reg; printf "alice\ncarol\n" > /data/set'
+      checks:
+        - name: "last-write-wins kept rB's write and dropped rA's"
+          run: assert-evidence lww --where winner=rB >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the surviving register value is the later write on both replicas"
+          run: A=$(docker exec rA sh -c "cut -d'|' -f3 /data/reg"); B=$(docker exec rB sh -c "cut -d'|' -f3 /data/reg"); test "$A" = "Film Night" && test "$B" = "Film Night" && echo WON
+          expect: WON
+          within: 20
+        - name: "the G-Set merge converged both replicas on the union"
+          run: A=$(docker exec rA sh -c "sort -u /data/set | paste -sd, -"); B=$(docker exec rB sh -c "sort -u /data/set | paste -sd, -"); test "$A" = "$B" && echo "$A"
+          expect: alice,bob,carol
+          within: 20
+        - name: "the grow-only set could not remove -- alice came back"
+          run: assert-evidence gset_readd --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec rA cat /data/reg > /tmp/a.reg
+        docker exec rB cat /data/reg > /tmp/b.reg
+        cat /tmp/a.reg /tmp/b.reg | sort -t'|' -k1,1n | tail -1 > /tmp/win.reg
+        docker exec -i rA sh -c 'cat > /data/reg' < /tmp/win.reg
+        docker exec -i rB sh -c 'cat > /data/reg' < /tmp/win.reg
+        WINORG=$(cut -d'|' -f2 /tmp/win.reg)
+        cap lww winner=${WINORG}
+        docker exec rA cat /data/set > /tmp/a.set
+        docker exec rB cat /data/set > /tmp/b.set
+        cat /tmp/a.set /tmp/b.set | sort -u > /tmp/m.set
+        docker exec -i rA sh -c 'cat > /data/set' < /tmp/m.set
+        docker exec -i rB sh -c 'cat > /data/set' < /tmp/m.set
+        docker exec rA sh -c "grep -v '^alice$' /data/set > /data/set.tmp && mv /data/set.tmp /data/set"
+        docker exec rA cat /data/set > /tmp/a2.set
+        docker exec rB cat /data/set > /tmp/b2.set
+        cat /tmp/a2.set /tmp/b2.set | sort -u > /tmp/m2.set
+        docker exec -i rA sh -c 'cat > /data/set' < /tmp/m2.set
+        if grep -qx alice /tmp/m2.set; then cap gset_readd element=alice ok=1; else cap gset_readd element=alice ok=0; fi

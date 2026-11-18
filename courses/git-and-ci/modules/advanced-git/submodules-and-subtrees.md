@@ -29,7 +29,7 @@ resources:
 
 Sooner or later a project needs something that is maintained somewhere else: a shared set of templates, a library, a pile of configuration that two projects both use. Copying the files in works until the other side changes them and nobody can say which version you copied.
 
-Git has two answers, and they are genuinely different. A **submodule** records a pointer — one entry in your index saying "the repository at this URL, at this commit, belongs in this folder" — and keeps the files in a repository of their own. A **subtree** merges the other repository's history into yours and writes its files into your tree as ordinary files.
+Git has two answers, and they are genuinely different. A **submodule** records a pointer (one entry in your index saying "the repository at this URL, at this commit, belongs in this folder") and keeps the files in a repository of their own. A **subtree** merges the other repository's history into yours and writes its files into your tree as ordinary files.
 
 This lesson sets up two dependencies and the project that will use them, then does one each way.
 
@@ -147,19 +147,19 @@ $ git status --short
 
 The first attempt fails with status 128, and the reason is worth understanding rather than working around.
 
-Since Git 2.38 the `file` transport is not used for submodule work by default. `protocol.file.allow` defaults to `user`, which means "fine for a command the user typed, not for something a repository asked for" — and a submodule URL is something a repository asked for, because it comes out of a `.gitmodules` file that arrived with somebody else's clone. The restriction exists so that cloning a repository cannot, by itself, make Git start reading repositories elsewhere on your machine. Ordinary remotes over `https` or `ssh` are unaffected; only local paths need the opt-in.
+Since Git 2.38 the `file` transport is not used for submodule work by default. `protocol.file.allow` defaults to `user`, which means "fine for a command the user typed, not for something a repository asked for". And a submodule URL is something a repository asked for, because it comes out of a `.gitmodules` file that arrived with somebody else's clone. The restriction exists so that cloning a repository cannot, by itself, make Git start reading repositories elsewhere on your machine. Ordinary remotes over `https` or `ssh` are unaffected; only local paths need the opt-in.
 
 The second attempt grants it with `-c protocol.file.allow=always`, which applies to that one command and nothing else. That is the right shape for this: turn it on for the command you are typing, in a directory you trust, rather than setting it in your configuration where it would apply to every clone you ever make.
 
 With the clone done, three things have appeared.
 
-`.gitmodules` is a tracked file in the top of the working tree, in Git's configuration format. `submodule.vendor/labels.path` is where the submodule goes and `submodule.vendor/labels.url` is where it comes from. Because this URL is relative, it is resolved against the superproject's own remote — so a clone of `yard` from anywhere looks for the dependency in the same place relative to itself, which is why relative URLs are worth preferring.
+`.gitmodules` is a tracked file in the top of the working tree, in Git's configuration format. `submodule.vendor/labels.path` is where the submodule goes and `submodule.vendor/labels.url` is where it comes from. Because this URL is relative, it is resolved against the superproject's own remote, so a clone of `yard` from anywhere looks for the dependency in the same place relative to itself, which is why relative URLs are worth preferring.
 
-The index entry is the interesting one. `git ls-files -s` shows `160000` where a file would show `100644`. That mode is a **gitlink**: not a blob, not a tree, but a commit hash recorded inside a tree. The superproject stores the dependency's commit hash and nothing else — none of the dependency's objects are in the superproject's object store.
+The index entry is the interesting one. `git ls-files -s` shows `160000` where a file would show `100644`. That mode is a **gitlink**: not a blob, not a tree, but a commit hash recorded inside a tree. The superproject stores the dependency's commit hash and nothing else: none of the dependency's objects are in the superproject's object store.
 
 `git submodule status` prints one line per submodule: a prefix character, the recorded commit, the path, and what that commit is called inside the submodule. The prefix is a space when the checked-out commit is the one recorded, `+` when it is something else, `-` when the submodule is not checked out at all, and `U` when it has unmerged conflicts. All of those turn up below.
 
-Committing writes both halves: the new `.gitmodules` and the gitlink. Note what `--stat` says about `vendor/labels` — one line changed, because as far as the superproject's history is concerned, a submodule *is* one line.
+Committing writes both halves: the new `.gitmodules` and the gitlink. Note what `--stat` says about `vendor/labels`: one line changed, because as far as the superproject's history is concerned, a submodule *is* one line.
 
 ## What a submodule looks like from inside
 
@@ -194,13 +194,13 @@ origin	/home/learner/lab/advanced-git/vendor/deps/labels.git (fetch)
 origin	/home/learner/lab/advanced-git/vendor/deps/labels.git (push)
 ```
 
-The same `.git`-as-a-file trick as a linked worktree: the folder holds a pointer, and the real repository lives at `.git/modules/vendor/labels` inside the superproject. It is a complete repository directory — HEAD, config, objects, refs — so the dependency's objects are stored under the superproject's `.git` without being part of the superproject's own object store.
+The same `.git`-as-a-file trick as a linked worktree: the folder holds a pointer, and the real repository lives at `.git/modules/vendor/labels` inside the superproject. It is a complete repository directory (HEAD, config, objects, refs) so the dependency's objects are stored under the superproject's `.git` without being part of the superproject's own object store.
 
 Inside it, Git behaves normally: the log is the dependency's log, and `origin` is the resolved absolute path of the place it was cloned from. You can commit there, branch there, and push from there, which is exactly how a submodule is worked on when you maintain both sides.
 
 ## Moving the pointer
 
-The dependency now moves on. Nothing about that reaches us by itself — that is the point of a pointer.
+The dependency now moves on. Nothing about that reaches us by itself: that is the point of a pointer.
 
 ```console runnable
 $ printf 'Pasty: bake at eight, sell by four.\n' >> ../labels-src/labels.md
@@ -266,9 +266,9 @@ f49d96f Start the yard book
 
 After the upstream commit, `git submodule status` still shows the old hash and the superproject is clean. We are pinned, and a pin that drifts on its own would not be a pin.
 
-`git submodule update --remote` is the command that moves us: it fetches the submodule's remote and checks out the tip of its branch — the branch in `submodule.<name>.branch` if one is set, and the remote's default branch otherwise. Compare it with plain `git submodule update`, which does the opposite job: it checks out *the commit the superproject recorded*, which is what you run after pulling somebody else's change to the pointer.
+`git submodule update --remote` is the command that moves us: it fetches the submodule's remote and checks out the tip of its branch (the branch in `submodule.<name>.branch` if one is set, and the remote's default branch otherwise). Compare it with plain `git submodule update`, which does the opposite job: it checks out *the commit the superproject recorded*, which is what you run after pulling somebody else's change to the pointer.
 
-Now `git submodule status` shows `+`, because the checked-out commit is no longer the recorded one, and `git status` shows `vendor/labels` as modified. The diff is the gitlink changing: one line out, one line in, each naming a commit. `--submodule=log` turns that into the list of commits that arrived, and `--submodule=diff` into the actual changes inside the dependency. Setting `diff.submodule` picks one of those as your default, which is worth doing — the raw form tells you almost nothing.
+Now `git submodule status` shows `+`, because the checked-out commit is no longer the recorded one, and `git status` shows `vendor/labels` as modified. The diff is the gitlink changing: one line out, one line in, each naming a commit. `--submodule=log` turns that into the list of commits that arrived, and `--submodule=diff` into the actual changes inside the dependency. Setting `diff.submodule` picks one of those as your default, which is worth doing: the raw form tells you almost nothing.
 
 Staging and committing records the new pointer. That commit is the audit trail: it says who took the dependency's new version, and when.
 
@@ -371,7 +371,7 @@ No allowance was needed this time: `git subtree` fetches with an ordinary `git f
 
 What it did: fetched the dependency, then made a merge commit joining its history to ours, with its files written under `vendor/recipes`. The log shows that merge with its second parent being the dependency's own commit, and the subject records exactly which commit came in.
 
-The files are the difference. `git ls-files -s` shows `100644` for `vendor/recipes/recipes.md` — an ordinary blob in our tree, next to the `160000` gitlink of the submodule. Anyone who clones this project gets the recipes with no extra command, because there is nothing extra to get.
+The files are the difference. `git ls-files -s` shows `100644` for `vendor/recipes/recipes.md`, an ordinary blob in our tree, next to the `160000` gitlink of the submodule. Anyone who clones this project gets the recipes with no extra command, because there is nothing extra to get.
 
 ## Pulling the subtree forward
 
@@ -443,7 +443,7 @@ $ git branch -D recipes-out
 Deleted branch recipes-out (was 4823ee2).
 ```
 
-We changed a vendored file — which with a subtree is just a commit, no different from any other.
+We changed a vendored file, which with a subtree is just a commit, no different from any other.
 
 `git subtree split --prefix vendor/recipes -b recipes-out` rebuilds the history of that prefix as a branch whose commits contain only the prefix's contents, with the paths stripped back. The dependency's own commits come through unchanged, because they already had that shape; our commit is rewritten into one that touches `recipes.md` at the top level, which is why it has a new hash. That branch is in the shape the dependency expects, so it can be pushed to it.
 
@@ -492,11 +492,11 @@ $ ls .git/modules | wc -l
 0
 ```
 
-`git submodule deinit` clears the working-tree copy and removes the submodule's section from `.git/config`, so Git stops treating it as checked out — `git submodule status` goes back to `-`.
+`git submodule deinit` clears the working-tree copy and removes the submodule's section from `.git/config`, so Git stops treating it as checked out. `git submodule status` goes back to `-`.
 
 `git rm` removes the gitlink from the index and the section from `.gitmodules`. Here that was the only section, so the file is left at zero bytes and may as well go too; `-f` is needed because the file already has a staged change.
 
-What is *not* removed is `.git/modules/vendor/labels`. Git keeps the submodule's repository so that re-adding it does not have to clone again — and because throwing away a repository that might hold unpushed commits is not something it will do behind your back. Deleting it by hand is the last step, once you are sure.
+What is *not* removed is `.git/modules/vendor/labels`. Git keeps the submodule's repository so that re-adding it does not have to clone again, and because throwing away a repository that might hold unpushed commits is not something it will do behind your back. Deleting it by hand is the last step, once you are sure.
 
 ```console runnable
 $ git log --oneline --graph
@@ -540,11 +540,11 @@ A submodule keeps the two histories apart. Your repository stays small, the depe
 
 A subtree keeps everything in one place. There is nothing to initialise, no second URL to be able to reach, and a clone of your project is complete by definition. In exchange your history carries the dependency's history, updates are merges that can conflict, and sending a change back needs `split` or `push`.
 
-Reach for a submodule when the dependency is genuinely a separate project with its own release rhythm and your people can be expected to run one extra command. Reach for a subtree when the people cloning your project must not have to think about it at all — build servers, distributors, anyone running `git clone` and expecting to be finished.
+Reach for a submodule when the dependency is genuinely a separate project with its own release rhythm and your people can be expected to run one extra command. Reach for a subtree when the people cloning your project must not have to think about it at all: build servers, distributors, anyone running `git clone` and expecting to be finished.
 
 ## What to remember
 
-`git submodule add <url> <path>` records a gitlink, mode `160000`, plus a `.gitmodules` entry; the files live in `.git/modules/<path>`. `git submodule status` prefixes a line with a space, `+`, `-` or `U`. `git submodule update` checks out the recorded commit, `--remote` moves to the branch tip, and `--init` does the registration a fresh clone needs — or clone with `--recurse-submodules` and skip it.
+`git submodule add <url> <path>` records a gitlink, mode `160000`, plus a `.gitmodules` entry; the files live in `.git/modules/<path>`. `git submodule status` prefixes a line with a space, `+`, `-` or `U`. `git submodule update` checks out the recorded commit, `--remote` moves to the branch tip, and `--init` does the registration a fresh clone needs, or clone with `--recurse-submodules` and skip it.
 
 `git subtree add --prefix <dir> <repo> <branch>` merges the dependency's history in and writes real files; `git subtree pull` repeats it later; `git subtree split` and `git subtree push` send work back.
 
@@ -556,7 +556,7 @@ Removing a submodule is `deinit`, then `git rm`, then deleting `.git/modules/<pa
 id: vendor-gitlink
 question: "git ls-files -s shows mode 160000 for vendor/labels. What is stored there?"
 options:
-  - text: "A commit hash — the gitlink recording which commit of the submodule belongs at that path"
+  - text: "A commit hash: the gitlink recording which commit of the submodule belongs at that path"
     correct: true
   - "A tree hash pointing at the submodule's files inside this repository's object store"
   - "A blob holding the submodule's URL"
@@ -580,7 +580,7 @@ explain: "Plain update is what you run after pulling somebody else's pointer cha
 id: vendor-fresh-clone
 question: "You clone a project that has a submodule, with a plain git clone. What is in the submodule's folder?"
 options:
-  - text: "Nothing — the folder is empty until git submodule update --init, and git submodule status marks it with -"
+  - text: "Nothing: the folder is empty until git submodule update --init, and git submodule status marks it with -"
     correct: true
   - "The submodule's files, because .gitmodules was cloned with the rest"
   - "A .git file and nothing else"
@@ -592,7 +592,7 @@ explain: "A plain clone brings the gitlink and .gitmodules only. --init register
 id: vendor-choose
 question: "The people who clone your project must not have to run any extra command to get the dependency. Which fits?"
 options:
-  - text: "A subtree — its files are ordinary blobs in your tree, so a clone is complete"
+  - text: "A subtree: its files are ordinary blobs in your tree, so a clone is complete"
     correct: true
   - "A submodule, because .gitmodules is cloned with the project"
   - "Either; both check out the dependency's files on clone"
@@ -645,7 +645,7 @@ solution: |
 id: vendor-move-the-pointer
 title: Take the dependency's new version
 goal: |
-  In `~/lab/advanced-git/move/`, `yard` already has the label templates as a submodule at `vendor/labels`, and the templates have had a commit added since — `deps/labels.git` is one ahead of what `yard` records.
+  In `~/lab/advanced-git/move/`, `yard` already has the label templates as a submodule at `vendor/labels`, and the templates have had a commit added since: `deps/labels.git` is one ahead of what `yard` records.
 
   Move the submodule to the tip of the dependency's branch and record the new pointer in `yard` with the message `Take the pasty label`.
 
@@ -692,7 +692,7 @@ title: Fill in a fresh clone
 goal: |
   In `~/lab/advanced-git/copy/`, `yard` has the label templates as a submodule.
 
-  Clone `yard` to `yard-copy` beside it with a plain `git clone` — no recursion — and then, without cloning the project again, fill in the submodule so that `yard-copy/vendor/labels/labels.md` holds the templates at the commit `yard` records.
+  Clone `yard` to `yard-copy` beside it with a plain `git clone` (no recursion) and then, without cloning the project again, fill in the submodule so that `yard-copy/vendor/labels/labels.md` holds the templates at the commit `yard` records.
 setup: |
   VENDOR_DIR=/home/learner/lab/advanced-git/copy
   VENDOR_SHAPE=linked

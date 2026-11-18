@@ -1,0 +1,412 @@
+id: caching-in-depth-exam
+title: "[[caching-in-depth]] exam: Caching in depth"
+intro: |
+  The practical part asks you to cache a large file in 1 MB slices, to cache PHP-FPM's answers without mixing methods or sessions, and to delete every variant of one key from a running cache.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cid-manager
+    question: 'A cache declared with `max_size=1g` holds 1.2 GB. What brings it back under the limit?'
+    options:
+      - 'The workers refuse to store anything until an administrator deletes files'
+      - text: 'The cache manager, which removes the least recently used files in rounds'
+        correct: true
+      - 'The cache loader, at the next start'
+      - 'Nothing: max_size only limits the keys zone'
+    explain: 'The cache manager watches max_size and min_free and deletes the least recently used items.'
+
+  - id: e-cid-rounds
+    question: 'What do `manager_files`, `manager_threshold` and `manager_sleep` limit?'
+    options:
+      - 'How many files the cache may hold, and for how long'
+      - text: 'One round of the cache manager: how many items it deletes at most, how long the round may last, and the pause before the next'
+        correct: true
+      - 'How often the cache loader reads the disk'
+      - 'The size of the keys zone'
+    explain: 'Defaults 100 items, 200 ms and 50 ms, since 1.11.5.'
+
+  - id: e-cid-loader-start
+    question: 'When does the cache loader start reading the cache directory after nginx starts?'
+    options:
+      - 'Before the workers accept any request'
+      - text: 'About one minute after the start'
+        correct: true
+      - 'Only after a reload'
+      - 'When the keys zone is full'
+    explain: 'The proxy_cache_path docs: the loader is activated one minute after nginx starts, and works in rounds.'
+
+  - id: e-cid-loader-math
+    question: 'A cache holds a million files and the loader keeps its defaults: `loader_files=100`, `loader_sleep=50ms`. About how long does loading take at the least?'
+    options:
+      - 'Under a second'
+      - 'About 5 seconds'
+      - text: 'More than 8 minutes: 10,000 rounds with a 50 ms pause after each'
+        correct: true
+      - 'A day'
+    explain: 'Raise loader_files for a large cache, or accept the slow start in the background.'
+
+  - id: e-cid-vary-files
+    question: 'A URL answered with `Vary: Accept-Language` is requested in English, French and German. How is it stored?'
+    options:
+      - 'One file, the first language'
+      - text: 'Three files, one per language, each with the same KEY line'
+        correct: true
+      - 'Nothing: nginx never stores a response with Vary'
+      - 'One file per language, each with a different KEY line'
+    explain: 'The variants share the key; one file is named by the key''s MD5, the others by the key and the varied request headers together.'
+
+  - id: e-cid-normalise
+    question: 'Why map `Accept-Language` to a few values, send that value to the back end and ignore its `Vary`?'
+    options:
+      - 'To make nginx parse quality values'
+      - text: 'Raw header values make one copy per distinct string; a few normalised values in the key make one copy per language'
+        correct: true
+      - 'Because nginx cannot store more than 10 variants'
+      - 'To stop the back end from seeing the header'
+    explain: 'The key holds the normalised value, proxy_set_header sends it, and proxy_ignore_headers Vary stops the raw variants.'
+
+  - id: e-cid-cookie
+    question: 'Anonymous pages depend only on a `theme` cookie, but browsers also send tracking cookies. What keeps one cached copy per theme?'
+    options:
+      - 'Putting $http_cookie in the cache key'
+      - text: 'A key with the theme, and `proxy_set_header Cookie` with only the theme, so the back end cannot vary on anything else'
+        correct: true
+      - '`proxy_ignore_headers Set-Cookie`'
+      - 'Caching only requests without any cookie'
+    explain: 'The whole Cookie header differs per visitor; normalise it to what the page depends on.'
+
+  - id: e-cid-range-whole
+    question: 'Without the slice module, a request for 100 bytes of a 5 MB file misses the cache. What does nginx fetch from the origin?'
+    options:
+      - 'The same 100 bytes'
+      - text: 'The whole file, without the Range header, and it stores the whole file'
+        correct: true
+      - 'The first megabyte'
+      - 'Nothing: range requests are never cached'
+    explain: 'A caching location clears Range towards the origin, so the stored copy can answer any later range.'
+
+  - id: e-cid-max-range
+    question: 'What does `proxy_cache_max_range_offset 1048576;` do?'
+    options:
+      - 'It caches only the first megabyte of each file'
+      - text: 'A range request starting beyond 1 MB is passed to the origin as it is and not cached'
+        correct: true
+      - 'It splits files into 1 MB slices'
+      - 'It refuses ranges beyond 1 MB'
+    explain: 'Since 1.11.6; it stops a seek far into a large file from making nginx fetch the whole file first.'
+
+  - id: e-cid-slice-key
+    question: 'In a sliced location, why must `$slice_range` be in the cache key?'
+    options:
+      - 'The slice module refuses to start without it'
+      - text: 'Each slice is its own entry; without it, all the slices of a file would share one key'
+        correct: true
+      - 'To make the key shorter'
+      - 'Because the origin needs it'
+    explain: 'The key, and proxy_set_header Range $slice_range, together make one cached piece per slice.'
+
+  - id: e-cid-etag
+    question: 'A file changes on the origin while nginx is assembling a sliced download from cached and fresh slices. What protects the client?'
+    options:
+      - 'Nothing: the client gets a mixed file'
+      - text: 'nginx compares each slice''s ETag with the first one and ends the response on a mismatch'
+        correct: true
+      - 'nginx restarts the download from the origin'
+      - 'The cache loader repairs the slices'
+    explain: 'The error log shows "etag mismatch in slice response", and the client gets a cut-off response instead of a file mixed from two versions.'
+
+  - id: e-cid-fcgi-key
+    question: 'A PHP location has `fastcgi_cache` and `fastcgi_cache_valid` but no `fastcgi_cache_key`. What happens?'
+    options:
+      - 'nginx -t fails'
+      - 'nginx uses $scheme$proxy_host$request_uri'
+      - text: 'nginx warns, and every request shares one entry keyed on an empty string'
+        correct: true
+      - 'Nothing is cached'
+    explain: 'The FastCGI, uwsgi and SCGI caches have no default key.'
+
+  - id: e-cid-fcgi-head
+    question: 'Why put `$request_method` in a `fastcgi_cache_key`?'
+    options:
+      - 'FastCGI needs the method to choose a script'
+      - text: 'There is no fastcgi_cache_convert_head: a HEAD reaches PHP as HEAD, and its answer may have no body'
+        correct: true
+      - 'To cache POST requests'
+      - 'To keep sessions apart'
+    explain: 'Only the proxy module turns HEAD into GET for the back end.'
+
+  - id: e-cid-zone
+    question: 'Can `fastcgi_cache` use a zone declared with `proxy_cache_path`?'
+    options:
+      - 'Yes, zones are shared by all modules'
+      - text: 'No, each family declares its own zones with its own *_cache_path'
+        correct: true
+      - 'Only with the same levels'
+      - 'Only in NGINX Plus'
+    explain: 'The caches may share a disk, not a zone.'
+
+  - id: e-cid-store
+    question: 'What does `proxy_store on;` do with a complete 200 answer?'
+    options:
+      - 'Stores it in the keys zone with a lifetime'
+      - text: 'Writes the body as a plain file at the root or alias path, where it stays until someone deletes it'
+        correct: true
+      - 'Stores it with its headers until inactive passes'
+      - 'Nothing without proxy_cache'
+    explain: 'A store has no key, no lifetime, no size limit and no manager.'
+
+  - id: e-cid-purge
+    question: 'Which of these removes cache entries over HTTP in open-source nginx 1.31.8, with no third-party module?'
+    options:
+      - '`proxy_cache_purge`'
+      - '`fastcgi_cache_purge`'
+      - 'A `purger=on` cache'
+      - text: 'None of them: all three are NGINX Plus only'
+        correct: true
+    explain: 'Open-source nginx deletes files by the key MD5 or KEY line, changes the key, or uses a third-party module.'
+
+  - id: e-cid-version
+    question: 'You change a version number inside `proxy_cache_key` and reload. What happens to the old entries?'
+    options:
+      - 'They are deleted at the reload'
+      - 'They are served until they expire'
+      - text: 'No request matches them; they stay on disk until inactive or max_size makes the cache manager remove them'
+        correct: true
+      - 'They are renamed to the new key'
+    explain: 'The cache refills from nothing; the old files only cost disk space for a while.'
+
+  - id: e-cid-reach
+    question: 'Which way of invalidating reaches browsers and CDNs too?'
+    options:
+      - 'Deleting the file by its key'
+      - 'A version in proxy_cache_key'
+      - text: 'A new URL, with a version or content hash in the file name'
+        correct: true
+      - 'A guarded proxy_cache_bypass refresh'
+    explain: 'Every other way changes only your own cache.'
+
+  - id: e-cid-targeted
+    question: 'An origin sends `Cache-Control: max-age=60, s-maxage=600` and `CDN-Cache-Control: max-age=3600`. How long does nginx''s proxy cache keep it?'
+    options:
+      - '60 seconds'
+      - text: '600 seconds: nginx reads s-maxage and ignores CDN-Cache-Control'
+        correct: true
+      - '3600 seconds'
+      - 'Not at all'
+    explain: 'CDN-Cache-Control targets CDNs; nginx reads X-Accel-Expires, Cache-Control and Expires.'
+
+  - id: e-cid-age
+    question: 'Why can a page behind nginx''s cache and a CDN stay stale longer than any single lifetime?'
+    options:
+      - 'Because CDNs ignore Cache-Control'
+      - text: 'nginx sends no Age header, so the CDN counts its full lifetime from its own fetch'
+        correct: true
+      - 'Because proxy_cache_valid adds to max-age'
+      - 'Because of the cache loader'
+    explain: 'Each layer starts its own clock; keep the inner lifetimes short.'
+
+  - id: e-cid-order
+    question: 'A page changed. In which order do you purge nginx''s cache and the CDN?'
+    options:
+      - text: 'nginx first, then the CDN'
+        correct: true
+      - 'The CDN first, then nginx'
+      - 'Either order works'
+      - 'Only the CDN'
+    explain: 'Purged first, the CDN can refill from nginx''s old copy.'
+
+  - id: e-cmd-slice-key
+    kind: command
+    question: 'Write the directive that sets the cache key of a sliced location to the URI, then `?` and the arguments when there are any, then the slice range.'
+    accept: ['proxy_cache_key $uri$is_args$args$slice_range;']
+    pattern: '^proxy_cache_key +"?\$uri\$is_args\$args\$slice_range"?;$'
+    placeholder: 'proxy_cache_key …'
+
+  - id: e-cmd-md5
+    kind: command
+    question: 'Write the command that prints the MD5 of the cache key `http://www.example.test/a` exactly as nginx hashes it, with no newline after the key.'
+    accept: ["printf '%s' 'http://www.example.test/a' | md5sum"]
+    pattern: '^(printf +[''"]%s[''"] +|echo +-n +)[''"]?http://www\.example\.test/a[''"]? *\| *md5sum$'
+    placeholder: 'printf …'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081 and PHP-FPM on `unix:/run/php/php-fpm.sock`. The setup also starts an origin for large files on 127.0.0.1:8096 and a cache in front of app1 on `www.example.test`. Write each configuration under `/etc/nginx/conf.d/`, test it with `sudo nginx -t` and apply it with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 1 > /dev/null
+    nlab php > /dev/null
+    mkdir -p /home/learner/lab/clips
+    [ "$(stat -c %s /home/learner/lab/clips/clip.bin 2>/dev/null)" = 2500000 ] || python3 -c 'import sys; sys.stdout.buffer.write(bytes(i % 251 for i in range(2500000)))' > /home/learner/lab/clips/clip.bin
+    tee /srv/php/stamp.php > /dev/null <<'EOF'
+    <?php
+    header('Content-Type: text/plain');
+    echo 'stamp ', uniqid(), ' for ', $_SERVER['REQUEST_METHOD'], ' ', $_SERVER['REQUEST_URI'], "\n";
+    EOF
+    sudo tee /etc/nginx/conf.d/exam-origin.conf > /dev/null <<'EOF'
+    log_format examrange '$status $body_bytes_sent "$http_range" "$request"';
+
+    server {
+        listen 127.0.0.1:8096;
+        root /home/learner/lab/clips;
+        access_log /var/log/nginx/exam-origin.log examrange;
+    }
+    EOF
+    sudo tee /etc/nginx/conf.d/exam-vary.conf > /dev/null <<'EOF'
+    proxy_cache_path /var/cache/nginx/examinv levels=1:2 keys_zone=examinv:10m inactive=1h;
+
+    server {
+        listen 80;
+        server_name www.example.test;
+
+        location / {
+            proxy_pass http://127.0.0.1:8081;
+            proxy_cache examinv;
+            proxy_cache_key $scheme://$host$request_uri;
+            add_header X-Cache $upstream_cache_status;
+        }
+    }
+    EOF
+    sudo nginx -t && sudo nginx -s reload
+  tasks:
+    - id: p-slice
+      title: A large file in slices
+      goal: |
+        The origin on 127.0.0.1:8096 serves `/clip.bin`, 2,500,000 bytes, and logs every request it gets in `/var/log/nginx/exam-origin.log`, status first.
+
+        Write `/etc/nginx/conf.d/clips.conf`: a cache in `/var/cache/nginx/clips` (levels `1:2`, keys zone `clips` of 10 MB) and a server for `static.example.test` on port 80 that passes every request to the origin through the cache in 1 MB slices, under the key `$uri$is_args$args$slice_range`, keeping 200 and 206 answers for an hour.
+      hints:
+        - "`slice 1m;`, then `proxy_set_header Range $slice_range;` so each slice asks the origin for its own bytes."
+        - "`proxy_cache_valid 200 206 1h;`: the origin answers slices with 206."
+      checks:
+        - name: A full download through the cache is identical to the file
+          run: |
+            f=$(mktemp); curl -sS -m 10 -o "$f" "http://static.example.test/clip.bin?t=$(date +%s%N)"
+            if cmp -s "$f" /home/learner/lab/clips/clip.bin; then echo identical; else echo "differs: $(stat -c %s "$f") bytes"; fi; rm -f "$f"
+          expect: identical
+          within: 30
+        - name: The origin gets three slice requests, all answered 206
+          run: |
+            t=$(date +%s%N); l=/var/log/nginx/exam-origin.log
+            curl -sS -m 10 -o /dev/null "http://static.example.test/clip.bin?t=$t"
+            i=0; until [ "$(grep -c "t=$t" $l)" -ge 3 ] || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            echo "$(grep -c "t=$t" $l) requests, $(grep "t=$t" $l | grep -c '^206 ') of them 206"
+          expect: 3 requests, 3 of them 206
+          within: 30
+        - name: A second download comes from the cache
+          run: |
+            t=$(date +%s%N); l=/var/log/nginx/exam-origin.log; u="http://static.example.test/clip.bin?t=$t"
+            curl -sS -m 10 -o /dev/null "$u"; curl -sS -m 10 -o /dev/null "$u"
+            i=0; until [ "$(grep -c "t=$t" $l)" -ge 3 ] || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done
+            echo "$(grep -c "t=$t" $l) origin requests for two downloads"
+          expect: 3 origin requests for two downloads
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/clips.conf > /dev/null <<'EOF'
+        proxy_cache_path /var/cache/nginx/clips levels=1:2 keys_zone=clips:10m;
+
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            location / {
+                slice 1m;
+                proxy_cache clips;
+                proxy_cache_key $uri$is_args$args$slice_range;
+                proxy_set_header Range $slice_range;
+                proxy_cache_valid 200 206 1h;
+                proxy_pass http://127.0.0.1:8096;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-php
+      title: PHP behind a cache
+      goal: |
+        The setup wrote `/srv/php/stamp.php`, which answers `stamp <unique value> for <method> <URI>`.
+
+        Write `/etc/nginx/conf.d/stamp.conf`: a FastCGI cache in `/var/cache/nginx/stamp` (levels `1:2`, keys zone `stamp` of 10 MB) and a server for `admin.example.test` on port 80 with `root /srv/php`, whose `.php` location passes existing scripts to PHP-FPM (with `fastcgi_params` and `SCRIPT_FILENAME`), caches 200 answers for 2 minutes under a key of the scheme, method, host and request URI, adds an `X-Cache` header with the cache status, and neither reads nor fills the cache for requests with a `PHPSESSID` cookie.
+      hints:
+        - "`fastcgi_cache_key \"$scheme$request_method$host$request_uri\";`"
+        - "`fastcgi_cache_bypass $cookie_PHPSESSID;` and `fastcgi_no_cache $cookie_PHPSESSID;`"
+      checks:
+        - name: A second request gets the same answer, as a HIT
+          run: |
+            u="http://admin.example.test/stamp.php?t=$(date +%s%N)"
+            a=$(curl -sS -m 10 "$u"); b=$(curl -sS -m 10 "$u"); s=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$u")
+            if [ -n "$a" ] && [ "$a" = "$b" ]; then echo "same answer, $s"; else echo "first: [$a] second: [$b]"; fi
+          expect: same answer, HIT
+          within: 30
+        - name: A GET after a HEAD gets a full answer made for GET
+          run: |
+            u="http://admin.example.test/stamp.php?t=$(date +%s%N)"
+            curl -sS -m 10 -I -o /dev/null "$u"; b=$(curl -sS -m 10 "$u")
+            case "$b" in "stamp "*" for GET "*) echo "GET got a full answer" ;; *) echo "GET got: [$b]" ;; esac
+          expect: GET got a full answer
+        - name: A PHP session skips the cache and stores nothing
+          run: |
+            u="http://admin.example.test/stamp.php?t=$(date +%s%N)"
+            a=$(curl -sS -m 10 -o /dev/null -b 'PHPSESSID=exam' -w '%header{x-cache}' "$u"); b=$(curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$u")
+            echo "$a then $b"
+          expect: BYPASS then MISS
+      solution: |
+        sudo tee /etc/nginx/conf.d/stamp.conf > /dev/null <<'EOF'
+        fastcgi_cache_path /var/cache/nginx/stamp levels=1:2 keys_zone=stamp:10m;
+
+        server {
+            listen 80;
+            server_name admin.example.test;
+            root /srv/php;
+
+            location ~ \.php$ {
+                try_files $uri =404;
+                include fastcgi_params;
+                fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+                fastcgi_pass unix:/run/php/php-fpm.sock;
+
+                fastcgi_cache stamp;
+                fastcgi_cache_key "$scheme$request_method$host$request_uri";
+                fastcgi_cache_valid 200 2m;
+                fastcgi_cache_bypass $cookie_PHPSESSID;
+                fastcgi_no_cache $cookie_PHPSESSID;
+                add_header X-Cache $upstream_cache_status;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-forget
+      title: Forget every variant of a key
+      goal: |
+        The cache on `www.example.test` keeps app1's answers in `/var/cache/nginx/examinv` under the key `$scheme://$host$request_uri`, and app1's `/headers?Vary=Accept-Language&...` answers vary by language, so one key can have several files.
+
+        Write `~/lab/forget-key`, run as `sh ~/lab/forget-key KEY`, that deletes every cached file of that exact key, all its variants included, and nothing else.
+      hints:
+        - "Every cache file has a line `KEY: ` followed by its key; `grep -a -r -l -x -F` finds the files whose line is exactly that."
+        - "The files are nginx's: pipe the names to `sudo xargs -r rm`."
+      checks:
+        - name: Both language variants are forgotten
+          run: |
+            s() { curl -sS -m 10 -o /dev/null -H "Accept-Language: $1" -w '%header{x-cache}' "$2"; }
+            t=$(date +%s%N); u="http://www.example.test/headers?Vary=Accept-Language&Cache-Control=max-age%3D600&t=$t"
+            s en "$u" > /dev/null; s fr "$u" > /dev/null; b="$(s en "$u") $(s fr "$u")"
+            sh /home/learner/lab/forget-key "$u" > /dev/null 2>&1
+            echo "before $b, after $(s en "$u") $(s fr "$u")"
+          expect: before HIT HIT, after MISS MISS
+          within: 30
+        - name: Other keys stay
+          run: |
+            s() { curl -sS -m 10 -o /dev/null -w '%header{x-cache}' "$1"; }
+            t=$(date +%s%N); a="http://www.example.test/headers?Cache-Control=max-age%3D600&t=$t&k=a"; b="http://www.example.test/headers?Cache-Control=max-age%3D600&t=$t&k=b"
+            s "$a" > /dev/null; s "$b" > /dev/null
+            sh /home/learner/lab/forget-key "$a" > /dev/null 2>&1
+            echo "forgotten $(s "$a"), other $(s "$b")"
+          expect: forgotten MISS, other HIT
+          within: 30
+      solution: |
+        mkdir -p ~/lab
+        tee ~/lab/forget-key > /dev/null <<'EOF'
+        sudo grep -a -r -l -x -F "KEY: $1" /var/cache/nginx/examinv | sudo xargs -r rm -v
+        EOF

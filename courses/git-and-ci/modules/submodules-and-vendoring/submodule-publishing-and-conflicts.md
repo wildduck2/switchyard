@@ -168,7 +168,7 @@ d52de10 yardlib: gate times
 9a9474f yardlib: opening times
 ```
 
-`on-demand` does it in the right order: the dependency first, then the project. If the dependency push fails, the superproject push does not happen — which is exactly the ordering a release needs.
+`on-demand` does it in the right order: the dependency first, then the project. If the dependency push fails, the superproject push does not happen, which is exactly the ordering a release needs.
 
 The other two values are `only`, which pushes the submodules and leaves the superproject alone, and `no`, which is the old behaviour of pushing the superproject and hoping.
 
@@ -249,7 +249,7 @@ CONFLICT (submodule): Merge conflict in deps/yardlib
 Automatic merge failed; fix conflicts and then commit the result.
 ```
 
-`git fetch` recursed into the submodule by itself — fetching a superproject fetches the dependencies it learns about — so both repositories now have both sides.
+`git fetch` recursed into the submodule by itself (fetching a superproject fetches the dependencies it learns about), so both repositories now have both sides.
 
 Then the merge, and a kind of conflict that only submodules produce. Git can merge two gitlinks when one is an ancestor of the other; here neither is, and it will not guess. The hint says exactly what to do, in order.
 
@@ -268,9 +268,9 @@ U0000000000000000000000000000000000000000 deps/yardlib
 
 Three ways of looking at the same stuck state:
 
-- `UU deps/yardlib` — unmerged on both sides, the same marker a conflicted file gets.
-- `git ls-files -u` — the three stages, and this is the interesting one: stage 1 is the pin they both started from, stage 2 is this side's pin, stage 3 is the other side's. All three are mode `160000`, so the conflict is literally *which commit id goes in the tree*.
-- `git submodule status` — a `U` and a row of zeros, because there is no single recorded commit to report.
+- `UU deps/yardlib`: unmerged on both sides, the same marker a conflicted file gets.
+- `git ls-files -u`, the three stages, and this is the interesting one: stage 1 is the pin they both started from, stage 2 is this side's pin, stage 3 is the other side's. All three are mode `160000`, so the conflict is literally *which commit id goes in the tree*.
+- `git submodule status`: a `U` and a row of zeros, because there is no single recorded commit to report.
 
 ## Resolving it
 
@@ -295,7 +295,7 @@ $ git status --short
 M  deps/yardlib
 ```
 
-The resolution happens in the dependency, not in the superproject. Merging the other side inside the submodule produces a commit that contains both lines of work — and now there is a single commit id that is a descendant of both pins, which is a thing the superproject can record.
+The resolution happens in the dependency, not in the superproject. Merging the other side inside the submodule produces a commit that contains both lines of work, and now there is a single commit id that is a descendant of both pins, which is a thing the superproject can record.
 
 `git add deps/yardlib` stages that id, and the conflict is over. The merge in the submodule is an ordinary merge, with all the ordinary options from [[merge-engine]]; nothing about being a submodule changes it.
 
@@ -350,7 +350,7 @@ binday.md
 yardlib.md
 ```
 
-On the other side, `git pull --recurse-submodules` fetches both and checks out the newly pinned commit. The dependency is now reported as `remotes/origin/HEAD` rather than `heads/main`, because the checkout is detached at a commit that the local `main` has not caught up with — the pull moved the checkout, not the submodule's branch.
+On the other side, `git pull --recurse-submodules` fetches both and checks out the newly pinned commit. The dependency is now reported as `remotes/origin/HEAD` rather than `heads/main`, because the checkout is detached at a commit that the local `main` has not caught up with: the pull moved the checkout, not the submodule's branch.
 
 ```console runnable
 $ cd ..
@@ -417,7 +417,7 @@ solution: |
 id: publish-refuse-the-dangling-pin
 title: Catch the unreachable pin
 goal: |
-  In the lab, work in `book`. Add the line `The side gate opens at six.` to `deps/yardlib/yardlib.md`, commit it in the dependency, and commit the moved pin in the project — but do not publish the dependency.
+  In the lab, work in `book`. Add the line `The side gate opens at six.` to `deps/yardlib/yardlib.md`, commit it in the dependency, and commit the moved pin in the project, but do not publish the dependency.
 
   Push the project in the mode that refuses when a recorded dependency commit cannot be found on any remote, writing everything the push says into `../refused.txt`.
 hints:
@@ -502,7 +502,7 @@ solution: |
 id: publish-settle-the-pin
 title: Settle the pin
 goal: |
-  In the lab, make the same collision as before — `book` publishes a dependency commit and a moved pin, `desk` makes its own and merges `origin/main` into it — and then resolve it.
+  In the lab, make the same collision as before (`book` publishes a dependency commit and a moved pin, `desk` makes its own and merges `origin/main` into it), and then resolve it.
 
   Merge the other side inside the dependency, record the resolved pin in the project, commit the merge, and publish both from `desk`.
 hints:
@@ -584,7 +584,7 @@ options:
     correct: true
   - text: "Three remotes the submodule could be fetched from."
   - text: "The submodule's last three commits."
-explain: "Stages 1, 2 and 3 are base, ours and theirs, exactly as for a conflicted file — except that the content of each stage is a commit id. The conflict is about which id belongs in the tree, and Git will not pick unless one is an ancestor of the other."
+explain: "Stages 1, 2 and 3 are base, ours and theirs, exactly as for a conflicted file, except that the content of each stage is a commit id. The conflict is about which id belongs in the tree, and Git will not pick unless one is an ancestor of the other."
 ```
 
 ```quiz
@@ -596,5 +596,5 @@ options:
     correct: true
   - text: "With `git checkout --theirs deps/yardlib`, which is the only supported resolution."
   - text: "By deleting the submodule and adding it again."
-explain: "There are no conflict markers — a gitlink has no text. You decide which commit the path should hold, usually by merging the two sides inside the submodule, and `git add <path>` stages whatever the submodule's HEAD is now. The superproject merge then commits normally."
+explain: "There are no conflict markers. A gitlink has no text. You decide which commit the path should hold, usually by merging the two sides inside the submodule, and `git add <path>` stages whatever the submodule's HEAD is now. The superproject merge then commits normally."
 ```

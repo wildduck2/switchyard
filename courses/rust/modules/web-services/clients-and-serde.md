@@ -1,7 +1,7 @@
 ---
 id: clients-and-serde
 title: "Clients and serde"
-summary: "A service is also somebody's client: it fetches, it posts, it depends on something it did not write. This lesson is the other side of the wire — reqwest's client, the request built up piece by piece, the answer read as text or as a type, and the three kinds of thing that can go wrong, which are not the same kind at all. Along the way it is a lesson about serde: what a struct asks of a JSON body, and what to write when the body does not have it."
+summary: "A service is also somebody's client: it fetches, it posts, it depends on something it did not write. This lesson is the other side of the wire: reqwest's client, the request built up piece by piece, the answer read as text or as a type, and the three kinds of thing that can go wrong, which are not the same kind at all. Along the way it is a lesson about serde: what a struct asks of a JSON body, and what to write when the body does not have it."
 minutes: 50
 objectives:
   - "Build a `reqwest::Client` once and make a request with it"
@@ -38,7 +38,7 @@ resources:
 
 Nothing in this module so far has left the process. A real service rarely has that luxury: it fetches a key set, it posts to a queue, it asks another team's API a question. The crate for that in the tokio world is `reqwest`, which is built on the same hyper and tokio the server half is, so a client lives happily inside an axum program.
 
-The thing to build is a `Client`. It holds the connection pool, the default headers, the timeouts — everything a request can inherit — and one is meant to last the life of the program.
+The thing to build is a `Client`. It holds the connection pool, the default headers, the timeouts (everything a request can inherit) and one is meant to last the life of the program.
 
 The programs in this lesson need something to call, so the first few lines of each of them start a small service on a task of its own, the way [[tokio]] starts anything else, and then talk to it:
 
@@ -99,13 +99,13 @@ Three things worth pausing on.
 
 The URL is text to reqwest, and the method is the method you called: `client.get(url)` builds a request, and nothing happens until `.send().await`.
 
-The status is a type, not a number: `res.status()` is a `StatusCode` that prints as the number and the reason, and answers `is_success()` without a comparison against 200. Headers come back as the same `HeaderMap` a handler receives — the same values, read from the other end.
+The status is a type, not a number: `res.status()` is a `StatusCode` that prints as the number and the reason, and answers `is_success()` without a comparison against 200. Headers come back as the same `HeaderMap` a handler receives: the same values, read from the other end.
 
 And reading the body consumes the response. `res.text()` takes `res` by value, which is why the status and the headers are read first. The compiler will tell you if you forget, but it is easier to write it in that order from the start.
 
 ## The body as a type
 
-Text is rarely what you want. With the json feature turned on in Cargo.toml — `features = ["json"]` — a response can deserialize itself into any type that implements serde's `Deserialize`:
+Text is rarely what you want. With the json feature turned on in Cargo.toml (`features = ["json"]`) a response can deserialize itself into any type that implements serde's `Deserialize`:
 
 ```console runnable
 $ sed -n "/What the client expects back/,/^}$/p" src/main.rs
@@ -134,7 +134,7 @@ id: 7 title: notes tag: ""
 
 The struct is the client's, not the service's. It names the fields this program uses; the service is free to send more, and serde quietly ignores whatever is not asked for. That is the useful default: an API that adds a field tomorrow does not break a client written today.
 
-What it will not do is invent a field that is missing. `#[serde(default)]` says what to use instead — `Default::default()` for the type, an empty string here — and the answer comes back with the tag the service never sent.
+What it will not do is invent a field that is missing. `#[serde(default)]` says what to use instead (`Default::default()` for the type, an empty string here) and the answer comes back with the tag the service never sent.
 
 ## When the answer does not have it
 
@@ -170,7 +170,7 @@ id: 7 title: notes tag: None
 
 The error names the field and the place in the body it got to. It is a `reqwest::Error` of kind Decode, which is the third kind of failure in this lesson and the easiest to miss: the request went out, the answer came back, the status was 200, and the program still has nothing to work with.
 
-Three ways out, in the order to reach for them: `#[serde(default)]` when the type has a sensible empty value; `Option<T>` when the difference between absent and empty matters, which is what the second run shows; and `#[serde(rename = "…")]` when the field is there under a name Rust will not spell — `type`, or a name in camel case.
+Three ways out, in the order to reach for them: `#[serde(default)]` when the type has a sensible empty value; `Option<T>` when the difference between absent and empty matters, which is what the second run shows; and `#[serde(rename = "…")]` when the field is there under a name Rust will not spell (`type`, or a name in camel case).
 
 ## Building up a request
 
@@ -205,7 +205,7 @@ $ cargo run -q 2>&1 | tail -1
 query=[("limit", "2"), ("tag", "notes")] key=labtoken body={"text":"the first one","keepFor":7}
 ```
 
-`.query(&[…])` turns pairs into the query string, percent-encoding what needs it. `.header(…)` adds one header; a header every request should carry belongs on the client instead, with `default_headers`. `.json(&value)` serializes the value, sets the content type to application/json, and is the reason `NewPaste` derives `Serialize` rather than `Deserialize` — this one goes out.
+`.query(&[…])` turns pairs into the query string, percent-encoding what needs it. `.header(…)` adds one header; a header every request should carry belongs on the client instead, with `default_headers`. `.json(&value)` serializes the value, sets the content type to application/json, and is the reason `NewPaste` derives `Serialize` rather than `Deserialize`: this one goes out.
 
 The echoed body shows what serde wrote: the field named `keep_for` in Rust went out as keepFor, because of the rename on it. Over the wire the shape is the other service's to choose; in Rust the name is yours, and the attribute is where the two meet. The same rename for a whole struct is `#[serde(rename_all = "camelCase")]` on the type.
 
@@ -241,7 +241,7 @@ ApiError { error: "no paste with that id" }
 as an error: HTTP status client error (404 Not Found) for url (http://127.0.0.1:3000/p/9)
 ```
 
-The status is yours to inspect. When you would rather a bad status were an error — it usually is, inside a function that returns a `Result` — `error_for_status()` turns a 4xx or a 5xx into an `Err` carrying the status and the URL, and leaves everything else alone.
+The status is yours to inspect. When you would rather a bad status were an error (it usually is, inside a function that returns a `Result`) `error_for_status()` turns a 4xx or a 5xx into an `Err` carrying the status and the URL, and leaves everything else alone.
 
 And an error body is a body: the service answered JSON, so the client decoded it into a struct of its own. A client for an API worth the name has two shapes for every call, the one it hopes for and the one it is told off with.
 
@@ -264,7 +264,7 @@ as an error: HTTP status client error (404 Not Found) for url (http://127.0.0.1:
 timeout: true — error sending request for url (http://127.0.0.1:3000/slow)
 ```
 
-`e.is_timeout()` is how a program tells that failure from the others; there is an `is_connect()` and an `is_decode()` beside it. The timeout covers the whole request — connecting, sending, and reading the answer — and `connect_timeout` on the builder limits only the first part, which is the one to set short.
+`e.is_timeout()` is how a program tells that failure from the others; there is an `is_connect()` and an `is_decode()` beside it. The timeout covers the whole request (connecting, sending, and reading the answer) and `connect_timeout` on the builder limits only the first part, which is the one to set short.
 
 ## One client, not many
 
@@ -286,7 +286,7 @@ $ cargo build 2>&1 | tail -1
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
 ```
 
-Both requests went out on the same client, at the same time, because `tokio::join!` polls both futures until both are done — the shape from [[async-fundamentals]], with the two answers coming back as a pair.
+Both requests went out on the same client, at the same time, because `tokio::join!` polls both futures until both are done, the shape from [[async-fundamentals]], with the two answers coming back as a pair.
 
 In an axum program the client usually lives in the state the handlers share, beside the store: one field, cloned into every handler that needs it, exactly like the `Arc` the state lesson put there.
 
@@ -302,7 +302,7 @@ options:
     correct: false
   - text: "A panic, unless the call is wrapped"
     correct: false
-explain: "`Err` from `send` means no answer at all — refused connection, broken socket, timeout. To make a bad status an error as well, ask for it with `error_for_status`."
+explain: "`Err` from `send` means no answer at all (refused connection, broken socket, timeout). To make a bad status an error as well, ask for it with `error_for_status`."
 ```
 
 ```quiz
@@ -369,7 +369,7 @@ explain: "The attribute is the seam between two naming conventions. Rust code ke
 id: timeout-on-the-client
 question: "Where does a request timeout belong, and how does a program tell that failure from the others?"
 options:
-  - text: "On the client, where every request inherits it — and `e.is_timeout()`, beside `is_connect()` and `is_decode()`, says which failure it was"
+  - text: "On the client, where every request inherits it, and `e.is_timeout()`, beside `is_connect()` and `is_decode()`, says which failure it was"
     correct: true
   - text: "On each request, since only the caller knows how long it should wait"
     correct: false
@@ -390,10 +390,10 @@ goal: |
 
   - It posts the text to `POST /p` as a JSON body with a `text` field.
   - When the service kept it, the answer's `id` field says under which id. The program prints `kept as 1` for the first one, and then fetches `GET /p/{id}` and prints the text the service handed back, on its own line.
-  - When the service refuses — a text over its limit, say — the program prints `refused: ` and the status, as `refused: 413 Payload Too Large`, and stops there.
+  - When the service refuses (a text over its limit, say) the program prints `refused: ` and the status, as `refused: 413 Payload Too Large`, and stops there.
   - When there is no service to talk to at all, it prints `could not reach the service` and stops there.
 hints:
-  - "`let res = client.post(format!(\"{BASE}/p\")).json(&NewPaste { text }).send().await;` — and match on it: the `Err` side is the unreachable service."
+  - "`let res = client.post(format!(\"{BASE}/p\")).json(&NewPaste { text }).send().await;`, and match on it: the `Err` side is the unreachable service."
   - "`res.status().is_success()` is the question to ask next; `println!(\"refused: {}\", res.status())` prints the status the way the task asks for."
   - "The id comes back as a field of a JSON object: derive `Deserialize` on a struct with an `id` field and call `res.json::<Created>().await`."
   - "The text comes back as the body: `back.text().await`."
@@ -493,8 +493,8 @@ title: The field that is only sometimes there
 goal: |
   Give the client a second argument, the title, and read more of what the service sends back.
 
-  - The JSON body carries a `title` field when the second argument is there, and does not carry it at all when it is not — the service's own default is what should fill it in, so a null is not good enough.
-  - The struct the answer decodes into gains the service's other two fields, `title` and `bytes`, and the line the program prints becomes `kept as 1 titled untitled, 13 bytes` — the id, the title the service chose or was given, and the length it recorded.
+  - The JSON body carries a `title` field when the second argument is there, and does not carry it at all when it is not: the service's own default is what should fill it in, so a null is not good enough.
+  - The struct the answer decodes into gains the service's other two fields, `title` and `bytes`, and the line the program prints becomes `kept as 1 titled untitled, 13 bytes`: the id, the title the service chose or was given, and the length it recorded.
   - Everything from the first task still holds: the text read back on its own line, the refusal, the service that is not there.
 hints:
   - "An `Option<String>` field with `#[serde(skip_serializing_if = \"Option::is_none\")]` on it is a field that disappears from the body when there is nothing to put in it."

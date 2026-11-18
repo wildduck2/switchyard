@@ -1,0 +1,35 @@
+#!/bin/sh
+# wait-for [--timeout S] [--interval S] <cmd...>
+# Poll <cmd> until it exits 0, or until S seconds pass (default 30, interval 1). On give-up it
+# prints the command's last output and exits 1. This is how every check waits for readiness --
+# a log line, an HTTP 200, a replica caught up, a leader elected -- instead of a fixed sleep.
+#
+# The command may be one quoted string or several words, and the flags may come before or after
+# it, so all of these work:
+#   wait-for "docker exec c curl -fsS localhost:8080" --timeout 30
+#   wait-for --timeout 30 -- docker exec c curl -fsS localhost:8080
+#   wait-for curl -fsS localhost:8080
+set -u
+timeout=30
+interval=1
+cmd=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --timeout) timeout=$2; shift 2;;
+    --interval) interval=$2; shift 2;;
+    --) shift; while [ "$#" -gt 0 ]; do cmd="$cmd $1"; shift; done; break;;
+    *) cmd="$cmd $1"; shift;;
+  esac
+done
+cmd=${cmd# }
+[ -n "$cmd" ] || { echo "usage: wait-for [--timeout S] [--interval S] <cmd...>" >&2; exit 2; }
+end=$(( $(date +%s) + timeout ))
+while :; do
+  if sh -c "$cmd" >/dev/null 2>&1; then exit 0; fi
+  [ "$(date +%s)" -ge "$end" ] && break
+  sleep "$interval"
+done
+echo "wait-for: timed out after ${timeout}s waiting for: $cmd" >&2
+echo "--- last attempt ---" >&2
+sh -c "$cmd" >&2 2>&1 || true
+exit 1

@@ -1,0 +1,471 @@
+id: hardening-nginx-exam
+title: "[[hardening-nginx]] exam: hardening nginx"
+intro: |
+  The practical part asks you to close the classic holes in a static site, to turn an open image proxy into one that reaches only two back ends, and to put a virtual patch and a quiet Server header in front of an API.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-workers
+    question: 'Which nginx processes run as the user named by `user`?'
+    options:
+      - 'The master only'
+      - text: 'The workers (and the cache processes); the master stays root to bind ports and read keys'
+        correct: true
+      - 'Every nginx process, from the start'
+      - 'None: `user` only sets the owner of new log files'
+    explain: 'The workers parse what clients send, so they are the ones that drop root.'
+
+  - id: e-web-root
+    question: 'Who should own a site''s files that nginx serves and only deployments change?'
+    options:
+      - 'The nginx user, so the workers can always read them'
+      - text: 'A deploy user, with modes that let the nginx user read but not write'
+        correct: true
+      - 'root, with mode 777 so every process can use them'
+      - 'The nginx user, with mode 600'
+    explain: 'Anything the nginx user owns, a compromised worker can change.'
+
+  - id: e-tokens
+    question: 'After `server_tokens off;`, what does a visitor still learn from nginx''s own 404 page?'
+    options:
+      - 'The exact version'
+      - text: 'That the server is nginx: the Server header and the page still say `nginx`, without a version'
+        correct: true
+      - 'Nothing at all'
+      - 'The operating system'
+    explain: 'off removes the version only. Your own error pages hide the rest, and hiding it saves a scanner one request at most.'
+
+  - id: e-alias
+    question: '`location /files { alias /srv/site/files/; }`. Which path does `/files../.env` read?'
+    options:
+      - '/srv/site/files/.env'
+      - text: '/srv/site/.env'
+        correct: true
+      - 'None: nginx normalizes `..` away'
+      - '/files/.env under the root'
+    explain: '`files..` is not a `..` segment, so normalization keeps it; the alias swap turns it into `/srv/site/files/../.env`.'
+
+  - id: e-regex-steal
+    question: 'A server has `location /internal/ { deny all; }` and `location ~ \.json$ { }`. What happens to `/internal/keys.json`?'
+    options:
+      - '403: the prefix location matches first'
+      - text: 'It is served: the regular expression wins over a plain prefix'
+        correct: true
+      - '404: two locations match, so neither serves'
+      - 'nginx -t refuses the overlap'
+    explain: 'nginx remembers the longest prefix, then tries regexes in order and the first match serves. `location ^~ /internal/` stops the regex search.'
+
+  - id: e-well-known
+    question: 'A site denies dotfiles with `location ~ /\. { deny all; }`. Which addition keeps ACME HTTP-01 renewals working?'
+    options:
+      - '`location /.well-known/ { allow all; }`'
+      - text: '`location ^~ /.well-known/ { }`'
+        correct: true
+      - '`location = /.well-known { }`'
+      - 'Nothing: `deny` does not apply to `/.well-known/`'
+    explain: 'A plain prefix loses to the regex; `^~` stops the regex search for that prefix.'
+
+  - id: e-uri-redirect
+    question: 'Why is `return 301 https://$host$uri;` unsafe, and what fixes it?'
+    options:
+      - text: '`$uri` is decoded, so `%0d%0a` in the path becomes a real line break in the Location header; use `$request_uri`'
+        correct: true
+      - '`$host` can be empty; use `$http_host`'
+      - '`$uri` drops the query string, which is a security hole'
+      - '301 is cached; use 302'
+    explain: '`$request_uri` is the target as the client sent it, still encoded, with its query string.'
+
+  - id: e-catch-all
+    question: 'Which server answers a request for a name no `server_name` matches, on a port where no `listen` says `default_server`?'
+    options:
+      - 'None: nginx returns 404'
+      - text: 'The first server defined for that address and port'
+        correct: true
+      - 'The server with `server_name _`'
+      - 'The server with the longest `server_name`'
+    explain: 'Make the choice explicit: a catch-all with `listen 80 default_server;` and `return 444;`, and `ssl_reject_handshake on;` for TLS.'
+
+  - id: e-open-proxy
+    question: 'A location has `proxy_pass http://$arg_host/;`. Which fix closes the open proxy?'
+    options:
+      - 'Add a `resolver`'
+      - 'Use `$http_host` instead'
+      - text: 'Map the client''s value to `upstream` group names with a `map` whose default sends nothing, and refuse the rest'
+        correct: true
+      - 'Add `proxy_set_header Host $host;`'
+    explain: 'Only names you listed can be reached; a resolver would let the client reach any name it can resolve.'
+
+  - id: e-cl-te
+    question: 'A client sends a request with both `Content-Length: 6` and `Transfer-Encoding: chunked`. What does nginx do?'
+    options:
+      - 'Goes by Content-Length'
+      - 'Goes by the chunks and removes Content-Length'
+      - text: 'Answers 400 and closes the connection'
+        correct: true
+      - 'Passes both headers to the back end'
+    explain: 'Since 1.21.1 nginx refuses the pair, the classic setup for request smuggling.'
+
+  - id: e-te-unknown
+    question: 'What does nginx answer to `Transfer-Encoding: xchunked`?'
+    options:
+      - '400'
+      - text: '501'
+        correct: true
+      - '411'
+      - 'It ignores the header and reads the body by Content-Length'
+    explain: 'An unknown transfer coding is a 501, Not Implemented, and the error log says `client sent unknown "Transfer-Encoding"`.'
+
+  - id: e-underscores
+    question: 'Why does nginx drop `X_User` by default, and what is the danger of `underscores_in_headers on`?'
+    options:
+      - 'Underscores are illegal in HTTP; turning them on breaks HTTP/2'
+      - text: 'CGI-style names turn `X-User` and `X_User` into the same `HTTP_X_USER`, so a client could send a value the application thinks came from nginx'
+        correct: true
+      - 'Underscores slow down header parsing'
+      - 'There is no danger; the default is only for compatibility'
+    explain: 'Keep it off unless a client you control needs it, and then set the trusted header yourself.'
+
+  - id: e-h2-connection
+    question: 'Since 1.31.0, what does nginx do with an HTTP/2 request that carries a `Connection` header?'
+    options:
+      - 'Removes the header and serves the request'
+      - text: 'Answers 400 and keeps the connection usable for other streams'
+        correct: true
+      - 'Closes the whole connection with GOAWAY'
+      - 'Passes it to the back end'
+    explain: 'Connection-specific headers are forbidden in HTTP/2 and HTTP/3, and so is `TE` with any value but `trailers`.'
+
+  - id: e-gixy-level
+    question: 'What does `gixy -lll` run?'
+    options:
+      - 'Every check, showing only findings marked HIGH'
+      - text: 'Only the checks rated HIGH'
+        correct: true
+      - 'Three passes of every check'
+      - 'Every check at the lowest level'
+    explain: 'The filter is on each check''s rating. A MEDIUM check such as host_spoofing never runs at -lll.'
+
+  - id: e-gixy-cves
+    question: 'A CI job runs `gixy --tests nginx_cves -f text nginx.conf` and it passes. What has been checked?'
+    options:
+      - 'Every advisory against the installed nginx'
+      - text: 'Nothing: without `--nginx-version` the check reports no CVEs'
+        correct: true
+      - 'Only the CVEs that need a configuration trigger'
+      - 'The advisories against gixy itself'
+    explain: 'Pass `--nginx-version X.Y.Z`, or `auto` where nginx is installed.'
+
+  - id: e-branch-fix
+    question: 'An advisory lists "Not vulnerable: 1.31.7+, 1.30.6+". Is mainline 1.31.4 affected, if it is in the vulnerable range?'
+    options:
+      - 'No: 1.31.4 is newer than 1.30.6'
+      - text: 'Yes: its branch''s fix is 1.31.7'
+        correct: true
+      - 'Only if it is built from source'
+      - 'Only with HTTP/3'
+    explain: 'Compare a version with the fixed version of its own branch.'
+
+  - id: e-deleted-exe
+    question: 'After a package upgrade, `sudo readlink /proc/$(cat /run/nginx.pid)/exe` prints `/usr/sbin/nginx (deleted)`. What does `nginx -s reload` change?'
+    options:
+      - 'The master execs the new binary'
+      - 'The new workers run the new binary'
+      - text: 'Only the configuration: the workers are forked from the old master and run the old code'
+        correct: true
+      - 'nginx exits, since its file is gone'
+    explain: 'A restart or a binary upgrade with USR2 starts a master from the new file.'
+
+  - id: e-vpatch-var
+    question: 'A virtual patch must catch `..` in a query parameter however the client encodes it. Which variable should its `map` read?'
+    options:
+      - '`$uri`'
+      - text: '`$request_uri`'
+        correct: true
+      - '`$document_uri`'
+      - '`$request_filename`'
+    explain: '`$uri` is decoded and has no query string. `$request_uri` is exactly what was sent, so the pattern can list `.` and `%2e` in any case.'
+
+  - id: e-anomaly
+    question: 'With CRS at its defaults (paranoia level 1, inbound threshold 5), which requests are blocked when `SecRuleEngine On`? Choose all that apply.'
+    options:
+      - text: 'One CRITICAL rule matches (5 points)'
+        correct: true
+      - text: 'Two WARNING rules match (3 points each)'
+        correct: true
+      - 'One WARNING rule matches'
+      - 'One NOTICE rule matches'
+    explain: 'Rule 949110 denies when the inbound anomaly score reaches the threshold.'
+
+  - id: e-detection-only
+    question: 'A team turns on ModSecurity with the Core Rule Set for an existing application. How should it start?'
+    options:
+      - 'With `SecRuleEngine On` at paranoia level 4, to see everything'
+      - text: 'With `SecRuleEngine DetectionOnly`, reading the log and writing exclusions before blocking'
+        correct: true
+      - 'With the anomaly threshold at 1'
+      - 'With response inspection only'
+    explain: 'Every application has false positives; find them while nothing is blocked.'
+
+  - id: e-ubuntu-modules
+    question: 'Why will Ubuntu''s `libnginx-mod-http-modsecurity` not load into nginx.org''s nginx 1.31.8?'
+    options:
+      - 'nginx.org builds nginx without dynamic module support'
+      - text: 'It was built for Ubuntu''s nginx 1.28.3, and nginx refuses a module built for another version'
+        correct: true
+      - 'ModSecurity v3 works only with Apache'
+      - 'It needs CRS 4'
+    explain: 'Build the connector against your own nginx with `--with-compat --add-dynamic-module`.'
+
+  - id: e-cmd-gixy
+    kind: command
+    question: 'Write the gixy command that runs only the `alias_traversal` check on the default configuration and prints plain text.'
+    accept:
+      - gixy -f text --tests alias_traversal
+      - gixy -f text --tests alias_traversal /etc/nginx/nginx.conf
+      - gixy --tests alias_traversal -f text
+      - gixy -f text --checks alias_traversal
+    pattern: '^(?=.* (-f text|--format[ =]text)( |$))(?=.* --(tests|checks)[ =]alias_traversal( |$))gixy( (-f text|--format[ =]text|--(tests|checks)[ =]alias_traversal|/etc/nginx/nginx\.conf))+$'
+    explain: 'With no file, gixy reads /etc/nginx/nginx.conf and follows its includes.'
+
+  - id: e-cmd-compare
+    kind: command
+    question: 'Write the dpkg command that exits 0 when the package version `1.31.8-1~resolute` is the same as or newer than `1.31.7`.'
+    accept:
+      - dpkg --compare-versions 1.31.8-1~resolute ge 1.31.7
+    pattern: '^dpkg --compare-versions 1\.31\.8-1~resolute ge 1\.31\.7$'
+    explain: 'dpkg compares by Debian''s rules, so a package version and an upstream one compare correctly; sorting them as text does not.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-static-holes
+      title: Close the holes in a static site
+      goal: |
+        The setup wrote `/etc/nginx/conf.d/exam-files.conf`, a server for `example.test` that serves `/home/learner/lab/exam-site/public` and `/media/` from `/home/learner/lab/exam-site/media`. It lets `/media../secret.env` read a file outside both folders, serves `/.git/` and `config.php.bak`, and lists directories. Fix the file so that the traversal reaches nothing, every path with a segment that starts with a dot is refused except those under `/.well-known/`, files ending in `.bak`, `.old`, `.swp` or `~` are refused, and no directory is listed, while `/`, `/media/photo.txt`, `/docs/guide.txt` and `/.well-known/hello.txt` still work. Reload.
+      hints:
+        - "`location /media/` with the alias ending in `/`; remove `autoindex on;`."
+        - "`location ^~ /.well-known/ { }`, `location ~ /\\. { deny all; }`, and a regex location for the backup endings."
+      setup: |
+        mkdir -p /home/learner/lab/exam-site/public/.git /home/learner/lab/exam-site/public/.well-known /home/learner/lab/exam-site/public/docs /home/learner/lab/exam-site/media
+        echo "exam home" > /home/learner/lab/exam-site/public/index.html
+        echo "ref: refs/heads/main" > /home/learner/lab/exam-site/public/.git/HEAD
+        echo "db_password=old" > /home/learner/lab/exam-site/public/config.php.bak
+        echo "a guide" > /home/learner/lab/exam-site/public/docs/guide.txt
+        echo "well known" > /home/learner/lab/exam-site/public/.well-known/hello.txt
+        echo "a photo" > /home/learner/lab/exam-site/media/photo.txt
+        echo "db_password=exam" > /home/learner/lab/exam-site/secret.env
+        sudo tee /etc/nginx/conf.d/exam-files.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name example.test;
+            root /home/learner/lab/exam-site/public;
+            autoindex on;
+
+            location /media {
+                alias /home/learner/lab/exam-site/media/;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      checks:
+        - name: The home page and the media still work
+          run: |
+            curl -sS -m 10 http://example.test/ 2>&1; curl -sS -m 10 http://example.test/media/photo.txt 2>&1; curl -sS -m 10 http://example.test/docs/guide.txt 2>&1
+          expect: |
+            exam home
+            a photo
+            a guide
+          within: 30
+        - name: The traversal reaches nothing
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://example.test/media../secret.env 2>&1
+          match: '(403|404)'
+          within: 30
+        - name: .git and the backup are refused
+          run: |
+            for p in /.git/HEAD /config.php.bak; do printf '%s ' "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://example.test$p" 2>&1)"; done; echo
+          match: '(403|404) (403|404)'
+          within: 30
+        - name: /.well-known/ still works
+          run: curl -sS -m 10 http://example.test/.well-known/hello.txt 2>&1
+          expect: "well known"
+          within: 30
+        - name: No directory listing
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://example.test/docs/ 2>&1
+          match: '(403|404)'
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-files.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name example.test;
+            root /home/learner/lab/exam-site/public;
+
+            location /media/ {
+                alias /home/learner/lab/exam-site/media/;
+            }
+
+            location ^~ /.well-known/ {
+            }
+
+            location ~ /\. {
+                deny all;
+            }
+
+            location ~ (\.bak|\.old|\.swp|~)$ {
+                deny all;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-image-proxy
+      title: An image proxy that reaches only two back ends
+      goal: |
+        The setup started app1, app2 and app3 and wrote `/etc/nginx/conf.d/exam-images.conf`, a server for `shop.example.test` whose `/cdn/SOURCE/PATH` proxies to whatever host SOURCE names, and passes the client's `Host` header unchecked. Change it so that `/cdn/app1/PATH` goes to app1 (127.0.0.1:8081) and `/cdn/app2/PATH` to app2 (127.0.0.1:8082), each with the URI `/PATH`; any other SOURCE answers 404 without connecting anywhere; and the back ends get the server name nginx matched as `Host`, never the port or text the client added. Reload.
+      hints:
+        - "Two `upstream` groups, and a `map` from the captured source name to a group name with `default \"\";`."
+        - "In the location: `if ($GROUP = \"\") { return 404; }`, `proxy_pass http://$GROUP/$cdn_path;`, `proxy_set_header Host $host;`."
+      setup: |
+        nlab backends 3 > /dev/null
+        sudo tee /etc/nginx/conf.d/exam-images.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location ~ ^/cdn/(?<cdn_src>[^/]+)/(?<cdn_path>.*)$ {
+                proxy_pass http://$cdn_src/$cdn_path;
+                proxy_set_header Host $http_host;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      checks:
+        - name: app1 and app2 get their requests at the right URI
+          run: |
+            curl -sS -m 10 http://shop.example.test/cdn/app1/pics/a.png 2>&1 | jq -r '.app + " " + .path' 2>&1; curl -sS -m 10 http://shop.example.test/cdn/app2/pics/b.png 2>&1 | jq -r '.app + " " + .path' 2>&1
+          expect: |
+            app1 /pics/a.png
+            app2 /pics/b.png
+          within: 30
+        - name: Any other source gets 404
+          run: |
+            for s in app3 127.0.0.1:8083 example.test; do printf '%s ' "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://shop.example.test/cdn/$s/x" 2>&1)"; done; echo
+          expect: "404 404 404"
+          within: 30
+        - name: The back end gets the matched name as Host
+          run: |
+            curl -sS -m 10 -H 'Host: shop.example.test:8080' http://127.0.0.1/cdn/app1/x 2>&1 | jq -r '.headers.Host' 2>&1
+          expect: "shop.example.test"
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-images.conf > /dev/null <<'EOF'
+        upstream exam_app1 {
+            server 127.0.0.1:8081;
+        }
+
+        upstream exam_app2 {
+            server 127.0.0.1:8082;
+        }
+
+        map $cdn_src $cdn_group {
+            default "";
+            app1    exam_app1;
+            app2    exam_app2;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+
+            location ~ ^/cdn/(?<cdn_src>[^/]+)/(?<cdn_path>.*)$ {
+                if ($cdn_group = "") {
+                    return 404;
+                }
+                proxy_pass http://$cdn_group/$cdn_path;
+                proxy_set_header Host $host;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-api-guard
+      title: A virtual patch and a quiet Server header for an API
+      goal: |
+        The setup started app1 and wrote `/etc/nginx/conf.d/exam-api.conf`, a server for `api.example.test` that proxies everything to app1. The application's `/export` handler has a path traversal through its `file` parameter. Change the file so that nginx answers 403 to any request for `/export` whose `file` parameter contains two dots, each written as `.` or as `%2e` in any case, and logs those requests, and only those, to `/var/log/nginx/exam-guard.log`. Other requests still reach app1 and are still logged in `/var/log/nginx/access.log`. No response from this server may show nginx's version. Reload.
+      hints:
+        - "`map $request_uri $NAME { default 0; \"~*^/export\\?(?:.*&)?file=[^&]*(?:\\.|%2e){2}\" 1; }` outside the server."
+        - "In the server: `server_tokens off;`, two `access_log` lines, the second with `if=$NAME`, and `if ($NAME) { return 403; }`."
+      setup: |
+        nlab backends 1 > /dev/null
+        sudo rm -f /etc/nginx/conf.d/legacy-api.conf /etc/nginx/conf.d/trust.conf
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -s reload
+      checks:
+        - name: The traversal gets 403 in every spelling
+          run: |
+            for q in 'file=../../etc/passwd' 'file=%2E%2E/x' 'a=1&file=.%2e/x'; do printf '%s ' "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://api.example.test/export?$q" 2>&1)"; done; echo
+          expect: "403 403 403"
+          within: 30
+        - name: An ordinary export still reaches app1
+          run: curl -sS -m 10 'http://api.example.test/export?file=report.csv' 2>&1 | jq -r '.app' 2>&1
+          expect: "app1"
+          within: 30
+        - name: The 403 shows no version
+          run: curl -sS -m 10 -o /dev/null -D - 'http://api.example.test/export?file=../x' 2>&1 | tr -d '\r' | grep -i '^server:'
+          expect: "Server: nginx"
+          within: 30
+        - name: exam-guard.log holds the blocked request and not the ordinary one
+          run: |
+            g="good$$"; b="bad$$"
+            curl -sS -m 10 -o /dev/null "http://api.example.test/export?file=$g.csv"
+            i=0; until sudo grep -q "$g" /var/log/nginx/access.log 2>/dev/null || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+            curl -sS -m 10 -o /dev/null "http://api.example.test/export?file=../$b"
+            i=0; until sudo grep -q "$b" /var/log/nginx/exam-guard.log 2>/dev/null || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+            if sudo grep -q "$b" /var/log/nginx/exam-guard.log 2>/dev/null; then sudo grep -q "$g" /var/log/nginx/exam-guard.log && echo "an ordinary request is in exam-guard.log too" || echo "only the blocked request"; else echo "the blocked request is not in /var/log/nginx/exam-guard.log"; fi
+          expect: "only the blocked request"
+          within: 30
+        - name: access.log still gets ordinary requests
+          run: |
+            g="plain$$"
+            curl -sS -m 10 -o /dev/null "http://api.example.test/export?file=$g.csv"
+            i=0; until sudo grep -q "$g" /var/log/nginx/access.log 2>/dev/null || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+            sudo grep -q "$g" /var/log/nginx/access.log && echo "logged" || echo "not in /var/log/nginx/access.log"
+          expect: "logged"
+          within: 30
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-api.conf > /dev/null <<'EOF'
+        map $request_uri $export_attack {
+            default                                             0;
+            "~*^/export\?(?:.*&)?file=[^&]*(?:\.|%2e){2}"       1;
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+            server_tokens off;
+
+            access_log /var/log/nginx/access.log main;
+            access_log /var/log/nginx/exam-guard.log main if=$export_attack;
+
+            if ($export_attack) {
+                return 403;
+            }
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

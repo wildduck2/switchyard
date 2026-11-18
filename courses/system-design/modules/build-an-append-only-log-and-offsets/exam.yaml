@@ -1,0 +1,850 @@
+id: build-an-append-only-log-and-offsets-exam
+title: "[[build-an-append-only-log-and-offsets]] exam: Build an append-only log"
+intro: |
+  This module builds Kafka's skeleton in Rust: a segmented append-only log addressed by a monotonic
+  offset, a broker that serves produce and fetch over TCP across containers, a durable per-group offset
+  store, and a consumer group that splits partitions across its members. The practical part rebuilds the
+  module's Rust labs -- the segmented log, the offset store, and the partition assignor -- and makes
+  cargo test prove each one.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-offset
+    question: 'Every record in the log gets an offset. What property of the offset is the whole reason the log can be the backbone of a system?'
+    options:
+      - text: 'It is a monotonic, dense number -- one greater than the record before it, never repeating and never going backward -- so it is a total order stamped on writes that lets many readers agree on what happened and in what sequence'
+        correct: true
+      - 'It is a random unique id, so two producers never collide on the same record'
+      - 'It is a timestamp, so records can be read back in the order they occurred in wall-clock time'
+      - 'It is a hash of the payload, so a record can be looked up by its content'
+    explain: 'The offset is assigned in the act of appending and is exactly one more than the previous record''s, so offsets are dense and strictly increasing. That total order on writes is what lets any number of independent readers agree on the sequence of events, which is the property replication, consensus and stream processing all build on.'
+
+  - id: e-one-file
+    question: 'Why does a real log split into segments instead of using one append-only file that only grows?'
+    options:
+      - text: 'A single file can never be trimmed without rewriting the whole thing, and a lookup by offset has nowhere to start but the front; segments let you delete whole offset ranges by removing a file and jump to the owning file by arithmetic on the base offsets'
+        correct: true
+      - 'A single file cannot be appended to safely from more than one thread, and segments remove the need for a lock'
+      - 'Segments make each record smaller, so the log uses less disk overall'
+      - 'A single file loses the ordering of records, which segmentation restores'
+    explain: 'One growing file has two problems: you cannot reclaim old space without rewriting it, and finding offset N means reading from the start. Segmentation fixes both with naming -- each segment holds a contiguous offset range and is named by its first offset, so retention is deleting whole segment files off the back, and a lookup picks the segment whose base is the greatest one not exceeding the target. Ordering comes from the offset and holds in one file too.'
+
+  - id: e-segment-for
+    question: 'A log has segments with base offsets 0, 4 and 8, and the next offset is 10. Which segment owns offset 6, and why?'
+    options:
+      - text: 'The segment with base 4, because 4 is the greatest base offset not greater than 6, so offset 6 falls in the range that segment starts'
+        correct: true
+      - 'The segment with base 8, because 8 is the closest base offset to 6'
+      - 'The segment with base 0, because lookups always start from the first segment'
+      - 'You cannot tell without opening every segment and scanning for offset 6'
+    explain: 'Because offsets are dense and a new segment''s base is the next offset at roll time, the bases partition the offset space into gapless ranges -- 0..=3, 4..=7, 8..=9. The owner of N is the segment with the greatest base not exceeding N, which for 6 is base 4. That arithmetic is the whole benefit of the base-offset naming, and it bounds the within-segment scan to one segment.'
+
+  - id: e-base-is-index
+    question: 'What does naming each segment by its base offset give you for free?'
+    options:
+      - text: 'A sorted directory of where every offset lives: the set of base offsets is an index you never had to write down, so a lookup lists the bases, picks the greatest one not exceeding the target, and scans only that file'
+        correct: true
+      - 'A guarantee that the segment files are stored contiguously on disk'
+      - 'A checksum, since the base offset doubles as a hash of the segment contents'
+      - 'The ability to append to any segment, because the name tells the writer where to add'
+    explain: 'The naming convention is the index. Because each filename is the offset of its first record, the sorted set of base offsets tells you which file any offset lives in -- a directory that fell out of the names rather than one you maintained. Finding offset N is a pick among the bases plus a scan bounded by one segment, not a scan of the whole log.'
+
+  - id: e-fsync-order
+    question: 'append writes the record to the active segment and calls sync_all before returning the offset. Why in that order?'
+    options:
+      - text: 'So an acknowledged offset is durable: the record is on disk before the caller is told its offset, so a crash cannot lose a record the caller believes was written'
+        correct: true
+      - 'Because sync_all assigns the offset, so it must run before the offset is known'
+      - 'Because the operating system refuses to append without an fsync first'
+      - 'To keep the segment files sorted, which sync_all is responsible for'
+    explain: 'This is the write-ahead rule applied to a log: make the write durable before you acknowledge it. The caller treats the returned offset as a promise that the record is persisted, so the fsync must happen before the return. A crash can then only lose a record whose offset was never returned, which the caller, having gotten no acknowledgement, will retry.'
+
+  - id: e-within-segment
+    question: 'What does segmentation NOT solve, and what handles that in a real log?'
+    options:
+      - text: 'The within-segment lookup is still a linear scan; a real log keeps a sparse index beside each segment (Kafka''s .index next to the .log) so the step is a binary search plus a short scan -- an optimization of the scan, not a change to the model'
+        correct: true
+      - 'It does not solve ordering, which the sparse index restores'
+      - 'It does not solve durability, which the sparse index provides by fsyncing'
+      - 'It does not solve concurrency, which the sparse index handles with a lock per segment'
+    explain: 'Segment selection is arithmetic, but finding the exact offset inside the chosen segment is a linear scan in the version built here. A real log keeps a small sparse index mapping every few kilobytes to a byte position, so the within-segment step becomes a binary search followed by a short scan. It is a scan optimization; the segmented model underneath is unchanged.'
+
+  - id: e-roll-knob
+    question: 'The lesson rolls a new segment on a record count; Kafka rolls on segment bytes or age. What does that difference tell you?'
+    options:
+      - text: 'The mechanism -- close the active segment at a bound and start a new one whose base is the next offset -- is the same; only the knob that triggers the roll changes, because what you want to bound is file size and retention granularity, not record count'
+        correct: true
+      - 'Kafka''s approach is wrong; rolling on record count is the only correct trigger'
+      - 'Rolling on bytes changes the lookup arithmetic, so Kafka cannot use base offsets'
+      - 'Rolling on age means segments are no longer immutable once closed'
+    explain: 'Rolling on a record count is chosen for clarity; Kafka rolls on bytes or age because what you actually want to bound is the size of a file and the granularity of retention. The trigger changes, but the mechanism -- cut the log into base-offset-named segments so it can be trimmed off the back and looked up by arithmetic -- does not.'
+
+  - id: e-immutable-segments
+    question: 'Once a segment below the active one is closed, nothing ever appends to it again. What does that immutability buy?'
+    options:
+      - text: 'A closed segment is safe to memory-map, to serve to many readers at once, and to copy to another machine without a lock -- which is the property the networked fetch leans on'
+        correct: true
+      - 'A closed segment can be deleted without affecting retention'
+      - 'A closed segment''s records can be reordered to improve lookup speed'
+      - 'A closed segment no longer needs its base-offset name'
+    explain: 'Immutability is what makes a log cheap to serve and replicate: because closed segments never change, many readers can read them concurrently with no coordination, they can be mapped into memory, and they can be shipped to another machine without locking. That is exactly what the next lessons rely on when the log starts serving fetches over the network.'
+
+  - id: e-produce-receipt
+    question: 'A producer sends PRODUCE and gets back OK 7. Where did the offset 7 come from?'
+    options:
+      - text: 'The log assigned it during the append -- it is the next offset in sequence, returned as a receipt that the record is durably at position 7'
+        correct: true
+      - 'The producer chose 7 and the broker confirmed it was free'
+      - 'The broker picked a random unused number to avoid collisions between producers'
+      - '7 is the number of consumers currently connected to that offset'
+    explain: 'Offsets are assigned by the log in the act of appending, not chosen by the producer. The append stamps the next offset on the record, fsyncs, and returns it as a durable receipt: the record is at position 7 and a crash cannot lose it. A producer choosing offsets would have to coordinate with every other producer, which is exactly the coordination the single ordered log removes.'
+
+  - id: e-fetch-cursor
+    question: 'Two consumers fetch from the same broker, one from offset 0 and one from offset 100, and neither read affects the other. How does the broker avoid getting confused about who has read what?'
+    options:
+      - text: 'The broker keeps no per-consumer read position; the offset to read from is a cursor each consumer sends on every fetch, so the broker just serves the requested range of an immutable log'
+        correct: true
+      - 'The broker locks the log per consumer so their reads cannot interleave'
+      - 'Each consumer gets its own private copy of the log on connect'
+      - 'The broker deletes records once the slower consumer has read them'
+    explain: 'The read position lives with the consumer, not the broker. A fetch names the offset to start from, and the broker returns that range from the immutable log without recording anything about the caller. That is what lets many consumers sit at different offsets, re-read the past, or skip ahead with no coordination, and it is the structural difference from a queue.'
+
+  - id: e-log-vs-queue
+    question: 'What is the structural difference between a log and a message queue?'
+    options:
+      - text: 'A queue hands each message out once and forgets it; the log keeps every record and serves whatever range is asked for, as many times as asked, to as many consumers as want it -- the difference is entirely in who holds the read cursor'
+        correct: true
+      - 'A log guarantees delivery and a queue does not, which is why the log is slower'
+      - 'A queue preserves order and a log does not, so a log needs the offset to restore it'
+      - 'A log can only have one consumer, while a queue can have many'
+    explain: 'The queue tracks delivery and hands each message out once, so the broker holds the position. The log is immutable and the consumer holds the cursor, so any number of consumers can read the same records at their own pace, re-read the past, or skip ahead. That one design choice -- who holds the read position -- is what separates a log from a queue.'
+
+  - id: e-end-line
+    question: 'A fetch reply ends with a line END <next> giving the log''s current next offset. What is that line for?'
+    options:
+      - text: 'It marks the end of the batch and tells the consumer where the log currently ends, so a caught-up consumer knows it is caught up and a continuing one knows the next offset to request'
+        correct: true
+      - 'It tells the consumer how many other consumers are connected'
+      - 'It is the offset the consumer must commit back to the broker before reading again'
+      - 'It signals that the records before it should be deleted after reading'
+    explain: 'The consumer needs an unambiguous end-of-batch marker, and END serves it; carrying the next offset is the useful extra. A consumer whose requested offset equals the next offset gets an empty batch and an END equal to what it asked for, so it knows it is at the head; one that got records knows exactly where to resume. Fetch commits and deletes nothing.'
+
+  - id: e-dns-name
+    question: 'The broker and the client run as separate containers, and the client reaches the broker as broker:9092 without anyone writing down an IP. What makes that work?'
+    options:
+      - text: 'A user-defined Docker network gives the containers DNS, so a client resolves the broker by its container name on that shared network'
+        correct: true
+      - 'The broker broadcasts its IP to every container on the host'
+      - 'Docker assigns every container the same IP, so the name is cosmetic'
+      - 'The client reads the broker''s IP from a shared volume the broker writes on startup'
+    explain: 'Containers on a user-defined Docker network get DNS resolution by container name, so the client connects to broker:9092 and Docker resolves broker to the broker container''s address. That is what makes "different machines that share the log" true without hard-coding an IP, and it is why the lab creates a network and attaches both containers to it.'
+
+  - id: e-build-in-container
+    question: 'The lab builds the Rust binary inside a rust:1-slim container and then runs the broker and client from that same image. Why build it inside the container rather than on the host?'
+    options:
+      - text: 'So the binary runs against the libraries it was built against: the image that compiles it is the image that runs it, so the shared libraries the binary expects are present'
+        correct: true
+      - 'Because Rust cannot be installed on the host at all'
+      - 'Because building inside a container makes the binary smaller'
+      - 'Because the container build is the only one that can reach the network to fetch crates'
+    explain: 'A binary is linked against the libraries available where it was compiled. Building it inside rust:1-slim and running the broker and client from that same image means the libraries the binary expects are exactly the ones present at run time, so it runs without a mismatch. It is the same reason production builds pin their build and run images together.'
+
+  - id: e-committed-meaning
+    question: 'A consumer has fully processed records 0, 1 and 2. What offset should it commit, and why?'
+    options:
+      - text: '3, because the committed offset is the next offset to read, so resuming at the committed value replays nothing and skips nothing'
+        correct: true
+      - '2, because that is the last offset it actually read and processed'
+      - '0, because committing marks where the group started'
+      - '5, the log''s next offset, because the consumer should jump to the head'
+    explain: 'The committed offset is defined as the position to resume from, which is one past the last processed record. Processed 0, 1, 2 means resume at 3, so commit 3. Committing the last-read offset (2) makes every restart re-read record 2, an off-by-one that stays invisible until that record''s processing is not idempotent; committing the head (5) would skip 3 and 4.'
+
+  - id: e-store-side
+    question: 'Why store the committed offset on the broker side, keyed by a consumer group, rather than in each consumer process?'
+    options:
+      - text: 'So the progress outlives any single consumer process and machine: a restarted or relocated consumer in the same group asks the broker and resumes, while the broker still tracks no live-connection state, just one number per group'
+        correct: true
+      - 'Because the broker can process records faster than the consumer, so it should own the cursor'
+      - 'Because consumers are not allowed to write to local disk in a distributed system'
+      - 'Because storing it on the consumer would make fetch stateful, which the broker forbids'
+    explain: 'The whole point of persisting progress is to survive the loss of the consumer that made it, so storing it inside that consumer defeats the purpose. Keying it by group on the broker side lets a replacement consumer pick up exactly where the group left off. The broker is still stateless about who is connected right now; it just durably remembers one number per group.'
+
+  - id: e-commit-timing
+    question: 'The consumer commits the offset after it has processed the batch rather than before. What does that choice buy, and what does it cost?'
+    options:
+      - text: 'It gives at-least-once: a crash between processing and committing replays the batch on the next run, so you may see a duplicate but never a loss'
+        correct: true
+      - 'It gives exactly-once, because committing after processing guarantees each record is handled once'
+      - 'It gives at-most-once: committing late means the batch is skipped after a crash'
+      - 'Nothing: commit order has no effect as long as the offset is durable'
+    explain: 'Commit-after-process means the durable record of progress lags the work, so a crash in the gap leaves the committed offset at the start of a batch that was already processed, and the next run redoes it -- a duplicate, not a loss. Commit-before-process reverses the risk into a loss. Neither is exactly-once on its own; you reach effective exactly-once with idempotent or transactional processing.'
+
+  - id: e-offsets-in-log
+    question: 'Real brokers store committed offsets in a log. What does that choice fix about a simple one-file-per-group store?'
+    options:
+      - text: 'Rewriting a file in place is not crash-atomic -- a crash mid-write can leave a torn number -- while appending the commit to a log and keeping the latest is durable by the same machinery as everything else; Kafka keeps offsets in the log-compacted __consumer_offsets topic'
+        correct: true
+      - 'A log makes committed offsets readable by every consumer at once, which a file cannot'
+      - 'A log removes the need to fsync, because appends are always durable'
+      - 'A log lets the offset be committed before processing, which a file cannot'
+    explain: 'A per-group file rewritten in place can be torn by a crash during the write. A production store either writes to a temporary file and renames it atomically, or -- more in keeping with this part -- appends the commit to a log and keeps the latest. Kafka stores offsets in an internal log-compacted topic, so offset commits are just more records in a log, replicated and durable by the same machinery.'
+
+  - id: e-group-invariants
+    question: 'What must be true of the mapping from partitions to members in a healthy consumer group?'
+    options:
+      - text: 'Every partition is owned by exactly one member, and the partitions are spread as evenly as the counts allow'
+        correct: true
+      - 'Every member owns the same number of partitions, and every partition is owned by every member for redundancy'
+      - 'Each partition is owned by at least one member, and extra owners are fine as a safety margin'
+      - 'Members and partitions are matched one to one, so the counts must always be equal'
+    explain: 'Exactly one owner per partition is the core rule: zero owners means a partition nobody reads and growing lag, two owners means duplicate processing and two members fighting over the committed offset. Balance is the second rule -- spread evenly so no member idles while another is overloaded. Redundant ownership is wrong for a consumer group, and the counts need not be equal.'
+
+  - id: e-rebalance
+    question: 'A group has two members splitting four partitions two and two. A third member joins. What happens, and why does it matter operationally?'
+    options:
+      - text: 'The group rebalances: the assignment is recomputed over three members so the four partitions are redistributed, and consumption pauses during the reassignment'
+        correct: true
+      - 'The new member waits idle until one of the existing members leaves, since all partitions are already owned'
+      - 'Each existing member gives the new member a copy of one partition, so some partitions now have two owners'
+      - 'Nothing changes until the next record is produced, which triggers a per-record reassignment'
+    explain: 'A membership change makes the old assignment violate the invariants, so the group rebalances by recomputing over the current members -- four across three lands at 2-1-1. It matters because a rebalance pauses consumption while partitions are revoked and reassigned, so a group that rebalances frequently spends its time reassigning rather than reading. Partitions are never shared, and reassignment is per-membership-change, not per-record.'
+
+  - id: e-roundrobin
+    question: 'How does the round-robin assignor decide who owns partition p, and what two properties does that guarantee?'
+    options:
+      - text: 'It sorts the members and gives partition p to the member at index p mod n; that makes the assignment balanced by construction (counts differ by at most one) and deterministic (same inputs, same output on every member)'
+        correct: true
+      - 'It gives each partition to the member with the fewest partitions so far, which balances but is not deterministic'
+      - 'It hashes each partition to a member, which is deterministic but not balanced'
+      - 'It assigns partitions at random, then rebalances until the counts are equal'
+    explain: 'Round-robin sorts the members and hands partition p to member p mod n. Because it walks the partitions in order over a fixed member list, the counts differ by at most one (balanced) and every member computes the same assignment from the same inputs (deterministic), which is what lets members agree without a central authority dictating each assignment.'
+
+  - id: e-assignor-variants
+    question: 'Kafka ships range, sticky and cooperative assignors besides round-robin. How do they relate?'
+    options:
+      - text: 'They are all the same shape -- a pure function from membership to a balanced assignment honouring the one-owner-per-partition invariant -- and differ only in which balanced assignment they pick and how much the group churns on a rebalance'
+        correct: true
+      - 'They abandon the one-owner-per-partition rule to reduce rebalancing'
+      - 'They replace the assignor with a central coordinator that dictates every assignment'
+      - 'They assign more than one member per partition to add redundancy'
+    explain: 'All the assignors are pure functions from membership to an assignment that keeps every partition owned exactly once and stays balanced. They differ in which balanced assignment they choose -- range keeps contiguous partitions together, sticky minimizes how many partitions move on a rebalance, cooperative revokes only the partitions that change hands -- which is a trade about churn, not a change to the invariants.'
+
+  - id: e-capture-discipline
+    question: 'The consumer-group lab captures each partition''s owner before and after the join with cap, then asserts invariants with assert-evidence, instead of reading a live assignment query in the check. Why keep that discipline even though the assignor is deterministic?'
+    options:
+      - text: 'Capturing freezes the observed ownership at each phase into a stable record, so the invariant assertions run against that fixed record rather than re-querying a coordinator whose membership keeps changing underneath the check'
+        correct: true
+      - 'assert-evidence is the only command allowed to read the assignment, because the coordinator refuses direct queries'
+      - 'The assignor is actually random, so only a capture can pin down what it chose'
+      - 'Capturing makes the rebalance faster by caching the assignment on disk'
+    explain: 'The evidence discipline separates observing a state from asserting a property of it. Capturing the owner of each partition at each phase freezes what the group looked like at those moments, and the assertions then test invariants against that frozen record. Re-querying the coordinator inside each check would couple the assertion to whatever the membership happens to be when the check runs -- the coupling the capture removes.'
+
+  - id: e-cmd-cargo-test
+    kind: command
+    question: 'Run the crate''s tests quietly to prove the log behaves as specified.'
+    accept:
+      - cargo test -q
+    pattern: '^cargo test -q$'
+    explain: 'cargo test compiles the crate and its tests and runs them; the log''s tests assert that offsets are dense and monotonic, that segments roll at the size bound, and that the log recovers after a reopen.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `logbus` that the broker and its client containers share.'
+    accept:
+      - docker network create logbus
+    pattern: '^docker network create logbus$'
+    explain: 'A user-defined network gives the containers DNS, so the client can reach the broker by name as broker:9092 without anyone writing down an IP.'
+
+  - id: e-cmd-build
+    kind: command
+    question: 'Build the logd binary once inside a Rust container, mounting the current directory as /app.'
+    accept:
+      - 'docker run --rm -v "$PWD":/app -w /app rust:1-slim cargo build -q'
+    pattern: '^docker run --rm -v "\$PWD":/app -w /app rust:1-slim cargo build -q$'
+    explain: 'Building inside rust:1-slim and running the broker and client from that same image means the binary runs against the libraries it was compiled against; --rm throws the build container away once the binary is on the mounted volume.'
+
+  - id: e-cmd-wait
+    kind: command
+    question: 'Before using the broker, wait up to 60 seconds for it to answer an OFFSET request from the client, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec logcli ./target/debug/logd offset broker:9092" --timeout 60'
+    pattern: '^wait-for "docker exec logcli \./target/debug/logd offset broker:9092" --timeout 60$'
+    explain: 'A fixed sleep is a bet on how fast the broker binds its port; wait-for polls the OFFSET request and fails loudly if the broker never answers, instead of racing it.'
+
+  - id: e-cmd-produce
+    kind: command
+    question: 'From the client container, produce the record `order-1 placed` to the broker at broker:9092.'
+    accept:
+      - docker exec logcli ./target/debug/logd produce broker:9092 order-1 placed
+    pattern: '^docker exec logcli \./target/debug/logd produce broker:9092 order-1 placed$'
+    explain: 'PRODUCE appends the payload and the broker replies with the offset it assigned -- a receipt that the record is durably at that position; the producer never picks the offset.'
+
+  - id: e-cmd-fetch
+    kind: command
+    question: 'From the client container, fetch records from offset 2 onward from the broker at broker:9092.'
+    accept:
+      - docker exec logcli ./target/debug/logd fetch broker:9092 2
+    pattern: '^docker exec logcli \./target/debug/logd fetch broker:9092 2$'
+    explain: 'FETCH names the offset to read from, and the broker returns that range of the immutable log; the consumer carries the cursor, so fetching the same range again returns the same records.'
+
+  - id: e-cmd-consume
+    kind: command
+    question: 'From the client, run a consumer for group `g1` that takes up to 3 records, resuming from the group''s committed offset and committing after.'
+    accept:
+      - docker exec logcli ./target/debug/logd consume broker:9092 g1 3
+    pattern: '^docker exec logcli \./target/debug/logd consume broker:9092 g1 3$'
+    explain: 'consume asks for the group''s committed offset, fetches a batch from there, and commits the offset after the last record, so a fresh consumer in the same group resumes where the last one stopped instead of re-reading from zero.'
+
+  - id: e-cmd-committed
+    kind: command
+    question: 'Ask the broker what offset group `g1` has committed so far.'
+    accept:
+      - docker exec logcli ./target/debug/logd committed broker:9092 g1
+    pattern: '^docker exec logcli \./target/debug/logd committed broker:9092 g1$'
+    explain: 'COMMITTED returns the next offset the group should read from (or -1, read as 0, if it has never committed), which is how a restarted consumer resumes at the group''s progress.'
+
+  - id: e-cmd-assignment
+    kind: command
+    question: 'From the client, ask the coordinator which partitions member `m1` of group `g1` is assigned.'
+    accept:
+      - docker exec logcli ./target/debug/logd assignment broker:9092 g1 m1
+    pattern: '^docker exec logcli \./target/debug/logd assignment broker:9092 g1 m1$'
+    explain: 'ASSIGNMENT recomputes the round-robin assignment over the group''s current members and returns m1''s partitions; because it recomputes each time, a membership change is a rebalance you get for free the next time someone asks.'
+
+  - id: e-cmd-ls-data
+    kind: command
+    question: 'List the segment files the broker has written, inside the broker container, under /data.'
+    accept:
+      - docker exec broker ls -1 /data
+    pattern: '^docker exec broker ls -1 /data$'
+    explain: 'The records live in base-offset-named segment files on the broker; listing /data shows the segments rolling at the broker''s configured size bound, just as the single-machine log did.'
+
+practical:
+  intro: |
+    Each task rebuilds one of this module's Rust labs as a cargo crate on the node, which has the rust
+    add-on. The setup lays down a crate with two stubbed methods and a test suite that fails on them, and
+    you implement the methods so cargo test passes.
+  setup: cargo --version >/dev/null 2>&1 || true
+  tasks:
+    - id: p-segmented-log
+      title: "Assign offsets, roll segments, read by offset"
+      goal: |
+        The crate at `/home/learner/lab/exam-seglog` is a segmented append-only log. `Log::open`,
+        `read_from`, `segment_for` and the accessors are written, and `tests/log.rs` exercises the log.
+        Two methods are stubbed with `todo!()`: `append` and `read`.
+
+        Implement both so the log assigns offsets, rolls segments, and looks records up:
+
+        - `append(payload)` rolls a new segment first if the active one is full (base offset = the next
+          offset, pushed onto `bases`, `active_count` reset to 0), then writes the line `offset<TAB>payload`
+          to the active segment, calls `sync_all` on it, advances `next` and `active_count`, and returns
+          the offset it assigned.
+        - `read(offset)` returns None if `offset` is past the end, otherwise finds the owning segment with
+          `segment_for`, scans that one file, and returns the payload of the line whose offset matches.
+
+        Offsets must be dense and monotonic from 0, and the fsync must happen before `append` returns. When
+        you are done, `cargo test` must pass, including the test that reopens the log from its files.
+      folder: /home/learner/lab/exam-seglog
+      hints:
+        - "The roll guard is `if self.active_count >= self.seg_size { let base = self.next; self.active = OpenOptions::new().create(true).append(true).open(self.dir.join(seg_name(base)))?; self.bases.push(base); self.active_count = 0; }`."
+        - "Then `writeln!(self.active, \"{offset}\\t{payload}\")?;` and `self.active.sync_all()?;` before you touch `self.next`."
+        - "In read, return `Ok(None)` when `offset >= self.next`, then open `seg_name(self.segment_for(offset))` and split each line on the tab with `splitn(2, '\\t')`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-seglog/src /home/learner/lab/exam-seglog/tests
+        cd /home/learner/lab/exam-seglog
+        printf '[package]\nname = "seglog"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! A segmented append-only log. Records are lines `offset<TAB>payload`.
+        use std::fs::{self, File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct Log {
+            dir: PathBuf,
+            seg_size: u64,
+            bases: Vec<u64>,
+            next: u64,
+            active: File,
+            active_count: u64,
+        }
+
+        fn seg_name(base: u64) -> String { format!("{base:020}.log") }
+
+        fn count_lines(path: &Path) -> io::Result<u64> {
+            if !path.exists() { return Ok(0); }
+            let mut n = 0u64;
+            for line in BufReader::new(File::open(path)?).lines() {
+                if !line?.is_empty() { n += 1; }
+            }
+            Ok(n)
+        }
+
+        impl Log {
+            pub fn open(dir: &Path, seg_size: u64) -> io::Result<Log> {
+                assert!(seg_size >= 1, "seg_size must be at least 1");
+                fs::create_dir_all(dir)?;
+                let mut bases: Vec<u64> = Vec::new();
+                for ent in fs::read_dir(dir)? {
+                    let p = ent?.path();
+                    if p.extension().and_then(|e| e.to_str()) == Some("log") {
+                        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                            if let Ok(b) = stem.parse::<u64>() { bases.push(b); }
+                        }
+                    }
+                }
+                bases.sort_unstable();
+                if bases.is_empty() {
+                    let active = OpenOptions::new().create(true).append(true).open(dir.join(seg_name(0)))?;
+                    bases.push(0);
+                    return Ok(Log { dir: dir.to_path_buf(), seg_size, bases, next: 0, active, active_count: 0 });
+                }
+                let mut next = 0u64;
+                for &b in &bases { next += count_lines(&dir.join(seg_name(b)))?; }
+                let last_base = *bases.last().unwrap();
+                let active_count = count_lines(&dir.join(seg_name(last_base)))?;
+                let active = OpenOptions::new().create(true).append(true).open(dir.join(seg_name(last_base)))?;
+                Ok(Log { dir: dir.to_path_buf(), seg_size, bases, next, active, active_count })
+            }
+
+            pub fn append(&mut self, payload: &str) -> io::Result<u64> {
+                todo!("roll if full, write offset<TAB>payload, sync_all, advance next and active_count, return offset")
+            }
+
+            pub fn read(&self, offset: u64) -> io::Result<Option<String>> {
+                todo!("None if past the end, else scan segment_for(offset) for the matching line")
+            }
+
+            pub fn read_from(&self, offset: u64, max: usize) -> io::Result<Vec<(u64, String)>> {
+                let mut out = Vec::new();
+                if offset >= self.next || max == 0 { return Ok(out); }
+                let start_base = self.segment_for(offset);
+                let start_idx = self.bases.iter().position(|&b| b == start_base).unwrap();
+                for &b in &self.bases[start_idx..] {
+                    for line in BufReader::new(File::open(self.dir.join(seg_name(b)))?).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut it = line.splitn(2, '\t');
+                        let o: u64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
+                        if o >= offset {
+                            out.push((o, it.next().unwrap_or("").to_string()));
+                            if out.len() >= max { return Ok(out); }
+                        }
+                    }
+                }
+                Ok(out)
+            }
+
+            fn segment_for(&self, offset: u64) -> u64 {
+                let mut chosen = self.bases[0];
+                for &b in &self.bases { if b <= offset { chosen = b; } else { break; } }
+                chosen
+            }
+
+            pub fn next_offset(&self) -> u64 { self.next }
+            pub fn len(&self) -> u64 { self.next }
+            pub fn is_empty(&self) -> bool { self.next == 0 }
+            pub fn segment_bases(&self) -> &[u64] { &self.bases }
+            pub fn segment_count(&self) -> usize { self.bases.len() }
+        }
+        RS
+        cat > tests/log.rs <<'RS'
+        use seglog::Log;
+        use std::path::PathBuf;
+
+        fn tmp(tag: &str) -> PathBuf {
+            let t = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            let p = std::env::temp_dir().join(format!("segexam_{tag}_{t}"));
+            std::fs::create_dir_all(&p).unwrap();
+            p
+        }
+
+        #[test]
+        fn rolls_and_reads() {
+            let dir = tmp("rr");
+            let mut log = Log::open(&dir, 3).unwrap();
+            for i in 0..7 { assert_eq!(log.append(&format!("e{i}")).unwrap(), i); }
+            assert_eq!(log.next_offset(), 7);
+            assert_eq!(log.segment_bases(), &[0, 3, 6]);
+            assert_eq!(log.read(0).unwrap().as_deref(), Some("e0"));
+            assert_eq!(log.read(4).unwrap().as_deref(), Some("e4"));
+            assert_eq!(log.read(6).unwrap().as_deref(), Some("e6"));
+            assert_eq!(log.read(7).unwrap(), None);
+        }
+
+        #[test]
+        fn survives_reopen() {
+            let dir = tmp("ro");
+            { let mut log = Log::open(&dir, 3).unwrap(); for i in 0..5 { log.append(&format!("x{i}")).unwrap(); } }
+            let mut log = Log::open(&dir, 3).unwrap();
+            assert_eq!(log.next_offset(), 5);
+            assert_eq!(log.append("x5").unwrap(), 5);
+            assert_eq!(log.read(5).unwrap().as_deref(), Some("x5"));
+        }
+        RS
+      checks:
+        - name: "cargo test passes: offsets roll and read back"
+          run: cd /home/learner/lab/exam-seglog && cargo test -q >/dev/null 2>&1 && echo PASS
+          expect: PASS
+          timeout: 180
+        - name: "the stubs are gone and append fsyncs"
+          run: |
+            cd /home/learner/lab/exam-seglog
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'sync_all' src/lib.rs; then echo WIRED
+            else echo NO_FSYNC; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-seglog
+        cat > src/lib.rs <<'RS'
+        //! A segmented append-only log. Records are lines `offset<TAB>payload`.
+        use std::fs::{self, File, OpenOptions};
+        use std::io::{self, BufRead, BufReader, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct Log {
+            dir: PathBuf,
+            seg_size: u64,
+            bases: Vec<u64>,
+            next: u64,
+            active: File,
+            active_count: u64,
+        }
+
+        fn seg_name(base: u64) -> String { format!("{base:020}.log") }
+
+        fn count_lines(path: &Path) -> io::Result<u64> {
+            if !path.exists() { return Ok(0); }
+            let mut n = 0u64;
+            for line in BufReader::new(File::open(path)?).lines() {
+                if !line?.is_empty() { n += 1; }
+            }
+            Ok(n)
+        }
+
+        impl Log {
+            pub fn open(dir: &Path, seg_size: u64) -> io::Result<Log> {
+                assert!(seg_size >= 1, "seg_size must be at least 1");
+                fs::create_dir_all(dir)?;
+                let mut bases: Vec<u64> = Vec::new();
+                for ent in fs::read_dir(dir)? {
+                    let p = ent?.path();
+                    if p.extension().and_then(|e| e.to_str()) == Some("log") {
+                        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                            if let Ok(b) = stem.parse::<u64>() { bases.push(b); }
+                        }
+                    }
+                }
+                bases.sort_unstable();
+                if bases.is_empty() {
+                    let active = OpenOptions::new().create(true).append(true).open(dir.join(seg_name(0)))?;
+                    bases.push(0);
+                    return Ok(Log { dir: dir.to_path_buf(), seg_size, bases, next: 0, active, active_count: 0 });
+                }
+                let mut next = 0u64;
+                for &b in &bases { next += count_lines(&dir.join(seg_name(b)))?; }
+                let last_base = *bases.last().unwrap();
+                let active_count = count_lines(&dir.join(seg_name(last_base)))?;
+                let active = OpenOptions::new().create(true).append(true).open(dir.join(seg_name(last_base)))?;
+                Ok(Log { dir: dir.to_path_buf(), seg_size, bases, next, active, active_count })
+            }
+
+            pub fn append(&mut self, payload: &str) -> io::Result<u64> {
+                if self.active_count >= self.seg_size {
+                    let base = self.next;
+                    self.active = OpenOptions::new().create(true).append(true).open(self.dir.join(seg_name(base)))?;
+                    self.bases.push(base);
+                    self.active_count = 0;
+                }
+                let offset = self.next;
+                writeln!(self.active, "{offset}\t{payload}")?;
+                self.active.sync_all()?;
+                self.next += 1;
+                self.active_count += 1;
+                Ok(offset)
+            }
+
+            pub fn read(&self, offset: u64) -> io::Result<Option<String>> {
+                if offset >= self.next { return Ok(None); }
+                let base = self.segment_for(offset);
+                for line in BufReader::new(File::open(self.dir.join(seg_name(base)))?).lines() {
+                    let line = line?;
+                    if line.is_empty() { continue; }
+                    let mut it = line.splitn(2, '\t');
+                    let o: u64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
+                    if o == offset { return Ok(Some(it.next().unwrap_or("").to_string())); }
+                }
+                Ok(None)
+            }
+
+            pub fn read_from(&self, offset: u64, max: usize) -> io::Result<Vec<(u64, String)>> {
+                let mut out = Vec::new();
+                if offset >= self.next || max == 0 { return Ok(out); }
+                let start_base = self.segment_for(offset);
+                let start_idx = self.bases.iter().position(|&b| b == start_base).unwrap();
+                for &b in &self.bases[start_idx..] {
+                    for line in BufReader::new(File::open(self.dir.join(seg_name(b)))?).lines() {
+                        let line = line?;
+                        if line.is_empty() { continue; }
+                        let mut it = line.splitn(2, '\t');
+                        let o: u64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
+                        if o >= offset {
+                            out.push((o, it.next().unwrap_or("").to_string()));
+                            if out.len() >= max { return Ok(out); }
+                        }
+                    }
+                }
+                Ok(out)
+            }
+
+            fn segment_for(&self, offset: u64) -> u64 {
+                let mut chosen = self.bases[0];
+                for &b in &self.bases { if b <= offset { chosen = b; } else { break; } }
+                chosen
+            }
+
+            pub fn next_offset(&self) -> u64 { self.next }
+            pub fn len(&self) -> u64 { self.next }
+            pub fn is_empty(&self) -> bool { self.next == 0 }
+            pub fn segment_bases(&self) -> &[u64] { &self.bases }
+            pub fn segment_count(&self) -> usize { self.bases.len() }
+        }
+        RS
+        cargo test -q
+
+    - id: p-offset-store
+      title: "Make committed offsets durable"
+      goal: |
+        The crate at `/home/learner/lab/exam-offsets` holds the durable per-group offset store, with
+        `tests/offsets.rs` exercising it. `OffsetStore::open` and `path` are written. Two methods are
+        stubbed with `todo!()`: `commit` and `committed`.
+
+        Implement both so a group's progress survives a restart:
+
+        - `commit(group, offset)` writes `offset` to the file for that group (truncating any previous
+          value) and fsyncs it with `sync_all` before returning, so a committed offset is durable.
+        - `committed(group)` returns `Ok(None)` if the group has never committed (no file), otherwise reads
+          the file and returns `Ok(Some(offset))`.
+
+        Remember the committed offset is the next offset to read. When you are done, `cargo test` must pass,
+        including the test that commits, drops the store, reopens it from disk, and reads the value back.
+      folder: /home/learner/lab/exam-offsets
+      hints:
+        - "`File::create(self.path(group))?` opens the file for writing and truncates it; then `write!(f, \"{offset}\")?` and `f.sync_all()?`."
+        - "In committed, build the path, `if !p.exists() { return Ok(None); }`, then `fs::read_to_string(&p)?.trim().parse::<u64>().ok()` wrapped in `Ok(...)`."
+        - "sync_all is the fsync that makes the commit durable; without it a crash can lose a commit the consumer believed succeeded."
+      setup: |
+        mkdir -p /home/learner/lab/exam-offsets/src /home/learner/lab/exam-offsets/tests
+        cd /home/learner/lab/exam-offsets
+        printf '[package]\nname = "logd"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! A durable per-group committed-offset store: one small file per group.
+        use std::fs::{self, File};
+        use std::io::{self, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct OffsetStore { dir: PathBuf }
+
+        impl OffsetStore {
+            pub fn open(dir: &Path) -> io::Result<OffsetStore> {
+                fs::create_dir_all(dir)?;
+                Ok(OffsetStore { dir: dir.to_path_buf() })
+            }
+
+            fn path(&self, group: &str) -> PathBuf { self.dir.join(format!("offset-{group}")) }
+
+            pub fn commit(&mut self, group: &str, offset: u64) -> io::Result<()> {
+                todo!("write offset to path(group), truncating, and fsync with sync_all before returning")
+            }
+
+            pub fn committed(&self, group: &str) -> io::Result<Option<u64>> {
+                todo!("None if the file does not exist, else read it and parse the offset")
+            }
+        }
+        RS
+        cat > tests/offsets.rs <<'RS'
+        use logd::OffsetStore;
+        use std::path::PathBuf;
+
+        fn tmp(tag: &str) -> PathBuf {
+            let t = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            let p = std::env::temp_dir().join(format!("offexam_{tag}_{t}"));
+            std::fs::create_dir_all(&p).unwrap();
+            p
+        }
+
+        #[test]
+        fn none_until_committed() {
+            let dir = tmp("none");
+            let store = OffsetStore::open(&dir).unwrap();
+            assert_eq!(store.committed("g1").unwrap(), None);
+        }
+
+        #[test]
+        fn durable_across_reopen() {
+            let dir = tmp("dur");
+            {
+                let mut store = OffsetStore::open(&dir).unwrap();
+                store.commit("g1", 3).unwrap();
+                store.commit("g2", 42).unwrap();
+                store.commit("g1", 5).unwrap();
+            }
+            let store = OffsetStore::open(&dir).unwrap();
+            assert_eq!(store.committed("g1").unwrap(), Some(5));
+            assert_eq!(store.committed("g2").unwrap(), Some(42));
+            assert_eq!(store.committed("absent").unwrap(), None);
+        }
+        RS
+      checks:
+        - name: "cargo test passes: commit and committed survive a reopen"
+          run: cd /home/learner/lab/exam-offsets && cargo test -q >/dev/null 2>&1 && echo PASS
+          expect: PASS
+          timeout: 180
+        - name: "the stubs are gone and commit fsyncs"
+          run: |
+            cd /home/learner/lab/exam-offsets
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q 'sync_all' src/lib.rs; then echo WIRED
+            else echo NO_FSYNC; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-offsets
+        cat > src/lib.rs <<'RS'
+        //! A durable per-group committed-offset store: one small file per group.
+        use std::fs::{self, File};
+        use std::io::{self, Write};
+        use std::path::{Path, PathBuf};
+
+        pub struct OffsetStore { dir: PathBuf }
+
+        impl OffsetStore {
+            pub fn open(dir: &Path) -> io::Result<OffsetStore> {
+                fs::create_dir_all(dir)?;
+                Ok(OffsetStore { dir: dir.to_path_buf() })
+            }
+
+            fn path(&self, group: &str) -> PathBuf { self.dir.join(format!("offset-{group}")) }
+
+            pub fn commit(&mut self, group: &str, offset: u64) -> io::Result<()> {
+                let mut f = File::create(self.path(group))?;
+                write!(f, "{offset}")?;
+                f.sync_all()?;
+                Ok(())
+            }
+
+            pub fn committed(&self, group: &str) -> io::Result<Option<u64>> {
+                let p = self.path(group);
+                if !p.exists() { return Ok(None); }
+                Ok(fs::read_to_string(&p)?.trim().parse::<u64>().ok())
+            }
+        }
+        RS
+        cargo test -q
+
+    - id: p-partition-assignor
+      title: "Write the partition assignor"
+      goal: |
+        The crate at `/home/learner/lab/exam-assignor` holds the consumer-group partition assignor, with
+        `tests/assignor.rs` exercising it. `assign` is stubbed with `todo!()`.
+
+        Implement it as a round-robin assignor:
+
+        - Sort the members and drop duplicates, so the result is deterministic.
+        - Put every member in the returned map, even one that ends up with no partitions (more members than
+          partitions).
+        - Walk partitions `0..partitions` and give partition `p` to the member at index `p mod n`, where
+          `n` is the member count. If there are no members, return the empty map.
+
+        The result must honour the group invariants: every partition assigned to exactly one member, and
+        the counts differing by at most one (balanced). When you are done, `cargo test` must pass.
+      folder: /home/learner/lab/exam-assignor
+      hints:
+        - "Start with `let mut sorted = members.to_vec(); sorted.sort(); sorted.dedup();` and build `out` with an empty Vec for each member."
+        - "`let n = sorted.len(); if n == 0 { return out; }` guards the modulo against a divide by zero."
+        - "`for p in 0..partitions { let owner = &sorted[(p as usize) % n]; out.get_mut(owner).unwrap().push(p); }`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-assignor/src /home/learner/lab/exam-assignor/tests
+        cd /home/learner/lab/exam-assignor
+        printf '[package]\nname = "logd"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n' > Cargo.toml
+        cat > src/lib.rs <<'RS'
+        //! The partition assignor: a pure function (partition count, members) -> assignment.
+        use std::collections::BTreeMap;
+
+        pub fn assign(partitions: u32, members: &[String]) -> BTreeMap<String, Vec<u32>> {
+            todo!("sort+dedup members, insert each into the map, give partition p to member p mod n")
+        }
+        RS
+        cat > tests/assignor.rs <<'RS'
+        use logd::assign;
+
+        fn members(ms: &[&str]) -> Vec<String> { ms.iter().map(|s| s.to_string()).collect() }
+
+        #[test]
+        fn one_member_owns_all() {
+            let a = assign(4, &members(&["m1"]));
+            assert_eq!(a.get("m1").unwrap(), &vec![0, 1, 2, 3]);
+        }
+
+        #[test]
+        fn two_members_split_evenly() {
+            let a = assign(4, &members(&["m1", "m2"]));
+            assert_eq!(a.get("m1").unwrap(), &vec![0, 2]);
+            assert_eq!(a.get("m2").unwrap(), &vec![1, 3]);
+        }
+
+        #[test]
+        fn complete_and_disjoint() {
+            let a = assign(4, &members(&["m2", "m1", "m3"]));
+            let mut all: Vec<u32> = a.values().flatten().cloned().collect();
+            all.sort();
+            assert_eq!(all, vec![0, 1, 2, 3]);
+            let mut sizes: Vec<usize> = a.values().map(|v| v.len()).collect();
+            sizes.sort();
+            assert_eq!(sizes, vec![1, 1, 2]);
+        }
+
+        #[test]
+        fn more_members_than_partitions() {
+            let a = assign(2, &members(&["m1", "m2", "m3"]));
+            assert_eq!(a.get("m3").unwrap(), &Vec::<u32>::new());
+            let total: usize = a.values().map(|v| v.len()).sum();
+            assert_eq!(total, 2);
+        }
+        RS
+      checks:
+        - name: "cargo test passes: assign is balanced, complete, disjoint and deterministic"
+          run: cd /home/learner/lab/exam-assignor && cargo test -q >/dev/null 2>&1 && echo PASS
+          expect: PASS
+          timeout: 180
+        - name: "the assign stub is implemented round-robin"
+          run: |
+            cd /home/learner/lab/exam-assignor
+            if grep -q 'todo!' src/lib.rs; then echo STILL_STUBBED
+            elif grep -q '% n' src/lib.rs; then echo WIRED
+            else echo NO_ROUNDROBIN; fi
+          expect: WIRED
+      solution: |
+        cd /home/learner/lab/exam-assignor
+        cat > src/lib.rs <<'RS'
+        //! The partition assignor: a pure function (partition count, members) -> assignment.
+        use std::collections::BTreeMap;
+
+        pub fn assign(partitions: u32, members: &[String]) -> BTreeMap<String, Vec<u32>> {
+            let mut sorted: Vec<String> = members.to_vec();
+            sorted.sort();
+            sorted.dedup();
+            let mut out: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+            for m in &sorted { out.insert(m.clone(), Vec::new()); }
+            let n = sorted.len();
+            if n == 0 { return out; }
+            for p in 0..partitions {
+                let owner = &sorted[(p as usize) % n];
+                out.get_mut(owner).unwrap().push(p);
+            }
+            out
+        }
+        RS
+        cargo test -q

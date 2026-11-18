@@ -1,0 +1,464 @@
+id: mutual-tls-and-upstream-tls-exam
+title: "[[mutual-tls-and-upstream-tls]] exam: mutual TLS and TLS to back ends"
+intro: |
+  The practical part asks you to lock a site to client certificates from the lab CA with a 403 page of your own, to verify TLS back ends by address and through a group, and to make nginx present an encrypted client certificate to a service that demands one.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-optional
+    question: 'Which `ssl_verify_client` value asks for a certificate, lets requests without one through, and verifies one that is sent?'
+    options:
+      - '`on`'
+      - text: '`optional`'
+        correct: true
+      - '`optional_no_ca`'
+      - '`off`'
+    explain: '`$ssl_client_verify` is then `NONE` without a certificate; a location decides what that means.'
+
+  - id: e-trusted
+    question: 'What is the difference between `ssl_client_certificate` and `ssl_trusted_certificate` for client certificates?'
+    options:
+      - text: 'Both are trusted for verification; only the CAs in `ssl_client_certificate` are sent to clients as acceptable issuers'
+        correct: true
+      - '`ssl_trusted_certificate` is read only with `ssl_verify_client optional`'
+      - '`ssl_client_certificate` is for back ends'
+      - 'There is none since 1.27.2'
+    explain: 'Since 1.27.2 either one is enough with `ssl_verify_client`; `ssl_trusted_certificate` keeps the list private.'
+
+  - id: e-missing
+    question: '`ssl_verify_client on;` and no `error_page`. A client sends no certificate. What does it get?'
+    options:
+      - 'A failed handshake'
+      - text: 'A 400 page, "No required SSL certificate was sent"; internally the code is 496'
+        correct: true
+      - '403'
+      - '496 on the wire'
+    explain: 'nginx finishes the handshake and answers at the HTTP level, so `error_page 496` can replace the page.'
+
+  - id: e-error-page
+    question: 'A server has `error_page 495 496 =403 @cert;` and `location @cert { return 403 "..."; }`. What status does a client with a self-signed certificate get?'
+    options:
+      - '495'
+      - '400'
+      - text: '403, with the text from `@cert`'
+        correct: true
+      - '421'
+    explain: 'Without `=403`, an `error_page` for 494 to 497 sends 400.'
+
+  - id: e-depth
+    question: 'nginx 1.31.8 with OpenSSL 3.5 and `ssl_verify_depth 1;`, the default. A client sends its certificate and one intermediate CA; the root is trusted. What happens?'
+    options:
+      - text: 'It verifies: OpenSSL 3 counts only the intermediates, and one is allowed'
+        correct: true
+      - 'It fails with certificate chain too long; depth 2 is needed'
+      - 'It fails because the intermediate is not in the trusted file'
+      - 'Depth applies only to back ends'
+    explain: 'Neither the client''s certificate nor the trust anchor counts; depth 0 allows no intermediate.'
+
+  - id: e-purpose
+    question: 'A client presents a server certificate from the trusted CA, extended key usage `serverAuth` only, with its own key. What does `$ssl_client_verify` say?'
+    options:
+      - 'SUCCESS'
+      - text: 'FAILED:unsupported certificate purpose'
+        correct: true
+      - 'FAILED:self-signed certificate'
+      - 'NONE'
+    explain: 'A client certificate needs `clientAuth`, as `nlab client-cert` makes them.'
+
+  - id: e-dn
+    question: 'What does `$ssl_client_s_dn` hold for a certificate whose subject openssl prints as `O=example, CN=ada`?'
+    options:
+      - '`/O=example/CN=ada`'
+      - text: '`CN=ada,O=example`'
+        correct: true
+      - '`O=example, CN=ada`'
+      - '`ada`'
+    explain: 'RFC 2253 order, most specific first; the slash form is `$ssl_client_s_dn_legacy`.'
+
+  - id: e-forge
+    question: 'nginx has `proxy_set_header X-Client-DN $ssl_client_s_dn;` and certificates are optional. A client without one sends `X-Client-DN: CN=admin`. What reaches the back end?'
+    options:
+      - '`X-Client-DN: CN=admin`'
+      - text: 'No `X-Client-DN` header'
+        correct: true
+      - 'An empty `X-Client-DN` header'
+      - 'Both headers'
+    explain: 'nginx never copies a client header it sets itself, and does not send a header whose value is empty.'
+
+  - id: e-optional-fail
+    question: '`ssl_verify_client optional;`. A client sends a certificate from a CA nginx does not trust. What happens on a page that needs no certificate?'
+    options:
+      - '200, with `$ssl_client_verify` set to `FAILED:...`'
+      - text: '400: `optional` allows a missing certificate, not a failed one'
+        correct: true
+      - '200, with `$ssl_client_verify` set to `NONE`'
+      - 'The handshake fails'
+    explain: 'Only `optional_no_ca` lets failures about the issuer through.'
+
+  - id: e-noca
+    question: 'What is `ssl_verify_client optional_no_ca` for?'
+    options:
+      - 'Accepting any certificate as authenticated'
+      - text: 'Asking for a certificate when something else, a back end or a fingerprint list, decides whether to trust it'
+        correct: true
+      - 'Skipping the client''s proof of its key'
+      - 'Speeding up handshakes'
+    explain: 'The handshake still proves the client holds the key; verification against a CA is left to someone else.'
+
+  - id: e-421
+    question: 'Two servers share port 443; `admin` has `ssl_verify_client on`, `www` has none. A client''s handshake names `www`, its request says `Host: admin...`. What does nginx answer?'
+    options:
+      - 'The admin page'
+      - 'The www page'
+      - text: '421 Misdirected Request'
+        correct: true
+      - '400'
+    explain: 'The certificate check belongs to the handshake, and this handshake was www''s.'
+
+  - id: e-upstream-default
+    question: '`proxy_pass https://192.0.2.5:8443;` with no other proxy_ssl_ directive. Which is true?'
+    options:
+      - 'nginx verifies the back end against the system CAs'
+      - text: 'The connection is encrypted, but nothing about the back end''s certificate is checked'
+        correct: true
+      - 'nginx refuses the configuration'
+      - 'nginx sends its own client certificate'
+    explain: '`proxy_ssl_verify` is off by default and needs `proxy_ssl_trusted_certificate` when turned on.'
+
+  - id: e-group-name
+    question: '`proxy_pass https://payments;` to an `upstream payments` group, with verification on and the right CA. Every request is a 502. What is the likely fix?'
+    options:
+      - '`proxy_ssl_verify_depth 2;`'
+      - text: '`proxy_ssl_name` with a name the back ends'' certificate has'
+        correct: true
+      - '`proxy_ssl_session_reuse off;`'
+      - '`proxy_set_header Host payments.internal;`'
+    explain: 'The name checked defaults to the host of `proxy_pass`, here the group''s name; the error log says `does not match "payments"`.'
+
+  - id: e-ip
+    question: 'What did nginx 1.31.7 change for `proxy_ssl_verify`?'
+    options:
+      - 'It turned verification on by default'
+      - text: 'Back end certificates can be verified by IP address, against the certificate''s IP entries'
+        correct: true
+      - 'It sends IP addresses as SNI'
+      - 'It removed `proxy_ssl_name`'
+    explain: 'Before, only DNS names were checked, and `proxy_pass https://ADDRESS` needed a `proxy_ssl_name`.'
+
+  - id: e-sni
+    question: 'Which is true of `proxy_ssl_server_name`?'
+    options:
+      - 'It is on by default'
+      - text: 'It is off by default; on, it sends the name from `proxy_ssl_name` or `proxy_pass` as SNI, never an address'
+        correct: true
+      - 'It sets the Host header'
+      - 'It checks the back end''s certificate name'
+    explain: 'RFC 6066 allows only host names in SNI.'
+
+  - id: e-variable-files
+    question: '`proxy_ssl_certificate /etc/nginx/edge/$id.crt;` and its key. `nginx -t` passes, and requests get 500. What is the likely cause?'
+    options:
+      - 'Variables are not allowed there'
+      - text: 'The worker, running as `nginx`, cannot read the files it opens per request'
+        correct: true
+      - 'The back end refused the certificate'
+      - '`proxy_ssl_certificate_cache` is missing'
+    explain: 'Without variables the master reads the files as root at load time; with them, the worker opens them per request.'
+
+  - id: e-reuse
+    question: 'Why turn `proxy_ssl_session_reuse` off when the client certificate is chosen per request?'
+    options:
+      - text: 'nginx keeps sessions per back end server, and a resumed session carries the identity of the handshake that made it'
+        correct: true
+      - '`nginx -t` refuses the combination'
+      - 'Session reuse doubles the handshakes'
+      - 'The back end then sees no certificate'
+    explain: 'Kept-alive connections in an upstream group have the same problem.'
+
+  - id: e-crl
+    question: 'Which is true of `ssl_crl`?'
+    options:
+      - 'nginx downloads the CRL from the CA'
+      - text: 'nginx reads the file at start and reload, and once its nextUpdate has passed every client is refused'
+        correct: true
+      - 'A CRL from the root covers every intermediate''s certificates'
+      - 'It checks back end certificates'
+    explain: 'Intermediates need their own CRLs in the same file; `proxy_ssl_crl` is for back ends.'
+
+  - id: e-ocsp-down
+    question: '`ssl_ocsp on;` and the OCSP responder is down. What happens to a client with a valid certificate?'
+    options:
+      - 'It gets in; nginx falls back to the CRL'
+      - text: 'It is refused, with `FAILED:certificate status request failed`'
+        correct: true
+      - 'It gets in with `$ssl_client_verify` set to `NONE`'
+      - 'nginx skips the check and logs a warning'
+    explain: 'The responder is in the login path; `ssl_ocsp_cache` softens it only for answers already cached.'
+
+  - id: e-ocsp-cache
+    question: 'What does `ssl_ocsp_cache shared:ocsp:1m;` change when a certificate is revoked?'
+    options:
+      - 'Nothing; every handshake still asks the responder'
+      - text: 'A cached good answer is used until its nextUpdate, so the revocation takes effect only then'
+        correct: true
+      - 'The revocation needs a reload'
+      - 'The cache holds CRLs, not OCSP answers'
+    explain: 'Without a cache, every handshake with a client certificate waits for the responder; with one, a revocation waits for the cached answer to expire.'
+
+  - id: e-ech
+    question: 'What does `ssl_ech_file` need, and what does it hide?'
+    options:
+      - text: 'OpenSSL 4.0 or later; it hides the real server name in an encrypted inner ClientHello'
+        correct: true
+      - 'Any OpenSSL 3; it hides the server''s IP address'
+      - 'OpenSSL 3.5; it hides the certificate'
+      - 'Nothing; it is NGINX Plus only'
+    explain: 'With OpenSSL 3.5, as on the node, nginx warns that it is not supported and ignores it.'
+
+  - id: e-cmd-optional
+    kind: command
+    question: 'Write the directive that asks clients for a certificate, verifies one that is sent, and lets requests without one through.'
+    accept:
+      - ssl_verify_client optional;
+      - ssl_verify_client optional
+    pattern: '^ssl_verify_client\s+optional;?$'
+    explain: 'With `ssl_trusted_certificate` or `ssl_client_certificate` naming the CA.'
+
+  - id: e-cmd-name
+    kind: command
+    question: 'Write the directive that makes nginx check the back end''s certificate against the name `backend.test`, and send it as SNI when `proxy_ssl_server_name` is on.'
+    accept:
+      - proxy_ssl_name backend.test;
+      - proxy_ssl_name backend.test
+    pattern: '^proxy_ssl_name\s+backend\.test;?$'
+    explain: 'Needed whenever `proxy_pass` names an upstream group.'
+
+practical:
+  intro: |
+    Each task says which files are ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-lock-admin
+      title: Client certificates or 403
+      goal: |
+        The certificate `/home/learner/lab/certs/admin.example.test.crt` (and its `.key`) and a client certificate for ada, `/home/learner/lab/certs/client-ada.crt` and `.key`, are ready, both from the lab CA, `/etc/nlab/ca/ca.crt`. `/home/learner/lab/exam-mtls` holds `stranger.crt` and `stranger.key`, a self-signed client certificate.
+
+        Write `/etc/nginx/conf.d/admin.conf` with one server for `admin.example.test` on port 443 with TLS that:
+        - requires a client certificate signed by the lab CA, without sending the CA's name to clients;
+        - answers `admin for ` and the client's subject, such as `admin for CN=ada`;
+        - answers a missing or refused certificate with status 403 and the text `certificate required`.
+
+        Reload.
+      hints:
+        - "`ssl_trusted_certificate` trusts a CA without sending its name; `ssl_verify_client on;`."
+        - "`error_page 495 496 =403 @nocert;` and a named location that returns 403 with the text."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/admin.conf
+        nlab cert admin.example.test > /dev/null
+        nlab client-cert ada > /dev/null
+        d=/home/learner/lab/exam-mtls; mkdir -p $d
+        [ -s $d/stranger.crt ] && [ -s $d/stranger.key ] || {
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $d/stranger.key &&
+          openssl req -x509 -new -key $d/stranger.key -subj /CN=ada -days 30 -addext extendedKeyUsage=clientAuth -out $d/stranger.crt
+        } > /dev/null 2>&1
+      checks:
+        - name: ada gets in
+          run: curl -sS -m 10 --cert /home/learner/lab/certs/client-ada.crt --key /home/learner/lab/certs/client-ada.key https://admin.example.test/ 2>&1
+          expect: "admin for CN=ada"
+          within: 30
+        - name: no certificate gets 403 and the text
+          run: r=$(curl -sS -m 10 -w ' %{http_code}' https://admin.example.test/ 2>&1); echo $r
+          expect: "certificate required 403"
+        - name: the self-signed certificate gets 403
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}\n' --cert /home/learner/lab/exam-mtls/stranger.crt --key /home/learner/lab/exam-mtls/stranger.key https://admin.example.test/ 2>&1
+          expect: "403"
+        - name: no CA names are sent
+          run: |
+            timeout 10 openssl s_client -connect admin.example.test:443 -servername admin.example.test < /dev/null 2>&1 | grep -o -m 1 -E 'No client certificate CA names sent|Acceptable client certificate CA names'
+          expect: "No client certificate CA names sent"
+      solution: |
+        sudo tee /etc/nginx/conf.d/admin.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl;
+            server_name admin.example.test;
+            ssl_certificate     /home/learner/lab/certs/admin.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/admin.example.test.key;
+
+            ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+            ssl_verify_client       on;
+
+            error_page 495 496 =403 @nocert;
+            default_type text/plain;
+
+            location / {
+                return 200 "admin for $ssl_client_s_dn\n";
+            }
+
+            location @nocert {
+                return 403 "certificate required\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-verify-backends
+      title: Verified back ends, by address and by group
+      goal: |
+        Two back ends run on TLS at 127.0.0.1:8081 (app1) and 127.0.0.1:8082 (app2). Their certificate is from the lab CA, `/etc/nlab/ca/ca.crt`, for the names `localhost` and `backend.test` and the addresses 127.0.0.1 and `::1`.
+
+        Write `/etc/nginx/conf.d/exam-backends.conf` with one server for `api.example.test` on port 80:
+        - `/one/` passes to `https://127.0.0.1:8081` directly, verifying its certificate against the lab CA by its address;
+        - `/pool/` passes to an upstream group named `exam_tls` with both back ends, verifying them against the lab CA with the name `backend.test`, sent as SNI.
+
+        Reload.
+      hints:
+        - "Both locations need `proxy_ssl_verify on;` and `proxy_ssl_trusted_certificate /etc/nlab/ca/ca.crt;`."
+        - "Since 1.31.7 an address in `proxy_pass` is checked against the certificate's IP entries."
+        - "The group needs `proxy_ssl_name backend.test;` and `proxy_ssl_server_name on;`."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/tls-backends.conf /etc/nginx/conf.d/edge.conf /etc/nginx/conf.d/api.conf
+        nlab backends --tls 2 > /dev/null
+      checks:
+        - name: /one/ reaches app1
+          run: curl -sS -m 10 http://api.example.test/one/ 2>&1 | jq -r .app 2>&1
+          expect: "app1"
+          within: 30
+        - name: /pool/ reaches both back ends
+          run: |
+            i=0; seen=""; while [ $i -lt 10 ]; do a=$(curl -sS -m 10 http://api.example.test/pool/ 2>&1 | jq -r .app 2>&1); case " $seen " in *" $a "*) ;; *) seen="$seen $a" ;; esac; i=$((i+1)); done; echo $seen | tr ' ' '\n' | sort | paste -sd ' '
+          expect: "app1 app2"
+        - name: verification is on, against the lab CA
+          run: |
+            f=/etc/nginx/conf.d/exam-backends.conf; v=$(grep -Ec '^[[:space:]]*proxy_ssl_verify[[:space:]]+on;' $f 2>/dev/null); t=$(grep -Ec '^[[:space:]]*proxy_ssl_trusted_certificate[[:space:]]+/etc/nlab/ca/ca\.crt;' $f 2>/dev/null); echo "verify on: $([ "${v:-0}" -ge 1 ] && echo yes || echo no), lab CA: $([ "${t:-0}" -ge 1 ] && echo yes || echo no)"
+          expect: "verify on: yes, lab CA: yes"
+        - name: the group is checked as backend.test, sent as SNI
+          run: |
+            f=/etc/nginx/conf.d/exam-backends.conf; n=$(grep -Ec '^[[:space:]]*proxy_ssl_name[[:space:]]+backend\.test;' $f 2>/dev/null); s=$(grep -Ec '^[[:space:]]*proxy_ssl_server_name[[:space:]]+on;' $f 2>/dev/null); echo "name: $([ "${n:-0}" -ge 1 ] && echo set || echo missing), sni: $([ "${s:-0}" -ge 1 ] && echo on || echo off)"
+          expect: "name: set, sni: on"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-backends.conf > /dev/null <<'EOF'
+        upstream exam_tls {
+            server 127.0.0.1:8081;
+            server 127.0.0.1:8082;
+        }
+
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            proxy_ssl_verify on;
+            proxy_ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+
+            location /one/ {
+                proxy_pass https://127.0.0.1:8081;
+            }
+
+            location /pool/ {
+                proxy_pass https://exam_tls;
+                proxy_ssl_name backend.test;
+                proxy_ssl_server_name on;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-present-cert
+      title: An encrypted client certificate for the inner service
+      goal: |
+        The setup runs an inner service: a private nginx on 127.0.0.1:8094 with a lab-CA certificate for `backend.test`. It accepts only callers whose lab-CA client certificate says `CN=edge`, and answers them `inner: SUCCESS CN=edge`.
+
+        `/home/learner/lab/exam-inner` holds edge's certificate `client-edge.crt`, its key encrypted as `client-edge.enc.key`, and the passphrase in `edge.pass`.
+
+        Write `/etc/nginx/conf.d/exam-inner.conf` with a server for `static.example.test` on port 80 that passes every request to `https://127.0.0.1:8094`, verifies the service's certificate against the lab CA, `/etc/nlab/ca/ca.crt`, with the name `backend.test` sent as SNI, and presents edge's certificate with the encrypted key. Keep the key encrypted. Reload.
+      hints:
+        - "`proxy_ssl_verify on;`, `proxy_ssl_trusted_certificate`, `proxy_ssl_name backend.test;` and `proxy_ssl_server_name on;`."
+        - "`proxy_ssl_certificate`, `proxy_ssl_certificate_key` with the `.enc.key` file, and `proxy_ssl_password_file` with `edge.pass`."
+      setup: |
+        sudo rm -f /etc/nginx/conf.d/tls-backends.conf
+        nlab cert backend.test > /dev/null
+        d=/home/learner/lab/exam-inner; mkdir -p $d
+        [ -s $d/client-edge.crt ] && [ -s $d/client-edge.enc.key ] && [ -s $d/edge.pass ] || {
+          nlab client-cert edge &&
+          cp /home/learner/lab/certs/client-edge.crt $d/client-edge.crt &&
+          printf '%s\n' 'exam-edge-1' > $d/edge.pass && chmod 600 $d/edge.pass &&
+          openssl pkey -in /home/learner/lab/certs/client-edge.key -aes256 -passout file:$d/edge.pass -out $d/client-edge.enc.key
+        } > /dev/null 2>&1
+        mkdir -p /home/learner/lab/inner/logs /home/learner/lab/inner/temp
+        tee /home/learner/lab/inner/nginx.conf > /dev/null <<'EOF'
+        worker_processes  1;
+        pid        logs/nginx.pid;
+        error_log  logs/error.log info;
+        events {
+            worker_connections  64;
+        }
+        http {
+            access_log    logs/access.log;
+            client_body_temp_path  temp/client_body;
+            proxy_temp_path        temp/proxy;
+            fastcgi_temp_path      temp/fastcgi;
+            uwsgi_temp_path        temp/uwsgi;
+            scgi_temp_path         temp/scgi;
+            map "$ssl_client_verify $ssl_client_s_dn" $caller {
+                "SUCCESS CN=edge"  edge;
+                default            "";
+            }
+            server {
+                listen 127.0.0.1:8094 ssl;
+                server_name backend.test;
+                ssl_certificate     /home/learner/lab/certs/backend.test.crt;
+                ssl_certificate_key /home/learner/lab/certs/backend.test.key;
+                ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+                ssl_verify_client       on;
+                default_type text/plain;
+                if ($caller = "") {
+                    return 403 "inner: $ssl_client_s_dn may not call this service\n";
+                }
+                return 200 "inner: $ssl_client_verify $ssl_client_s_dn\n";
+            }
+        }
+        EOF
+        p=/home/learner/lab/inner/logs/nginx.pid
+        if [ -s $p ] && kill -0 "$(cat $p)" 2>/dev/null; then nginx -p /home/learner/lab/inner -c nginx.conf -e logs/error.log -s reload; else nginx -p /home/learner/lab/inner -c nginx.conf -e logs/error.log; fi
+        i=0; until ss -Hltn '( sport = :8094 )' | grep -q . || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done
+      checks:
+        - name: the inner service accepts nginx as CN=edge
+          run: curl -sS -m 10 http://static.example.test/ 2>&1
+          expect: "inner: SUCCESS CN=edge"
+          within: 30
+        - name: nginx verifies the service as backend.test
+          run: |
+            grep -E '^[[:space:]]*proxy_ssl_(verify|trusted_certificate|name|server_name)[[:space:]]' /etc/nginx/conf.d/exam-inner.conf 2>&1 | sed 's/^[[:space:]]*//; s/[[:space:]]\{1,\}/ /g' | sort -u
+          expect: |
+            proxy_ssl_name backend.test;
+            proxy_ssl_server_name on;
+            proxy_ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+            proxy_ssl_verify on;
+        - name: the key nginx loads is still encrypted
+          run: |
+            k=$(grep -E '^[[:space:]]*proxy_ssl_certificate_key[[:space:]]' /etc/nginx/conf.d/exam-inner.conf 2>/dev/null | awk '{print $2}' | tr -d ';' | head -n 1); if [ -n "$k" ]; then head -n 1 "$k" 2>&1; else echo "no proxy_ssl_certificate_key"; fi
+          expect: "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+        - name: the passphrase comes from a file
+          run: |
+            n=$(grep -Ec '^[[:space:]]*proxy_ssl_password_file[[:space:]]+/home/learner/lab/exam-inner/edge\.pass;' /etc/nginx/conf.d/exam-inner.conf 2>/dev/null); echo "password file: $([ "${n:-0}" -ge 1 ] && echo edge.pass || echo missing)"
+          expect: "password file: edge.pass"
+      solution: |
+        sudo tee /etc/nginx/conf.d/exam-inner.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+
+            location / {
+                proxy_pass https://127.0.0.1:8094;
+                proxy_ssl_verify on;
+                proxy_ssl_trusted_certificate /etc/nlab/ca/ca.crt;
+                proxy_ssl_name backend.test;
+                proxy_ssl_server_name on;
+
+                proxy_ssl_certificate     /home/learner/lab/exam-inner/client-edge.crt;
+                proxy_ssl_certificate_key /home/learner/lab/exam-inner/client-edge.enc.key;
+                proxy_ssl_password_file   /home/learner/lab/exam-inner/edge.pass;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

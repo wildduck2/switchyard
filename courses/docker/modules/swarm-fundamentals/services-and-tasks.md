@@ -65,7 +65,7 @@ verify: Service 85yd81nj7fo7bwks1zxosz255 converged
 - **`verify: Waiting 5 seconds to verify that tasks are stable...`**: running is not enough. The CLI waits until the tasks have stayed up for the service's update monitoring period, `--update-monitor`, 5 s by default, before **`Service … converged`**. If a task fails in that time, it starts over.
 - `-d` (`--detach`) returns right after the ID, without waiting. Scripts and these lessons use it when nothing needs watching.
 
-That last point has a sharp edge: a service whose tasks keep failing **never** converges, so the restart loop and the verify loop chase each other and the command waits for as long as you let it. The service itself is created before any of the waiting starts — the ID is printed first — so the wait buys you nothing you cannot read afterwards with `docker service ps`. Use `-d` whenever you expect the tasks to fail, as the last task of this lesson does, or you will be reaching for `Ctrl-C` to get your prompt back.
+That last point has a sharp edge: a service whose tasks keep failing **never** converges, so the restart loop and the verify loop chase each other and the command waits for as long as you let it. The service itself is created before any of the waiting starts (the ID is printed first) so the wait buys you nothing you cannot read afterwards with `docker service ps`. Use `-d` whenever you expect the tasks to fail, as the last task of this lesson does, or you will be reaching for `Ctrl-C` to get your prompt back.
 
 The two commands you will run most:
 

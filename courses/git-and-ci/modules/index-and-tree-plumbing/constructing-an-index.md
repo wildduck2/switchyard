@@ -1,7 +1,7 @@
 ---
 id: constructing-an-index
 title: "Constructing an alternate index"
-summary: "`GIT_INDEX_FILE` points Git at a different index file for one command, and from there you can build a snapshot out of object names alone: `git read-tree --empty` to start from nothing, `git update-index --add --cacheinfo` to place entries by hand, `--index-info` to place many at once, and `git write-tree` to turn the result into a tree. The working tree is never read and the ordinary staging area is never touched — which is how scripts, hooks and build systems commit things that were never checked out."
+summary: "`GIT_INDEX_FILE` points Git at a different index file for one command, and from there you can build a snapshot out of object names alone: `git read-tree --empty` to start from nothing, `git update-index --add --cacheinfo` to place entries by hand, `--index-info` to place many at once, and `git write-tree` to turn the result into a tree. The working tree is never read and the ordinary staging area is never touched, which is how scripts, hooks and build systems commit things that were never checked out."
 minutes: 90
 objectives:
   - "Point one command at a different index with `GIT_INDEX_FILE`"
@@ -17,14 +17,14 @@ sources:
     url: https://git-scm.com/docs/git-update-index
   - title: "git-read-tree(1)"
     url: https://git-scm.com/docs/git-read-tree
-  - title: "git(1) — environment variables"
+  - title: "git(1): environment variables"
     url: https://git-scm.com/docs/git#_environment_variables
 resources:
   - title: "git-write-tree(1)"
     url: https://git-scm.com/docs/git-write-tree
     kind: reference
     note: "The command that turns an index into tree objects."
-  - title: "Git Internals — Plumbing and Porcelain"
+  - title: "Git Internals: Plumbing and Porcelain"
     url: https://git-scm.com/book/en/v2/Git-Internals-Plumbing-and-Porcelain
     kind: book
     note: "Why the commands in this lesson are shaped the way they are."
@@ -32,7 +32,7 @@ resources:
 
 ## A second index
 
-Everything in the last lesson was about `.git/index`. But nothing in Git insists on that path: the environment variable `GIT_INDEX_FILE` tells a command to use a different file as its index, and every index-aware command — `read-tree`, `update-index`, `write-tree`, `ls-files`, `status`, `commit` — honours it.
+Everything in the last lesson was about `.git/index`. But nothing in Git insists on that path: the environment variable `GIT_INDEX_FILE` tells a command to use a different file as its index, and every index-aware command (`read-tree`, `update-index`, `write-tree`, `ls-files`, `status`, `commit`) honours it.
 
 That turns the index from a fixed location into a scratch pad. You can build a snapshot that has no relationship to the working tree, write a tree from it, and leave the real staging area exactly as the person using the repository left it. Scripted commits, release automation, hooks that rewrite content, and the commit machinery of any tool that embeds Git all work this way.
 
@@ -50,7 +50,7 @@ $ git rev-parse HEAD~1:hours.md
 a73183460a2c58182234890e77c181ef946c474f
 ```
 
-Three tracked files, two commits, and the older version of `hours.md` noted down — we will use it as a building block.
+Three tracked files, two commits, and the older version of `hours.md` noted down: we will use it as a building block.
 
 ## Starting from nothing
 
@@ -64,7 +64,7 @@ $ GIT_INDEX_FILE=../alt.index git ls-files --stage | wc -l
 0
 ```
 
-`git read-tree --empty` writes an index with no entries at all. The file is 65 bytes: a twelve-byte header, no entries, and a trailing checksum. Nothing else in the repository changed, and the command was given its index as a one-shot environment assignment in front of the command name — the idiom to prefer, for reasons the last section of this lesson makes unpleasantly clear.
+`git read-tree --empty` writes an index with no entries at all. The file is 65 bytes: a twelve-byte header, no entries, and a trailing checksum. Nothing else in the repository changed, and the command was given its index as a one-shot environment assignment in front of the command name, the idiom to prefer, for reasons the last section of this lesson makes unpleasantly clear.
 
 ## Placing entries by hand
 
@@ -86,8 +86,8 @@ $ GIT_INDEX_FILE=../alt.index git ls-files --stage
 
 `git update-index --add --cacheinfo <mode>,<object>,<path>` puts one entry into the index. Three things it did not do are the point of this lesson:
 
-- it did not read the working tree — `notes.md` does not exist on disk;
-- it did not create an object — the blob for `notes.md` had to be written first with `git hash-object -w`;
+- it did not read the working tree: `notes.md` does not exist on disk;
+- it did not create an object: the blob for `notes.md` had to be written first with `git hash-object -w`;
 - it did not check whether the object exists at all, as the errors section below shows.
 
 The older three-argument form, `--cacheinfo <mode> <object> <path>`, does the same thing and is what you will see in scripts written before the comma form existed.
@@ -108,7 +108,7 @@ hours.md
 mill
 ```
 
-`git write-tree` reads the index and writes tree objects for it — one per directory level — returning the top-level tree's name. The tree it produced holds the old `hours.md` and a `notes.md` that exists nowhere on disk, and `ls` in the working tree shows what it always showed.
+`git write-tree` reads the index and writes tree objects for it (one per directory level) returning the top-level tree's name. The tree it produced holds the old `hours.md` and a `notes.md` that exists nowhere on disk, and `ls` in the working tree shows what it always showed.
 
 That is a snapshot assembled entirely out of object names. [[embedding-git]] is where this becomes a technique rather than a demonstration: a program that wants to commit something it generated never has to write that something to disk.
 
@@ -145,7 +145,7 @@ $ GIT_INDEX_FILE=../alt2.index git write-tree
 790372d88541eec006c3ad7a2c90872c4f2c257f
 ```
 
-`git read-tree HEAD` fills an index from a commit's tree — the whole snapshot, in one command, without touching the working tree. From there, `--force-remove` drops an entry whether or not the file exists on disk, and `--cacheinfo` replaces one: `hours.md` now points at the older blob. `git write-tree` turned that into `790372d8…`.
+`git read-tree HEAD` fills an index from a commit's tree: the whole snapshot, in one command, without touching the working tree. From there, `--force-remove` drops an entry whether or not the file exists on disk, and `--cacheinfo` replaces one: `hours.md` now points at the older blob. `git write-tree` turned that into `790372d8…`.
 
 ## Many entries at once
 
@@ -164,7 +164,7 @@ $ GIT_INDEX_FILE=../alt3.index git write-tree
 
 `--index-info` reads entries from standard input, one per line, as `<mode> SP <object> TAB <path>`. It is how a script places a thousand entries without a thousand processes, and it accepts a stage number too, which is where the conflict stages of the last lesson come from when a tool builds them deliberately.
 
-And look at the tree it produced: `790372d8…`, the same name the previous section arrived at by a completely different route. The two indexes were built in different orders, from different starting points, by different commands — but they ended up holding the same entries, and a tree is a function of its entries and nothing else. That is worth holding on to: there is no history, no timestamp and no order of assembly inside a tree object.
+And look at the tree it produced: `790372d8…`, the same name the previous section arrived at by a completely different route. The two indexes were built in different orders, from different starting points, by different commands, but they ended up holding the same entries, and a tree is a function of its entries and nothing else. That is worth holding on to: there is no history, no timestamp and no order of assembly inside a tree object.
 
 ## What the index does not check
 
@@ -192,9 +192,9 @@ Three behaviours, in order.
 
 `--cacheinfo` without `--add` refuses to create a new entry: `error: hours.md: cannot add to the index - missing --add option?`, then `fatal: git update-index: --cacheinfo cannot add hours.md`, exit status 128. Without `--add` the option can only modify an entry that is already there, which makes "replace this entry" and "add this entry" different requests.
 
-Then the index happily accepted `1111111111111111111111111111111111111111` — a well-formed object name that names nothing. `git update-index` does not look the object up. The index is a list of names, and checking that the names resolve is somebody else's job.
+Then the index happily accepted `1111111111111111111111111111111111111111`, a well-formed object name that names nothing. `git update-index` does not look the object up. The index is a list of names, and checking that the names resolve is somebody else's job.
 
-That somebody is `git write-tree`, which refused: `error: invalid object 100644 1111… for 'ghost.md'`, `fatal: git-write-tree: error building trees`, exit status 128. Unless you pass `--missing-ok`, which writes the tree anyway — and now the repository contains a tree pointing at an object that does not exist, which is exactly the `missing blob` that [[maintenance-and-integrity]] teaches `git fsck` to report. The option exists for tools that build trees before fetching their contents; using it by accident is how you manufacture damage.
+That somebody is `git write-tree`, which refused: `error: invalid object 100644 1111… for 'ghost.md'`, `fatal: git-write-tree: error building trees`, exit status 128. Unless you pass `--missing-ok`, which writes the tree anyway, and now the repository contains a tree pointing at an object that does not exist, which is exactly the `missing blob` that [[maintenance-and-integrity]] teaches `git fsck` to report. The option exists for tools that build trees before fetching their contents; using it by accident is how you manufacture damage.
 
 ## Two sharp edges
 
@@ -208,7 +208,7 @@ $ GIT_INDEX_FILE=../../alt3.index git ls-files --stage --full-name | wc -l
 $ cd ..
 ```
 
-A relative `GIT_INDEX_FILE` is resolved against the top of the working tree, not against the directory you are standing in. From inside `bakery/`, `../alt3.index` still found the file next to `book/`, and `../../alt3.index` — the path that is correct relative to `bakery/` — found nothing, which Git reports not as an error but as an empty index. A script that cds around and builds a relative index path per directory will silently get empty indexes. Use an absolute path, or accept that the relative one is anchored at the top level.
+A relative `GIT_INDEX_FILE` is resolved against the top of the working tree, not against the directory you are standing in. From inside `bakery/`, `../alt3.index` still found the file next to `book/`, and `../../alt3.index` (the path that is correct relative to `bakery/`) found nothing, which Git reports not as an error but as an empty index. A script that cds around and builds a relative index path per directory will silently get empty indexes. Use an absolute path, or accept that the relative one is anchored at the top level.
 
 The listing shows one entry rather than two for the same reason `git ls-files` always does: it lists the paths under the current directory, and `hours.md` is not under `bakery/`. `--full-name` makes it print the path from the top level, which is what a script wants.
 
@@ -228,7 +228,7 @@ $ unset GIT_INDEX_FILE
 $ git status --short
 ```
 
-The second edge is exporting the variable. Every subsequent Git command in that shell used the alternate index, including `git status`, which compared a working tree containing three files against an index containing two unrelated ones and reported deletions, additions and untracked directories in a heap. Nothing was broken — `unset` brought everything back — but a `git commit` run in that state would have committed the alternate index without a word of complaint.
+The second edge is exporting the variable. Every subsequent Git command in that shell used the alternate index, including `git status`, which compared a working tree containing three files against an index containing two unrelated ones and reported deletions, additions and untracked directories in a heap. Nothing was broken (`unset` brought everything back) but a `git commit` run in that state would have committed the alternate index without a word of complaint.
 
 Prefix the variable onto the single command that needs it. If a script must export it, export it in a subshell.
 
@@ -252,7 +252,7 @@ title: Build an index out of object names
 goal: |
   Work in `~/lab/index-and-tree-plumbing/altbuild/book`.
 
-  Build an index in the file `~/lab/index-and-tree-plumbing/altbuild/custom.index`, starting from empty, holding exactly two entries: `hours.md` as it was in the first commit, and `bakery/bread.md` as it is now — both ordinary files.
+  Build an index in the file `~/lab/index-and-tree-plumbing/altbuild/custom.index`, starting from empty, holding exactly two entries: `hours.md` as it was in the first commit, and `bakery/bread.md` as it is now, both ordinary files.
 
   Write the tree that index produces into `~/lab/index-and-tree-plumbing/altbuild/tree.txt`. Leave the repository's own index and working tree alone.
 hints:
@@ -424,33 +424,33 @@ solution: |
 id: alt-what-cacheinfo-reads
 question: "`git update-index --add --cacheinfo 100644,<object>,notes.md` succeeded, and there is no `notes.md` anywhere on disk. How?"
 options:
-  - text: "`--cacheinfo` places an entry from the values you give it — it never reads the working tree, and the path need not exist"
+  - text: "`--cacheinfo` places an entry from the values you give it: it never reads the working tree, and the path need not exist"
     correct: true
   - text: "Git created an empty `notes.md` as a side effect"
   - text: "The entry is provisional until a file appears at that path"
   - text: "It read the file from the object store and wrote it out"
 explain: |
-  An index entry is a mode, an object name, a stage and a path. `--cacheinfo` is the command that writes one of those directly, which is why it works for paths that have never been checked out — and why building a tree for content that exists only in the object store takes three commands and no filesystem.
+  An index entry is a mode, an object name, a stage and a path. `--cacheinfo` is the command that writes one of those directly, which is why it works for paths that have never been checked out, and why building a tree for content that exists only in the object store takes three commands and no filesystem.
 ```
 
 ```quiz
 id: alt-same-tree
-question: "Two alternate indexes were built in different orders — one from `read-tree HEAD` then edits, one from empty then `--index-info` — and both produced the tree `790372d8…`. Why the same name?"
+question: "Two alternate indexes were built in different orders (one from `read-tree HEAD` then edits, one from empty then `--index-info`) and both produced the tree `790372d8…`. Why the same name?"
 options:
   - text: "A tree is a function of its entries alone: same modes, names and paths, same tree object"
     correct: true
   - text: "Git cached the first tree and reused its name"
   - text: "`write-tree` names trees after the commit they were derived from"
-  - text: "Coincidence — tree names collide often for small trees"
+  - text: "Coincidence: tree names collide often for small trees"
 explain: |
-  Tree objects record sorted entries and nothing else: no order of assembly, no timestamps, no provenance. Two indexes holding the same entries are the same snapshot, and content addressing makes that identity visible as an identical object name — the same property that lets a fetch skip objects the other side already has.
+  Tree objects record sorted entries and nothing else: no order of assembly, no timestamps, no provenance. Two indexes holding the same entries are the same snapshot, and content addressing makes that identity visible as an identical object name, the same property that lets a fetch skip objects the other side already has.
 ```
 
 ```quiz
 id: alt-missing-ok
 question: "What does `git write-tree --missing-ok` do that plain `git write-tree` refuses?"
 options:
-  - text: "It writes the tree even though an entry names an object the repository does not have — producing exactly the damage `git fsck` calls a missing object"
+  - text: "It writes the tree even though an entry names an object the repository does not have: producing exactly the damage `git fsck` calls a missing object"
     correct: true
   - text: "It skips entries whose files are missing from the working tree"
   - text: "It writes the tree without verifying the index's checksum"
@@ -469,5 +469,5 @@ options:
   - text: "The repository's real index is deleted when the variable is set"
   - text: "Only plumbing commands honour it, so the risk is limited to scripts"
 explain: |
-  Every index-aware command honours the variable, porcelain included, which is the whole point — and the reason to write it as a one-shot prefix on the single command that needs it. A `git commit` run with a stray alternate index does not warn you; it simply commits what the index says.
+  Every index-aware command honours the variable, porcelain included, which is the whole point, and the reason to write it as a one-shot prefix on the single command that needs it. A `git commit` run with a stray alternate index does not warn you; it simply commits what the index says.
 ```

@@ -1,7 +1,7 @@
 ---
 id: reading-a-dts
 title: "Reading a .d.ts"
-summary: "A declaration file is a library's API written in one place — every exported type, the shape of every argument, the return of every function — so learning to read one is learning to read any package's surface without opening its source. This lesson reads a slice of esbuild's real hand-written `.d.ts`, then emits a small library's declaration and maps it line by line: the union that lists allowed values, the `?` that marks an optional, and why a `type` has no `declare` but a `function` does."
+summary: "A declaration file is a library's API written in one place (every exported type, the shape of every argument, the return of every function), so learning to read one is learning to read any package's surface without opening its source. This lesson reads a slice of esbuild's real hand-written `.d.ts`, then emits a small library's declaration and maps it line by line: the union that lists allowed values, the `?` that marks an optional, and why a `type` has no `declare` but a `function` does."
 minutes: 26
 objectives:
   - "Read exported types, functions and classes from a real `.d.ts`"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Library Structures"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/library-structures.html
     kind: docs
-    note: "How real packages lay out their declarations — a module, a global, a UMD hybrid. Useful background for reading a `.d.ts` you did not write; the writing side is [[typing-an-untyped-library]]."
+    note: "How real packages lay out their declarations (a module, a global, a UMD hybrid). Useful background for reading a `.d.ts` you did not write; the writing side is [[typing-an-untyped-library]]."
   - title: "esbuild API documentation"
     url: https://esbuild.github.io/api/
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## A package's surface, in one file
 
-When you install a typed library, the compiler learns its API from a `.d.ts` the package ships — not from running the code, not from reading the implementation, just from the declaration file. So the declaration file is the one document that holds the whole public surface. Reading it is a skill worth practising, because it answers "what can I call, and with what?" faster than any tutorial.
+When you install a typed library, the compiler learns its API from a `.d.ts` the package ships, not from running the code, not from reading the implementation, just from the declaration file. So the declaration file is the one document that holds the whole public surface. Reading it is a skill worth practising, because it answers "what can I call, and with what?" faster than any tutorial.
 
 Here is the top of a real one: `esbuild`'s `main.d.ts`, exactly as it ships. It opens with a run of union types:
 
@@ -53,7 +53,7 @@ Further down sits an exported function, with the doc comment the library author 
 export declare function transform<T extends TransformOptions>(input: string | Uint8Array, options?: SameShape<TransformOptions, T>): Promise<TransformResult<T>>
 ```
 
-Read it in pieces. The name is `transform`. The first parameter `input` is `string | Uint8Array` — you may pass source text or raw bytes. The second, `options?`, has a `?`, so it is optional. The return is `Promise<TransformResult<T>>` — it is async, and resolves to a transform result. You now know how to call `transform` without having read one line of its implementation. That is what a declaration file is for.
+Read it in pieces. The name is `transform`. The first parameter `input` is `string | Uint8Array`: you may pass source text or raw bytes. The second, `options?`, has a `?`, so it is optional. The return is `Promise<TransformResult<T>>`: it is async, and resolves to a transform result. You now know how to call `transform` without having read one line of its implementation. That is what a declaration file is for.
 
 ## Reading one you emitted
 
@@ -114,18 +114,18 @@ export declare class Swatch {
 
 Every line of that file maps to a fact about the API:
 
-- `export type Space = "rgb" | "hsl";` — `Space` is one of two strings. Anywhere the library wants a `Space`, those are your only choices.
-- `interface Color` — a `Color` has a `space`, a `values` tuple of exactly three numbers, and an **optional** `alpha` (the `?`). You can build a `Color` with or without `alpha`.
-- `export declare function mix(a: Color, b: Color, weight?: number): Color;` — `mix` takes two colors and an optional `weight`, and returns a `Color`. The body is gone; the signature is all a caller needs.
-- `export declare class Swatch` — a class you construct with a `Color`, holding a `readonly color` and a `css` getter that returns a `string`.
+- `export type Space = "rgb" | "hsl";`: `Space` is one of two strings. Anywhere the library wants a `Space`, those are your only choices.
+- `interface Color`: a `Color` has a `space`, a `values` tuple of exactly three numbers, and an **optional** `alpha` (the `?`). You can build a `Color` with or without `alpha`.
+- `export declare function mix(a: Color, b: Color, weight?: number): Color;`: `mix` takes two colors and an optional `weight`, and returns a `Color`. The body is gone; the signature is all a caller needs.
+- `export declare class Swatch`: a class you construct with a `Color`, holding a `readonly color` and a `css` getter that returns a `string`.
 
-Notice how the source shrank. The `mix` body — the `blend` helper, the arithmetic — is nowhere in the `.d.ts`. The `Swatch` constructor's parameter property `public readonly color` became two lines: a `readonly color: Color` member and a plain `constructor(color: Color)`. The declaration keeps the *shape* and discards the *how*.
+Notice how the source shrank. The `mix` body (the `blend` helper, the arithmetic) is nowhere in the `.d.ts`. The `Swatch` constructor's parameter property `public readonly color` became two lines: a `readonly color: Color` member and a plain `constructor(color: Color)`. The declaration keeps the *shape* and discards the *how*.
 
 ```quiz
 id: read-optional
 question: "In the declaration `export declare function mix(a: Color, b: Color, weight?: number): Color;`, what does the `?` on `weight` tell a caller?"
 options:
-  - text: "`weight` is optional — you may call `mix(a, b)` with no third argument"
+  - text: "`weight` is optional: you may call `mix(a, b)` with no third argument"
     correct: true
   - "`weight` might be `null` at runtime"
   - "`weight` is a private parameter"
@@ -135,9 +135,9 @@ explain: "A `?` on a parameter marks it optional. The caller can leave it off en
 
 ## Why some lines say declare and some do not
 
-Look again at the emitted file. `type Space` and `interface Color` have **no** `declare`. `function mix` and `class Swatch` **do**. That split is not noise — it is the deepest thing a `.d.ts` tells you.
+Look again at the emitted file. `type Space` and `interface Color` have **no** `declare`. `function mix` and `class Swatch` **do**. That split is not noise: it is the deepest thing a `.d.ts` tells you.
 
-A `type` and an `interface` are *purely* type-level. They have no existence at runtime at all, so there is no runtime value to "declare the type of" — the line *is* the whole thing. A `function` and a `class`, on the other hand, are real runtime values; `declare` is the word that says "a value named `mix` exists at runtime, and here is its type, but this file does not define it." So the presence of `declare` marks exactly the entries that correspond to something you can hold, call, or `new` at runtime, versus the entries that exist only to be checked against.
+A `type` and an `interface` are *purely* type-level. They have no existence at runtime at all, so there is no runtime value to "declare the type of": the line *is* the whole thing. A `function` and a `class`, on the other hand, are real runtime values; `declare` is the word that says "a value named `mix` exists at runtime, and here is its type, but this file does not define it." So the presence of `declare` marks exactly the entries that correspond to something you can hold, call, or `new` at runtime, versus the entries that exist only to be checked against.
 
 ```quiz
 id: read-declare-split
@@ -155,7 +155,7 @@ explain: "`declare` introduces the type of a runtime value defined elsewhere. Fu
 - **Skipping the union types at the top.** They are the allowed values for the arguments below. Reading them first makes every signature underneath clearer.
 - **Reading past a `?`.** An optional member or parameter changes how you call the API. Missing one leads to passing arguments that were never required.
 - **Expecting to find implementations.** A `.d.ts` has signatures only. If you need to know *how* something works, read the source; the declaration tells you only *what*.
-- **Assuming every entry has `declare`.** Types and interfaces never do. Only the runtime values — functions, classes, `const`s, `var`s — carry it.
+- **Assuming every entry has `declare`.** Types and interfaces never do. Only the runtime values (functions, classes, `const`s, `var`s) carry it.
 ```
 
 ## Practice
@@ -201,7 +201,7 @@ solution: |
 id: read-map-signature
 title: Read a function's return from its declaration
 goal: |
-  Still in `~/lab/declaration-files/reading`, write `clamp.ts` exporting `export function clamp(n: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, n)) }`. Emit its declaration, then confirm the declaration shows the full signature with the three number parameters and a `number` return — and no body.
+  Still in `~/lab/declaration-files/reading`, write `clamp.ts` exporting `export function clamp(n: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, n)) }`. Emit its declaration, then confirm the declaration shows the full signature with the three number parameters and a `number` return, and no body.
 
   A grep for the signature should print:
 

@@ -1,0 +1,621 @@
+id: input-and-output-exam
+title: "[[input-and-output]] exam: Input and output"
+intro: |
+  The questions ask you to trace programs that read standard input, arguments and files, predict what they write to files, to standard output and to standard error, and say which exit code they end with. The practical part asks you to make a spending tally read its file and fail properly, and to write a small journal that adds to a file and lists it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-stdin-default
+    question: "You start a program with `cargo run`, with no `|` and no `<`. Where does its standard input come from, and where does its standard output go?"
+    options:
+      - text: From the keyboard, and to the screen
+        correct: true
+      - From `src/main.rs`, and to the screen
+      - From the keyboard, and into a file called `stdout`
+      - Nowhere, until the program opens a file
+    explain: "Unless something redirects them, standard input is the keyboard and standard output the screen, both through the terminal."
+
+  - id: e-predict-read-line-len
+    question: |
+      What does this program print when it is run as `printf 'Kofi\n' | cargo run -q`?
+
+      ```rust
+      use std::io;
+
+      fn main() {
+          let mut name = String::new();
+          io::stdin().read_line(&mut name).expect("could not read a line");
+          println!("{}", name.len());
+          println!("{}", name.trim().len());
+      }
+      ```
+    options:
+      - text: "`5`, then `4`"
+        correct: true
+      - "`4`, then `4`"
+      - "`5`, then `5`"
+      - "`4`, then `3`"
+    explain: "`read_line` keeps the line break, so the line is `\"Kofi\\n\"`, 5 bytes. `trim` removes it, leaving 4."
+
+  - id: e-end-of-input
+    question: "A program calls `io::stdin().read_line(&mut line)` when the input has already ended. What does it give back?"
+    options:
+      - text: "`Ok(0)`: it read nothing"
+        correct: true
+      - "An `Err` that says the input ended"
+      - "`Ok(1)`, for the line break"
+      - It waits for ever for another line
+    explain: "End of input is not an error: `read_line` reads 0 bytes. A loop checks for 0 and stops."
+
+  - id: e-ctrl-d
+    question: "A program reads lines from the keyboard until the input ends. How do you end it, so that it goes on to print its result?"
+    options:
+      - text: "Press Ctrl+D at the start of a line"
+        correct: true
+      - "Press Ctrl+C"
+      - "Press Enter on an empty line"
+      - "Type `exit`"
+    explain: "Ctrl+D ends the input, and the program carries on. Ctrl+C stops the program itself, so it prints nothing more. An empty line is just a line."
+
+  - id: e-predict-nonblank-lines
+    question: |
+      What does this program print when it is run as `printf 'a\n  \nb\n\nc' | cargo run -q`?
+
+      ```rust
+      use std::io;
+
+      fn main() -> io::Result<()> {
+          let mut count = 0;
+          for line in io::stdin().lines() {
+              let line = line?;
+              if !line.trim().is_empty() {
+                  count += 1;
+              }
+          }
+          println!("{count}");
+          Ok(())
+      }
+      ```
+    options:
+      - text: "`3`"
+        correct: true
+      - "`5`"
+      - "`2`"
+      - "`4`"
+    explain: "The five lines are `a`, two spaces, `b`, an empty one and `c`. The two blank ones are empty after `trim`, so 3 are counted; `c` counts though it has no line break after it."
+
+  - id: e-pipe
+    question: "What does the `|` do in `printf 'tea\\n' | cargo run`?"
+    options:
+      - text: "It connects the standard output of `printf` to the standard input of the program"
+        correct: true
+      - "It saves what `printf` prints in a file called `cargo`"
+      - "It runs the two commands one after the other, unconnected"
+      - "It sends the program's output to `printf`"
+    explain: "A pipe joins one command's output to the next one's input. When `printf` finishes, the program sees the end of input."
+
+  - id: e-predict-args
+    question: |
+      What does this program print when it is run as `cargo run -q -- one "two three"`?
+
+      ```rust
+      use std::env;
+
+      fn main() {
+          let args: Vec<String> = env::args().collect();
+          println!("{} {}", args.len(), args[args.len() - 1]);
+      }
+      ```
+    options:
+      - text: "`3 two three`"
+        correct: true
+      - "`4 three`"
+      - "`2 two three`"
+      - "`3 \"two three\"`"
+    explain: "The arguments are the program, `one` and `two three`: the quotes keep two words together, and the shell removes them."
+
+  - id: e-args-zero
+    question: "You run a program as `./target/debug/convert 12 km`. What is in `args[0]`?"
+    options:
+      - text: "`\"./target/debug/convert\"`"
+        correct: true
+      - "`\"12\"`"
+      - "`\"convert 12 km\"`"
+      - "Nothing; the list starts at `args[1]`"
+    explain: "The first argument is always the program, as it was started. The words you typed start at index 1."
+
+  - id: e-dashdash
+    kind: command
+    question: "Run the program in the current folder through Cargo, giving it the one argument `--verbose`."
+    accept: [cargo run -- --verbose]
+    pattern: '^cargo run( -q)? -- --verbose$'
+
+  - id: e-predict-unwrap-or-args
+    question: |
+      What does this program print when it is run as `cargo run -q -- 3 four`?
+
+      ```rust
+      use std::env;
+
+      fn main() {
+          let args: Vec<String> = env::args().collect();
+          let total: u32 = args[1].parse().unwrap_or(0) + args[2].parse().unwrap_or(0);
+          println!("{total}");
+      }
+      ```
+    options:
+      - text: "`3`"
+        correct: true
+      - "`7`"
+      - "A panic, because `four` is not a number"
+      - "`34`"
+    explain: "`\"four\"` does not parse, so `unwrap_or` gives 0, and 3 + 0 is 3. Nothing panics."
+
+  - id: e-args-are-text
+    question: "`if args[1] == 5 { ... }` does not build. Why?"
+    options:
+      - text: "Every argument is a `String`, and rustc cannot compare a `String` with a number (E0277)"
+        correct: true
+      - "`args[1]` might not exist, and rustc checks that"
+      - "`==` cannot be used inside `if`"
+      - "Arguments can only be compared with `args[0]`"
+    explain: "Arguments are text. `parse` it into a number first, then compare."
+
+  - id: e-predict-kind
+    question: |
+      `menu.txt` holds two lines, `soup` and `bread`, and `src` is a folder. What does this program print?
+
+      ```rust
+      use std::fs;
+
+      fn main() {
+          let names = ["menu.txt", "src"];
+          for name in names {
+              match fs::read_to_string(name) {
+                  Ok(text) => println!("{name}: {} lines", text.lines().count()),
+                  Err(error) => println!("{name}: {:?}", error.kind()),
+              }
+          }
+      }
+      ```
+    options:
+      - text: "`menu.txt: 2 lines`, then `src: IsADirectory`"
+        correct: true
+      - "`menu.txt: 2 lines`, then `src: NotFound`"
+      - "`menu.txt: 2 lines`, then `src: 1 lines`"
+      - "`menu.txt: 2 lines`, then a panic"
+    explain: "A folder is there but is not a file, so reading it fails with the kind `IsADirectory`. `{:?}` prints the variant's name."
+
+  - id: e-missing-display
+    question: "`fs::read_to_string(\"nope.txt\")` fails because there is no such file, and the program prints the error with `{}`. What does it print?"
+    options:
+      - text: "`No such file or directory (os error 2)`"
+        correct: true
+      - "`NotFound`"
+      - "`Os { code: 2, kind: NotFound, message: \"No such file or directory\" }`"
+      - "An empty line, since the file has no text"
+    explain: "`{}` prints the operating system's sentence. `{:?}` on the error prints the struct, and `{:?}` on `error.kind()` prints `NotFound`."
+
+  - id: e-relative-path
+    question: "You are in `/home/learner` and run a program that reads `lab/data.txt`. Which file does it open?"
+    options:
+      - text: "`/home/learner/lab/data.txt`"
+        correct: true
+      - "`/lab/data.txt`"
+      - "The `lab/data.txt` next to the program's file in `target/debug`"
+      - "`/home/learner/data.txt`"
+    explain: "A relative path starts from the working directory, the folder the program was started in."
+
+  - id: e-bufread-import
+    question: "`BufReader::new(file).lines()` fails with E0599, \"no method named `lines` found for struct `BufReader<R>`\". What is missing?"
+    options:
+      - text: "`use std::io::BufRead;`, the trait that gives `lines()`"
+        correct: true
+      - "`let mut` on the reader"
+      - "A `?` after `lines()`"
+      - "`use std::fs::File;`"
+    explain: "`lines()` comes from the `BufRead` trait, and a trait's methods can only be called when its name is in scope."
+
+  - id: e-when-bufreader
+    question: "When is reading a file with `File::open` and a `BufReader` better than `fs::read_to_string`?"
+    options:
+      - text: "When the file may be too large to hold in memory, or the program can stop before the end"
+        correct: true
+      - "Always: `fs::read_to_string` is only for practice"
+      - "When the file has only one line"
+      - "When the file might not be there"
+    explain: "A `BufReader` holds one piece of the file at a time. Both ways give an `Err` for a missing file."
+
+  - id: e-predict-append
+    question: |
+      There is no `colours.txt` before the program runs. What does it print?
+
+      ```rust
+      use std::fs::{self, OpenOptions};
+      use std::io::{self, Write};
+
+      fn main() -> io::Result<()> {
+          fs::write("colours.txt", "red\n")?;
+          let mut file = OpenOptions::new().append(true).open("colours.txt")?;
+          writeln!(file, "blue")?;
+          println!("{:?}", fs::read_to_string("colours.txt")?);
+          Ok(())
+      }
+      ```
+    options:
+      - text: "`\"red\\nblue\\n\"`"
+        correct: true
+      - "`\"blue\\n\"`"
+      - "`\"red\\n\"`"
+      - "An error, because `append` cannot open a file without `create`"
+    explain: "`fs::write` makes the file with `red`. By then it exists, so `append` alone can open it, and `writeln!` adds `blue` at the end."
+
+  - id: e-predict-write-macro
+    question: |
+      What does this program print?
+
+      ```rust
+      use std::fs::{self, File};
+      use std::io::{self, Write};
+
+      fn main() -> io::Result<()> {
+          let mut file = File::create("seats.txt")?;
+          for seat in 1..=3 {
+              write!(file, "{seat},")?;
+          }
+          println!("{:?}", fs::read_to_string("seats.txt")?);
+          Ok(())
+      }
+      ```
+    options:
+      - text: "`\"1,2,3,\"`"
+        correct: true
+      - "`\"1,\\n2,\\n3,\\n\"`"
+      - "`\"3,\"`"
+      - "`\"1,2,3\"`"
+    explain: "`write!` adds no line break, and each write goes on after the last one in the same open file."
+
+  - id: e-predict-append-no-create
+    question: |
+      There is no `diary.txt`. What does `cargo run -q; echo $?` print?
+
+      ```rust
+      use std::fs::OpenOptions;
+      use std::io::{self, Write};
+
+      fn main() -> io::Result<()> {
+          let mut file = OpenOptions::new().append(true).open("diary.txt")?;
+          writeln!(file, "dear diary")?;
+          println!("written");
+          Ok(())
+      }
+      ```
+    options:
+      - text: "`Error: Os { code: 2, kind: NotFound, message: \"No such file or directory\" }`, then `1`"
+        correct: true
+      - "`written`, then `0`"
+      - "`written`, then `1`"
+      - "A panic, then `101`"
+    explain: "Without `.create(true)`, appending to a missing file fails. The `?` returns the error from `main`, Rust prints it after `Error:`, and the exit code is 1."
+
+  - id: e-create-truncates
+    question: "`list.txt` holds ten lines. A program runs `let file = File::create(\"list.txt\")?;` and then ends without writing anything. What does `list.txt` hold now?"
+    options:
+      - text: Nothing; it is empty
+        correct: true
+      - The same ten lines
+      - The ten lines and an empty one
+      - It is deleted
+    explain: "`File::create` truncates a file that is there the moment it opens it. To keep what a file holds, open it with `append`."
+
+  - id: e-predict-exitcode
+    question: |
+      What does `cargo run -q; echo $?` print?
+
+      ```rust
+      use std::process::ExitCode;
+
+      fn main() -> ExitCode {
+          println!("checking");
+          ExitCode::from(4)
+      }
+      ```
+    options:
+      - text: "`checking`, then `4`"
+        correct: true
+      - "`checking`, then `0`"
+      - "`checking`, then `1`"
+      - "`4` only"
+    explain: "`main` gives back the exit code 4, and `$?` shows it. The `println!` ran before."
+
+  - id: e-predict-stderr
+    question: |
+      What appears on the screen after `cargo run -q > answer.txt`, and what is in `answer.txt`?
+
+      ```rust
+      fn main() {
+          eprintln!("loading");
+          println!("42");
+          eprintln!("done");
+      }
+      ```
+    options:
+      - text: "The screen shows `loading` and `done`; `answer.txt` holds `42`"
+        correct: true
+      - "The screen shows `42`; `answer.txt` holds `loading` and `done`"
+      - "The screen shows nothing; `answer.txt` holds all three lines"
+      - "The screen shows all three lines; `answer.txt` is empty"
+    explain: "`>` sends standard output, the `println!`, into the file. Standard error, the `eprintln!`s, still goes to the screen."
+
+  - id: e-panic-code
+    question: "A Rust program panics. What does `echo $?` print straight after it?"
+    options:
+      - text: "`101`"
+        correct: true
+      - "`1`"
+      - "`0`"
+      - "`2`"
+    explain: "A panic always ends a Rust program with 101. Returning an `Err` from `main` gives 1."
+
+  - id: e-usage-code
+    question: "A program is run with an argument missing. What should it do?"
+    options:
+      - text: "Print a usage message on standard error and end with exit code 2"
+        correct: true
+      - "Print a usage message on standard output and end with exit code 0"
+      - "Panic, so that the exit code is 101"
+      - "Print nothing and end with exit code 0"
+    explain: "By the usual habit, 2 means used wrongly. The message is for a person, so it goes to standard error, out of the way of any results."
+
+practical:
+  intro: The checks run your programs with arguments and files, as the lessons' checks did, and look at standard output, standard error and the exit code separately. Your projects are in `~/lab/input-and-output/exam`.
+  tasks:
+    - id: p-tally
+      title: A tally that reads its file
+      goal: |
+        `~/lab/input-and-output/exam/tally` adds up a month's spending by category, one `category amount` per line, and prints each category's total in order. Its spending is written in the code. Make it read the spending from the file named in its only argument instead: `cargo run -- march.txt` prints `bus: 2`, `food: 50` and `rent: 450`. And make it fail properly:
+
+        - Empty lines are skipped quietly. Any other line that is not a category and a whole amount is skipped with `tally: skipped line N: ` and the line in quotes on standard error, where `N` counts from 1; the totals of the other lines are still printed, and the exit code is 1.
+        - A file that cannot be read: `tally: cannot read NAME: ` and the error on standard error, nothing on standard output, exit code 1.
+        - Not exactly one argument: `usage: tally FILE` on standard error, exit code 2.
+        - Otherwise the exit code is 0.
+
+        The build has no warnings.
+      hints:
+        - "`fn main() -> ExitCode`, with `use std::process::ExitCode;`, and a `match` on `fs::read_to_string(name)`."
+        - "Loop with `for (index, line) in text.lines().enumerate()`, and print a skipped line with `{line:?}` to get its quotes."
+        - "Remember a skipped line in a `mut` flag, and choose the exit code after the totals are printed."
+      folder: /home/learner/lab/input-and-output/exam/tally
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: A good file prints its totals in order and ends with 0
+          run: |
+            cd /home/learner/lab/input-and-output/exam/tally && printf 'food 12\nrent 450\n\nfood 30\nbus 2\nfood 8\n' > march.txt
+            sy-run . march.txt; echo "exit code $?"
+          expect: |-
+            bus: 2
+            food: 50
+            rent: 450
+            exit code 0
+        - name: Bad lines are skipped, the rest are totalled, and the exit code is 1
+          run: |
+            cd /home/learner/lab/input-and-output/exam/tally && printf 'food 12\nbus two\nrent 450\nlunch\n' > april.txt
+            sy-run . april.txt; echo "exit code $?"
+          expect: |-
+            food: 12
+            rent: 450
+            exit code 1
+        - name: Each skipped line is named on standard error
+          run: |
+            cd /home/learner/lab/input-and-output/exam/tally && printf 'food 12\nbus two\nrent 450\nlunch\n' > april.txt
+            sy-build . > /dev/null && ./target/debug/tally april.txt 2>&1 > /dev/null
+          expect: |-
+            tally: skipped line 2: "bus two"
+            tally: skipped line 4: "lunch"
+        - name: A missing file ends with 1 and says so on standard error
+          run: |
+            cd /home/learner/lab/input-and-output/exam/tally && sy-run . no-such-file.txt; echo "exit code $?"
+            sy-build . > /dev/null && ./target/debug/tally no-such-file.txt 2>&1 > /dev/null
+          expect: |-
+            exit code 1
+            tally: cannot read no-such-file.txt: No such file or directory (os error 2)
+        - name: No argument ends with 2 and the usage message on standard error
+          run: |
+            cd /home/learner/lab/input-and-output/exam/tally && sy-run .; echo "exit code $?"
+            sy-build . > /dev/null && ./target/debug/tally 2>&1 > /dev/null
+          expect: |-
+            exit code 2
+            usage: tally FILE
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/input-and-output/exam/tally
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/input-and-output/exam/tally
+        cat > src/main.rs <<'RS'
+        use std::collections::BTreeMap;
+        use std::env;
+        use std::fs;
+        use std::process::ExitCode;
+
+        // adds up a month's spending by category; each line is a category and a whole amount in euros
+        fn main() -> ExitCode {
+            let args: Vec<String> = env::args().collect();
+            if args.len() != 2 {
+                eprintln!("usage: tally FILE");
+                return ExitCode::from(2);
+            }
+            let name = &args[1];
+            let text = match fs::read_to_string(name) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("tally: cannot read {name}: {error}");
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            let mut totals: BTreeMap<String, u32> = BTreeMap::new();
+            let mut skipped = false;
+            for (index, line) in text.lines().enumerate() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let words: Vec<&str> = line.split_whitespace().collect();
+                if words.len() != 2 {
+                    eprintln!("tally: skipped line {}: {line:?}", index + 1);
+                    skipped = true;
+                    continue;
+                }
+                let Ok(amount) = words[1].parse::<u32>() else {
+                    eprintln!("tally: skipped line {}: {line:?}", index + 1);
+                    skipped = true;
+                    continue;
+                };
+                *totals.entry(words[0].to_string()).or_insert(0) += amount;
+            }
+
+            for (category, total) in &totals {
+                println!("{category}: {total}");
+            }
+            if skipped {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        RS
+        cargo run -- march.txt
+
+    - id: p-journal
+      title: A journal in a file
+      goal: |
+        `~/lab/input-and-output/exam/journal` is a stub. Write a journal that keeps its entries in `journal.txt`, in the folder it is run from:
+
+        - `journal add TEXT` adds `TEXT` as a new line at the end of `journal.txt`, making the file when there is none, and prints `added: TEXT`. An entry of several words is one argument, in quotes.
+        - `journal list` prints every entry, numbered from 1, as `1. TEXT`. When there is no `journal.txt`, or it is empty, it prints `the journal is empty`.
+        - Anything else, such as no arguments, `journal add` with no text or a command it does not know: `usage: journal add TEXT | journal list` on standard error, exit code 2.
+        - When `journal.txt` cannot be read or written for any other reason, it prints a message that starts with `journal: ` on standard error and ends with exit code 1.
+
+        Otherwise the exit code is 0, and the build has no warnings.
+      hints:
+        - "`if args.len() == 3 && args[1] == \"add\" { ... } else if args.len() == 2 && args[1] == \"list\" { ... } else { ... }`; a `String` compares with `==` to a text in quotes."
+        - "Put the appending in a function that returns `io::Result<()>`, so that `?` works in it, and `match` on what it gives back in `main`."
+        - "For `list`, a missing journal is not an error: when `error.kind()` is `ErrorKind::NotFound`, carry on with an empty `String`."
+      folder: /home/learner/lab/input-and-output/exam/journal
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: Two entries are added and listed with their numbers
+          run: |
+            cd /home/learner/lab/input-and-output/exam/journal && rm -rf journal.txt
+            sy-run . add 'bought a bike'
+            sy-run . add 'rode to the lake'
+            sy-run . list; echo "exit code $?"
+          expect: |-
+            added: bought a bike
+            added: rode to the lake
+            1. bought a bike
+            2. rode to the lake
+            exit code 0
+        - name: The entries are kept in journal.txt, one per line
+          run: |
+            cd /home/learner/lab/input-and-output/exam/journal && rm -rf journal.txt
+            sy-run . add 'first entry' > /dev/null
+            sy-run . add 'second entry' > /dev/null
+            cat journal.txt
+          expect: |-
+            first entry
+            second entry
+        - name: With no journal, list says it is empty
+          run: |
+            cd /home/learner/lab/input-and-output/exam/journal && rm -rf journal.txt
+            sy-run . list; echo "exit code $?"
+          expect: |-
+            the journal is empty
+            exit code 0
+        - name: Wrong use ends with 2, with the usage message on standard error
+          run: |
+            cd /home/learner/lab/input-and-output/exam/journal
+            sy-run .; echo "exit code $?"
+            sy-run . add; echo "exit code $?"
+            sy-run . remove 1; echo "exit code $?"
+            sy-build . > /dev/null && ./target/debug/journal 2>&1 > /dev/null
+          expect: |-
+            exit code 2
+            exit code 2
+            exit code 2
+            usage: journal add TEXT | journal list
+        - name: A journal that cannot be read ends with 1 and a journal message
+          run: |
+            cd /home/learner/lab/input-and-output/exam/journal && rm -rf journal.txt && mkdir journal.txt
+            sy-run . list; echo "exit code $?"
+            sy-build . > /dev/null && ./target/debug/journal list 2>&1 > /dev/null | grep -c '^journal: '
+            rmdir journal.txt
+          expect: |-
+            exit code 1
+            1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/input-and-output/exam/journal
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/input-and-output/exam/journal
+        cat > src/main.rs <<'RS'
+        use std::env;
+        use std::fs::{self, OpenOptions};
+        use std::io::{self, ErrorKind, Write};
+        use std::process::ExitCode;
+
+        const JOURNAL: &str = "journal.txt";
+
+        // adds `text` as a line at the end of the journal, and makes the journal when there is none
+        fn append(text: &str) -> io::Result<()> {
+            let mut file = OpenOptions::new().append(true).create(true).open(JOURNAL)?;
+            writeln!(file, "{text}")?;
+            Ok(())
+        }
+
+        // a journal kept in journal.txt in the working directory:
+        //   journal add TEXT   adds TEXT as a new entry at the end
+        //   journal list       prints every entry, numbered from 1
+        fn main() -> ExitCode {
+            let args: Vec<String> = env::args().collect();
+            if args.len() == 3 && args[1] == "add" {
+                match append(&args[2]) {
+                    Ok(()) => println!("added: {}", args[2]),
+                    Err(error) => {
+                        eprintln!("journal: cannot write {JOURNAL}: {error}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            } else if args.len() == 2 && args[1] == "list" {
+                let text = match fs::read_to_string(JOURNAL) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        if error.kind() != ErrorKind::NotFound {
+                            eprintln!("journal: cannot read {JOURNAL}: {error}");
+                            return ExitCode::FAILURE;
+                        }
+                        String::new()
+                    }
+                };
+                if text.lines().count() == 0 {
+                    println!("the journal is empty");
+                }
+                for (index, entry) in text.lines().enumerate() {
+                    println!("{}. {entry}", index + 1);
+                }
+            } else {
+                eprintln!("usage: journal add TEXT | journal list");
+                return ExitCode::from(2);
+            }
+            ExitCode::SUCCESS
+        }
+        RS
+        cargo run -- add 'started a journal'
+        cargo run -- list

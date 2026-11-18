@@ -1,0 +1,358 @@
+id: reassignment-and-scaling-exam
+title: "[[reassignment-and-scaling]] exam: Reassignment and scaling"
+intro: |
+  The theory part asks why and how partitions move, about kafka-reassign-partitions.sh and its throttles, log directories and cordoning, leadership and racks after a move, decommissioning and balancing tools, and how other systems add and remove capacity. The practical part uses the three-node cluster: give node 3 its share of a topic, raise a replication factor, and stop a throttled move cleanly.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-new-broker
+    question: 'A broker joins a busy cluster. What does it hold if nobody acts?'
+    options:
+      - 'A fair share of every topic, copied in the background'
+      - text: 'Only replicas of topics created after it joined'
+        correct: true
+      - 'Followers of every partition'
+      - 'Nothing, ever, until it is restarted'
+    explain: 'The operations guide: new servers "will not automatically be assigned any data partitions".'
+
+  - id: e-alter-rf
+    question: 'How is a topic''s replication factor raised?'
+    options:
+      - '`kafka-topics.sh --alter --replication-factor 3`'
+      - text: 'A reassignment whose plan lists more replicas for every partition'
+        correct: true
+      - '`kafka-configs.sh --add-config replication.factor=3`'
+      - 'By raising default.replication.factor and restarting'
+    explain: '`kafka-topics.sh --alter` can only add partitions.'
+
+  - id: e-actions
+    question: 'Which of these are actions of `kafka-reassign-partitions.sh`? Choose all that apply.'
+    options:
+      - text: '`--generate`'
+        correct: true
+      - text: '`--verify`'
+        correct: true
+      - text: '`--cancel`'
+        correct: true
+      - '`--rebalance`'
+    explain: 'The five are --generate, --execute, --verify, --cancel and --list.'
+
+  - id: e-generate
+    question: 'What is the catch with a `--generate` proposal?'
+    options:
+      - 'It only works for one topic at a time'
+      - text: 'It is a fresh placement from a random start that ignores where replicas are now, so it may move far more than needed'
+        correct: true
+      - 'It executes at once'
+      - 'It always moves every leader to the new broker'
+    explain: 'Read it against the current assignment, or write a smaller plan by hand.'
+
+  - id: e-rollback
+    question: 'Where does a rollback plan come from?'
+    options:
+      - 'The controller keeps the last one'
+      - '`--list` prints it'
+      - text: '`--execute` prints the current assignment of the plan''s partitions; you save it (or save `--generate`''s current assignment first)'
+        correct: true
+      - '`--cancel` writes it'
+    explain: 'The tool keeps no copy.'
+
+  - id: e-steps
+    question: 'In which order does the controller carry out `[1,2]` to `[1,3]`?'
+    options:
+      - 'Remove 2, then add 3'
+      - text: 'Add 3 as a follower, wait until it is in the ISR, then remove 2'
+        correct: true
+      - 'Make 3 the leader, then copy the data'
+      - 'Copy 2''s files to 3 and switch at once'
+    explain: 'The partition never has fewer in-sync copies than before.'
+
+  - id: e-describe
+    question: 'During a move, a partition shows `Replicas: 1,3,2  Adding Replicas: 3  Removing Replicas: 2`. What is its target?'
+    options:
+      - '1,3,2'
+      - text: '1,3'
+        correct: true
+      - '1,2'
+      - '3'
+    explain: 'The list holds the target and the removing replicas together until the move ends.'
+
+  - id: e-throttle-configs
+    question: 'Which configs together make `--throttle` limit a move? Choose all that apply.'
+    options:
+      - text: 'The broker rates leader.replication.throttled.rate and follower.replication.throttled.rate'
+        correct: true
+      - text: 'The topic lists leader.replication.throttled.replicas and follower.replication.throttled.replicas'
+        correct: true
+      - 'replica.fetch.max.bytes on the leader'
+      - 'quota.consumer.default'
+    explain: 'The rates say how fast; the lists say which replicas the rates apply to.'
+
+  - id: e-follower-list
+    question: 'A move goes from `[1,2]` to `[1,3]` on partition 0. What does the tool put in `follower.replication.throttled.replicas`?'
+    options:
+      - '0:1,0:2'
+      - text: '0:3'
+        correct: true
+      - '*'
+      - '0:2'
+    explain: 'The follower throttle covers the destinations; the leader throttle the replicas before the move.'
+
+  - id: e-too-low
+    question: 'What happens when a move''s throttle is below the partition''s write rate?'
+    options:
+      - 'The producers are slowed to the throttle'
+      - text: 'The new replica never catches up, and the move never completes'
+        correct: true
+      - 'The controller raises the throttle'
+      - 'The move completes and the extra records are dropped'
+    explain: 'Watch the new replica''s lag and raise the rate with --additional.'
+
+  - id: e-verify-throttle
+    question: 'Why must `--verify` run after a throttled move?'
+    options:
+      - 'Otherwise the move is rolled back'
+      - text: 'When every partition in the plan is done, it removes the throttle configs; nothing removes them on its own'
+        correct: true
+      - 'It elects the new preferred leaders'
+      - 'It deletes the old replicas'
+    explain: 'Left behind, the throttle slows the next catch-up of those replicas.'
+
+  - id: e-additional
+    question: 'How do you change the throttle of a running move?'
+    options:
+      - 'Cancel it and start again'
+      - text: 'Resubmit the same plan with `--execute --additional` and a new `--throttle`'
+        correct: true
+      - '`--verify --throttle`'
+      - 'It cannot be changed'
+    explain: 'Resubmitting the same plan does not restart the copy.'
+
+  - id: e-cancel
+    question: 'What does `--cancel` do to a move that is half done?'
+    options:
+      - 'Finishes it without a throttle'
+      - text: 'Returns the partition to its replicas before the move; the partial copy is deleted'
+        correct: true
+      - 'Leaves it with both old and new replicas'
+      - 'Undoes moves that have already completed too'
+    explain: 'A finished move is undone with the rollback plan instead.'
+
+  - id: e-log-dirs
+    question: 'How do you move node 3''s replica of `t-0`, replicas `[3,1]`, into `/disk2` on node 3?'
+    options:
+      - text: 'A plan with `"replicas":[3,1]` and `"log_dirs":["/disk2","any"]`'
+        correct: true
+      - '`kafka-log-dirs.sh --move t-0 /disk2`'
+      - 'Stop the broker and move the folder'
+      - '`kafka-configs.sh --add-config log.dirs=/disk2`'
+    explain: 'The broker builds a future replica in /disk2 and swaps it in when it catches up.'
+
+  - id: e-new-dir
+    question: 'After adding a directory to `log.dirs` of a KRaft broker, what must happen before it starts?'
+    options:
+      - 'Nothing'
+      - text: 'Format it with the cluster''s ID and `--ignore-formatted`, so it gets a meta.properties'
+        correct: true
+      - 'Format the broker with a new cluster ID'
+      - 'Copy meta.properties from another broker'
+    explain: 'Without --ignore-formatted, format refuses because the old directory is formatted.'
+
+  - id: e-cordon
+    question: 'What does `cordoned.log.dirs=*` on a broker do (Kafka 4.3 and later)?'
+    options:
+      - 'Moves its replicas away'
+      - text: 'Stops new replicas from being placed on it; its existing replicas keep working'
+        correct: true
+      - 'Makes it read-only'
+      - 'Removes it from the cluster'
+    explain: 'It is the first step of decommissioning a broker.'
+
+  - id: e-leader-after
+    question: 'A move changes `[1,2]` to `[3,1]` while node 1 leads. What follows?'
+    options:
+      - 'Node 3 leads at once'
+      - text: 'Node 1 keeps leading until a preferred election, by the controller or by kafka-leader-election.sh'
+        correct: true
+      - 'The partition has no leader until the move is verified'
+      - 'Node 2 leads'
+    explain: 'The controller changes the leader during a move only when the leader is removed.'
+
+  - id: e-racks
+    question: 'Racks: east has brokers 1 and 2, west has broker 3. A new topic with factor 2 has 8 partitions. Which is true?'
+    options:
+      - 'Each broker gets about 5 replicas'
+      - text: 'Broker 3 gets a replica of all 8 partitions'
+        correct: true
+      - 'Partitions may have both replicas in east'
+      - 'Broker 3 gets none, being alone in its rack'
+    explain: 'Each partition spans min(#racks, factor) = 2 racks, and west has one broker. Use equal racks.'
+
+  - id: e-follower-fetch
+    question: 'Which pair lets a consumer read from a follower in its own zone?'
+    options:
+      - text: '`replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector` on the brokers and `client.rack` on the consumer'
+        correct: true
+      - '`broker.rack` on the consumer and `client.rack` on the broker'
+      - '`acks=1` and `fetch.min.bytes=1`'
+      - '`replica.lag.time.max.ms=0`'
+    explain: 'A follower serves only records below the high watermark, so reads stay consistent, a little later.'
+
+  - id: e-decommission
+    question: 'What is the operations guide''s order for decommissioning a broker?'
+    options:
+      - text: 'Cordon it, reassign its partitions off, shut it down, `kafka-cluster.sh unregister --id`'
+        correct: true
+      - 'Shut it down, unregister it, then reassign'
+      - 'Unregister it, then cordon it'
+      - 'Reassign, then delete its data directory while it runs'
+    explain: 'A stopped broker stays registered, fenced, until it is unregistered.'
+
+  - id: e-cruise-control
+    question: 'You POST `remove_broker?brokerid=3` to Cruise Control without other parameters. What happens?'
+    options:
+      - 'Broker 3''s replicas start moving'
+      - text: 'It returns a proposal and moves nothing: dryrun defaults to true'
+        correct: true
+      - 'Broker 3 is stopped and unregistered'
+      - 'It is refused'
+    explain: 'Add dryrun=false to execute the proposal.'
+
+  - id: e-others
+    question: 'Which of these add capacity without copying existing data?'
+    options:
+      - text: 'Adding a Pulsar broker, since brokers are stateless and data lives in BookKeeper'
+        correct: true
+      - 'Adding a Kafka broker and reassigning partitions onto it'
+      - 'Growing a RabbitMQ quorum queue onto a new node'
+      - 'Raising a NATS stream''s replicas'
+    explain: 'Kafka, RabbitMQ quorum queues and NATS all copy a replica to the new node.'
+
+  - id: e-cmd-verify
+    kind: command
+    question: 'Check the progress of the reassignment in `plan.json` on the cluster at localhost:9092, clearing its throttles if it is done.'
+    accept:
+      - kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file plan.json --verify
+    pattern: '^kafka-reassign-partitions\.sh (?=.*--bootstrap-server localhost:9092)(?=.*--reassignment-json-file plan\.json)(?=.*--verify)(?:--bootstrap-server localhost:9092|--reassignment-json-file plan\.json|--verify| )+$'
+    placeholder: kafka-reassign-partitions.sh …
+
+  - id: e-cmd-cordon
+    kind: command
+    question: 'Cordon every log directory of broker 2 on the cluster at localhost:9092.'
+    accept:
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers --entity-name 2 --add-config 'cordoned.log.dirs=*'
+      - kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers --entity-name 2 --add-config cordoned.log.dirs="*"
+    placeholder: kafka-configs.sh …
+
+practical:
+  intro: |
+    Each task starts the three-node cluster with `klab cluster` if it is not running. Stop at most one node at a time: all three are controllers.
+  tasks:
+    - id: p-expand
+      title: Give node 3 its share
+      goal: |
+        `stock` has four partitions with two replicas each, all on nodes 1 and 2. Reassign it so that node 3 holds at least two replicas of `stock`, every partition still has two replicas, and no broker holds more than three. Let the reassignment finish.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        no_moves
+        uncordon
+        labdir exam
+        ctopic stock --replica-assignment 1:2,2:1,1:2,2:1
+        fill stock 2000 200
+        settled
+      folder: /home/learner/lab/exam
+      hints:
+        - "Eight replicas over three brokers: 3, 3 and 2. Move one replica of two partitions onto node 3."
+        - "For example partition 1 to `[2,3]` and partition 2 to `[3,1]`, in a plan run with `--execute`."
+      checks:
+        - name: node 3 holds at least two replicas of stock
+          run: |
+            n=$(kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic stock 2>/dev/null | awk '/Partition:/ {print $8}' | tr , '\n' | grep -c '^3$')
+            [ "$n" -ge 2 ] && echo enough
+          expect: enough
+          within: 60
+        - name: no broker holds more than three
+          run: |
+            kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic stock 2>/dev/null | awk '/Partition:/ {print $8}' | tr , '\n' | sort | uniq -c | awk '$1 > 3 {bad = 1} END {print bad ? "too many" : "ok"}'
+          expect: ok
+          within: 60
+        - name: every partition has two replicas
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic stock 2>/dev/null | awk '/Partition:/ {print split($8, r, ",")}' | sort -u
+          expect: "2"
+          within: 60
+        - name: no reassignment is running
+          run: kafka-reassign-partitions.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --list 2>/dev/null | tail -1
+          expect: No partition reassignments found.
+          within: 60
+      solution: |
+        cd ~/lab/exam
+        printf '%s\n' '{"version":1,"partitions":[{"topic":"stock","partition":1,"replicas":[2,3]},{"topic":"stock","partition":2,"replicas":[3,1]}]}' > expand.json
+        kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file expand.json --execute
+
+    - id: p-rf
+      title: Two copies become three
+      goal: |
+        `config-store` has one partition with replicas on nodes 2 and 1. Give it a third replica on node 3, keeping node 2 first, and let all three get in sync.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        no_moves
+        uncordon
+        labdir exam
+        ctopic config-store --replica-assignment 2:1
+        fill config-store 1000 200
+        settled
+      folder: /home/learner/lab/exam
+      hints:
+        - "A plan with `\"replicas\":[2,1,3]` for `config-store` partition 0."
+      checks:
+        - name: config-store-0 has replicas 2,1,3
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic config-store 2>/dev/null | awk '/Partition:/ {print $8}'
+          expect: 2,1,3
+          within: 60
+        - name: all three are in sync
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic config-store 2>/dev/null | awk '/Partition:/ {print $10}' | tr , '\n' | sort | tr '\n' ' '
+          expect: 1 2 3
+          within: 60
+      solution: |
+        cd ~/lab/exam
+        printf '%s\n' '{"version":1,"partitions":[{"topic":"config-store","partition":0,"replicas":[2,1,3]}]}' > rf.json
+        kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file rf.json --execute
+
+    - id: p-cancel
+      title: Stop the move that hurts
+      goal: |
+        A reassignment of `bulk-0` from nodes 1 and 2 to nodes 1 and 3 is running at 10 kB/s; its plan is `~/lab/throttle/move.json`. Stop it so that `bulk-0` stays on nodes 1 and 2, and leave no replication throttle on any broker or on `bulk`.
+      setup: |
+        @include shared/cluster.sh
+        cluster_up
+        no_moves
+        uncordon
+        throttled_move
+      folder: /home/learner/lab/throttle
+      hints:
+        - "`--cancel` with the plan; it clears the throttles unless told not to."
+      checks:
+        - name: no reassignment is running
+          run: kafka-reassign-partitions.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --list 2>/dev/null | tail -1
+          expect: No partition reassignments found.
+          within: 30
+        - name: bulk-0 is on nodes 1 and 2
+          run: kafka-topics.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --topic bulk 2>/dev/null | awk '/Partition:/ {print $8}'
+          expect: 1,2
+          within: 30
+        - name: no throttle is left
+          run: |
+            for b in 1 2 3; do
+              kafka-configs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --entity-type brokers --entity-name $b 2>/dev/null
+            done | grep -c 'replication.throttled.rate' || true
+          expect: "0"
+        - name: bulk has no throttled replica lists
+          run: kafka-configs.sh --bootstrap-server localhost:9092,localhost:9192,localhost:9292 --describe --entity-type topics --entity-name bulk 2>/dev/null | grep -c 'throttled.replicas' || true
+          expect: "0"
+      solution: |
+        cd ~/lab/throttle
+        kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file move.json --cancel

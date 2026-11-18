@@ -28,7 +28,7 @@ resources:
 
 ## Why never shows up in default
 
-Take a union where each member carries a `kind` tag — a **discriminated union**. A `switch` on `shape.kind` narrows `shape` in each case: inside `case "circle"`, `shape` is the circle member. As you handle cases, you remove possibilities. Handle every one, and by the time control reaches `default`, there is nothing left — the type of `shape` there is `never`, the type with no values:
+Take a union where each member carries a `kind` tag, a **discriminated union**. A `switch` on `shape.kind` narrows `shape` in each case: inside `case "circle"`, `shape` is the circle member. As you handle cases, you remove possibilities. Handle every one, and by the time control reaches `default`, there is nothing left. The type of `shape` there is `never`, the type with no values:
 
 ```console runnable
 $ mkdir -p ~/lab/control-flow/exhaustive
@@ -63,7 +63,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc --noEmit` is silent and exits `0`: the file type-checks. The key line is `const _exhaustive: never = shape` in `default`. Because `"circle"` and `"square"` are both handled, `shape` cannot be anything there — its type is `never` — and `never` *is* assignable to `never`, so the assignment compiles. Run it and the real areas come out:
+`tsc --noEmit` is silent and exits `0`: the file type-checks. The key line is `const _exhaustive: never = shape` in `default`. Because `"circle"` and `"square"` are both handled, `shape` cannot be anything there (its type is `never`) and `never` *is* assignable to `never`, so the assignment compiles. Run it and the real areas come out:
 
 ```console runnable
 $ node exhaustive.ts
@@ -71,11 +71,11 @@ $ node exhaustive.ts
 9
 ```
 
-A circle of radius `1` has area π, and a square of side `3` has area `9`. The exhaustiveness line adds no runtime behaviour worth noting — it exists for the compiler.
+A circle of radius `1` has area π, and a square of side `3` has area `9`. The exhaustiveness line adds no runtime behaviour worth noting: it exists for the compiler.
 
 ## The check catches a missing case
 
-Now the payoff. Add a third shape to the union but *forget* to add its `case`. The value that reaches `default` is no longer impossible — it is the new member — so assigning it to `never` fails, and the compiler points at the exact line:
+Now the payoff. Add a third shape to the union but *forget* to add its `case`. The value that reaches `default` is no longer impossible (it is the new member), so assigning it to `never` fails, and the compiler points at the exact line:
 
 ```console runnable
 $ cat > exhaustive-broken.ts <<'EOF'
@@ -101,18 +101,18 @@ $ tsc --noEmit exhaustive-broken.ts
 exhaustive-broken.ts(13,13): error TS2322: Type '{ kind: "triangle"; base: number; height: number; }' is not assignable to type 'never'.
 ```
 
-`TS2322` is the compiler telling you the truth: the triangle case can reach `default`, so `shape` there is `{ kind: "triangle"; ... }`, and that is not assignable to `never`. The error message even names the member you forgot. The fix is to add `case "triangle":` with its own `return`; once every case is handled again, `shape` narrows back to `never` in `default` and the error clears. This is the whole point — a new variant turns into a *compile error* at the one place that needs attention, instead of a silent wrong answer at runtime. Without the `never` line, the missing case would slip through and `area` would fall off the end of the `switch`, returning `undefined`.
+`TS2322` is the compiler telling you the truth: the triangle case can reach `default`, so `shape` there is `{ kind: "triangle"; ... }`, and that is not assignable to `never`. The error message even names the member you forgot. The fix is to add `case "triangle":` with its own `return`; once every case is handled again, `shape` narrows back to `never` in `default` and the error clears. This is the whole point: a new variant turns into a *compile error* at the one place that needs attention, instead of a silent wrong answer at runtime. Without the `never` line, the missing case would slip through and `area` would fall off the end of the `switch`, returning `undefined`.
 
 ```quiz
 id: cf-ex-why
 question: "In a `switch` over a discriminated union where every case is handled, what is the type of the value in the `default` branch?"
 options:
-  - text: "`never` — all members have been narrowed away, so nothing can reach here"
+  - text: "`never`: all members have been narrowed away, so nothing can reach here"
     correct: true
   - "The full union type"
   - "`unknown`"
   - "`undefined`"
-explain: "Each handled case removes a member. When all are handled, no member remains for `default`, so the value's type is `never`. Assigning it to a `never` variable then compiles — and stops compiling the moment an unhandled member exists."
+explain: "Each handled case removes a member. When all are handled, no member remains for `default`, so the value's type is `never`. Assigning it to a `never` variable then compiles, and stops compiling the moment an unhandled member exists."
 ```
 
 ```quiz
@@ -124,7 +124,7 @@ options:
   - "Silently passes; the check only runs at runtime"
   - "Throws at runtime when the new case is hit"
   - "Removes the new member from the union"
-explain: "The forgotten case can now reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to a `never` variable is TS2322 — a compile-time nudge to add the missing branch."
+explain: "The forgotten case can now reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to a `never` variable is TS2322, a compile-time nudge to add the missing branch."
 ```
 
 ```mistakes

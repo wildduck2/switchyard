@@ -1,24 +1,24 @@
 ---
 id: re-exports-and-barrels
 title: "Re-exports and barrels"
-summary: "A re-export lets one module forward another module's exports without importing them for its own use — `export { x } from \"./x\"` — and an index file that does nothing but re-export a folder's modules is called a barrel, the single entry point a consumer imports from. This lesson writes the three re-export forms, builds a barrel over a small folder, and then shows the cost that makes barrels a mixed blessing: importing one name through a barrel runs the top-level code of every module the barrel touches."
+summary: "A re-export lets one module forward another module's exports without importing them for its own use (`export { x } from \"./x\"`), and an index file that does nothing but re-export a folder's modules is called a barrel, the single entry point a consumer imports from. This lesson writes the three re-export forms, builds a barrel over a small folder, and then shows the cost that makes barrels a mixed blessing: importing one name through a barrel runs the top-level code of every module the barrel touches."
 minutes: 25
 objectives:
   - "Forward another module's export with `export { name } from \"./file\"`"
   - "Re-export everything from a file with `export * from \"./file\"`"
   - "Rename an export as you forward it with `export { name as alias } from`"
   - "Build a barrel: an index file that re-exports a folder"
-  - "Explain the cost of a barrel — every re-exported module's top-level code runs"
+  - "Explain the cost of a barrel: every re-exported module's top-level code runs"
 sources:
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
-  - title: "MDN: export — re-exporting and aggregating"
+  - title: "MDN: export (re-exporting and aggregating)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/export
 resources:
   - title: "MDN: JavaScript modules"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules
     kind: docs
-    note: "The aggregating-modules section shows the same `export ... from` forms at runtime, and explains why a module's top-level code runs once when it is first loaded — the fact behind a barrel's cost."
+    note: "The aggregating-modules section shows the same `export ... from` forms at runtime, and explains why a module's top-level code runs once when it is first loaded, the fact behind a barrel's cost."
   - title: "TypeScript Handbook: Modules Reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
@@ -45,7 +45,7 @@ export { toFahrenheit } from "./celsius"
 EOF
 ```
 
-`units.ts` now exports `toFahrenheit` even though it never imported it for its own use — the binding is forwarded straight through. A consumer imports it from `units.ts` as if it had been defined there:
+`units.ts` now exports `toFahrenheit` even though it never imported it for its own use. The binding is forwarded straight through. A consumer imports it from `units.ts` as if it had been defined there:
 
 ```console runnable
 $ cat > main.ts <<'EOF'
@@ -86,7 +86,7 @@ $ tsx main2.ts
 273.15
 ```
 
-`export * from "./kelvin"` forwards every named export of `kelvin.ts` without listing them — convenient, but it hands on whatever that file exports, including names added later. The third form **renames** as it forwards, with `as`:
+`export * from "./kelvin"` forwards every named export of `kelvin.ts` without listing them. It is convenient, but it hands on whatever that file exports, including names added later. The third form **renames** as it forwards, with `as`:
 
 ```console runnable
 $ cat > units3.ts <<'EOF'
@@ -102,7 +102,7 @@ $ tsx main3.ts
 98.6
 ```
 
-One caveat on the star form: `export *` forwards only *named* exports, never the default. A default has to be forwarded by name — `export { default } from "./file"`, or `export { default as something } from "./file"` — because `export *` deliberately leaves it out.
+One caveat on the star form: `export *` forwards only *named* exports, never the default. A default has to be forwarded by name: `export { default } from "./file"`, or `export { default as something } from "./file"`, because `export *` deliberately leaves it out.
 
 ```quiz
 id: rb-reexport-star
@@ -118,7 +118,7 @@ explain: "`export *` re-exports all named bindings and skips the default. To pas
 
 ## A barrel
 
-A **barrel** is a module whose only job is re-exporting — an `index.ts` that gathers a folder's modules into one import point. Build one over a small `shapes` folder:
+A **barrel** is a module whose only job is re-exporting: an `index.ts` that gathers a folder's modules into one import point. Build one over a small `shapes` folder:
 
 ```console runnable
 $ mkdir -p ~/lab/modules/barrel/shapes
@@ -143,7 +143,7 @@ export { squareArea } from "./square"
 EOF
 ```
 
-Now a consumer imports both functions from the folder — really from its `index.ts` — in a single line, without knowing or caring which file each one lives in:
+Now a consumer imports both functions from the folder (really from its `index.ts`) in a single line, without knowing or caring which file each one lives in:
 
 ```console runnable
 $ cat > app.ts <<'EOF'
@@ -161,7 +161,7 @@ That one tidy import is why barrels are everywhere: a package exposes `import { 
 
 ## The cost of a barrel
 
-A barrel is not free. A module's top-level code runs once, the first time the module is loaded — and loading a barrel loads *everything it re-exports*, whether or not you use it. Watch it happen. Two modules that announce themselves when loaded, a barrel over both, and a consumer that imports only one:
+A barrel is not free. A module's top-level code runs once, the first time the module is loaded, and loading a barrel loads *everything it re-exports*, whether or not you use it. Watch it happen. Two modules that announce themselves when loaded, a barrel over both, and a consumer that imports only one:
 
 ```console runnable
 $ mkdir -p ~/lab/modules/cost
@@ -194,9 +194,9 @@ module b loaded
 I only wanted a: 1
 ```
 
-`only-a.ts` asked for `a` and *used* it, yet **both** `module a loaded` and `module b loaded` printed. Importing through the barrel ran `b.ts` too, because the barrel re-exports it and the runtime has to execute the barrel's whole chain to build it. In a real project a barrel over a large folder can pull dozens of modules — and their imports — into memory to satisfy one small import, slowing startup and defeating a bundler's attempt to drop unused code. The fix when it bites is to import from the specific file (`./a`) rather than the barrel, and to keep barrels shallow. Barrels buy a clean public surface; the bill is eager loading.
+`only-a.ts` asked for `a` and *used* it, yet **both** `module a loaded` and `module b loaded` printed. Importing through the barrel ran `b.ts` too, because the barrel re-exports it and the runtime has to execute the barrel's whole chain to build it. In a real project a barrel over a large folder can pull dozens of modules (and their imports) into memory to satisfy one small import, slowing startup and defeating a bundler's attempt to drop unused code. The fix when it bites is to import from the specific file (`./a`) rather than the barrel, and to keep barrels shallow. Barrels buy a clean public surface; the bill is eager loading.
 
-(One honest footnote: a bundler like the `tsx` runner can sometimes *tree-shake* — drop a re-exported module it can prove is unused and side-effect-free. That is why the example above uses `a` rather than importing it and ignoring it; an import you never touch may be optimized away entirely, side effects and all. Node's own module loader does no such thing, so the eager cost is the safe assumption.)
+(One honest footnote: a bundler like the `tsx` runner can sometimes *tree-shake*, dropping a re-exported module it can prove is unused and side-effect-free. That is why the example above uses `a` rather than importing it and ignoring it; an import you never touch may be optimized away entirely, side effects and all. Node's own module loader does no such thing, so the eager cost is the safe assumption.)
 
 ```quiz
 id: rb-barrel-cost
@@ -214,7 +214,7 @@ explain: "A barrel forwards all twenty, so building it executes all twenty modul
 - **Assuming a barrel import is free.** Importing one name from a barrel can load its entire re-exported tree. When startup is slow or a bundle is fat, suspect a deep barrel first.
 - **Expecting `export *` to carry the default.** It forwards named exports only. A default needs `export { default as Name } from \"./file\"`.
 - **Re-exporting a name two files both define.** `export *` from two modules that each export `area` is an ambiguity error at the barrel. Re-export by name, or rename with `as`.
-- **Reaching past the barrel into private files.** If a package offers a barrel, import from it, not from its internal paths — those are free to move and may break without notice.
+- **Reaching past the barrel into private files.** If a package offers a barrel, import from it, not from its internal paths. Those are free to move and may break without notice.
 ```
 
 ## Practice
@@ -279,7 +279,7 @@ solution: |
 id: rb-see-the-cost
 title: Watch a barrel load an unused module
 goal: |
-  Work in `~/lab/modules/eager`. Create two modules that each log when loaded — `x.ts` logging `x ready` and exporting `const x = 1`, and `y.ts` logging `y ready` and exporting `const y = 2` — a barrel `index.ts` re-exporting both, and `pick.ts` that imports only `x` from the barrel and prints `got x: 1`.
+  Work in `~/lab/modules/eager`. Create two modules that each log when loaded (`x.ts` logging `x ready` and exporting `const x = 1`, and `y.ts` logging `y ready` and exporting `const y = 2`), a barrel `index.ts` re-exporting both, and `pick.ts` that imports only `x` from the barrel and prints `got x: 1`.
 
   Running `pick.ts` must print all three lines, in this order, proving `y.ts` loaded even though you only ever used `x`:
 
@@ -293,7 +293,7 @@ setup: |
 hints:
   - 'Put a `console.log("x ready")` at the top level of `x.ts`, before the export.'
   - 'The barrel re-exports both with `export * from`.'
-  - '`pick.ts` imports `{ x }` from `"./index"` and logs `"got x:", x` — use the value you import so it is not dropped.'
+  - '`pick.ts` imports `{ x }` from `"./index"` and logs `"got x:", x`: use the value you import so it is not dropped.'
 checks:
   - name: Importing only x still loads y through the barrel
     run: cd /home/learner/lab/modules/eager && tsx pick.ts

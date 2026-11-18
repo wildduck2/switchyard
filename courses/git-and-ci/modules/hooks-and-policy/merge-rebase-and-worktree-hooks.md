@@ -215,7 +215,7 @@ pre-commit: an ordinary commit is on its way
  create mode 100644 rota.md
 ```
 
-The flag is `1`, and no commit exists yet. When the commit is then made by hand it is an ordinary commit, so it runs `pre-commit` and not `pre-merge-commit` — which makes sense, because the index it is committing was filled in by a merge but the commit itself has only one parent.
+The flag is `1`, and no commit exists yet. When the commit is then made by hand it is an ordinary commit, so it runs `pre-commit` and not `pre-merge-commit`, which makes sense, because the index it is committing was filled in by a merge but the commit itself has only one parent.
 
 ## A merge that stops never reaches either hook
 
@@ -335,7 +335,7 @@ aa992da yard: weigh the flour
 c8843c9 yard: note when the ovens are lit
 ```
 
-Four things happened, in order. `pre-rebase` was called with one argument, because no branch was named and `topic` is simply where we stand. `post-checkout` reported the move onto the commit the replay starts from — a branch-level checkout, flag `1`. Then the commits were replayed, with no `pre-commit` for any of them: a rebase is Git's work, not yours, and the commit hooks stay out of it. Finally `post-rewrite` arrived with the command `rebase` and one line per commit that moved, old name and new name.
+Four things happened, in order. `pre-rebase` was called with one argument, because no branch was named and `topic` is simply where we stand. `post-checkout` reported the move onto the commit the replay starts from, a branch-level checkout, flag `1`. Then the commits were replayed, with no `pre-commit` for any of them: a rebase is Git's work, not yours, and the commit hooks stay out of it. Finally `post-rewrite` arrived with the command `rebase` and one line per commit that moved, old name and new name.
 
 ## A reword counts twice
 
@@ -438,7 +438,7 @@ options:
   - text: "`pre-merge-commit`"
   - text: "`commit-msg`"
   - text: "None of them"
-explain: "`--no-verify` skips the hooks that could refuse — `pre-merge-commit` and `commit-msg` — and leaves the reporting hook alone. `post-merge` runs after a successful merge whatever options were given."
+explain: "`--no-verify` skips the hooks that could refuse (`pre-merge-commit` and `commit-msg`) and leaves the reporting hook alone. `post-merge` runs after a successful merge whatever options were given."
 ```
 
 ## Practice

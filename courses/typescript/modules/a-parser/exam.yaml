@@ -2,14 +2,14 @@ id: a-parser-exam
 title: "Exam: [[a-parser]]"
 intro: |
   Six lessons on turning a stream of tokens into a typed tree. The grammar as a
-  set of production rules — alternation, sequence, repetition, optional parts —
+  set of production rules (alternation, sequence, repetition, optional parts)
   and the AST modelled as a discriminated union where each node's `kind` says
   what it is and narrows what fields it has. Recursive descent as the method: one
   function per rule, a cursor over the tokens with `peek`, `advance`, `check`,
   `match` and `expect`, and rules that call each other exactly as the grammar
   references them. Expressions and precedence built as a stack of layers, lowest
-  binding at the outside — `parseOr` calls `parseAnd` calls `parseCompare` calls
-  `parsePrimary` — so the call order *is* the precedence, each loop folds a
+  binding at the outside: `parseOr` calls `parseAnd` calls `parseCompare` calls
+  `parsePrimary`, so the call order *is* the precedence, each loop folds a
   left-associative subtree, and parentheses jump back to the top by having
   `parsePrimary` recurse into `parseExpr`. Statements and clauses: `parseSelect`
   wiring the columns, the table and an optional `WHERE`, keeping the `where` key
@@ -30,12 +30,12 @@ questions:
   - id: e-ap-grammar-rule
     question: "A grammar rule reads `columns := \"*\" | Ident ( \",\" Ident )*`. What does it describe?"
     options:
-      - text: "A column list is either a single `*`, or an identifier followed by zero or more `, identifier` groups — the `|` is a choice and the `*` is repetition"
+      - text: "A column list is either a single `*`, or an identifier followed by zero or more `, identifier` groups: the `|` is a choice and the `*` is repetition"
         correct: true
       - "A column list must contain both `*` and at least one identifier"
       - "A column list is exactly one identifier, never more"
       - "The `*` means the rule is optional and may be skipped entirely"
-    explain: "`|` offers alternatives, a sequence is juxtaposition, and `( ... )*` means zero-or-more. So `columns` matches `*`, or `a`, or `a, b, c` — which is exactly the shape `parseColumns` produces."
+    explain: "`|` offers alternatives, a sequence is juxtaposition, and `( ... )*` means zero-or-more. So `columns` matches `*`, or `a`, or `a, b, c`, which is exactly the shape `parseColumns` produces."
   - id: e-ap-ast-kind
     question: "Every AST node carries a string `kind` field, like `{ kind: \"Binary\", ... }`. Why?"
     options:
@@ -44,11 +44,11 @@ questions:
       - "It is only for debugging and has no effect on the types"
       - "It stores the node's position in the source for error messages"
       - "It makes every node the same type so they fit in one array"
-    explain: "With a shared literal `kind`, `switch (node.kind)` narrows `node` inside each case — `case \"Number\"` sees `value: number`. That is what makes walking the tree exhaustive and type-safe."
+    explain: "With a shared literal `kind`, `switch (node.kind)` narrows `node` inside each case; `case \"Number\"` sees `value: number`. That is what makes walking the tree exhaustive and type-safe."
   - id: e-ap-ast-data
     question: "The AST the parser returns is best described as what?"
     options:
-      - text: "A plain tree of data objects — no methods, just `kind` tags and fields — that later passes can read and transform"
+      - text: "A plain tree of data objects (no methods, just `kind` tags and fields) that later passes can read and transform"
         correct: true
       - "A class hierarchy where each node knows how to evaluate itself"
       - "A string representation of the query that is re-parsed on demand"
@@ -71,7 +71,7 @@ questions:
       - "`peek` moves forward and `advance` moves back"
       - "Both consume the current token; they are interchangeable"
       - "`peek` reads the next token and `advance` reads the previous one"
-    explain: "`peek` is a non-destructive look at the token under the cursor; `advance` consumes it. Every other helper — `check`, `match`, `expect` — is built from those two."
+    explain: "`peek` is a non-destructive look at the token under the cursor; `advance` consumes it. Every other helper (`check`, `match`, `expect`) is built from those two."
   - id: e-ap-match-expect
     question: "How do `match(type)` and `expect(type, what)` differ?"
     options:
@@ -80,11 +80,11 @@ questions:
       - "`match` throws on a mismatch and `expect` returns a boolean"
       - "They are identical; `expect` is an alias for `match`"
       - "`match` looks at the next token and `expect` at the current one"
-    explain: "`match` is for optional tokens — a `WHERE` that may or may not be there — because it reports rather than throws. `expect` is for required tokens, where anything else is a syntax error."
+    explain: "`match` is for optional tokens (a `WHERE` that may or may not be there), because it reports rather than throws. `expect` is for required tokens, where anything else is a syntax error."
   - id: e-ap-left-assoc
     question: "`parseOr` does `let left = parseAnd(); while (match(\"Or\")) left = { kind: \"Binary\", op: \"OR\", left, right: parseAnd() }`. What shape does this build for `a OR b OR c`?"
     options:
-      - text: "A left-associative tree: `((a OR b) OR c)` — each new operand folds onto the accumulated `left`"
+      - text: "A left-associative tree: `((a OR b) OR c)`, each new operand folds onto the accumulated `left`"
         correct: true
       - "A right-associative tree: `(a OR (b OR c))`"
       - "A flat node with three children"
@@ -102,7 +102,7 @@ questions:
   - id: e-ap-or-looser
     question: "For `a = 1 AND b = 2 OR c = 3`, what is the root of the resulting tree?"
     options:
-      - text: "`OR`, with the `AND` subtree on its left and `c = 3` on its right — `OR` binds loosest so it ends up outermost"
+      - text: "`OR`, with the `AND` subtree on its left and `c = 3` on its right: `OR` binds loosest so it ends up outermost"
         correct: true
       - "`AND`, because `AND` is written first"
       - "`=`, because comparison is the most important operator"
@@ -116,11 +116,11 @@ questions:
       - "A special high-precedence `paren` operator is added to the tree"
       - "The lexer strips the parentheses and reorders the tokens"
       - "`parseOr` checks for parentheses and swaps the operators"
-    explain: "A parenthesised group re-enters the grammar at the top via `parseExpr`, so an `OR` can appear where only a tightly-bound value normally would. The parentheses themselves leave no node — their effect is the tree shape."
+    explain: "A parenthesised group re-enters the grammar at the top via `parseExpr`, so an `OR` can appear where only a tightly-bound value normally would. The parentheses themselves leave no node. Their effect is the tree shape."
   - id: e-ap-optional-where
     question: "How does `parseSelect` handle the optional `WHERE` clause?"
     options:
-      - text: "It uses `match(\"Where\")` — if the token is there it parses the expression into `where`, otherwise it leaves `where` off the statement entirely"
+      - text: "It uses `match(\"Where\")`: if the token is there it parses the expression into `where`, otherwise it leaves `where` off the statement entirely"
         correct: true
       - "It always calls `parseExpr`, which returns `null` when there is no `WHERE`"
       - "It requires `WHERE` and throws when the clause is missing"
@@ -129,7 +129,7 @@ questions:
   - id: e-ap-where-absent
     question: "`parseSelect` returns `{ kind, columns, from }` with no `where` key when there is no clause, rather than `where: undefined`. Why does that distinction matter?"
     options:
-      - text: "`\"where\" in stmt` is then `false` and `stmt.where` is `undefined` by absence, so tests can assert the key is missing and printed trees stay clean — an explicit `undefined` would show up as a present-but-empty field"
+      - text: "`\"where\" in stmt` is then `false` and `stmt.where` is `undefined` by absence, so tests can assert the key is missing and printed trees stay clean: an explicit `undefined` would show up as a present-but-empty field"
         correct: true
       - "`where: undefined` is a type error under `strict`"
       - "There is no difference; the two are identical in every way"
@@ -138,7 +138,7 @@ questions:
   - id: e-ap-parse-entry
     question: "What does the exported `parse(tokens)` function do?"
     options:
-      - text: "It constructs a `Parser` over the tokens, calls `parseSelect`, and returns the resulting `SelectStatement` — the one public entry point over the internal rule methods"
+      - text: "It constructs a `Parser` over the tokens, calls `parseSelect`, and returns the resulting `SelectStatement`: the one public entry point over the internal rule methods"
         correct: true
       - "It tokenises a string and then parses it"
       - "It parses a single expression, not a whole statement"
@@ -165,7 +165,7 @@ questions:
   - id: e-ap-trailing-guard
     question: "After parsing the statement, `parseSelect` checks `if (!this.check(\"EOF\")) throw ...`. What does this guard catch?"
     options:
-      - text: "Input that has extra tokens after a complete statement, like `SELECT * FROM users extra` — without the check the trailing `extra` would be silently ignored"
+      - text: "Input that has extra tokens after a complete statement, like `SELECT * FROM users extra`: without the check the trailing `extra` would be silently ignored"
         correct: true
       - "A statement that ends too early, before `FROM`"
       - "A missing semicolon at the end of the query"
@@ -174,7 +174,7 @@ questions:
   - id: e-ap-fail-fast
     question: "This parser throws on the first error rather than trying to recover and continue. For a small language, why is that a reasonable choice?"
     options:
-      - text: "Fail-fast is simpler and the error is precise — one clear message at the first bad token — where recovery adds complexity and risks cascading, misleading errors"
+      - text: "Fail-fast is simpler and the error is precise (one clear message at the first bad token), where recovery adds complexity and risks cascading, misleading errors"
         correct: true
       - "Recovery is impossible in a recursive-descent parser"
       - "Throwing is the only way to report a position"
@@ -201,7 +201,7 @@ questions:
   - id: e-ap-test-tothrow
     question: "How do you test that `parse(lex(\"SELECT id users\"))` reports an error?"
     options:
-      - text: "`expect(() => parse(lex(\"SELECT id users\"))).toThrow(ParseError)` — wrap the call in a function so `expect` can catch the throw"
+      - text: "`expect(() => parse(lex(\"SELECT id users\"))).toThrow(ParseError)`: wrap the call in a function so `expect` can catch the throw"
         correct: true
       - "`expect(parse(lex(\"SELECT id users\"))).toThrow(ParseError)`"
       - "`expect(parse(lex(\"SELECT id users\"))).toBe(ParseError)`"
@@ -210,21 +210,21 @@ questions:
   - id: e-ap-test-pure
     question: "Why is a parser unusually easy to test compared with most code?"
     options:
-      - text: "It is a pure function — tokens in, a tree out, the same tree every time — so a test parses a string and asserts on the returned data, with no mocks, no clock and no I/O"
+      - text: "It is a pure function (tokens in, a tree out, the same tree every time), so a test parses a string and asserts on the returned data, with no mocks, no clock and no I/O"
         correct: true
       - "Because parsers rarely have bugs worth testing"
       - "Because Vitest generates parser tests automatically"
       - "Because the tree is a string that can be compared character by character"
-    explain: "Nothing about parsing touches the outside world, so there is nothing to fake. You feed input and compare the output value — the ideal shape for a test."
+    explain: "Nothing about parsing touches the outside world, so there is nothing to fake. You feed input and compare the output value, the ideal shape for a test."
   - id: e-ap-compare-nonassoc
-    question: "`parseCompare` reads a primary, and if the next token is a comparison operator, one more primary — then stops, without looping. What does that make of `a = b = c`?"
+    question: "`parseCompare` reads a primary, and if the next token is a comparison operator, one more primary, then stops, without looping. What does that make of `a = b = c`?"
     options:
-      - text: "A syntax error: it parses `a = b`, then the leftover `= c` is not consumed by any rule, so the trailing-token guard rejects it — comparison is non-associative here"
+      - text: "A syntax error: it parses `a = b`, then the leftover `= c` is not consumed by any rule, so the trailing-token guard rejects it; comparison is non-associative here"
         correct: true
       - "A left-associative tree `((a = b) = c)`"
       - "A right-associative tree `(a = (b = c))`"
       - "A flat node comparing all three"
-    explain: "Because `parseCompare` does not loop, it takes at most one operator. After `a = b`, the second `=` has no rule to consume it, so it surfaces as a trailing token and errors — which is the intended meaning of a non-chaining comparison."
+    explain: "Because `parseCompare` does not loop, it takes at most one operator. After `a = b`, the second `=` has no rule to consume it, so it surfaces as a trailing token and errors, which is the intended meaning of a non-chaining comparison."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its files
@@ -243,9 +243,9 @@ practical:
         cursor helpers (`peek`/`advance`/`check`/`match`/`expect`) are already
         written. Two methods are stubbed with `throw new Error("TODO")`:
 
-        - `parseColumns()` — return `[{ kind: "Star" }]` for a `*`, otherwise a
+        - `parseColumns()`: return `[{ kind: "Star" }]` for a `*`, otherwise a
           list of `{ kind: "Named", name }` columns separated by commas.
-        - `parseSelect()` — expect `SELECT`, parse the columns, expect `FROM` and
+        - `parseSelect()`: expect `SELECT`, parse the columns, expect `FROM` and
           a table name, parse an optional `WHERE` expression, and reject any
           trailing token before `EOF`. Return a `SelectStatement`, leaving the
           `where` key off when there is no clause.

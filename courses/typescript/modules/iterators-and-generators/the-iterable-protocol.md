@@ -1,7 +1,7 @@
 ---
 id: the-iterable-protocol
 title: "The iterable protocol"
-summary: "A value is *iterable* when it carries one specific method — `[Symbol.iterator]()` — and that single method is what `for...of`, the spread `...`, and array destructuring all secretly call. This lesson shows what the method must return, makes a class of your own iterable by writing it, confirms that arrays, strings, `Map` and `Set` already have it while a plain object does not, and watches the exact error — `TS2488` at compile time, `is not iterable` at runtime — that a missing `[Symbol.iterator]` produces."
+summary: "A value is *iterable* when it carries one specific method, `[Symbol.iterator]()`, and that single method is what `for...of`, the spread `...`, and array destructuring all secretly call. This lesson shows what the method must return, makes a class of your own iterable by writing it, confirms that arrays, strings, `Map` and `Set` already have it while a plain object does not, and watches the exact error (`TS2488` at compile time, `is not iterable` at runtime) that a missing `[Symbol.iterator]` produces."
 minutes: 25
 objectives:
   - "State the one method a value needs to be iterable"
@@ -22,18 +22,18 @@ resources:
   - title: "MDN: for...of"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...of
     kind: reference
-    note: "The loop that consumes any iterable. The reference lists exactly what it calls on the value — the `[Symbol.iterator]` method this lesson is about."
+    note: "The loop that consumes any iterable. The reference lists exactly what it calls on the value: the `[Symbol.iterator]` method this lesson is about."
 ---
 
 ## The one method that makes a loop work
 
-You have written `for (const x of something)` many times. What decides whether `something` is allowed there? Not its class, not an interface it declares — one method, stored under a special key. A value is **iterable** if it has a method whose key is the built-in symbol `Symbol.iterator`. `for...of`, the spread `...`, and array destructuring every one call that method to get going. Nothing else qualifies a value; that method is the whole contract.
+You have written `for (const x of something)` many times. What decides whether `something` is allowed there? Not its class, not an interface it declares: one method, stored under a special key. A value is **iterable** if it has a method whose key is the built-in symbol `Symbol.iterator`. `for...of`, the spread `...`, and array destructuring every one call that method to get going. Nothing else qualifies a value; that method is the whole contract.
 
-The method's job is to return an **iterator** — an object that knows how to walk the sequence one step at a time. The next lesson writes an iterator by hand. For now the quickest way to make something iterable is to borrow an iterator that already exists: an array has one, so a class that wraps an array can hand back the array's own iterator.
+The method's job is to return an **iterator**: an object that knows how to walk the sequence one step at a time. The next lesson writes an iterator by hand. For now the quickest way to make something iterable is to borrow an iterator that already exists: an array has one, so a class that wraps an array can hand back the array's own iterator.
 
 ## Making a class iterable
 
-Here is a tiny `Bag` that holds items in a private array. The line that matters is `[Symbol.iterator]()` — a computed method name, the symbol in brackets — which returns the array's iterator:
+Here is a tiny `Bag` that holds items in a private array. The line that matters is `[Symbol.iterator]()` (a computed method name, the symbol in brackets), which returns the array's iterator:
 
 ```console runnable
 $ mkdir -p ~/lab/iterators-and-generators
@@ -68,9 +68,9 @@ linus
 [ 'ada', 'linus' ]
 ```
 
-The `for...of` loop called `bag[Symbol.iterator]()`, got the array's iterator back, and walked it — printing `ada` then `linus`. The spread `[...bag]` did the same thing: it drives the iterator to the end and collects the values into a new array. Neither one knows or cares that `Bag` is a class; they only asked for `[Symbol.iterator]`, and it was there.
+The `for...of` loop called `bag[Symbol.iterator]()`, got the array's iterator back, and walked it, printing `ada` then `linus`. The spread `[...bag]` did the same thing: it drives the iterator to the end and collects the values into a new array. Neither one knows or cares that `Bag` is a class; they only asked for `[Symbol.iterator]`, and it was there.
 
-The return type `Iterator<T>` is TypeScript's name for "an object that walks a sequence of `T`." You did not have to build one — `this.items[Symbol.iterator]()` already is one — but naming the type is what lets the compiler check that your method honours the protocol.
+The return type `Iterator<T>` is TypeScript's name for "an object that walks a sequence of `T`." You did not have to build one (`this.items[Symbol.iterator]()` already is one), but naming the type is what lets the compiler check that your method honours the protocol.
 
 ```quiz
 id: ip-which-method
@@ -105,7 +105,7 @@ function
 undefined
 ```
 
-A string, an array, a `Map` and a `Set` each report `function` — they all carry the method, which is why you can spread a string into characters or loop a `Map`. The plain object `{}` reports `undefined`: it has no such method, so it is **not** iterable. That last line needed `as any` only to ask the question without a type error, which is the compiler's whole point — it would have stopped you first.
+A string, an array, a `Map` and a `Set` each report `function`. They all carry the method, which is why you can spread a string into characters or loop a `Map`. The plain object `{}` reports `undefined`: it has no such method, so it is **not** iterable. That last line needed `as any` only to ask the question without a type error, which is the compiler's whole point. It would have stopped you first.
 
 ## The two errors a missing method gives
 
@@ -139,7 +139,7 @@ $ node notiter-run.ts
 TypeError: point is not iterable
 ```
 
-Same rule, two moments. The type error is the one you want — it stops the mistake at compile time. The runtime `TypeError: point is not iterable` is what you get if you silence the compiler and ship it anyway.
+Same rule, two moments. The type error is the one you want. It stops the mistake at compile time. The runtime `TypeError: point is not iterable` is what you get if you silence the compiler and ship it anyway.
 
 ```quiz
 id: ip-ts2488
@@ -150,12 +150,12 @@ options:
   - "Add a `.length` property to `point`"
   - "Cast `point` to `any` to make the error go away"
   - "Wrap `point` in another object"
-explain: "`TS2488` means the value lacks `[Symbol.iterator]`. The real fix is to make it iterable, or to loop something that already is — `Object.values(point)` gives an iterable array. Casting to `any` only hides the problem; the runtime then throws `is not iterable`."
+explain: "`TS2488` means the value lacks `[Symbol.iterator]`. The real fix is to make it iterable, or to loop something that already is: `Object.values(point)` gives an iterable array. Casting to `any` only hides the problem; the runtime then throws `is not iterable`."
 ```
 
 ```mistakes
 - **Confusing array-like with iterable.** A `{ length: 2, 0: "a", 1: "b" }` object has indexes and a length but no `[Symbol.iterator]`, so `for...of` rejects it with `TS2488`. Only a real `[Symbol.iterator]` makes a value iterable.
-- **Expecting a plain object to be iterable.** `{}` has no iterator method. Loop `Object.keys`, `Object.values` or `Object.entries` of it — those return iterable arrays.
+- **Expecting a plain object to be iterable.** `{}` has no iterator method. Loop `Object.keys`, `Object.values` or `Object.entries` of it. Those return iterable arrays.
 - **Writing `[Symbol.iterator]` as a string key.** The key is the symbol `Symbol.iterator`, written in computed-property brackets `[Symbol.iterator]()`. A method literally named `"Symbol.iterator"` does nothing.
 - **Silencing `TS2488` with `as any`.** The cast removes the check, not the cause. The value is still not iterable, and the loop throws `is not iterable` at runtime.
 ```

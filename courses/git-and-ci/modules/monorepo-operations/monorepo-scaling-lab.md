@@ -65,7 +65,7 @@ $ du -sh yard.git
 
 A hundred and twenty commits, and five hundred and forty-five objects, every one of them loose: this is what a bare repository looks like when nothing has ever packed it. The two numbers to keep are **545 loose objects** and **3.2M on disk**.
 
-`git repo info --all` is the small, stable summary — the reference backend, the hash algorithm, whether the repository is bare or shallow. Those four answers are worth reading first, because every later number depends on them.
+`git repo info --all` is the small, stable summary: the reference backend, the hash algorithm, whether the repository is bare or shallow. Those four answers are worth reading first, because every later number depends on them.
 
 ## What is in there
 
@@ -102,7 +102,7 @@ $ git -C yard.git repo structure
 
 This is the survey worth starting any scaling conversation with. Five hundred and forty-five objects: a hundred and twenty commits, two hundred and forty-five trees, a hundred and eighty blobs. Inflated, they are 2.29 MiB, nearly all of it blobs. On disk, they are 189.81 KiB, because every loose object is zlib-compressed.
 
-The gap between *inflated size* and *disk size* is the compression; the gap between disk size and `du` — 189.81 KiB against 3.2M — is the filesystem, which gives every one of those 545 small files a block of its own.
+The gap between *inflated size* and *disk size* is the compression; the gap between disk size and `du` (189.81 KiB against 3.2M) is the filesystem, which gives every one of those 545 small files a block of its own.
 
 ## Packing
 
@@ -173,7 +173,7 @@ $ du -sh ../full
 1.3M	../full
 ```
 
-Everything transferred as one pack, 85.69 KiB, because the server had already packed it. The clone's `.git` is 268K, the index is 5284 bytes for 61 files, and the whole directory is 1.3M — the working tree being, as usual, bigger than the history that produced it.
+Everything transferred as one pack, 85.69 KiB, because the server had already packed it. The clone's `.git` is 268K, the index is 5284 bytes for 61 files, and the whole directory is 1.3M, the working tree being, as usual, bigger than the history that produced it.
 
 Note the URL. `file://` is deliberate: a clone from a plain path is a local clone, which hardlinks object files and skips the transfer machinery entirely. That is faster, and it also means no pack is negotiated, no filter is honoured and nothing is measurable. Anything you want to learn about transfer has to go over a real transport, and `file://` is the cheapest one.
 
@@ -208,7 +208,7 @@ $ git rev-list --objects --all --missing=print | grep -c "^?"
 
 `--filter=blob:none` asks the server to send commits and trees but no file contents, fetching blobs on demand afterwards. The settings it leaves behind are the ones that make that work: `remote.origin.promisor` marks the remote as a place where missing objects can be found, and `remote.origin.partialclonefilter` records the filter so later fetches use it too.
 
-A hundred and nineteen objects are missing from this clone — exactly the historical blob versions, which nothing has asked for yet.
+A hundred and nineteen objects are missing from this clone: exactly the historical blob versions, which nothing has asked for yet.
 
 ## The result nobody expects
 
@@ -229,11 +229,11 @@ office
 
 The partial clone is *bigger* on disk than the full one, and has the same 61 files checked out.
 
-Both halves of that are worth understanding. The checkout is complete because `git clone` checks out a branch, and checking out a branch needs every blob in it — so the clone immediately fetched the sixty it had just declined, in a second pack. And a second pack costs a little more than one pack of the same objects: separate indexes, and no cross-pack delta compression.
+Both halves of that are worth understanding. The checkout is complete because `git clone` checks out a branch, and checking out a branch needs every blob in it, so the clone immediately fetched the sixty it had just declined, in a second pack. And a second pack costs a little more than one pack of the same objects: separate indexes, and no cross-pack delta compression.
 
 What the filter did save is real but invisible here: the transfer carried 365 objects instead of 545. On a repository whose history is mostly superseded versions of large files, that is the difference between a two-minute clone and a twenty-minute one. On this repository, where the current checkout is most of the content, it saves nothing at all.
 
-The lesson is not that partial clone is useless. It is that *partial clone alone* only helps when the history is much larger than the checkout — and that the way to find out is to measure, not to assume. Which leads to the combination that does work.
+The lesson is not that partial clone is useless. It is that *partial clone alone* only helps when the history is much larger than the checkout, and that the way to find out is to measure, not to assume. Which leads to the combination that does work.
 
 ## Narrowing the checkout as well
 
@@ -269,7 +269,7 @@ $ du -sh .git
 
 `--sparse` tells `git clone` to check out only the files at the root of the repository, leaving the rest for a cone you choose. The clone therefore fetches the blobs for `README.md` and nothing else: 366 objects, 45.36 KiB.
 
-`git sparse-checkout set --cone bakery mill` then widens the cone to two directories, and the twenty blobs they need are fetched at that moment — 386 objects, 60.66 KiB. Nothing else has ever been downloaded, and `ls` shows exactly three entries.
+`git sparse-checkout set --cone bakery mill` then widens the cone to two directories, and the twenty blobs they need are fetched at that moment: 386 objects, 60.66 KiB. Nothing else has ever been downloaded, and `ls` shows exactly three entries.
 
 This is the combination [[sparse-and-partial]] is built around, seen from the measuring end: the filter stops history arriving, the cone stops the rest of the checkout arriving, and the two together are what make a large repository usable. Either one on its own, on this repository, saves almost nothing.
 
@@ -289,9 +289,9 @@ $ git config get index.sparse || echo "(unset)"
 (unset)
 ```
 
-Here is the thing that surprises people about sparse checkout: the index still has all 61 entries. Forty of them are marked with the skip-worktree bit — that is what `git ls-files -t` shows as `S` — meaning *this file is in the branch, and deliberately not on disk*.
+Here is the thing that surprises people about sparse checkout: the index still has all 61 entries. Forty of them are marked with the skip-worktree bit (that is what `git ls-files -t` shows as `S`), meaning *this file is in the branch, and deliberately not on disk*.
 
-That is the right model, and it is also a cost. Every command that reads the index reads 5524 bytes and 61 entries, on a repository where you have asked to care about twenty-one files. Multiply by a real monorepo — two hundred thousand entries for the four hundred you work on — and the index becomes the slow part.
+That is the right model, and it is also a cost. Every command that reads the index reads 5524 bytes and 61 entries, on a repository where you have asked to care about twenty-one files. Multiply by a real monorepo (two hundred thousand entries for the four hundred you work on) and the index becomes the slow part.
 
 ## The sparse index
 
@@ -317,11 +317,11 @@ $ git log --oneline -1
 f4d13a1 book: amend yard/sheet10.txt on day 119
 ```
 
-`index.sparse` changes the format: instead of an entry per file, a directory entirely outside the cone gets a single entry for the directory itself. The index went from 5524 bytes to 2296, and from 61 entries to 25 — twenty-one files in the cone, plus four directory entries for the four directories that are not.
+`index.sparse` changes the format: instead of an entry per file, a directory entirely outside the cone gets a single entry for the directory itself. The index went from 5524 bytes to 2296, and from 61 entries to 25: twenty-one files in the cone, plus four directory entries for the four directories that are not.
 
 `git ls-files --sparse` is how you see that, and the tail of its output is the giveaway: `office/`, `store/`, `tools/`, `yard/`, with trailing slashes, each standing for ten files Git does not need to think about.
 
-Commands that understand the sparse index work directly on those collapsed entries. Commands that do not understand it ask Git to expand the index first, which costs more than not having it — which is why `git status` immediately after switching formats is worth running, and worth measuring.
+Commands that understand the sparse index work directly on those collapsed entries. Commands that do not understand it ask Git to expand the index first, which costs more than not having it, which is why `git status` immediately after switching formats is worth running, and worth measuring.
 
 ## Measuring status
 
@@ -345,7 +345,7 @@ The counters, as in the rest of this module, rather than a clock.
 
 In the narrow clone, `git status` did 21 `lstat` calls and visited 24 paths, and the two sparse counters report what the sparse index saved: 4 sparse directory entries, 8 `lstat` calls to confirm nothing has appeared inside them. In the full clone the same command did 61 `lstat` calls and visited 68 paths.
 
-Three times less work for a repository three times smaller in the checkout — which is the honest shape of the result. The sparse index does not make `git status` sublinear in the repository; it makes it linear in the *cone* instead of in the repository, and on a monorepo that is the difference that matters.
+Three times less work for a repository three times smaller in the checkout, which is the honest shape of the result. The sparse index does not make `git status` sublinear in the repository; it makes it linear in the *cone* instead of in the repository, and on a monorepo that is the difference that matters.
 
 ## A commit-graph
 
@@ -368,9 +368,9 @@ objects.commits.disk_size=20378
 
 `git commit-graph write --reachable` wrote 8312 bytes holding every commit's parents, dates and generation numbers, so that a history walk does not have to open and parse a commit object to learn where it came from. `git commit-graph verify` reads the file back and checks it against the objects.
 
-Then the honest part: **this lab cannot show you what that is worth.** A hundred and twenty commits is far below the floor of any measurement you can trust here — the walk is a fraction of a millisecond either way, the Trace2 counters do not have a commit-parse counter to report, and the object counts in `repo structure` are unchanged because a commit-graph is not an object. It is a cache file beside the object store.
+Then the honest part: **this lab cannot show you what that is worth.** A hundred and twenty commits is far below the floor of any measurement you can trust here: the walk is a fraction of a millisecond either way, the Trace2 counters do not have a commit-parse counter to report, and the object counts in `repo structure` are unchanged because a commit-graph is not an object. It is a cache file beside the object store.
 
-Where it pays is history walks over hundreds of thousands of commits — `git log --graph`, `git merge-base`, `git branch --contains`, anything that has to establish reachability — and the way to measure it there is the same as everything else in this lesson: run the real command on the real repository with `GIT_TRACE2_PERF`, write down the numbers, make the change, run it again. Saying "it is below the floor on this fixture" is a better answer than quoting somebody else's benchmark.
+Where it pays is history walks over hundreds of thousands of commits (`git log --graph`, `git merge-base`, `git branch --contains`, anything that has to establish reachability), and the way to measure it there is the same as everything else in this lesson: run the real command on the real repository with `GIT_TRACE2_PERF`, write down the numbers, make the change, run it again. Saying "it is below the floor on this fixture" is a better answer than quoting somebody else's benchmark.
 
 ## Maintenance in the clone
 
@@ -417,7 +417,7 @@ Three clones of the same repository.
 - `full` and `thin` are indistinguishable from the working tree's point of view: 61 files, a 5284-byte index, 1.3M on disk. The filter changed what crossed the wire and nothing else.
 - `narrow` has 21 files, a 2296-byte index and 608K on disk, and it got there by combining the filter with a cone.
 
-The trace files are 54 and 58 lines — nearly the same, because the work `git status` does is in the counters, not in the number of regions.
+The trace files are 54 and 58 lines, nearly the same, because the work `git status` does is in the counters, not in the number of regions.
 
 If this were a real recommendation, that table is the whole of it: *packing the server repository saved 92% of its disk; a filter alone saved nothing here but cut the transfer by a third; the filter with a cone halved the working tree and the index and cut status work by two thirds; the commit-graph was unmeasurable at this size.* Four sentences, each with a number behind it.
 
@@ -485,7 +485,7 @@ title: Clone it twice and count what is missing
 goal: |
   Work in `~/lab/monorepo-operations/scale-clone`, whose `yard.git` is already packed.
 
-  Make an ordinary clone called `full` and a blobless partial clone called `thin`, both over a `file://` URL. Then write the number of objects missing from `thin` — the ones the filter left behind — into `missing.txt` in the lab folder.
+  Make an ordinary clone called `full` and a blobless partial clone called `thin`, both over a `file://` URL. Then write the number of objects missing from `thin` (the ones the filter left behind) into `missing.txt` in the lab folder.
 hints:
   - 'A clone from a plain path is a local clone and ignores `--filter`; the warning says so.'
   - 'The filter that leaves out file contents is `blob:none`.'
@@ -607,7 +607,7 @@ options:
   - text: "Promisor clones keep a copy of each fetched object in two places"
   - text: "`--filter` only applies to later fetches, never to the clone itself"
 explain: |
-  A clone checks out a branch, and a checkout needs the contents of every file in it. The filter stopped the *historical* versions arriving — on this repository, a third of the objects — and nothing else. The saving is in the transfer and in repositories whose history dwarfs the checkout; to save on disk as well, the checkout has to be narrowed too.
+  A clone checks out a branch, and a checkout needs the contents of every file in it. The filter stopped the *historical* versions arriving (on this repository, a third of the objects) and nothing else. The saving is in the transfer and in repositories whose history dwarfs the checkout; to save on disk as well, the checkout has to be narrowed too.
 ```
 
 ```quiz
@@ -620,7 +620,7 @@ options:
   - text: "Nothing about the index; it only changes which files are written to disk"
   - text: "The index is compressed, so it is smaller but holds the same entries"
 explain: |
-  A directory wholly outside the cone collapses to a single entry naming the directory — `office/`, with the trailing slash `git ls-files --sparse` shows. Nothing is deleted: the tree is still fully recorded in the commit, and widening the cone expands the entry again. What changes is how much every command that reads the index has to read.
+  A directory wholly outside the cone collapses to a single entry naming the directory: `office/`, with the trailing slash `git ls-files --sparse` shows. Nothing is deleted: the tree is still fully recorded in the commit, and widening the cone expands the entry again. What changes is how much every command that reads the index has to read.
 ```
 
 ```quiz
@@ -633,7 +633,7 @@ options:
   - text: "`count-objects`, which does not count objects inside packs"
   - text: "`du`, which includes the reflog and the index"
 explain: |
-  Five hundred and forty-five small files cost five hundred and forty-five blocks whatever is in them, which is most of the gap. Packing resolves both numbers at once — one file, 85.69 KiB of content, 244K allocated — and it is the reason a repository nobody has ever packed looks so much worse on a disk report than in its own accounting.
+  Five hundred and forty-five small files cost five hundred and forty-five blocks whatever is in them, which is most of the gap. Packing resolves both numbers at once (one file, 85.69 KiB of content, 244K allocated) and it is the reason a repository nobody has ever packed looks so much worse on a disk report than in its own accounting.
 ```
 
 ```quiz

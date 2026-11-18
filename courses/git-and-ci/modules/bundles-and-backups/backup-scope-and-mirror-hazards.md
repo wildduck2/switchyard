@@ -70,7 +70,7 @@ Four refs, one reflog entry, a description, a hook and five lines of local confi
 Go through them, because the rest of the lesson is about which backup method carries which:
 
 - the four refs are `main`, `rota`, the annotated tag `v1`, and `refs/notes/commits`, which is where `git notes` keeps its commentary. Notes are ordinary objects under an unusual ref;
-- the reflog says `main` moved once, by a push. A reflog is a local file under `.git/logs`, written because `core.logAllRefUpdates` is on — bare repositories do not log ref updates unless you ask, and this one asks;
+- the reflog says `main` moved once, by a push. A reflog is a local file under `.git/logs`, written because `core.logAllRefUpdates` is on: bare repositories do not log ref updates unless you ask, and this one asks;
 - `description` is the one-line label some hosting front ends display;
 - `hooks/pre-receive` is policy. It runs on the server for every push, and the yard's copy announces itself. [[hooks-and-policy]] is the module for what else belongs there;
 - the config carries `receive.denyNonFastForwards`, which refuses a force-push, and `gc.auto = 0`, which stops automatic repacking. Both are decisions somebody made deliberately.
@@ -106,16 +106,16 @@ $ git -C mirror.git reflog show main; print "status $?"
 status 0
 ```
 
-`git clone --mirror` is the strongest copy Git itself can make. The ref lists are byte-identical — `diff` on the two listings says so — and that includes `refs/notes/commits`, which an ordinary clone would not have taken. The mirror's own config shows why: `remote.origin.fetch = +refs/*:refs/*` copies every ref in any hierarchy, forced, and `remote.origin.mirror = true` makes a later `git push` write them all back the same way.
+`git clone --mirror` is the strongest copy Git itself can make. The ref lists are byte-identical (`diff` on the two listings says so) and that includes `refs/notes/commits`, which an ordinary clone would not have taken. The mirror's own config shows why: `remote.origin.fetch = +refs/*:refs/*` copies every ref in any hierarchy, forced, and `remote.origin.mirror = true` makes a later `git push` write them all back the same way.
 
 Now what it did not bring:
 
 - no hooks. The listing of non-sample hooks is empty, so `grep` found nothing and exited 1. The yard's `pre-receive` is gone, and with it the policy;
 - the description is back to the stock sentence Git ships;
-- the config is the mirror's own, not the server's. `receive.denyNonFastForwards` and `gc.auto` are absent — the one force-push the server refuses would be accepted here;
+- the config is the mirror's own, not the server's. `receive.denyNonFastForwards` and `gc.auto` are absent: the one force-push the server refuses would be accepted here;
 - the reflog for `main` is empty. `git reflog show` exits 0 and prints nothing, because the mirror's `main` was created once and has never moved.
 
-This is not a defect. A clone is a conversation about objects and refs over a protocol that has no way to send a shell script, and you would not want a protocol that did — a server that could install hooks on your machine by being cloned is a different and much worse kind of software. It does mean that "we take a mirror every night" and "we can restore the server" are two different claims.
+This is not a defect. A clone is a conversation about objects and refs over a protocol that has no way to send a shell script, and you would not want a protocol that did: a server that could install hooks on your machine by being cloned is a different and much worse kind of software. It does mean that "we take a mirror every night" and "we can restore the server" are two different claims.
 
 ## The complete bundle
 
@@ -156,11 +156,11 @@ refs/tags/v1
 
 A complete bundle is the same set of objects and refs in a single file, and `git bundle list-heads` shows the same four refs plus `HEAD`. `refs/notes/commits` is in there.
 
-Then watch the restore. `git clone --bare srv.bundle restored.git` produces three refs: `main`, `rota` and `v1`. The notes ref is in the file and is not in the clone. Nothing failed, and nothing warned. The reason is the refspec, not the bundle: a plain clone fetches `refs/heads/*` and tags, and `refs/notes/*` is in neither hierarchy. The second restore proves it — `git clone --mirror srv.bundle rest2.git` takes all four, because its refspec is `+refs/*:refs/*`.
+Then watch the restore. `git clone --bare srv.bundle restored.git` produces three refs: `main`, `rota` and `v1`. The notes ref is in the file and is not in the clone. Nothing failed, and nothing warned. The reason is the refspec, not the bundle: a plain clone fetches `refs/heads/*` and tags, and `refs/notes/*` is in neither hierarchy. The second restore proves it: `git clone --mirror srv.bundle rest2.git` takes all four, because its refspec is `+refs/*:refs/*`.
 
 That is the single most useful habit in this lesson. **Restore a bundle you intend as a backup with `--mirror`, not `--bare`.** The two commands differ by one word and by every ref outside the two hierarchies a normal clone cares about: notes, replace refs, stashes, remote-tracking refs, anything a tool of your own invented.
 
-The restored repository's config is four lines and no hooks — the same losses as the mirror clone, for the same reason. A bundle is a pack and a ref list in a file; there is nowhere in the format for a hook to live.
+The restored repository's config is four lines and no hooks: the same losses as the mirror clone, for the same reason. A bundle is a pack and a ref list in a file; there is nowhere in the format for a hook to live.
 
 ## The filesystem copy
 
@@ -188,7 +188,7 @@ status 0
 
 `cp -a` is the only method so far that copies the repository rather than its contents. `diff -r` reports no differences at all, the hook is still executable, `receive.denyNonFastForwards` is still true, the description is the yard's, the reflog still remembers the push, and `git fsck` is quiet and exits 0.
 
-So the filesystem copy wins on scope, and it is the method every other part of this module exists to work around, because of the sentence it comes with: the repository must not change while you are copying it. A tar of a live server, an rsync of a repository somebody is pushing to, a volume snapshot taken while `git gc` is halfway through writing a pack — each of those can produce a directory that passes a visual inspection and is not a repository.
+So the filesystem copy wins on scope, and it is the method every other part of this module exists to work around, because of the sentence it comes with: the repository must not change while you are copying it. A tar of a live server, an rsync of a repository somebody is pushing to, a volume snapshot taken while `git gc` is halfway through writing a pack: each of those can produce a directory that passes a visual inspection and is not a repository.
 
 ## A torn copy
 
@@ -217,7 +217,7 @@ error: HEAD: invalid sha1 pointer 67299fe71649b3858ca375c756d12422cc5a2055
 status 2
 ```
 
-This is the failure, built deliberately. `torn.git` is a copy taken before the push. The push then lands on `srv.git`, moving `main` from `7addc8f` to `67299fe`, and the hook announces it. Copying `refs` over the torn directory afterwards simulates the ordinary shape of an unquiesced backup — the backup read some parts of the tree before a write and some parts after.
+This is the failure, built deliberately. `torn.git` is a copy taken before the push. The push then lands on `srv.git`, moving `main` from `7addc8f` to `67299fe`, and the hook announces it. Copying `refs` over the torn directory afterwards simulates the ordinary shape of an unquiesced backup: the backup read some parts of the tree before a write and some parts after.
 
 The result is a repository whose ref points at an object it does not have. `git rev-parse main` answers happily with `67299fe`, because resolving a ref only reads a file. `git log` fails with `fatal: bad object HEAD` and exits 128. `git fsck` names both the broken ref and the broken `HEAD`, and exits 2.
 
@@ -281,12 +281,12 @@ filter.lfs.smudge=git-lfs smudge -- %f
 
 The server copy was the easy half. A developer's working copy accumulates state that has no representation in any Git protocol at all, and this one has been loaded with a day's worth of it:
 
-- `entry1.md` is modified and staged — the `M` is in the left column, the index column;
+- `entry1.md` is modified and staged: the `M` is in the left column, the index column;
 - `notes.txt` is untracked. Nothing has ever recorded it;
 - `build/` is ignored, so it takes a second flag to see it at all. `git status --short --ignored` adds the `!!` line;
 - there is a stash, which is a commit under `refs/stash`;
 - there is a submodule at `dep`, registered and populated. The leading space in `git submodule status` means its checkout is at the commit the superproject records;
-- `blob.bin` is tracked through LFS. The `*` in `git lfs ls-files` means the file on disk is the full object rather than a pointer — two hundred thousand bytes of it, kept in this repository's LFS store under `.git/lfs/objects`;
+- `blob.bin` is tracked through LFS. The `*` in `git lfs ls-files` means the file on disk is the full object rather than a pointer: two hundred thousand bytes of it, kept in this repository's LFS store under `.git/lfs/objects`;
 - the ref list has six entries, and two of them are interesting for backups: `refs/stash`, and the three `refs/remotes/origin/*` refs that record where the server was;
 - four hooks are installed, none of them samples. `git lfs install --local` wrote them: `post-checkout`, `post-commit`, `post-merge` and `pre-push`. Without the `pre-push` hook, pushing from this repository uploads nothing to the LFS endpoint;
 - the local config holds the identity, the submodule's url and active flag, and the four `filter.lfs.*` keys that make LFS work. Those filters are why `blob.bin` is readable as a file at all.
@@ -347,8 +347,8 @@ A complete bundle of the working copy carries more than you might expect. `git b
 Then the restore, and the losses:
 
 - `git status` in the restore is clean. The staged change to `entry1.md` is not staged, `notes.txt` does not exist, `build/out.log` does not exist. A commit is the only thing a bundle can carry, and none of those three had been committed;
-- `git stash list` is empty, and the ref list has four entries with no `refs/stash` among them — the clone's refspec dropped it, exactly as it dropped the notes ref earlier;
-- but `git cat-file -t` on the stash commit's id says `commit`, and `git log` prints its subject. **The stash travelled and the ref did not.** `git fsck` finds it as a dangling commit, next to the `rota` commit that `origin/rota` used to point at. Both are recoverable by hand from the id — which is a thin kind of safety, since the id was only knowable because the original still exists. [[undo-and-recovery]] is the module for digging commits out of that position;
+- `git stash list` is empty, and the ref list has four entries with no `refs/stash` among them: the clone's refspec dropped it, exactly as it dropped the notes ref earlier;
+- but `git cat-file -t` on the stash commit's id says `commit`, and `git log` prints its subject. **The stash travelled and the ref did not.** `git fsck` finds it as a dangling commit, next to the `rota` commit that `origin/rota` used to point at. Both are recoverable by hand from the id, which is a thin kind of safety, since the id was only knowable because the original still exists. [[undo-and-recovery]] is the module for digging commits out of that position;
 - the submodule is registered and empty. `git submodule status` prints a leading `-`, meaning not initialised, and `git cat-file -t` on the gitlink's commit fails with `fatal: git cat-file: could not get object info` and exits 128. The superproject records which commit of `dep` it wants; the objects of `dep` live in a different repository and were never in this bundle. A backup of a superproject is not a backup of its submodules.
 
 ## The LFS pointer
@@ -374,11 +374,11 @@ version https://git-lfs.github.com/spec/v1
 
 The LFS losses deserve their own look, because this is the one case where the restore produces a file that *looks* right.
 
-There is no `lfs` directory in the restored repository, and `git config list --local` has no `filter.lfs.*` keys — the `grep -c` prints 0 and exits 1. `git lfs ls-files` still lists `blob.bin`, because the pointer is committed and the attribute is committed, but the marker is `-` instead of `*` — the manual defines an asterisk as a full object and a minus as a pointer. The content is not here.
+There is no `lfs` directory in the restored repository, and `git config list --local` has no `filter.lfs.*` keys. The `grep -c` prints 0 and exits 1. `git lfs ls-files` still lists `blob.bin`, because the pointer is committed and the attribute is committed, but the marker is `-` instead of `*`. The manual defines an asterisk as a full object and a minus as a pointer. The content is not here.
 
 And look at the file. The original is two hundred thousand bytes; the restored one is a hundred and thirty-one, and its first line is the LFS pointer header. That is what was always in the commit. The large object lives on an LFS server, and `git bundle`, `git clone` and `git push` have never had anything to do with it.
 
-An editor opening that file shows three lines of metadata. A build reading it gets three lines of metadata. Nothing says "restore incomplete" anywhere — which is why `git lfs fetch --all` against a surviving LFS endpoint, or a separate backup of `.git/lfs/objects`, is part of a restore plan for any repository that uses LFS.
+An editor opening that file shows three lines of metadata. A build reading it gets three lines of metadata. Nothing says "restore incomplete" anywhere, which is why `git lfs fetch --all` against a surviving LFS endpoint, or a separate backup of `.git/lfs/objects`, is part of a restore plan for any repository that uses LFS.
 
 ## The copy that keeps everything
 
@@ -481,7 +481,7 @@ title: Restore a bundle without losing a ref
 goal: |
   `~/lab/bundles-and-backups/lost` holds `srv.git`, which has four refs: two branches, a tag, and `refs/notes/commits` holding a note on the fourth entry.
 
-  Make a complete bundle of it called `srv.bundle`, then restore it twice — once into a bare repository called `bare.git` the obvious way, and once into `mirror.git` the way that keeps every ref. Write three files in the lab directory, each a one-line space-separated list:
+  Make a complete bundle of it called `srv.bundle`, then restore it twice: once into a bare repository called `bare.git` the obvious way, and once into `mirror.git` the way that keeps every ref. Write three files in the lab directory, each a one-line space-separated list:
 
   - `bundled.txt`: the names in the bundle's own head list, in the order the bundle prints them;
   - `bare.txt`: the refs the first restore ended up with;
@@ -571,7 +571,7 @@ hints:
   - '`git -C work rev-parse refs/stash` gives you the id; `git -C wrestored cat-file -t <id>` asks the restore what it has under that id.'
   - 'Command substitution lets you do it in one line without copying the id by hand.'
   - '`git for-each-ref --format="%(refname)" | xargs` again for the ref list.'
-  - 'Leave `wrestored` in place and do not run `git lfs fetch` or `git submodule update` in it — the checks are about what the bundle brought.'
+  - 'Leave `wrestored` in place and do not run `git lfs fetch` or `git submodule update` in it: the checks are about what the bundle brought.'
 checks:
   - name: The stash commit is in the restore
     run: "cd /home/learner/lab/bundles-and-backups/keeps && cat stashtype.txt"
@@ -598,7 +598,7 @@ solution: |
 
 ```quiz
 id: bsm-bare-drops-notes
-question: "`git bundle create srv.bundle --all` lists `refs/notes/commits` among its heads, but `git clone --bare srv.bundle restored.git` produces a repository without that ref — with no warning. Why?"
+question: "`git bundle create srv.bundle --all` lists `refs/notes/commits` among its heads, but `git clone --bare srv.bundle restored.git` produces a repository without that ref, with no warning. Why?"
 options:
   - text: "The refspec, not the bundle: a clone fetches `refs/heads/*` and tags, and `refs/notes/*` is in neither hierarchy. `git clone --mirror`, whose refspec is `+refs/*:refs/*`, takes it"
     correct: true
@@ -606,7 +606,7 @@ options:
   - text: "Notes are stored outside the object database and cannot be transferred by any Git command"
   - text: "The bundle format can only represent two ref hierarchies, so the third was silently discarded on read"
 explain: |
-  The objects are all in the file — the second restore in the lesson proves it by producing all four refs from the same bundle. What differs is which refs the restoring clone asks for. This is the reason to restore a backup bundle with `--mirror`: anything outside `refs/heads/*` and `refs/tags/*` — notes, replace refs, a stash, remote-tracking refs, a ref some tool of yours invented — travels in the bundle and is dropped by an ordinary clone.
+  The objects are all in the file: the second restore in the lesson proves it by producing all four refs from the same bundle. What differs is which refs the restoring clone asks for. This is the reason to restore a backup bundle with `--mirror`: anything outside `refs/heads/*` and `refs/tags/*` (notes, replace refs, a stash, remote-tracking refs, a ref some tool of yours invented) travels in the bundle and is dropped by an ordinary clone.
 ```
 
 ```quiz
@@ -619,7 +619,7 @@ options:
   - text: "`main` is packed and unpacked at the same time; `git gc` resolves the duplicate"
   - text: "Nothing is wrong: `git log` needs a worktree, and a bare repository always answers that way"
 explain: |
-  Resolving a ref only reads a file, so every cheap health check — `rev-parse`, `for-each-ref`, `ls-remote` — passes on this repository. The damage only surfaces when something reads an object. `git fsck` is the command that walks from every ref into the object database and names what is missing, which is why a restore drill runs it before anyone trusts the copy. The opposite ordering, objects after refs, leaves unreferenced objects instead, and those are harmless.
+  Resolving a ref only reads a file, so every cheap health check (`rev-parse`, `for-each-ref`, `ls-remote`) passes on this repository. The damage only surfaces when something reads an object. `git fsck` is the command that walks from every ref into the object database and names what is missing, which is why a restore drill runs it before anyone trusts the copy. The opposite ordering, objects after refs, leaves unreferenced objects instead, and those are harmless.
 ```
 
 ```quiz
@@ -632,7 +632,7 @@ options:
   - text: "In `.git/stash`, a file the clone wrote but `git stash list` cannot read without a worktree"
   - text: "Still in the original only; the id resolved because short ids are guessed from the ref list"
 explain: |
-  The objects and the refs travel separately, and a clone decides for itself which refs to create. That is a rescue of last resort rather than a backup strategy: recovering the stash means knowing its id, and the id was only knowable here because the original still exists. Treat a stash as work that has not been backed up — it has not been — and either commit it on a scratch branch or accept losing it.
+  The objects and the refs travel separately, and a clone decides for itself which refs to create. That is a rescue of last resort rather than a backup strategy: recovering the stash means knowing its id, and the id was only knowable here because the original still exists. Treat a stash as work that has not been backed up (it has not been) and either commit it on a scratch branch or accept losing it.
 ```
 
 ```quiz

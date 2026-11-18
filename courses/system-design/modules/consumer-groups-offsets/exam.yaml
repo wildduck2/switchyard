@@ -1,0 +1,525 @@
+id: consumer-groups-offsets-exam
+title: "[[consumer-groups-offsets]] exam: Consumer groups and offsets"
+intro: |
+  This module runs a real Kafka broker to show how a consumer group load-balances a log, how the
+  committed offset decides a consumer's delivery guarantee, and how a rebalance moves partitions when
+  the membership changes. The practical part scales a group to its partition ceiling, drives the
+  committed offset by hand to reproduce loss and redelivery, and captures the partitions a rebalance
+  moves.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-group
+    question: 'A log lets many consumers read the same partitions independently. Why does adding a second plain consumer not double your read throughput, and what does a consumer group change?'
+    options:
+      - text: 'A second independent consumer reads the whole log again, duplicating the work rather than splitting it; a consumer group divides the partitions among its members so each partition is read by exactly one member, which splits the work'
+        correct: true
+      - 'A second plain consumer is refused by the broker until it joins a group, so plain consumers cannot coexist'
+      - 'Plain consumers read only new messages, so the second one sees nothing until a group replays the log to it'
+      - 'A second consumer corrupts the shared offset, so a group is needed only to keep the offsets apart'
+    explain: 'The log lets every consumer read the whole stream, so two independent readers each read everything -- two copies of the work, not half each. A consumer group restores load-balancing by assigning each partition to exactly one member, keeping per-partition order while the members run in parallel.'
+
+  - id: e-partition-atomic
+    question: 'Why is a single partition never split between two consumers in the same group, and what does that imply for scaling?'
+    options:
+      - text: 'Progress through a partition is one per-partition committed offset, which two consumers advancing independently would make incoherent, so the partition is atomic -- and group parallelism is capped at the partition count'
+        correct: true
+      - 'Splitting a partition is allowed but slow, so Kafka avoids it for performance; parallelism is otherwise unbounded'
+      - 'Partitions are split by byte range between consumers, so the only limit is message size'
+      - 'Two consumers may share a partition as long as they read alternate messages, so the cap is twice the partition count'
+    explain: 'A group records one committed offset per partition, the bookmark for how far it has read. Two members advancing that single number independently is nonsense, so a partition goes to exactly one member. That makes the partition the atomic unit of work and the partition count the hard ceiling on busy consumers.'
+
+  - id: e-fourth-idle
+    question: 'You run four consumers in one group over a three-partition topic. What does the fourth consumer do, and what is the lesson?'
+    options:
+      - text: 'It owns zero partitions and reads nothing -- a warm standby that takes over if a member dies -- because there is no partition left to assign; partition count is the ceiling on useful parallelism'
+        correct: true
+      - 'It shares the busiest partition with another consumer, so throughput rises a little'
+      - 'It is rejected and exits, because a group cannot have more members than partitions'
+      - 'It makes Kafka add a fourth partition automatically to balance the group'
+    explain: 'Three partitions, four members: three own one each and the fourth owns nothing. The idle member is a standby, valuable for failover but adding no throughput now. You scale a group only up to one consumer per partition; beyond that the only way to go faster is more partitions.'
+
+  - id: e-groups-vs-members
+    question: 'A topic is read by an analytics group and a billing group at the same time. How does that relate to adding more members to one group?'
+    options:
+      - text: 'It is a different axis: separate groups each read all partitions independently with their own offsets, while adding members to one group splits that group''s partitions among its members'
+        correct: true
+      - 'The two groups compete for the same partitions, so only one group can own a partition at a time'
+      - 'Running two groups is the same as running one group with twice the members'
+      - 'The billing group must wait for the analytics group to finish reading before it can start'
+    explain: 'Offsets are kept per group, so each group has its own progress through the same partitions -- the fan-out property of a log. Adding members to a single group is the orthogonal move: it load-balances that one group''s work. Scaling a group and running many groups solve different problems.'
+
+  - id: e-over-partition
+    question: 'Why do teams deliberately create a topic with more partitions than their current consumer count needs?'
+    options:
+      - text: 'Partition count is the ceiling on group parallelism and repartitioning a live topic is disruptive, so head-room in partitions is cheap insurance against a throughput cap you cannot easily raise later'
+        correct: true
+      - 'More partitions make each message smaller, which speeds up every consumer'
+      - 'More partitions let a single consumer read several partitions truly in parallel on one thread'
+      - 'A high partition count disables rebalancing, so the group never pauses'
+    explain: 'A topic you can only ever read with four consumers is capped at four readers for its whole life, and raising the partition count on a live topic is disruptive. Extra partitions up front cost little and keep the parallelism ceiling from becoming a wall.'
+
+  - id: e-members-column
+    question: 'In the group describe --members view, what does the #PARTITIONS column tell you?'
+    options:
+      - text: 'How many partitions each member currently owns, one row per member -- the clean way to read a group''s parallelism and spot an idle member owning zero'
+        correct: true
+      - 'How many partitions exist in the topic, repeated on every row'
+      - 'The committed offset of each member on its first partition'
+      - 'How many messages each member has processed so far'
+    explain: 'The --members view is one row per live member with its #PARTITIONS count. Summed, it is the total partitions assigned; a member showing zero is the idle standby. It is the direct read of how the group split its work.'
+
+  - id: e-ordering-survives
+    question: 'A consumer group runs its members in parallel. Why does per-partition ordering still survive?'
+    options:
+      - text: 'Each partition is read in order by exactly one member, so the parallelism is across partitions, not within one -- every message in a partition is still handled in offset order by a single consumer'
+        correct: true
+      - 'The broker sorts all messages across partitions by timestamp before delivering them'
+      - 'Members coordinate with each other to replay messages in the right order after reading'
+      - 'Ordering does not survive in a group; parallelism always reorders messages'
+    explain: 'The one-partition-one-consumer rule is what keeps order: a partition goes to a single member that reads it in offset order, and different partitions go to different members. You get parallelism between partitions while order inside each is untouched.'
+
+  - id: e-what-is-committed
+    question: 'What exactly is the committed offset, and what does a consumer do with it when it starts or inherits a partition?'
+    options:
+      - text: 'A per-group, per-partition number stored at the broker marking the next message the group intends to read; on start or reassignment the consumer fetches it and resumes from there'
+        correct: true
+      - 'A global counter of every message the broker has delivered, shared by all groups'
+      - 'A timestamp of the last message read, compared against the clock to decide where to resume'
+      - 'A copy of the last message''s contents, kept so the consumer can retry it after a crash'
+    explain: 'The committed offset is a bookmark: one small number per partition, scoped to a group, recording how far the group has declared it read. It is the consumer''s whole durable state, so a restarted or replacement consumer needs only that number to carry on.'
+
+  - id: e-lag-meaning
+    question: 'A group shows CURRENT-OFFSET 4 and LOG-END-OFFSET 10 on a partition. What is the LAG and what does it mean?'
+    options:
+      - text: 'Lag is 6: six messages have been produced past the group''s committed position that it has not yet committed reading'
+        correct: true
+      - 'Lag is 4: the group has committed four messages behind the latest'
+      - 'Lag is 10: the total number of messages the group will ever read'
+      - 'Lag is 0: current and end offsets are always kept equal by the broker'
+    explain: 'Lag is LOG-END-OFFSET minus CURRENT-OFFSET, here 10 minus 4 is 6 -- the backlog of produced-but-not-committed messages. It is the key health signal: flat means keeping up, growing means falling behind.'
+
+  - id: e-commit-first-loses
+    question: 'Your consumer commits the offset and then does the work the message describes, and crashes in the gap between the two. What happens on restart, and what guarantee is this?'
+    options:
+      - text: 'The bookmark is already past the message, so the restart skips it and the work never happens -- the message is lost; this is at-most-once'
+        correct: true
+      - 'The restart re-reads the message and does the work again -- a duplicate; this is at-least-once'
+      - 'The broker detects the crash and re-runs the work automatically; this is exactly-once'
+      - 'The restart resumes from the beginning of the partition and reprocesses everything'
+    explain: 'Commit-first moves the durable bookmark past the message before the work is done, so a crash in the gap leaves a committed offset that says already-read for a message whose work never ran. The restart resumes past it: at-most-once, which never duplicates but can lose.'
+
+  - id: e-commit-last-redelivers
+    question: 'Your consumer does the work and then commits the offset, and crashes after the work but before committing. What happens on restart, and what guarantee is this?'
+    options:
+      - text: 'The bookmark still points at the message, so the restart re-reads it and the work runs again -- a duplicate; this is at-least-once'
+        correct: true
+      - 'The bookmark is past the message, so the restart skips it -- a loss; this is at-most-once'
+      - 'The broker merges the two attempts into one effect; this is exactly-once'
+      - 'The restart silently discards the message because its work already ran once'
+    explain: 'Process-then-commit means the bookmark trails the work, so a crash before the commit leaves the message looking unread. The restart processes it again: at-least-once, which never loses but can repeat -- the default, paired with idempotency so the duplicates do no harm.'
+
+  - id: e-reset-still-lost
+    question: 'After resetting the offset to 10 on a 10-message partition, a fresh consume returns zero messages even though the log still physically holds pay-4 through pay-9. Why, and what does it model?'
+    options:
+      - text: 'The committed offset points at the end, so an ordinary read starts past those messages; they still exist on disk but are unreachable to this group -- the exact shape of an at-most-once loss'
+        correct: true
+      - 'Resetting the offset deleted pay-4 through pay-9 from the log, so there is nothing to read'
+      - 'The consumer timed out before the broker could deliver them; a longer timeout would return all six'
+      - 'The messages expired because their retention elapsed during the reset'
+    explain: 'Offset reset moves only the bookmark, not the data. An ordinary group consume resumes from the committed offset, and with it at 10 on a log ending at 10 there is nothing ahead. The messages are present and unreachable: an at-most-once loss.'
+
+  - id: e-guarantee-not-setting
+    question: 'In what sense is a consumer''s delivery guarantee not a broker setting you pick from a menu?'
+    options:
+      - text: 'It is a consequence of where in the consumer''s loop the commit lands relative to the work -- commit before the work for at-most-once, after it for at-least-once -- not a mode the broker offers'
+        correct: true
+      - 'It is fixed per topic at creation time and cannot be changed afterward'
+      - 'It is negotiated between producer and consumer when the group forms'
+      - 'It is whatever the broker chooses based on current load'
+    explain: 'Processing is two separate, non-atomic actions: doing the work and committing the offset. Which one you put first decides the failure mode. You cause the guarantee by where the commit goes; you do not configure it.'
+
+  - id: e-reset-needs-no-members
+    question: 'Why does the broker refuse to reset a group''s committed offset while a consumer in that group is live, so the lab lets each timed consume exit first?'
+    options:
+      - text: 'Moving the offset out from under an active consumer would make its in-flight position incoherent, so the admin reset requires the group to have no active members'
+        correct: true
+      - 'The reset command is slower than a live consumer, so it is blocked for performance'
+      - 'A live consumer holds a lock on the whole topic that the reset cannot acquire'
+      - 'Resetting with a live member deletes the log segment the member is reading'
+    explain: 'A reset rewrites the stored bookmark, which a live consumer is actively using to fetch. The broker only allows it when the group has no active members, which is why the lab uses timed consumes that exit before each reset.'
+
+  - id: e-three-numbers
+    question: 'Which triple correctly names CURRENT-OFFSET, LOG-END-OFFSET and LAG?'
+    options:
+      - text: 'CURRENT-OFFSET is the committed bookmark, LOG-END-OFFSET is where the partition ends, and LAG is end minus current -- how many produced messages the group has not committed reading'
+        correct: true
+      - 'CURRENT-OFFSET is the latest produced offset, LOG-END-OFFSET is the committed bookmark, and LAG is their sum'
+      - 'CURRENT-OFFSET is the message count, LOG-END-OFFSET is the retention limit, and LAG is the disk used'
+      - 'All three are the same number reported in three columns for redundancy'
+    explain: 'CURRENT-OFFSET is how far the group has committed, LOG-END-OFFSET is the next offset a produced message will take, and LAG is the gap between them -- the backlog this group has yet to commit.'
+
+  - id: e-exactly-once-effect
+    question: 'The lesson says there is no third commit mode that is both automatic and free. What does exactly-once actually mean here?'
+    options:
+      - text: 'Exactly-once effect: built by making the processing idempotent or tying the offset commit into the same transaction as the work -- not a magic commit setting that removes both loss and duplication for free'
+        correct: true
+      - 'The broker guarantees each message crosses the network exactly one time'
+      - 'The consumer commits before and after the work, cancelling out both failure modes'
+      - 'Exactly-once is the default and needs no extra work from the consumer'
+    explain: 'Exactly-once is about effects, not a commit mode. You get it by making the work idempotent or by committing the offset inside the same transaction as the work. For this lesson the point is sharper: pick where the commit goes and you have picked your failure mode.'
+
+  - id: e-rebalance-trigger
+    question: 'What causes a consumer group to rebalance, and who performs it?'
+    options:
+      - text: 'A change in live membership -- a consumer joining, leaving cleanly, or missing heartbeats past the session timeout -- causes the group coordinator to compute and distribute a new partition assignment'
+        correct: true
+      - 'The producer rebalances the group whenever it changes which partition it writes to'
+      - 'Rebalances happen on a fixed timer set by the topic''s retention policy'
+      - 'A rebalance is triggered only when a partition runs out of disk and must be moved'
+    explain: 'The trigger is always a change in the set of live members, detected by the group coordinator through heartbeats and join requests. A join, a clean leave, or a member going silent past the session timeout all force the coordinator to answer who owns what now.'
+
+  - id: e-stop-the-world
+    question: 'Why is the classic (eager) rebalance protocol described as stop-the-world, and when does that cost bite hardest?'
+    options:
+      - text: 'Every consumer in the group stops reading and gives up all its partitions until the new assignment is distributed, so the whole group pauses -- costly when rebalances are frequent, like a rolling deploy or a consumer thrashing on missed heartbeats'
+        correct: true
+      - 'Only the partitions that actually move stop; the rest keep reading, so the cost is proportional to moved partitions'
+      - 'The broker stops accepting produces during a rebalance, so producers block but consumers are unaffected'
+      - 'It rewrites every partition''s data to new offsets, so the cost grows with the log size'
+    explain: 'In the eager protocol a rebalance revokes all partitions from all members and reassigns from scratch, so the entire group processes nothing for the duration -- a pause on every partition. Rare, it is tolerable; frequent, as in a rolling deploy or a thrashing consumer, it is painful.'
+
+  - id: e-capture-rebalance
+    question: 'Why does the lab capture the partition assignment before and after with cap and assert with assert-evidence, instead of reading the live assignment at the instant of the rebalance?'
+    options:
+      - text: 'A rebalance begins and ends on the broker''s schedule, so a live read might catch the group mid-rebalance or settled at random; capturing the before and after snapshots makes stable records to assert the invariant against'
+        correct: true
+      - 'assert-evidence can read Kafka offsets directly, so it avoids the slow describe command'
+      - 'cap pauses the rebalance so the assignment can be read safely'
+      - 'Checks are forbidden from running docker, so the data must be pre-captured'
+    explain: 'Whether a describe observes a stable or in-flux assignment depends on the exact instant it runs relative to the coordinator, so asserting on a live read grades on luck. The evidence contract records before and after while the group is settled, then asserts a stable invariant.'
+
+  - id: e-rebalance-mitigations
+    question: 'Your consumers rebalance on every rolling deploy, pausing the whole group repeatedly. Which two mechanisms reduce this, and how?'
+    options:
+      - text: 'Cooperative (incremental) rebalancing, which revokes only the partitions that move so the rest keep reading; and static membership, which lets a restarting consumer rejoin as the same member within a timeout without triggering a rebalance'
+        correct: true
+      - 'Increasing the number of partitions, which makes each rebalance cheaper per partition'
+      - 'Switching to at-most-once delivery, which skips the offset commit a rebalance waits on'
+      - 'Running each consumer in its own group, which removes membership changes entirely'
+    explain: 'Cooperative rebalancing attacks the cost: only the partitions being reassigned are revoked, so most of the group reads straight through. Static membership attacks the trigger: a stable group.instance.id lets a restarting consumer rejoin as the same member without a rebalance.'
+
+  - id: e-deploy-two-rebalances
+    question: 'Why can a rolling deploy of ten consumers cause roughly twenty stop-the-world pauses in a row?'
+    options:
+      - text: 'Each consumer restart is two membership changes -- one when it leaves and one when it rejoins -- and each change triggers a rebalance, so ten restarts are about twenty rebalances'
+        correct: true
+      - 'The broker rebalances once per partition, and ten consumers imply twenty partitions'
+      - 'Each consumer rebalances itself and its nearest neighbour, doubling the count'
+      - 'A deploy resets every committed offset twice, and each reset is a rebalance'
+    explain: 'A rolling deploy restarts consumers one at a time. Each restart is a clean leave then a rejoin, and both are membership changes that trigger a rebalance in the eager protocol, so ten restarts stack up around twenty group-wide pauses.'
+
+  - id: e-standby-takes-over
+    question: 'The idle standby from the first lesson owned zero partitions. Where does it earn its keep?'
+    options:
+      - text: 'When a member dies, the rebalance triggered by that death hands the dead member''s partitions to the standby, so the stream keeps moving; failover and elasticity are the same rebalance mechanism from two angles'
+        correct: true
+      - 'It processes a copy of every partition in parallel with the owners for redundancy'
+      - 'It serves read requests for partitions while the owners handle writes'
+      - 'It never earns its keep; an idle consumer is pure waste'
+    explain: 'Rebalancing makes a group both elastic and fault-tolerant. When a consumer dies its partitions are orphaned for a moment, and the rebalance hands them to a survivor -- often the standby that was owning zero. The idle member is the failover reserve.'
+
+  - id: e-slow-consumer-thrash
+    question: 'How can a consumer that is merely slow, not crashed, make a whole group thrash on rebalances?'
+    options:
+      - text: 'A long GC pause or a blocked downstream makes it miss heartbeats, so the coordinator declares it dead and rebalances; it then returns and rejoins, triggering another, and the group can spend more time rebalancing than reading'
+        correct: true
+      - 'A slow consumer holds a lock that forces the broker to rebalance every message'
+      - 'A slow consumer lowers the topic''s partition count, which rebalances the rest'
+      - 'A slow consumer commits offsets backward, which the broker corrects with a rebalance'
+    explain: 'The coordinator watches liveness through heartbeats. A consumer stalled on a long pause stops heartbeating, is declared dead, and its partitions are rebalanced away; when it comes back it rejoins and triggers another. That loop is the thrash static membership and longer timeouts are meant to avoid.'
+
+  - id: e-coordinator-role
+    question: 'What is the group coordinator?'
+    options:
+      - text: 'A role one of the brokers plays for each group: it watches membership through heartbeats and join requests and runs the assignment round that decides which member owns which partition'
+        correct: true
+      - 'A separate ZooKeeper process that every group must connect to before consuming'
+      - 'The consumer with the lowest client id, elected by the group to assign partitions'
+      - 'The producer, which coordinates consumers by choosing their partitions on write'
+    explain: 'The coordinator is a broker-side role, one per group. It tracks the live members and, on any membership change, computes and distributes a fresh partition assignment. The lab runs a single-broker cluster, so that one broker is the coordinator.'
+
+  - id: e-cmd-run-broker
+    kind: command
+    question: 'Start a single-node Kafka broker in the background, named kafka, from the apache/kafka:3.8.0 image.'
+    accept:
+      - docker run -d --name kafka apache/kafka:3.8.0
+    pattern: '^docker run -d --name kafka apache/kafka:3\.8\.0$'
+    explain: 'The official image runs a one-node cluster in KRaft mode; -d detaches it so the command returns while the broker keeps running.'
+
+  - id: e-cmd-wait-broker
+    kind: command
+    question: 'Wait up to 90 seconds for the broker to answer an admin call -- listing topics from inside kafka -- polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for --timeout 90 -- docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list'
+      - 'wait-for "docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --timeout 90'
+    pattern: '^wait-for (--timeout 90 -- docker exec kafka /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list|"docker exec kafka /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --list" --timeout 90)$'
+    explain: 'The first start pulls the image and boots a JVM, so a fixed sleep is a bad bet; wait-for polls the --list call and fails loudly if the broker never answers.'
+
+  - id: e-cmd-create-topic
+    kind: command
+    question: 'Create a topic named events with three partitions on the broker.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic events --partitions 3
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --create --topic events --partitions 3$'
+    explain: 'Three partitions is the unit of parallelism here: enough to split a group unevenly then evenly, small enough to read at a glance.'
+
+  - id: e-cmd-describe-topic
+    kind: command
+    question: 'Describe the topic events to read its partition count and per-partition layout.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic events
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-topics\.sh --bootstrap-server localhost:9092 --describe --topic events$'
+    explain: 'The topic describe shows PartitionCount and one row per partition with its leader and replicas.'
+
+  - id: e-cmd-members
+    kind: command
+    question: 'Read the group work''s per-member assignment -- one row per member with its #PARTITIONS count.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group work --members
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-consumer-groups\.sh --bootstrap-server localhost:9092 --describe --group work --members$'
+    explain: 'The --members view is the clean read of parallelism: each member and how many partitions it owns, so an idle member shows #PARTITIONS of zero.'
+
+  - id: e-cmd-describe-group
+    kind: command
+    question: 'Describe the group poster to read its per-partition CURRENT-OFFSET, LOG-END-OFFSET and LAG.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group poster
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-consumer-groups\.sh --bootstrap-server localhost:9092 --describe --group poster$'
+    explain: 'The plain describe lists one row per partition with the committed offset, the log end, and the lag between them.'
+
+  - id: e-cmd-state
+    kind: command
+    question: 'Read the state of group work so you can wait for it to report Stable before reading its assignment.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group work --state
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-consumer-groups\.sh --bootstrap-server localhost:9092 --describe --group work --state$'
+    explain: 'A group does not settle the instant a consumer joins; the --state view lets a wait-for poll for Stable rather than racing the assignment round.'
+
+  - id: e-cmd-reset-offset
+    kind: command
+    question: 'Reset the committed offset of group poster on topic ledger back to offset 4 and apply it.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group poster --topic ledger --reset-offsets --to-offset 4 --execute
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-consumer-groups\.sh --bootstrap-server localhost:9092 --group poster --topic ledger --reset-offsets --to-offset 4 --execute$'
+    explain: 'Setting the bookmark back to 4 by hand stands in for a crash committed at 4; --execute applies it, and it works only when the group has no active members.'
+
+  - id: e-cmd-timed-consume
+    kind: command
+    question: 'Consume topic ledger in group poster, exiting on its own after 8000 ms of quiet rather than running forever.'
+    accept:
+      - docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ledger --group poster --timeout-ms 8000
+    pattern: '^docker exec kafka /opt/kafka/bin/kafka-console-consumer\.sh --bootstrap-server localhost:9092 --topic ledger --group poster --timeout-ms 8000$'
+    explain: 'A console consumer with no timeout waits forever; --timeout-ms 8000 makes it exit when the stream goes quiet, which also lets the group drop its active member so a reset can run.'
+
+  - id: e-cmd-rm-broker
+    kind: command
+    question: 'Tear the broker down when you are done, removing the running kafka container by force.'
+    accept:
+      - docker rm -f kafka
+    pattern: '^docker rm -f kafka$'
+    explain: 'One heavy real system per lab, torn down before the next; -f removes it even though it is still running.'
+
+practical:
+  intro: |
+    Each task rebuilds the module''s own Kafka lab -- a single broker, a partitioned topic, a group --
+    and captures the transient moment (an assignment, a redelivery, a rebalance) with cap so the checks
+    assert an invariant rather than racing the broker''s schedule.
+  setup: docker pull -q apache/kafka:3.8.0
+  tasks:
+    - id: p-scale-group
+      title: "Scale a group to the partition ceiling"
+      goal: |
+        The setup has started a broker `kafka`, created a topic `orders` with three partitions, produced
+        keyed messages across them, and started two consumers (client ids `g1` and `g2`) in a group
+        `fulfil`, now stable with two members.
+
+        Measure the group, then push it past its ceiling.
+
+        1. Read the group''s `--members` view. Capture event `scale` with `covered=<sum of the
+           #PARTITIONS column>` and `active=<count of members whose #PARTITIONS is above zero>`. With
+           three partitions over two members this is `covered=3 active=2`.
+        2. Start two more consumers in `fulfil` (client ids `g3` and `g4`) and `wait-for` the group to
+           return to `Stable` with four members.
+        3. Read the `--members` view again. Capture event `ceiling` with `idle=<count of members whose
+           #PARTITIONS is zero>` and `still=<sum of the #PARTITIONS column>`. With four members over
+           three partitions this is `idle=1 still=3`.
+
+        Assert invariants, not which client id owns what: every partition is owned by exactly one member,
+        and parallelism is capped at the partition count.
+      hints:
+        - "The members view is `docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil --members`; its data rows end in the #PARTITIONS number."
+        - "Select only data rows with `awk '$NF ~ /^[0-9]+$/'`, then sum with `{s+=$NF} END{print s+0}` or count with a condition on $NF."
+        - "Start a consumer detached with `docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh ... --consumer-property client.id=g3 > /tmp/g3.log 2>&1'`, then wait for Stable before reading."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f kafka >/dev/null 2>&1 || true
+        docker run -d --name kafka apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic orders --partitions 3 >/dev/null 2>&1
+        docker exec kafka sh -c 'for k in a b c d e f g h i j k l; do echo "$k:v-$k"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders --property parse.key=true --property key.separator=:'
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --group fulfil --from-beginning --consumer-property client.id=g1 > /tmp/g1.log 2>&1'
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --group fulfil --from-beginning --consumer-property client.id=g2 > /tmp/g2.log 2>&1'
+        wait-for --timeout 60 -- sh -c "docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil --state | grep -q Stable"
+      checks:
+        - name: "before adding anyone, all three partitions are owned"
+          run: assert-evidence scale --where covered=3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both starting members are doing work"
+          run: assert-evidence scale --where active=2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "with four members over three partitions, exactly one is idle"
+          run: assert-evidence ceiling --where idle=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "adding consumers past the partition count assigned no more partitions"
+          run: assert-evidence ceiling --where still=3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the group really has four members now"
+          run: docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil --members | awk '$NF ~ /^[0-9]+$/' | wc -l | tr -d ' '
+          expect: "4"
+          within: 30
+      solution: |
+        M="docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil --members"
+        cov=$($M | awk '$NF ~ /^[0-9]+$/ {s+=$NF} END{print s+0}')
+        act=$($M | awk '$NF ~ /^[0-9]+$/ && $NF>0 {c++} END{print c+0}')
+        cap scale covered=$cov active=$act
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --group fulfil --from-beginning --consumer-property client.id=g3 > /tmp/g3.log 2>&1'
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --group fulfil --from-beginning --consumer-property client.id=g4 > /tmp/g4.log 2>&1'
+        wait-for --timeout 60 -- sh -c "docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil --state | grep -q Stable"
+        idle=$($M | awk '$NF ~ /^[0-9]+$/ && $NF==0 {c++} END{print c+0}')
+        still=$($M | awk '$NF ~ /^[0-9]+$/ {s+=$NF} END{print s+0}')
+        cap ceiling idle=$idle still=$still
+
+    - id: p-delivery-modes
+      title: "Lose one way, redeliver the other"
+      goal: |
+        The setup has started a broker `kafka` and a single-partition topic `events` holding exactly ten
+        messages `m-0` through `m-9` at offsets 0 through 9. No group has read it yet.
+
+        Drive the committed offset of a group `proc` by hand to reproduce both failure modes.
+
+        1. Read the whole topic once in group `proc` with `--from-beginning --timeout-ms 8000` so the
+           group exists and catches up. Capture event `caught` with `cur=<CURRENT-OFFSET>` and
+           `lag=<LAG>` from `--describe`. Fully caught up this is `cur=10 lag=0`.
+        2. Reset `proc`''s offset to 4, consume again with `--timeout-ms 8000`, and capture event
+           `redelivered` with `n=<number of messages returned>`. The bookmark at 4 redelivers six, so
+           `n=6`.
+        3. That consume auto-committed back to 10. Consume once more with `--timeout-ms 8000` and capture
+           event `lost` with `n=<messages returned>`. Nothing is ahead of the bookmark, so `n=0`.
+        4. Prove the lost data still exists: read the partition from offset 4 with a throwaway group
+           `audit` and capture event `present` with `n=<messages returned>`, which is `6`.
+
+        The delivery mode follows from where the bookmark sits, not from any value that drifts with
+        broker state. Each reset needs the target group to have no active members, so let each timed
+        consume exit before the next reset.
+      hints:
+        - "A bounded consume that exits on quiet: `docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic events --group proc --timeout-ms 8000`; count messages with `2>/dev/null | grep -c .` (stderr carries the timeout notice)."
+        - "Read the three numbers with `--describe --group proc` then `awk '$1==\"proc\"{print $4}'` for CURRENT and `$6` for LAG."
+        - "Reset with `--group proc --topic events --reset-offsets --to-offset 4 --execute`; it refuses while a consumer in that group is live, so run it only after a timed consume has exited. For `present`, use a brand-new group so its fresh bookmark starts at the beginning, then reset it to 4."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f kafka >/dev/null 2>&1 || true
+        docker run -d --name kafka apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic events --partitions 1 >/dev/null 2>&1
+        docker exec kafka sh -c 'for i in $(seq 0 9); do echo "m-$i"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic events'
+      checks:
+        - name: "the group starts fully caught up at the end of the log"
+          run: assert-evidence caught --where cur=10 >/dev/null && assert-evidence caught --where lag=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "rewinding the bookmark to four redelivers six messages (at-least-once)"
+          run: assert-evidence redelivered --where n=6 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "with the bookmark at the end, a crash-ahead consume loses the batch (at-most-once)"
+          run: assert-evidence lost --where n=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the lost messages still physically exist in the log"
+          run: assert-evidence present --where n=6 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the proc group's committed offset ended at the log end"
+          run: docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group proc | awk '$1=="proc"{print $4}'
+          expect: "10"
+          within: 30
+      solution: |
+        BS="--bootstrap-server localhost:9092"
+        CONS="docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh $BS --topic events"
+        GRP="docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh $BS"
+        $CONS --group proc --from-beginning --timeout-ms 8000 >/dev/null 2>&1
+        cur=$($GRP --describe --group proc | awk '$1=="proc"{print $4}')
+        lag=$($GRP --describe --group proc | awk '$1=="proc"{print $6}')
+        cap caught cur=$cur lag=$lag
+        $GRP --group proc --topic events --reset-offsets --to-offset 4 --execute >/dev/null 2>&1
+        red=$($CONS --group proc --timeout-ms 8000 2>/dev/null | grep -c .)
+        cap redelivered n=$red
+        lost=$($CONS --group proc --timeout-ms 8000 2>/dev/null | grep -c .)
+        cap lost n=$lost
+        $CONS --group audit --from-beginning --timeout-ms 8000 >/dev/null 2>&1
+        $GRP --group audit --topic events --reset-offsets --to-offset 4 --execute >/dev/null 2>&1
+        pres=$($CONS --group audit --timeout-ms 8000 2>/dev/null | grep -c .)
+        cap present n=$pres
+
+    - id: p-capture-rebalance
+      title: "Capture the partitions a rebalance moves"
+      goal: |
+        The setup has started a broker `kafka`, created a topic `jobs` with four partitions, produced
+        across them, and started one consumer (client id `w1`) in a group `crew`, now stable with `w1`
+        owning all four partitions. `/tmp/evidence.jsonl` is truncated for you.
+
+        A rebalance is transient, so capture the assignment and assert on the records.
+
+        1. Capture `w1`''s partition count before you change anything, as event `before` with field `n`.
+           Alone, `w1` owns four, so capture `n=4`.
+        2. Start a second consumer (client id `w2`) in `crew`, and `wait-for` the group to return to
+           `Stable` with two members.
+        3. Capture each member''s partition count after the rebalance, as event `after` with fields `who`
+           and `n`: `w1` now owns two and `w2` now owns two.
+
+        Two partitions moved from `w1` to `w2`, and every partition is still owned by exactly one member.
+        Capture invariants of the topology, not which specific partition numbers moved.
+      hints:
+        - "w1's count before: `... --describe --group crew --members | awk '$NF ~ /^[0-9]+$/ {print $NF}'` prints the single member's #PARTITIONS; `cap before n=$N` appends one JSON line."
+        - "Start w2 detached, then wait for two members with `... --members | awk '$NF ~ /^[0-9]+$/' | wc -l` reaching 2 and the state Stable."
+        - "Per-member counts: `... --members` has CLIENT-ID in column 4 and #PARTITIONS as the last column, so `awk '$4==\"w1\"{print $NF}'`, then `cap after who=w1 n=$N`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f kafka >/dev/null 2>&1 || true
+        docker run -d --name kafka apache/kafka:3.8.0 >/dev/null
+        wait-for --timeout 90 -- docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+        docker exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic jobs --partitions 4 >/dev/null 2>&1
+        docker exec kafka sh -c 'for k in a b c d e f g h; do echo "$k:v-$k"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic jobs --property parse.key=true --property key.separator=:'
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group crew --from-beginning --consumer-property client.id=w1 > /tmp/w1.log 2>&1'
+        wait-for "docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crew --state | grep -q Stable" --timeout 60
+      checks:
+        - name: "the before snapshot recorded w1 owning all four partitions"
+          run: assert-evidence before --where n=4 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after the rebalance, two members each own two partitions"
+          run: assert-evidence after --where n=2 --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the group really is stable with two members now"
+          run: docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crew --members | awk '$NF ~ /^[0-9]+$/' | wc -l | tr -d ' '
+          expect: "2"
+          within: 30
+      solution: |
+        GRP="docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group crew"
+        N1=$($GRP --members | awk '$NF ~ /^[0-9]+$/ {print $NF}')
+        cap before n=$N1
+        docker exec -d kafka sh -c '/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group crew --from-beginning --consumer-property client.id=w2 > /tmp/w2.log 2>&1'
+        wait-for "$GRP --members | awk '\$NF ~ /^[0-9]+\$/' | wc -l | grep -qx 2" --timeout 60
+        wait-for "$GRP --state | grep -q Stable" --timeout 60
+        A1=$($GRP --members | awk '$4=="w1"{print $NF}')
+        A2=$($GRP --members | awk '$4=="w2"{print $NF}')
+        cap after who=w1 n=$A1
+        cap after who=w2 n=$A2

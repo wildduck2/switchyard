@@ -1,0 +1,33 @@
+#!/bin/sh
+# The nginx course's web server, started with the machine and after every reset: a lesson finds
+# nginx running with nginx.org's stock configuration. This machine runs no systemd, so it starts
+# here, as the package's init script would: /usr/sbin/nginx as root, which forks its master and
+# workers and writes /run/nginx.pid. Already running is not a failure.
+#
+# Not named nginx: a script named after the daemon would itself match `pgrep -x nginx`.
+set -u
+[ -d /etc/nlab/ca ] || exit 0
+# the lab's names. Docker writes a fresh /etc/hosts for every machine it starts, and mounts it, so
+# the names go in here rather than only at install time, and the file is rewritten in place
+line="127.0.0.1 example.test www.example.test api.example.test static.example.test shop.example.test admin.example.test # nlab"
+if ! grep -qxF "$line" /etc/hosts; then
+  t=/run/nlab-hosts.$$
+  { grep -v ' # nlab$' /etc/hosts; echo "$line"; } >"$t" && cat "$t" >/etc/hosts
+  rm -f "$t"
+fi
+install -d -o learner -g learner -m 755 /var/lib/nlab /var/lib/nlab/run /var/lib/nlab/log
+# running: the pid file names a live process that is an nginx master. A pid file left behind by a
+# killed nginx can name a process that has nothing to do with it
+running() {
+  p=$(cat /run/nginx.pid 2>/dev/null) || return 1
+  case "$p" in '' | *[!0-9]*) return 1 ;; esac
+  case "$(cat "/proc/$p/comm" 2>/dev/null)" in nginx | nginx-debug) return 0 ;; esac
+  return 1
+}
+if ! running; then
+  rm -f /run/nginx.pid
+  /usr/sbin/nginx || echo "nlab-web: nginx did not start; see /var/log/nginx/error.log" >&2
+fi
+# the next lesson's first command should find it answering
+i=0
+until curl -s -m 2 -o /dev/null http://127.0.0.1/ || [ $i -ge 50 ]; do i=$((i + 1)); sleep 0.2; done

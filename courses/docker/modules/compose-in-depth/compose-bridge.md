@@ -75,7 +75,7 @@ out/overlays/desktop/kustomization.yaml
 out/overlays/desktop/web-service.yaml
 ```
 
-Twelve lines, and nine files in `out/base` — the last three names appear twice because the overlay writes files of the same name, which is how a Kustomize patch refers to the object it patches.
+Twelve lines, and nine files in `out/base`: the last three names appear twice because the overlay writes files of the same name, which is how a Kustomize patch refers to the object it patches.
 
 `-o` picks another output directory, and `-y` overwrites it without asking, which scripts need. The conversion itself runs in a container: a **transformation** image, `docker/compose-bridge-kubernetes` by default, gets the project's model and writes the files. Compose pulls it, and the services' images too, to read the ports they expose.
 
@@ -94,7 +94,7 @@ The fully resolved model goes through a transformation's templates; the output i
 | each network | a **NetworkPolicy** that lets pods on the same network talk, and nothing else in |
 | each named volume | a **PersistentVolumeClaim** of 100 Mi |
 | secrets and configs | a **Secret** per secret, holding its value, and one **ConfigMap** |
-| — | `kustomization.yaml` listing all of them |
+| n/a | `kustomization.yaml` listing all of them |
 
 The API service's Deployment, abridged:
 
@@ -142,7 +142,7 @@ $ grep -c resources out/base/api-deployment.yaml
 0
 ```
 
-The `# TODO` is in the generated file, not something added here: the template knows that `ReadWriteOnce` is wrong for a volume two services share and says so in the output. Take that as the tone of the whole thing — it is a first draft that tells you where it guessed.
+The `# TODO` is in the generated file, not something added here: the template knows that `ReadWriteOnce` is wrong for a volume two services share and says so in the output. Take that as the tone of the whole thing: it is a first draft that tells you where it guessed.
 
 The overlay in `out/overlays/desktop` patches the base for Docker Desktop's single-node Kubernetes. A patch holds only what changes, which makes the two files a short list of what Desktop needs:
 
@@ -181,7 +181,7 @@ patches:
     - path: web-service.yaml
 ```
 
-Two fields: a Service type and a storage class. Everything else comes from `../../base`. The `#!` line at the top of each file is the templates' own output marker, which the last section of this lesson explains — and the stray `# check if there is at least one published port` above it is a template comment that ended up in the file, which is a fair reminder that this output is generated text and not a hand-written manifest.
+Two fields: a Service type and a storage class. Everything else comes from `../../base`. The `#!` line at the top of each file is the templates' own output marker, which the last section of this lesson explains, and the stray `# check if there is at least one published port` above it is a template comment that ended up in the file, which is a fair reminder that this output is generated text and not a hand-written manifest.
 
 With a cluster at hand you apply one or the other:
 
@@ -203,7 +203,7 @@ $ grep replicas out/base/web-deployment.yaml                     # from scale: 3
     replicas: 3
 ```
 
-That first file also had `deploy.resources.limits` set, and `resources` does not appear in the output at all — so **the Deployments have no limits**, whatever the Compose file asked for.
+That first file also had `deploy.resources.limits` set, and `resources` does not appear in the output at all, so **the Deployments have no limits**, whatever the Compose file asked for.
 
 **Images.** A service with only `build:` becomes `<project>-<service>`, which no cluster can pull:
 
@@ -252,7 +252,7 @@ type: Opaque
 
 Anyone who can read the file can read the secret. Keep the output out of version control, or replace these manifests with whatever your cluster uses for secrets.
 
-**Configs in short form.** A `configs:` entry written as a bare name, rather than the long form with a `target`, breaks the deployment template — and this is the one to watch, because it does not look like a failure:
+**Configs in short form.** A `configs:` entry written as a bare name, rather than the long form with a `target`, breaks the deployment template, and this is the one to watch, because it does not look like a failure:
 
 ```console runnable
 $ docker compose bridge convert -y
@@ -272,7 +272,7 @@ The error is printed, one file is written, the Deployment is not, and the exit s
         target: /etc/app.conf
 ```
 
-Then all the files appear, the ConfigMap holds every config as a key, and the container mounts one of them with `subPath`. Secrets do not have this problem — a bare `- token` converts fine and mounts at `/run/secrets/token`, which is where Compose would have put it.
+Then all the files appear, the ConfigMap holds every config as a key, and the container mounts one of them with `subPath`. Secrets do not have this problem: a bare `- token` converts fine and mounts at `/run/secrets/token`, which is where Compose would have put it.
 
 **Storage and rollouts.** Every claim asks for 100 Mi with `ReadWriteOnce`, and the rollout strategy is `Recreate`, which stops the old pods before starting the new ones. Both are in the output above.
 
@@ -308,7 +308,7 @@ helm/templates/web-service.yaml
 helm/values.yaml
 ```
 
-The same objects, as templates, plus `values.yaml` — which holds what an operator changes per install:
+The same objects, as templates, plus `values.yaml`, which holds what an operator changes per install:
 
 ```console runnable
 $ cat helm/values.yaml
@@ -344,7 +344,7 @@ web:
 # You can apply the same logic to loop on networks, volumes, secrets and configs...
 ```
 
-Every default this lesson listed as a shortcoming is a line in that file, which is the real argument for the Helm transformation: the Kubernetes one bakes its guesses into the manifests, and this one puts them where they can be changed. It even gives the resource limits the other transformation leaves out — `100m` and `512Mi`, not from the Compose file but at least present.
+Every default this lesson listed as a shortcoming is a line in that file, which is the real argument for the Helm transformation: the Kubernetes one bakes its guesses into the manifests, and this one puts them where they can be changed. It even gives the resource limits the other transformation leaves out: `100m` and `512Mi`, not from the Compose file but at least present.
 
 The templates read those values the usual way:
 

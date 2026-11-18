@@ -1,0 +1,515 @@
+id: njs-scripting-exam
+title: "[[njs-scripting]] exam: njs scripting"
+intro: |
+  The practical part asks you to guard a back end with a JWT checked in njs, to rate-limit API keys in a shared dictionary, and to refuse and rewrite TCP sessions on their way to a back end.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-engine
+    question: 'Which `js_engine` should a new njs 1.0 configuration use, and why?'
+    options:
+      - text: '`qjs`: QuickJS supports modern JavaScript, and the njs engine is deprecated since 1.0.0, although it is still the default'
+        correct: true
+      - '`njs`: it is the default, so it is the recommended engine'
+      - '`qjs`: it is the default since 1.0.0'
+      - 'Either: the two engines behave the same'
+    explain: 'The default stays njs so old configurations keep working. Set `js_engine qjs;` in http, and again in stream.'
+
+  - id: e-load
+    question: 'Where does `load_module modules/ngx_http_js_module.so;` go on the lab''s nginx?'
+    options:
+      - text: 'In the main context of `nginx.conf`, before the `http` block: the lab puts it on the first line'
+        correct: true
+      - 'In a file in `/etc/nginx/conf.d/`'
+      - 'Inside the `http` block'
+      - 'In the `server` that uses njs'
+    explain: 'conf.d is included inside http, where load_module is not allowed. A grep first keeps a second copy out.'
+
+  - id: e-module-state
+    question: 'A QuickJS script has `let hits = 0;` at the top and a handler that does `hits += 1` and returns `hits`. What does it count?'
+    options:
+      - text: 'Nothing reliable: each request gets a context, contexts are reused per worker, and the value depends on which context and worker served it'
+        correct: true
+      - 'All requests to this server, across workers'
+      - 'All requests in one worker'
+      - 'Always 1'
+    explain: 'Counts that must persist and be shared belong in a shared dictionary with incr().'
+
+  - id: e-content-phase
+    question: 'A location has `deny all;` and `js_content main.hello;`. What does a client get?'
+    options:
+      - text: '403: js_content answers in the content phase, after the access phase has refused the request'
+        correct: true
+      - 'The handler''s answer: njs runs before access rules'
+      - 'The handler''s answer, then a 403'
+      - '`nginx -t` refuses the combination'
+    explain: 'It is `return` and `rewrite ... last` that run in the rewrite phase, before access checks.'
+
+  - id: e-js-set-lazy
+    question: 'When does the function behind `js_set $variant ab.variant;` run?'
+    options:
+      - text: 'When a request first uses `$variant`, once per request unless `nocache` is given'
+        correct: true
+      - 'Once, when the configuration loads'
+      - 'For every request to the server, used or not'
+      - 'Every time the variable is read, always'
+    explain: 'A request that never reads the variable never runs the function. With nocache it runs at every use.'
+
+  - id: e-js-set-async
+    question: 'A `js_set` function needs a value from another service. Why can it not `await ngx.fetch()`?'
+    options:
+      - text: 'js_set handlers are synchronous: nginx needs the value at once'
+        correct: true
+      - 'ngx.fetch only works in stream'
+      - 'Variables cannot hold strings from a fetch'
+      - 'It can, if the location has a resolver'
+    explain: 'Fetch in js_access or js_content and store the result in a js_var, or cache it in a shared dictionary for js_set to read.'
+
+  - id: e-subrequest
+    question: 'What does `r.subrequest(''/_auth'')` reach, compared with `ngx.fetch(''http://127.0.0.1:9001/auth'')`?'
+    options:
+      - text: 'A location of this server, which may be `internal` and may proxy elsewhere; fetch goes to any HTTP address directly'
+        correct: true
+      - 'Both open a connection to the address directly'
+      - 'A subrequest goes to the client'
+      - 'A subrequest can only reach static files'
+    explain: 'A subrequest runs through nginx''s own configuration, with its caching, keepalive and logging.'
+
+  - id: e-js-var
+    question: 'A `js_access` handler checks a token and must pass the user name to `proxy_set_header X-User`. What carries it?'
+    options:
+      - text: 'A variable declared with `js_var $user;`, set in the handler with `r.variables.user = ...`'
+        correct: true
+      - 'A module-level variable in the script'
+      - '`r.headersOut[''X-User'']`'
+      - 'A `js_set` variable that the handler assigns'
+    explain: 'js_var makes a per-request variable njs can write. headersOut goes to the client, not the back end.'
+
+  - id: e-length
+    question: 'A body filter changes the length of the response. What must the header filter do?'
+    options:
+      - text: 'Delete `Content-Length`, so the response goes out chunked'
+        correct: true
+      - 'Recompute `Content-Length` from the new body'
+      - 'Nothing: nginx adjusts it'
+      - 'Set `Transfer-Encoding: identity`'
+    explain: 'Headers leave before the body is filtered, so the new length is not known in time.'
+
+  - id: e-pieces
+    question: 'A body filter replaces `"app1"` in each piece it receives. When can it miss one?'
+    options:
+      - text: 'When the word arrives split across two pieces'
+        correct: true
+      - 'Never: nginx gives the filter the whole body'
+      - 'Only when the response is compressed'
+      - 'Only for responses over 1 MB'
+    explain: 'A filter sees the body as it arrives. Matching across pieces needs carried state, or sub_filter, which handles it.'
+
+  - id: e-filter-sync
+    question: 'Which njs handlers may `await` a fetch? Choose all that apply.'
+    options:
+      - text: '`js_content`'
+        correct: true
+      - text: '`js_access` (http)'
+        correct: true
+      - text: '`js_periodic`'
+        correct: true
+      - '`js_body_filter`'
+    explain: 'Header and body filters, js_set and stream js_filter are synchronous.'
+
+  - id: e-resolver
+    question: '`ngx.fetch(''http://api.example.test:8081/'')` fails with "no resolver defined". `/etc/hosts` has the name. What is missing?'
+    options:
+      - text: 'A `resolver` directive in the configuration that runs the fetch'
+        correct: true
+      - '`js_fetch_proxy`'
+      - 'A trailing dot in the name'
+      - '`js_fetch_verify off;`'
+    explain: 'nginx''s resolver asks a DNS server and never reads /etc/hosts.'
+
+  - id: e-trust
+    question: 'A fetch to an HTTPS service fails with "connect failed", and the error log says "js http SSL certificate verify error". curl to the same URL works. What is the right fix?'
+    options:
+      - text: 'Name the CA with `js_fetch_trusted_certificate`'
+        correct: true
+      - '`js_fetch_verify off;`'
+      - '`proxy_ssl_trusted_certificate` in the location'
+      - 'Fetch the IP address instead of the name'
+    explain: 'Fetch does not use the system trust store that curl uses. Turning verification off accepts any certificate, an attacker''s too.'
+
+  - id: e-tls13
+    question: 'With the default `js_fetch_protocols`, can a fetch use TLS 1.3?'
+    options:
+      - text: 'No: the default is TLSv1 TLSv1.1 TLSv1.2; add TLSv1.3 explicitly'
+        correct: true
+      - 'Yes, TLS 1.3 is always offered'
+      - 'Only with js_fetch_ciphers set'
+      - 'Only with the njs engine'
+    explain: '`js_fetch_protocols TLSv1.2 TLSv1.3;` is a sensible setting.'
+
+  - id: e-incr
+    question: 'Which zone lets `ngx.shared.hits.incr(key, 1)` work?'
+    options:
+      - text: '`js_shared_dict_zone zone=hits:64k type=number;`'
+        correct: true
+      - '`js_shared_dict_zone zone=hits:64k;`'
+      - '`js_var $hits 0;`'
+      - '`keyval_zone zone=hits:64k;`'
+    explain: 'incr needs a number zone; the default type is string.'
+
+  - id: e-full
+    question: 'A shared dictionary without `evict` is full. What does `set()` of a new key do?'
+    options:
+      - text: 'Throws a SharedMemoryError'
+        correct: true
+      - 'Removes the oldest entry'
+      - 'Grows the zone'
+      - 'Returns false'
+    explain: 'With evict, the oldest entries are removed to make room.'
+
+  - id: e-periodic
+    question: 'Which are true of `js_periodic health.poll interval=2s;`? Choose all that apply.'
+    options:
+      - text: 'It goes in a location, often a named one such as `location @periodics`'
+        correct: true
+      - text: 'By default it runs in worker process 0 only'
+        correct: true
+      - 'Its function receives a request object `r`'
+      - 'It runs only while requests arrive'
+    explain: 'The function gets a periodic session object with variables, and runs on its timer whether or not requests arrive.'
+
+  - id: e-keyval
+    question: 'A team on open-source nginx wants a block list that operators can change without a reload, like NGINX Plus `keyval`. What fits?'
+    options:
+      - text: 'A shared dictionary written by a protected njs endpoint and read by a `js_set` variable or `js_access`'
+        correct: true
+      - '`keyval_zone` with `api write=on;`'
+      - 'A `map` edited by the operators'
+      - 'A module-level array in a script'
+    explain: 'keyval and the API are Plus only. A map needs a reload; a module variable is per context.'
+
+  - id: e-stream-engine
+    question: '`00-njs.conf` sets `js_engine qjs;` for http. A `stream` block imports a script and sets no engine. Which engine runs it?'
+    options:
+      - text: 'njs, the default: stream is a separate context and needs its own `js_engine qjs;`'
+        correct: true
+      - 'QuickJS, inherited from http'
+      - 'QuickJS, the only engine in stream'
+      - 'None: nginx -t fails'
+    explain: 'Set js_engine and js_path inside stream too.'
+
+  - id: e-preread
+    question: 'In a stream `js_preread` handler, what does `s.done()` inside the upload callback do?'
+    options:
+      - text: 'Ends the preread phase so the session goes on to `proxy_pass`; the bytes read are still sent to the back end'
+        correct: true
+      - 'Closes the session'
+      - 'Discards the bytes read so far'
+      - 'Refuses the client with 403'
+    explain: 'Without it, preread waits for more data until preread_timeout. s.deny() is the refusal.'
+
+  - id: e-cli
+    question: 'Why does a CI job run njs tests as `njs -n QuickJS -m test.js`?'
+    options:
+      - text: 'The CLI defaults to the njs engine and -m loads the file as a module that can import; an uncaught exception makes it exit 1'
+        correct: true
+      - 'Without -n QuickJS the CLI has no console.log'
+      - 'With -n QuickJS the CLI provides the ngx object'
+      - '-m makes failed tests exit 1'
+    explain: 'Test on the engine nginx runs. The CLI has no r, s or ngx on either engine.'
+
+  - id: e-when-not
+    question: 'Which jobs are better done without njs? Choose all that apply.'
+    options:
+      - text: 'Replacing a string in HTML responses: `sub_filter`'
+        correct: true
+      - text: 'Splitting users into two groups by a hash: `split_clients`'
+        correct: true
+      - text: 'Caching back-end responses: `proxy_cache`'
+        correct: true
+      - 'Calling two services and merging their JSON into one answer'
+    explain: 'Built-in directives are faster and have no code of yours to maintain; aggregation is something configuration cannot do.'
+
+  - id: e-others
+    question: 'Which run your code outside the proxy, in a service you write, for each request or stream? Choose all that apply.'
+    options:
+      - text: 'HAProxy SPOE'
+        correct: true
+      - text: 'Envoy ext_proc'
+        correct: true
+      - 'OpenResty access_by_lua_block'
+      - 'Caddy modules built with xcaddy'
+    explain: 'OpenResty runs Lua in the worker; Caddy modules are compiled into the binary.'
+
+  - id: e-cmd-load
+    kind: command
+    question: 'Write the line that loads njs for HTTP on the lab''s nginx.'
+    accept:
+      - load_module modules/ngx_http_js_module.so;
+      - load_module modules/ngx_http_js_module.so
+      - load_module /usr/lib/nginx/modules/ngx_http_js_module.so;
+    pattern: '^load_module\s+(modules|/usr/lib/nginx/modules)/ngx_http_js_module\.so;?$'
+    explain: 'It goes in the main context, at the top of nginx.conf. ngx_stream_js_module.so is the stream twin.'
+
+  - id: e-cmd-engine
+    kind: command
+    question: 'Write the directive that makes njs scripts run on the QuickJS engine.'
+    accept:
+      - js_engine qjs;
+      - js_engine qjs
+    pattern: '^js_engine\s+qjs;?$'
+    explain: 'In http, server or location, and separately in stream.'
+
+practical:
+  intro: |
+    Each task says what its setup did. For http tasks, the setup loaded njs at the top of `nginx.conf` and wrote `/etc/nginx/conf.d/00-njs.conf` with `js_engine qjs;` and `js_path /etc/nginx/njs/;`, so scripts go in `/etc/nginx/njs/`. Test with `sudo nginx -t` and reload.
+  tasks:
+    - id: p-jwt-gate
+      title: A JWT gate in njs
+      goal: |
+        Protect everything on `http://admin.example.test/` with HS256 JSON Web Tokens checked in njs with `js_access`. The key is `exam-key`. A request with `Authorization: Bearer TOKEN`, where TOKEN is correctly signed with that key and its `exp` claim is in the future, goes to app1 (`http://127.0.0.1:8081`) with the header `X-User` set to the token's `sub` claim, replacing any `X-User` the client sent. Any other request gets 401: no token, a bad signature, a changed payload, an expired token, or a token with no signature at all. Write the script in `/etc/nginx/njs/examjwt.js` and the server in `/etc/nginx/conf.d/examjwt.conf`. Reload.
+      setup: |
+        @include shared/njs-base.sh
+        nlab backends 2 > /dev/null
+        @include shared/reload.sh
+      hints:
+        - "`import crypto from 'crypto';` and `crypto.createHmac('sha256', KEY).update(header + '.' + payload).digest('base64url')`, compared with the third part (strip any `=` padding)."
+        - "`Buffer.from(payload, 'base64url').toString()` gives the claims' JSON; `exp` is in seconds, `Date.now()` in milliseconds."
+        - "`js_var $exam_sub;` in the server, `r.variables.exam_sub = claims.sub;` in the handler, and `proxy_set_header X-User $exam_sub;`."
+        - "In js_access, `r.return(401, ...)` refuses; returning without it lets the request go on."
+      checks:
+        - name: A valid token reaches app1 with its sub, not the client's X-User
+          run: |
+            @include shared/mkjwt.sh
+            t=$(mk '{"sub":"dana","exp":2147483647}' exam-key)
+            curl -sS -m 10 -H "Authorization: Bearer $t" -H 'X-User: mallory' http://admin.example.test/x 2>&1 | jq -r '"\(.app) \(.headers["X-User"])"' 2>&1
+          expect: "app1 dana"
+          within: 30
+        - name: No token gets 401
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://admin.example.test/x 2>&1
+          expect: "401"
+        - name: A token signed with another key gets 401
+          run: |
+            @include shared/mkjwt.sh
+            t=$(mk '{"sub":"dana","exp":2147483647}' other-key)
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $t" http://admin.example.test/x 2>&1
+          expect: "401"
+        - name: A changed payload under a valid signature gets 401
+          run: |
+            @include shared/mkjwt.sh
+            t=$(mk '{"sub":"dana","exp":2147483647}' exam-key); f=$(mk '{"sub":"root","exp":2147483647}' exam-key)
+            forged="$(echo "$t" | cut -d. -f1).$(echo "$f" | cut -d. -f2).$(echo "$t" | cut -d. -f3)"
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $forged" http://admin.example.test/x 2>&1
+          expect: "401"
+        - name: An expired token gets 401
+          run: |
+            @include shared/mkjwt.sh
+            t=$(mk '{"sub":"dana","exp":1000000000}' exam-key)
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $t" http://admin.example.test/x 2>&1
+          expect: "401"
+        - name: An unsigned token gets 401
+          run: |
+            h=$(printf '%s' '{"alg":"none","typ":"JWT"}' | openssl base64 -A | tr +/ -_ | tr -d =); p=$(printf '%s' '{"sub":"root","exp":2147483647}' | openssl base64 -A | tr +/ -_ | tr -d =)
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $h.$p." http://admin.example.test/x 2>&1
+          expect: "401"
+        - name: The check is a js_access handler
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^[[:space:]]*js_access[[:space:]]+[A-Za-z_][A-Za-z0-9_]*\.' && echo js_access || echo "no js_access in the configuration"
+          expect: "js_access"
+      solution: |
+        sudo tee /etc/nginx/njs/examjwt.js > /dev/null <<'EOF'
+        import crypto from 'crypto';
+
+        const KEY = 'exam-key';
+
+        function check(r) {
+            const m = (r.headersIn.Authorization || '').match(/^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/);
+            if (m === null) {
+                r.return(401, 'missing or malformed token\n');
+                return;
+            }
+            const want = crypto.createHmac('sha256', KEY).update(`${m[1]}.${m[2]}`).digest('base64url').replace(/=+$/, '');
+            if (want === m[3]) {
+                let claims;
+                try {
+                    claims = JSON.parse(Buffer.from(m[2], 'base64url').toString());
+                } catch (e) {
+                    r.return(401, 'unreadable payload\n');
+                    return;
+                }
+                if (typeof claims.exp === 'number' && claims.exp * 1000 > Date.now() && typeof claims.sub === 'string') {
+                    r.variables.exam_sub = claims.sub;
+                    return;
+                }
+                r.return(401, 'token expired or without sub\n');
+                return;
+            }
+            r.return(401, 'bad signature\n');
+        }
+
+        export default { check };
+        EOF
+        sudo tee /etc/nginx/conf.d/examjwt.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name admin.example.test;
+
+            js_import examjwt.js;
+            js_var $exam_sub;
+
+            location / {
+                js_access examjwt.check;
+                proxy_set_header X-User $exam_sub;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-key-limit
+      title: Three requests a minute per API key
+      goal: |
+        Requests to `http://api.example.test/api/` carry an API key in the header `X-Api-Key`. Allow each key 3 requests per 60-second window and send them to app2 (`http://127.0.0.1:8082`). The fourth and later requests of a key in its window get 429 with a `Retry-After` header: the whole seconds until that key's window ends, a number from 1 to 60. Requests without the header get 401. Count in a shared dictionary zone named `ratelimit`, so every worker counts together, with the check in njs `js_access`. Write `/etc/nginx/njs/examrl.js` and `/etc/nginx/conf.d/examrl.conf`, and reload.
+      setup: |
+        @include shared/njs-base.sh
+        nlab backends 2 > /dev/null
+        @include shared/reload.sh
+      hints:
+        - "`js_shared_dict_zone zone=ratelimit:1m type=number timeout=60s evict;` outside the server: a key's count expires 60 seconds after its first request."
+        - "`ngx.shared.ratelimit.incr(key, 1)` returns the new count and keeps the entry's remaining time."
+        - "`ngx.shared.ratelimit.ttl(key)` is the time left in milliseconds; set `r.headersOut['Retry-After']` before `r.return(429, ...)`."
+      checks:
+        - name: A key gets three requests, then 429
+          run: |
+            k="chk-$(date +%s%N)"
+            echo $(for i in 1 2 3 4; do curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "X-Api-Key: $k" http://api.example.test/api/x 2>&1; echo; done)
+          expect: "200 200 200 429"
+          within: 30
+        - name: Allowed requests reach app2
+          run: |
+            curl -sS -m 10 -H "X-Api-Key: app-$(date +%s%N)" http://api.example.test/api/x 2>&1 | jq -r .app 2>&1
+          expect: "app2"
+        - name: The 429 carries Retry-After from 1 to 60
+          run: |
+            k="ra-$(date +%s%N)"; for i in 1 2 3; do curl -sS -m 10 -o /dev/null -H "X-Api-Key: $k" http://api.example.test/api/x; done
+            v=$(curl -sS -m 10 -o /dev/null -D - -H "X-Api-Key: $k" http://api.example.test/api/x 2>&1 | tr -d '\r' | grep -i '^retry-after:' | cut -d' ' -f2)
+            echo "$v" | awk '{ print ($1 ~ /^[0-9]+$/ && $1 >= 1 && $1 <= 60) ? "retry-after ok" : "Retry-After was \"" $1 "\"" }'
+          expect: "retry-after ok"
+        - name: One key's limit does not touch another key
+          run: |
+            a="a-$(date +%s%N)"; b="b-$(date +%s%N)"
+            for i in 1 2 3 4; do curl -sS -m 10 -o /dev/null -H "X-Api-Key: $a" http://api.example.test/api/x; done
+            curl -sS -m 10 -o /dev/null -w '%{http_code}' -H "X-Api-Key: $b" http://api.example.test/api/x 2>&1
+          expect: "200"
+        - name: No key gets 401
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' http://api.example.test/api/x 2>&1
+          expect: "401"
+        - name: The counts live in a number zone named ratelimit
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^[[:space:]]*js_shared_dict_zone[[:space:]]+zone=ratelimit:[^ ;]+.*type=number' && echo zone || echo "no js_shared_dict_zone zone=ratelimit:... type=number"
+          expect: "zone"
+      solution: |
+        sudo tee /etc/nginx/njs/examrl.js > /dev/null <<'EOF'
+        function limit(r) {
+            const key = r.headersIn['X-Api-Key'];
+            if (typeof key === 'string' && key.length > 0) {
+                const d = ngx.shared.ratelimit;
+                const n = d.incr(key, 1);
+                if (n > 3) {
+                    const left = d.ttl(key);
+                    const secs = typeof left === 'number' ? Math.ceil(left / 1000) : 60;
+                    r.headersOut['Retry-After'] = String(Math.min(60, Math.max(1, secs)));
+                    r.return(429, 'too many requests\n');
+                }
+                return;
+            }
+            r.return(401, 'X-Api-Key is required\n');
+        }
+
+        export default { limit };
+        EOF
+        sudo tee /etc/nginx/conf.d/examrl.conf > /dev/null <<'EOF'
+        js_shared_dict_zone zone=ratelimit:1m type=number timeout=60s evict;
+
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            js_import examrl.js;
+
+            location /api/ {
+                js_access examrl.limit;
+                proxy_pass http://127.0.0.1:8082;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-tcp-redact
+      title: Refuse and redact TCP sessions
+      goal: |
+        The setup started the TCP echo servers (tcp3 on 127.0.0.1:9103) and made sure `nginx.conf` includes `/etc/nginx/stream.conf` after the `http` block. Load njs for stream (exactly once, at the top of `nginx.conf`) and write `/etc/nginx/stream.conf` with one `stream` block whose scripts run on QuickJS from `/etc/nginx/njs/redact.js`. Its server listens on `127.0.0.1:8097`, refuses clients from 127.0.0.4 with `js_access`, and passes sessions to tcp3, with a `js_filter` that turns every digit the client sends into `#`. What tcp3 sends back must reach the client unchanged. Reload.
+      setup: |
+        nlab tcp 3 > /dev/null
+        grep -q '^include /etc/nginx/stream.conf;$' /etc/nginx/nginx.conf || echo 'include /etc/nginx/stream.conf;' | sudo tee -a /etc/nginx/nginx.conf > /dev/null
+        [ -f /etc/nginx/stream.conf ] || printf 'stream {\n}\n' | sudo tee /etc/nginx/stream.conf > /dev/null
+        sudo mkdir -p /etc/nginx/njs
+        @include shared/reload.sh
+      hints:
+        - "`grep -q ... || sudo sed -i '1i load_module modules/ngx_stream_js_module.so;' /etc/nginx/nginx.conf`."
+        - "Inside `stream`: `js_engine qjs;`, `js_path /etc/nginx/njs/;` and `js_import redact.js;`."
+        - "`s.on('upload', (data, flags) => { s.send(data.replace(/[0-9]/g, '#'), flags); });`; register nothing for the other direction."
+        - "Test with `printf 'card 1234\\n' | nc -q 1 -w 5 127.0.0.1 8097` and with `nc -s 127.0.0.4`."
+      checks:
+        - name: Digits from the client arrive as #
+          run: printf 'card 1234 5678\n' | nc -q 1 -w 5 127.0.0.1 8097 2>&1 | head -n 1
+          expect: "tcp3: card #### ####"
+          within: 30
+        - name: A line without digits passes as it is, from 127.0.0.2 too
+          run: printf 'no digits here\n' | nc -s 127.0.0.2 -q 1 -w 5 127.0.0.1 8097 2>&1 | head -n 1
+          expect: "tcp3: no digits here"
+        - name: 127.0.0.4 is refused
+          run: |
+            out=$(printf 'hi\n' | nc -s 127.0.0.4 -q 1 -w 5 127.0.0.1 8097 2>&1); [ -z "$out" ] && echo refused || echo "127.0.0.4 got: $out"
+          expect: "refused"
+        - name: The work is done by js_access and js_filter on QuickJS
+          run: |
+            f=/etc/nginx/stream.conf; grep -Eq '^[[:space:]]*js_access[[:space:]]' $f && grep -Eq '^[[:space:]]*js_filter[[:space:]]' $f && grep -Eq '^[[:space:]]*js_engine[[:space:]]+qjs;' $f && echo njs || echo "stream.conf lacks js_access, js_filter or js_engine qjs"
+          expect: "njs"
+        - name: The stream njs module is loaded once
+          run: grep -c '^load_module modules/ngx_stream_js_module.so;$' /etc/nginx/nginx.conf
+          expect: "1"
+      solution: |
+        grep -q '^load_module modules/ngx_stream_js_module.so;$' /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_stream_js_module.so;' /etc/nginx/nginx.conf
+        sudo tee /etc/nginx/njs/redact.js > /dev/null <<'EOF'
+        function access(s) {
+            if (s.remoteAddress === '127.0.0.4') {
+                s.deny();
+                return;
+            }
+            s.allow();
+        }
+
+        function redact(s) {
+            s.on('upload', (data, flags) => {
+                s.send(data.replace(/[0-9]/g, '#'), flags);
+            });
+        }
+
+        export default { access, redact };
+        EOF
+        sudo tee /etc/nginx/stream.conf > /dev/null <<'EOF'
+        stream {
+            js_engine qjs;
+            js_path /etc/nginx/njs/;
+            js_import redact.js;
+
+            server {
+                listen 127.0.0.1:8097;
+                js_access redact.access;
+                js_filter redact.redact;
+                proxy_pass 127.0.0.1:9103;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

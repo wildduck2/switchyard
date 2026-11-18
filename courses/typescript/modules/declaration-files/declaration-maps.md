@@ -1,7 +1,7 @@
 ---
 id: declaration-maps
 title: "Declaration maps"
-summary: "A declaration map — a `.d.ts.map` file emitted with `--declarationMap` — links each line of a generated `.d.ts` back to the `.ts` source it came from, so an editor's Go to Definition jumps a consumer into your real source instead of stopping at the type stub. This lesson emits a declaration map beside a build, reads the `sourceMappingURL` comment that ties the `.d.ts` to it and the `sources` field that ties the map back to the `.ts`, and places declaration maps next to the source maps you already know."
+summary: "A declaration map (a `.d.ts.map` file emitted with `--declarationMap`) links each line of a generated `.d.ts` back to the `.ts` source it came from, so an editor's Go to Definition jumps a consumer into your real source instead of stopping at the type stub. This lesson emits a declaration map beside a build, reads the `sourceMappingURL` comment that ties the `.d.ts` to it and the `sources` field that ties the map back to the `.ts`, and places declaration maps next to the source maps you already know."
 minutes: 24
 objectives:
   - "Emit a `.d.ts.map` with `--declarationMap`"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Publishing declaration files"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/publishing.html
     kind: docs
-    note: "Shipping a package well means shipping the `.ts` sources a declaration map points at — otherwise Go to Definition has nothing to open. The publishing side of what this lesson emits."
+    note: "Shipping a package well means shipping the `.ts` sources a declaration map points at. Otherwise Go to Definition has nothing to open. The publishing side of what this lesson emits."
   - title: "Source Map Revision 3 proposal"
     url: https://sourcemaps.info/spec.html
     kind: reference
-    note: "The format a `.d.ts.map` follows — the `version`, `sources`, `names` and `mappings` fields are the same source-map spec used for runtime maps. Background for reading the JSON this lesson prints."
+    note: "The format a `.d.ts.map` follows: the `version`, `sources`, `names` and `mappings` fields are the same source-map spec used for runtime maps. Background for reading the JSON this lesson prints."
 ---
 
 ## The problem a declaration map solves
 
-When a consumer installs your typed package and runs Go to Definition on `area`, their editor opens the `.d.ts` — the generated stub, with signatures and no bodies. That is often not what they wanted; they wanted your actual source, the `geometry.ts` with the real implementation. A **declaration map** fixes exactly this. With `--declarationMap`, the compiler emits a `.d.ts.map` alongside each `.d.ts`, and that map lets the editor follow a type in the `.d.ts` all the way back to the line in the `.ts` it was generated from.
+When a consumer installs your typed package and runs Go to Definition on `area`, their editor opens the `.d.ts`: the generated stub, with signatures and no bodies. That is often not what they wanted; they wanted your actual source, the `geometry.ts` with the real implementation. A **declaration map** fixes exactly this. With `--declarationMap`, the compiler emits a `.d.ts.map` alongside each `.d.ts`, and that map lets the editor follow a type in the `.d.ts` all the way back to the line in the `.ts` it was generated from.
 
 Build the library with the flag added:
 
@@ -62,7 +62,7 @@ geometry.js
 geometry.ts
 ```
 
-A third output appeared: `geometry.d.ts.map`, next to the `.d.ts` and `.js`. That is the declaration map. It is never shipped to run — it exists only so a tool can trace a declaration back to its source.
+A third output appeared: `geometry.d.ts.map`, next to the `.d.ts` and `.js`. That is the declaration map. It is never shipped to run. It exists only so a tool can trace a declaration back to its source.
 
 ## The two links
 
@@ -73,20 +73,20 @@ $ grep sourceMappingURL geometry.d.ts
 //# sourceMappingURL=geometry.d.ts.map
 ```
 
-That `//# sourceMappingURL=geometry.d.ts.map` is how an editor, looking at the `.d.ts`, knows which map to load. The second reference lives inside the map, pointing the other way — back at the original source:
+That `//# sourceMappingURL=geometry.d.ts.map` is how an editor, looking at the `.d.ts`, knows which map to load. The second reference lives inside the map, pointing the other way, back at the original source:
 
 ```console
 $ cat geometry.d.ts.map
 {"version":3,"file":"geometry.d.ts","sourceRoot":"","sources":["geometry.ts"],"names":[],"mappings":"AAAA,MAAM,WAAW,IAAI;IACnB,KAAK,EAAE,MAAM,CAAA;..."}
 ```
 
-Read the fields. `"file":"geometry.d.ts"` names the declaration this map describes. `"sources":["geometry.ts"]` names the original TypeScript — this is the link that lets Go to Definition land in `geometry.ts`. `"mappings"` is the dense, encoded position data: for each spot in the `.d.ts`, the exact line and column in the source it corresponds to. You never read `mappings` by hand; the editor decodes it. The two files together form a chain: the `.d.ts` points at the `.d.ts.map`, and the `.d.ts.map` points at the `.ts`.
+Read the fields. `"file":"geometry.d.ts"` names the declaration this map describes. `"sources":["geometry.ts"]` names the original TypeScript. This is the link that lets Go to Definition land in `geometry.ts`. `"mappings"` is the dense, encoded position data: for each spot in the `.d.ts`, the exact line and column in the source it corresponds to. You never read `mappings` by hand; the editor decodes it. The two files together form a chain: the `.d.ts` points at the `.d.ts.map`, and the `.d.ts.map` points at the `.ts`.
 
 ```quiz
 id: declmap-sources
 question: "In a `.d.ts.map`, what does the `sources` field point at, and why does it matter?"
 options:
-  - text: "The original `.ts` file the declaration was generated from — it is what lets Go to Definition jump into the real source"
+  - text: "The original `.ts` file the declaration was generated from: it is what lets Go to Definition jump into the real source"
     correct: true
   - "The compiled `.js` file, for runtime debugging"
   - "The `node_modules` folder the package installs into"
@@ -96,14 +96,14 @@ explain: "`sources` names the TypeScript the `.d.ts` came from. An editor reads 
 
 ## Alongside the source map you already know
 
-You met **source maps** earlier in the course: `--sourceMap` emits a `.js.map` that links the running JavaScript back to the TypeScript, so a debugger shows you `.ts` line numbers and the Chrome or Node debugger steps through your real code. A declaration map is the same idea moved up one level — from runtime to types:
+You met **source maps** earlier in the course: `--sourceMap` emits a `.js.map` that links the running JavaScript back to the TypeScript, so a debugger shows you `.ts` line numbers and the Chrome or Node debugger steps through your real code. A declaration map is the same idea moved up one level, from runtime to types:
 
 ```text
 --sourceMap       .js  →  .js.map   →  .ts     (a debugger steps through source)
 --declarationMap  .d.ts → .d.ts.map →  .ts     (an editor navigates to source)
 ```
 
-A source map serves a *debugger* following running code; a declaration map serves an *editor* following a type. A library that ships both — the `.js`, the `.d.ts`, the `.js.map`, the `.d.ts.map`, and the `.ts` sources — lets a consumer both step into your code at runtime and jump into it from a type. Declaration maps earn their keep most in a monorepo with project references, where one package constantly navigates into another's types and you want those jumps to land on source.
+A source map serves a *debugger* following running code; a declaration map serves an *editor* following a type. A library that ships both (the `.js`, the `.d.ts`, the `.js.map`, the `.d.ts.map`, and the `.ts` sources) lets a consumer both step into your code at runtime and jump into it from a type. Declaration maps earn their keep most in a monorepo with project references, where one package constantly navigates into another's types and you want those jumps to land on source.
 
 ```quiz
 id: declmap-vs-sourcemap
@@ -167,7 +167,7 @@ solution: |
 id: declmap-sources-link
 title: Confirm the map links back to the source
 goal: |
-  Still in `~/lab/declaration-files/source-task`, a `mathx.ts` library is present. Emit its declaration map, then confirm the generated `mathx.d.ts.map` names `mathx.ts` in its `sources` field — the link that makes Go to Definition land on the original source.
+  Still in `~/lab/declaration-files/source-task`, a `mathx.ts` library is present. Emit its declaration map, then confirm the generated `mathx.d.ts.map` names `mathx.ts` in its `sources` field, the link that makes Go to Definition land on the original source.
 
   A check for the source link should print:
 

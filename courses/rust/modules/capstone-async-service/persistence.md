@@ -1,7 +1,7 @@
 ---
 id: persistence
 title: "Persistence"
-summary: "A store that forgets everything when the process ends is a cache. This lesson makes `kvd` a server: an append-only log of the changes, each one written and synced to the disk before its answer goes out, replayed into the store on start. A `tokio::sync::Mutex` around the file — the lock this capstone has not needed until now — a `Replay` that counts what it applied and what it skipped, a service that writes ahead of its own memory, and a restart over netcat that finds the keys where it left them."
+summary: "A store that forgets everything when the process ends is a cache. This lesson makes `kvd` a server: an append-only log of the changes, each one written and synced to the disk before its answer goes out, replayed into the store on start. A `tokio::sync::Mutex` around the file (the lock this capstone has not needed until now), a `Replay` that counts what it applied and what it skipped, a service that writes ahead of its own memory, and a restart over netcat that finds the keys where it left them."
 minutes: 60
 objectives:
   - "Write ahead: a change on disk before the answer that promised it"
@@ -29,7 +29,7 @@ One sentence of the spec is this whole lesson: a change the server answered `OK`
 
 That is write-ahead logging, and it is the oldest trick in storage: before the state in memory changes, the change that is about to happen is appended to a file, and the file is the truth. The store is then only a fast copy of what the log says, rebuilt by reading the log from the start.
 
-What makes it cheap enough to do on every `SET` is that the write is an append. No seeking, no rewriting a data structure, no index to keep in step — the operating system is handed a few bytes and told to put them at the end of a file. What makes it correct is the sync: a change the kernel has in a buffer is not on disk, and a promise made before that buffer reached the platter is a promise the power cord can break.
+What makes it cheap enough to do on every `SET` is that the write is an append. No seeking, no rewriting a data structure, no index to keep in step: the operating system is handed a few bytes and told to put them at the end of a file. What makes it correct is the sync: a change the kernel has in a buffer is not on disk, and a promise made before that buffer reached the platter is a promise the power cord can break.
 
 And the log's format is already written: lesson 1's `Display` is the wire format, so `SET greeting hello world` is both what the client sent and what the log keeps. A log you can read with `cat` and replay with a client is a log you can debug at three in the morning.
 
@@ -89,7 +89,7 @@ tokio-util = { version = "0.7.20", features = ["codec"] }
 ```
 
 - No new dependency, one new feature. `cargo add tokio -F fs` rewrites the `tokio` line in the manifest with `fs` added to the four that were there, and `+ fs` appears in the list of what is on.
-- `fs` is the asynchronous file API: `tokio::fs::File`, `OpenOptions`, and the rest. They are the blocking standard-library calls moved onto a thread pool, because a disk read has no interface the event loop can wait on the way a socket does — which is also why a file is not a socket for the purposes of this runtime, and why reading a file in a task is not free.
+- `fs` is the asynchronous file API: `tokio::fs::File`, `OpenOptions`, and the rest. They are the blocking standard-library calls moved onto a thread pool, because a disk read has no interface the event loop can wait on the way a socket does, which is also why a file is not a socket for the purposes of this runtime, and why reading a file in a task is not free.
 - The 41 packages locked are every dependency this manifest has, re-resolved: adding a feature to a dependency re-runs the resolver.
 - `signal`, `time` and `tracing` are still off, and still waiting for the two lessons after this one.
 
@@ -119,7 +119,7 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; fin
 ```
 
 - `is_change` is three lines in `src/proto.rs`, and it is a protocol question, not a storage one: of the six commands, two change the store. `PING`, `GET`, `COUNT` and `QUIT` cannot, so they have no business in a log of changes.
-- `matches!` is the macro for a boolean match, and `Request::Set(..)` with two dots is the pattern for a variant with fields you don't care about — `(..)` for any number of them, which is what keeps this line from caring that `Set` holds two strings and `Del` one.
+- `matches!` is the macro for a boolean match, and `Request::Set(..)` with two dots is the pattern for a variant with fields you don't care about: `(..)` for any number of them, which is what keeps this line from caring that `Set` holds two strings and `Del` one.
 - The test is the whole table again: both changes are changes, and three of the four that aren't say so. It belongs with `parse` because it is a fact about the protocol, and a reader looking for which commands write will look here first.
 - Eight tests in `proto::` now, seventeen filtered out: the count is how the lesson keeps score.
 
@@ -347,22 +347,22 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; fin
 
 - `Replay` is what a start learned from its log: `applied`, the lines that were a change and were put into the store, and `skipped`, the lines that were not. Two counts rather than a `Vec` of errors, because what an operator wants on start is one line of summary, and what they want after that is the log itself, which is right there.
 - `Log` holds the path, so it can be printed, and the file behind a `tokio::sync::Mutex`.
-- This is the lock lesson 2 said to wait for. The guard is held across an `await` — two of them: the write and the sync — and that is exactly the case a blocking mutex handles badly. A `std::sync::MutexGuard` is not `Send`, so holding one across an `await` in a spawned task does not even compile; and if it did, the thread would be parked inside a worker that has other tasks to run. The async mutex yields instead: a task that wants the file while another is syncing it is suspended, and the worker thread goes off and serves someone else.
+- This is the lock lesson 2 said to wait for. The guard is held across an `await` (two of them: the write and the sync), and that is exactly the case a blocking mutex handles badly. A `std::sync::MutexGuard` is not `Send`, so holding one across an `await` in a spawned task does not even compile; and if it did, the thread would be parked inside a worker that has other tasks to run. The async mutex yields instead: a task that wants the file while another is syncing it is suspended, and the worker thread goes off and serves someone else.
 - One lock for the file means the appends are serialised, which is what an append-only log needs: two tasks writing at once could interleave their bytes. The store's own lock is separate and much shorter, and nothing in this design holds both at the same time.
-- `OpenOptions::new().create(true).append(true).read(true)` is the flags in one chain: make it if it isn't there, write at the end whatever the file position says, and allow reads. `append` is not a convenience — it is the `O_APPEND` flag, and under it every write goes to the end of the file as one operation, so a second process appending to the same log cannot land inside this one's line.
-- `read(true)` is there for one check, and `ends_mid_line` is it: seek to the end to learn the length, and if there is anything there, read the last byte. A log whose last line has no newline was cut short — a crash between the write and the sync, or a hand with a `printf` — and the next change would be glued onto it. One newline, appended once at open, and the broken line stays broken on its own line where the replay can skip it and an operator can see it.
+- `OpenOptions::new().create(true).append(true).read(true)` is the flags in one chain: make it if it isn't there, write at the end whatever the file position says, and allow reads. `append` is not a convenience. It is the `O_APPEND` flag, and under it every write goes to the end of the file as one operation, so a second process appending to the same log cannot land inside this one's line.
+- `read(true)` is there for one check, and `ends_mid_line` is it: seek to the end to learn the length, and if there is anything there, read the last byte. A log whose last line has no newline was cut short (a crash between the write and the sync, or a hand with a `printf`), and the next change would be glued onto it. One newline, appended once at open, and the broken line stays broken on its own line where the replay can skip it and an operator can see it.
 - Truncating that tail instead would be tidier and is what a real database does, with a checksum per record to know where the good data ends. This keeps the bytes: a log that reports two skipped lines on every start is a log somebody will come and read.
 - `append` is two lines of I/O, one of locking and one of formatting. `format!("{request}\n")` is the `Display` from lesson 1 and a newline, which is the whole file format.
 - `write_all` then `sync_data` is two different promises, and the lesson is that they are not the same thing. `write_all` hands the bytes to `tokio::fs::File`, which copies them and sets a write going on the blocking pool; when it returns, the bytes are on their way and nothing has reached the disk. `sync_data` waits for that write to finish, then tells the kernel to put its cache on the device, and does not return until the device says it did. Stopping after `write_all` would survive neither a `kill` nor a crash, because the answer could go out before the write did.
-- There is no `flush` between them, and the reason is tokio's: `sync_data` completes the write that is in flight before it syncs, so a `flush` first would be a call that does nothing. Against an `AsyncWrite` that isn't a file — a socket, a buffered writer — `flush` is the call that matters, and `Framed` is doing it on every answer in the lesson before this one.
-- `sync_data` rather than `sync_all`: the data has to be there, and the file's metadata — its modification time, mostly — does not. On a log that appends, `sync_all` is one more round trip to the device per request for nothing. Note that the length is data, not metadata, which is why `sync_data` is enough for an append.
+- There is no `flush` between them, and the reason is tokio's: `sync_data` completes the write that is in flight before it syncs, so a `flush` first would be a call that does nothing. Against an `AsyncWrite` that isn't a file (a socket, a buffered writer), `flush` is the call that matters, and `Framed` is doing it on every answer in the lesson before this one.
+- `sync_data` rather than `sync_all`: the data has to be there, and the file's metadata (its modification time, mostly) does not. On a log that appends, `sync_all` is one more round trip to the device per request for nothing. Note that the length is data, not metadata, which is why `sync_data` is enough for an append.
 - Two awaits per change is also the cost of this design, and the second one is the cost that matters: a `SET` is now as slow as the disk. A server that batched a hundred changes into one `sync_data` would be far faster and would be lying to ninety-nine clients about what is on disk. Every database has a knob for this, and every knob is this trade.
-- `replay` takes a path and a store rather than `&self`, because it runs before there is a `Log` to call it on: the file is read from the start, the log is then opened for appending. A missing file is `Ok(Replay::default())` and not an error — the first start of a server has nothing to replay, and `ErrorKind::NotFound` is how that is told apart from a permission problem, which really is an error.
+- `replay` takes a path and a store rather than `&self`, because it runs before there is a `Log` to call it on: the file is read from the start, the log is then opened for appending. A missing file is `Ok(Replay::default())` and not an error: the first start of a server has nothing to replay, and `ErrorKind::NotFound` is how that is told apart from a permission problem, which really is an error.
 - `BufReader::new(file).lines()` is the asynchronous line reader, and `next_line().await?` gives `Option<String>` with the newline already off. The `?` is for a read that fails in the middle of a replay, which is a reason not to start.
-- `Request::parse(&line)` on every line, and the arm that applies it is `Ok(request) if request.is_change()`. Everything else — a line that didn't parse, a `PING` somebody pasted in, the half line from a crash — is counted and skipped. A replay that stopped at the first bad line would lose every good one after it; a replay that panicked would turn a corrupt log into a server that can't start.
-- `store.apply(&request)` and not `service.apply`: the replay must not write what it reads back into the log. That is the one bug this design can have that nobody notices until the log doubles in size on every restart, and the shape of the code is what prevents it — `replay` is handed a `Store`, which has no log to write to.
+- `Request::parse(&line)` on every line, and the arm that applies it is `Ok(request) if request.is_change()`. Everything else (a line that didn't parse, a `PING` somebody pasted in, the half line from a crash) is counted and skipped. A replay that stopped at the first bad line would lose every good one after it; a replay that panicked would turn a corrupt log into a server that can't start.
+- `store.apply(&request)` and not `service.apply`: the replay must not write what it reads back into the log. That is the one bug this design can have that nobody notices until the log doubles in size on every restart, and the shape of the code is what prevents it: `replay` is handed a `Store`, which has no log to write to.
 - The tests are the five promises: the file is the request lines and nothing else; a replay of them is the store they came from, deletes included; a line that isn't a change is skipped and counted; a log cut short gets its newline and the next line lands cleanly after it; and a log that isn't there is an empty one rather than a failure.
-- `log_path` gives each test a file of its own, named after the process and the test, and removes it before the test runs. Tests in the same binary share a process and a working directory, so a fixed name would make two tests that pass alone fail together — [[testing]] on why a test that depends on another test's rubbish is worse than no test.
+- `log_path` gives each test a file of its own, named after the process and the test, and removes it before the test runs. Tests in the same binary share a process and a working directory, so a fixed name would make two tests that pass alone fail together. [[testing]] on why a test that depends on another test's rubbish is worse than no test.
 
 ## The service
 
@@ -536,13 +536,13 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; fin
 - `Service` is the store and the log in one place, and it exists so that `connection` can call one method and not think about ordering. Twelve lines of logic, and every line is a decision the spec made.
 - `log: Option<Log>` is how a service with no log is said. `Service::in_memory` is that, and it is what the four server tests from lesson 2 use: they are about framing and sessions, and a file would only make them slower and flakier. The spec does not offer a no-log mode on the command line, and nothing stops a later lesson from adding one.
 - `Service::open` is replay-then-open, in that order, and it returns the `Replay` so that `main` can print it. The store is built, filled from the log, and then handed to the `Service` that will keep it.
-- `apply` is the write-ahead rule as a let chain: if this request changes the store, and there is a log, and the append failed, then the answer is an error and the store is not touched. Each `&&` adds a condition that may bind a name — `log`, then `e` — which is let chains in edition 2024, and the alternative is three levels of `if let` and a reader who has lost the thread.
+- `apply` is the write-ahead rule as a let chain: if this request changes the store, and there is a log, and the append failed, then the answer is an error and the store is not touched. Each `&&` adds a condition that may bind a name (`log`, then `e`), which is let chains in edition 2024, and the alternative is three levels of `if let` and a reader who has lost the thread.
 - The order is the promise. The log is written first, so the only way to answer `OK` is for the change to be on disk. If the append fails, the client is told `ERR` and the key is not in the store either, so the memory and the log still agree with each other: the change simply didn't happen.
-- The other order — change the store, then log it — would answer `OK` for a change that is in memory only. A restart would lose it, and the client that was told `OK` would be the one to find out.
+- The other order (change the store, then log it) would answer `OK` for a change that is in memory only. A restart would lose it, and the client that was told `OK` would be the one to find out.
 - `Response::Err` for a log that can't be written keeps the connection, which is the spec's rule for an error about one line. An operator watching the log fill its disk gets `ERR` on every write and `COUNT` still answering: a read-only service is a better failure than a dead one.
-- A `DEL` of a key that isn't there is logged all the same, and there is a test for it. `is_change` is about the kind of request, not about what it did, and finding out what it did would mean taking the store's lock before the log's — the two-lock order this design is careful not to have. The cost is a line in the log that changes nothing on replay; the fix, if a log of deletes of nothing ever became a problem, is the compaction this capstone doesn't do.
+- A `DEL` of a key that isn't there is logged all the same, and there is a test for it. `is_change` is about the kind of request, not about what it did, and finding out what it did would mean taking the store's lock before the log's: the two-lock order this design is careful not to have. The cost is a line in the log that changes nothing on replay; the fix, if a log of deletes of nothing ever became a problem, is the compaction this capstone doesn't do.
 - The five tests are the five sentences: a change is on disk before it is answered, a restart reads the log back, what doesn't change the store isn't logged, a delete that deleted nothing is logged all the same, and a service with no log still answers.
-- `drop(service)` in the restart test is deliberate: the second `Service::open` is the restart, and dropping the first one closes its file. The test reads the log through a brand new store and asserts the count — which is the whole feature, in six lines, with no process started.
+- `drop(service)` in the restart test is deliberate: the second `Service::open` is the restart, and dropping the first one closes its file. The test reads the log through a brand new store and asserts the count, which is the whole feature, in six lines, with no process started.
 
 ## The server holds a service
 
@@ -586,7 +586,7 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; fin
 ```
 
 - Six lines of `src/server.rs` change and nothing moves. `Store` becomes `Service` in the two signatures, the `Arc` that is cloned per connection is a `Service`, and the tests build `Service::in_memory()`.
-- `frames.send(service.apply(&request).await).await?` is the one line with something new in it: two awaits, because the answer now involves a disk. The inner one is the service writing its log; the outer one is the socket taking the line. At each of them this task is suspended and the runtime is free to serve every other connection — which is the difference between a server that does durable writes and a server that blocks on them.
+- `frames.send(service.apply(&request).await).await?` is the one line with something new in it: two awaits, because the answer now involves a disk. The inner one is the service writing its log; the outer one is the socket taking the line. At each of them this task is suspended and the runtime is free to serve every other connection, which is the difference between a server that does durable writes and a server that blocks on them.
 - `connection` did not learn about logs, paths or files, and that is the point of the `Service`: the I/O half of this program still knows the protocol and nothing else. The four tests that were written against a store pass against a service with one word changed.
 
 ## The binary
@@ -665,7 +665,7 @@ Options:
 ```
 
 - `--log PATH` with a default of `kvd.log`, next to `--addr`. A `PathBuf` is what clap hands back for a path, with no parsing to get wrong, and the default is a relative name: the log lands in the directory the server was started in, which is the convention a service manager expects.
-- `Service::open` comes before `TcpListener::bind`, and that order is deliberate too. A log that can't be opened — a directory that isn't there, a file that isn't writable — is a reason not to start at all, and finding out before the port is taken means a second copy of the server fails on the port rather than on the log. Exit 2 for both, with the path or the address in the message.
+- `Service::open` comes before `TcpListener::bind`, and that order is deliberate too. A log that can't be opened (a directory that isn't there, a file that isn't writable) is a reason not to start at all, and finding out before the port is taken means a second copy of the server fails on the port rather than on the log. Exit 2 for both, with the path or the address in the message.
 - The replay line goes to standard output because it is part of starting normally; the skipped count goes to standard error because it is a complaint. [[cli-and-io]] drew that line, and a service is a program like any other.
 - `Arc::new(service)` is the only place the service is wrapped, and the listener and the service are handed to `server::serve` together. `main` is 57 lines and still has no logic in it that isn't about starting.
 - `--help` shows both options with their defaults, which is clap's doing: a default that is printed is a default a reader can trust.
@@ -719,7 +719,7 @@ BYE
 ```
 
 - `kill` with no signal is `SIGTERM`, the process is gone without a word, and `ss` shows what is listening on 8080: nothing but the header. Everything the store held is gone with it. Lesson 5 is what makes that stop being a hard stop.
-- The second start replays 4 changes from the same file, and the three `GET`s are the proof: `hello world` is back, `8080` is back, and the key that was deleted is `NIL` — the `DEL` was replayed too, which is why a log of changes and not a log of writes.
+- The second start replays 4 changes from the same file, and the three `GET`s are the proof: `hello world` is back, `8080` is back, and the key that was deleted is `NIL`. The `DEL` was replayed too, which is why a log of changes and not a log of writes.
 - `COUNT 2` on a store that has never been written to in this process. The restart is the test suite's `a_restart_reads_the_log_back`, with a real process and a real socket this time.
 
 ## A line that was cut short
@@ -748,7 +748,7 @@ SET after restart
 ```
 
 - Two lines appended by hand, and the second one has no newline: a `PING`, which is not a change, and `DEL ` with nothing after it, which is a `DEL` with no key and also only half of whatever was being written. That is what a crash between `write_all` and `sync_data` can leave behind, so the right way to find out what the server does about it is to write one on purpose.
-- The start says what happened in two lines: 4 changes replayed, and 2 lines that were not a change and were skipped. The skipped count going to standard error is the point — a service that starts with a clean replay says one line, and one that found something says two.
+- The start says what happened in two lines: 4 changes replayed, and 2 lines that were not a change and were skipped. The skipped count going to standard error is the point: a service that starts with a clean replay says one line, and one that found something says two.
 - The log is opened for appending after the replay, and `ends_mid_line` finds the missing newline and adds it. `SET after restart` then lands on a line of its own: `tail` shows the half line, then the new change, with nothing glued together.
 - `COUNT 3` afterwards: the two replayed keys and the new one. The corrupt line cost the log two lines of noise and the store nothing.
 
@@ -766,7 +766,7 @@ VALUE restart
 BYE
 ```
 
-- The third start replays 5 changes — the four from the session and the one made after the half line — and skips the same 2. The change that was written after the corrupt tail is still there, `VALUE restart` is still its value, and `COUNT 3` still counts it.
+- The third start replays 5 changes (the four from the session and the one made after the half line) and skips the same 2. The change that was written after the corrupt tail is still there, `VALUE restart` is still its value, and `COUNT 3` still counts it.
 - Without the newline at open, that last `SET` would have been appended onto `DEL ` to make `DEL SET after restart`, a line with a key that has spaces in it, which the replay would have skipped: a change answered `OK` and then lost, which is exactly the promise the spec made and this lesson is about.
 - One byte, written once per open, and the difference is whether a corrupt tail costs two lines or everything after it.
 
@@ -818,13 +818,13 @@ $ wc -l src/*.rs Cargo.toml
 id: the-other-mutex
 question: "The store's map is behind a `std::sync::Mutex` and the log's file is behind a `tokio::sync::Mutex`. What makes the file the one that needs the async lock?"
 options:
-  - text: "The guard is held across two awaits — the write and the sync — and a blocking guard held across an await parks a worker thread, when it compiles at all"
+  - text: "The guard is held across two awaits (the write and the sync), and a blocking guard held across an await parks a worker thread, when it compiles at all"
     correct: true
   - text: "Files are slower than maps, and the async mutex is faster"
     why: "The async mutex is the slower of the two. It is chosen for what the task does while holding it, not for speed."
   - text: "`tokio::fs::File` can only be used behind a tokio lock"
     why: "It can be used behind any lock, or none. The question is what happens to the thread while the lock is held."
-explain: "`std::sync::MutexGuard` isn't `Send`, so holding one across an await in a spawned task doesn't compile — the compiler is enforcing the rule from lesson 2."
+explain: "`std::sync::MutexGuard` isn't `Send`, so holding one across an await in a spawned task doesn't compile. The compiler is enforcing the rule from lesson 2."
 ```
 
 ```quiz
@@ -873,7 +873,7 @@ options:
   - text: "The first start of a server has nothing to replay, and `ErrorKind::NotFound` is how that is told apart from a failure that really should stop the start"
     correct: true
   - text: "Because the file is created by `Log::open` a moment later anyway, so the error would be stale"
-    why: "True, and it is why the order works — but an error returned here would still have stopped the start before `open` ran."
+    why: "True, and it is why the order works, but an error returned here would still have stopped the start before `open` ran."
   - text: "Because `Replay::default()` is also what an empty file gives, so the two cases are the same"
     why: "They give the same counts, but the code has to decide that a missing file is allowed. That decision is the arm."
 explain: "A permission error on the same path is still an error. Only `NotFound` is the empty case."
@@ -883,7 +883,7 @@ explain: "A permission error on the same path is still an error. Only `NotFound`
 id: the-missing-newline
 question: "`Log::open` appends a newline when the file doesn't end with one. What does that one byte prevent?"
 options:
-  - text: "The next change being glued onto the half-written line, which would make it a line the replay skips — losing a change that was answered `OK`"
+  - text: "The next change being glued onto the half-written line, which would make it a line the replay skips: losing a change that was answered `OK`"
     correct: true
   - text: "The replay reading the half line as a change and applying it"
     why: "`Request::parse` rejects it either way, and it is counted as skipped. The danger is what gets appended after it."

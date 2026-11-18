@@ -1,0 +1,316 @@
+id: performance-testing-exam
+title: "[[performance-testing]] exam: Performance testing"
+intro: |
+  The theory part asks how to set up a benchmark that means something, what each perf tool reports and overrides, why end-to-end latency differs from produce latency, and how Trogdor and other systems' tools work. The practical part asks you to run a repeated producer benchmark from real payloads, record a read benchmark, and run a Trogdor workload in exec mode.
+passPercent: 80
+minutes: 25
+draw: 16
+
+questions:
+  - id: e-question
+    question: 'What does a benchmark question need before you run anything?'
+    options:
+      - 'Only the tool to use'
+      - text: 'The workload (sizes, rate, keys, partitions), the settings, the metric and the pass mark'
+        correct: true
+      - 'The largest machine available'
+      - 'A vendor result to compare with'
+    explain: 'Without them, a number cannot be right or wrong.'
+
+  - id: e-one-variable
+    question: 'Run A uses batch.size=16384 with 200-byte records; run B uses batch.size=262144 with 1000-byte records. What can you conclude about batch.size?'
+    options:
+      - 'Larger batches are faster'
+      - 'Larger batches are slower'
+      - text: 'Nothing; two things changed'
+        correct: true
+      - 'Record size does not matter'
+    explain: 'Change one variable at a time.'
+
+  - id: e-warmup
+    question: 'What does --warmup-records 10000 do in kafka-producer-perf-test.sh?'
+    options:
+      - 'Sends 10000 extra records before the test'
+      - text: 'Prints a second summary, "steady state", covering only the records after the first 10000'
+        correct: true
+      - 'Skips the first 10000 records'
+      - 'Waits 10 seconds before sending'
+    explain: 'The whole-run summary still covers every record.'
+
+  - id: e-p999
+    question: 'A run of 2,000 records reports a 99.9th percentile. Which record''s latency is it?'
+    options:
+      - 'An interpolation between records'
+      - text: 'About the second slowest, since the tool reads the sorted latencies at index 0.999 x 2000'
+        correct: true
+      - 'The median'
+      - 'The average of the slowest 1%'
+    explain: 'Tail percentiles need many records above them to be stable.'
+
+  - id: e-median
+    question: 'Why report the median of repeated runs rather than the mean?'
+    options:
+      - 'It is always higher'
+      - text: 'One run disturbed by a GC pause or a busy neighbour moves the mean but rarely the median'
+        correct: true
+      - 'The tools print medians only'
+      - 'The mean cannot be computed for percentiles'
+    explain: 'Report the spread too: lowest and highest run.'
+
+  - id: e-steal
+    question: 'In vmstat, what does the st column measure?'
+    options:
+      - 'Swap traffic'
+      - text: 'CPU time the hypervisor gave to other virtual machines while this one wanted to run'
+        correct: true
+      - 'Stopped processes'
+      - 'Disk queue length'
+    explain: 'Non-zero steal is one reason runs on a shared VM differ.'
+
+  - id: e-co
+    question: 'What is coordinated omission?'
+    options:
+      - 'Two clients writing the same key'
+      - text: 'A load generator that waits for each reply sends fewer requests during a stall, so the stall is barely measured'
+        correct: true
+      - 'Consumers skipping records'
+      - 'Brokers dropping requests under load'
+    explain: 'An open-loop generator, sending on a schedule, measures what real users would feel.'
+
+  - id: e-open-closed
+    question: 'Which of these load generators is closed-loop by design?'
+    options:
+      - 'kafka-producer-perf-test.sh with --throughput 1000'
+      - text: 'kafka-e2e-latency.sh, which sends the next record only after reading the last one back'
+        correct: true
+      - 'wrk2, which sends at a constant rate'
+      - 'The OpenMessaging Benchmark producer, which sends at intended times from a rate limiter'
+    explain: 'It measures the floor of latency, not what a stream of records feels.'
+
+  - id: e-flat-out
+    question: 'Why is a flat-out producer run (--throughput -1) the wrong way to measure latency?'
+    options:
+      - 'The broker rejects it'
+      - text: 'Records queue in the producer''s buffer, so the reported latency is mostly that queue'
+        correct: true
+      - 'Percentiles are not printed'
+      - 'It uses acks=0'
+    explain: 'Measure latency at a fixed rate below capacity, and check the rate was achieved.'
+
+  - id: e-precedence
+    question: 'kafka-producer-perf-test.sh is given a file with linger.ms=50 and --command-property linger.ms=0. Which applies?'
+    options:
+      - 'linger.ms=50'
+      - text: 'linger.ms=0: the properties overwrite the file'
+        correct: true
+      - 'The tool refuses the conflict'
+      - 'The producer default, 5'
+    explain: '--bootstrap-server, in turn, overwrites both.'
+
+  - id: e-queue-time
+    question: 'A run shows record-queue-time-avg 400 ms and request-latency-avg 5 ms. Where is the bottleneck?'
+    options:
+      - 'The broker'
+      - text: 'The producer: records wait in its accumulator, while each request is answered quickly'
+        correct: true
+      - 'The consumer'
+      - 'The network'
+    explain: 'Record latency is roughly queue time plus request latency.'
+
+  - id: e-tx
+    question: 'In a transactional perf-test run, what does a shorter --transaction-duration-ms change?'
+    options:
+      - 'Nothing'
+      - text: 'More commits per record: each is a round of coordinator requests and markers, so throughput usually falls'
+        correct: true
+      - 'It turns idempotence off'
+      - 'It makes consumers read uncommitted records'
+    explain: 'Longer transactions cost less per record but make read_committed consumers wait longer.'
+
+  - id: e-fetch-mb
+    question: 'Which consumer perf test column leaves out the time spent joining the group?'
+    options:
+      - 'MB.sec'
+      - text: 'fetch.MB.sec'
+        correct: true
+      - 'data.consumed.in.MB'
+      - 'rebalance.time.ms'
+    explain: 'rebalance.time.ms is that joining time; fetch.* rates exclude it.'
+
+  - id: e-fetch-size
+    question: 'You pass --command-property max.partition.fetch.bytes=65536 to kafka-consumer-perf-test.sh. What happens?'
+    options:
+      - 'The consumer fetches at most 64 KiB per partition'
+      - text: 'The tool overwrites it with --fetch-size (1 MiB by default)'
+        correct: true
+      - 'The tool rejects it'
+      - 'It sets fetch.max.bytes'
+    explain: 'Set it with --fetch-size.'
+
+  - id: e-share-reset
+    question: 'A share consumer perf test on a topic full of old records reads nothing and warns about its timeout. What was most likely missing?'
+    options:
+      - '--from-latest'
+      - text: 'The group config share.auto.offset.reset=earliest, since share groups start at latest by default'
+        correct: true
+      - '--threads 2'
+      - 'A larger --fetch-size'
+    explain: 'Set it with kafka-configs.sh --entity-type groups before the run, and use a fresh group.'
+
+  - id: e-e2e-linger
+    question: 'Why can kafka-e2e-latency.sh not show the effect of linger.ms?'
+    options:
+      - 'It has no producer'
+      - text: 'It sets linger.ms=0 itself, after reading --command-config'
+        correct: true
+      - 'It uses acks=0'
+      - 'linger.ms only affects consumers'
+    explain: 'Measure linger.ms with the producer perf test at a fixed rate.'
+
+  - id: e-acks-e2e
+    question: 'On a three-broker cluster, acks=1 lowers produce latency. Why does it not lower end-to-end latency?'
+    options:
+      - 'The tool ignores acks'
+      - text: 'Consumers read only up to the high watermark, which moves when the in-sync followers have the record, with either acks'
+        correct: true
+      - 'acks=1 disables fetching'
+      - 'Followers serve consumers'
+    explain: 'acks=1 gives up durability without making records visible sooner.'
+
+  - id: e-trogdor
+    question: 'In Trogdor, what does the coordinator do?'
+    options:
+      - 'Produces the records'
+      - text: 'Holds tasks and creates workers for them on the agents when they are due'
+        correct: true
+      - 'Elects the Kafka controller'
+      - 'Stores the benchmark results in a topic'
+    explain: 'Agents run the workers; both have REST APIs.'
+
+  - id: e-omb
+    question: 'What does the OpenMessaging Benchmark record that Kafka''s producer perf test does not?'
+    options:
+      - 'Throughput'
+      - text: 'The publish delay: how far each send ran behind its intended time from the rate limiter'
+        correct: true
+      - 'The number of records'
+      - 'Producer metrics'
+    explain: 'A growing publish delay means the requested rate was not achieved.'
+
+  - id: e-cloud
+    question: 'How do managed services such as Kinesis and Event Hubs tell you their capacity?'
+    options:
+      - 'They publish OMB results'
+      - text: 'They publish per-unit limits (per shard, per throughput unit) that you size against, then you load-test your own client'
+        correct: true
+      - 'They have no limits'
+      - 'Through Trogdor'
+    explain: 'Kinesis: about 1 MB/s or 1,000 records/s per shard for writes; Event Hubs Standard: 1 MB/s or 1,000 events/s per throughput unit in.'
+
+  - id: e-cmd-warmup
+    kind: command
+    question: 'Send 50000 records of 100 bytes to the topic `t` on localhost:9092 at 5000 records a second, treating the first 5000 as warm-up.'
+    accept:
+      - kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic t --num-records 50000 --record-size 100 --throughput 5000 --warmup-records 5000
+    pattern: '^kafka-producer-perf-test\.sh( --bootstrap-server localhost:9092| --topic t| --num-records 50000| --record-size 100| --throughput 5000| --warmup-records 5000){6}$'
+    placeholder: kafka-producer-perf-test.sh …
+
+  - id: e-cmd-consumer
+    kind: command
+    question: 'Read 100000 records from the topic `t` on localhost:9092 with kafka-consumer-perf-test.sh in the group `g`, without the header line.'
+    accept:
+      - kafka-consumer-perf-test.sh --bootstrap-server localhost:9092 --topic t --group g --num-records 100000 --hide-header
+    pattern: '^kafka-consumer-perf-test\.sh( --bootstrap-server localhost:9092| --topic t| --group g| --num-records 100000| --hide-header){5}$'
+    placeholder: kafka-consumer-perf-test.sh …
+
+practical:
+  intro: |
+    Three tasks on the course's node at localhost:9092. Each one prepares its own starting state; no task needs the cluster.
+  tasks:
+    - id: p-payload-runs
+      title: Three runs from real payloads
+      goal: |
+        The setup writes sample records to `~/lab/exam/payloads.txt`, one per line, and creates the topic `exam-orders` with 3 partitions. Run `kafka-producer-perf-test.sh` three times with the same settings: 20000 records picked from that file, to `exam-orders`, at 4000 records a second, with the first 4000 as warm-up. Save only the three steady-state summary lines, in run order, to `~/lab/exam/runs.txt`.
+      setup: |
+        @include shared/perf.sh
+        labdir exam
+        ftopic exam-orders 3
+        printf '%s\n' '{"order":1,"sku":"A-1","qty":2}' '{"order":2,"sku":"B-7","qty":1}' '{"order":3,"sku":"C-4","qty":9}' '{"order":4,"sku":"A-1","qty":3}' > /home/learner/lab/exam/payloads.txt
+      hints:
+        - "`--payload-file ~/lab/exam/payloads.txt --throughput 4000 --warmup-records 4000`"
+        - "The steady-state summary is each run's last line: `| tail -1` in the loop, then `> ~/lab/exam/runs.txt` after `done`. A plain `grep 'steady state'` would also catch an `In steady state.` progress marker if a run is slow enough to print one."
+      checks:
+        - name: three steady-state summaries of 16000 records
+          run: grep -cE '^16000 steady state records sent, .* 99\.9th\.$' /home/learner/lab/exam/runs.txt
+          expect: "3"
+        - name: nothing else in the file
+          run: wc -l < /home/learner/lab/exam/runs.txt
+          expect: "3"
+        - name: exam-orders holds the three runs
+          run: "kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-orders 2>/dev/null | awk -F: '{s+=$3} END {print s}'"
+          expect: "60000"
+        - name: the records came from the payload file
+          run: "kcat -b localhost:9092 -C -t exam-orders -o -1 -e -f '%s\\n' 2>/dev/null | grep -cvxFf /home/learner/lab/exam/payloads.txt || true"
+          expect: "0"
+      solution: |
+        for i in 1 2 3; do kafka-producer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-orders --num-records 20000 --payload-file ~/lab/exam/payloads.txt --throughput 4000 --warmup-records 4000 | tail -1; done > ~/lab/exam/runs.txt
+
+    - id: p-read-bench
+      title: A read benchmark with a named group
+      goal: |
+        The setup fills the topic `exam-reads` (2 partitions) with exactly 40000 records. Read all of them with `kafka-consumer-perf-test.sh` in the group `exam-readers`, with the consumer protocol, a `--fetch-size` of 262144, and no header line. Save the output to `~/lab/exam/reads.csv`.
+      setup: |
+        @include shared/perf.sh
+        labdir exam
+        kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group exam-readers >/dev/null 2>&1 || true
+        ftopic exam-reads 2
+        fill exam-reads 40000 250
+      hints:
+        - "`--group exam-readers --num-records 40000 --fetch-size 262144 --hide-header --command-property group.protocol=consumer`"
+      checks:
+        - name: reads.csv is one line of ten fields
+          run: "awk -F, 'END {print NR, NF}' /home/learner/lab/exam/reads.csv"
+          expect: 1 10
+        - name: it read 40000 records
+          run: "awk -F, '{gsub(/ /, \"\", $5); print $5}' /home/learner/lab/exam/reads.csv"
+          expect: "40000"
+        - name: exam-readers committed the whole topic
+          run: "kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group exam-readers 2>/dev/null | awk '$2 == \"exam-reads\" {s += $4} END {print s}'"
+          expect: "40000"
+          within: 20
+      solution: |
+        kafka-consumer-perf-test.sh --bootstrap-server localhost:9092 --topic exam-reads --group exam-readers --num-records 40000 --fetch-size 262144 --hide-header --command-property group.protocol=consumer > ~/lab/exam/reads.csv
+
+    - id: p-trogdor
+      title: A Trogdor workload
+      goal: |
+        The setup writes the platform file `~/lab/exam/trogdor.conf` for the node `node0`. Write a spec `~/lab/exam/spec.json` for a `ProduceBenchSpec` on `node0` against `localhost:9092` that sends 2500 records at 500 a second to one active topic `exam-trog` with 1 partition and replication factor 1, with `durationMs` 60000. Run it in exec mode with a heap of at most 128 MB, saving all output to `~/lab/exam/trogdor.txt`. Leave no Trogdor process running.
+      setup: |
+        @include shared/perf.sh
+        trogdor_down
+        labdir exam
+        kafka-topics.sh --bootstrap-server localhost:9092 --delete --if-exists --topic exam-trog >/dev/null 2>&1 || true
+        printf '%s\n' '{"platform": "org.apache.kafka.trogdor.basic.BasicPlatform", "nodes": {"node0": {"hostname": "localhost", "trogdor.agent.port": 8888, "trogdor.coordinator.port": 8889}}}' > /home/learner/lab/exam/trogdor.conf
+      hints:
+        - "Fields: `class`, `durationMs`, `producerNode`, `bootstrapServers`, `targetMessagesPerSec`, `maxMessages`, `activeTopics`."
+        - "`KAFKA_HEAP_OPTS=\"-Xmx128m\" trogdor.sh agent -c ~/lab/exam/trogdor.conf -n node0 --exec ~/lab/exam/spec.json > ~/lab/exam/trogdor.txt 2>&1`"
+      checks:
+        - name: the task succeeded with 2500 records
+          run: |
+            grep -E '^Task succeeded|"totalSent" : ' /home/learner/lab/exam/trogdor.txt
+          expect: |
+            Task succeeded with status {
+              "totalSent" : 2500,
+        - name: exam-trog holds them in one partition
+          run: kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exam-trog 2>/dev/null
+          expect: "exam-trog:0:2500"
+        - name: the spec asked for 500 records a second
+          run: |
+            tr -d ' \n' < /home/learner/lab/exam/spec.json | grep -o '"targetMessagesPerSec":[0-9]*'
+          expect: '"targetMessagesPerSec":500'
+        - name: no Trogdor process is running
+          run: pgrep -fc 'org[.]apache[.]kafka[.]trogdor[.]' || true
+          expect: "0"
+      solution: |
+        printf '%s\n' '{"class": "org.apache.kafka.trogdor.workload.ProduceBenchSpec", "durationMs": 60000, "producerNode": "node0", "bootstrapServers": "localhost:9092", "targetMessagesPerSec": 500, "maxMessages": 2500, "activeTopics": {"exam-trog": {"numPartitions": 1, "replicationFactor": 1}}}' > ~/lab/exam/spec.json
+        KAFKA_HEAP_OPTS="-Xmx128m" trogdor.sh agent -c ~/lab/exam/trogdor.conf -n node0 --exec ~/lab/exam/spec.json > ~/lab/exam/trogdor.txt 2>&1

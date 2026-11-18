@@ -19,6 +19,8 @@ interface Term {
   size: { cols: number; rows: number }
   /** recent output, replayed when a view is made */
   buffer: string
+  /** what Run typed before the session could open, typed into it once it does */
+  queued: string[]
   listeners: Set<(d: string) => void>
 }
 
@@ -34,7 +36,7 @@ export class Terms {
   private get(term: string) {
     let t = this.terms.get(term)
     if (!t) {
-      t = { started: false, wanted: false, closed: false, size: { cols: 100, rows: 30 }, buffer: "", listeners: new Set() }
+      t = { started: false, wanted: false, closed: false, size: { cols: 100, rows: 30 }, buffer: "", queued: [], listeners: new Set() }
       this.terms.set(term, t)
     }
     return t
@@ -76,6 +78,8 @@ export class Terms {
     // a term named for a shell opens that shell; the node's own term, the profile's
     const shell = shellOfTerm(term)
     this.send({ t: "term.start", term, node, ...t.size, ...(shell ? { shell } : {}) })
+    // the runner holds input for a shell that is still opening, so this reaches it
+    for (const data of t.queued.splice(0)) this.send({ t: "term.input", term, data })
   }
 
   /** a view was made: its session starts, unless the last one exited and waits for Enter */
@@ -83,6 +87,14 @@ export class Terms {
     const t = this.get(term)
     t.size = { cols, rows }
     if (!t.closed) this.start(term)
+  }
+
+  /** Run's command: the session starts for it, and one that cannot start yet keeps it until it does */
+  type(term: string, data: string) {
+    const t = this.get(term)
+    this.start(term)
+    if (t.started) this.send({ t: "term.input", term, data })
+    else t.queued.push(data)
   }
 
   input(term: string, data: string) {

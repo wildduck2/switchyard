@@ -819,7 +819,7 @@ explain: "`pub(in path)` names the ancestor where visibility stops; everything i
 id: private-interfaces
 question: "A library has `pub fn next_ticket() -> tickets::Ticket` where `Ticket` is `pub(crate)`. What happens?"
 options:
-  - text: "The library warns — the type is more private than the item, from the `private_interfaces` lint — and another crate calling the function is an error, because the type it hands back is private to the library"
+  - text: "The library warns (the type is more private than the item, from the `private_interfaces` lint) and another crate calling the function is an error, because the type it hands back is private to the library"
     correct: true
   - text: "The library fails to compile: a public function may not name a `pub(crate)` type"
     correct: false

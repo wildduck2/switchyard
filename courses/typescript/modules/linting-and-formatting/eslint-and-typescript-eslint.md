@@ -1,7 +1,7 @@
 ---
 id: eslint-and-typescript-eslint
 title: "ESLint and typescript-eslint"
-summary: "A linter reads your code the way the compiler never does — looking for patterns that are legal but wrong, like a variable you assign and never read — and `typescript-eslint` is the bridge that lets ESLint understand TypeScript syntax and, in its type-aware mode, your types as well. This lesson sets up ESLint 10's flat config with the `typescript-eslint` helper, runs it on a file to watch it flag an unused variable, and confronts the one sharp edge of doing this in late 2026: the published `typescript-eslint` does not yet support the TypeScript 7 compiler and aborts outright against it, so you pin TypeScript 6 as the version the linter parses with — side by side with the TypeScript 7 that builds your app."
+summary: "A linter reads your code the way the compiler never does (looking for patterns that are legal but wrong, like a variable you assign and never read), and `typescript-eslint` is the bridge that lets ESLint understand TypeScript syntax and, in its type-aware mode, your types as well. This lesson sets up ESLint 10's flat config with the `typescript-eslint` helper, runs it on a file to watch it flag an unused variable, and confronts the one sharp edge of doing this in late 2026: the published `typescript-eslint` does not yet support the TypeScript 7 compiler and aborts outright against it, so you pin TypeScript 6 as the version the linter parses with, side by side with the TypeScript 7 that builds your app."
 minutes: 26
 objectives:
   - "Explain what a linter checks that the type-checker does not"
@@ -20,24 +20,24 @@ resources:
   - title: "ESLint: Configuration Files"
     url: https://eslint.org/docs/latest/use/configure/configuration-files
     kind: docs
-    note: "The reference for flat config — the `eslint.config.mjs` array, how config objects merge, and the `files` globs that scope a block to certain paths. The shape every lesson in this module builds on."
+    note: "The reference for flat config: the `eslint.config.mjs` array, how config objects merge, and the `files` globs that scope a block to certain paths. The shape every lesson in this module builds on."
   - title: "typescript-eslint: Shared Configs"
     url: https://typescript-eslint.io/users/configs/
     kind: reference
-    note: "The list of ready-made configs — recommended, strict, stylistic, and their type-checked variants — with exactly which rules each one turns on."
+    note: "The list of ready-made configs (recommended, strict, stylistic, and their type-checked variants), with exactly which rules each one turns on."
 ---
 
 ## What a linter is for
 
-The compiler answers one question: do the types line up? It will happily accept code that type-checks but is still a mistake — a variable you declare and never read, an `await` you forgot, a `==` where you meant `===`, a promise whose result floats away unhandled. None of those are type errors. They are *patterns*, and catching patterns is a linter's job.
+The compiler answers one question: do the types line up? It will happily accept code that type-checks but is still a mistake: a variable you declare and never read, an `await` you forgot, a `==` where you meant `===`, a promise whose result floats away unhandled. None of those are type errors. They are *patterns*, and catching patterns is a linter's job.
 
-ESLint is the linter the JavaScript world settled on. On its own it only understands JavaScript, so it cannot parse a type annotation or reason about a `Promise<User>`. `typescript-eslint` is the project that teaches it both: it supplies a **parser** that turns TypeScript into a tree ESLint can walk, and a set of **rules** written specifically for TypeScript code. With it in place, ESLint reads your `.ts` files and, when you ask, consults the type-checker while it does — the subject of the next lesson, on type-aware rules.
+ESLint is the linter the JavaScript world settled on. On its own it only understands JavaScript, so it cannot parse a type annotation or reason about a `Promise<User>`. `typescript-eslint` is the project that teaches it both: it supplies a **parser** that turns TypeScript into a tree ESLint can walk, and a set of **rules** written specifically for TypeScript code. With it in place, ESLint reads your `.ts` files and, when you ask, consults the type-checker while it does, the subject of the next lesson, on type-aware rules.
 
 The linter does not replace `tsc`. You run both: the compiler proves the types, the linter polices everything the compiler shrugs at. This module covers the linter; [[tsconfig-in-depth]] covered the compiler side.
 
 ## The TypeScript 7 catch, up front
 
-There is one thing to get straight before installing anything, because it shapes the whole setup. As of late 2026 the published `typescript-eslint` (version 8) does **not** support the TypeScript 7 native compiler. It does not warn and carry on — it stops. Point it at a project whose `typescript` is version 7 and every run ends like this:
+There is one thing to get straight before installing anything, because it shapes the whole setup. As of late 2026 the published `typescript-eslint` (version 8) does **not** support the TypeScript 7 native compiler. It does not warn and carry on. It stops. Point it at a project whose `typescript` is version 7 and every run ends like this:
 
 ```console
 $ npx eslint .
@@ -65,7 +65,7 @@ options:
   - "ESLint is installed incorrectly and must be reinstalled"
   - "Your eslint.config.mjs has a syntax error"
   - "TypeScript 7 removed the linting API, so linting is no longer possible"
-explain: "typescript-eslint v8 checks the resolved TypeScript version and refuses to run against 7.x. It is not a broken install or a config bug — it is a deliberate guard. The fix is to give the linter a TypeScript 6 to parse with, which is why the demos install `typescript@6`."
+explain: "typescript-eslint v8 checks the resolved TypeScript version and refuses to run against 7.x. It is not a broken install or a config bug. It is a deliberate guard. The fix is to give the linter a TypeScript 6 to parse with, which is why the demos install `typescript@6`."
 ```
 
 ## Installing the linter
@@ -78,7 +78,7 @@ $ npm install --save-dev eslint typescript-eslint typescript@6
 added 101 packages in 24s
 ```
 
-Check what landed. The point of interest is the `typescript` line — it is 6, not 7:
+Check what landed. The point of interest is the `typescript` line. It is 6, not 7:
 
 ```console
 $ cd ~/lab/linting-and-formatting/basic
@@ -90,7 +90,7 @@ lint-basic@1.0.0 /home/learner/lab/linting-and-formatting/basic
 └── typescript@6.0.3
 ```
 
-`eslint@10` is the current major, where the flat config file is the only config format. `typescript-eslint@8` is the helper. `typescript@6.0.3` is the version the parser will use. Your actual build still runs the TypeScript 7 `tsc` — these two never meet, because `typescript-eslint` only ever loads the `typescript` it finds next to itself in this project's `node_modules`.
+`eslint@10` is the current major, where the flat config file is the only config format. `typescript-eslint@8` is the helper. `typescript@6.0.3` is the version the parser will use. Your actual build still runs the TypeScript 7 `tsc`. These two never meet, because `typescript-eslint` only ever loads the `typescript` it finds next to itself in this project's `node_modules`.
 
 ## The flat config
 
@@ -107,11 +107,11 @@ import tseslint from "typescript-eslint"
 export default tseslint.config(tseslint.configs.recommended)
 ```
 
-`tseslint.configs.recommended` is a curated set of rules the maintainers consider worth having on every project — things that are almost always bugs. A later lesson in this module takes apart what is in it and the larger sets beside it.
+`tseslint.configs.recommended` is a curated set of rules the maintainers consider worth having on every project: things that are almost always bugs. A later lesson in this module takes apart what is in it and the larger sets beside it.
 
 ## Running it
 
-Point ESLint at the directory. Here is a file with a variable that is assigned and never used — legal TypeScript, a type-checker non-event, exactly the kind of thing a linter exists to notice:
+Point ESLint at the directory. Here is a file with a variable that is assigned and never used, legal TypeScript, a type-checker non-event, exactly the kind of thing a linter exists to notice:
 
 ```console
 $ cd ~/lab/linting-and-formatting/basic
@@ -135,15 +135,15 @@ $ npx eslint .
 ✖ 1 problem (1 error, 0 warnings)
 ```
 
-The report is one line per problem: the position (`2:9`), the severity (`error`), the message, and — on the right — the **rule** that fired, `@typescript-eslint/no-unused-vars`. The rule name is the most important part: it tells you which rule to read, tune, or switch off. ESLint also exits with a non-zero status when it finds an error, which is what makes it useful in a CI gate (see [[testing]] and the CI section of this module's later lessons).
+The report is one line per problem: the position (`2:9`), the severity (`error`), the message, and (on the right) the **rule** that fired, `@typescript-eslint/no-unused-vars`. The rule name is the most important part: it tells you which rule to read, tune, or switch off. ESLint also exits with a non-zero status when it finds an error, which is what makes it useful in a CI gate (see [[testing]] and the CI section of this module's later lessons).
 
-Delete the dead `const greeting`, and the run goes silent — no output, exit `0`. A clean lint is a quiet lint.
+Delete the dead `const greeting`, and the run goes silent: no output, exit `0`. A clean lint is a quiet lint.
 
 ```mistakes
 - **Installing TypeScript 7 for the linter and hitting the abort.** `typescript-eslint` v8 refuses to run against 7.x. Pin `typescript@6` in the linting project until TS7 support ships; your app can still build with 7.
 - **Writing `eslint.config.js` without `"type": "module"`.** Flat config uses `import`/`export`. In a CommonJS project the `.js` file fails to load with "Cannot use import statement outside a module". Name it `eslint.config.mjs` and the problem disappears.
 - **Expecting the linter to find type errors.** It does not; `tsc` does. The linter finds unused variables, floating promises, and style issues. Run both.
-- **Reading the message and ignoring the rule name.** The right-hand column — `@typescript-eslint/no-unused-vars` — is how you look the rule up or turn it off. The prose message is for humans; the rule id is for acting on it.
+- **Reading the message and ignoring the rule name.** The right-hand column, `@typescript-eslint/no-unused-vars`, is how you look the rule up or turn it off. The prose message is for humans; the rule id is for acting on it.
 ```
 
 ## Practice

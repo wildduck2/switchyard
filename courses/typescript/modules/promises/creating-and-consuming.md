@@ -20,7 +20,7 @@ resources:
   - title: "MDN: Promise.prototype.catch()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/catch
     kind: docs
-    note: "`.catch(fn)` is exactly `.then(undefined, fn)` — a rejection handler with a clearer name. The reference for the second half of this lesson."
+    note: "`.catch(fn)` is exactly `.then(undefined, fn)`, a rejection handler with a clearer name. The reference for the second half of this lesson."
   - title: "MDN: Using promises"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises
     kind: reference
@@ -29,7 +29,7 @@ resources:
 
 ## The executor
 
-To make a promise of your own, call `new Promise` and hand it one function — the **executor**. The executor receives two callbacks the runtime creates for you, conventionally named `resolve` and `reject`. You run whatever work you need, then call `resolve(value)` to fulfil the promise or `reject(reason)` to reject it:
+To make a promise of your own, call `new Promise` and hand it one function, the **executor**. The executor receives two callbacks the runtime creates for you, conventionally named `resolve` and `reject`. You run whatever work you need, then call `resolve(value)` to fulfil the promise or `reject(reason)` to reject it:
 
 ```console runnable
 $ mkdir -p ~/lab/promises/consume
@@ -53,7 +53,7 @@ fulfilled with 42
 rejected with no good
 ```
 
-The first promise calls `resolve(42)`, so it fulfils with `42` and its `.then` receives it. The second calls `reject(new Error("no good"))`, so it rejects, and its `.catch` receives the error. The type argument — `Promise<number>` — says what the fulfilled value is; `resolve` will only accept a `number`. The reason passed to `reject` is conventionally an `Error`, but the type system does not force that (the module [[errors-and-result-types]] looks at why `catch` reasons are hard to type).
+The first promise calls `resolve(42)`, so it fulfils with `42` and its `.then` receives it. The second calls `reject(new Error("no good"))`, so it rejects, and its `.catch` receives the error. The type argument, `Promise<number>`, says what the fulfilled value is; `resolve` will only accept a `number`. The reason passed to `reject` is conventionally an `Error`, but the type system does not force that (the module [[errors-and-result-types]] looks at why `catch` reasons are hard to type).
 
 One thing surprises people: the executor runs **synchronously**, the instant you call `new Promise`, not later. Watch where `"inside executor"` prints:
 
@@ -73,7 +73,7 @@ inside executor
 after
 ```
 
-`"inside executor"` prints between `"before"` and `"after"` — the executor body ran immediately, in line, as part of creating the promise. What is deferred is not the executor; it is the `.then` callback, which waits for the promise to settle and then runs as a microtask. A common bug is to put slow synchronous work directly in an executor and expect it to run "in the background." It does not — it blocks right there.
+`"inside executor"` prints between `"before"` and `"after"`: the executor body ran immediately, in line, as part of creating the promise. What is deferred is not the executor; it is the `.then` callback, which waits for the promise to settle and then runs as a microtask. A common bug is to put slow synchronous work directly in an executor and expect it to run "in the background." It does not: it blocks right there.
 
 ```quiz
 id: cc-executor-timing
@@ -93,7 +93,7 @@ Three methods consume a promise, and each returns a new promise so they can be c
 
 - **`.then(onFulfilled)`** runs its callback with the value when the promise fulfils.
 - **`.catch(onRejected)`** runs its callback with the reason when the promise rejects. It is shorthand for `.then(undefined, onRejected)`.
-- **`.finally(onSettled)`** runs its callback when the promise settles **either way**, with no argument. It is for cleanup — closing a connection, hiding a spinner — that must happen whether the work succeeded or failed.
+- **`.finally(onSettled)`** runs its callback when the promise settles **either way**, with no argument. It is for cleanup (closing a connection, hiding a spinner) that must happen whether the work succeeded or failed.
 
 This promise-returning helper lets us drive both paths and see `.finally` fire on each:
 
@@ -124,7 +124,7 @@ finally ran (success)
 finally ran (failure)
 ```
 
-The successful promise takes the `.then` branch (the `.catch` is skipped because nothing rejected), the failing one skips `.then` and lands in `.catch`, and **both** reach `.finally`. Notice `.finally` gets no argument — it does not know or care whether the promise succeeded, which is exactly what makes it the right place for cleanup. (The two `finally` lines print after both `then`/`catch` lines because each is one more microtask hop down its chain.)
+The successful promise takes the `.then` branch (the `.catch` is skipped because nothing rejected), the failing one skips `.then` and lands in `.catch`, and **both** reach `.finally`. Notice `.finally` gets no argument: it does not know or care whether the promise succeeded, which is exactly what makes it the right place for cleanup. (The two `finally` lines print after both `then`/`catch` lines because each is one more microtask hop down its chain.)
 
 ```quiz
 id: cc-finally
@@ -135,12 +135,12 @@ options:
   - "Handling only the fulfilled value; `fn` receives the value"
   - "Handling only rejections; `fn` receives the error"
   - "Transforming the value before the next `.then`; `fn` receives and returns the value"
-explain: "`.finally` runs on both settle paths and is passed nothing — it cannot see the value or the reason. It is for side-effecting cleanup that should happen either way, not for reading or changing the result."
+explain: "`.finally` runs on both settle paths and is passed nothing, it cannot see the value or the reason. It is for side-effecting cleanup that should happen either way, not for reading or changing the result."
 ```
 
 ```mistakes
 - **Putting blocking work in the executor and expecting it to run later.** The executor is synchronous. Slow work there blocks the thread immediately.
-- **Forgetting that `resolve`/`reject` settle only once.** After the first call, the others are ignored — there is no error, they simply do nothing.
+- **Forgetting that `resolve`/`reject` settle only once.** After the first call, the others are ignored: there is no error, they simply do nothing.
 - **Using `.finally` to change the value.** It cannot; it gets no argument and its return is ignored for the value. Use `.then` to transform.
 - **Relying on a second argument to `.then` for errors.** `.then(onOk, onErr)` will not catch an error thrown *inside* `onOk`; a trailing `.catch` will. Prefer `.catch` at the end.
 ```

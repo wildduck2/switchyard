@@ -1,0 +1,518 @@
+id: the-network-is-a-dial-exam
+title: "[[the-network-is-a-dial]] exam: The network is a dial"
+intro: |
+  This module turns the near-perfect link between two containers into a dial with netsim: latency and
+  loss you measure, a clean partition that is total and honest, and a one-way drop that leaves two
+  nodes disagreeing about whether the link works. The practical part rebuilds those labs -- shape a
+  link and assert the floor the injection guarantees, cut a partition and prove the peer lived, and
+  drop one direction to capture the contradiction.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-shape-inside
+    question: 'Why does netsim shape the link from inside the containers rather than from the node?'
+    options:
+      - text: 'The runner execs in the sandbox as the `learner` user, who holds no Linux capabilities, so tc and iptables in the node''s own namespace are refused; the containers are launched with --cap-add NET_ADMIN so the rule can be installed in each one''s namespace'
+        correct: true
+      - 'Shaping from the node would be slower than shaping inside a container'
+      - 'The node has no network namespace of its own to shape'
+      - 'Docker forbids any traffic control outside a container'
+    explain: 'netsim cannot shape from the node because the learner there has no capabilities. It execs into each container -- which carries NET_ADMIN and the tools -- and installs the rule in that container''s own namespace.'
+
+  - id: e-tc-vs-iptables
+    question: 'Which tool does netsim use for latency and loss, and which for a clean partition?'
+    options:
+      - text: 'tc with the netem queueing discipline for latency and loss; iptables DROP rules for a partition'
+        correct: true
+      - 'iptables for latency and loss; tc for a partition'
+      - 'tc for everything; iptables is never used'
+      - 'A kernel module it loads for latency, and tc for loss and partitions'
+    explain: 'Latency and loss are a queueing discipline (netem under tc) that lets packets through differently. A partition is a filter (iptables DROP on input and output) that lets none through at all.'
+
+  - id: e-delay-roundtrip
+    question: 'You run `netsim link na nb --delay 40` and ping nb from na. Roughly how much does the round-trip average grow over baseline, and why?'
+    options:
+      - text: 'About 80 ms, because the delay is applied toward the peer on each side independently, so a round trip pays it twice'
+        correct: true
+      - 'About 40 ms, because the delay is applied once to the link between them'
+      - 'About 20 ms, because the 40 ms is split across the two directions'
+      - 'Nothing measurable, because delay affects bandwidth, not round-trip time'
+    explain: 'netsim installs the netem rule on each container toward the other''s IP, so a packet is delayed going out and the reply is delayed coming back. The round trip grows by about twice what you dialled, which is why the checks assert a floor near 2x the one-way delay.'
+
+  - id: e-only-named-peer
+    question: 'netsim attaches a prio qdisc and a u32 filter so netem applies only to packets bound for the named peer. Why not just slow the whole interface?'
+    options:
+      - text: 'Slowing the interface would delay the container''s traffic to everything, including parts of the cluster you are not testing; filtering to the peer''s IP leaves all other traffic untouched'
+        correct: true
+      - 'Slowing the interface is not possible with tc'
+      - 'The whole interface is shared with the host, so it cannot be shaped'
+      - 'Filtering to one peer is faster to install than shaping the interface'
+    explain: 'The filter matches only packets whose destination is the named peer and sends just those through netem. Traffic to every other container is sent as normal, so the fault is scoped to the link under test.'
+
+  - id: e-loss-above-asked
+    question: 'You inject `--loss 25` between a and b and ping sees roughly 44% packet loss, not 25%. Is netsim broken?'
+    options:
+      - text: 'No: loss is applied on each container''s egress, so a round trip fails if either the request or the reply is dropped, which is more often than one direction alone -- about 1 - (1-p)^2'
+        correct: true
+      - 'Yes: the loss percentage must match exactly, or the rule was installed twice by mistake'
+      - 'No: ping always doubles the configured loss because it sends two packets per ping'
+      - 'Yes: 25% loss should always produce exactly 25% failed pings'
+    explain: 'The rule shapes each direction independently. An echo request can drop on the way out and an echo reply on the way back, and a ping succeeds only if both survive, so round-trip loss is about 44% for p=0.25. That is why you assert a floor, not an exact percentage.'
+
+  - id: e-loss-tcp-tail
+    question: 'A production link has a few percent packet loss but low propagation delay. How does that usually show up to an application using TCP?'
+    options:
+      - text: 'As a fat latency tail: most requests are normal, but a few wait for a TCP retransmit timeout and arrive an order of magnitude late'
+        correct: true
+      - 'As a uniform slowdown: every request is a few percent slower'
+      - 'As connection errors the application sees directly for the lost packets'
+      - 'As reduced bandwidth only, with no effect on latency'
+    explain: 'TCP hides loss by retransmitting dropped segments, but a retransmit waits for a timeout measured in hundreds of milliseconds. So loss surfaces not as errors but as a small fraction of dramatically late requests -- a tail -- which is why loss and high latency are so easily confused.'
+
+  - id: e-assert-floor
+    question: 'You injected 35 ms each way and want a check to confirm the shaping took effect. What should the check assert?'
+    options:
+      - text: 'That the measured round-trip average grew by at least about 60 ms over baseline -- a floor the injection guarantees on any box'
+        correct: true
+      - 'That the round-trip average equals exactly 70.0 ms'
+      - 'That the round-trip average is under 72 ms'
+      - 'That netsim''s show output contains the string "delay 35.0ms"'
+    explain: '35 ms each way must add roughly 70 ms, so a floor of 60 ms holds no matter how loaded the box is. An exact equality or a tight ceiling varies with scheduling noise and flakes; the rule text is an implementation detail. Assert the floor, record the number.'
+
+  - id: e-measure-baseline
+    question: 'Why does the lesson measure a baseline round trip before shaping the link?'
+    options:
+      - text: 'Without a baseline you have nothing to compare against, so you cannot show that the injected delay is what grew the round trip'
+        correct: true
+      - 'The baseline resets netem to a known state before shaping'
+      - 'ping refuses to run against an unshaped link unless measured first'
+      - 'The baseline is what netsim subtracts internally to compute the delay'
+    explain: 'The invariant you prove is that the delayed average minus the baseline exceeds a floor. You need the baseline to compute that delta; never shape a link you have not measured.'
+
+  - id: e-delay-bare-number
+    question: 'How does `netsim link` take the delay value for `--delay`?'
+    options:
+      - text: 'As a bare number of milliseconds with no unit suffix -- --delay 35, not --delay 35ms'
+        correct: true
+      - 'As a value with a required unit, such as --delay 35ms'
+      - 'As a fraction of a second, so --delay 0.035'
+      - 'As microseconds, so --delay 35000'
+    explain: 'The delay is a plain millisecond count. netsim applies it toward the peer on each side, so 35 means 35 ms each way and about 70 ms added to the round trip.'
+
+  - id: e-latency-is-path
+    question: 'After injecting delay, what can you do on the two containers to reduce the round trip back down, short of healing the link?'
+    options:
+      - text: 'Nothing on the endpoints: latency is a property of the path, so no amount of CPU or memory on either end touches it -- only a shorter path or fewer trips helps'
+        correct: true
+      - 'Add more CPU to the sender so it transmits faster'
+      - 'Increase the containers'' memory so packets queue less'
+      - 'Raise the process priority of ping on both ends'
+    explain: 'The delay is distance, injected into the path. Same processes, same payload, same code -- only the path changed, and the path is the whole bill. The levers are a shorter path or fewer round trips, nothing on the endpoints.'
+
+  - id: e-partition-is-absence
+    question: 'How does a clean partition differ from the latency and loss faults?'
+    options:
+      - text: 'Latency and loss bend the wire -- slower, lossier, still a wire; a partition removes it, dropping every packet in both directions with no delay and no partial delivery, a wall'
+        correct: true
+      - 'A partition is just very high latency, so packets eventually arrive'
+      - 'A partition drops a fixed percentage of packets, like loss turned up high'
+      - 'A partition slows one direction only, leaving the other intact'
+    explain: 'A partition is not a degraded link, it is the absence of one. netem shaped packets through differently; the partition is an iptables filter that lets none through at all -- the P in CAP.'
+
+  - id: e-timeout-proves
+    question: 'During a clean partition a client''s request times out after 3 seconds (curl exit 28, http_code=000). What has the client learned about the service?'
+    options:
+      - text: 'Only that no reply arrived in time -- which is equally consistent with the server being down, up but unreachable, or answering behind the wall'
+        correct: true
+      - 'That the server has crashed, since a healthy server would have replied'
+      - 'That the server is overloaded, since a crash would refuse the connection instantly'
+      - 'That the network is merely slow, since a partition returns an error rather than timing out'
+    explain: 'A timeout gives the client one bit: no reply in time. Crash, unreachable-but-alive, and reply-stuck-behind-the-wall all produce the same silence. Exit 28 is the honest name for "I decided to stop waiting", not "the peer is dead".'
+
+  - id: e-heal-proves-alive
+    question: 'You heal the partition and the same request returns immediately. What does that prove?'
+    options:
+      - text: 'The server was serving the entire time -- it was the path that failed, not the peer; the partitioned request simply never reached the HTTP server'
+        correct: true
+      - 'The server restarted when the link healed'
+      - 'The heal replayed the request that had been queued during the partition'
+      - 'The server was down and came back up exactly when you healed'
+    explain: 'If you could read the server''s access log you would see the baseline request and the healed one with nothing in between -- the partitioned request never arrived. But your client in production cannot read the server''s log in the instant it must decide whether to retry.'
+
+  - id: e-partition-easy
+    question: 'Why is a clean, total partition often called an easier failure to handle than a link at a few percent loss or a node whose health check passes while it serves nothing?'
+    options:
+      - text: 'A clean partition is honest: both ends agree the link is gone and the failure detector fires cleanly, so the system routes around it; the degraded cases are dishonest and defeat simple detectors'
+        correct: true
+      - 'A clean partition heals itself automatically, whereas loss needs manual intervention'
+      - 'A clean partition never affects in-flight requests, only new ones'
+      - 'There is no real difference; all network faults are equally hard'
+    explain: 'The wall is total and symmetric, so there is no ambiguity -- both ends agree the link is gone and failover is straightforward. The dangerous failures are dishonest: a half-working link, a node that lies about its health, a one-way cut, which slip past the detectors a clean partition trips.'
+
+  - id: e-partition-symmetric
+    question: 'Why does `netsim partition client svc` install a DROP rule inside both containers, and why must both carry iptables and NET_ADMIN?'
+    options:
+      - text: 'A partition is symmetric -- both directions are cut -- and the shaping runs in each container''s own namespace, so each end needs the capability and the tool to install its own rule'
+        correct: true
+      - 'Only the client needs the rule; the svc rule is a harmless duplicate'
+      - 'The rules are installed on the node, and the containers only need NET_ADMIN to observe them'
+      - 'iptables is needed only on the server, to reject the client''s connection with an error'
+    explain: 'netsim execs into each container and installs the rule in that container''s namespace. A clean partition cuts both directions, so a drop rule goes on each end toward the other''s address, which is why every container to be partitioned carries NET_ADMIN and iptables.'
+
+  - id: e-capture-outcome
+    question: 'In the partition lab, why capture the request''s outcome (ok or lost) rather than its latency?'
+    options:
+      - text: 'The outcome is an invariant of the partition -- a partitioned request is always lost, a healed one always succeeds -- while the latency varies with the box, so asserting a millisecond threshold would flake'
+        correct: true
+      - 'Latency is harder to measure than outcome'
+      - 'cap cannot record a latency value, only ok or lost'
+      - 'The outcome is random, so it makes a better test'
+    explain: 'The behaviour is transient, so you capture it and assert on the record. You assert what the partition means -- the wall drops the request so one record is lost, the heal carries it so another is ok -- not how fast the box happens to be.'
+
+  - id: e-max-time
+    question: 'Why does the partition lab give curl `--max-time 3` instead of letting it use its default?'
+    options:
+      - text: 'curl''s default would wait far longer than wanted before giving up; a short explicit deadline is itself a lesson about how long a default timeout really is'
+        correct: true
+      - '--max-time 3 makes the request succeed through the partition'
+      - 'Without it, curl would never time out at all'
+      - '3 seconds is the exact round-trip time of the shaped link'
+    explain: 'The deadline is the client deciding when to stop waiting. The default is uncomfortably long, so the lab sets a short one -- which also shows that an unexamined default timeout is a hidden cost.'
+
+  - id: e-three-states
+    question: 'From inside a clean partition, which three situations are a single indistinguishable observation?'
+    options:
+      - text: 'Server crashed, server up but unreachable, and server answered but the reply is stuck behind the wall -- all of them are silence until the deadline'
+        correct: true
+      - 'Server slow, server fast, and server idle'
+      - 'Request malformed, request dropped, and request duplicated'
+      - 'Client crashed, client paused, and client healthy'
+    explain: 'The partition collapses three different server states into one: no reply arrives. This is the same unknowable bit that partial failure opened the course with, now produced on demand.'
+
+  - id: e-oneway-not-partition
+    question: 'Why can netsim partition not produce a one-way (asymmetric) fault, and how do you make one instead?'
+    options:
+      - text: 'netsim partition cuts both directions by design, because that is what a clean partition is; a one-way fault is a single iptables DROP rule on one container, dropping traffic from the other'
+        correct: true
+      - 'netsim partition can make a one-way fault with a --direction flag'
+      - 'A one-way fault needs tc netem on one side, not iptables'
+      - 'You cannot make a one-way fault in this sandbox at all'
+    explain: 'A clean partition is symmetric by definition, so netsim installs a drop rule on both ends. To cut one direction you drop to the tool underneath and add a single iptables rule on the receiving side toward the other''s address.'
+
+  - id: e-ping-no-good
+    question: 'Why is a request-reply tool like ping a poor way to observe a one-way fault?'
+    options:
+      - text: 'ping needs the round trip to succeed, so dropping either direction breaks it both ways and you see symmetric failure even though the fault is one-way'
+        correct: true
+      - 'ping uses TCP, which retransmits and hides the loss entirely'
+      - 'ping is too fast to catch a one-way drop'
+      - 'ping cannot cross a Docker bridge network'
+    explain: 'An echo reply must come back for ping to count a success, so blocking either the request or the reply direction makes it fail -- the asymmetry is invisible. You need a channel whose success in one direction does not depend on the other.'
+
+  - id: e-heartbeats-oneway
+    question: 'The lab models liveness with UDP heartbeats rather than a ping. What property of heartbeats exposes the asymmetry?'
+    options:
+      - text: 'Heartbeats are fire-and-forget, so "I believe my peer is alive" means only "I am still receiving its heartbeats" -- a belief that depends solely on the peer-to-me direction'
+        correct: true
+      - 'Heartbeats are encrypted, so a one-way drop cannot forge them'
+      - 'Heartbeats use TCP, which detects the broken direction with an ACK'
+      - 'Heartbeats are sent faster than ping, so they catch brief drops'
+    explain: 'A node''s belief is just whether a recent heartbeat sits in its received log, and that depends only on the peer''s messages reaching it, independent of its own reaching the peer. That one-directional dependence is what makes a one-way cut visible.'
+
+  - id: e-both-correct
+    question: 'After cutting the n1-to-n2 direction, n1 believes n2 is alive and n2 believes n1 is gone. Which node is mistaken?'
+    options:
+      - text: 'Neither: each has correctly reported what reached it; the contradiction lives in the link, and no local logic can resolve it'
+        correct: true
+      - 'n1 is mistaken, because a node being declared dead cannot also be alive'
+      - 'n2 is mistaken, because it should retry before concluding n1 is dead'
+      - 'Both are mistaken, because the link is actually just slow'
+    explain: 'n1 is still receiving n2''s heartbeats, so "n2 is alive" is a correct reading of n1''s inbox; n2 has received nothing, so "n1 is gone" is a correct reading of n2''s. Both are locally accurate and globally inconsistent, and n2 cannot even ask n1 to clarify -- the question travels in the broken direction.'
+
+  - id: e-defeats-detector
+    question: 'Why does a one-way fault defeat a failure detector that a clean partition trips cleanly?'
+    options:
+      - text: 'A clean partition makes both ends reach the same conclusion; a one-way fault makes them reach different conclusions, so one node sees no problem and keeps routing work while the other declares its peer dead'
+        correct: true
+      - 'A one-way fault corrupts the heartbeat payload, which the detector cannot parse'
+      - 'A one-way fault is too brief for any detector to notice'
+      - 'A clean partition is actually harder for the detector than a one-way fault'
+    explain: 'The clean partition trips the detector on both ends, which agree and act together. The one-way fault splits them: the node still hearing heartbeats considers the peer healthy and keeps behaving as though the cluster is whole, while the starved node acts on a death.'
+
+  - id: e-split-brain
+    question: 'How does an asymmetric fault lead toward split brain, and what do consensus protocols do about it?'
+    options:
+      - text: 'The two ends reach different conclusions about who is alive, so each may act as leader; consensus protocols require a majority to agree before anyone acts, so a single node''s opinion is never enough -- and a two-node cluster has no majority to break the tie'
+        correct: true
+      - 'It corrupts heartbeats, so protocols add checksums'
+      - 'It slows the link, so protocols raise their timeouts until it clears'
+      - 'It cannot cause split brain; only a total partition can'
+    explain: 'The starved node may promote itself while the other keeps its role -- two leaders, two locally correct views. Consensus refuses to let one node''s view decide: an action needs a majority quorum, which is also why a two-node cluster cannot safely fail over automatically.'
+
+  - id: e-wait-udp-bind
+    question: 'Before sending heartbeats, the lab waits for each receiver to be listening on UDP 9000 rather than sleeping. Why?'
+    options:
+      - text: 'A UDP datagram sent before the receiver binds its port is simply lost -- there is no handshake or retry -- so you wait for the bind to be visible before sending'
+        correct: true
+      - 'The receiver needs a fixed warm-up period before it can decode packets'
+      - 'socat refuses to receive until a timer elapses'
+      - 'Waiting is only a convention; the datagram would be buffered until the bind'
+    explain: 'UDP is fire-and-forget with no buffering before a listener exists, so a heartbeat sent too early vanishes. The lab polls ss for the :9000 listener and only sends once the receiver is up.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker bridge network `dialnet` that the two containers will share.'
+    accept:
+      - docker network create dialnet
+    pattern: '^docker network create dialnet$'
+    explain: 'The two netshoot containers share one user-defined bridge so netsim can shape the link between them by name.'
+
+  - id: e-cmd-run-na
+    kind: command
+    question: 'Start a `nicolaka/netshoot:v0.13` container named `na` on `dialnet`, with the NET_ADMIN capability, running `sleep infinity` so it stays alive.'
+    accept:
+      - docker run -d --name na --network dialnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name na --network dialnet --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries tc and iptables, and --cap-add NET_ADMIN lets netsim install the shaping rule inside the container; sleep infinity keeps it running.'
+
+  - id: e-cmd-wait-ping
+    kind: command
+    question: 'From `na`, wait up to 30 seconds for `nb` to answer a single ping, polling rather than sleeping a fixed time.'
+    accept:
+      - docker exec na wait-for --timeout 30 -- ping -c1 -W1 nb
+      - docker exec na wait-for --timeout 30 -- ping -c 1 -W 1 nb
+    pattern: '^docker exec na wait-for --timeout 30 -- ping -c ?1 -W ?1 nb$'
+    explain: 'wait-for runs the ping until it exits zero, so you proceed the instant nb answers instead of betting on how fast it came up.'
+
+  - id: e-cmd-baseline-ping
+    kind: command
+    question: 'From `na`, measure the round trip to `nb` over 20 pings, in quiet mode so only the summary prints.'
+    accept:
+      - docker exec na ping -c 20 -q nb
+      - docker exec na ping -q -c 20 nb
+    pattern: '^docker exec na ping (-c 20 -q|-q -c 20) nb$'
+    explain: 'Twenty pings give a stable average; the rtt min/avg/max/mdev line is the baseline you compare the shaped link against.'
+
+  - id: e-cmd-delay
+    kind: command
+    question: 'Add 35 ms of latency each way between `na` and `nb` with netsim.'
+    accept:
+      - netsim link na nb --delay 35
+    pattern: '^netsim link na nb --delay 35$'
+    explain: 'The delay is a bare number of milliseconds, applied toward the peer on each side, so the round trip grows by about 70 ms.'
+
+  - id: e-cmd-loss
+    kind: command
+    question: 'Add 25 percent packet loss between `na` and `nb` with netsim.'
+    accept:
+      - netsim link na nb --loss 25
+    pattern: '^netsim link na nb --loss 25$'
+    explain: 'Loss is applied on each container''s egress, so round-trip loss comes out higher than 25 percent -- about 1 - (1-0.25)^2.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Remove all shaping between `na` and `nb` so the next measurement starts from a clean link.'
+    accept:
+      - netsim heal na nb
+    pattern: '^netsim heal na nb$'
+    explain: 'netsim heal flushes the netem and iptables rules on both ends of the pair, returning the link to its near-perfect baseline.'
+
+  - id: e-cmd-show
+    kind: command
+    question: 'Print the shaping rules netsim has installed on each container.'
+    accept:
+      - netsim show
+    pattern: '^netsim show$'
+    explain: 'netsim show lists the qdisc and iptables rules per container, so you can confirm what is cut or shaped and on which side.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut a clean, symmetric partition between the containers `client` and `svc`.'
+    accept:
+      - netsim partition client svc
+    pattern: '^netsim partition client svc$'
+    explain: 'netsim partition installs a DROP rule in each container toward the other, dropping every packet in both directions -- a wall, not a slow link.'
+
+  - id: e-cmd-curl-deadline
+    kind: command
+    question: 'From `client`, make one HTTP request to `http://svc/` that fails fast, giving curl its own 3-second deadline (silent, fail on error).'
+    accept:
+      - docker exec client curl -fsS --max-time 3 http://svc/
+    pattern: '^docker exec client curl -fsS --max-time 3 http://svc/$'
+    explain: 'During a partition this request times out at the 3-second deadline with exit 28; --max-time keeps curl from waiting far longer on its default.'
+
+practical:
+  intro: |
+    Each task rebuilds a fault from this module on the one sandbox node, captures the transient moment
+    with `cap`, and lets the checks assert the invariant rather than racing the live shaping. Setup
+    truncates the evidence file, so the assertions fail until your solution captures the evidence.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-shape-the-link
+      title: "Shape a link two ways and assert the floor"
+      goal: |
+        The setup has created a bridge network `exnet` and two `nicolaka/netshoot:v0.13` containers,
+        `exa` and `exb`, both launched with `--cap-add NET_ADMIN` and running `sleep infinity`, and has
+        waited for `exb` to answer a ping from `exa`.
+
+        Prove two invariants and record the measured numbers:
+
+        1. Measure a baseline round-trip average over 10 pings. Capture it as event `rtt` with
+           `phase=baseline` and `avg_ms=<number>`.
+        2. Inject 35 ms each way with `netsim link exa exb --delay 35`, measure the average again, and
+           capture it as `rtt` with `phase=delayed`. If the delayed average minus the baseline is at
+           least 60 ms, `cap hop grew=yes`, otherwise `cap hop grew=no`. Then `netsim heal exa exb`.
+        3. Inject 25 percent loss with `netsim link exa exb --loss 25`, send 50 pings, and read the
+           packet-loss percentage. If it is greater than 0, `cap drop seen=yes`, otherwise
+           `cap drop seen=no`. Then `netsim heal exa exb`.
+
+        The measurements are transient, so capture them and let the checks assert the floor the
+        injection guarantees, never the exact millisecond.
+      hints:
+        - "Read ping's average with awk: docker exec exa ping -c 10 -q exb | awk -F'/' '/rtt/ {print $5}'."
+        - "Compare floats in the shell with awk: awk \"BEGIN{exit !($slow - $base >= 60)}\" exits zero when the delta is at least 60."
+        - "Read the loss percentage with sed: docker exec exa ping -c 50 -q exb | sed -n 's/.*, \\([0-9]*\\)% packet loss.*/\\1/p'."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f exa exb >/dev/null 2>&1 || true
+        docker network rm exnet >/dev/null 2>&1 || true
+        docker network create exnet >/dev/null
+        docker run -d --name exa --network exnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name exb --network exnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec exa ping -c1 -W1 exb' --timeout 30
+      checks:
+        - name: "the injected delay grew the round trip past the floor it guarantees"
+          run: assert-evidence hop --where grew=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the injected loss dropped packets"
+          run: assert-evidence drop --where seen=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "both the baseline and the delayed round trip were recorded"
+          run: assert-evidence rtt --count 2 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        base=$(docker exec exa ping -c 10 -q exb | awk -F'/' '/rtt/ {print $5}')
+        cap rtt phase=baseline avg_ms=$base
+        netsim link exa exb --delay 35
+        slow=$(docker exec exa ping -c 10 -q exb | awk -F'/' '/rtt/ {print $5}')
+        cap rtt phase=delayed avg_ms=$slow
+        awk "BEGIN{exit !($slow - $base >= 60)}" && cap hop grew=yes || cap hop grew=no
+        netsim heal exa exb
+        netsim link exa exb --loss 25
+        loss=$(docker exec exa ping -c 50 -q exb | sed -n 's/.*, \([0-9]*\)% packet loss.*/\1/p')
+        [ "${loss:-0}" -gt 0 ] && cap drop seen=yes || cap drop seen=no
+        netsim heal exa exb
+
+    - id: p-cut-and-heal
+      title: "Cut the wall, prove the peer lived"
+      goal: |
+        The setup has created a bridge network `cutnet`, a `nicolaka/netshoot:v0.13` service `csvc`
+        serving a page on port 80, and a `nicolaka/netshoot:v0.13` client `cclient` running
+        `sleep infinity`, both with `--cap-add NET_ADMIN`, and has waited for the service to answer.
+
+        Show a clean partition dropping a request and the heal restoring it, and capture the outcome of
+        each phase.
+
+        1. Make a baseline request from `cclient` to `http://csvc/` with `curl --max-time 3`. On success
+           `cap req phase=baseline outcome=ok`, otherwise `outcome=lost`.
+        2. Cut the wall with `netsim partition cclient csvc`. Make one request the same way. On failure
+           `cap req phase=partitioned outcome=lost`; if it somehow succeeds, `outcome=ok`.
+        3. Heal with `netsim heal cclient csvc`, `wait-for` the service again, make one more request, and
+           on success `cap req phase=healed outcome=ok`.
+
+        The outcomes are transient, so capture them and let the checks assert the invariant -- a
+        partitioned request is lost, a healed one succeeds -- not the live race.
+      hints:
+        - "wait-for runs its command until it exits zero: docker exec cclient wait-for --timeout 30 -- curl -fsS http://csvc/."
+        - "Capture the outcome inside the container: docker exec cclient sh -c 'curl -fsS -o /dev/null --max-time 3 http://csvc/ && cap req phase=partitioned outcome=ok || cap req phase=partitioned outcome=lost'."
+        - "A clean partition is netsim partition cclient csvc; undo it with netsim heal cclient csvc."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f csvc cclient >/dev/null 2>&1 || true
+        docker network rm cutnet >/dev/null 2>&1 || true
+        docker network create cutnet >/dev/null
+        docker run -d --name csvc --network cutnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 \
+          sh -c 'mkdir -p /www && echo "csvc alive" > /www/index.html && cd /www && python3 -m http.server 80' >/dev/null
+        docker run -d --name cclient --network cutnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        wait-for 'docker exec cclient curl -fsS http://csvc/' --timeout 30
+      checks:
+        - name: "a request was lost under the partition"
+          run: assert-evidence req --where outcome=lost >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the healed request was recorded"
+          run: assert-evidence req --where phase=healed >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "all three request phases were captured"
+          run: assert-evidence req --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        docker exec cclient curl -fsS -o /dev/null --max-time 3 http://csvc/ && cap req phase=baseline outcome=ok || cap req phase=baseline outcome=lost
+        netsim partition cclient csvc
+        docker exec cclient curl -fsS -o /dev/null --max-time 3 http://csvc/ && cap req phase=partitioned outcome=ok || cap req phase=partitioned outcome=lost
+        netsim heal cclient csvc
+        wait-for 'docker exec cclient curl -fsS http://csvc/' --timeout 30
+        docker exec cclient curl -fsS -o /dev/null --max-time 3 http://csvc/ && cap req phase=healed outcome=ok || cap req phase=healed outcome=lost
+
+    - id: p-one-way-belief
+      title: "Cut one direction and capture two truths"
+      goal: |
+        The setup has created a bridge network `hbnet` and two `nicolaka/netshoot:v0.13` nodes, `hb1` and
+        `hb2`, both with `--cap-add NET_ADMIN` and running `sleep infinity`. A UDP heartbeat receiver is
+        already running on each, appending to `/tmp/rx.log`, and a baseline `round=0` heartbeat has been
+        delivered both ways.
+
+        Inject a one-way fault and capture the contradiction it creates.
+
+        1. Look up `hb1`''s IP, then drop traffic from it at `hb2` with a single
+           `iptables -A INPUT -s <hb1-ip> -j DROP` inside `hb2`. This cuts the `hb1`-to-`hb2` direction
+           only.
+        2. Send a `round=1` heartbeat each way over UDP to port 9000 -- `hb1` to `hb2` first, then `hb2`
+           to `hb1`. `wait-for` `hb1`''s log to contain `round=1`, confirming the surviving direction
+           delivered.
+        3. Capture each node''s belief: if a node''s `/tmp/rx.log` contains `round=1`, its peer looks
+           alive. Record `hb1`''s view as event `v1` with `alive=yes` or `alive=no`, and `hb2`''s view as
+           event `v2` the same way.
+        4. Heal with `netsim heal hb1 hb2`.
+
+        The beliefs are transient, so capture them and let the checks assert the contradiction as the
+        invariant.
+      hints:
+        - "Read hb1's address with docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hb1."
+        - "Send a datagram from inside hb1: docker exec hb1 sh -c 'echo \"hb from hb1 round=1\" | socat -u - UDP-SENDTO:hb2:9000'."
+        - "A node believes its peer alive if its log has the new round: docker exec hb1 sh -c 'grep -q round=1 /tmp/rx.log' && cap v1 alive=yes || cap v1 alive=no."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f hb1 hb2 >/dev/null 2>&1 || true
+        docker network rm hbnet >/dev/null 2>&1 || true
+        docker network create hbnet >/dev/null
+        docker run -d --name hb1 --network hbnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker run -d --name hb2 --network hbnet --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec -d hb1 sh -c 'socat -u UDP-RECV:9000 OPEN:/tmp/rx.log,creat,append'
+        docker exec -d hb2 sh -c 'socat -u UDP-RECV:9000 OPEN:/tmp/rx.log,creat,append'
+        wait-for 'docker exec hb1 sh -c 'ss -lun | grep -q :9000'' --timeout 15
+        wait-for 'docker exec hb2 sh -c 'ss -lun | grep -q :9000'' --timeout 15
+        docker exec hb1 sh -c 'echo "hb from hb1 round=0" | socat -u - UDP-SENDTO:hb2:9000'
+        docker exec hb2 sh -c 'echo "hb from hb2 round=0" | socat -u - UDP-SENDTO:hb1:9000'
+        wait-for 'docker exec hb1 sh -c 'grep -q round=0 /tmp/rx.log'' --timeout 10
+        wait-for 'docker exec hb2 sh -c 'grep -q round=0 /tmp/rx.log'' --timeout 10
+      checks:
+        - name: "the node on the live side still saw its peer alive"
+          run: assert-evidence v1 --where alive=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the node on the starved side saw its peer gone"
+          run: assert-evidence v2 --where alive=no >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "each node recorded exactly one belief"
+          run: assert-evidence v1 --count 1 >/dev/null && assert-evidence v2 --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        N1IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' hb1)
+        docker exec hb2 iptables -A INPUT -s "$N1IP" -j DROP
+        docker exec hb1 sh -c 'echo "hb from hb1 round=1" | socat -u - UDP-SENDTO:hb2:9000'
+        docker exec hb2 sh -c 'echo "hb from hb2 round=1" | socat -u - UDP-SENDTO:hb1:9000'
+        wait-for 'docker exec hb1 sh -c 'grep -q round=1 /tmp/rx.log'' --timeout 10
+        docker exec hb1 sh -c 'grep -q round=1 /tmp/rx.log' && cap v1 alive=yes || cap v1 alive=no
+        docker exec hb2 sh -c 'grep -q round=1 /tmp/rx.log' && cap v2 alive=yes || cap v2 alive=no
+        netsim heal hb1 hb2

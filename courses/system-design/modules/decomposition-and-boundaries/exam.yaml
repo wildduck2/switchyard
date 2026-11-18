@@ -1,0 +1,499 @@
+id: decomposition-and-boundaries-exam
+title: "[[decomposition-and-boundaries]] exam: Decomposition and boundaries"
+intro: |
+  This module's lessons draw service boundaries along the seams of change rather than around nouns,
+  measure coupling by the ripple a change makes across a boundary, and expose the shared-database trap
+  where the physical schema becomes an interface nobody agreed to keep stable. The practical part scores
+  a proposed boundary from a change log, makes a contract change ripple and then stop rippling, and
+  breaks a service through a shared table before protecting it with a published view.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-noun-trap
+    question: 'Why does splitting a system into a Customer service, an Order service and a Product service tend to produce high coupling?'
+    options:
+      - text: 'Features are verbs that touch several of those nouns at once, so one feature becomes a coordinated change across multiple services -- a distributed monolith'
+        correct: true
+      - 'Noun-based services always share a database, which is the real source of the coupling'
+      - 'Nouns change more often than verbs, so entity services are rewritten constantly'
+      - 'There is no problem; a service per entity is the standard and recommended decomposition'
+    explain: 'A boundary drawn around a noun cuts across the features, because "apply a loyalty discount at checkout" reaches into pricing, the cart and checkout together. If those are separate services, that one feature needs coordinated changes, ordered deploys and a versioned contract across all of them -- the full cost of distribution with none of the independence.'
+
+  - id: e-cohesion-rule
+    question: 'What is the rule for where a service boundary belongs?'
+    options:
+      - text: 'Gather together the things that change together, and separate the things that change for different reasons'
+        correct: true
+      - 'Put each database table behind its own service so ownership is unambiguous'
+      - 'Split wherever the system is slowest, so each service can scale independently'
+      - 'Give every team exactly one service, regardless of what it contains'
+    explain: 'A boundary is well placed when a typical feature lands entirely on one side of it -- the single responsibility principle aimed at services. Keep what changes for the same reason together, separate what changes for different reasons. Tables, speed and team count are inputs to that judgment, not the rule itself.'
+
+  - id: e-bounded-context
+    question: 'The checkout context and the warehouse context both have an "order", but mean different things by it. What does that tell you about where a service boundary belongs?'
+    options:
+      - text: 'The seam between the two meanings -- a bounded context, a boundary around one coherent model -- is a better place to cut than the seam between the orders table and the customers table'
+        correct: true
+      - 'The two contexts must share one "order" definition, so they belong in one service'
+      - 'Boundaries should follow storage, so each table gets its own service'
+      - 'The word "order" proves the two contexts are tightly coupled and cannot be split'
+    explain: 'A bounded context is a boundary inside which a word means exactly one thing. Checkout''s order is a basket with a payment; the warehouse''s order is a pick list. The seam between those meanings is where a boundary belongs -- boundaries follow meaning and change, not which table the data happens to live in.'
+
+  - id: e-cochange-verdict
+    question: 'On the change log, pricing and checkout co-change four times while pricing and catalog co-change once. A noun split keeps pricing and catalog together and separates checkout. What does the measurement say?'
+    options:
+      - text: 'It is a bad cut: the boundary runs through the highest co-change pair, so most pricing features become two-service changes, while the pair it keeps together barely changes together'
+        correct: true
+      - 'It is a good cut: pricing and catalog both concern money, so keeping them together is correct regardless of co-change'
+      - 'The measurement is irrelevant; co-change cannot tell you anything about boundaries'
+      - 'It is a good cut because checkout is isolated in its own service'
+    explain: 'Co-change is evidence two components are coupled in practice. Here the boundary separates the pair that moves together most and keeps together a pair that barely moves, so the clean-looking diagram maximizes cross-boundary ripple. The capability cut -- a Checkout service owning pricing-at-checkout and the flow -- keeps the hot pair on one side.'
+
+  - id: e-score-a-boundary
+    question: 'How do you score a proposed boundary with co-change?'
+    options:
+      - text: 'Sum the co-change across the line (the ripple you are signing up for) against the co-change within each side (the cohesion you keep); a good boundary has little traffic across and a lot within'
+        correct: true
+      - 'Count the total number of components on each side and keep them equal'
+      - 'Measure the network latency a call across the boundary would add'
+      - 'Count the lines of code on each side of the proposed boundary'
+    explain: 'Scoring turns a boundary argument from taste into evidence: little co-change across the line means the seam is rarely crossed, and a lot within each side means each side holds things that change together. A noun split often fails this test by putting the highest co-change pair across the line.'
+
+  - id: e-conway
+    question: 'What does Conway''s law add to a decomposition decision?'
+    options:
+      - text: 'The software''s structure comes to mirror the team communication structure, so a boundary you want in the code usually has to exist in the org chart first'
+        correct: true
+      - 'Teams should be reorganized only after the architecture is finalized, never before'
+      - 'It proves any decomposition works as long as the teams are large enough'
+      - 'It is about network latency between services, not about teams'
+    explain: 'A system ends up shaped like the communication paths of the organization that built it. If two components are owned by two teams who meet to coordinate changes, a hard boundary grows between them whether or not one belongs there. The inverse Conway maneuver uses this on purpose: put the boundary in the org first, and the software grows it.'
+
+  - id: e-no-history-yet
+    question: 'Co-change needs history and a brand-new system has none. What is the honest move?'
+    options:
+      - text: 'Start with a monolith or a few coarse services and let the seams reveal themselves; a boundary inside one codebase is a refactor, but a boundary between two teams'' pipelines is expensive to move'
+        correct: true
+      - 'Guess the boundaries from the nouns and split into services immediately'
+      - 'Never split; a monolith is always the final architecture'
+      - 'Split into the maximum number of services so every future boundary already exists'
+    explain: 'A boundary is cheap to move while it is a refactor inside one codebase and expensive once it is a network call between two teams'' deploys. With no history to guide you, draw the cheap boundaries first, watch where changes actually fall, and promote a seam to a service only once the evidence says it is real. The worst outcome is a fleet split along wrong lines nobody can afford to redraw.'
+
+  - id: e-ripple-test
+    question: 'What is the sharpest practical test of how tightly two services are coupled?'
+    options:
+      - text: 'Make a change inside one service and count how many other services have to change in response -- the ripple'
+        correct: true
+      - 'Count the total lines of code in both services'
+      - 'Measure the network latency of a call between them'
+      - 'Count how many times per second one calls the other'
+    explain: 'Coupling is how much one service must know about another to work, and the ripple makes it concrete: if you can rename a field, reshape a response or swap a datastore in A with no edit required in B, the boundary is doing its job. If the same change forces B to be edited and redeployed, they are coupled to the depth of that change.'
+
+  - id: e-content-coupling
+    question: 'The orders service reads pricing''s response by grepping for the literal field name `price`. What kind of coupling is that, and what change breaks it?'
+    options:
+      - text: 'Content coupling: orders depends on pricing''s internal field shape, so renaming or removing `price` breaks orders even though the change was internal to pricing'
+        correct: true
+      - 'No coupling at all, because they communicate over HTTP rather than a shared library'
+      - 'Temporal coupling: orders breaks only if pricing is slow to respond'
+      - 'Loose coupling, because JSON is a flexible format'
+    explain: 'Reaching into another service''s response and depending on a specific field name is content coupling -- orders is tied not to a price but to pricing''s internal representation of one. HTTP does not make it loose; the coupling lives in the contract, not the transport. A rename or removal of `price` ripples straight across the boundary.'
+
+  - id: e-tolerant-reader
+    question: 'Why does adding `currency` and `amount_cents` to pricing''s response not break orders, while renaming `price` to `amount_cents` does?'
+    options:
+      - text: 'Orders is a tolerant reader that takes only the `price` field and ignores the rest, so additive changes are invisible to it while removing the field it reads is not'
+        correct: true
+      - 'JSON parsers automatically rename fields back to what the reader expects'
+      - 'Adding fields is a smaller change in bytes than renaming one'
+      - 'It does break; the additive change only appeared to work by luck'
+    explain: 'A tolerant reader reads the fields it needs and ignores everything else, so new fields pass by harmlessly -- Postel''s robustness principle applied to a contract. Renaming removes the field the reader depends on, so it crosses the boundary and breaks. The rule that follows: make changes additive and keep removals behind a deprecation window.'
+
+  - id: e-postels-law
+    question: 'What does the robustness principle -- be conservative in what you send, liberal in what you accept -- buy a service consuming a contract?'
+    options:
+      - text: 'By reading only the fields it needs and ignoring unknown ones, the consumer is unaffected by additive changes on the producer''s side, so the common kind of change costs nothing'
+        correct: true
+      - 'It lets the consumer rewrite the producer''s fields to whatever names it prefers'
+      - 'It guarantees the producer can never make a breaking change of any kind'
+      - 'It compresses the messages so the wire is smaller'
+    explain: 'Accepting liberally means ignoring fields you do not understand, so when the producer adds fields -- the most common change -- the consumer does not notice and does not break. It is the oldest statement of the tolerant-reader idea, and it only protects additions: a rename or removal still ripples and must be managed.'
+
+  - id: e-coupling-cohesion-linked
+    question: 'Why are coupling and cohesion described as not independent -- why does a boundary in the wrong place hurt both?'
+    options:
+      - text: 'A misplaced boundary splits things that belong together, which lowers cohesion, and the split pieces then have to talk constantly, which raises coupling'
+        correct: true
+      - 'They are actually the same measurement under two names'
+      - 'Raising cohesion always raises coupling by the same amount, so they cancel out'
+      - 'Cohesion is about the network and coupling is about the code, so they never interact'
+    explain: 'Put a boundary where it does not belong and you have torn apart things that change together -- low cohesion on each side -- and forced the torn pieces into constant cross-boundary conversation -- high coupling across the line. A good boundary raises cohesion within and lowers coupling across at the same time; a bad one does the reverse to both.'
+
+  - id: e-capture-ripple
+    question: 'Why does the ripple task record whether orders could read a price with `cap` and assert with `assert-evidence`, rather than letting a check re-run orders live?'
+    options:
+      - text: 'Whether orders succeeds depends on which version of the contract pricing is serving at that instant; capturing each outcome as it happens gives a stable record to assert against, instead of racing the live services'
+        correct: true
+      - 'assert-evidence is the only command allowed to call docker'
+      - 'cap restores the original contract automatically so the check can pass'
+      - 'Capturing is required because wget cannot be run inside a check'
+    explain: 'The outcome that matters -- orders broke under the rename, survived under the addition -- is tied to the exact contract version in place when orders read it. Capturing each result the moment it happens turns a moving situation into a fixed record, then you assert the invariant over that record. It is the same capture-then-assert discipline the course uses everywhere.'
+
+  - id: e-worst-layer
+    question: 'Why is sharing a database table between two services called coupling at the worst layer?'
+    options:
+      - text: 'The physical schema becomes the interface between them, but it was never published, never versioned and never agreed to be stable, so the owner refactors it and silently breaks the other service'
+        correct: true
+      - 'Databases are slow, so sharing one makes both services slow'
+      - 'SQL is harder to write than an HTTP client, so the integration is more error-prone'
+      - 'Two services cannot hold connections to the same database at once'
+    explain: 'A shared table turns column names, types and nullability into the contract, but it is a contract nobody designed. The owning team sees only their own table and refactors freely; the consumer''s dependency is invisible from the owner''s side. There is no compatible way to change an interface that was never declared one, so an ordinary rename becomes an outage.'
+
+  - id: e-rename-break
+    question: 'The orders team renames `total_cents` to `amount_cents` on a table the reporting service reads directly. What happens to the reporting query, and whose fault is it?'
+    options:
+      - text: 'It fails with "column does not exist"; the fault is structural -- the schema was an accidental shared interface, so there was no compatible way to make the change'
+        correct: true
+      - 'It keeps working, because Postgres remembers the old column name'
+      - 'It returns wrong numbers silently, which is why renames are safe'
+      - 'It fails, and the reporting team is at fault for not watching the orders team''s migrations'
+    explain: 'The query is refused because the column it names is gone. Blaming either team misses the point: the orders team made a reasonable change to what looked like their own table, and the reporting team depended on something never published as an interface. The defect is the shared table itself.'
+
+  - id: e-view-contract
+    question: 'After reporting reads a published view `orders_public(total_cents)`, the orders team renames the physical column again and updates the view. Why does the reporting query survive this time?'
+    options:
+      - text: 'The consumer depends only on the view, which the owner maintains as a stable contract, so the physical rename stays on the private side of the interface'
+        correct: true
+      - 'Views are immune to schema changes and never need maintaining'
+      - 'The view caches the old data, so it does not see the rename'
+      - 'Postgres automatically rewrites the consumer''s query to match the new column'
+    explain: 'The rename happened behind the view, and the owner updated the view''s definition -- its published interface -- to keep total_cents stable. The consumer never names the base table, so a change to it cannot break them. The coupling did not vanish; it moved from an invisible, accidental interface to a visible, owned one.'
+
+  - id: e-coordinate-is-not-the-fix
+    question: 'When a shared table breaks a consumer, why is "coordinate the rename between the teams" not the fix?'
+    options:
+      - text: 'It makes the two teams meet every time either touches a column, which is the distributed monolith again; the fix is to stop the consumer reading the base table and give it a published interface the owner keeps stable'
+        correct: true
+      - 'Coordination is the fix; the lesson recommends a shared migration calendar'
+      - 'Renames are always safe, so no coordination is needed'
+      - 'The fix is to forbid the owner from ever renaming a column'
+    explain: 'Coordinating every schema change turns a private decision into a standing negotiation between teams -- exactly the coupling a split was meant to remove. The real fix is structural: storage stays private and the consumer depends only on a published contract, such as a view, that the owner maintains and can refactor behind.'
+
+  - id: e-view-limits
+    question: 'A view gives the consumer a stable interface over the owner''s table. What does it still NOT give you, that a separate database with an API or event stream does?'
+    options:
+      - text: 'Separate failure domains, scaling and deploys -- the two services still share one database engine, connection limit and blast radius'
+        correct: true
+      - 'Nothing; a view is in every way equivalent to a separate database'
+      - 'A view cannot hide column names, so physical coupling remains'
+      - 'A view prevents the consumer from ever reading fresh data'
+    explain: 'The view fixes the interface problem -- storage is private, the contract is published -- but both services still run against one database: one connection pool to exhaust, one engine to overload, one outage to share. The fuller decomposition gives each service its own database with a synchronous API or an event stream. The view is the first honest step, not the destination.'
+
+  - id: e-integration-vs-application-db
+    question: 'What is the difference between an integration database and an application database, and why does it matter here?'
+    options:
+      - text: 'An integration database is shared by many applications and becomes a point nobody can change; an application database belongs to one service, so the lesson''s rule is one database per service with others reading through a published interface'
+        correct: true
+      - 'An integration database is faster; an application database is for testing only'
+      - 'There is no difference; both terms mean a database with foreign keys'
+      - 'An application database must be NoSQL and an integration database must be SQL'
+    explain: 'When many applications read and write one database directly, its schema becomes a frozen integration point -- any change risks an unknown consumer. An application database is owned by a single service, which can refactor its storage freely because everyone else goes through a published contract. That ownership rule is what keeps a migration a private decision.'
+
+  - id: e-database-belongs-to-one
+    question: 'What is the blunt rule the shared-database lesson tells you to carry out?'
+    options:
+      - text: 'A database belongs to exactly one service; if another service needs its data, it asks through a published interface, never by reaching into the tables'
+        correct: true
+      - 'Every service should share one database to avoid data duplication'
+      - 'Each table should be owned by whichever team queries it most'
+      - 'Databases should never have views, only base tables'
+    explain: 'Hold that line and a schema change stays a private decision for the owning service; cross it and every migration becomes a negotiation with services you may not even know are listening. The moment two services share a table, the schema becomes an interface you did not design and cannot change.'
+
+  - id: e-column-does-not-exist
+    question: 'In the lab, after the rename the reporting query returns `ERROR: column "total_cents" does not exist`. What is that error, in the lesson''s terms?'
+    options:
+      - text: 'The shared-database trap firing: a change one team made to what they believed was private storage reached across an invisible boundary and broke a service they may not know exists'
+        correct: true
+      - 'A Postgres bug that a newer version would not have'
+      - 'A sign the reporting query was written incorrectly from the start'
+      - 'Proof that the two services were never actually coupled'
+    explain: 'The column the query names no longer exists, so the query is refused outright -- not slow, not wrong, broken. There was no contract to break compatibly because the "contract" was the raw schema and nobody declared it one. That is the trap: an ordinary private refactor becomes an outage across an unpublished boundary.'
+
+  - id: e-two-views-of-coupling
+    question: 'How do co-change (measured from history) and the ripple (measured in the present) relate?'
+    options:
+      - text: 'They are two views of the same thing: components that change together in the log are components where a change in one forces a change in the other now'
+        correct: true
+      - 'They contradict each other, so you must pick one and ignore the other'
+      - 'Co-change measures latency and the ripple measures throughput'
+      - 'They are unrelated; co-change is about teams and the ripple is about databases'
+    explain: 'Co-change looks backward at the version history to see which components kept appearing in the same commits; the ripple looks forward by making a change and counting what breaks. Both are measuring one property -- how much a change in one component reaches another -- from two directions, which is why a high co-change pair is also a high-ripple pair.'
+
+  - id: e-create-or-replace
+    question: 'The owner renames the physical column to `amount_minor` and runs `CREATE OR REPLACE VIEW orders_public AS SELECT id, amount_minor AS total_cents FROM orders`. What does this accomplish?'
+    options:
+      - text: 'It updates the published interface in place so `total_cents` keeps meaning the same thing, absorbing the physical rename on the private side so the consumer''s unchanged query still works'
+        correct: true
+      - 'It deletes the consumer''s dependency on the view entirely'
+      - 'It renames the consumer''s query to use amount_minor automatically'
+      - 'It caches the old column so the rename is hidden by chance'
+    explain: 'CREATE OR REPLACE VIEW redefines the view without dropping it: the base column is now amount_minor, but the view still exposes it as total_cents. The consumer reads total_cents from the view and never touches the base table, so the refactor passes straight through -- the whole point of putting a maintained contract between storage and reader.'
+
+  - id: e-capability-cut
+    question: 'Instead of a Pricing service and an Orders service, the lesson prefers a Checkout service that owns pricing-at-checkout and the checkout flow together. Why?'
+    options:
+      - text: 'It keeps the hot co-change pair -- pricing and checkout -- on one side of the boundary, so a pricing feature lands in one service and the remaining seam is thin and rarely crossed'
+        correct: true
+      - 'It produces more services, which is always better for scaling'
+      - 'It puts every noun in its own service, which minimizes coupling by definition'
+      - 'It lets the two services share a database, which removes the need for a contract'
+    explain: 'The noun split draws a clean-looking line straight through the tightest coupling, so almost every pricing feature becomes a two-service change. A capability cut gathers what changes together -- pricing-at-checkout and the checkout flow -- onto one side, so a feature stays local and only a thin, rarely-crossed seam is left between capabilities.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `shop` that the pricing and orders services share.'
+    accept:
+      - docker network create shop
+    pattern: '^docker network create shop$'
+    explain: 'The two services sit on one user-defined network so orders can reach pricing by name at http://pricing/price.json.'
+
+  - id: e-cmd-run-pg
+    kind: command
+    question: 'Start Postgres in the background named `pg` from the `postgres:17-alpine` image, with the password `pw` in the `POSTGRES_PASSWORD` environment variable.'
+    accept:
+      - docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine
+      - docker run -d -e POSTGRES_PASSWORD=pw --name pg postgres:17-alpine
+    pattern: '^docker run -d (--name pg -e POSTGRES_PASSWORD=pw|-e POSTGRES_PASSWORD=pw --name pg) postgres:17-alpine$'
+    explain: 'The official image needs POSTGRES_PASSWORD to initialize; -d detaches so the server runs in the background and the prompt returns.'
+
+  - id: e-cmd-wait-pg
+    kind: command
+    question: 'Wait up to 60 seconds for Postgres in `pg` to accept connections, polling with `pg_isready` as the `postgres` user rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60'
+      - 'wait-for --timeout 60 "docker exec -u postgres pg pg_isready -q"'
+    pattern: '^wait-for ("docker exec -u postgres pg pg_isready -q" --timeout 60|--timeout 60 "docker exec -u postgres pg pg_isready -q")$'
+    explain: 'pg_isready returns success only once the server is accepting connections; polling it avoids racing a fixed sleep against the database''s startup.'
+
+  - id: e-cmd-create-table
+    kind: command
+    question: 'Create the `orders` table with columns `id` (int primary key) and `total_cents` (int not null), running psql quietly as the `postgres` user in `pg`.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "CREATE TABLE orders (id int PRIMARY KEY, total_cents int NOT NULL)"
+    pattern: '^docker exec -u postgres pg psql -q -c "CREATE TABLE orders \(id int PRIMARY KEY, total_cents int NOT NULL\)"$'
+    explain: 'This is the orders service''s own table; the reporting service will later read a sum of total_cents out of it, which is the shared dependency the trap is about.'
+
+  - id: e-cmd-rename-column
+    kind: command
+    question: 'As the orders team, rename the `total_cents` column to `amount_cents` on the `orders` table, running psql quietly as `postgres` in `pg`.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "ALTER TABLE orders RENAME COLUMN total_cents TO amount_cents"
+    pattern: '^docker exec -u postgres pg psql -q -c "ALTER TABLE orders RENAME COLUMN total_cents TO amount_cents"$'
+    explain: 'To the orders team this is a private tidy-up of their own table; across the invisible boundary it deletes the column the reporting query names and breaks it.'
+
+  - id: e-cmd-create-view
+    kind: command
+    question: 'Publish the view `orders_public` that exposes `id` and `amount_cents` renamed back to `total_cents`, running psql quietly as `postgres` in `pg`.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "CREATE VIEW orders_public AS SELECT id, amount_cents AS total_cents FROM orders"
+    pattern: '^docker exec -u postgres pg psql -q -c "CREATE VIEW orders_public AS SELECT id, amount_cents AS total_cents FROM orders"$'
+    explain: 'The view is the published contract: a named, stable interface the orders team owns, so the consumer reads orders_public and never the base table.'
+
+  - id: e-cmd-replace-view
+    kind: command
+    question: 'After the physical column is renamed to `amount_minor`, update the published view in place so `total_cents` stays stable, running psql quietly as `postgres` in `pg`.'
+    accept:
+      - docker exec -u postgres pg psql -q -c "CREATE OR REPLACE VIEW orders_public AS SELECT id, amount_minor AS total_cents FROM orders"
+    pattern: '^docker exec -u postgres pg psql -q -c "CREATE OR REPLACE VIEW orders_public AS SELECT id, amount_minor AS total_cents FROM orders"$'
+    explain: 'CREATE OR REPLACE VIEW redefines the interface without dropping it, absorbing the physical rename on the private side so the consumer''s unchanged query still works.'
+
+  - id: e-cmd-read-view
+    kind: command
+    question: 'As the reporting team, read the sum of `total_cents` from the published view `orders_public`, with `ON_ERROR_STOP=1` and tuples-only unaligned output, as `postgres` in `pg`.'
+    accept:
+      - docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc "SELECT sum(total_cents) FROM orders_public"
+    pattern: '^docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc "SELECT sum\(total_cents\) FROM orders_public"$'
+    explain: 'Reading through the view keeps the consumer off the base table; ON_ERROR_STOP=1 turns a SQL error into a non-zero exit so a broken query is detectable rather than a warning.'
+
+  - id: e-cmd-wait-pricing
+    kind: command
+    question: 'Wait up to 30 seconds for the pricing service to answer, polling `http://pricing/price.json` from the `orders` container with wget rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec orders wget -q -T 2 -O- http://pricing/price.json" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec orders wget -q -T 2 -O- http://pricing/price.json"'
+    pattern: '^wait-for ("docker exec orders wget -q -T 2 -O- http://pricing/price\.json" --timeout 30|--timeout 30 "docker exec orders wget -q -T 2 -O- http://pricing/price\.json")$'
+    explain: 'The pricing httpd takes a moment to come up; polling the real endpoint fails loudly if it never answers instead of racing a fixed sleep.'
+
+  - id: e-cmd-wc-changelog
+    kind: command
+    question: 'Count the number of features in the change log by counting the lines of `changelog.txt`.'
+    accept:
+      - wc -l changelog.txt
+    pattern: '^wc -l changelog\.txt$'
+    explain: 'Each line is one feature and the components it touched, so the line count is the number of features the co-change analysis runs over.'
+
+practical:
+  intro: |
+    Each task rebuilds one of the module''s own labs -- a change log you score with grep, two services on
+    a shared JSON contract, or two services on one Postgres table -- and captures the transient outcome
+    with `cap` so the checks assert an invariant rather than racing the live services.
+  setup: docker pull -q postgres:17-alpine && docker pull -q alpine:3.21
+  tasks:
+    - id: p-score-boundary
+      title: "Score a proposed boundary with co-change"
+      goal: |
+        Work in `/home/learner/lab/exam-boundaries`. The setup has written `changelog.txt`, where each
+        line is one feature and the components it touched.
+
+        A team proposes a noun-based split: a Pricing service owning `pricing` and `catalog`, and an
+        Orders service owning `cart`, `checkout` and `shipping`. Measure whether the seam between
+        `pricing` and `checkout` -- which this split separates -- is a good place to cut.
+
+        Write three files:
+
+        1. `cut.txt`: one line, the number of features that touched both `pricing` and `checkout` (the
+           co-change across the proposed boundary).
+        2. `kept.txt`: one line, the number of features that touched both `pricing` and `catalog` (a pair
+           the split keeps together in the Pricing service).
+        3. `verdict.txt`: one line, exactly `bad-cut` if the across-boundary count is greater than the
+           kept-together count, or `good-cut` otherwise.
+
+        Count a pair by the number of changelog lines that mention both component names.
+      folder: /home/learner/lab/exam-boundaries
+      hints:
+        - "A pair co-changes on a line if the line contains both names; `grep -c` with an alternation that matches either order counts those lines."
+        - "pricing and checkout: `grep -c 'pricing.*checkout\\|checkout.*pricing' changelog.txt`."
+        - "For the verdict, compare the two counts with a shell test and echo the right word."
+      setup: |
+        mkdir -p /home/learner/lab/exam-boundaries
+        rm -f /home/learner/lab/exam-boundaries/*.txt
+        cat > /home/learner/lab/exam-boundaries/changelog.txt <<'EOF'
+        loyalty-discount: pricing checkout cart
+        tax-by-region: pricing checkout
+        promo-code: pricing checkout cart
+        tiered-pricing: pricing checkout
+        seasonal-sale: pricing catalog
+        product-reviews: catalog
+        gift-wrapping: cart checkout shipping
+        address-validation: checkout shipping
+        express-shipping: shipping checkout
+        order-confirmation-email: checkout notifications
+        EOF
+      checks:
+        - name: "the across-boundary pair co-changes four times"
+          run: cd /home/learner/lab/exam-boundaries && test -s cut.txt && cat cut.txt
+          expect: "4"
+        - name: "the kept-together pair co-changes once"
+          run: cd /home/learner/lab/exam-boundaries && test -s kept.txt && cat kept.txt
+          expect: "1"
+        - name: "the verdict calls it a bad cut"
+          run: cd /home/learner/lab/exam-boundaries && test -s verdict.txt && cat verdict.txt
+          expect: "bad-cut"
+      solution: |
+        cd /home/learner/lab/exam-boundaries
+        grep -c 'pricing.*checkout\|checkout.*pricing' changelog.txt > cut.txt
+        grep -c 'pricing.*catalog\|catalog.*pricing' changelog.txt > kept.txt
+        CUT=$(cat cut.txt); KEPT=$(cat kept.txt)
+        if [ "$CUT" -gt "$KEPT" ]; then echo bad-cut > verdict.txt; else echo good-cut > verdict.txt; fi
+
+    - id: p-ripple
+      title: "Make a change ripple, then stop it rippling"
+      goal: |
+        The setup has built a network `shop` with a `pricing` service serving `http://pricing/price.json`
+        as `{"sku":"A1","price":1200}`, and an `orders` service that reads the `price` field. Both are up.
+
+        Change the pricing contract two ways and capture what each does to orders.
+
+        1. BREAKING CHANGE. In the `pricing` container, overwrite `/www/price.json` so the price field is
+           renamed to `amount_cents` (drop `price` entirely): `{"sku":"A1","amount_cents":1200}`. Then from
+           `orders`, try to read a `price` field. It will fail. Capture event `read_breaking` with `ok=1`
+           if orders found a price, `ok=0` if it did not.
+        2. ADDITIVE CHANGE. In the `pricing` container, overwrite `/www/price.json` so it keeps `price` and
+           also adds `amount_cents` and `currency`:
+           `{"sku":"A1","price":1200,"amount_cents":1200,"currency":"USD"}`. Then from `orders`, read the
+           `price` field again. It will succeed. Capture event `read_additive` with `ok=1` on success,
+           `ok=0` on failure.
+
+        Whether orders could read a price is transient, so record it with `cap` and let the checks assert
+        the invariant over the evidence rather than re-running the services.
+      hints:
+        - "Overwrite the served file from inside pricing: `docker exec pricing sh -c 'echo ... > /www/price.json'`, escaping the double quotes inside the JSON."
+        - "Read the field and branch: `docker exec orders sh -c 'wget -q -T 2 -O- http://pricing/price.json | grep -q \"\\\"price\\\":\"' && cap read_breaking ok=1 || cap read_breaking ok=0`."
+        - "`cap <event> k=v` appends one JSON line; `assert-evidence <event> --where k=v` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pricing orders >/dev/null 2>&1 || true
+        docker network rm shop >/dev/null 2>&1 || true
+        docker network create shop >/dev/null
+        docker run -d --name pricing --network shop -w /www alpine:3.21 \
+          sh -c 'echo "{\"sku\":\"A1\",\"price\":1200}" > price.json && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name orders --network shop alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec orders wget -q -T 2 -O- http://pricing/price.json" --timeout 30
+      checks:
+        - name: "the breaking rename stopped orders from reading a price"
+          run: assert-evidence read_breaking --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the additive change left orders working"
+          run: assert-evidence read_additive --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "pricing is now serving the additive contract with the new currency field"
+          run: docker exec orders sh -c 'wget -q -T 3 -O- http://pricing/price.json | grep -c currency'
+          expect: "1"
+          within: 15
+      solution: |
+        docker exec pricing sh -c 'echo "{\"sku\":\"A1\",\"amount_cents\":1200}" > /www/price.json'
+        docker exec orders sh -c 'wget -q -T 2 -O- http://pricing/price.json | grep -q "\"price\":"' && cap read_breaking ok=1 || cap read_breaking ok=0
+        docker exec pricing sh -c 'echo "{\"sku\":\"A1\",\"price\":1200,\"amount_cents\":1200,\"currency\":\"USD\"}" > /www/price.json'
+        docker exec orders sh -c 'wget -q -T 2 -O- http://pricing/price.json | grep -q "\"price\":"' && cap read_additive ok=1 || cap read_additive ok=0
+
+    - id: p-shared-db
+      title: "Break a service through a shared table, then protect it with a contract"
+      goal: |
+        The setup has started Postgres `pg` with an `orders` table (`id`, `total_cents`) holding three
+        rows, and a reporting query `SELECT sum(total_cents) FROM orders` that currently works. Play both
+        the orders team and the reporting team.
+
+        1. SHARED TABLE. As the orders team, rename the column: `ALTER TABLE orders RENAME COLUMN
+           total_cents TO amount_cents`. Then, as the reporting team, run the unchanged query
+           `SELECT sum(total_cents) FROM orders` with `-v ON_ERROR_STOP=1`. It will fail. Capture event
+           `shared_base` with `ok=1` if the query succeeded, `ok=0` if it failed.
+        2. PUBLISHED CONTRACT. As the orders team, publish a view that keeps the old name stable:
+           `CREATE VIEW orders_public AS SELECT id, amount_cents AS total_cents FROM orders`. Refactor the
+           physical column again (`ALTER TABLE orders RENAME COLUMN amount_cents TO amount_minor`) and
+           update the view to preserve `total_cents`. Then, as the reporting team, run
+           `SELECT sum(total_cents) FROM orders_public` with `-v ON_ERROR_STOP=1`. It will succeed.
+           Capture event `contract` with `ok=1` on success, `ok=0` on failure.
+
+        Whether the reporting query works depends on which schema is live at that instant, so record each
+        outcome with `cap` and let the checks assert the invariant over the evidence.
+      hints:
+        - "Run SQL as `docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc \"<query>\"`; ON_ERROR_STOP makes a SQL error a non-zero exit so you can branch on it."
+        - "Capture the reporting result: `docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc 'SELECT sum(total_cents) FROM orders' >/dev/null 2>&1 && cap shared_base ok=1 || cap shared_base ok=0`."
+        - "A view is published with CREATE VIEW and changed in place with CREATE OR REPLACE VIEW; the consumer never names the base table."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f pg >/dev/null 2>&1 || true
+        docker run -d --name pg -e POSTGRES_PASSWORD=pw postgres:17-alpine >/dev/null
+        wait-for "docker exec -u postgres pg pg_isready -q" --timeout 60
+        docker exec -u postgres pg psql -q -c "CREATE TABLE orders (id int PRIMARY KEY, total_cents int NOT NULL)"
+        docker exec -u postgres pg psql -q -c "INSERT INTO orders VALUES (1, 1500), (2, 2500), (3, 1000)"
+      checks:
+        - name: "sharing the base table broke the reporting query on the rename"
+          run: assert-evidence shared_base --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the published view survived the same kind of refactor"
+          run: assert-evidence contract --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the view still returns the real total through the contract"
+          run: docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc "SELECT sum(total_cents) FROM orders_public"
+          expect: "5000"
+          within: 15
+      solution: |
+        docker exec -u postgres pg psql -q -c "ALTER TABLE orders RENAME COLUMN total_cents TO amount_cents"
+        docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc "SELECT sum(total_cents) FROM orders" >/dev/null 2>&1 && cap shared_base ok=1 || cap shared_base ok=0
+        docker exec -u postgres pg psql -q -c "CREATE VIEW orders_public AS SELECT id, amount_cents AS total_cents FROM orders"
+        docker exec -u postgres pg psql -q -c "ALTER TABLE orders RENAME COLUMN amount_cents TO amount_minor"
+        docker exec -u postgres pg psql -q -c "CREATE OR REPLACE VIEW orders_public AS SELECT id, amount_minor AS total_cents FROM orders"
+        docker exec -u postgres pg psql -v ON_ERROR_STOP=1 -tAc "SELECT sum(total_cents) FROM orders_public" >/dev/null 2>&1 && cap contract ok=1 || cap contract ok=0

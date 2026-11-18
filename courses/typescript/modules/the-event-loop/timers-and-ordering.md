@@ -1,7 +1,7 @@
 ---
 id: timers-and-ordering
 title: "Timers and ordering"
-summary: "With the task queue and the microtask queue both in hand, you can predict the exact output of code that mixes `setTimeout` and promises — the classic interview question. This lesson works one interleaved example end to end: all synchronous code first, then the whole microtask queue, then one macrotask at a time, and shows that `async`/`await` is the same microtask machinery wearing different syntax, so the line after an `await` is a microtask just like a `.then` callback."
+summary: "With the task queue and the microtask queue both in hand, you can predict the exact output of code that mixes `setTimeout` and promises, the classic interview question. This lesson works one interleaved example end to end: all synchronous code first, then the whole microtask queue, then one macrotask at a time, and shows that `async`/`await` is the same microtask machinery wearing different syntax, so the line after an `await` is a microtask just like a `.then` callback."
 minutes: 25
 objectives:
   - "Order a mix of synchronous code, promises and timers by the two-queue rule"
@@ -32,7 +32,7 @@ Everything from the last two lessons collapses into a single procedure the runti
 
 1. Run all the **synchronous** code currently on the stack, to the bottom.
 2. The stack is empty: **drain the entire microtask queue** (promises, `await` continuations), including any microtasks those add.
-3. Take **one task** (macrotask) off the task queue — a timer, an I/O callback — run it to completion, then go back to step 2.
+3. Take **one task** (macrotask) off the task queue (a timer, an I/O callback), run it to completion, then go back to step 2.
 
 So the order is always: sync first, then all microtasks, then one macrotask, then all microtasks again, then the next macrotask, and so on. Hold that sequence and you can read any interleaving. Here is one with two timers and a two-step promise chain:
 
@@ -60,13 +60,13 @@ B: timeout one
 E: timeout two
 ```
 
-Trace it with the procedure. **Sync** pass: `A` and `F` print; the two `setTimeout` calls enqueue `B` and `E` as macrotasks; the promise chain enqueues `C` as a microtask. **Microtask** drain: `C` runs and its `.then` enqueues `D`, which — because draining goes to empty — also runs, printing `D`. **Macrotask** pass: `B` runs (first registered), then `E`. Every step follows from "sync, then all microtasks, then one macrotask at a time."
+Trace it with the procedure. **Sync** pass: `A` and `F` print; the two `setTimeout` calls enqueue `B` and `E` as macrotasks; the promise chain enqueues `C` as a microtask. **Microtask** drain: `C` runs and its `.then` enqueues `D`, which, because draining goes to empty, also runs, printing `D`. **Macrotask** pass: `B` runs (first registered), then `E`. Every step follows from "sync, then all microtasks, then one macrotask at a time."
 
 ```quiz
 id: to-sequence
 question: "What is the order the runtime processes work in, each turn of the loop?"
 options:
-  - text: "All synchronous code, then the whole microtask queue (to empty), then one macrotask — repeating"
+  - text: "All synchronous code, then the whole microtask queue (to empty), then one macrotask: repeating"
     correct: true
   - "One synchronous statement, one microtask, one macrotask, round-robin"
   - "All macrotasks first, then all microtasks"
@@ -76,7 +76,7 @@ explain: "Synchronous code runs to the bottom of the stack; then the microtask q
 
 ## await is a microtask in disguise
 
-`async`/`await` is not a different scheduler — it is promises with nicer syntax, so it rides the **same** microtask queue. An async function runs synchronously up to its first `await`; the `await` hands control back to the caller, and the code *after* the `await` is scheduled as a microtask to resume when the awaited promise settles:
+`async`/`await` is not a different scheduler: it is promises with nicer syntax, so it rides the **same** microtask queue. An async function runs synchronously up to its first `await`; the `await` hands control back to the caller, and the code *after* the `await` is scheduled as a microtask to resume when the awaited promise settles:
 
 ```console runnable
 $ cat > await.ts <<'EOF'
@@ -97,7 +97,7 @@ $ node await.ts
 4: inside run, after await
 ```
 
-`run()` is called synchronously, so `1` then `2` print in order — everything up to the `await` is ordinary synchronous code. At the `await`, `run` suspends and control returns to the top level, which prints `3`. The line after the `await` (`4`) was queued as a microtask, so it runs once the synchronous code is done and the microtask queue drains. "After an `await`" means "in a later microtask," exactly like a `.then` callback. The module on async and await builds on this; here the point is only that it obeys the same ordering.
+`run()` is called synchronously, so `1` then `2` print in order: everything up to the `await` is ordinary synchronous code. At the `await`, `run` suspends and control returns to the top level, which prints `3`. The line after the `await` (`4`) was queued as a microtask, so it runs once the synchronous code is done and the microtask queue drains. "After an `await`" means "in a later microtask," exactly like a `.then` callback. The module on async and await builds on this; here the point is only that it obeys the same ordering.
 
 ```quiz
 id: to-await
@@ -114,7 +114,7 @@ explain: "An async function runs synchronously up to the first `await`, then yie
 ```mistakes
 - **Guessing instead of applying the procedure.** Sync to the bottom, then all microtasks, then one macrotask. Walk any interleaving through those three steps and the order falls out.
 - **Thinking `await` blocks the thread.** It suspends only its own async function and returns control to the caller. The thread keeps running other work; the continuation is a microtask.
-- **Expecting the line after `await` to run immediately when the promise is already resolved.** Even `await Promise.resolve()` defers the rest to a microtask — never inline.
+- **Expecting the line after `await` to run immediately when the promise is already resolved.** Even `await Promise.resolve()` defers the rest to a microtask, never inline.
 - **Forgetting that a `.then` chain all drains before any timer.** Chained continuations are microtasks; they finish before the next macrotask regardless of how many there are.
 ```
 

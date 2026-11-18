@@ -1,7 +1,7 @@
 ---
 id: embedding-contract-lab
 title: "An embedding contract"
-summary: "An endpoint that reports on a repository takes three strings from a stranger — a repository name, a revision and a path — and every one of them is an input to a program that was designed for a developer at a terminal. This lesson builds that endpoint twice. The first version joins the name onto a base directory, passes the revision straight to `git rev-parse`, and returns whatever came back; it serves a filesystem path, reads a repository outside its allow-list, and forwards Git's errors verbatim. The second validates the three inputs, uses `--end-of-options` and `^{commit}`, asks for the size before the content, discards standard error, and answers with one of a small set of statuses. Ten cases are run through both."
+summary: "An endpoint that reports on a repository takes three strings from a stranger (a repository name, a revision and a path) and every one of them is an input to a program that was designed for a developer at a terminal. This lesson builds that endpoint twice. The first version joins the name onto a base directory, passes the revision straight to `git rev-parse`, and returns whatever came back; it serves a filesystem path, reads a repository outside its allow-list, and forwards Git's errors verbatim. The second validates the three inputs, uses `--end-of-options` and `^{commit}`, asks for the size before the content, discards standard error, and answers with one of a small set of statuses. Ten cases are run through both."
 minutes: 110
 objectives:
   - "Name the three untrusted inputs of a repository-inspection endpoint and what each one can do"
@@ -61,11 +61,11 @@ $ git -C repos/alpha cat-file -s HEAD:large.txt
 200000
 ```
 
-The lab holds two repositories meant to be served, `repos/alpha` and `repos/beta`, one that is not — `unlisted`, sitting next to `repos/` rather than inside it — and a table of ten requests to try. Each repository has a `core.txt`, a `docs/readme.md`, a `large.txt` of two hundred thousand bytes, and a tag.
+The lab holds two repositories meant to be served, `repos/alpha` and `repos/beta`, one that is not (`unlisted`, sitting next to `repos/` rather than inside it) and a table of ten requests to try. Each repository has a `core.txt`, a `docs/readme.md`, a `large.txt` of two hundred thousand bytes, and a tag.
 
 The endpoint being built answers one question: for a given repository, revision and path, what object is that and how big is it. Three strings arrive from outside, and each one is about to become an argument to a program written for a developer at a terminal, which is a different audience with different assumptions.
 
-The repository name chooses a directory on your filesystem. The revision is a small language — `gitrevisions(7)` describes branches, tags, raw ids, `HEAD@{1}` for the reflog, `:/text` to search commit messages — and all of it is available unless you decide otherwise. The path chooses a file inside a tree, and the syntax that selects it has rules about leading slashes and `..` that are not the ones you are thinking of.
+The repository name chooses a directory on your filesystem. The revision is a small language (`gitrevisions(7)` describes branches, tags, raw ids, `HEAD@{1}` for the reflog, `:/text` to search commit messages), and all of it is available unless you decide otherwise. The path chooses a file inside a tree, and the syntax that selects it has rules about leading slashes and `..` that are not the ones you are thinking of.
 
 None of this is exotic. It is the ordinary shape of every internal tool that shows a file from a repository, and the ordinary way those tools go wrong.
 
@@ -116,7 +116,7 @@ fatal: path 'docs/missing.md' does not exist in 'HEAD'
 
 Twenty lines, no shell, arguments passed as a list. By the standard of the harness from earlier in this module it already does the important thing right: there is no string being handed to `sh`. And it is still wrong in four separate ways, three of which the first request does not reveal, because the first request works perfectly.
 
-The second request asks for the revision `--show-toplevel`, and the endpoint returns `/home/learner/lab/embedding-git/contract-lab/repos/alpha`. A string the caller supplied has been read by `git rev-parse` as an option, and the option prints where the repository lives on your disk. Look at the code to see how it got out: `run` returns `done.stdout` when it is non-empty and falls back to stderr. It never looks at the exit status. Git failed here — but it printed something first.
+The second request asks for the revision `--show-toplevel`, and the endpoint returns `/home/learner/lab/embedding-git/contract-lab/repos/alpha`. A string the caller supplied has been read by `git rev-parse` as an option, and the option prints where the repository lives on your disk. Look at the code to see how it got out: `run` returns `done.stdout` when it is non-empty and falls back to stderr. It never looks at the exit status. Git failed here, but it printed something first.
 
 The third request names the repository `../unlisted`, which `os.path.join` turns into a directory outside `repos/`, and the content of a repository that was never on the list comes back.
 
@@ -154,7 +154,7 @@ Away from the endpoint, with Git alone, so there is no doubt about where the beh
 
 Add `--end-of-options` and the same string is a revision rather than an option. Git looks for an object called `--show-toplevel`, does not find one, and prints nothing at all on standard output.
 
-The second pair is quieter and more interesting. A revision of `-q` without `--end-of-options` is eaten as `--quiet`, leaving no revision at all; `--verify` has nothing to verify and exits 1 in silence. An endpoint that maps exit 1 to "revision not found" reports a missing revision, which is not what happened. With `--end-of-options` the same input exits 128 — a different category, correctly.
+The second pair is quieter and more interesting. A revision of `-q` without `--end-of-options` is eaten as `--quiet`, leaving no revision at all; `--verify` has nothing to verify and exits 1 in silence. An endpoint that maps exit 1 to "revision not found" reports a missing revision, which is not what happened. With `--end-of-options` the same input exits 128, a different category, correctly.
 
 So `--end-of-options` is not only about dangerous options. It is about the boundary between what you meant and what the user sent, and `gitcli(7)` recommends it in those words for exactly this case.
 
@@ -196,11 +196,11 @@ ALLOWED = {
 
 Three names, resolved two ways.
 
-Joining is the obvious implementation and it is wrong twice over. `../unlisted` normalises to a directory outside `repos/` entirely. And `gamma` — a name that is perfectly well-behaved, stays inside `repos/`, and is simply not a repository you serve — passes a check for staying inside the base directory with no trouble at all.
+Joining is the obvious implementation and it is wrong twice over. `../unlisted` normalises to a directory outside `repos/` entirely. And `gamma` (a name that is perfectly well-behaved, stays inside `repos/`, and is simply not a repository you serve) passes a check for staying inside the base directory with no trouble at all.
 
 That second case is the one worth sitting with, because it is the argument against the usual fix. Having been bitten by `..`, people add a prefix check: resolve the path, confirm it starts with the base directory, proceed. It stops the traversal and still answers yes to every directory anybody creates under `repos/` from now on, including ones put there by another part of the system.
 
-The allow-list answers no to both, for the same reason: the question it asks is not "where did this string end up" but "is this one of the names I serve". Two keys in a dictionary. When the set is not fixed — one repository per project, say — the lookup becomes a query against the table that already knows which projects exist, and the shape stays the same: resolve the name against a list of things that exist, and let the filesystem path be something your program computed rather than something the caller influenced.
+The allow-list answers no to both, for the same reason: the question it asks is not "where did this string end up" but "is this one of the names I serve". Two keys in a dictionary. When the set is not fixed (one repository per project, say) the lookup becomes a query against the table that already knows which projects exist, and the shape stays the same: resolve the name against a list of things that exist, and let the filesystem path be something your program computed rather than something the caller influenced.
 
 ## Say what type you expect
 
@@ -235,7 +235,7 @@ $ cd $L
 
 `git rev-parse --verify --quiet --end-of-options <revision>^{commit}` is the whole resolution step, and every part of it is load-bearing.
 
-`--verify` means exactly one argument that names an object, or an error. The `^{commit}` suffix means dereference until you reach a commit, which is what makes `v1` — a tag — come back as the commit it points at, and what makes a blob id fail rather than succeed as something unexpected. The error says so precisely: expected commit type, but the object dereferences to blob type. [[git-internals]] is the module for the object types this is peeling through.
+`--verify` means exactly one argument that names an object, or an error. The `^{commit}` suffix means dereference until you reach a commit, which is what makes `v1` (a tag) come back as the commit it points at, and what makes a blob id fail rather than succeed as something unexpected. The error says so precisely: expected commit type, but the object dereferences to blob type. [[git-internals]] is the module for the object types this is peeling through.
 
 Then the exit statuses, which are the endpoint's error taxonomy:
 
@@ -265,7 +265,7 @@ $ cd $L
 
 Git is stricter about paths than you might expect, and that is good news.
 
-`HEAD:../unlisted/core.txt` is refused: the path is outside the repository. `HEAD:/etc/hostname` is refused too, and the message is the interesting one — the path exists on disk but not in `HEAD`. The tree lookup never left the repository; Git is telling you why it cannot answer.
+`HEAD:../unlisted/core.txt` is refused: the path is outside the repository. `HEAD:/etc/hostname` is refused too, and the message is the interesting one. The path exists on disk but not in `HEAD`. The tree lookup never left the repository; Git is telling you why it cannot answer.
 
 So the tree really is a closed world, and a path cannot walk out of it. The validation in the endpoint is not there to stop Git doing something dangerous. It is there to make the answer a status you chose rather than a sentence Git wrote.
 
@@ -311,7 +311,7 @@ The environment is fixed rather than inherited: no terminal prompt, so a command
 
 Every call has a timeout. `subprocess.run` raises when it expires, and a request that hangs becomes an error instead of a worker that never comes back.
 
-And size is asked for before content. `git cat-file -s` on the two hundred thousand byte file costs nothing and returns a number; `git cat-file -p` on the same object would put all of it in your process's memory before you had any chance to decide you did not want it. The limit here is 65536 bytes, named once at the top of the file, and the endpoint reports `too-large` with the real size rather than truncating silently — the caller learns the object exists and why they are not getting it.
+And size is asked for before content. `git cat-file -s` on the two hundred thousand byte file costs nothing and returns a number; `git cat-file -p` on the same object would put all of it in your process's memory before you had any chance to decide you did not want it. The limit here is 65536 bytes, named once at the top of the file, and the endpoint reports `too-large` with the real size rather than truncating silently: the caller learns the object exists and why they are not getting it.
 
 ## The contract, and ten cases
 
@@ -365,11 +365,11 @@ gamma          HEAD             core.txt               -> no-such-repository
 
 The whole function is twenty-eight lines, and it reads as a list of decisions in the order they have to be made.
 
-The three inputs are validated before any process starts: the repository against the allow-list, the revision against a pattern, the path against a rule. The pattern is the policy, and it is worth reading as such — the first character must be alphanumeric, which rules out everything beginning with a dash, and the permitted set leaves out `:` and `@`, which rules out `HEAD@{1}` and `:/some message`. If your endpoint should serve reflog entries, you widen the pattern deliberately. It is a decision in a line of code rather than an accident of what Git happens to accept.
+The three inputs are validated before any process starts: the repository against the allow-list, the revision against a pattern, the path against a rule. The pattern is the policy, and it is worth reading as such: the first character must be alphanumeric, which rules out everything beginning with a dash, and the permitted set leaves out `:` and `@`, which rules out `HEAD@{1}` and `:/some message`. If your endpoint should serve reflog entries, you widen the pattern deliberately. It is a decision in a line of code rather than an accident of what Git happens to accept.
 
 Then the revision is resolved to a commit, the path to a blob, the blob to a size, and only then does the result come back. Every step checks the status, no step reads standard error, and every return value is one of eight fixed strings.
 
-Ten cases, ten answers, and nothing in any of them that the caller did not already know: two successes with ids and sizes, one `too-large` with the size, one missing path, one missing revision, two bad inputs, two unknown repositories. The two requests that defeated the naive version — `--show-toplevel` and `../unlisted` — are refused at the door by the pattern and the allow-list, before a process is started.
+Ten cases, ten answers, and nothing in any of them that the caller did not already know: two successes with ids and sizes, one `too-large` with the size, one missing path, one missing revision, two bad inputs, two unknown repositories. The two requests that defeated the naive version (`--show-toplevel` and `../unlisted`) are refused at the door by the pattern and the allow-list, before a process is started.
 
 That is the module's conclusion. Subprocess or library is a question about speed and types; this is the question about input, and the answer does not change with the choice. Validate what arrives, say what type you expect, bound what you will do, and answer in a vocabulary you defined. [[hosting-and-transports]] is where the same discipline applies to serving repositories rather than reading them.
 
@@ -420,7 +420,7 @@ $ MANWIDTH=78 git help revisions 2>/dev/null | col -bx | sed -n "/^       <rev>^
 
 Five passages, and the first is a recommendation rather than a description.
 
-`gitcli(7)`: because `--` disambiguates revisions and paths in some commands, it cannot also separate options from revisions, and `--end-of-options` exists for that — followed by the sentence worth quoting in a code review: when writing a script that is expected to handle random user-input, it is good practice to make it explicit which arguments are which.
+`gitcli(7)`: because `--` disambiguates revisions and paths in some commands, it cannot also separate options from revisions, and `--end-of-options` exists for that, followed by the sentence worth quoting in a code review: when writing a script that is expected to handle random user-input, it is good practice to make it explicit which arguments are which.
 
 `git-rev-parse(1)` on `--verify`: verify that exactly one parameter is provided and that it can be turned into a raw object id usable against the object database; if so emit it to standard output, otherwise error out. Exactly one, and an object that exists.
 
@@ -428,7 +428,7 @@ Five passages, and the first is a recommendation rather than a description.
 
 `gitrevisions(7)` on `<rev>:<path>`: a suffix colon followed by a path names the blob or tree at that path in the tree-ish before the colon, and a path starting with `./` or `../` is relative to the current working directory. That last clause is why a path from a caller is validated rather than trusted.
 
-And on `<rev>^{<type>}`: dereference the object recursively until an object of the given type is found, or it cannot be dereferenced any further — in which case, in the manual's own word, barf. That is the behaviour the endpoint depends on when it writes `^{commit}`.
+And on `<rev>^{<type>}`: dereference the object recursively until an object of the given type is found, or it cannot be dereferenced any further, in which case, in the manual's own word, barf. That is the behaviour the endpoint depends on when it writes `^{commit}`.
 
 That completes the module. The next part of the course leaves one machine behind and starts on continuous integration: what a pipeline actually is, and how much of one you can run on your own laptop.
 
@@ -484,7 +484,7 @@ title: Measure what --end-of-options is worth
 goal: |
   `~/lab/embedding-git/options` holds the lab. Work inside `repos/alpha`.
 
-  Run `git rev-parse --verify --end-of-options <revision>` for each of these four revisions in order — `HEAD`, `-q`, `--show-toplevel`, `nosuchbranch` — and then run the `--show-toplevel` one again **without** `--end-of-options`. Write four files in the lab directory, not in the repository:
+  Run `git rev-parse --verify --end-of-options <revision>` for each of these four revisions in order (`HEAD`, `-q`, `--show-toplevel`, `nosuchbranch`) and then run the `--show-toplevel` one again **without** `--end-of-options`. Write four files in the lab directory, not in the repository:
 
   - `statuses.txt`: four lines, the exit status of each of the four runs with `--end-of-options`;
   - `stdout.txt`: four lines, `nonempty` or `empty` for whether each of those four printed anything on standard output;
@@ -656,7 +656,7 @@ options:
   - text: "`--verify` is the wrong option for resolving a revision; `--quiet` would have prevented it"
   - text: "`git rev-parse` printed the path on standard error, and the endpoint merged the two streams"
 explain: |
-  Neither mistake is enough on its own. Git exited 128, so an endpoint that checked the status would have refused no matter what was parsed; and with `--end-of-options` the string would have been looked up as an object name, found nothing, and printed nothing on standard output. It took both. The lasting lesson is the second one: a Git command that fails can still have written to standard output before it failed, so the exit status is the authority and the output is only evidence once the status says zero. There was no shell anywhere in this, which is worth noting — avoiding `shell=True` is necessary and nowhere near sufficient.
+  Neither mistake is enough on its own. Git exited 128, so an endpoint that checked the status would have refused no matter what was parsed; and with `--end-of-options` the string would have been looked up as an object name, found nothing, and printed nothing on standard output. It took both. The lasting lesson is the second one: a Git command that fails can still have written to standard output before it failed, so the exit status is the authority and the output is only evidence once the status says zero. There was no shell anywhere in this, which is worth noting: avoiding `shell=True` is necessary and nowhere near sufficient.
 ```
 
 ```quiz
@@ -667,22 +667,22 @@ options:
     correct: true
   - text: "A name containing `..`, which normalises to a directory outside the base"
   - text: "An absolute path, which replaces the base entirely when joined"
-  - text: "None — a prefix check after normalisation is sufficient"
+  - text: "None: a prefix check after normalisation is sufficient"
 explain: |
-  The prefix check does stop the traversal and the absolute path, which is why it feels like the fix. What it cannot do is distinguish the repositories you serve from every other directory that exists, or will exist, under that base — anything another part of the system drops there becomes reachable. The allow-list asks a different question: not "where did this string end up" but "is this one of the names I serve". When the set is not a literal dictionary it becomes a lookup in the table that already knows which projects exist, and the property that matters is the same — the filesystem path is computed by your program, not influenced by the caller.
+  The prefix check does stop the traversal and the absolute path, which is why it feels like the fix. What it cannot do is distinguish the repositories you serve from every other directory that exists, or will exist, under that base: anything another part of the system drops there becomes reachable. The allow-list asks a different question: not "where did this string end up" but "is this one of the names I serve". When the set is not a literal dictionary it becomes a lookup in the table that already knows which projects exist, and the property that matters is the same: the filesystem path is computed by your program, not influenced by the caller.
 ```
 
 ```quiz
 id: lab-one-versus-128
 question: "`git cat-file -e` exits 1 for one input and 128 for another. What is the difference, and why should an endpoint keep it?"
 options:
-  - text: "1 means a question Git understood and answered no to; 128 means Git could not parse the input at all — collapsing them reports a missing object for input that was never valid"
+  - text: "1 means a question Git understood and answered no to; 128 means Git could not parse the input at all, so collapsing them reports a missing object for input that was never valid"
     correct: true
   - text: "1 is a missing object and 128 is a missing repository; the endpoint needs both to pick a message"
   - text: "128 always indicates a corrupt object database, which should be reported to an operator rather than the caller"
   - text: "There is no reliable difference; Git's exit statuses above 1 are not documented"
 explain: |
-  The all-zero object id is a perfectly well-formed name for an object that happens not to exist, and that is exit 1. The string `not an id` is not a name at all, and that is exit 128 with a message on standard error. `git-cat-file(1)` documents both in one sentence. The distinction matters at the other end of the wire: a caller told "not found" will look for a file that was never addressable, while a caller told "bad request" fixes their input. It is also why `rev-parse --verify --quiet` deserves care — `--quiet` silences the missing-revision message, not the wrong-type one, so the exit status remains the thing you branch on.
+  The all-zero object id is a perfectly well-formed name for an object that happens not to exist, and that is exit 1. The string `not an id` is not a name at all, and that is exit 128 with a message on standard error. `git-cat-file(1)` documents both in one sentence. The distinction matters at the other end of the wire: a caller told "not found" will look for a file that was never addressable, while a caller told "bad request" fixes their input. It is also why `rev-parse --verify --quiet` deserves care: `--quiet` silences the missing-revision message, not the wrong-type one, so the exit status remains the thing you branch on.
 ```
 
 ```quiz
@@ -695,5 +695,5 @@ options:
   - text: "Reading both streams risks deadlocking the subprocess, so one must be discarded"
   - text: "Standard error is not valid UTF-8 and cannot be safely included in a response"
 explain: |
-  Compare the three refusals in this lesson: one names the repository's absolute directory, one confirms whether an absolute path exists on the server's disk — which makes the endpoint a filesystem oracle for anyone willing to ask repeatedly — and one is harmless. Nothing in the exit status tells you which you have, and a new Git version may reword all three. So the messages go to your logs, with a request id, where they are exactly what you want during an incident, and the response carries a status from a set you defined and can enumerate. Reading both streams is fine, incidentally, as long as you use `subprocess.run` or `communicate` rather than reading one pipe to exhaustion yourself.
+  Compare the three refusals in this lesson: one names the repository's absolute directory, one confirms whether an absolute path exists on the server's disk (which makes the endpoint a filesystem oracle for anyone willing to ask repeatedly) and one is harmless. Nothing in the exit status tells you which you have, and a new Git version may reword all three. So the messages go to your logs, with a request id, where they are exactly what you want during an incident, and the response carries a status from a set you defined and can enumerate. Reading both streams is fine, incidentally, as long as you use `subprocess.run` or `communicate` rather than reading one pipe to exhaustion yourself.
 ```

@@ -1,6 +1,7 @@
 import type { Course, CourseIcon, LessonRef, Module } from "../types"
 import { ContentError } from "./errors"
 import type { LessonHead } from "./lesson"
+import { courseProse, noEmDash } from "./prose"
 import { mergeSandbox, type ProfileLimits, parseSandboxSpec } from "./sandbox"
 import { list, type Obj, str, texts, yamlAt } from "./yaml"
 
@@ -12,13 +13,17 @@ const SLUG = /^[a-z0-9][a-z0-9-]*$/
 /** every icon the site can draw; `satisfies` fails the build when the two lists part */
 const ICONS = {
   c: true,
+  code: true,
   docker: true,
   git: true,
+  kafka: true,
   kubernetes: true,
   linux: true,
+  nginx: true,
   postgresql: true,
   redis: true,
   rust: true,
+  "system-design": true,
   typescript: true,
 } satisfies Record<CourseIcon, true>
 
@@ -93,7 +98,7 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
   })
   checkAliases(modules, file)
 
-  return {
+  const course: Course = {
     id: str(o, "id", file, null),
     title: str(o, "title", file, null),
     icon: icon(str(o, "icon", file, null), file),
@@ -106,6 +111,8 @@ export function compileCourse(src: string, file: string, heads: ReadonlyMap<stri
     sandbox,
     modules,
   }
+  noEmDash(courseProse(course), src, file)
+  return course
 }
 
 /** an alias may not shadow a real id, and may lead to one place only */

@@ -1,7 +1,7 @@
 ---
 id: chaining-and-flattening
 title: "Chaining and flattening"
-summary: "Every `.then` returns a new promise, so promises chain: whatever a `.then` callback returns becomes the fulfilled value handed to the next `.then`. The one rule that makes chains readable is flattening — when a callback returns a promise, the chain waits for it and passes on the inner value, never a promise wrapped in a promise. This lesson chains a few steps, shows the flattening rule, demonstrates the classic nesting trap and the forgotten-`return` bug, and proves that one rejection skips straight to the next `.catch`."
+summary: "Every `.then` returns a new promise, so promises chain: whatever a `.then` callback returns becomes the fulfilled value handed to the next `.then`. The one rule that makes chains readable is flattening: when a callback returns a promise, the chain waits for it and passes on the inner value, never a promise wrapped in a promise. This lesson chains a few steps, shows the flattening rule, demonstrates the classic nesting trap and the forgotten-`return` bug, and proves that one rejection skips straight to the next `.catch`."
 minutes: 26
 objectives:
   - "Chain `.then` calls, passing each callback's return to the next"
@@ -10,18 +10,18 @@ objectives:
   - "Recognize the forgotten-`return` bug that yields `undefined` downstream"
   - "See a rejection or thrown error skip to the next `.catch`"
 sources:
-  - title: "MDN: Using promises — Chaining"
+  - title: "MDN: Using promises (Chaining)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#chaining
   - title: "MDN: Promise.prototype.then()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then
-  - title: "MDN: Using promises — Nesting"
+  - title: "MDN: Using promises (Nesting)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#nesting
 resources:
   - title: "MDN: Promise.resolve()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/resolve
     kind: docs
     note: "`Promise.resolve(x)` is how the flattening rule is defined: resolving with a thenable adopts its eventual state. Returning a promise from `.then` does the same thing."
-  - title: "MDN: Using promises — Chaining after a catch"
+  - title: "MDN: Using promises (Chaining after a catch)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#chaining_after_a_catch
     kind: reference
     note: "Where error flow in a chain is laid out: a rejection travels down past every `.then` until a `.catch` handles it, after which the chain continues fulfilled."
@@ -29,7 +29,7 @@ resources:
 
 ## Each then returns a new promise
 
-`.then` does not just consume a value — it returns a **new promise** whose fulfilled value is whatever its callback returned. That is what lets you line up steps, each transforming the value for the next:
+`.then` does not just consume a value, it returns a **new promise** whose fulfilled value is whatever its callback returned. That is what lets you line up steps, each transforming the value for the next:
 
 ```console runnable
 $ mkdir -p ~/lab/promises/chain
@@ -52,19 +52,19 @@ chained: 21
 flattened: 10
 ```
 
-The first chain starts at `2`. The first `.then` returns `2 * 10`, so the next receives `20`; it returns `20 + 1`, so the last receives `21`. Each callback's return value flows into the next `.then` — a pipeline.
+The first chain starts at `2`. The first `.then` returns `2 * 10`, so the next receives `20`; it returns `20 + 1`, so the last receives `21`. Each callback's return value flows into the next `.then`: a pipeline.
 
-The second chain shows the rule that matters most. The callback returns `Promise.resolve(n * 2)` — a **promise**, not a number. You might expect the next `.then` to receive a `Promise<number>` and have to unwrap it. It does not. The chain **flattens**: when a `.then` callback returns a promise, the chain waits for that promise to settle and passes its *inner* value on. So the final `.then` receives `10`, a plain number. This is why asynchronous steps compose cleanly — returning a promise from inside a chain never leaves you holding a promise of a promise.
+The second chain shows the rule that matters most. The callback returns `Promise.resolve(n * 2)`, a **promise**, not a number. You might expect the next `.then` to receive a `Promise<number>` and have to unwrap it. It does not. The chain **flattens**: when a `.then` callback returns a promise, the chain waits for that promise to settle and passes its *inner* value on. So the final `.then` receives `10`, a plain number. This is why asynchronous steps compose cleanly: returning a promise from inside a chain never leaves you holding a promise of a promise.
 
 ```quiz
 id: cf-flatten
 question: "A `.then` callback returns `Promise.resolve(10)`. What does the next `.then` in the chain receive?"
 options:
-  - text: "`10` — the chain waits for the returned promise and passes on its inner value"
+  - text: "`10`: the chain waits for the returned promise and passes on its inner value"
     correct: true
-  - "`Promise { 10 }` — a promise wrapping the value"
-  - "`undefined` — promises cannot be returned from `.then`"
-  - "`Promise<Promise<number>>` — a doubly-nested promise"
+  - "`Promise { 10 }`: a promise wrapping the value"
+  - "`undefined`: promises cannot be returned from `.then`"
+  - "`Promise<Promise<number>>`: a doubly-nested promise"
 explain: "Returning a promise from a `.then` callback flattens: the chain adopts that promise and the next `.then` receives its resolved value, never a nested promise. This is what makes asynchronous steps chain without unwrapping by hand."
 ```
 
@@ -85,7 +85,7 @@ $ node trap.ts
 forgot return: undefined
 ```
 
-The first callback computes `n + 1` but — with curly braces and no `return` — throws the result away. A callback that returns nothing fulfils its promise with `undefined`, so the next `.then` receives `undefined`. There is no error; the chain runs happily and the value is silently gone. When a value vanishes partway down a chain, a missing `return` in a braced arrow body is the first thing to check. (An arrow with no braces — `(n) => n + 1` — returns automatically, which is why the chains in the previous example worked.)
+The first callback computes `n + 1` but (with curly braces and no `return`) throws the result away. A callback that returns nothing fulfils its promise with `undefined`, so the next `.then` receives `undefined`. There is no error; the chain runs happily and the value is silently gone. When a value vanishes partway down a chain, a missing `return` in a braced arrow body is the first thing to check. (An arrow with no braces (`(n) => n + 1`) returns automatically, which is why the chains in the previous example worked.)
 
 ```quiz
 id: cf-return
@@ -118,13 +118,13 @@ $ node propagate.ts
 caught: too big
 ```
 
-The first callback throws because `10 > 5`. The middle `.then` — the one that would log `"got:"` — is **skipped entirely**, and control jumps to the `.catch`, which prints `caught: too big`. One `.catch` at the end of a chain therefore handles a failure from any step above it, the same way a single `try`/`catch` wraps a block of synchronous statements. (And because `.catch` itself returns a promise, the chain can keep going fulfilled after it — handling the error recovers the chain.)
+The first callback throws because `10 > 5`. The middle `.then` (the one that would log `"got:"`) is **skipped entirely**, and control jumps to the `.catch`, which prints `caught: too big`. One `.catch` at the end of a chain therefore handles a failure from any step above it, the same way a single `try`/`catch` wraps a block of synchronous statements. (And because `.catch` itself returns a promise, the chain can keep going fulfilled after it: handling the error recovers the chain.)
 
 ```mistakes
 - **Nesting `.then` inside `.then`.** The flattening rule means you can return a promise and keep the chain flat. Nesting rebuilds the callback pyramid promises were meant to remove.
 - **Forgetting `return` in a braced callback.** `(n) => { doThing(n) }` returns `undefined`. Either drop the braces or add `return`, or the next step gets nothing.
 - **Putting a `.catch` only at the top.** A `.catch` handles rejections from steps *above* it. Put it at the end of the chain so it covers every step.
-- **Thinking a returned promise needs manual unwrapping.** It does not — the chain waits for it and hands on the inner value. Do not call `.then` on it yourself inside the callback.
+- **Thinking a returned promise needs manual unwrapping.** It does not: the chain waits for it and hands on the inner value. Do not call `.then` on it yourself inside the callback.
 ```
 
 ## Practice

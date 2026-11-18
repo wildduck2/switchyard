@@ -1,7 +1,7 @@
 ---
 id: control-flow-analysis
 title: Control-flow analysis
-summary: "Narrowing is not a one-off trick inside an `if` — it is a running analysis. As the compiler reads your function top to bottom, it keeps a live idea of each variable's type and updates it at every assignment, guard, and branch that exits. Assign a value and the type becomes that value's type; return inside an `if` and the possibility you handled is gone from every line below; test with `&&` and the right side already sees the narrowed type. This lesson watches the compiler track a variable across assignments, prove a narrowed type after an early return, and thread narrowing through an expression — and shows where the tracking resets."
+summary: "Narrowing is not a one-off trick inside an `if`, it is a running analysis. As the compiler reads your function top to bottom, it keeps a live idea of each variable's type and updates it at every assignment, guard, and branch that exits. Assign a value and the type becomes that value's type; return inside an `if` and the possibility you handled is gone from every line below; test with `&&` and the right side already sees the narrowed type. This lesson watches the compiler track a variable across assignments, prove a narrowed type after an early return, and thread narrowing through an expression, and shows where the tracking resets."
 minutes: 24
 objectives:
   - "Explain that the compiler tracks a live type for each variable as control flows"
@@ -29,7 +29,7 @@ resources:
 
 ## The compiler follows assignments
 
-A variable declared `string | number` does not sit at that union forever. The moment you assign it a concrete value, the compiler narrows it to that value's type and lets you use the matching members — then re-narrows when you assign again:
+A variable declared `string | number` does not sit at that union forever. The moment you assign it a concrete value, the compiler narrows it to that value's type and lets you use the matching members, then re-narrows when you assign again:
 
 ```console runnable
 $ mkdir -p ~/lab/narrowing/cfa
@@ -54,7 +54,7 @@ The file type-checks even though `value.toUpperCase()` and `value.toFixed(1)` co
 
 ## A branch that exits narrows the rest
 
-The most useful move is an early `return` (or `throw`, or `continue`, or `break`). When a branch handles one possibility and leaves the function, the compiler knows that possibility cannot reach any later line — so it removes it from the union there, with no `else` needed:
+The most useful move is an early `return` (or `throw`, or `continue`, or `break`). When a branch handles one possibility and leaves the function, the compiler knows that possibility cannot reach any later line, so it removes it from the union there, with no `else` needed:
 
 ```console runnable
 $ cat > width.ts <<'EOF'
@@ -91,7 +91,7 @@ $ tsc --noEmit width-broken.ts
 width-broken.ts(5,12): error TS2339: Property 'toPrecision' does not exist on type 'string'.
 ```
 
-The error names `'string'`, not `'string | number'` — direct confirmation that after the number branch returned, the compiler had narrowed `x` to `string` for the rest of the function.
+The error names `'string'`, not `'string | number'`, direct confirmation that after the number branch returned, the compiler had narrowed `x` to `string` for the rest of the function.
 
 ## Narrowing flows through expressions
 
@@ -117,16 +117,16 @@ h
 
 By the time the analysis reaches `s.length`, the `s &&` on its left has already ruled out `undefined` (and `""`), so `s` is a `string` there and `s.length` and `s[0]` are safe. `"hello"` yields its first character; `""` and `undefined` are falsy and fall to `"?"`. The same threading happens through `||`, `??`, and the two sides of a ternary.
 
-One caution: narrowing is undone when the compiler can no longer be sure the fact still holds. **Reassigning** a variable to a wider value widens its tracked type back to the declaration — that is exactly what the first example relied on. And a `let` that a closure might change, or an object property read again after a function call, can lose its narrowing because the compiler cannot prove nothing altered it in between. When narrowing "disappears", look for an assignment or a call between the guard and the use.
+One caution: narrowing is undone when the compiler can no longer be sure the fact still holds. **Reassigning** a variable to a wider value widens its tracked type back to the declaration. That is exactly what the first example relied on. And a `let` that a closure might change, or an object property read again after a function call, can lose its narrowing because the compiler cannot prove nothing altered it in between. When narrowing "disappears", look for an assignment or a call between the guard and the use.
 
 ```quiz
 id: cfa-assignment
 question: "`let v: string | number = \"hi\"`. On the next line, is `v.toUpperCase()` allowed?"
 options:
-  - text: "Yes — after the assignment the compiler tracks `v` as `string`, so string members are available"
+  - text: "Yes: after the assignment the compiler tracks `v` as `string`, so string members are available"
     correct: true
-  - "No — `v` is `string | number`, so only shared members work"
-  - "No — you must write a `typeof` guard first"
+  - "No: `v` is `string | number`, so only shared members work"
+  - "No: you must write a `typeof` guard first"
   - "Only if `v` is declared `const`"
 explain: "Control-flow analysis narrows `v` to the type of the value you assigned. After `= \"hi\"`, `v` is `string` until the next assignment, so `toUpperCase()` is allowed without a guard."
 ```
@@ -135,12 +135,12 @@ explain: "Control-flow analysis narrows `v` to the type of the value you assigne
 id: cfa-early-return
 question: "In `function f(x: string | number) { if (typeof x === \"number\") return x; /* here */ }`, what is `x` at `/* here */`?"
 options:
-  - text: "`string` — the number case returned, so it cannot reach this line"
+  - text: "`string`: the number case returned, so it cannot reach this line"
     correct: true
   - "`string | number`"
   - "`number`"
   - "`never`"
-explain: "A branch that returns removes its possibility from every later line. The number case left the function, so only `string` can reach the code after the `if` — no `else` required."
+explain: "A branch that returns removes its possibility from every later line. The number case left the function, so only `string` can reach the code after the `if`, with no `else` required."
 ```
 
 ```mistakes
@@ -156,7 +156,7 @@ explain: "A branch that returns removes its possibility from every later line. T
 id: cfa-track
 title: Track a type across assignments
 goal: |
-  Work in `~/lab/narrowing/cfa`. Write `track.ts` that declares `let v: string | number = "hi"`, prints `v.toUpperCase()`, then assigns `v = 10` and prints `v.toFixed(2)`. The file must type-check even though the two calls belong to different types — the compiler tracks the current type after each assignment.
+  Work in `~/lab/narrowing/cfa`. Write `track.ts` that declares `let v: string | number = "hi"`, prints `v.toUpperCase()`, then assigns `v = 10` and prints `v.toFixed(2)`. The file must type-check even though the two calls belong to different types: the compiler tracks the current type after each assignment.
 
   Confirm it type-checks with `tsc --noEmit track.ts`, then run it:
 
@@ -169,7 +169,7 @@ setup: |
 hints:
   - 'Declare `let v: string | number = "hi"` and call `v.toUpperCase()` before any reassignment.'
   - 'Then `v = 10` makes `v` a `number`, so `v.toFixed(2)` is allowed.'
-  - 'No `typeof` guard is needed — the assignment itself narrows the type.'
+  - 'No `typeof` guard is needed: the assignment itself narrows the type.'
 checks:
   - name: The file type-checks
     run: cd /home/learner/lab/narrowing/cfa && tsc --noEmit track.ts && echo clean
@@ -195,7 +195,7 @@ solution: |
 id: cfa-early-return-task
 title: Narrow with an early return
 goal: |
-  Still in `~/lab/narrowing/cfa`, write `width.ts` with a function `width(x: string | number): number` that returns `x` when it is a number and `x.length` when it is a string. Handle the number case first with `if (typeof x === "number") { return x }`, then use `x.length` on the line after — relying on the early return to narrow `x` to `string`, with no `else`.
+  Still in `~/lab/narrowing/cfa`, write `width.ts` with a function `width(x: string | number): number` that returns `x` when it is a number and `x.length` when it is a string. Handle the number case first with `if (typeof x === "number") { return x }`, then use `x.length` on the line after, relying on the early return to narrow `x` to `string`, with no `else`.
 
   Confirm it type-checks, then print `width(10)` and `width("duck")`:
 
@@ -208,7 +208,7 @@ setup: |
 hints:
   - 'Return the number case first: `if (typeof x === "number") { return x }`.'
   - 'After that `if`, `x` is a `string`, so `return x.length` needs no further check.'
-  - 'The point is to use the early return — do not add an `else`.'
+  - 'The point is to use the early return: do not add an `else`.'
 checks:
   - name: The function type-checks
     run: cd /home/learner/lab/narrowing/cfa && tsc --noEmit width.ts && echo clean

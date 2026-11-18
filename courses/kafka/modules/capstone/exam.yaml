@@ -1,0 +1,321 @@
+id: capstone-exam
+title: "[[capstone]] exam: Capstone"
+intro: |
+  The last exam of the course. The theory part draws from the whole course, from the log and its partitions to the platforms that compete with Kafka, with the capstone pipeline as the thread. The practical part runs the capstone pipeline: you clear a backlog after Connect was down, replay the work queue to prove the worker idempotent, and report on what the sink wrote.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-log-queue
+    question: 'What does a Kafka topic keep that a classic queue such as a RabbitMQ classic or quorum queue does not?'
+    options:
+      - 'Message priorities'
+      - text: 'The records themselves after they are read, until retention or compaction removes them, so any reader can replay them'
+        correct: true
+      - 'A per-message acknowledgement'
+      - 'Routing by exchange and binding'
+    explain: 'A queue deletes an acked message; a log keeps it, and each reader keeps its own position.'
+
+  - id: e-order
+    question: 'Which ordering does Kafka guarantee?'
+    options:
+      - 'Across all partitions of a topic'
+      - text: 'Within one partition, in offset order'
+        correct: true
+      - 'Across topics written by one producer'
+      - 'None'
+    explain: 'That is why the CDC topics key each event by the row''s primary key: each row''s changes stay on one partition.'
+
+  - id: e-acks
+    question: 'A producer uses acks=all on a topic with replication factor 3. What makes that durable against losing a broker?'
+    options:
+      - 'Nothing more; acks=all is enough'
+      - text: 'min.insync.replicas=2, so a write is refused unless at least two replicas have it'
+        correct: true
+      - 'enable.idempotence=false'
+      - 'unclean.leader.election.enable=true'
+    explain: 'With min.insync.replicas=1, acks=all can be satisfied by the leader alone.'
+
+  - id: e-idempotent-producer
+    question: 'What does the idempotent producer (enable.idempotence, on by default) prevent?'
+    options:
+      - 'A consumer processing a record twice'
+      - text: 'Duplicates and reordering in a partition caused by the producer''s own retries'
+        correct: true
+      - 'Two producers writing the same key'
+      - 'Records being lost when a broker fails'
+    explain: 'Producer id and sequence numbers let the broker drop a retried batch it already has.'
+
+  - id: e-eos-scope
+    question: 'In the capstone, which hop does exactly_once_v2 cover?'
+    options:
+      - 'PostgreSQL to the CDC topics'
+      - text: 'shop.public.orders to orders.enriched: the output records and the input offsets commit in one transaction'
+        correct: true
+      - 'orders.enriched to the fulfilments table'
+      - 'All of them'
+    explain: 'Kafka''s exactly-once is Kafka to Kafka. The other hops are at-least-once, made safe by keys.'
+
+  - id: e-read-committed
+    question: 'Why does the share group fulfil set share.isolation.level=read_committed?'
+    options:
+      - 'Share groups require it'
+      - text: 'Because orders.enriched is written in transactions, and an aborted transaction''s records must never be fulfilled'
+        correct: true
+      - 'To make the worker exactly-once'
+      - 'To enable the dead-letter queue'
+    explain: 'The default for share groups is read_uncommitted.'
+
+  - id: e-lag
+    question: 'What is consumer lag for a partition in a consumer group?'
+    options:
+      - 'The time since the last commit'
+      - text: 'The log end offset minus the group''s committed offset'
+        correct: true
+      - 'The number of members'
+      - 'The replication delay of the followers'
+    explain: 'Lag that only grows means the consumers cannot keep up, or are not running.'
+
+  - id: e-kip848
+    question: 'What does the KIP-848 consumer rebalance protocol (group.protocol=consumer) change?'
+    options:
+      - 'It removes consumer groups'
+      - text: 'The group coordinator on the broker computes assignments and members change incrementally, without a stop-the-world rebalance'
+        correct: true
+      - 'It makes consumers exactly-once'
+      - 'It is only for share groups'
+    explain: 'The console tools still default to the classic protocol and print a notice about it.'
+
+  - id: e-share-vs-consumer
+    question: 'Why is the capstone''s worker a share-group member and not a consumer-group member?'
+    options:
+      - 'Consumer groups cannot read transactional topics'
+      - text: 'A share group can have more workers than partitions and retries, releases or rejects each record on its own, which suits a work queue with no per-order ordering need'
+        correct: true
+      - 'Share groups are exactly-once'
+      - 'Consumer groups cannot commit offsets'
+    explain: 'The price: no ordering guarantee across the records a share group hands out.'
+
+  - id: e-share-dlq
+    question: 'Which records does a 4.4 share group copy to its dead-letter topic?'
+    options:
+      - 'Every record that was released once'
+      - text: 'Records archived by a REJECT or by running out of delivery attempts'
+        correct: true
+      - 'Records the consumer acknowledged with ACCEPT'
+      - 'Records older than the retention time'
+    explain: 'The DLQ topic must also have errors.deadletterqueue.group.enable=true and, by default, a name starting dlq.'
+
+  - id: e-compaction
+    question: 'What does a tombstone do on a compacted topic?'
+    options:
+      - 'Deletes the whole partition'
+      - text: 'Marks its key deleted, so compaction removes the earlier records with that key and, later, the tombstone itself'
+        correct: true
+      - 'Stops the topic from accepting writes'
+      - 'Marks a transaction as aborted'
+    explain: 'Debezium writes one after each delete event for this reason.'
+
+  - id: e-kraft
+    question: 'Where does a Kafka 4.x cluster keep its metadata?'
+    options:
+      - 'In ZooKeeper'
+      - text: 'In the __cluster_metadata log, replicated by the KRaft controller quorum'
+        correct: true
+      - 'In each broker''s server.properties'
+      - 'In __consumer_offsets'
+    explain: 'Kafka 4.0 removed ZooKeeper.'
+
+  - id: e-isr
+    question: 'A follower falls behind the leader for longer than replica.lag.time.max.ms. What happens?'
+    options:
+      - 'It becomes the leader'
+      - text: 'It is removed from the ISR, and acks=all writes no longer wait for it'
+        correct: true
+      - 'Its partition is deleted'
+      - 'The producer is fenced'
+    explain: 'It rejoins the ISR when it catches up.'
+
+  - id: e-connect-distributed
+    question: 'In the drill, Connect is stopped and started again with klab, which deletes the worker''s local folder. Why do both connectors come back on their own?'
+    options:
+      - 'klab registers them again'
+      - text: 'The worker is distributed: their configs are in connect-configs and their offsets in connect-offsets'
+        correct: true
+      - 'Debezium stores its config in PostgreSQL'
+      - 'The connectors run inside the broker'
+    explain: 'A standalone worker would have forgotten connectors created through REST.'
+
+  - id: e-slot
+    question: 'Debezium''s connector is down for a weekend on a busy database. What is the risk on the PostgreSQL side?'
+    options:
+      - 'None; the slot is dropped automatically'
+      - text: 'The inactive replication slot holds WAL until the disk fills, unless max_slot_wal_keep_size or idle_replication_slot_timeout gives up on it'
+        correct: true
+      - 'The publication is deleted'
+      - 'The tables are locked'
+    explain: 'Giving up on the slot keeps the database alive, and costs the connector its resume point.'
+
+  - id: e-global-table
+    question: 'Enrich joins orders keyed by order id to customers keyed by customer id. What lets it do that without a repartition topic?'
+    options:
+      - 'A KTable with the same number of partitions'
+      - text: 'A GlobalKTable, a full copy of the customers in every instance, with a key extractor that picks the customer key out of each order'
+        correct: true
+      - 'A stream-stream join with a window'
+      - 'exactly_once_v2'
+    explain: 'Global tables need no co-partitioning.'
+
+  - id: e-idempotent-worker
+    question: 'The share group redelivers an order the worker had already fulfilled. Why is it fulfilled only once?'
+    options:
+      - 'The share group never redelivers accepted records'
+      - text: 'The fulfilment is an insert keyed by order id with on conflict do nothing, so the second one inserts nothing'
+        correct: true
+      - 'The worker keeps a list of done orders in memory'
+      - 'Kafka Streams removes the duplicate'
+    explain: 'At-least-once delivery, an idempotent effect: once in effect.'
+
+  - id: e-rabbit
+    question: 'You rebuild the capstone on RabbitMQ. What do you lose without extra work?'
+    options:
+      - 'Per-message acknowledgements'
+      - 'A delivery limit and dead-lettering'
+      - text: 'Replaying the work queue, since an acked message is deleted, and a built-in stream processor for the enrichment'
+        correct: true
+      - 'Running several workers on one queue'
+    explain: 'A RabbitMQ stream keeps a log and allows replay; a quorum queue does not.'
+
+  - id: e-nats
+    question: 'What does NATS JetStream do when a message reaches MaxDeliver?'
+    options:
+      - 'Moves it to a dead-letter stream'
+      - 'Deletes it'
+      - text: 'Leaves it in the stream and publishes an advisory; any dead-letter flow is your code listening for it'
+        correct: true
+      - 'Redelivers it forever'
+    explain: 'JetStream has no built-in dead-letter queue.'
+
+  - id: e-sqs
+    question: 'In the AWS version of the pipeline, what plays the part of the share group''s delivery limit and DLQ?'
+    options:
+      - 'Kinesis enhanced fan-out'
+      - text: 'An SQS redrive policy, whose maxReceiveCount moves a message to a dead-letter queue'
+        correct: true
+      - 'EventBridge archives'
+      - 'DMS full load'
+    explain: 'Lambda reads SQS at least once, so AWS too says to make the function idempotent.'
+
+  - id: e-cmd-share-describe
+    kind: command
+    question: 'Show the start offsets and lag of the share group `fulfil`, on the node at localhost:9092.'
+    accept:
+      - kafka-share-groups.sh --bootstrap-server localhost:9092 --describe --group fulfil
+      - kafka-share-groups.sh --bootstrap-server localhost:9092 --group fulfil --describe
+    pattern: '^kafka-share-groups\.sh --bootstrap-server localhost:9092 (--describe --group fulfil|--group fulfil --describe)$'
+    explain: 'START-OFFSET and LAG per partition; --state shows the group''s state and members.'
+
+  - id: e-cmd-klab-stop
+    kind: command
+    question: 'Stop Kafka Connect and everything else klab started, and leave the default node running.'
+    accept:
+      - klab stop
+    pattern: '^klab stop$'
+    explain: 'The drill''s way of taking Connect down cleanly.'
+
+practical:
+  intro: |
+    The sandbox is reset once, when you start this part. Each task's setup then rebuilds whatever of the capstone pipeline is missing, which takes a minute or two the first time: the tables, Connect with both connectors, Enrich and the worker, and orders 1001 to 1007. The tasks share the sandbox, so you can do them in any order: orders an earlier task placed stay, and the checks count from what is there. The helper is in `~/lab/capstone/capstone.sh`; `. ~/lab/capstone/capstone.sh` then `cap_status` shows the pipeline's counts.
+  tasks:
+    - id: p-backlog
+      title: Clear the backlog
+      goal: |
+        Kafka Connect was stopped, and orders 4001 to 4010 were placed while it was down. Bring the pipeline back so that every good order reaches `fulfilments` and the sink file, each exactly once, without registering any connector again.
+      setup: |
+        mkdir -p /home/learner/lab/capstone
+        cat > /home/learner/lab/capstone/capstone.sh <<'CAPSTONE'
+        @include shared/capstone.sh
+        CAPSTONE
+        . /home/learner/lab/capstone/capstone.sh
+        # A run that finds orders 4001 to 4010 placed and Connect still down is a second run: it leaves
+        # the backlog waiting. Otherwise cap_upto all would start Connect and clear the backlog itself.
+        if [ "$(cap_sql 'select count(*) from orders where id between 4001 and 4010')" != 10 ] || curl -fs -o /dev/null http://localhost:8083/connectors; then
+          cap_upto all
+          klab stop >/dev/null 2>&1
+          cap_sql "insert into orders select g, 1 + g % 3, 'teapot', 1, 1800 from generate_series(4001, 4010) g on conflict (id) do nothing"
+        fi
+      hints:
+        - "`klab status` shows what runs."
+        - "A distributed worker reads its connectors back from connect-configs."
+      checks:
+        - name: Both connectors are running
+          run: for c in capstone-cdc capstone-sink; do curl -s localhost:8083/connectors/$c/status | jq -r '[.connector.state, .tasks[].state] | join(" ")'; done
+          expect: |
+            RUNNING RUNNING
+            RUNNING RUNNING
+          within: 90
+        - name: Orders 4001 to 4010 are fulfilled, and so is every other good order
+          run: echo "$(psql -d shop -Atc 'select count(*) from fulfilments where order_id between 4001 and 4010') $(psql -d shop -Atc 'select count(*) from orders o left join fulfilments f on f.order_id = o.id where o.qty > 0 and f.order_id is null')"
+          expect: 10 0
+          within: 120
+        - name: The sink file is the fulfilments table, the ten new orders included
+          run: f=/home/learner/lab/capstone/fulfilled.txt; [ "$(jq -r '.after.order_id' $f | sort -n)" = "$(psql -d shop -Atc 'select order_id from fulfilments order by order_id')" ] && echo "$(jq -r '.after.order_id' $f | awk '$1 >= 4001 && $1 <= 4010' | wc -l) new orders, file = table"
+          expect: 10 new orders, file = table
+          within: 90
+      solution: |
+        klab connect distributed
+
+    - id: p-replay
+      title: Replay the work queue
+      goal: |
+        Prove the worker idempotent. Stop the running worker cleanly, reset the share group `fulfil` to the earliest offsets of `orders.enriched`, and start a worker again (64 MB heap, the JDBC driver on its class path) with its output appended to `~/lab/capstone/exam-replay.log`. Every good order must be redelivered and found already fulfilled, and nothing may change in `fulfilments` or the sink file.
+      setup: |
+        mkdir -p /home/learner/lab/capstone
+        cat > /home/learner/lab/capstone/capstone.sh <<'CAPSTONE'
+        @include shared/capstone.sh
+        CAPSTONE
+        . /home/learner/lab/capstone/capstone.sh
+        cap_upto all
+      hints:
+        - "`pkill -f 'capstone/out Worker'` sends SIGTERM; wait until `pgrep -f 'capstone/[o]ut Worker'` finds nothing."
+        - "`kafka-share-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group fulfil --topic orders.enriched --to-earliest --execute`"
+      checks:
+        - name: Every good order was redelivered and found already fulfilled
+          run: r=$(grep 'already fulfilled' /home/learner/lab/capstone/exam-replay.log | awk '{print $2}' | sort -n | uniq); [ -n "$r" ] && [ "$r" = "$(psql -d shop -Atc 'select order_id from fulfilments order by order_id')" ] && [ "$r" = "$(psql -d shop -Atc 'select id from orders where qty > 0 order by id')" ] && echo 'every good order, already fulfilled'
+          expect: every good order, already fulfilled
+          within: 120
+        - name: No order was fulfilled anew, and the sink file is still the table
+          run: l=/home/learner/lab/capstone/exam-replay.log; f=/home/learner/lab/capstone/fulfilled.txt; [ -f $l ] && [ "$(jq -r '.after.order_id' $f | sort -n)" = "$(psql -d shop -Atc 'select order_id from fulfilments order by order_id')" ] && echo "$(grep ' fulfilled (' $l | grep -vc 'already fulfilled') fulfilled anew, file = table"
+          expect: 0 fulfilled anew, file = table
+          within: 60
+        - name: One worker runs
+          run: pgrep -fc 'capstone/[o]ut Worker'
+          expect: "1"
+      solution: |
+        pkill -f 'capstone/out Worker'
+        w=0; while pgrep -f 'capstone/[o]ut Worker' >/dev/null && [ $w -lt 30 ]; do w=$((w+1)); sleep 1; done
+        kafka-share-groups.sh --bootstrap-server localhost:9092 --reset-offsets --group fulfil --topic orders.enriched --to-earliest --execute
+        nohup java -Xmx64m -cp "/opt/kafka/libs/*:$(ls /opt/kafka-plugins/debezium-connector-postgres/postgresql-*.jar):$HOME/lab/capstone/out" Worker >> ~/lab/capstone/exam-replay.log 2>&1 < /dev/null &
+
+    - id: p-tier-report
+      title: Report by tier
+      goal: |
+        From the sink file `~/lab/capstone/fulfilled.txt`, write `~/lab/capstone/exam/by-tier.txt`: one line per tier, sorted by tier, with the tier, the number of fulfilled orders and their `total_cents` added up, separated by single spaces.
+      folder: /home/learner/lab/capstone/exam
+      setup: |
+        mkdir -p /home/learner/lab/capstone/exam
+        cat > /home/learner/lab/capstone/capstone.sh <<'CAPSTONE'
+        @include shared/capstone.sh
+        CAPSTONE
+        . /home/learner/lab/capstone/capstone.sh
+        cap_upto all
+      hints:
+        - "Each line of the file is a Debezium event; the fulfilment is in `.after`."
+        - "`jq -r '\"\\(.after.tier) \\(.after.total_cents)\"'` prints two fields; `awk` can count and add them per tier."
+      checks:
+        - name: by-tier.txt has the three tiers, with the sink file's counts and sums
+          run: f=/home/learner/lab/capstone/exam/by-tier.txt; [ "$(cut -d' ' -f1 $f | paste -sd' ' -)" = 'gold standard unknown' ] && [ "$(cat $f)" = "$(jq -rs 'map(.after) | group_by(.tier) | .[] | "\(.[0].tier) \(length) \(map(.total_cents) | add)"' /home/learner/lab/capstone/fulfilled.txt)" ] && echo 'gold standard unknown, counts and sums as in fulfilled.txt'
+          expect: gold standard unknown, counts and sums as in fulfilled.txt
+      solution: |
+        jq -r '"\(.after.tier) \(.after.total_cents)"' ~/lab/capstone/fulfilled.txt | awk '{n[$1]++; s[$1] += $2} END {for (t in n) print t, n[t], s[t]}' | sort > ~/lab/capstone/exam/by-tier.txt

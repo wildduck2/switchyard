@@ -372,7 +372,7 @@ questions:
     options:
       - "Neither works: bind mounts and published ports need a local Engine"
       - "The mount works, but the port is only reachable from inside the cloud environment"
-      - text: "Both work — the mount serves your local folder and `localhost:8080` answers — but every file the container reads from the mount crosses the network"
+      - text: "Both work (the mount serves your local folder and `localhost:8080` answers) but every file the container reads from the mount crosses the network"
         correct: true
       - "The port works, and the mount silently gives an empty folder"
     explain: "Offload keeps bind mounts and port forwarding working so the tools behave as they do locally. The cost is that the files are on your machine and the container is not, so keep mounts small and test the loop before relying on it."
@@ -422,7 +422,7 @@ questions:
     options:
       - "One per language it finds installed on the machine"
       - "Three: Node, Python and Other"
-      - text: "Eight — ASP.NET Core, Go, Java, Node, PHP with Apache, Python, Rust and Other — with the platform it detects put at the top, marked `(detected)`"
+      - text: "Eight (ASP.NET Core, Go, Java, Node, PHP with Apache, Python, Rust and Other), with the platform it detects put at the top, marked `(detected)`"
         correct: true
       - "None: it reads the project and writes its files without asking"
     explain: "**Other** is a general-purpose starting point, and the Java template packages the application with Maven as an uber jar."
@@ -435,7 +435,7 @@ questions:
       - text: "Rebuild the image, bind-mount the source under a server that reloads itself, or use Compose watch"
         correct: true
       - "Only a bind mount: the other two always need a restart"
-    explain: "Compose watch copies changed files into the container, or rebuilds, per rule — so nothing is mounted, and nothing the image installed is hidden."
+    explain: "Compose watch copies changed files into the container, or rebuilds, per rule, so nothing is mounted, and nothing the image installed is hidden."
 
   - id: e-lr-watch-ignore
     question: "A Compose watch sync rule copies the project into `/app`. Why does a real Node project put `node_modules` in that rule's `ignore`?"

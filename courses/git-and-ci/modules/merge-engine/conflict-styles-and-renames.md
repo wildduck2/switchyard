@@ -83,7 +83,7 @@ $ git ls-files -u
 100644 f7f3a3d5fdf0225425593f8fb21f5f78902abc59 3	rota.md
 ```
 
-`rota.md` has `main`'s Wednesday line between `<<<<<<< HEAD` and `=======`, `night-rota`'s between `=======` and `>>>>>>> night-rota`, and nothing about where either came from. `git ls-files -u` shows the index has all three versions — stage 1 the base, 2 ours, 3 theirs — but the file you are editing only quotes two of them.
+`rota.md` has `main`'s Wednesday line between `<<<<<<< HEAD` and `=======`, `night-rota`'s between `=======` and `>>>>>>> night-rota`, and nothing about where either came from. `git ls-files -u` shows the index has all three versions (stage 1 the base, 2 ours, 3 theirs) but the file you are editing only quotes two of them.
 
 For a line both sides *added*, as here, that is enough. For a line both sides *edited* it is not: "they changed the timeout to 30" and "we changed it to 60" look the same whether the base was 10, 30 or 60, and the one you need to know is whether your side changed it at all.
 
@@ -149,7 +149,7 @@ $ git merge-base main night-rota
 ab60521eb326739a6e085c29059078263a3440c4
 ```
 
-`git checkout --conflict=diff3 rota.md` rewrites the file from the index stages in the **diff3** style, which adds a third section: `||||||| base` and, under it, the base's version of the conflicted region. Here the base had nothing there, so the section is empty — which is itself the answer: both sides added, neither changed.
+`git checkout --conflict=diff3 rota.md` rewrites the file from the index stages in the **diff3** style, which adds a third section: `||||||| base` and, under it, the base's version of the conflicted region. Here the base had nothing there, so the section is empty, which is itself the answer: both sides added, neither changed.
 
 Look at what else moved. In diff3 each side's section is `Wednesday: …` **and** `Saturday: closed`, a line both sides added identically. The conflict grew to swallow a line nobody disagrees about.
 
@@ -157,7 +157,7 @@ Look at what else moved. In diff3 each side's section is `Wednesday: …` **and*
 
 Note that recreating the file changes the labels: `HEAD` and `night-rota` become `ours`, `base` and `theirs`, because `git checkout` is no longer quoting the merge's own idea of the two sides.
 
-`merge.conflictStyle` makes the choice permanent. `git config get` prints nothing and exits 1 when it is unset — the default is the plain `merge` style — and `git config set --local merge.conflictStyle zdiff3` turns it on for this repository. Aborting and re-running the merge now writes zdiff3 markers from the start, this time labelled `HEAD`, the abbreviated merge base commit `ab60521`, and `night-rota`.
+`merge.conflictStyle` makes the choice permanent. `git config get` prints nothing and exits 1 when it is unset (the default is the plain `merge` style) and `git config set --local merge.conflictStyle zdiff3` turns it on for this repository. Aborting and re-running the merge now writes zdiff3 markers from the start, this time labelled `HEAD`, the abbreviated merge base commit `ab60521`, and `night-rota`.
 
 Most people set this once, globally, and never go back:
 
@@ -241,11 +241,11 @@ index aa411ce..9c6e540 100644
 $ git status --short
 ```
 
-`git diff` with a conflict in progress does not print an ordinary diff. It prints a **combined diff** — `diff --cc`, two columns of markers instead of one — comparing the working tree against *both* parents at once. The first column is what changed relative to stage 2, the second relative to stage 3. A line marked `++` is in neither parent, which is why every conflict marker line is `++`: Git wrote them, so they come from nowhere.
+`git diff` with a conflict in progress does not print an ordinary diff. It prints a **combined diff** (`diff --cc`, two columns of markers instead of one) comparing the working tree against *both* parents at once. The first column is what changed relative to stage 2, the second relative to stage 3. A line marked `++` is in neither parent, which is why every conflict marker line is `++`: Git wrote them, so they come from nowhere.
 
 `git diff --name-only --diff-filter=U` is the version to use in a script: just the unmerged paths.
 
-After the conflict is resolved and committed, the same format explains the merge commit. `git show` on a merge prints a combined diff, and it shows **only** the paths that differ from every parent — that is, the paths where a human intervened. `rota.md` is there, with `-` against our side, ` -` against theirs and `++` for the line that exists in neither. Everything the merge took unchanged from one side is left out, which is what makes `git show` on a merge readable at all.
+After the conflict is resolved and committed, the same format explains the merge commit. `git show` on a merge prints a combined diff, and it shows **only** the paths that differ from every parent, that is, the paths where a human intervened. `rota.md` is there, with `-` against our side, ` -` against theirs and `++` for the line that exists in neither. Everything the merge took unchanged from one side is left out, which is what makes `git show` on a merge readable at all.
 
 `git show --stat` gives the one-line summary. And `git log -p --first-parent` is the escape hatch when you want an ordinary diff: it treats the merge as a single change against the branch you were on.
 
@@ -416,11 +416,11 @@ Date:   Tue Sep 22 07:00:00 2026 +0000
  1 file changed, 3 insertions(+)
 ```
 
-Two `CONFLICT` lines for one file. The first states the situation — `rack.md renamed to rack-oven.md in move-rack, but deleted in HEAD` — and the second is the shape it was reduced to: a modify/delete on the new name, with the branch's version left in the working tree.
+Two `CONFLICT` lines for one file. The first states the situation (`rack.md renamed to rack-oven.md in move-rack, but deleted in HEAD`) and the second is the shape it was reduced to: a modify/delete on the new name, with the branch's version left in the working tree.
 
-`git status --short` says `DU`: **d**eleted by us, **u**nmerged by them. The long `git status` spells it out as `deleted by us: rack-oven.md`. The index has two stages, 1 and 3 — base and theirs — and no stage 2, because our side has no such file.
+`git status --short` says `DU`: **d**eleted by us, **u**nmerged by them. The long `git status` spells it out as `deleted by us: rack-oven.md`. The index has two stages, 1 and 3 (base and theirs), and no stage 2, because our side has no such file.
 
-There is nothing to edit here. The question is only whether the file lives, and you answer it with the command that matches: `git add rack-oven.md` to keep it, `git rm rack-oven.md` to confirm the deletion. We keep it, the status turns to `A` for added, and the merge commits. `git show --stat` then shows the file arriving — three lines added, relative to the branch that had deleted it.
+There is nothing to edit here. The question is only whether the file lives, and you answer it with the command that matches: `git add rack-oven.md` to keep it, `git rm rack-oven.md` to confirm the deletion. We keep it, the status turns to `A` for added, and the merge commits. `git show --stat` then shows the file arriving: three lines added, relative to the branch that had deleted it.
 
 The rename detection is what makes this a decision rather than an accident. Without it the merge would have quietly deleted `rack.md` and quietly added `rack-oven.md`, and the fact that one *was* the other would never have been raised.
 
@@ -468,7 +468,7 @@ rack.md
 
 The same conflict without the rename. `notes.md` was deleted on our branch and edited on theirs, Git refuses to guess, and the working tree holds their version so you can read what you would be throwing away.
 
-Stages 1 and 3 again, no stage 2. This time the answer is the other one: `git rm notes.md` confirms the deletion, the status goes empty — nothing is left unmerged, and nothing is staged relative to our branch — and the merge commits with an **empty** diffstat. The merge took nothing from the other side. It is a real merge commit with two parents and no change of its own, and that is exactly what "we decided not to keep it" looks like in history.
+Stages 1 and 3 again, no stage 2. This time the answer is the other one: `git rm notes.md` confirms the deletion, the status goes empty (nothing is left unmerged, and nothing is staged relative to our branch) and the merge commits with an **empty** diffstat. The merge took nothing from the other side. It is a real merge commit with two parents and no change of its own, and that is exactly what "we decided not to keep it" looks like in history.
 
 ## Both sides added the same path
 
@@ -513,7 +513,7 @@ Closed on Mondays.
 Open every other day.
 ```
 
-Neither branch had `sign.md`; both created one. There is no base to compare against, so the index has stages 2 and 3 and no stage 1, and `git status --short` says `AA` — added by both.
+Neither branch had `sign.md`; both created one. There is no base to compare against, so the index has stages 2 and 3 and no stage 1, and `git status --short` says `AA`, added by both.
 
 Git still tries to merge the two files as text and still writes markers, which is why `cat sign.md` looks like an ordinary content conflict. The thing that makes it different is the missing stage: `git show :1:sign.md` would fail, and a tool that reads the base to decide what changed has nothing to read.
 
@@ -570,9 +570,9 @@ $ git diff --stat logo-b HEAD
 
 `warning: Cannot merge binary files: logo.bin (HEAD vs. logo-b)` is the whole story. Git has no way to combine two pictures, so it reports the conflict and leaves our version in the working tree. All three stages exist, `git status --short` says `UU`, and `git diff --stat` says `logo.bin | Unmerged` with nothing to summarise.
 
-The resolution is a choice of side, and `git checkout --theirs logo.bin` makes it: it copies stage 3 over the working tree file. `--ours` would take stage 2. After `git add`, the status is `M` — modified relative to our branch — and the merge commits. `git show --stat` reports `Bin 17 -> 18 bytes` instead of a line count, and `git diff --stat logo-b HEAD` prints nothing at all, which proves the result is byte for byte the other side's file.
+The resolution is a choice of side, and `git checkout --theirs logo.bin` makes it: it copies stage 3 over the working tree file. `--ours` would take stage 2. After `git add`, the status is `M` (modified relative to our branch), and the merge commits. `git show --stat` reports `Bin 17 -> 18 bytes` instead of a line count, and `git diff --stat logo-b HEAD` prints nothing at all, which proves the result is byte for byte the other side's file.
 
-For a binary format your team actually edits, this choice is what `.gitattributes` and a merge driver are for — [[attributes-and-portability]] sets one up; until then, picking a side and saying so in the merge message is the honest answer.
+For a binary format your team actually edits, this choice is what `.gitattributes` and a merge driver are for. [[attributes-and-portability]] sets one up; until then, picking a side and saying so in the merge message is the honest answer.
 
 ## A file on one side, a directory on the other
 
@@ -655,15 +655,15 @@ stock/yeast.md
 
 Git keeps the directory, because the branch's tree needs the path, and moves our file out of the way to a name it invents: `CONFLICT (file/directory): directory in the way of stock from HEAD; moving it to stock~HEAD instead.` The suffix is the branch the file came from.
 
-The index is in an unusual state. `git status --short` shows three lines already staged — `stock` deleted, `stock/flour.md` and `stock/yeast.md` added — and one unmerged entry, `AU stock~HEAD`, added by us. Only one stage exists for it. `ls -F` shows both the directory and the invented file side by side in the working tree.
+The index is in an unusual state. `git status --short` shows three lines already staged (`stock` deleted, `stock/flour.md` and `stock/yeast.md` added) and one unmerged entry, `AU stock~HEAD`, added by us. Only one stage exists for it. `ls -F` shows both the directory and the invented file side by side in the working tree.
 
-Resolving means deciding where our file's content belongs. Keeping the directory and giving the file a proper name is the usual answer: unstage the invented path with `git rm --cached`, `mv` it to a name of your choosing, `git add` that. Git notices the content and records it as a rename — `R stock -> stock-notes.md` — and the merge commits with the directory and the renamed file both present.
+Resolving means deciding where our file's content belongs. Keeping the directory and giving the file a proper name is the usual answer: unstage the invented path with `git rm --cached`, `mv` it to a name of your choosing, `git add` that. Git notices the content and records it as a rename (`R stock -> stock-notes.md`) and the merge commits with the directory and the renamed file both present.
 
 The other answers are just as available: delete `stock~HEAD` to drop our file, or remove the directory and keep the file under its old name. What you must not do is commit with `stock~HEAD` still there, because that invented name will outlive the merge and nobody will know what it was.
 
 ## What to remember
 
-The default markers show ours and theirs; `zdiff3` adds the base between them and lifts the lines both sides agree on out of the conflict, which is why it is worth setting globally. `git checkout --conflict=<style> <path>` recreates a conflicted file in another style from the index stages, relabelling the sides as `ours`, `base` and `theirs`. A conflicted `git diff` and a merge commit's `git show` are both combined diffs: two marker columns, and only the paths a human touched. And when the conflict is not about content, read the stages — base, ours, theirs — to see what is missing: no stage 2 means our side deleted it, no stage 1 means both sides added it, three stages on a binary means pick a side with `git checkout --ours` or `--theirs`, and a `~HEAD` suffix means a file and a directory wanted the same path.
+The default markers show ours and theirs; `zdiff3` adds the base between them and lifts the lines both sides agree on out of the conflict, which is why it is worth setting globally. `git checkout --conflict=<style> <path>` recreates a conflicted file in another style from the index stages, relabelling the sides as `ours`, `base` and `theirs`. A conflicted `git diff` and a merge commit's `git show` are both combined diffs: two marker columns, and only the paths a human touched. And when the conflict is not about content, read the stages (base, ours, theirs) to see what is missing: no stage 2 means our side deleted it, no stage 1 means both sides added it, three stages on a binary means pick a side with `git checkout --ours` or `--theirs`, and a `~HEAD` suffix means a file and a directory wanted the same path.
 
 ```quiz
 id: kinds-zdiff3-shows
@@ -674,7 +674,7 @@ options:
   - "The commit that last changed each side of the conflict"
   - "A list of every other file that conflicted in the same merge"
   - "The result ort would have produced with -X ours"
-explain: "It is diff3 — which adds the base between the ||||||| and ======= markers — plus the zealous trimming of lines that are identical at the start or end of both sides."
+explain: "It is diff3 (which adds the base between the ||||||| and ======= markers) plus the zealous trimming of lines that are identical at the start or end of both sides."
 ```
 
 ```quiz
@@ -686,7 +686,7 @@ options:
   - "Both sides added the file with different content"
   - "The file is binary, so Git skipped our version"
   - "The merge base could not be determined"
-explain: "Stage 2 is our version. Its absence means our side has no such path, and the presence of stage 1 means it existed in the base — a modify/delete, with the deletion on our side."
+explain: "Stage 2 is our version. Its absence means our side has no such path, and the presence of stage 1 means it existed in the base, a modify/delete, with the deletion on our side."
 ```
 
 ```quiz
@@ -719,7 +719,7 @@ title: Merge with the base in view
 goal: |
   The button below creates `~/lab/merge-engine/base-style/`, where `main` and `night-rota` both added a Wednesday line and the same Saturday line.
 
-  Set this repository — and only this repository — to write conflicts in the `zdiff3` style, then start the merge.
+  Set this repository, and only this repository, to write conflicts in the `zdiff3` style, then start the merge.
 
   Before resolving anything, save the conflicted `rota.md` exactly as Git wrote it to `conflicted.txt`. Then resolve the conflict so that Wednesday reads `Wednesday: Day Baker and Night Baker`, keeping the other three lines, and commit the merge with the message Git offers.
 setup: |
@@ -727,7 +727,7 @@ setup: |
   @include shared/kinds-start.sh
 hints:
   - 'git config set --local merge.conflictStyle zdiff3 sets it for one repository.'
-  - 'Copy the file before you edit it — cp rota.md conflicted.txt.'
+  - 'Copy the file before you edit it: cp rota.md conflicted.txt.'
   - 'The saved file should contain a ||||||| line; if it does not, the style was set after the merge started.'
 checks:
   - name: The repository is set to zdiff3
@@ -772,7 +772,7 @@ setup: |
   KINDS_SHAPE=renamed
   @include shared/kinds-start.sh
 hints:
-  - 'The file is already in the working tree — the merge left the branch version there.'
+  - 'The file is already in the working tree. The merge left the branch version there.'
   - 'There is nothing to edit. Marking the path resolved is the whole resolution.'
   - 'git add keeps it; git rm would confirm the deletion instead.'
 checks:

@@ -435,7 +435,7 @@ every live exam's weights sum to 60.
 | 104.1 Create partitions and filesystems | 2 | `disks-and-filesystems`: `block-devices-and-partitions`, `creating-filesystems`, `swap`; `advanced-storage`: `btrfs` |
 | 104.2 Maintain the integrity of filesystems | 2 | `disks-and-filesystems`: `checking-and-repairing`, `disk-usage` |
 | 104.3 Control mounting and unmounting of filesystems | 3 | `disks-and-filesystems`: `block-devices-and-partitions`, `mounting` |
-| 104.4 Removed | — | (LPI removed it; it was quotas, still taught in disks-and-filesystems: quotas) |
+| 104.4 Removed |  | (LPI removed it; it was quotas, still taught in disks-and-filesystems: quotas) |
 | 104.5 Manage file permissions and ownership | 3 | `users-and-permissions`: `permissions-and-ownership`, `umask-and-defaults`, `special-bits` |
 | 104.6 Create and change hard and symbolic links | 2 | `files-and-directories`: `links-and-inodes` |
 | 104.7 Find system files and place files in the correct location | 2 | `files-and-directories`: `the-filesystem-hierarchy`, `finding-files`, `locating-files` |

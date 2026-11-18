@@ -26,7 +26,7 @@ resources:
 ---
 
 A running total and a moving average are the two things people reach for window functions to get.
-Both are one aggregate over one frame, which the last few lessons have already covered — so this
+Both are one aggregate over one frame, which the last few lessons have already covered, so this
 lesson is mostly about the second half of the job: proving the number is the number you meant.
 
 The fixture is two regions of daily takings over two months, with a gap in the dates and amounts
@@ -88,7 +88,7 @@ check to write first.
 ## Check it against a subquery
 
 The other check is to compute the same column a completely different way and compare. The obvious
-other way is a correlated subquery — for each row, sum every row up to this date:
+other way is a correlated subquery. For each row, sum every row up to this date:
 
 ```console runnable
 $ psql -c "select t.d, t.amt, (select sum(t2.amt) from tx t2 where t2.region = t.region and t2.d <= t.d) as by_subquery, sum(t.amt) over (order by t.d rows between unbounded preceding and current row) as by_window from tx t where t.region = 'a' order by t.d"
@@ -183,7 +183,7 @@ $ psql -c "select d, amt, sum(amt) over (order by d) as running from tx where re
 
 It agrees because region `a` has one row per date, so the `RANGE` default's reach through the peers
 reaches nothing. Take the region filter away and the two dates shared with region `b` become ties,
-and the default starts answering a different question — the frames lesson has that measured in
+and the default starts answering a different question. The frames lesson has that measured in
 detail. Writing `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` costs six words and means the
 query keeps working when the data grows a duplicate.
 
@@ -206,7 +206,7 @@ $ psql -c "select d, amt, count(*) over w as n, max(amt) over w as peak from tx 
 ```
 
 `n` is the row's position, the same number `row_number` gives. `peak` is the best figure so far,
-which is what a *record high* or a drawdown calculation starts from — `amt - max(amt) over w` is how
+which is what a *record high* or a drawdown calculation starts from: `amt - max(amt) over w` is how
 far below the running peak this row sits.
 
 ## The cumulative share
@@ -229,7 +229,7 @@ $ psql -c "select d, amt, sum(amt) over w as running, round(100.0 * sum(amt) ove
 
 The named window `w` gives the numerator and the unnamed `over ()` gives the denominator; both are
 computed in the same pass over the same rows. The last row reads `100.00`, which is the running
-total's check again in another form — a cumulative share that does not end at 100 has a frame or a
+total's check again in another form: a cumulative share that does not end at 100 has a frame or a
 partition that does not match its denominator.
 
 The `100.0` has to be the numeric literal, not `100`. Both of these columns are integers, and
@@ -278,7 +278,7 @@ $ psql -c "select region, d, amt, sum(amt) over (partition by region order by d 
 (10 rows)
 ```
 
-Both regions end on their own total — 1400 and 60, the two numbers the `GROUP BY` gave earlier. That
+Both regions end on their own total: 1400 and 60, the two numbers the `GROUP BY` gave earlier. That
 is the same check as before, now once per partition, and it is the reason to prefer one query with a
 partition over one query per region.
 
@@ -346,8 +346,8 @@ $ psql -c "select d, amt, sum(amt) over w / count(*) over w as by_hand, round(av
 ```
 
 The frame and the divisor are both right; the division is integer division, so every fractional
-answer is truncated towards zero. `116` instead of `116.67`. Cast one side — `sum(amt)::numeric /
-count(*) over w` — or just use `avg`.
+answer is truncated towards zero. `116` instead of `116.67`. Cast one side, `sum(amt)::numeric /
+count(*) over w`, or just use `avg`.
 
 Second, and worse, dividing by the window's *width* instead of the frame's row count:
 
@@ -372,7 +372,7 @@ rows a chart draws at its edges.
 
 ## Centred instead of trailing
 
-The frame above was `1 PRECEDING AND 1 FOLLOWING`, which is a *centred* average — it uses the
+The frame above was `1 PRECEDING AND 1 FOLLOWING`, which is a *centred* average. It uses the
 future. Side by side with its row count:
 
 ```console runnable
@@ -415,8 +415,8 @@ $ psql -c "select d, amt, sum(amt) over (order by d rows between 6 preceding and
 ```
 
 The first four rows agree, because the first four rows are within a week of each other. From January
-31 they diverge completely: `last7rows` is still adding up everything there has ever been — there
-have only ever been seven rows — while `last7days` correctly sees only January 31 itself, then
+31 they diverge completely: `last7rows` is still adding up everything there has ever been (there
+have only ever been seven rows) while `last7days` correctly sees only January 31 itself, then
 January 31 plus February 1, then those two plus February 2. `900` is the honest answer to *how much
 came in over the last seven days* on February 2, and `1400` is the answer to a question nobody
 asked.
@@ -439,7 +439,7 @@ $ psql -c "select date_trunc('month', d)::date as month, sum(amt) as month_total
 
 `sum(sum(amt))` looks wrong and is not: the inner `sum` is the aggregate that `GROUP BY` asks for,
 the outer one is the window over the grouped rows. Both regions are in here, so January is
-`1000 + 30` and February `400 + 30`, and the last running figure is `1460` — the grand total from
+`1000 + 30` and February `400 + 30`, and the last running figure is `1460`, the grand total from
 the top of the lesson. The first lesson of this module has the rule behind it: a window sees the
 grouped rows, so inside a window every column must already be grouped or aggregated.
 
@@ -461,7 +461,7 @@ $ psql -c "select d, amt, round(avg(amt) over w, 2) as running_avg, sum(amt) ove
 (7 rows)
 ```
 
-`running_avg` is the mean of everything so far — `1400 / 7` is `200.00` on the last row. It is not a
+`running_avg` is the mean of everything so far: `1400 / 7` is `200.00` on the last row. It is not a
 moving average, because its frame keeps growing, so it gets less and less sensitive to the newest
 row. A *moving* average needs a frame with a fixed start offset; an *expanding* average is this one.
 Both are useful; calling one by the other's name is how a smoothing bug survives review.
@@ -553,7 +553,7 @@ $ mysql learner -N -B -e "drop table if exists t; create table t (d date, v int)
 2026-01-05	150	500	133.33
 ```
 
-The only differences are cosmetic — SQLite prints `100.0` where MySQL prints `100.00`, because
+The only differences are cosmetic: SQLite prints `100.0` where MySQL prints `100.00`, because
 SQLite's `round` returns a float and prints it as short as it can. MySQL also takes an interval in a
 `RANGE` frame, with its own spelling of the literal:
 

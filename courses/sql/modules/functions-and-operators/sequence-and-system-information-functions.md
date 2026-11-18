@@ -45,7 +45,7 @@ $ psql -c "select nextval('s'), nextval('s'), currval('s'), lastval()"
 (1 row)
 ```
 
-`nextval` advances the counter and returns the new value. `currval` returns the value `nextval` last gave **in this session**, without advancing anything, and `lastval` does the same without naming a sequence — it uses whichever one `nextval` touched most recently.
+`nextval` advances the counter and returns the new value. `currval` returns the value `nextval` last gave **in this session**, without advancing anything, and `lastval` does the same without naming a sequence. It uses whichever one `nextval` touched most recently.
 
 That "in this session" is the whole design. Ask a fresh session:
 
@@ -198,7 +198,7 @@ $ psql -c "select id, item from tickets order by id"
 
 Three rows, highest id 4. That is the gap from the previous section, arriving in real data.
 
-An identity column — the standard-SQL spelling, and the one [[creating-tables]] recommends — uses the same machinery with a stricter door:
+An identity column (the standard-SQL spelling, and the one [[creating-tables]] recommends) uses the same machinery with a stricter door:
 
 ```console runnable
 $ psql -q -c "CREATE TABLE badges (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, who text)"
@@ -255,7 +255,7 @@ $ psql -c "select last_value from pg_sequences where sequencename = 'cs'"
 (1 row)
 ```
 
-Two sessions, two values actually used, and the counter already stands at 20. With a cache above 1 the values a session hands out are still increasing, but across sessions they interleave: a row inserted later can have a lower id than one inserted earlier. If your code sorts by id to mean "in insertion order", a cache breaks it — and so, more quietly, does any concurrent insert. Sort by a timestamp if you mean time.
+Two sessions, two values actually used, and the counter already stands at 20. With a cache above 1 the values a session hands out are still increasing, but across sessions they interleave: a row inserted later can have a lower id than one inserted earlier. If your code sorts by id to mean "in insertion order", a cache breaks it, and so, more quietly, does any concurrent insert. Sort by a timestamp if you mean time.
 
 The default cache is 1, which is why `pg_sequences` showed `cache_size | 1` for `s` and why its values had no holes beyond the rolled-back one.
 
@@ -296,7 +296,7 @@ $ psql -c "insert into tickets (item) values ('after') returning id"
 INSERT 0 1
 ```
 
-Two-argument `setval`, because 100 *has* been used. On an empty table `max(id)` is null and `setval` of null does nothing at all — quietly, with no error — so a script that may run against an empty table wants `coalesce(max(id), 1)` and the three-argument form.
+Two-argument `setval`, because 100 *has* been used. On an empty table `max(id)` is null and `setval` of null does nothing at all (quietly, with no error), so a script that may run against an empty table wants `coalesce(max(id), 1)` and the three-argument form.
 
 That silence is worth knowing in general: `pg_get_serial_sequence` returns null for a column with no sequence, and the sequence functions accept null and return null rather than complaining.
 
@@ -367,7 +367,7 @@ $ psql -tAc "select set_config('statement_timeout', '5s', false), current_settin
 5s|5s
 ```
 
-The third argument is `is_local`: `true` makes the change last until the end of the current transaction, `false` until the end of the session. Being a function rather than a statement, `set_config` can take a computed value and can be called from inside another query — which is how a dotted custom name like `app.user_id` gets set for a row-level security policy to read.
+The third argument is `is_local`: `true` makes the change last until the end of the current transaction, `false` until the end of the session. Being a function rather than a statement, `set_config` can take a computed value and can be called from inside another query, which is how a dotted custom name like `app.user_id` gets set for a row-level security policy to read.
 
 ## pg_typeof and format_type
 
@@ -378,7 +378,7 @@ $ psql -tA -F '|' -c "select pg_typeof(1), pg_typeof(1.0), pg_typeof('a'), pg_ty
 integer|numeric|unknown|text|timestamp with time zone|integer[]|unknown
 ```
 
-Two of those read `unknown`, and that is the real lesson: a bare quoted literal has no type yet. PostgreSQL resolves it from context — the column it is compared against, the function it is passed to — and only falls back to `text` when nothing else decides. The same is true of a bare `null`. When an error message says a function does not exist for your arguments, `pg_typeof` on each argument is the first thing to run.
+Two of those read `unknown`, and that is the real lesson: a bare quoted literal has no type yet. PostgreSQL resolves it from context (the column it is compared against, the function it is passed to) and only falls back to `text` when nothing else decides. The same is true of a bare `null`. When an error message says a function does not exist for your arguments, `pg_typeof` on each argument is the first thing to run.
 
 `format_type` goes the other way, turning a type's internal identifier and modifier back into the name you would write:
 
@@ -430,7 +430,7 @@ $ psql -tA -F '|' -c "select a.attname, pg_get_expr(d.adbin, d.adrelid) from pg_
 id|nextval('t1_id_seq'::regclass)
 ```
 
-`pg_get_expr` is the general one: the catalog stores expressions — defaults, check conditions, index expressions, partition bounds — as a parse tree, and `pg_get_expr` turns that tree back into text given the relation it belongs to. The default above is the `nextval` call `serial` installed, read straight out of the catalog.
+`pg_get_expr` is the general one: the catalog stores expressions (defaults, check conditions, index expressions, partition bounds) as a parse tree, and `pg_get_expr` turns that tree back into text given the relation it belongs to. The default above is the `nextval` call `serial` installed, read straight out of the catalog.
 
 For functions there are four:
 
@@ -452,7 +452,7 @@ $ psql -c "select pg_get_functiondef('add2'::regproc)"
 (1 row)
 ```
 
-`pg_get_function_identity_arguments` is the one to use when building a `DROP FUNCTION` statement, because it omits default values and `OUT` parameters — exactly the list that identifies an overload.
+`pg_get_function_identity_arguments` is the one to use when building a `DROP FUNCTION` statement, because it omits default values and `OUT` parameters, exactly the list that identifies an overload.
 
 ## Names, privileges and comments
 
@@ -470,7 +470,7 @@ $ psql -tA -F '|' -c "select has_table_privilege('t1','select'), has_table_privi
 t|t|t|t
 ```
 
-These answer the question an application actually has — "may I do this?" — including privileges inherited through roles, which reading `pg_class.relacl` by hand would miss.
+These answer the question an application actually has ("may I do this?"), including privileges inherited through roles, which reading `pg_class.relacl` by hand would miss.
 
 ```console runnable
 $ psql -tA -F '|' -c "select obj_description('t1'::regclass, 'pg_class'), col_description('t1'::regclass, 2)"
@@ -484,7 +484,7 @@ $ psql -tA -F '|' -c "select catcode, catdesc from pg_get_keywords() where word 
 R|reserved
 ```
 
-`pg_get_keywords()` lists every word this server treats as a keyword and how reserved each one is — the authoritative answer to "do I have to quote this column name", for this exact version.
+`pg_get_keywords()` lists every word this server treats as a keyword and how reserved each one is: the authoritative answer to "do I have to quote this column name", for this exact version.
 
 ## The other two engines
 
@@ -510,7 +510,7 @@ $ mysql learner -N -B -e "drop table if exists t; create table t (id int auto_in
 1
 ```
 
-Two rows inserted, and `LAST_INSERT_ID()` returns **1** — the *first* id the statement generated, not the last. SQLite's `last_insert_rowid()` returned 2, the last. PostgreSQL sidesteps the question by returning every id with `RETURNING`, which is why that is the form to reach for in portable code.
+Two rows inserted, and `LAST_INSERT_ID()` returns **1**, the *first* id the statement generated, not the last. SQLite's `last_insert_rowid()` returned 2, the last. PostgreSQL sidesteps the question by returning every id with `RETURNING`, which is why that is the form to reach for in portable code.
 
 The gap after a rollback is universal:
 
@@ -533,7 +533,7 @@ MySQL's `user()` is who connected and `current_user()` is the account row the se
 id: seq-currval-session
 question: "A fresh session runs `select currval('s')` and gets 'currval of sequence s is not yet defined in this session'. What is the correct reading?"
 options:
-  - text: "currval reports this session's own last nextval, so a session that has not called nextval has nothing to report — that scoping is what makes it safe after an insert"
+  - text: "currval reports this session's own last nextval, so a session that has not called nextval has nothing to report: that scoping is what makes it safe after an insert"
     correct: true
   - text: "The sequence has never been used by anyone and must be primed with setval"
   - text: "currval needs a transaction; it works inside BEGIN"
@@ -545,9 +545,9 @@ explain: "currval is per-session by design: another session's nextval can never 
 id: seq-setval-forms
 question: "After `setval('s', 100)` and after `setval('s', 100, false)`, what does the next nextval return?"
 options:
-  - text: "101 and 100 — the two-argument form means 100 was already used, the false flag means 100 is still to be handed out"
+  - text: "101 and 100: the two-argument form means 100 was already used, the false flag means 100 is still to be handed out"
     correct: true
-  - text: "100 and 101 — the flag advances the counter by one"
+  - text: "100 and 101: the flag advances the counter by one"
   - text: "101 in both cases; the third argument only controls logging"
   - text: "100 in both cases; setval always sets the next value"
 explain: "setval(seq, n) says n was the last value used, so the next is n+1. setval(seq, n, false) says n has not been used, so the next is n. Getting them backwards gives exactly one duplicate-key error, on the first insert after an import."
@@ -569,7 +569,7 @@ explain: "If nextval were transactional every session wanting an id would wait o
 id: seq-cache-order
 question: "A sequence has `cache 10`. Session A takes id 1 and session B takes id 11. Session B commits first. What has gone wrong if the application sorts by id to show newest rows first?"
 options:
-  - text: "Nothing is broken in the database — with a cache, ids across sessions do not follow commit order, so sorting by id is not sorting by time"
+  - text: "Nothing is broken in the database: with a cache, ids across sessions do not follow commit order, so sorting by id is not sorting by time"
     correct: true
   - text: "Session A's block was corrupted and must be resynced with setval"
   - text: "The cache must be a multiple of the number of sessions"
@@ -581,10 +581,10 @@ explain: "Each session reserves a block and hands values out from it, so the glo
 id: seq-resync
 question: "An import inserted rows with explicit ids up to 100 while the sequence sat at 5. Which resync is correct, and what breaks it?"
 options:
-  - text: "`setval(pg_get_serial_sequence(t, c), (select max(id) from t))` — and it silently does nothing on an empty table, because max is null"
+  - text: "`setval(pg_get_serial_sequence(t, c), (select max(id) from t))`, and it silently does nothing on an empty table, because max is null"
     correct: true
-  - text: "`setval(pg_get_serial_sequence(t, c), (select max(id) from t), false)` — the false flag is required after an import"
-  - text: "`alter sequence … restart with 100` — setval cannot move a sequence forwards"
+  - text: "`setval(pg_get_serial_sequence(t, c), (select max(id) from t), false)`: the false flag is required after an import"
+  - text: "`alter sequence … restart with 100`: setval cannot move a sequence forwards"
   - text: "`select nextval(…)` in a loop until it passes the maximum id"
 explain: "Two-argument setval is right because the maximum id HAS been used. The trap is an empty table: max(id) is null, setval of null returns null and changes nothing, with no error. Write coalesce(max(id), 1) and the three-argument form if the script may run against an empty table."
 ```
@@ -593,7 +593,7 @@ explain: "Two-argument setval is right because the maximum id HAS been used. The
 id: info-unknown-type
 question: "`pg_typeof('a')` reports `unknown` while `pg_typeof('a'::text)` reports `text`. What is `unknown`?"
 options:
-  - text: "A literal that has not been resolved yet — PostgreSQL decides its type from context, falling back to text only when nothing else does"
+  - text: "A literal that has not been resolved yet: PostgreSQL decides its type from context, falling back to text only when nothing else does"
     correct: true
   - text: "An error value meaning the parser failed on that literal"
   - text: "A type for values the current user may not see"
@@ -605,7 +605,7 @@ explain: "A bare quoted literal, and a bare null, have no type until something g
 id: info-pg-get
 question: "You need to script a DROP for an overloaded function. Which function gives the right argument list, and why that one?"
 options:
-  - text: "pg_get_function_identity_arguments — it omits default values and OUT parameters, which is exactly the list that identifies one overload"
+  - text: "pg_get_function_identity_arguments: it omits default values and OUT parameters, which is exactly the list that identifies one overload"
     correct: true
   - text: "pg_get_function_arguments, because it is the complete signature"
   - text: "pg_get_functiondef, parsed for the text between the parentheses"
@@ -641,7 +641,7 @@ goal: |
      For `b`, run `setval('batch', 50, false)` and then `nextval`.
   4. Restart the sequence at 1, then write `rollback.txt`: three lines, the value from a plain
      `nextval`, the value from a `nextval` inside a transaction that is rolled back, and the value
-     from the next plain `nextval` — showing that the rolled-back value is not handed out again.
+     from the next plain `nextval`, showing that the rolled-back value is not handed out again.
 folder: /home/learner/lab/functions-and-operators/sequences
 setup: |
   mkdir -p /home/learner/lab/functions-and-operators/sequences
@@ -752,7 +752,7 @@ goal: |
      `now()` and `array[1,2]`.
   3. Write `setting.txt`: one line, `a|b|c`, holding the result of
      `set_config('statement_timeout', '5s', false)`, then `current_setting('statement_timeout')`,
-     then whether `current_setting('nosuch.setting', true)` is null — all in one statement, since
+     then whether `current_setting('nosuch.setting', true)` is null, all in one statement, since
      the setting lasts only for the session that set it.
   4. Write `defs.txt`: two lines, the `pg_get_indexdef` of the table's primary-key index and the
      `pg_get_constraintdef` of its primary-key constraint.

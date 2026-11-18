@@ -36,9 +36,9 @@ resources:
 
 ## Two helpers in the box
 
-Git comes with two credential helpers, and they are honest about what they are. `store` writes credentials to a file in plain text. `cache` keeps them in the memory of a small daemon that forgets them after a while. Neither encrypts anything, neither asks the operating system for help, and both exist because the alternative — typing a token on every push — is worse.
+Git comes with two credential helpers, and they are honest about what they are. `store` writes credentials to a file in plain text. `cache` keeps them in the memory of a small daemon that forgets them after a while. Neither encrypts anything, neither asks the operating system for help, and both exist because the alternative (typing a token on every push) is worse.
 
-Everything else you are likely to use is somebody else's helper: the macOS keychain helper, the Windows credential manager, `libsecret` on a Linux desktop, a cloud provider's own. Those are the subject of the next lesson. These two are worth knowing first because they are always available, they are the fallback when a desktop helper is not running, and — being a file and a daemon — you can look straight at what they are doing.
+Everything else you are likely to use is somebody else's helper: the macOS keychain helper, the Windows credential manager, `libsecret` on a Linux desktop, a cloud provider's own. Those are the subject of the next lesson. These two are worth knowing first because they are always available, they are the fallback when a desktop helper is not running, and, being a file and a daemon, you can look straight at what they are doing.
 
 As before, nothing here goes near a network. The host is invented, the passwords are invented, and `git credential approve` is how a credential gets saved without a server being involved.
 
@@ -57,7 +57,7 @@ drwxr-xr-x 2 learner learner 4096 Oct 20 09:55 ../cache
 $ git config get credential.helper
 ```
 
-Three things in the lab folder. `book` is the repository. `askpass` stands in for a password prompt. `cache` is an empty directory for a socket, and it was created with ordinary permissions — `drwxr-xr-x` — which will matter shortly.
+Three things in the lab folder. `book` is the repository. `askpass` stands in for a password prompt. `cache` is an empty directory for a socket, and it was created with ordinary permissions (`drwxr-xr-x`), which will matter shortly.
 
 ## Writing credentials to a file
 
@@ -86,11 +86,11 @@ password=labpass
 
 `git credential approve` sends the `store` operation, and the helper writes a line. Two things in that output deserve a moment.
 
-The file's mode is `-rw-------`. The helper creates it with owner-only permissions, and that is the entire protection: no encryption, no key, no prompt. Anyone who can read the file — you, root, a backup, a misconfigured sync tool, a process running as you — has the password.
+The file's mode is `-rw-------`. The helper creates it with owner-only permissions, and that is the entire protection: no encryption, no key, no prompt. Anyone who can read the file (you, root, a backup, a misconfigured sync tool, a process running as you) has the password.
 
 The line itself is a URL: `https://day:labpass@yard.example`. The username and the password are the URL's credential part, so a password containing a `/`, a `@` or a `#` is percent-encoded here and decoded on the way back out. That format is also why the file is easy to write by hand, and why doing so is a bad idea: a typo produces a line Git skips without comment.
 
-Filling then finds it. The `GIT_TERMINAL_PROMPT=0` is there to prove the point — if the answer had not come from the file, the command would have failed instead of printing a password.
+Filling then finds it. The `GIT_TERMINAL_PROMPT=0` is there to prove the point: if the answer had not come from the file, the command would have failed instead of printing a password.
 
 One small thing about the path. The value was quoted, so the shell left the `~` alone and the configuration file holds a literal `~/lab/...`. The helper expands it itself, which is why a `credential.helper` written this way works for every user who inherits the setting.
 
@@ -128,9 +128,9 @@ fatal: could not read Username for 'https://yard.example': terminal prompts disa
 
 The second `approve` prepends a line: the file is searched from the top, so the most recently stored credential for a host wins. `reject` sends `erase`, and the helper rewrites the file without the matching line. What is left is the other host's entry, untouched.
 
-The last command shows the consequence: `yard.example` has no entry any more, so the request cannot be completed without asking, and asking is forbidden. That failure is the one you want after rotating a token — the old line must go, or the helper keeps handing back a password the server no longer accepts.
+The last command shows the consequence: `yard.example` has no entry any more, so the request cannot be completed without asking, and asking is forbidden. That failure is the one you want after rotating a token: the old line must go, or the helper keeps handing back a password the server no longer accepts.
 
-A line matches a request when the protocol, the host and — if the request carries them — the port, the username and the path all agree. A stored line that carries a path still matches a request without one, so an entry written while `credential.useHttpPath` was on keeps answering after you turn it off.
+A line matches a request when the protocol, the host and, if the request carries them, the port, the username and the path all agree. A stored line that carries a path still matches a request without one, so an entry written while `credential.useHttpPath` was on keeps answering after you turn it off.
 
 ## Where it writes when you do not say
 
@@ -187,7 +187,7 @@ fatal: The permissions on your socket directory are too loose; other
 users may be able to read your cached credentials.
 ```
 
-A Unix socket is guarded by the permissions of the directory holding it, so a directory anybody can enter is a cache anybody can query. Git checks before it starts, refuses, and tells you the exact command to run. `chmod 0700` on the directory, and the second attempt starts the daemon and leaves a socket behind — `srwxr-xr-x`, the leading `s` marking it as a socket rather than a file.
+A Unix socket is guarded by the permissions of the directory holding it, so a directory anybody can enter is a cache anybody can query. Git checks before it starts, refuses, and tells you the exact command to run. `chmod 0700` on the directory, and the second attempt starts the daemon and leaves a socket behind: `srwxr-xr-x`, the leading `s` marking it as a socket rather than a file.
 
 You will usually never see this, because the default socket lives in `~/.cache/git/credential/` and Git creates that directory itself, with mode 0700. The refusal is what you get when you point `--socket` at a directory that already existed with ordinary permissions, which is exactly what happens when a setup script, a restored backup or a shared home directory made it for you.
 
@@ -223,13 +223,13 @@ $ printf "protocol=https\nhost=yard.example\n\n" | GIT_TERMINAL_PROMPT=0 git cre
 fatal: could not read Username for 'https://yard.example': terminal prompts disabled
 ```
 
-The first request is a hit: username and password come back with no prompt and no file anywhere. The second is for a host the daemon never heard of, and it is a miss — the helper answers nothing, Git falls through to asking, and asking is forbidden.
+The first request is a hit: username and password come back with no prompt and no file anywhere. The second is for a host the daemon never heard of, and it is a miss: the helper answers nothing, Git falls through to asking, and asking is forbidden.
 
 Then `reject` sends `erase`, and the entry is gone before its timeout. This is the same shape as the store helper, which is the point of the protocol: the two helpers behave identically from the outside and differ only in where the answer lives.
 
 ## Expiry
 
-`--timeout` is how long an entry lives, in seconds. The default is 900 — fifteen minutes.
+`--timeout` is how long an entry lives, in seconds. The default is 900, fifteen minutes.
 
 ```console runnable
 $ git config set --local credential.helper "cache --timeout 1 --socket ~/lab/configuration-and-credentials/saved/cache/socket"
@@ -267,9 +267,9 @@ total 0
 $ git credential-cache --socket ~/lab/configuration-and-credentials/saved/cache/socket exit
 ```
 
-`git credential-cache exit` tells it to stop; it removes the socket on the way out, and the credentials it held are gone with the process. Running the command again, with nothing listening, prints nothing and succeeds — it is safe in a script and safe to type twice, which matters because the command you want at the end of a shared session should never be one that fails noisily when it has already been run.
+`git credential-cache exit` tells it to stop; it removes the socket on the way out, and the credentials it held are gone with the process. Running the command again, with nothing listening, prints nothing and succeeds: it is safe in a script and safe to type twice, which matters because the command you want at the end of a shared session should never be one that fails noisily when it has already been run.
 
-Note what is being named. The helper configured in `credential.helper` is `cache`, but the command you type is `git credential-cache` — the helper invoked directly, with the same `--socket` so it finds the right daemon. A cache started under a different socket path is a different cache, and it will not hear this.
+Note what is being named. The helper configured in `credential.helper` is `cache`, but the command you type is `git credential-cache`, the helper invoked directly, with the same `--socket` so it finds the right daemon. A cache started under a different socket path is a different cache, and it will not hear this.
 
 ```quiz
 id: saved-cache-exit
@@ -285,7 +285,7 @@ explain: "That is what makes it safe at the end of a script, where you cannot kn
 
 ## Both at once
 
-`credential.helper` holds a list, so the two can be chained — which is the arrangement most machines with a store helper actually want.
+`credential.helper` holds a list, so the two can be chained, which is the arrangement most machines with a store helper actually want.
 
 ```console runnable
 $ rm -f ../creds
@@ -316,7 +316,7 @@ password=labpass
 
 The cache is first and the store second. `approve` reaches both, so the credential is now in memory and on disk. Shut the daemon down and the request still succeeds: the cache misses, Git moves on to the store, and the file answers.
 
-That is the pattern worth keeping. The slow or awkward helper — a file on a network share, a keychain that prompts, a cloud helper that makes a request — goes last, and the cache in front of it absorbs the repeated questions a single `git push` can produce. Reverse the order and the cache is never consulted before the thing it was meant to spare you.
+That is the pattern worth keeping. The slow or awkward helper (a file on a network share, a keychain that prompts, a cloud helper that makes a request) goes last, and the cache in front of it absorbs the repeated questions a single `git push` can produce. Reverse the order and the cache is never consulted before the thing it was meant to spare you.
 
 ## Where that leaves the lab
 
@@ -361,7 +361,7 @@ goal: |
 
   Save two credentials with it: `day` / `labpass` for `https://yard.example`, and then `night` / `labpass2` for `https://other.example`.
 
-  Then write `../mode.txt` with the first ten characters of the long listing of `../creds` — the file's type and permissions and nothing else.
+  Then write `../mode.txt` with the first ten characters of the long listing of `../creds`: the file's type and permissions and nothing else.
 hints:
   - 'The value of `credential.helper` is a command, so `store --file <path>` is one string.'
   - 'A credential is saved by sending it to `git credential approve` on standard input.'
@@ -400,7 +400,7 @@ goal: |
 
   The password for `https://yard.example` no longer works. Remove that credential, and only that one, using Git rather than a text editor.
 
-  Then write `../left.txt` with the result of asking for `https://yard.example` again with the terminal forbidden — ordinary output and complaints alike — so the file records that nothing answers for it any more.
+  Then write `../left.txt` with the result of asking for `https://yard.example` again with the terminal forbidden (ordinary output and complaints alike) so the file records that nothing answers for it any more.
 hints:
   - 'The command that removes a credential is `git credential reject`, and it reads the credential on standard input.'
   - 'Erasing needs enough of the credential to find the line: the protocol, the host and the username.'
@@ -482,7 +482,7 @@ goal: |
 
   Make the `cache` directory fit to hold a socket first.
 
-  Save `day` / `labpass` for `https://yard.example` once, so that both helpers receive it. Then shut the daemon down and write `../survived.txt` with the complete request filled with the terminal forbidden — which can now only have come from the file.
+  Save `day` / `labpass` for `https://yard.example` once, so that both helpers receive it. Then shut the daemon down and write `../survived.txt` with the complete request filled with the terminal forbidden, which can now only have come from the file.
 hints:
   - '`git config set --local --append` adds a second value rather than replacing the first.'
   - 'Saving with `git credential approve` reaches every helper in the list, not just the first.'

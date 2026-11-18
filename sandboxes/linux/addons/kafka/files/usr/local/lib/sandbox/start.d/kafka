@@ -1,0 +1,16 @@
+#!/bin/sh
+# The course's Kafka node, started with the machine: a lesson about topics should find a broker
+# answering, and the lessons about starting one stop it first. It runs as the learner with a 256 MB
+# heap (the default 1 GB does not fit beside the rest of the lab). Already running is not a
+# failure: a reset runs this again.
+set -u
+up() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; }
+# root at boot and in the reset; the learner when klab brings the node back after a cluster
+as_learner() { if [ "$(id -u)" = 0 ]; then runuser -u learner -- "$@"; else "$@"; fi; }
+if ! pgrep -f 'kafka\.Kafka /etc/kafka/server.properties' >/dev/null; then
+  as_learner env LOG_DIR=/var/log/kafka KAFKA_HEAP_OPTS="-Xmx256m -Xms256m" \
+    /opt/kafka/bin/kafka-server-start.sh -daemon /etc/kafka/server.properties
+fi
+# the next lesson's first command should find it answering
+i=0
+until up || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done

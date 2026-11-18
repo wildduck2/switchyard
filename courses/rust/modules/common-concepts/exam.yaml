@@ -482,7 +482,7 @@ questions:
     explain: "Shebang removal looks at the token after the `#!`. A `[` makes it an inner attribute; anything else makes it a shebang, and a line break between the two changes nothing."
 
   - id: e-bom-position
-    question: "A file has the bytes `ef bb bf` — a byte order mark — in front of its second line. What does rustc do?"
+    question: "A file has the bytes `ef bb bf`, a byte order mark, in front of its second line. What does rustc do?"
     options:
       - text: "It stops with an unknown start of token error at that column"
         correct: true
@@ -499,7 +499,7 @@ questions:
       - "`include!`, which only reads the file as items"
       - Both, since the transformations apply to the file named on the command line only
       - Neither, since both read the file the same way
-    explain: "`include!` applies byte order mark removal, CRLF normalization and — at item position — shebang removal. `include_str!` and `include_bytes!` hand over the file as it is."
+    explain: "`include!` applies byte order mark removal, CRLF normalization and, at item position, shebang removal. `include_str!` and `include_bytes!` hand over the file as it is."
 
 practical:
   intro: Starting resets the sandbox, which empties `~/lab`. The checks build your packages without a network, as the lessons' checks did.

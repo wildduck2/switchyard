@@ -138,7 +138,7 @@ Asking what a push is adding is harder than it looks, and getting it wrong is th
 
 For a branch that already exists, `$old..$new` is exactly right: the commits reachable from the new tip and not from the old one.
 
-For a branch that does not exist yet, `$old` is forty zeros and there is nothing to subtract from. Writing `$new` alone would list the entire history, so the first push of a new branch would be checked against every commit ever made, and would fail on the first one that predates the policy. `$new --not --all` is the fix: everything on the new branch that is not already reachable from some reference the server holds. Push a branch made of commits the server already has and the list is empty, which is correct — nothing is arriving.
+For a branch that does not exist yet, `$old` is forty zeros and there is nothing to subtract from. Writing `$new` alone would list the entire history, so the first push of a new branch would be checked against every commit ever made, and would fail on the first one that predates the policy. `$new --not --all` is the fix: everything on the new branch that is not already reachable from some reference the server holds. Push a branch made of commits the server already has and the list is empty, which is correct: nothing is arriving.
 
 Rule two sits in the middle of that. `git merge-base --is-ancestor A B` answers with its exit status alone: zero when `A` is an ancestor of `B`, one when it is not. If the old tip is not an ancestor of the new one, the push is a rewind or a rewrite, and the reference is refused before any commit is looked at.
 
@@ -216,7 +216,7 @@ error: failed to push some refs to '../server.git'
 
 `[remote rejected] main -> main (pre-receive hook declined)` is Git's half of it; the lines above are the hook's. Everything the hook wrote to standard error came back with `remote:` in front, which is the only channel a server has for talking to a person.
 
-Nothing moved. The commit is still in the local repository, which is the right outcome — the work is not lost, it is just not published.
+Nothing moved. The commit is still in the local repository, which is the right outcome: the work is not lost, it is just not published.
 
 Rewording it is enough.
 
@@ -289,7 +289,7 @@ error: failed to push some refs to '../server.git'
 $ git reset -q --hard origin/main
 ```
 
-`f54fed0 is not an ancestor of d6877a6` is `git merge-base --is-ancestor` reporting through the hook. The force did get as far as the hook — `--force` is a conversation between the client and `receive-pack`, and the hook runs after that conversation has already been settled.
+`f54fed0 is not an ancestor of d6877a6` is `git merge-base --is-ancestor` reporting through the hook. The force did get as far as the hook: `--force` is a conversation between the client and `receive-pack`, and the hook runs after that conversation has already been settled.
 
 ## Rule one: deletion
 
@@ -328,7 +328,7 @@ To ../server.git
  * [new branch]      main -> copy
 ```
 
-The second push is the interesting one. `copy` is a brand new reference, so `$old` is zeros and the range is `$new --not --all` — and because every commit on it is already reachable from `main`, that range is empty. No commits were checked, and the push was allowed. A reference pointing at history the server already trusts is not new work.
+The second push is the interesting one. `copy` is a brand new reference, so `$old` is zeros and the range is `$new --not --all`, and because every commit on it is already reachable from `main`, that range is empty. No commits were checked, and the push was allowed. A reference pointing at history the server already trusts is not new work.
 
 ## The same rules on the client
 
@@ -429,7 +429,7 @@ pre-commit
 
 Three branches on the server, four commits on `main`, every one of them with a subject the policy accepts and none of them touching `release/`. The hook refused six pushes to get there, and wrote nothing on any of them.
 
-The same shape appears again on a hosted service, where the hooks are a web form rather than a script and the rules are called branch protection. What changes is who writes the script, not what it does. That is [[hosted-project-workflows]]. The settings that cover the simpler rules without a hook at all — refusing rewinds, refusing deletions — live with the rest of the server's configuration, in [[hosting-and-transports]].
+The same shape appears again on a hosted service, where the hooks are a web form rather than a script and the rules are called branch protection. What changes is who writes the script, not what it does. That is [[hosted-project-workflows]]. The settings that cover the simpler rules without a hook at all (refusing rewinds, refusing deletions) live with the rest of the server's configuration, in [[hosting-and-transports]].
 
 ## Practice
 

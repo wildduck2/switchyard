@@ -1,7 +1,7 @@
 ---
 id: jetbrains-and-sublime
 title: "JetBrains IDEs and Sublime Text"
-summary: "IntelliJ, PyCharm, WebStorm, PhpStorm, RubyMine and Sublime Merge give Git operations their own names — Shelve, Update Project, Annotate, Fixup — and the names are the only part that is theirs. This lesson runs each one as the command it is, against a local bare remote: `git stash` for the shelf and a patch file for the same job, `git fetch` plus `git rebase @{u}` for Update Project, `git push --force-with-lease` for the force-push checkbox, `git blame` and `git log -L` for Annotate and Show History for Selection, and `git commit --fixup` with `git rebase --autosquash` for the fixup button."
+summary: "IntelliJ, PyCharm, WebStorm, PhpStorm, RubyMine and Sublime Merge give Git operations their own names (Shelve, Update Project, Annotate, Fixup) and the names are the only part that is theirs. This lesson runs each one as the command it is, against a local bare remote: `git stash` for the shelf and a patch file for the same job, `git fetch` plus `git rebase @{u}` for Update Project, `git push --force-with-lease` for the force-push checkbox, `git blame` and `git log -L` for Annotate and Show History for Selection, and `git commit --fixup` with `git rebase --autosquash` for the fixup button."
 minutes: 100
 objectives:
   - "Shelve work with `git stash push -u -m` and inspect it with `git stash show`"
@@ -53,7 +53,7 @@ $ git status --short --branch
 
 Three directories: a bare repository standing in for the server, a second clone standing in for a teammate, and `work`, which is yours.
 
-`work` is in the state an IDE's version-control panel usually finds: one commit ahead of the remote, one file modified, one file untracked, and — although the panel does not know it yet — one commit behind as well. Every operation in this lesson starts from here.
+`work` is in the state an IDE's version-control panel usually finds: one commit ahead of the remote, one file modified, one file untracked, and, although the panel does not know it yet, one commit behind as well. Every operation in this lesson starts from here.
 
 The names change between editors. JetBrains calls the panel Commit and the stash a Shelf; Sublime Merge calls them Changes and Stashes; Visual Studio calls a shelf a Stash too. What they run is the same half-dozen commands, and knowing which is which is what lets you fix things when the panel reports something unhelpful.
 
@@ -115,7 +115,7 @@ Shelve, in JetBrains' wording, is `git stash push`. The two options that matter 
 
 After the push, short status is empty: both the modified file and the untracked one are gone from the working tree and held in the stash.
 
-Now the trap. `git stash show` reports only the tracked part — one file, one line. The untracked file is in the stash entry but not in that summary unless you ask with `-u`, and then both appear. If you have ever restored a shelf and found a file missing, this is why: it was never missing, it was never shown.
+Now the trap. `git stash show` reports only the tracked part: one file, one line. The untracked file is in the stash entry but not in that summary unless you ask with `-u`, and then both appear. If you have ever restored a shelf and found a file missing, this is why: it was never missing, it was never shown.
 
 `git stash pop` restores everything and drops the entry, printing a full status as it goes. [[undo-and-recovery]] covers the rest of the stash commands, including what to do when a pop conflicts.
 
@@ -145,7 +145,7 @@ $ rm -f ../shelf.patch
 
 A shelf is only a saved diff, and you can make one with the tools you already have: `git diff` into a file, `git restore` to clean the tree, `git apply` to put it back.
 
-The two forms are good at different things. A stash is a commit object inside your repository, safe from a stray `rm`, listed by `git stash list`, and able to carry untracked files. A patch file is an ordinary file you can read, edit, email, attach to a ticket or apply to a different clone, and that is exactly what JetBrains' shelf actually is on disk — a patch under the project's configuration directory, which is why a shelf can be shared and a stash cannot.
+The two forms are good at different things. A stash is a commit object inside your repository, safe from a stray `rm`, listed by `git stash list`, and able to carry untracked files. A patch file is an ordinary file you can read, edit, email, attach to a ticket or apply to a different clone, and that is exactly what JetBrains' shelf actually is on disk: a patch under the project's configuration directory, which is why a shelf can be shared and a stash cannot.
 
 Use the stash when the work is yours and temporary. Use the patch when it has to travel.
 
@@ -184,9 +184,9 @@ JetBrains' Update Project is two or three commands in a trench coat, and the dia
 
 First the shelf, because neither a rebase nor a merge will run with a dirty working tree. The IDE does this silently and tells you afterwards; doing it yourself means you choose the message.
 
-Then `git fetch`, which updates `origin/main` and touches nothing else. Short status now reports both numbers — ahead 1, behind 1 — and those two numbers are the whole status bar. The two log ranges spell them out: `HEAD..@{u}` is what is coming in, `@{u}..HEAD` is what is going out. `@{u}` is the upstream of the current branch, which is why neither command had to name a remote.
+Then `git fetch`, which updates `origin/main` and touches nothing else. Short status now reports both numbers (ahead 1, behind 1) and those two numbers are the whole status bar. The two log ranges spell them out: `HEAD..@{u}` is what is coming in, `@{u}..HEAD` is what is going out. `@{u}` is the upstream of the current branch, which is why neither command had to name a remote.
 
-Then `git rebase @{u}`, which is Update Project with the rebase option: your local commit is replayed on top of the fetched one, and the branch is ahead 1 again with nothing behind. The merge option would have been `git merge @{u}`, and the difference is the one from [[remotes-and-collaboration]] — a rebase gives you a straight line and new commit ids, a merge gives you a merge commit and keeps the old ones.
+Then `git rebase @{u}`, which is Update Project with the rebase option: your local commit is replayed on top of the fetched one, and the branch is ahead 1 again with nothing behind. The merge option would have been `git merge @{u}`, and the difference is the one from [[remotes-and-collaboration]]: a rebase gives you a straight line and new commit ids, a merge gives you a merge commit and keeps the old ones.
 
 ## Push, and the force checkbox
 
@@ -222,7 +222,7 @@ $ git status --short --branch
 
 The push dialog has a Force push option, and it is worth knowing exactly which command it runs, because there are two.
 
-First an ordinary push, which fast-forwards the remote and leaves the branch level with it. Then an amend — rewording the commit — and a second push, which is refused. Read the refusal carefully: the tip of your branch is *behind* its remote counterpart, because the remote holds a commit your branch no longer contains. Git's hint suggests `git pull`, which here would be wrong advice; you did not fall behind, you replaced something.
+First an ordinary push, which fast-forwards the remote and leaves the branch level with it. Then an amend, rewording the commit, and a second push, which is refused. Read the refusal carefully: the tip of your branch is *behind* its remote counterpart, because the remote holds a commit your branch no longer contains. Git's hint suggests `git pull`, which here would be wrong advice; you did not fall behind, you replaced something.
 
 `--force-with-lease` is the right answer, and the lease is the point. Plain `--force` says overwrite whatever is there. `--force-with-lease` says overwrite it only if it is still the commit I last saw, which is the difference between replacing your own history and silently deleting a teammate's. The `--dry-run` first is a cheap habit: it prints the same `forced update` line without doing anything.
 
@@ -257,13 +257,13 @@ $ git log --oneline -S "delta" -- core.txt
 f87aa87 a fourth line upstream
 ```
 
-Annotate — the column of names an editor can show in the gutter — is `git blame`. `-L` limits it to a range of lines, which is what the editor does when you annotate a selection rather than a file.
+Annotate (the column of names an editor can show in the gutter) is `git blame`. `-L` limits it to a range of lines, which is what the editor does when you annotate a selection rather than a file.
 
 The caret before the first three commit ids means the line comes from a boundary commit, the oldest commit in the range being examined. Without a range limit that is the root commit.
 
 `--line-porcelain` is the machine-readable form, one block of headers per line, and it is what an editor actually parses: the full object id, the author, the mail address, the timestamp and the zone, then the line itself. If you are writing a tool that puts names in a gutter, this is the input.
 
-Show History for Selection is a different command: `git log -L <start>,<end>:<file>` walks the history of one range rather than one file, following it as the surrounding lines move. It prints a commit and the diff of that range in each one. And `git log -S` is the other search worth knowing — it finds the commits where the number of occurrences of a string changed, which is how you find where something was introduced rather than where it was last touched.
+Show History for Selection is a different command: `git log -L <start>,<end>:<file>` walks the history of one range rather than one file, following it as the surrounding lines move. It prints a commit and the diff of that range in each one. And `git log -S` is the other search worth knowing: it finds the commits where the number of occurrences of a string changed, which is how you find where something was introduced rather than where it was last touched.
 
 ## The fixup button
 
@@ -296,11 +296,11 @@ $ git show --stat --oneline HEAD | head -4
 
 Sublime Merge has a Fixup option on a commit; JetBrains has Fixup Commit in the log's context menu. Both write a commit whose message is `fixup!` followed by the subject of the commit it belongs to.
 
-That is all `git commit --fixup <commit>` does — the staged change becomes a commit with a marker in its title. Nothing is rewritten yet; the log shows two commits, and the marked one is deliberately ugly so that you notice it before publishing.
+That is all `git commit --fixup <commit>` does: the staged change becomes a commit with a marker in its title. Nothing is rewritten yet; the log shows two commits, and the marked one is deliberately ugly so that you notice it before publishing.
 
 The rewrite is `git rebase --autosquash`, which reads those markers, moves each fixup directly after the commit it names, and changes its action from pick to fixup so that its message disappears into the one above. `GIT_SEQUENCE_EDITOR=:` here runs the rebase without stopping to show you the todo list, which is what the editor's button does; leaving it out lets you review the plan first.
 
-The result is one commit again, carrying both changes, with the fixup's message gone — `git show --stat` confirms the single line the pair of commits amounted to.
+The result is one commit again, carrying both changes, with the fixup's message gone. `git show --stat` confirms the single line the pair of commits amounted to.
 
 ## Unshelve
 
@@ -340,7 +340,7 @@ delta
 
 The shelf is still there from the update, two rewrites ago, and popping it works anyway: Git merges the saved diff into the current file rather than replacing it, so the change to line two lands on top of a file that has since gained a fourth line. `Auto-merging core.txt` is the stash doing a three-way merge, and it can conflict like any other.
 
-That is the last of the panel. Shelve, update, push, annotate, fixup, unshelve — six buttons, nine commands, no magic.
+That is the last of the panel. Shelve, update, push, annotate, fixup, unshelve: six buttons, nine commands, no magic.
 
 ## What the manual says
 
@@ -387,9 +387,9 @@ $ MANWIDTH=78 git help rebase 2>/dev/null | col -bx | sed -n "/^       --autosqu
 
 Five passages.
 
-`git-stash(1)` on `push`: save your local modifications to a new stash entry and roll them back to HEAD, in the working tree and in the index. Note that both are rolled back — a stash takes the staged state too, and restores it as unstaged unless you ask otherwise.
+`git-stash(1)` on `push`: save your local modifications to a new stash entry and roll them back to HEAD, in the working tree and in the index. Note that both are rolled back: a stash takes the staged state too, and restores it as unstaged unless you ask otherwise.
 
-`git-push(1)` on `--force-with-lease`, first the rule — Git normally refuses to update a remote ref that is not an ancestor of the local one, and this option overrides that restriction only if the current value of the remote ref is the expected value — and then the reasoning, which is the clearest paragraph in the manual on why plain `--force` is dangerous: if somebody else built on top of your original history while you were rebasing, blindly pushing with `--force` will lose their work.
+`git-push(1)` on `--force-with-lease`, first the rule (Git normally refuses to update a remote ref that is not an ancestor of the local one, and this option overrides that restriction only if the current value of the remote ref is the expected value) and then the reasoning, which is the clearest paragraph in the manual on why plain `--force` is dangerous: if somebody else built on top of your original history while you were rebasing, blindly pushing with `--force` will lose their work.
 
 `git-blame(1)` on `-L`: annotate only the given line range, or the range matched by a function-name regex, and the option may be given more than once with overlapping ranges allowed.
 
@@ -595,7 +595,7 @@ options:
   - text: "The untracked file was stored but immediately dropped, because a stash can hold only tracked content"
   - text: "`--stat` always shows one line per stash entry rather than one per file"
 explain: |
-  Storing and showing are two different options that happen to share a letter. `git stash push -u` stores the untracked files — short status afterwards is empty, which is the proof — but `git stash show` summarises only the tracked part of the entry until you ask for the rest with `-u` as well. Most of the "my stash lost a file" stories end here: the file was in the entry the whole time, and `git stash pop` would have brought it back. When in doubt, `git stash show -u --stat` is the honest summary.
+  Storing and showing are two different options that happen to share a letter. `git stash push -u` stores the untracked files (short status afterwards is empty, which is the proof) but `git stash show` summarises only the tracked part of the entry until you ask for the rest with `-u` as well. Most of the "my stash lost a file" stories end here: the file was in the entry the whole time, and `git stash pop` would have brought it back. When in doubt, `git stash show -u --stat` is the honest summary.
 ```
 
 ```quiz
@@ -608,20 +608,20 @@ options:
   - text: "`git fetch` then `git reset --hard @{u}`, since a rebase cannot run on a dirty tree"
   - text: "`git stash`, `git merge @{u}`, then `git rebase` to straighten the result"
 explain: |
-  Neither a rebase nor a merge will start while the working tree has changes, so the shelf is not an extra feature — it is a prerequisite the IDE handles quietly. After it, `git fetch` moves the remote-tracking branch and nothing else, and `git rebase @{u}` replays your commits on top of what arrived. Choosing Merge in the same dialog substitutes `git merge @{u}`. Doing it by hand costs two extra commands and gives you a shelf with a message you wrote, which matters when the restore conflicts and you have to work out what the shelf was.
+  Neither a rebase nor a merge will start while the working tree has changes, so the shelf is not an extra feature: it is a prerequisite the IDE handles quietly. After it, `git fetch` moves the remote-tracking branch and nothing else, and `git rebase @{u}` replays your commits on top of what arrived. Choosing Merge in the same dialog substitutes `git merge @{u}`. Doing it by hand costs two extra commands and gives you a shelf with a message you wrote, which matters when the restore conflicts and you have to work out what the shelf was.
 ```
 
 ```quiz
 id: jbs-behind-after-amend
 question: "After amending a commit you had already pushed, `git push` is refused with the message that the tip of your branch is behind its remote counterpart. Is that accurate?"
 options:
-  - text: "Technically yes — the remote holds a commit your branch no longer contains — but Git's hint to run `git pull` is wrong here, because you replaced that commit rather than fell behind"
+  - text: "Technically yes (the remote holds a commit your branch no longer contains), but Git's hint to run `git pull` is wrong here, because you replaced that commit rather than fell behind"
     correct: true
   - text: "No; the message is a bug, and the push was refused because the commit ids differ"
   - text: "Yes, and `git pull` is the right fix, since it will fast-forward over your amended commit"
   - text: "No; the branch is ahead, and the refusal is about the remote's branch protection"
 explain: |
-  An amend creates a new commit and abandons the old one, so the remote's tip is no longer an ancestor of yours. Git's fast-forward rule describes that correctly and its canned hint — pull first — is advice for the common case, not for this one. Following it would merge the commit you were trying to replace back into your history. The right answer is `git push --force-with-lease`, which replaces the remote ref only if it still points where you last saw it, so you overwrite your own rewrite and never somebody else's new work.
+  An amend creates a new commit and abandons the old one, so the remote's tip is no longer an ancestor of yours. Git's fast-forward rule describes that correctly and its canned hint (pull first) is advice for the common case, not for this one. Following it would merge the commit you were trying to replace back into your history. The right answer is `git push --force-with-lease`, which replaces the remote ref only if it still points where you last saw it, so you overwrite your own rewrite and never somebody else's new work.
 ```
 
 ```quiz
@@ -634,5 +634,5 @@ options:
   - text: "A note has been attached to the previous commit, to be applied at the next rebase"
   - text: "The staged change has been written to the rebase todo list without creating a commit"
 explain: |
-  `--fixup` is only a message convention with a command to write it. You get an ordinary commit with a marked subject, and the branch is one commit longer — deliberately visible, so that nobody publishes it by accident. The rewriting happens later, when `git rebase --autosquash` reads the marker, moves the commit directly after the one its subject names, and changes its action from pick to fixup so that the marked message vanishes. `squash!` is the variant that keeps both messages, and `amend!` the one that replaces the original message.
+  `--fixup` is only a message convention with a command to write it. You get an ordinary commit with a marked subject, and the branch is one commit longer, deliberately visible, so that nobody publishes it by accident. The rewriting happens later, when `git rebase --autosquash` reads the marker, moves the commit directly after the one its subject names, and changes its action from pick to fixup so that the marked message vanishes. `squash!` is the variant that keeps both messages, and `amend!` the one that replaces the original message.
 ```

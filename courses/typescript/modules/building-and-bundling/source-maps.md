@@ -1,7 +1,7 @@
 ---
 id: source-maps
 title: "Source maps"
-summary: "A source map is the thread that leads a stack trace or a debugger from the compiled JavaScript back to the TypeScript line you actually wrote, and this lesson generates them three ways: a separate `.js.map` with `sourceMap`, an inline base64 map carrying the source with `inlineSourceMap` and `inlineSources`, and esbuild's `--sourcemap`. It also draws the line the title promises — ship maps so a library's users and your own error tracker can read real stack traces, but do not serve a map that exposes private source to the public web, because a map hands over the original code."
+summary: "A source map is the thread that leads a stack trace or a debugger from the compiled JavaScript back to the TypeScript line you actually wrote, and this lesson generates them three ways: a separate `.js.map` with `sourceMap`, an inline base64 map carrying the source with `inlineSourceMap` and `inlineSources`, and esbuild's `--sourcemap`. It also draws the line the title promises: ship maps so a library's users and your own error tracker can read real stack traces, but do not serve a map that exposes private source to the public web, because a map hands over the original code."
 minutes: 24
 objectives:
   - "Explain what a source map links, and why a build needs one"
@@ -20,16 +20,16 @@ resources:
   - title: "TSConfig reference: inlineSourceMap"
     url: https://www.typescriptlang.org/tsconfig/#inlineSourceMap
     kind: reference
-    note: "Emits the map as a base64 data URI appended to the `.js` instead of a separate file — convenient in development, but it bloats the shipped JavaScript, so it is not for production."
+    note: "Emits the map as a base64 data URI appended to the `.js` instead of a separate file: convenient in development, but it bloats the shipped JavaScript, so it is not for production."
   - title: "esbuild API: Source maps"
     url: https://esbuild.github.io/api/#sourcemap
     kind: docs
-    note: "esbuild's source-map modes — linked, inline, external, and `both` — and how they differ from the compiler's. The reference for the bundler half of this lesson."
+    note: "esbuild's source-map modes (linked, inline, external, and `both`) and how they differ from the compiler's. The reference for the bundler half of this lesson."
 ---
 
 ## What a source map links
 
-Compiled JavaScript does not look like the TypeScript it came from: types are erased, newer syntax is downleveled, a bundler may have renamed and reordered everything. So when the running code throws, the stack trace points at a line in the *output* — which may be minified onto one line — and that is useless for finding the bug in your source.
+Compiled JavaScript does not look like the TypeScript it came from: types are erased, newer syntax is downleveled, a bundler may have renamed and reordered everything. So when the running code throws, the stack trace points at a line in the *output* (which may be minified onto one line) and that is useless for finding the bug in your source.
 
 A **source map** is a separate file of mappings that links each position in the output back to the exact line and column in the source it came from. With one present, a debugger steps through your `.ts`, and a stack trace names your `.ts` line instead of the compiled one. It is the same idea as the declaration map from the last lesson, but for the runtime code rather than the types: that one points an editor at your source, this one points a debugger at it.
 
@@ -83,14 +83,14 @@ console.log(double(21));
 //# sourceMappingURL=index.js.map
 ```
 
-That last comment is how a debugger finds the map. The map itself is JSON — a version, the output file it describes, the sources it maps back to, and the `mappings` string of encoded positions:
+That last comment is how a debugger finds the map. The map itself is JSON (a version, the output file it describes, the sources it maps back to, and the `mappings` string of encoded positions):
 
 ```console runnable
 $ cat dist/index.js.map
 {"version":3,"file":"index.js","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":";;;AAAA,gBAAuB,CAAS;IAC9B,OAAO,CAAC,GAAG,CAAC,CAAA;AACd,CAAC;AACD,OAAO,CAAC,GAAG,CAAC,MAAM,CAAC,EAAE,CAAC,CAAC,CAAA"}
 ```
 
-`sources` points at `../src/index.ts`, and the `mappings` field is the compressed table of which output position corresponds to which source position. You never read this by hand — the debugger does. Note what it does **not** contain here: the text of your source. `sources` is a *path*, so the map is only useful if that `.ts` file is actually present next to it.
+`sources` points at `../src/index.ts`, and the `mappings` field is the compressed table of which output position corresponds to which source position. You never read this by hand. The debugger does. Note what it does **not** contain here: the text of your source. `sources` is a *path*, so the map is only useful if that `.ts` file is actually present next to it.
 
 ```quiz
 id: smap-what-it-links
@@ -137,7 +137,7 @@ $ ls dist
 index.js
 ```
 
-No `.js.map` this time — it is carried inside `index.js`:
+No `.js.map` this time. It is carried inside `index.js`:
 
 ```console runnable
 $ cat dist/index.js
@@ -189,13 +189,13 @@ So whichever tool produces your JavaScript, the source-map story is the same: a 
 
 ## Shipping maps responsibly
 
-A source map is a convenience and a disclosure at once — it is, in effect, a map back to your original code, and with `sourcesContent` it *is* your original code. So the rule is about where a map is allowed to go:
+A source map is a convenience and a disclosure at once: it is, in effect, a map back to your original code, and with `sourcesContent` it *is* your original code. So the rule is about where a map is allowed to go:
 
 - **A library on npm** should ship its maps (and its source). Consumers debugging into your package get real `.ts` stack traces, which is a courtesy, and the source is public anyway.
-- **A web app** should generate maps but not necessarily serve them to the public. The common practice is to upload them to your error-tracking service (so *your* stack traces are readable) while keeping them off the public server, or behind access control — otherwise anyone can reconstruct your source from the deployed site.
+- **A web app** should generate maps but not necessarily serve them to the public. The common practice is to upload them to your error-tracking service (so *your* stack traces are readable) while keeping them off the public server, or behind access control. Otherwise anyone can reconstruct your source from the deployed site.
 - **Never ship an inline map with `inlineSources` to production.** That embeds the full source in the bytes every user downloads.
 
-The decision is not "maps or no maps" — you almost always want them for debugging. It is *who gets to see them*, and you answer it by choosing a separate `.map` you can withhold or upload, rather than an inline one you cannot. Preparing a library's files for publish, maps included, is part of [[publishing-a-package]].
+The decision is not "maps or no maps". You almost always want them for debugging. It is *who gets to see them*, and you answer it by choosing a separate `.map` you can withhold or upload, rather than an inline one you cannot. Preparing a library's files for publish, maps included, is part of [[publishing-a-package]].
 
 ```mistakes
 - **Shipping a separate `.js.map` whose `.ts` is missing.** Without `inlineSources`, the map only references the source by path. If that file is not deployed beside it, the map resolves to nothing.

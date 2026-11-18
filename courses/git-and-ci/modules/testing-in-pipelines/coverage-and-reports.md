@@ -1,7 +1,7 @@
 ---
 id: coverage-and-reports
 title: "Coverage and reports"
-summary: "A suite that prints `ok` is evidence for whoever was watching. This lesson makes it leave two machine-readable reports instead — a JUnit document and a coverage report from a library that records which of its functions ran — puts a threshold on the number, and uploads both to the local artifact server with the three HTTP calls the upload action makes. The run that matters is the failing one: the suite fails, the threshold step never runs, coverage stays at a hundred per cent, and a job with `if: always()` publishes the reports anyway. Then the whole thing becomes one JSON record for a pull request, with every report named by its checksum, and a case table pins the one rule the record depends on."
+summary: "A suite that prints `ok` is evidence for whoever was watching. This lesson makes it leave two machine-readable reports instead (a JUnit document and a coverage report from a library that records which of its functions ran), puts a threshold on the number, and uploads both to the local artifact server with the three HTTP calls the upload action makes. The run that matters is the failing one: the suite fails, the threshold step never runs, coverage stays at a hundred per cent, and a job with `if: always()` publishes the reports anyway. Then the whole thing becomes one JSON record for a pull request, with every report named by its checksum, and a case table pins the one rule the record depends on."
 minutes: 115
 objectives:
   - "Instrument a library so a run can say which of its functions were exercised, and read the coverage report it produces"
@@ -87,9 +87,9 @@ t-missing.sh
 t-prune.sh
 ```
 
-Coverage is a measurement, and like every measurement it needs something in the thing being measured. Here that something is one line per function. `_cov` appends the name it is given to the file named by `COV_FILE`, and returns immediately when that variable is unset — so the library behaves identically in a release, carries no dependency, and costs one function call. A real coverage tool does the same thing at the granularity of lines, by rewriting the source before it runs or by hooking the language's interpreter, and the reason this lab counts functions is that the mechanism is then visible in four lines instead of hidden in a framework.
+Coverage is a measurement, and like every measurement it needs something in the thing being measured. Here that something is one line per function. `_cov` appends the name it is given to the file named by `COV_FILE`, and returns immediately when that variable is unset, so the library behaves identically in a release, carries no dependency, and costs one function call. A real coverage tool does the same thing at the granularity of lines, by rewriting the source before it runs or by hooking the language's interpreter, and the reason this lab counts functions is that the mechanism is then visible in four lines instead of hidden in a framework.
 
-The test files are ordinary scripts. Each sources the library, does its work inside a directory from `mktemp -d`, cleans up, and asserts with a message that names what it wanted and what it got — which is the whole art of a failure message, because that line is what a person reads first and often all they read. Four of them are in `tests`. A fifth, for rolling back to a kept release, is sitting in `fixtures`: written, reviewed, never wired up. That is not a contrivance; it is the single most common way a test stops protecting anything.
+The test files are ordinary scripts. Each sources the library, does its work inside a directory from `mktemp -d`, cleans up, and asserts with a message that names what it wanted and what it got, which is the whole art of a failure message, because that line is what a person reads first and often all they read. Four of them are in `tests`. A fifth, for rolling back to a kept release, is sitting in `fixtures`: written, reviewed, never wired up. That is not a contrivance; it is the single most common way a test stops protecting anything.
 
 ## The suite, and the two reports it leaves behind
 
@@ -115,11 +115,11 @@ $ git status --porcelain | wc -l
 0
 ```
 
-The suite prints a line per test in the oldest format there is — `ok` and `not ok` — and then two summary lines: what it ran, and what it covered. The exit status is about the failures, not the coverage, which is the first of this lesson's separations: whether the code works and how much of it was looked at are two questions with two answers.
+The suite prints a line per test in the oldest format there is (`ok` and `not ok`) and then two summary lines: what it ran, and what it covered. The exit status is about the failures, not the coverage, which is the first of this lesson's separations: whether the code works and how much of it was looked at are two questions with two answers.
 
 The coverage report is one line per function, `hit` or `miss`, then the measurement. The missed one is `rollback_to`, and the reason is the test file sitting in the wrong directory. Note what the report does not say: it does not say the rollback function is broken. It says nothing whatever about that function, which is the point of the report.
 
-The last command is there to make a small thing explicit. `reports/` is in `.gitignore`, so writing both reports leaves the repository exactly as committed. That matters more here than it would on the hosted service: a locally bound run tests the working tree, so a run that dirtied the tree would make the next commit's evidence a claim about content no commit holds — the trap the previous module's recorder refuses to fall into.
+The last command is there to make a small thing explicit. `reports/` is in `.gitignore`, so writing both reports leaves the repository exactly as committed. That matters more here than it would on the hosted service: a locally bound run tests the working tree, so a run that dirtied the tree would make the next commit's evidence a claim about content no commit holds, the trap the previous module's recorder refuses to fall into.
 
 ## A report a machine reads
 
@@ -140,7 +140,7 @@ report exit status 0
 
 This is JUnit XML, which is not a standard so much as a settlement: a `testsuite` element carrying the counts as attributes, and a `testcase` element per test carrying a class name and a name, with a `failure` element inside the ones that failed. Nearly every test runner in every language can emit it and nearly every CI system can read it, which is the only reason to use a format whose counts are redundant with its own children.
 
-`tools/report.sh` reads it back the way a pipeline usually does, with `sed`: the two counts out of the `testsuite` element's attributes, then the name and message of every failure. Four tests, no failures, exit status 0 — so the report is also a gate, and anything that can read the file can apply its own rule to it without rerunning the suite. That is what a machine-readable report is for: the run happens once, and the reading of it happens wherever somebody needs an answer.
+`tools/report.sh` reads it back the way a pipeline usually does, with `sed`: the two counts out of the `testsuite` element's attributes, then the name and message of every failure. Four tests, no failures, exit status 0, so the report is also a gate, and anything that can read the file can apply its own rule to it without rerunning the suite. That is what a machine-readable report is for: the run happens once, and the reading of it happens wherever somebody needs an answer.
 
 ## The number, and the rule about the number
 
@@ -180,7 +180,7 @@ coverage: 5 of 5 functions, 100%
 
 The rule lives in `tools/thresholds.txt`, in the repository, which makes raising it a commit somebody reviews rather than a number somebody changes in a web form at four in the afternoon. The tool prints both sides of the comparison every time, because a rule that only speaks when it refuses teaches nobody what it is doing.
 
-Ask for a hundred per cent and the refusal names `rollback_to`. That naming is the difference between a useful threshold and a hated one: a percentage says how much is missing and nothing about what to do, while a list of uncovered functions is a task. Here the task is a `git mv` — the test existed all along — and with it the suite runs five tests, every function is hit, and the threshold passes.
+Ask for a hundred per cent and the refusal names `rollback_to`. That naming is the difference between a useful threshold and a hated one: a percentage says how much is missing and nothing about what to do, while a list of uncovered functions is a task. Here the task is a `git mv` (the test existed all along) and with it the suite runs five tests, every function is hit, and the threshold passes.
 
 Thresholds of this kind work best as a ratchet: the number may go up when coverage goes up, and a commit that lowers it is a commit that has to argue for itself in review. What they cannot do is tell you whether the tests are any good, which the failing run later in this lesson demonstrates rather bluntly.
 
@@ -226,7 +226,7 @@ The test job declares an output. A variable set in one step's shell dies with th
 
 The publish job waits for the test job with `needs`, and then overrides what `needs` would otherwise imply with `if: always()`. Without that condition a dependent job runs only if everything it needs succeeded, which for a job whose purpose is to publish reports is precisely backwards.
 
-And the two jobs name different runners. `ubuntu-latest` is mapped to the container image, where the suite runs with nothing but a shell and the standard text tools. `self-hosted` is mapped to this machine, which has `curl` — the container does not, and in a sandbox with no network nothing can install it. On the hosted service the same split exists for the same kind of reason: a self-hosted runner is a machine somebody looks after, with whatever is installed on it, and no checkout unless the workflow asks for one, which is exactly why this job has to be told where the repository is.
+And the two jobs name different runners. `ubuntu-latest` is mapped to the container image, where the suite runs with nothing but a shell and the standard text tools. `self-hosted` is mapped to this machine, which has `curl`: the container does not, and in a sandbox with no network nothing can install it. On the hosted service the same split exists for the same kind of reason: a self-hosted runner is a machine somebody looks after, with whatever is installed on it, and no checkout unless the workflow asks for one, which is exactly why this job has to be told where the repository is.
 
 `act --list` shows the consequence of `needs` rather than the order in the file: stage 0 is the test job, stage 1 is the publish job.
 
@@ -274,7 +274,7 @@ $ git status --porcelain | wc -l
 0
 ```
 
-The commit comes first, deliberately. A bound run reads the working tree, so committing before running is what makes the run's result a fact about the commit — the rule the previous lesson's recorder enforces by refusing a dirty tree.
+The commit comes first, deliberately. A bound run reads the working tree, so committing before running is what makes the run's result a fact about the commit, the rule the previous lesson's recorder enforces by refusing a dirty tree.
 
 Then the run, and every piece of it is visible. The first step writes the workspace path into the outputs file and says nothing. The suite prints its six lines inside the container. The threshold step compares and passes. Then the second job starts, on the machine this time, and the first thing it prints is the path it was handed: the real path of the repository on the machine, which the container also saw under that name because `--bind` gives the job the directory as it stands rather than a copy. Three upload lines follow, and the run exits 0.
 
@@ -306,11 +306,11 @@ differences in the uploaded report: 0
 
 `actions/upload-artifact` is a JavaScript program that makes three HTTP calls, and no action can be fetched in this sandbox, so `tools/upload.sh` makes them instead.
 
-The address comes from the runner. `ACTIONS_RUNTIME_URL` is where the artifact service lives and `ACTIONS_RUNTIME_TOKEN` is the credential for it, both exported into every step; locally they point at the small server act starts because of `--artifact-server-path`, and on the hosted service they point at GitHub's. That is the whole trick of running a workflow locally: the shape of the interface is the same, so the client does not need to know which one it is talking to. Note where the credential appears — in an `Authorization` header built into a variable, and in nothing that is ever printed. A token that reaches a log has reached everybody who can read the log.
+The address comes from the runner. `ACTIONS_RUNTIME_URL` is where the artifact service lives and `ACTIONS_RUNTIME_TOKEN` is the credential for it, both exported into every step; locally they point at the small server act starts because of `--artifact-server-path`, and on the hosted service they point at GitHub's. That is the whole trick of running a workflow locally: the shape of the interface is the same, so the client does not need to know which one it is talking to. Note where the credential appears: in an `Authorization` header built into a variable, and in nothing that is ever printed. A token that reaches a log has reached everybody who can read the log.
 
 The three calls are a create, a put and a finalise. The POST asks for a container for an artifact of a given name, and the reply carries the URL to put files into. Each PUT names the path the file should have inside the artifact, with the separator percent-encoded, and declares its byte range and length, because the real service accepts a file in several blocks and this is the degenerate case of one. The PATCH closes the artifact with the total size, which is what makes it visible as a finished artifact rather than a container somebody is still filling.
 
-What lands is a directory. Act's artifact server writes under the path it was given, in a directory named after the run — always 1 locally, because there is nothing to count up here, while the hosted run id is unique and is the identifier people later use to find the artifact. Inside it are the two files, under the artifact name, and the uploaded coverage report differs from the local one in nothing: the last command compares them and prints the status, and a `diff` that exits 0 is a `diff` that found no differences.
+What lands is a directory. Act's artifact server writes under the path it was given, in a directory named after the run: always 1 locally, because there is nothing to count up here, while the hosted run id is unique and is the identifier people later use to find the artifact. Inside it are the two files, under the artifact name, and the uploaded coverage report differs from the local one in nothing: the last command compares them and prints the status, and a `diff` that exits 0 is a `diff` that found no differences.
 
 ## A failure that has to be reported anyway
 
@@ -371,13 +371,13 @@ report exit status 1
 
 One character of the library changes: the pruning counter now adds two for each file it removed. Commit it, run the workflow, and read what happens in order, because four separate things in this output are worth the price of the exercise.
 
-The suite fails, and the failure line names the test and quotes its message — two pruned wanted, four reported. The counts become five tests and one failure.
+The suite fails, and the failure line names the test and quotes its message: two pruned wanted, four reported. The counts become five tests and one failure.
 
 The coverage is still a hundred per cent. Nothing about the measurement changed, because every function still ran; coverage asks which code was executed and has no opinion about whether the answers were right. A suite with full coverage and a wrong assertion is an ordinary thing, and this is why a coverage threshold is the weakest gate in the pipeline and the one most often mistaken for the strongest.
 
-The threshold step never ran at all. A step's default condition is `success()`, so once the suite's step failed every later step in that job was skipped — the mechanics are [[github-actions]]'s subject, and the consequence here is that the one check a reader might have expected to see is silently absent from the log.
+The threshold step never ran at all. A step's default condition is `success()`, so once the suite's step failed every later step in that job was skipped. The mechanics are [[github-actions]]'s subject, and the consequence here is that the one check a reader might have expected to see is silently absent from the log.
 
-And the reports were published anyway, because `if: always()` was on the job that publishes them. That is the sentence to keep: the run you most want a report from is the run that failed, so the publishing step must not be downstream of the thing that failed. The uploaded JUnit document now carries a `failure` element with the message as an attribute, and `tools/report.sh`, pointed at the uploaded copy rather than the local one, names the failed test and exits 1 — the artifact is readable evidence on its own, which is what makes it worth uploading.
+And the reports were published anyway, because `if: always()` was on the job that publishes them. That is the sentence to keep: the run you most want a report from is the run that failed, so the publishing step must not be downstream of the thing that failed. The uploaded JUnit document now carries a `failure` element with the message as an attribute, and `tools/report.sh`, pointed at the uploaded copy rather than the local one, names the failed test and exits 1. The artifact is readable evidence on its own, which is what makes it worth uploading.
 
 ## The record for a pull request
 
@@ -417,11 +417,11 @@ evidence: reports/junit.xml 5a39d9fed5cf
 read exit status 1
 ```
 
-`tools/pr-record.sh` writes one document. It takes the pull request number and the directory the artifacts were uploaded to, and it reads four things: the counts out of the JUnit document, the measurement out of the coverage report, the threshold out of the file in the repository, and the list of uploaded files with their checksums from `sha256sum`. The conclusion is computed from two rules — no failures, and coverage at or above the threshold — and written into the record rather than left for each reader to re-derive.
+`tools/pr-record.sh` writes one document. It takes the pull request number and the directory the artifacts were uploaded to, and it reads four things: the counts out of the JUnit document, the measurement out of the coverage report, the threshold out of the file in the repository, and the list of uploaded files with their checksums from `sha256sum`. The conclusion is computed from two rules (no failures, and coverage at or above the threshold) and written into the record rather than left for each reader to re-derive.
 
 The record names each report twice over, by path and by checksum, and the second of those is the one that matters. A path says where a file was; a checksum says what it was. The hosted equivalent of this document is a check run posted through the API, with the same fields under different names and the artifact kept by the service rather than named by its digest, and the reason to write it by hand once is that it makes the fields visible: a commit, a verdict, and a pointer to the evidence the verdict came from.
 
-Reading it back gives a line a person can act on and a list of the evidence, and exits non-zero because the conclusion is a failure. The verdict quotes the abbreviated sha, and the evidence lines quote the first twelve characters of each digest, which is enough to compare two records by eye and not enough to verify anything — verification is the next section, and it uses the whole digest.
+Reading it back gives a line a person can act on and a list of the evidence, and exits non-zero because the conclusion is a failure. The verdict quotes the abbreviated sha, and the evidence lines quote the first twelve characters of each digest, which is enough to compare two records by eye and not enough to verify anything. Verification is the next section, and it uses the whole digest.
 
 ## The fix, and the evidence that matches it
 
@@ -459,9 +459,9 @@ reports/coverage.txt: OK
 reports/junit.xml: OK
 ```
 
-The counter is put back, the commit is made, the run passes, and the record for this commit says success — five tests, no failures, a hundred per cent against a hundred.
+The counter is put back, the commit is made, the run passes, and the record for this commit says success: five tests, no failures, a hundred per cent against a hundred.
 
-The last command is the check that ties the record to the files. `jq` prints each report's digest and path from the record in the two-column form `sha256sum -c` reads, and run in the directory the artifacts were uploaded to it answers OK for both. Nothing in that check trusts the record: it recomputes the digests from the bytes on disk and compares. Which is why the coverage report's digest is the same in both records — the coverage genuinely did not change between the two runs — while the JUnit document's is not, and that is the correct behaviour for a value computed from content and nothing else.
+The last command is the check that ties the record to the files. `jq` prints each report's digest and path from the record in the two-column form `sha256sum -c` reads, and run in the directory the artifacts were uploaded to it answers OK for both. Nothing in that check trusts the record: it recomputes the digests from the bytes on disk and compares. Which is why the coverage report's digest is the same in both records (the coverage genuinely did not change between the two runs) while the JUnit document's is not, and that is the correct behaviour for a value computed from content and nothing else.
 
 What this record cannot do is stop anything. It is a document in a directory, and the previous lesson's `pre-receive` gate is the part that refuses. Whether a stale or edited record can be caught, and what a gate should check beyond the conclusion, is where [[delivery]] and the provenance lesson later in this module go next; [[hosted-project-workflows]] is where the same verdict appears as a check run beside a pull request, with branch protection reading it.
 
@@ -491,7 +491,7 @@ $ git checkout -- tools/threshold.sh; sh tools/contract.sh
 5 of 5 as the table says
 ```
 
-Everything above hangs on one comparison, so the comparison gets a table. Each line of `tools/cases.txt` is a coverage number, a threshold, and the verdict the rule must reach — including both boundary cases, where the measurement exactly equals the threshold and must pass. Five of five, exit status 0.
+Everything above hangs on one comparison, so the comparison gets a table. Each line of `tools/cases.txt` is a coverage number, a threshold, and the verdict the rule must reach, including both boundary cases, where the measurement exactly equals the threshold and must pass. Five of five, exit status 0.
 
 The table can ask about reports that no run ever produced because the tool takes its two paths as arguments, defaulting to the real ones. A tool with its inputs hard-coded can only be tested by arranging the world until it produces them; a tool that takes them as arguments can be asked a question directly, and the difference is the entire reason the argument is there.
 
@@ -504,7 +504,7 @@ title: Find the gap the report names
 goal: |
   `~/lab/testing-in-pipelines/measuring` holds the lab: a clone `work` with the library in `src/lib.sh`, four test files in `tests`, a fifth in `fixtures`, and the tools in `tools`.
 
-  Run the suite and read the coverage report. Find the function nothing exercised, raise the threshold in `tools/thresholds.txt` to 100, and give the suite what it needs to meet it — without writing a test, because the test already exists.
+  Run the suite and read the coverage report. Find the function nothing exercised, raise the threshold in `tools/thresholds.txt` to 100, and give the suite what it needs to meet it, without writing a test, because the test already exists.
 
   Write four files in the lab directory:
 
@@ -658,7 +658,7 @@ goal: |
 
   Add two rows to the table that pin the behaviour just above the boundary: a measurement of 81 against a threshold of 80 must pass, and a measurement of 80 against a threshold of 81 must fail. Run the suite of cases and make sure it agrees with the whole table.
 
-  Then introduce the off-by-one the lesson introduces — the comparison in `tools/threshold.sh` becomes less than or equal — and run the cases again. Count the disagreements, then put the file back.
+  Then introduce the off-by-one the lesson introduces (the comparison in `tools/threshold.sh` becomes less than or equal) and run the cases again. Count the disagreements, then put the file back.
 
   Write four files in the lab directory:
 
@@ -711,7 +711,7 @@ options:
   - text: "A hundred per cent with a failure means the instrumentation is broken, since a failing function cannot be counted as covered"
   - text: "The two disagree because coverage counts functions rather than lines; a line-based tool would have reported less than a hundred"
 explain: |
-  Coverage is a measurement of execution, not of judgement. Every function in the library was called, so every function is covered, and the one that returned a wrong number is covered exactly as thoroughly as the ones that did not. This is the reason a coverage threshold is the weakest gate in a pipeline and the one most often treated as the strongest: it can be satisfied by tests that assert nothing at all, and raising it does not make a suite better at noticing that the code is wrong. Answer **b** misreads the order — the suite writes the coverage report after running every test, from the markers all of them left — and **c** inverts what the marker means, since a function records that it was entered and has no idea what it later returned. Answer **d** names a real difference in granularity that would change the percentage on other code, but not here: with a line-based tool the body of this library would still be fully executed, and the measurement would still be a hundred.
+  Coverage is a measurement of execution, not of judgement. Every function in the library was called, so every function is covered, and the one that returned a wrong number is covered exactly as thoroughly as the ones that did not. This is the reason a coverage threshold is the weakest gate in a pipeline and the one most often treated as the strongest: it can be satisfied by tests that assert nothing at all, and raising it does not make a suite better at noticing that the code is wrong. Answer **b** misreads the order (the suite writes the coverage report after running every test, from the markers all of them left), and **c** inverts what the marker means, since a function records that it was entered and has no idea what it later returned. Answer **d** names a real difference in granularity that would change the percentage on other code, but not here: with a line-based tool the body of this library would still be fully executed, and the measurement would still be a hundred.
 ```
 ```quiz
 id: reports-always-publish
@@ -723,7 +723,7 @@ options:
   - text: "The threshold step was skipped because the coverage report was missing, and the publish job ran because uploads are never gated"
   - text: "Both follow from the runner labels: a self-hosted job always runs, and a container job stops at its first failure"
 explain: |
-  Two defaults, in two places. Inside a job, a step with no `if` carries `success()`, so once the suite's step failed the threshold step was skipped and the log simply does not contain the check a reader might have gone looking for. Between jobs, `needs` means both order and condition, so a dependent job is skipped when what it needs fails — which for a job whose whole purpose is publishing the reports is exactly backwards, and `if: always()` is how that is corrected. The run you most want the report from is the one that failed. Answer **b** invents a scope that conditions do not have: a job's `if` is about that job. Answer **c** gets the cause of the skip wrong, and the claim about uploads is the opposite of the trap people fall into, which is putting the upload in a step after the tests and then finding the artifact missing on exactly the runs that mattered. Answer **d** attributes to the runner something that is purely a property of the workflow.
+  Two defaults, in two places. Inside a job, a step with no `if` carries `success()`, so once the suite's step failed the threshold step was skipped and the log simply does not contain the check a reader might have gone looking for. Between jobs, `needs` means both order and condition, so a dependent job is skipped when what it needs fails, which for a job whose whole purpose is publishing the reports is exactly backwards, and `if: always()` is how that is corrected. The run you most want the report from is the one that failed. Answer **b** invents a scope that conditions do not have: a job's `if` is about that job. Answer **c** gets the cause of the skip wrong, and the claim about uploads is the opposite of the trap people fall into, which is putting the upload in a step after the tests and then finding the artifact missing on exactly the runs that mattered. Answer **d** attributes to the runner something that is purely a property of the workflow.
 ```
 ```quiz
 id: reports-what-an-upload-is
@@ -735,7 +735,7 @@ options:
   - text: "Artifacts are written straight to the directory given by the artifact path, and the three calls are a local act convention with no hosted equivalent"
   - text: "The credential is the repository's token, which is why an upload only works inside a workflow triggered by a push"
 explain: |
-  An artifact upload is a create, a put per file and a finalise against an HTTP service, and the upload action is a program that makes those calls. The runner hands every step the address in `ACTIONS_RUNTIME_URL` and a credential in `ACTIONS_RUNTIME_TOKEN`, so the client does not need to know whether it is talking to GitHub's service or the small server act starts because of `--artifact-server-path`. That sameness of shape is what makes a local run worth anything. Answer **c** describes what it looks like from outside — the files do end up in that directory — but the job never touches it: the job talks to a service, and where the service puts the bytes is its business, which is exactly why the same job works unchanged against the hosted one. Note also what the script does with the credential: it goes into a header held in a variable and is never printed, because a token in a log is a token everybody who can read the log now has.
+  An artifact upload is a create, a put per file and a finalise against an HTTP service, and the upload action is a program that makes those calls. The runner hands every step the address in `ACTIONS_RUNTIME_URL` and a credential in `ACTIONS_RUNTIME_TOKEN`, so the client does not need to know whether it is talking to GitHub's service or the small server act starts because of `--artifact-server-path`. That sameness of shape is what makes a local run worth anything. Answer **c** describes what it looks like from outside (the files do end up in that directory) but the job never touches it: the job talks to a service, and where the service puts the bytes is its business, which is exactly why the same job works unchanged against the hosted one. Note also what the script does with the credential: it goes into a header held in a variable and is never printed, because a token in a log is a token everybody who can read the log now has.
 ```
 ```quiz
 id: reports-digest-or-path
@@ -747,5 +747,5 @@ options:
   - text: "It lets the reports be found again if the artifact path is deleted, because the digest is the address they are stored under"
   - text: "It proves the reports were produced by this workflow rather than written by hand"
 explain: |
-  The record exists to connect a verdict to its evidence, and a path is a weak connection: directories are overwritten, artifacts expire, and a file at the same path a week later is a different file with no way to tell. A digest is computed from the content, so holding the file and the record is enough to settle whether they belong together — which is what `sha256sum -c` does in the lesson, recomputing both digests from the bytes and comparing. Note what the digest does not do. It is not an identifier you can fetch by, so **c** is wrong: this artifact store is a directory and nothing resolves digests to files. And it says nothing about where the bytes came from, so **d** is wrong too — anybody can write a report by hand and record its digest honestly. Tying evidence to the run that produced it needs something else again, which is where provenance comes in later in this module.
+  The record exists to connect a verdict to its evidence, and a path is a weak connection: directories are overwritten, artifacts expire, and a file at the same path a week later is a different file with no way to tell. A digest is computed from the content, so holding the file and the record is enough to settle whether they belong together, which is what `sha256sum -c` does in the lesson, recomputing both digests from the bytes and comparing. Note what the digest does not do. It is not an identifier you can fetch by, so **c** is wrong: this artifact store is a directory and nothing resolves digests to files. And it says nothing about where the bytes came from, so **d** is wrong too: anybody can write a report by hand and record its digest honestly. Tying evidence to the run that produced it needs something else again, which is where provenance comes in later in this module.
 ```

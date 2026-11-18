@@ -2,12 +2,12 @@ id: utility-types-exam
 title: "Exam: [[utility-types]]"
 intro: |
   Six lessons about the standard library's type-level helpers and how to build
-  your own. The object transformers — `Partial`, `Required` and `Readonly` to
+  your own. The object transformers: `Partial`, `Required` and `Readonly` to
   loosen, tighten and freeze a shape; `Pick`, `Omit` and `Record` to select,
-  drop and construct one. The union filters — `Exclude`, `Extract` and
+  drop and construct one. The union filters: `Exclude`, `Extract` and
   `NonNullable`. The four helpers that read a type out of a function or class
-  value — `Parameters`, `ReturnType`, `ConstructorParameters` and
-  `InstanceType` — each paired with `typeof`. The `Awaited` that unwraps a
+  value: `Parameters`, `ReturnType`, `ConstructorParameters` and
+  `InstanceType`, each paired with `typeof`. The `Awaited` that unwraps a
   promise to its resolved value, recursing through nested promises and leaving
   a non-promise untouched. And the finish: writing your own utilities by
   stripping a modifier with `-readonly`, composing `Omit`, `Pick` and
@@ -30,7 +30,7 @@ questions:
       - "Makes every property `readonly`"
       - "Removes every property"
       - "Makes every property required"
-    explain: "`Partial<T>` adds `?` to each property, so a value may supply any subset of them — the type you want for a patch or update object."
+    explain: "`Partial<T>` adds `?` to each property, so a value may supply any subset of them, the type you want for a patch or update object."
   - id: e-ut-required
     question: "`type Options = { host?: string; port?: number }`. What does `Required<Options>` demand?"
     options:
@@ -75,7 +75,7 @@ questions:
       - "`{ password: string }`"
       - "`{ id: number; name: string; password: string }`"
       - "`never`"
-    explain: "`Omit<T, K>` drops the named keys and keeps the rest, giving `{ id, name }` — the usual way to publish a type without its secret fields."
+    explain: "`Omit<T, K>` drops the named keys and keeps the rest, giving `{ id, name }`, the usual way to publish a type without its secret fields."
   - id: e-ut-record
     question: "What does `Record<\"read\" | \"write\", boolean>` describe?"
     options:
@@ -84,7 +84,7 @@ questions:
       - "A tuple of two booleans"
       - "A union `\"read\" | \"write\"`"
       - "An object with a single `boolean` property"
-    explain: "`Record<K, V>` builds an object type with one property per key in `K`, each of type `V` — here `{ read: boolean; write: boolean }`."
+    explain: "`Record<K, V>` builds an object type with one property per key in `K`, each of type `V`, here `{ read: boolean; write: boolean }`."
   - id: e-ut-omit-footgun
     question: "Why can `Omit<User, \"passwrd\">` (a typo) compile while `Pick<User, \"passwrd\">` does not?"
     options:
@@ -111,7 +111,7 @@ questions:
       - "`\"key\"`"
       - "`never`"
       - "`\"click\" | \"scroll\" | \"key\"`"
-    explain: "`Extract<U, M>` keeps the members of `U` assignable to `M` — the opposite of `Exclude` — so you are left with `\"click\" | \"scroll\"`."
+    explain: "`Extract<U, M>` keeps the members of `U` assignable to `M` (the opposite of `Exclude`), so you are left with `\"click\" | \"scroll\"`."
   - id: e-ut-nonnullable
     question: "What is `NonNullable<string | null | undefined>`?"
     options:
@@ -129,11 +129,11 @@ questions:
       - "`{ id: number; name: string }`"
       - "`number | string`"
       - "The return type of `makeUser`"
-    explain: "`Parameters<F>` gives the argument list as a labeled tuple, in order — here `[id: number, name: string]`."
+    explain: "`Parameters<F>` gives the argument list as a labeled tuple, in order, here `[id: number, name: string]`."
   - id: e-ut-returntype-inferred
     question: "`function f() { return 42 }` has no return annotation. What is `ReturnType<typeof f>`?"
     options:
-      - text: "`number` — it reads the inferred return type"
+      - text: "`number`: it reads the inferred return type"
         correct: true
       - "`void`"
       - "`any`"
@@ -156,11 +156,11 @@ questions:
       - "`Promise<string>`"
       - "`Promise<Awaited<string>>`"
       - "`unknown`"
-    explain: "`Awaited<T>` unwraps a promise to its resolved value, so `Promise<string>` becomes `string` — the type you get after `await`."
+    explain: "`Awaited<T>` unwraps a promise to its resolved value, so `Promise<string>` becomes `string`, the type you get after `await`."
   - id: e-ut-awaited-recursion
     question: "What is `Awaited<Promise<Promise<number>>>`?"
     options:
-      - text: "`number` — it recurses through nested promises"
+      - text: "`number`: it recurses through nested promises"
         correct: true
       - "`Promise<number>`"
       - "`Promise<Promise<number>>`"
@@ -178,7 +178,7 @@ questions:
   - id: e-ut-awaited-passthrough
     question: "What is `Awaited<number>`?"
     options:
-      - text: "`number` — a non-promise type passes through unchanged"
+      - text: "`number`: a non-promise type passes through unchanged"
         correct: true
       - "`Promise<number>`"
       - "`never`"
@@ -192,7 +192,7 @@ questions:
       - "A copy of `T` with `readonly` added to every property"
       - "A copy of `T` with every property made optional"
       - "The keys of `T` as a union"
-    explain: "In a mapped type `-` removes a modifier, so `-readonly` strips `readonly` — the inverse of `Readonly`, often named `Mutable<T>`. The matching `-?` strips optionality."
+    explain: "In a mapped type `-` removes a modifier, so `-readonly` strips `readonly`, the inverse of `Readonly`, often named `Mutable<T>`. The matching `-?` strips optionality."
   - id: e-ut-partialby
     question: "Which definition makes only the keys in `K` optional, leaving the rest required?"
     options:
@@ -201,11 +201,11 @@ questions:
       - "`Partial<T>`"
       - "`Pick<T, K> & Omit<T, K>`"
       - "`Partial<Omit<T, K>>`"
-    explain: "`Omit<T, K>` keeps the untouched keys required, `Partial<Pick<T, K>>` makes the chosen keys optional, and `&` intersects them — a `PartialBy<T, K>`."
+    explain: "`Omit<T, K>` keeps the untouched keys required, `Partial<Pick<T, K>>` makes the chosen keys optional, and `&` intersects them, a `PartialBy<T, K>`."
   - id: e-ut-deepreadonly
     question: "In `DeepReadonly<T>`, what makes the freeze reach a nested object's properties?"
     options:
-      - text: "The body applies `DeepReadonly` to a property whose value is an object — a recursive self-reference"
+      - text: "The body applies `DeepReadonly` to a property whose value is an object: a recursive self-reference"
         correct: true
       - "`readonly` is deep by default"
       - "An extra `Readonly<T>` wrapped around the result"
@@ -228,7 +228,7 @@ practical:
 
         - Define an `async function fetchUser(): Promise<{ id: number; name: string; email: string }>`
           that returns `{ id: 1, name: "Ada", email: "ada@example.com" }`.
-        - Derive `type User = Awaited<ReturnType<typeof fetchUser>>` — the
+        - Derive `type User = Awaited<ReturnType<typeof fetchUser>>`: the
           resolved object, not the promise.
         - Define `type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>`
           and `type Draft = PartialBy<User, "email">`, then build a

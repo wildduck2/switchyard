@@ -1,7 +1,7 @@
 ---
 id: structural-typing
 title: Structural typing
-summary: "TypeScript decides whether one type fits another by comparing their shapes, not their names — if a value has the members the target requires, it fits, even if the two types were declared independently and never mention each other. This is structural typing, and it is the single rule underneath every assignability question in the language. This lesson shows two unrelated interfaces accepting each other's values, a class instance satisfying an interface it was never told about, and the error you get when a shape is missing a required member."
+summary: "TypeScript decides whether one type fits another by comparing their shapes, not their names; if a value has the members the target requires, it fits, even if the two types were declared independently and never mention each other. This is structural typing, and it is the single rule underneath every assignability question in the language. This lesson shows two unrelated interfaces accepting each other's values, a class instance satisfying an interface it was never told about, and the error you get when a shape is missing a required member."
 minutes: 24
 objectives:
   - "State the structural rule: a value fits a type when its shape has the required members"
@@ -18,18 +18,18 @@ resources:
   - title: "TypeScript Handbook: Object Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
     kind: docs
-    note: "The chapter on object types, whose every compatibility example rests on the structural rule this lesson states. Read it for the full range of object members — optional, readonly, index signatures — that the shape comparison walks."
+    note: "The chapter on object types, whose every compatibility example rests on the structural rule this lesson states. Read it for the full range of object members (optional, readonly, index signatures) that the shape comparison walks."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: reference
-    note: "The introduction to interfaces and type aliases. Useful background for why naming a type changes nothing about what it accepts — a name in TypeScript is a label on a shape, not an identity."
+    note: "The introduction to interfaces and type aliases. Useful background for why naming a type changes nothing about what it accepts: a name in TypeScript is a label on a shape, not an identity."
 ---
 
 ## A value fits a shape, not a name
 
-In some languages a value belongs to a type only if it was *declared* with that type's name — a `Dog` is a `Dog` because the code said `class Dog`, and nothing else is a `Dog` no matter how similar. That is **nominal** typing, the rule in Java and C#.
+In some languages a value belongs to a type only if it was *declared* with that type's name: a `Dog` is a `Dog` because the code said `class Dog`, and nothing else is a `Dog` no matter how similar. That is **nominal** typing, the rule in Java and C#.
 
-TypeScript does the opposite. A value fits a type when it **has the members that type requires** — the same property names, with compatible types. The names of the two types are irrelevant; only their shapes are compared. This is **structural** typing, sometimes called duck typing: if it has the shape of a duck, it is a duck, whoever built it.
+TypeScript does the opposite. A value fits a type when it **has the members that type requires**: the same property names, with compatible types. The names of the two types are irrelevant; only their shapes are compared. This is **structural** typing, sometimes called duck typing: if it has the shape of a duck, it is a duck, whoever built it.
 
 Watch two interfaces that were declared separately, share no ancestor, and never mention each other turn out to be completely interchangeable:
 
@@ -52,7 +52,7 @@ $ node struct.ts
 1 2
 ```
 
-`tsc` is silent — the assignment `const p: Point = c` type-checks even though `c` is a `Coord`. The compiler compared the two shapes, saw that `Coord` has an `x: number` and a `y: number` and that is exactly what `Point` requires, and accepted it. In a nominal language this would be an error: a `Coord` is not a `Point`. In TypeScript the declared names are just labels; the shape is the type.
+`tsc` is silent: the assignment `const p: Point = c` type-checks even though `c` is a `Coord`. The compiler compared the two shapes, saw that `Coord` has an `x: number` and a `y: number` and that is exactly what `Point` requires, and accepted it. In a nominal language this would be an error: a `Coord` is not a `Point`. In TypeScript the declared names are just labels; the shape is the type.
 
 ## A class satisfies an interface it never names
 
@@ -72,15 +72,15 @@ $ node structclass.ts
 Rex
 ```
 
-`Dog` never mentions `Named`, and it carries an extra `bark` method `Named` knows nothing about. None of that matters: a `Dog` instance has a `name: string`, which is everything `Named` requires, so the assignment is allowed. The extra method is simply ignored — a value is allowed to have *more* than the target asks for. (The one place extra members are rejected is a fresh object literal, which has its own lesson later in this module.)
+`Dog` never mentions `Named`, and it carries an extra `bark` method `Named` knows nothing about. None of that matters: a `Dog` instance has a `name: string`, which is everything `Named` requires, so the assignment is allowed. The extra method is simply ignored: a value is allowed to have *more* than the target asks for. (The one place extra members are rejected is a fresh object literal, which has its own lesson later in this module.)
 
 ```quiz
 id: struct-rule
 question: "Two interfaces `A` and `B` are declared separately with identical members. Can a value typed `A` be assigned to a variable typed `B`?"
 options:
-  - text: "Yes — TypeScript compares shapes, not names, so identical shapes are interchangeable"
+  - text: "Yes: TypeScript compares shapes, not names, so identical shapes are interchangeable"
     correct: true
-  - "No — they are different named types, so the assignment is a type error"
+  - "No: they are different named types, so the assignment is a type error"
   - "Only if one interface `extends` the other"
   - "Only if you use a type assertion"
 explain: "TypeScript is structurally typed. Assignability is decided by comparing the members of the two types, not their declared names. Identical shapes accept each other with no `extends` and no assertion."
@@ -88,7 +88,7 @@ explain: "TypeScript is structurally typed. Assignability is decided by comparin
 
 ## When the shape is missing a member
 
-Structural typing is not permissive — it is exact about what the target *requires*. If the value is missing a required member, the shapes do not match and the compiler rejects it. Leave off `y`:
+Structural typing is not permissive: it is exact about what the target *requires*. If the value is missing a required member, the shapes do not match and the compiler rejects it. Leave off `y`:
 
 ```console runnable
 $ cat > missing.ts <<'EOF'
@@ -100,13 +100,13 @@ $ tsc --noEmit missing.ts
 missing.ts(2,7): error TS2741: Property 'y' is missing in type '{ x: number; }' but required in type 'Point'.
 ```
 
-`TS2741` names exactly what is wrong: the value's type is `{ x: number; }`, `Point` requires a `y`, and it is not there. The structural rule cuts both ways — a shape with *more* than required is fine, but a shape with *less* than required is not. "Fits" means "has at least everything the target needs."
+`TS2741` names exactly what is wrong: the value's type is `{ x: number; }`, `Point` requires a `y`, and it is not there. The structural rule cuts both ways: a shape with *more* than required is fine, but a shape with *less* than required is not. "Fits" means "has at least everything the target needs."
 
 ```mistakes
 - **Expecting `implements` to be required.** A class does not need to declare `implements Named` to be usable as a `Named`. If the shape matches, it matches. `implements` only asks the compiler to *check* the class against the interface as you write it; it adds nothing at the use site.
 - **Thinking two identically shaped types are incompatible because they have different names.** Names are labels. `Point` and `Coord` with the same members are mutually assignable.
 - **Reading `TS2741` as "wrong type" when it means "missing property".** The fix is to add the named member, not to cast. A cast here would hide a real gap.
-- **Assuming extra properties are always allowed.** They are allowed when the value flows through a variable, but a *fresh object literal* assigned directly to a typed slot is checked for excess properties — covered later in this module.
+- **Assuming extra properties are always allowed.** They are allowed when the value flows through a variable, but a *fresh object literal* assigned directly to a typed slot is checked for excess properties, covered later in this module.
 ```
 
 ## Practice
@@ -126,7 +126,7 @@ setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/structural
 hints:
   - 'Declare both interfaces with the same single member `value: number`.'
-  - 'Assign `const l: Length = m` directly — no `as`, because the shapes match.'
+  - 'Assign `const l: Length = m` directly, no `as`, because the shapes match.'
   - 'Print with `console.log(l.value)`.'
 checks:
   - name: The cross-assignment type-checks
@@ -153,7 +153,7 @@ title: Trigger and read a missing-property error
 goal: |
   Still in `~/lab/assignability-and-variance/structural`, write `gap.ts` with an interface `User { id: number; name: string }` and a `const u: User = { id: 1 }` that deliberately omits `name`. Confirm the compiler rejects it with `TS2741`, naming the missing `name`.
 
-  Capture the error by running `tsc --noEmit gap.ts` — it must mention `TS2741`.
+  Capture the error by running `tsc --noEmit gap.ts`: it must mention `TS2741`.
 setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/structural
 hints:

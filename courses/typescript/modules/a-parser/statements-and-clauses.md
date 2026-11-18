@@ -1,7 +1,7 @@
 ---
 id: statements-and-clauses
 title: "Statements and clauses"
-summary: "With the expression parser in place, the `SELECT` rule becomes short: parse the columns, demand `FROM` and a table, and — only if the keyword is there — parse a `WHERE` expression. This lesson assembles the whole `parseSelect`, handles the optional clause so an absent `WHERE` leaves no `where` key on the node at all, exposes a clean top-level `parse(tokens)` as the module's public surface, and reads back the complete tree for a real query."
+summary: "With the expression parser in place, the `SELECT` rule becomes short: parse the columns, demand `FROM` and a table, and, only if the keyword is there, parse a `WHERE` expression. This lesson assembles the whole `parseSelect`, handles the optional clause so an absent `WHERE` leaves no `where` key on the node at all, exposes a clean top-level `parse(tokens)` as the module's public surface, and reads back the complete tree for a real query."
 minutes: 25
 objectives:
   - "Assemble `parseSelect` from the column, table, and optional `WHERE` pieces"
@@ -29,7 +29,7 @@ resources:
 
 ## The whole statement
 
-The `select` rule drives everything else: `"SELECT" columns "FROM" Ident ( "WHERE" expr )?`. The pieces are all built now — `parseColumns` from the recursive-descent lesson, the expression functions from the precedence lesson — so `parseSelect` just calls them in order and adds the one new piece, the optional `WHERE`:
+The `select` rule drives everything else: `"SELECT" columns "FROM" Ident ( "WHERE" expr )?`. The pieces are all built now (`parseColumns` from the recursive-descent lesson, the expression functions from the precedence lesson), so `parseSelect` just calls them in order and adds the one new piece, the optional `WHERE`:
 
 ```ts
 parseSelect(): SelectStatement {
@@ -51,7 +51,7 @@ The required parts read as a direct transcription of the rule: `expect` the `SEL
 
 ## Absent, not undefined
 
-The return is a ternary, and it is deliberate. The AST types the `where` as optional — `where?: Expr` — which means a `SelectStatement` may **omit** the key entirely. There is a real difference between a node with no `where` key and a node whose `where` key holds `undefined`, and the clean representation of "no clause" is the missing key.
+The return is a ternary, and it is deliberate. The AST types the `where` as optional, `where?: Expr`, which means a `SelectStatement` may **omit** the key entirely. There is a real difference between a node with no `where` key and a node whose `where` key holds `undefined`, and the clean representation of "no clause" is the missing key.
 
 ```ts
 let where: Expr | undefined
@@ -63,7 +63,7 @@ return where === undefined
   : { kind: "Select", columns, from, where } // where key present
 ```
 
-If instead you wrote `return { kind: "Select", columns, from, where }` unconditionally, a `WHERE`-less query would carry `where: undefined` — a key that is present but empty. Under the `exactOptionalPropertyTypes` compiler option that is even a type error, because `where?: Expr` promises the key is either absent or a real `Expr`, never literally `undefined`. The ternary builds the node both ways and keeps the output honest: a query with no condition produces a tree with no `where`. You can see the difference when the tree is printed — the key simply is not there.
+If instead you wrote `return { kind: "Select", columns, from, where }` unconditionally, a `WHERE`-less query would carry `where: undefined`, a key that is present but empty. Under the `exactOptionalPropertyTypes` compiler option that is even a type error, because `where?: Expr` promises the key is either absent or a real `Expr`, never literally `undefined`. The ternary builds the node both ways and keeps the output honest: a query with no condition produces a tree with no `where`. You can see the difference when the tree is printed: the key simply is not there.
 
 ```quiz
 id: sac-optional-clause
@@ -79,7 +79,7 @@ explain: "The grammar marks `( \"WHERE\" expr )?` optional. `match` tests-and-co
 
 ## A public parse function
 
-The `Parser` class is an implementation detail — callers should hand over tokens and get a tree, never touch `pos` or `peek`. A thin top-level function is the module's whole public surface:
+The `Parser` class is an implementation detail: callers should hand over tokens and get a tree, never touch `pos` or `peek`. A thin top-level function is the module's whole public surface:
 
 ```ts
 export function parse(tokens: Token[]): SelectStatement {
@@ -125,7 +125,7 @@ $ tsx demo.ts
 }
 ```
 
-Every grammar rule left its mark: `columns` is the two-element array, `from` is the table string, and `where` is the comparison tree the expression functions built. Now drop the condition — `SELECT * FROM users` — and the `where` key vanishes rather than showing up as `undefined`:
+Every grammar rule left its mark: `columns` is the two-element array, `from` is the table string, and `where` is the comparison tree the expression functions built. Now drop the condition, `SELECT * FROM users`, and the `where` key vanishes rather than showing up as `undefined`:
 
 ```console runnable
 $ tsx small.ts
@@ -140,7 +140,7 @@ $ tsx small.ts
 }
 ```
 
-A single `Star` column, the table, and no `where` at all. The tree says exactly what the query said and nothing more — which is what the next module, [[evaluating-the-ast]], needs when it walks this tree to run the query.
+A single `Star` column, the table, and no `where` at all. The tree says exactly what the query said and nothing more, which is what the next module, [[evaluating-the-ast]], needs when it walks this tree to run the query.
 
 ```quiz
 id: sac-why-export-parse
@@ -151,7 +151,7 @@ options:
   - "It makes parsing faster at runtime"
   - "It is required; classes cannot be exported in TypeScript"
   - "It prevents the parser from being recursive"
-explain: "Exporting only `parse` keeps the public surface to one function and one return type. The `Parser` internals — field names, helper methods, how `pos` advances — are free to change because nothing outside the module can reference them. That is the module-boundary principle applied to the parser."
+explain: "Exporting only `parse` keeps the public surface to one function and one return type. The `Parser` internals (field names, helper methods, how `pos` advances) are free to change because nothing outside the module can reference them. That is the module-boundary principle applied to the parser."
 ```
 
 ## Mistakes
@@ -170,7 +170,7 @@ explain: "Exporting only `parse` keeps the public surface to one function and on
 id: sac-optional-where
 title: Wire up the optional WHERE clause
 goal: |
-  Work in `~/lab/a-parser`. The setup provides a parser whose `parseSelect` parses the columns, `FROM`, and table but **ignores** any `WHERE` — it never sets `where`. Fix `parseSelect` so that when a `WHERE` keyword follows the table, it parses the condition with `parseExpr` and includes it on the node; when there is no `WHERE`, the node must have no `where` key.
+  Work in `~/lab/a-parser`. The setup provides a parser whose `parseSelect` parses the columns, `FROM`, and table but **ignores** any `WHERE`: it never sets `where`. Fix `parseSelect` so that when a `WHERE` keyword follows the table, it parses the condition with `parseExpr` and includes it on the node; when there is no `WHERE`, the node must have no `where` key.
 
   `tsx run.ts` (provided) parses two queries and prints one line each: the `where` kind for `SELECT * FROM t WHERE a = 1` (must be `Binary`) and the word `none` for `SELECT * FROM t`.
 setup: |

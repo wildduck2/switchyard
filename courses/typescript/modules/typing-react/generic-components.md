@@ -1,7 +1,7 @@
 ---
 id: generic-components
 title: Generic components
-summary: "A generic component is a component with a type parameter: a `List<T>` that renders items of any type and infers that type from the `items` you pass, so the render callback receives a correctly typed element with no annotation. This lesson writes one, watches inference tie the data and the callback together so a wrong field is caught, and meets the one syntax wrinkle `.tsx` forces — a bare `<T>` on an arrow function reads as a JSX tag, so a generic arrow needs the `<T,>` trailing comma."
+summary: "A generic component is a component with a type parameter: a `List<T>` that renders items of any type and infers that type from the `items` you pass, so the render callback receives a correctly typed element with no annotation. This lesson writes one, watches inference tie the data and the callback together so a wrong field is caught, and meets the one syntax wrinkle `.tsx` forces: a bare `<T>` on an arrow function reads as a JSX tag, so a generic arrow needs the `<T,>` trailing comma."
 minutes: 25
 objectives:
   - "Write a component generic over its data with a type parameter"
@@ -24,12 +24,12 @@ resources:
   - title: "TypeScript Handbook: Type parameter defaults"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#generic-parameter-defaults
     kind: docs
-    note: "The generics chapter this builds on — a component's type parameter follows the same rules as a function's, covered in the generics module."
+    note: "The generics chapter this builds on: a component's type parameter follows the same rules as a function's, covered in the generics module."
 ---
 
 ## A component generic over its data
 
-Some components do not care what type their data is — a list, a table, a dropdown — they just render whatever you give them. Make the data type a **type parameter** and the component works over any type while keeping it checked. This is the generics of [[generics]], put on a component:
+Some components do not care what type their data is (a list, a table, a dropdown): they just render whatever you give them. Make the data type a **type parameter** and the component works over any type while keeping it checked. This is the generics of [[generics]], put on a component:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/generic
@@ -64,7 +64,7 @@ $ tsc --noEmit --jsx react-jsx list.tsx && echo clean
 clean
 ```
 
-`List<T>` declares a type parameter `T`; its props are `ListProps<T>` — an array of `T` and a `render` callback from a `T` to something renderable. At the use site `<List items={users} render={(u) => u.name} />`, you wrote no type argument, yet it all checks: the compiler **inferred** `T` as `User` from `items={users}`, and that flowed into `render`, so `u` is a `User` and `u.name` is valid. One component, any element type, fully typed.
+`List<T>` declares a type parameter `T`; its props are `ListProps<T>`: an array of `T` and a `render` callback from a `T` to something renderable. At the use site `<List items={users} render={(u) => u.name} />`, you wrote no type argument, yet it all checks: the compiler **inferred** `T` as `User` from `items={users}`, and that flowed into `render`, so `u` is a `User` and `u.name` is valid. One component, any element type, fully typed.
 
 ```quiz
 id: tr-generic-infer
@@ -75,12 +75,12 @@ options:
   - "`u` is always `any` in a callback"
   - "You must write `<List<User> ...>` or `u` is untyped"
   - "`u` is typed from the `key` prop"
-explain: "The component infers its type parameter from a prop — here `T = User` from `items`. Because `render` is typed `(item: T) => ReactNode`, the inferred `T` makes `u` a `User`. The data and the callback are tied through the one type parameter."
+explain: "The component infers its type parameter from a prop, here `T = User` from `items`. Because `render` is typed `(item: T) => ReactNode`, the inferred `T` makes `u` a `User`. The data and the callback are tied through the one type parameter."
 ```
 
 ## Inference ties the data and the callback together
 
-Because one `T` is shared by `items` and `render`, the compiler checks the callback against the data. Read a field the element does not have, and it is caught — the data proves the type, and the callback must respect it:
+Because one `T` is shared by `items` and `render`, the compiler checks the callback against the data. Read a field the element does not have, and it is caught. The data proves the type, and the callback must respect it:
 
 ```console runnable
 $ cat > badlist.tsx <<'EOF'
@@ -103,11 +103,11 @@ $ tsc --noEmit --jsx react-jsx badlist.tsx
 badlist.tsx(12,50): error TS2339: Property 'email' does not exist on type 'User'.
 ```
 
-`TS2339` — `email` is not on `User`. The `items` fixed `T` to `User`, so the `render` callback is checked against `User`, and `u.email` is a typo the compiler catches. A non-generic list typed `items: any[]` would let `u.email` through and crash at runtime; the type parameter is what keeps the link.
+`TS2339`: `email` is not on `User`. The `items` fixed `T` to `User`, so the `render` callback is checked against `User`, and `u.email` is a typo the compiler catches. A non-generic list typed `items: any[]` would let `u.email` through and crash at runtime; the type parameter is what keeps the link.
 
 ## The `<T,>` wrinkle in a `.tsx` file
 
-There is one syntax snag unique to `.tsx`. A bare `<T>` opening an arrow function is ambiguous — it reads as the start of a JSX tag:
+There is one syntax snag unique to `.tsx`. A bare `<T>` opening an arrow function is ambiguous. It reads as the start of a JSX tag:
 
 ```console runnable
 $ cat > arrow.tsx <<'EOF'
@@ -121,7 +121,7 @@ arrow.tsx(1,32): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?
 arrow.tsx(3,1): error TS1005: '</' expected.
 ```
 
-The parser saw `<T>` and went looking for a closing `</T>` — `TS17008` and a cascade. In a plain `.ts` file this would be fine, but in `.tsx` the fix is a **trailing comma**: `<T,>`. The comma tells the parser this is a type parameter list, not a JSX tag:
+The parser saw `<T>` and went looking for a closing `</T>`: `TS17008` and a cascade. In a plain `.ts` file this would be fine, but in `.tsx` the fix is a **trailing comma**: `<T,>`. The comma tells the parser this is a type parameter list, not a JSX tag:
 
 ```console runnable
 $ cat > arrow2.tsx <<'EOF'
@@ -135,13 +135,13 @@ $ tsc --noEmit --jsx react-jsx arrow2.tsx && echo clean
 clean
 ```
 
-`<T,>` compiles, and `identity` is an ordinary generic function — `identity(42)` infers `T` as `number`, `identity("duck")` as `string`. A generic `function` component (`function List<T>(...)`) never has this problem, because a `function` is unambiguous; only the *arrow* form needs the comma. Pick whichever reads better: a `function` declaration for a component, the `<T,>` arrow when you want a generic arrow. Both produce the same generic.
+`<T,>` compiles, and `identity` is an ordinary generic function: `identity(42)` infers `T` as `number`, `identity("duck")` as `string`. A generic `function` component (`function List<T>(...)`) never has this problem, because a `function` is unambiguous; only the *arrow* form needs the comma. Pick whichever reads better: a `function` declaration for a component, the `<T,>` arrow when you want a generic arrow. Both produce the same generic.
 
 ```mistakes
-- **Writing a generic arrow as `<T>` in `.tsx`.** It parses as a JSX tag — `TS17008`. Use `<T,>` with the trailing comma, or write it as a `function`.
+- **Writing a generic arrow as `<T>` in `.tsx`.** It parses as a JSX tag: `TS17008`. Use `<T,>` with the trailing comma, or write it as a `function`.
 - **Annotating the callback's parameter by hand.** `render={(u: User) => ...}` throws away the inference. Let `T` flow from `items` and leave `u` unannotated.
 - **Falling back to `any[]` for a reusable list.** It compiles but drops every check on the elements. A type parameter keeps the list general *and* typed.
-- **Forcing the type argument when inference works.** `<List<User> .../>` is legal but usually redundant — `items={users}` already fixes `T`. Write it only when there is nothing to infer from.
+- **Forcing the type argument when inference works.** `<List<User> .../>` is legal but usually redundant: `items={users}` already fixes `T`. Write it only when there is nothing to infer from.
 ```
 
 ## Practice
@@ -195,7 +195,7 @@ solution: |
 id: tr-generic-arrow
 title: Fix a generic arrow in a tsx file
 goal: |
-  Still in `~/lab/typing-react/genlist`, write `wrap.tsx` with a generic arrow function `const wrap = <T,>(x: T): T[] => [x]` and use it: `const r = wrap(5)`. Confirm it type-checks — the point is the `<T,>` trailing comma, without which `.tsx` would read `<T>` as a JSX tag.
+  Still in `~/lab/typing-react/genlist`, write `wrap.tsx` with a generic arrow function `const wrap = <T,>(x: T): T[] => [x]` and use it: `const r = wrap(5)`. Confirm it type-checks: the point is the `<T,>` trailing comma, without which `.tsx` would read `<T>` as a JSX tag.
 setup: |
   mkdir -p /home/learner/lab/typing-react/genlist
   cd /home/learner/lab/typing-react/genlist

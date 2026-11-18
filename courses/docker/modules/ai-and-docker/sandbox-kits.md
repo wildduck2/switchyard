@@ -482,7 +482,7 @@ linux/arm64
 
 ### The four authoring forms
 
-"A Kit's declarations and its content recipe pair in one of four ways. All four produce the same kind of artifact — an ordinary OCI image, read the same way — so the first three are an authoring choice and nothing more." (from the spec) The lab built one kit in each form.
+"A Kit's declarations and its content recipe pair in one of four ways. All four produce the same kind of artifact (an ordinary OCI image, read the same way), so the first three are an authoring choice and nothing more." (from the spec) The lab built one kit in each form.
 
 **1. A companion pair.** `<stem>.yaml` holds the descriptor, and `<stem>.dockerfile` beside it holds the recipe. The frontend finds the Dockerfile by the shared stem. Here is the lab's `labtool` mixin, three files in `labtool/`. First the recipe, `labtool.dockerfile`:
 
@@ -836,7 +836,7 @@ ERROR: failed to build: failed to solve: iconUrl "http://example.com/icon.png" m
 - **`kind: sandbox`** is v2's word. `sbx` still prints it for v3 workloads, as you saw in `sbx kit inspect`, but an author can't write it.
 - **`iconUrl`** must be `https`. The spec explains: "a consumer fetches and renders this rather than merely displaying it", and "plain `http:` is refused so a rendered icon is not attacker-swappable in transit" (from the spec).
 
-**`version` is a fallback, never an override.** It supplies the version for unversioned `provides` entries "when the Kit is consumed by a reference that carries no version of its own — a local directory, a git branch or commit. A version-shaped consumption reference (an OCI tag, a version-shaped git ref) always wins over it, so a stale `version:` cannot lie to the resolver; an explicit `provides: [name@version]` outranks both." (from the spec) The motd kit says `provides: ["motd"]` and `version: "1.0.0"`, and a set that includes it lists `motd@1.0.0`, as you'll see.
+**`version` is a fallback, never an override.** It supplies the version for unversioned `provides` entries "when the Kit is consumed by a reference that carries no version of its own: a local directory, a git branch or commit. A version-shaped consumption reference (an OCI tag, a version-shaped git ref) always wins over it, so a stale `version:` cannot lie to the resolver; an explicit `provides: [name@version]` outranks both." (from the spec) The motd kit says `provides: ["motd"]` and `version: "1.0.0"`, and a set that includes it lists `motd@1.0.0`, as you'll see.
 
 ## What a kit provides and needs
 
@@ -858,9 +858,9 @@ conflicts: ["podman"]                           # must be absent from the resolv
 
 **Names.** A bare name like `gh` is short for `com.docker.kit/gh`. Anyone else's names use a reverse-DNS namespace, like `com.example/gh`, which never matches `gh`. Names are lowercase letters and digits with `-`, `.` and `+`. The single-label namespaces `deb/` and `apk/` are reserved for entries publishing derives from a workload's package database. You'll see those in the workload section.
 
-**Versions** are dotted segments, "`[0-9]+(\.[0-9A-Za-z-]+)*` — dotted segments, **no `v` prefix**" (from the spec). Numeric segments compare as numbers, so `1.10.0` is newer than `1.9.0`. "An **unversioned provide satisfies only an unconstrained require**" (from the spec): `requires: ["gojq >= 0.12.0"]` isn't met by a kit that provides a bare `gojq`.
+**Versions** are dotted segments, "`[0-9]+(\.[0-9A-Za-z-]+)*`: dotted segments, **no `v` prefix**" (from the spec). Numeric segments compare as numbers, so `1.10.0` is newer than `1.9.0`. "An **unversioned provide satisfies only an unconstrained require**" (from the spec): `requires: ["gojq >= 0.12.0"]` isn't met by a kit that provides a bare `gojq`.
 
-**Resolution is a closed-set check, not a solver.** Kits never fetch what they require. The set you give either satisfies every requirement or it fails. The spec lists what a runtime must refuse, and the frontend refuses the same at build time: a requirement nothing in the set provides, a conflict that is present, an integration that a present provider doesn't meet, anything but exactly one workload, and two kits providing the same name "at any versions". "Composing `claude` with `claude-mixin` is the canonical mistake this refuses — the workload already carries the agent the mixin installs." (from the spec) The kit sets section shows each of these errors.
+**Resolution is a closed-set check, not a solver.** Kits never fetch what they require. The set you give either satisfies every requirement or it fails. The spec lists what a runtime must refuse, and the frontend refuses the same at build time: a requirement nothing in the set provides, a conflict that is present, an integration that a present provider doesn't meet, anything but exactly one workload, and two kits providing the same name "at any versions". "Composing `claude` with `claude-mixin` is the canonical mistake this refuses: the workload already carries the agent the mixin installs." (from the spec) The kit sets section shows each of these errors.
 
 The frontend checks each entry's shape when it reads the descriptor:
 
@@ -1029,7 +1029,7 @@ explain: "`model` has no `buildArg`, so it stays a reference, and `sbx run … -
 
 ## Capabilities
 
-`capabilities` lists "everything the Kit needs but cannot supply itself: a list of **typed, versioned capability requests**, each answered — granted, refused, or prompted — by the host" (from the spec). The docs put the difference from the Dockerfile plainly: "A kit's Dockerfile defines how its image is built. Its capabilities describe what Docker Sandboxes needs to do when preparing and running the sandbox. … Building or running the image with Docker alone doesn't apply these capability settings." (from the docs)
+`capabilities` lists "everything the Kit needs but cannot supply itself: a list of **typed, versioned capability requests**, each answered (granted, refused, or prompted) by the host" (from the spec). The docs put the difference from the Dockerfile plainly: "A kit's Dockerfile defines how its image is built. Its capabilities describe what Docker Sandboxes needs to do when preparing and running the sandbox. … Building or running the image with Docker alone doesn't apply these capability settings." (from the docs)
 
 Each entry has these fields (from the spec):
 
@@ -1365,7 +1365,7 @@ mixinfile.yaml:7
 ERROR: failed to build: failed to solve: capabilities[0]: agent-context filename is workload-kit-only: the profile belongs to the kit that owns the environment; a mixin contributes contentFile or content
 ```
 
-At run time, the workload's file is written beside the workspace, and each kit's text is linked from it: "the profile carries a per-kit index (a "Kits" section) telling the agent which Kit contributed what and where to read it on demand — stacking mixins does not bloat the always-loaded profile" (from the spec).
+At run time, the workload's file is written beside the workspace, and each kit's text is linked from it: "the profile carries a per-kit index (a "Kits" section) telling the agent which Kit contributed what and where to read it on demand. Stacking mixins does not bloat the always-loaded profile" (from the spec).
 
 ### volume@1, port@1 and resources@1
 
@@ -1381,7 +1381,7 @@ At run time, the workload's file is written beside the workspace, and each kit's
 ```
 
 - **`volume@1`** mounts storage at `path` "before lifecycle hooks run" (from the spec), so install hooks can prepare it. `size` is a byte size like `512m` or `2g`. `tmpfs: true` makes it RAM-backed and lost on stop. `mode` sets permissions. In `sbx`: "If you omit `size`, `sbx` allocates `512m`", "The volume capability's `mode` setting applies only to tmpfs mounts", and "A replacement sandbox gets its own volume" (from the docs). A mount hides whatever the image had at that path, so Docker's tool-state pattern keeps defaults elsewhere in the image and copies them in from an install hook, only when the file isn't there yet.
-- **`port@1`** publishes a container port. `container` is 1 to 65535, and `transport` is `tcp` (the default) or `udp`. The kit never picks the host port: the runtime "MUST allocate the host side itself — a Kit cannot pin a host port (two Kits requesting the same one would collide)" (from the spec).
+- **`port@1`** publishes a container port. `container` is 1 to 65535, and `transport` is `tcp` (the default) or `udp`. The kit never picks the host port: the runtime "MUST allocate the host side itself. A Kit cannot pin a host port (two Kits requesting the same one would collide)" (from the spec).
 - **`resources@1`** sets `cpu`, `memory` and `gpu`. labshell asks for `cpu: 2` and `memory: 4g`. In `sbx`: "Use a whole number of CPU cores. Anyone running the kit can override these defaults with `--cpus` and `--memory` when creating a sandbox." And "`sbx` ignores resource settings on mixins added separately, and it doesn't use the capability's `gpu` field to select GPUs." (from the docs)
 
 devtools declares `cache_size` and `port` without `buildArg`, so they're create-phase arguments, and the references stay in the published descriptor:
@@ -1473,7 +1473,7 @@ The spec page for `sbx@1` says what the declaration promises in each direction. 
 | **MUST** resolve that user in `/etc/passwd` to a uid, a gid and a home | `user-resolves-in-passwd` | The host reads the uid "before the container exists", the name to run login commands, the gid "to own what it writes", and the home |
 | **SHOULD** name a shipped file by absolute path in `BASH_ENV` | `bash-env-names-a-shipped-file` | "Without it the agent starts with whatever the image config carries and nothing the sandbox adds later" |
 
-The shells are judged without running anything: "what the two shells are held to before publication is presence, kind, and permission for the declared user — an ordinary file at the path with an execute bit that identity can use" (from the spec). A FIFO or a device node at `/bin/sh` fails. A symlink counts when it resolves to an ordinary executable file.
+The shells are judged without running anything: "what the two shells are held to before publication is presence, kind, and permission for the declared user (an ordinary file at the path with an execute bit that identity can use)" (from the spec). A FIFO or a device node at `/bin/sh` fails. A symlink counts when it resolves to an ordinary executable file.
 
 In return, a runtime that accepts `sbx@1` (from the spec):
 
@@ -1697,7 +1697,7 @@ $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r ".annot
 labshell
 ```
 
-One entry is yours and 114 start with `deb/`. The frontend read Debian's package database out of the image and published one entry per installed package. The spec explains why: "a base image ships hundreds of packages at versions its author never saw, and `provides: [bash]` under `version: "1.0.0"` publishes `bash@1.0.0` — a statement about the Kit's release number wearing the name of a shell. What `bash` is at is a fact, and the filesystem already records it." (from the spec)
+One entry is yours and 114 start with `deb/`. The frontend read Debian's package database out of the image and published one entry per installed package. The spec explains why: "a base image ships hundreds of packages at versions its author never saw, and `provides: [bash]` under `version: "1.0.0"` publishes `bash@1.0.0`, a statement about the Kit's release number wearing the name of a shell. What `bash` is at is a fact, and the filesystem already records it." (from the spec)
 
 | Namespace | Database it reads (from the spec) |
 | --- | --- |
@@ -1765,7 +1765,7 @@ openssl 3.5.7-1~deb13u2
 openssl-provider-legacy 3.5.7-1~deb13u2
 ```
 
-`-f` sets dpkg-query's output format. It's in single quotes so that the shell leaves `${Package}` for dpkg-query to fill in. The missing package is `init-system-helpers`, and the tilde is why. dpkg sorts a tilde before everything, so `1.69~deb13u1` is *older* than `1.69`. The spec: "A tilde in the **upstream** half is the exception, and such a package is dropped rather than published … truncating there would state a version the content has not reached … The point is not expressible here, so nothing is stated. A tilde in the Debian revision is the ordinary rebuild marker and strips like the rest — `9.20.26-1~deb13u1` really is `9.20.26`." (from the spec) `init-system-helpers 1.69~deb13u1` has no hyphen, so the tilde is in the upstream half and the package is dropped. The other seven have their tilde after the hyphen, in the revision, so they strip normally. `libpcre2-8-0 10.46-1~deb13u2` publishes as `deb/libpcre2-8-0@10.46`, and `libssl3t64` as `deb/libssl3t64@3.5.7`.
+`-f` sets dpkg-query's output format. It's in single quotes so that the shell leaves `${Package}` for dpkg-query to fill in. The missing package is `init-system-helpers`, and the tilde is why. dpkg sorts a tilde before everything, so `1.69~deb13u1` is *older* than `1.69`. The spec: "A tilde in the **upstream** half is the exception, and such a package is dropped rather than published … truncating there would state a version the content has not reached … The point is not expressible here, so nothing is stated. A tilde in the Debian revision is the ordinary rebuild marker and strips like the rest: `9.20.26-1~deb13u1` really is `9.20.26`." (from the spec) `init-system-helpers 1.69~deb13u1` has no hyphen, so the tilde is in the upstream half and the package is dropped. The other seven have their tilde after the hyphen, in the revision, so they strip normally. `libpcre2-8-0 10.46-1~deb13u2` publishes as `deb/libpcre2-8-0@10.46`, and `libssl3t64` as `deb/libssl3t64@3.5.7`.
 
 The other derivation rules (from the spec):
 
@@ -2162,7 +2162,7 @@ capabilities:
 
 ### What a mixin's image config holds
 
-A mixin is still an image with a config. The spec says what goes in it: "its image config records only what its recipe explicitly stated over its base — ENV (PATH reduced to the elements the recipe added), LABEL, EXPOSE, VOLUME, and, when set, ENTRYPOINT/CMD/USER/WORKDIR — never the base image's config. At assembly the additive fields (env, labels, ports, volumes) merge into the composed image, PATH by appending elements; the contract fields are ignored — they exist so a standalone `docker run` of the mixin behaves as authored." (from the spec)
+A mixin is still an image with a config. The spec says what goes in it: "its image config records only what its recipe explicitly stated over its base: ENV (PATH reduced to the elements the recipe added), LABEL, EXPOSE, VOLUME, and, when set, ENTRYPOINT/CMD/USER/WORKDIR, never the base image's config. At assembly the additive fields (env, labels, ports, volumes) merge into the composed image, PATH by appending elements; the contract fields are ignored. They exist so a standalone `docker run` of the mixin behaves as authored." (from the spec)
 
 motd's recipe stated nothing, so its config has only what any `FROM scratch` image gets:
 
@@ -2311,9 +2311,9 @@ The recipes list what can't travel in an overlay for this reason: "apt packages 
 
 ### Home ownership
 
-This is the mistake the spec singles out for mixins. "A mixin's **directory entries replace the base's** at the paths they name, owner included … A mixin **MUST NOT** ship `/home` owned by anyone but root, or `/home/agent` by anyone but uid `1000`. Either inversion takes the home from the user who needs it — `/home` handed to the agent, or `$HOME` taken from it — whatever the base had. A mixin that ships neither leaves the base's in place." (from the spec)
+This is the mistake the spec singles out for mixins. "A mixin's **directory entries replace the base's** at the paths they name, owner included … A mixin **MUST NOT** ship `/home` owned by anyone but root, or `/home/agent` by anyone but uid `1000`. Either inversion takes the home from the user who needs it (`/home` handed to the agent, or `$HOME` taken from it), whatever the base had. A mixin that ships neither leaves the base's in place." (from the spec)
 
-A layer that contains `home/agent/.lab/config` also contains entries for `home` and `home/agent`, with owners. Those entries replace the workload's. The recipes spell out both failures: "`/home` owned by uid 1000 hands the agent a directory it should not own. `/home/agent` owned by root takes `$HOME` from the agent user — and the entrypoint runs as that user, so its own `chown` would be a no-op." (from the recipes)
+A layer that contains `home/agent/.lab/config` also contains entries for `home` and `home/agent`, with owners. Those entries replace the workload's. The recipes spell out both failures: "`/home` owned by uid 1000 hands the agent a directory it should not own. `/home/agent` owned by root takes `$HOME` from the agent user, and the entrypoint runs as that user, so its own `chown` would be a no-op." (from the recipes)
 
 The lab built one mixin, `badhome`, five ways. Version 1.0.0 copies a file straight in:
 
@@ -2472,11 +2472,11 @@ $ kit-tck validate localhost:5000/lab/badhome:1.0.4 | grep -E "checks|conform"
 
 In the `home` stage, `--chown` made `/agent` and `/agent/.lab` the agent's. The second `COPY` created `/home` as root and copied the stage's contents into it, not the stage's root directory itself. No `RUN` means no shell and no emulation, so it builds for any platform.
 
-The best fix is to stay out of the home: "Prefer `/usr/local` and `/opt`, and **avoid the agent's home entirely** where you can — whatever is at `/home/agent` on the composed base may be a mounted volume, and staging there is how the ownership traps below get hit." (from the recipes) A config file the agent needs at a home path can also come from `lifecycle@1`'s `files`, which `sbx` writes as uid 1000 at create.
+The best fix is to stay out of the home: "Prefer `/usr/local` and `/opt`, and **avoid the agent's home entirely** where you can. Whatever is at `/home/agent` on the composed base may be a mounted volume, and staging there is how the ownership traps below get hit." (from the recipes) A config file the agent needs at a home path can also come from `lifecycle@1`'s `files`, which `sbx` writes as uid 1000 at create.
 
 ### Every other owner
 
-`overlay-home-ownership` checks two directories. It doesn't check anything else. "**Foreign owners ride along in package trees.** npm and PyPI tarballs and vendor release archives preserve whatever uid the publisher's machine had, and `cp -a` or `tar -x` carries it in — real examples are `501:20` (a macOS developer), `1001:1001` and `2000:2000` (CI runners)." (from the recipes) On a base where uid 501 is a real account, that account owns your tool's files and can rewrite them.
+`overlay-home-ownership` checks two directories. It doesn't check anything else. "**Foreign owners ride along in package trees.** npm and PyPI tarballs and vendor release archives preserve whatever uid the publisher's machine had, and `cp -a` or `tar -x` carries it in. Real examples are `501:20` (a macOS developer), `1001:1001` and `2000:2000` (CI runners)." (from the recipes) On a base where uid 501 is a real account, that account owns your tool's files and can rewrite them.
 
 The lab made a tarball the way a Mac would, and unpacked it the way an installer would:
 
@@ -2524,7 +2524,7 @@ How the loop works:
 - **The `awk`** prints the owner column. GNU tar prints owners as `0/0` in column 2. The `? :` handles listings that print user and group as separate columns.
 - **`sort | uniq -c | sort -rn`** counts each owner, most common first.
 
-Eight entries are root's and three belong to a Mac user, and `kit-tck` passed it with no warning (`--layout` judges a local layout; the `kit-tck` section covers it). "Every count should be `0/0` or `1000/1000`." (from the recipes) The fix: "Normalize a copied package tree with `chown -R 0:0`, which is what a root-run install leaves anyway — the agent needs write access to a *prefix directory* to add packages, not to the tool's own tree." (from the recipes)
+Eight entries are root's and three belong to a Mac user, and `kit-tck` passed it with no warning (`--layout` judges a local layout; the `kit-tck` section covers it). "Every count should be `0/0` or `1000/1000`." (from the recipes) The fix: "Normalize a copied package tree with `chown -R 0:0`, which is what a root-run install leaves anyway. The agent needs write access to a *prefix directory* to add packages, not to the tool's own tree." (from the recipes)
 
 ```console runnable
 $ grep -n chown foreign/foreign.yaml
@@ -2593,7 +2593,7 @@ explain: "The lab's envmix showed it: the set's config kept labshell's user, wor
 
 ## Kit sets
 
-"A kit set gives your team one kit to run, with the tools and versions you've chosen. You list the kits to include, add any settings the combined environment needs, and publish the result." (from the docs) The source descriptor says `kind: set`. The build resolves the listed kits and "merges them into one ordinary kit. Their roles — and the fact that there were several — survive only as the pinned `kits:` record in the published descriptor." (from the spec)
+"A kit set gives your team one kit to run, with the tools and versions you've chosen. You list the kits to include, add any settings the combined environment needs, and publish the result." (from the docs) The source descriptor says `kind: set`. The build resolves the listed kits and "merges them into one ordinary kit. Their roles, and the fact that there were several, survive only as the pinned `kits:` record in the published descriptor." (from the spec)
 
 The rules for what goes in a set (from the docs):
 
@@ -3372,7 +3372,7 @@ setba: ["labshell:1.0.0","mixb:1.0.0","mixa:1.0.0"]
 setca: ["labshell:1.0.0","mixc:1.0.0","mixa:1.0.0"]
 ```
 
-`setba` lists mixb first, and mixb still won: the list order didn't decide. In `setca`, mixc requires mixa, so mixa is applied first and mixc's file lands on top, even though the list names mixc first. The build succeeded every time, and `kit-tck` passed `setab` (the output above). The spec says why nothing caught it: the frontend "reaches neither the layer blobs nor a filesystem listing", so "A merged set is therefore judged for collisions where its layers can be read — from the published artifact." (from the spec) That's you, with `crane export … | tar -tvf -`, comparing paths across the components' layers. Better, give each kit its own paths, such as `/opt/<kit>/`.
+`setba` lists mixb first, and mixb still won: the list order didn't decide. In `setca`, mixc requires mixa, so mixa is applied first and mixc's file lands on top, even though the list names mixc first. The build succeeded every time, and `kit-tck` passed `setab` (the output above). The spec says why nothing caught it: the frontend "reaches neither the layer blobs nor a filesystem listing", so "A merged set is therefore judged for collisions where its layers can be read, from the published artifact." (from the spec) That's you, with `crane export … | tar -tvf -`, comparing paths across the components' layers. Better, give each kit its own paths, such as `/opt/<kit>/`.
 
 ### Digests and updates
 
@@ -3560,7 +3560,7 @@ A digest reference needs no `--platform`: it names one manifest, not an index. T
 
 ### The kit's manifest
 
-This is the document the spec says a consumer reads first. "Consumers recognize a v3 Kit by: a plain image manifest (no artifactType, image-config media type) carrying the descriptor annotation. Preflight is one manifest GET — the descriptor comes from the annotation, the runtime contract from the config blob; layers are never fetched until the runtime pulls the image itself." (from the spec)
+This is the document the spec says a consumer reads first. "Consumers recognize a v3 Kit by: a plain image manifest (no artifactType, image-config media type) carrying the descriptor annotation. Preflight is one manifest GET: the descriptor comes from the annotation, the runtime contract from the config blob; layers are never fetched until the runtime pulls the image itself." (from the spec)
 
 ```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labtool:1.2.0 | jq .
@@ -3713,7 +3713,7 @@ $ crane manifest $D | jq -r '.annotations["vnd.docker.sandbox.kit.descriptor"]' 
 992
 ```
 
-The spec states what publishing does to the source: "The frontend validates the authored descriptor, resolves build-phase args, and expands every `${{ kit.args.<name> }}` reference to a build-phase arg into the **published descriptor**. Create-phase references (in lifecycle hooks and file contents) legitimately remain. The published descriptor is what signatures cover, what the resolver and the gate judge, and what the lock records — one caller's substitution never rewrites it." (from the spec)
+The spec states what publishing does to the source: "The frontend validates the authored descriptor, resolves build-phase args, and expands every `${{ kit.args.<name> }}` reference to a build-phase arg into the **published descriptor**. Create-phase references (in lifecycle hooks and file contents) legitimately remain. The published descriptor is what signatures cover, what the resolver and the gate judge, and what the lock records. One caller's substitution never rewrites it." (from the spec)
 
 Compare it with `labtool.yaml` from the authoring section:
 
@@ -3757,7 +3757,7 @@ $ crane manifest $D | jq -r '.annotations["vnd.docker.sandbox.kit.built-by"]' | 
 ```
 
 - **`vnd.docker.sandbox.kit.schema-version`** is `"3"`: "The descriptor's `schemaVersion`, so tooling dispatches on the grammar version without parsing the descriptor. Always equal to the field inside." (from the spec)
-- **`vnd.docker.sandbox.kit.capabilities`** lists the four types, sorted (`agent-context` first, though the descriptor lists it last). `tr , '\n'` puts one per line. The spec: "The requested capability types — deduplicated, sorted, comma-joined. An **index, never a second source**: existence checks and policy filters read one small canonical value; the descriptor stays authoritative. Omitted when the Kit requests nothing, so absence means 'none requested'." (from the spec) motd requests nothing, so motd has no capabilities annotation.
+- **`vnd.docker.sandbox.kit.capabilities`** lists the four types, sorted (`agent-context` first, though the descriptor lists it last). `tr , '\n'` puts one per line. The spec: "The requested capability types, deduplicated, sorted, comma-joined. An **index, never a second source**: existence checks and policy filters read one small canonical value; the descriptor stays authoritative. Omitted when the Kit requests nothing, so absence means 'none requested'." (from the spec) motd requests nothing, so motd has no capabilities annotation.
 - **`vnd.docker.sandbox.kit.built-by`** names the frontend that built the kit. `fbd51695…` is the commit you saw in every build log's `#4` line, `sandbox-kit 3.0.0-m.6 (fbd51695)`. The spec draws the line: "It records the tool that produced the artifact, not the source the artifact was produced from" … "it answers 'what claims to have built this', never 'what is this allowed to do'. A consumer deciding whether to trust a build reads provenance, which is signed; this value is a label." (from the spec) "`version` is `dev` for a frontend no release stamped, and `revision` is omitted where the build recorded none. Absent on Kits published before this annotation existed, so readers tolerate it missing." (from the spec)
 
 ### The OCI annotations
@@ -3782,7 +3782,7 @@ $ crane manifest localhost:5000/lab/labtool:1.3.0 | jq -r '.annotations["org.ope
 1.3.0
 ```
 
-(No `--platform` there: the 1.3.0 index carries the annotations itself, as that section shows.) If two versioned entries disagreed, "disagreement emits nothing — an ambiguous version is worse than none. Empty fields emit no key." (from the spec) labshell declares no licenses, so it has no `licenses` key:
+(No `--platform` there: the 1.3.0 index carries the annotations itself, as that section shows.) If two versioned entries disagreed, "disagreement emits nothing: an ambiguous version is worse than none. Empty fields emit no key." (from the spec) labshell declares no licenses, so it has no `licenses` key:
 
 ```console runnable
 $ crane manifest --platform $P localhost:5000/lab/labshell:1.0.0 | jq -r '.annotations | to_entries[] | select(.key|startswith("org.")) | "\(.key)=\(.value)"'
@@ -3793,7 +3793,7 @@ org.opencontainers.image.version=1.0.0
 
 `to_entries` turns the object into `{key, value}` pairs, `select` keeps the `org.` ones, and the string template prints `key=value`.
 
-Three standard keys are missing on purpose: "`created`, `revision`, and `base.*` are deliberately not emitted: a wall-clock stamp would break build reproducibility, and VCS state is the builder's knowledge (buildx provenance already records it), not the descriptor's. These carry the descriptor fields' authority — self-asserted display metadata, never trust inputs." (from the spec) kit-tck's `oci-annotations` check fails a kit that has any of the three, or a managed key whose value doesn't match what the descriptor derives.
+Three standard keys are missing on purpose: "`created`, `revision`, and `base.*` are deliberately not emitted: a wall-clock stamp would break build reproducibility, and VCS state is the builder's knowledge (buildx provenance already records it), not the descriptor's. These carry the descriptor fields' authority: self-asserted display metadata, never trust inputs." (from the spec) kit-tck's `oci-annotations` check fails a kit that has any of the three, or a managed key whose value doesn't match what the descriptor derives.
 
 ### The config and the staged files
 
@@ -3905,7 +3905,7 @@ Run `labtool` to check the project. Its mode, check or fix, is in
 
 `crane export` flattens every layer into one tar on stdout (`-`), and `tar -xOf - <path>` extracts one file to stdout. The recipe still has `${LABTOOL_VERSION}`: the value lives in the built script, not in the staged recipe.
 
-This is what the spec means by "A published Kit is self-describing — inside any sandbox that composes it, the declarations and the recipe are readable in place" (from the spec), and the docs say where to look: "You can also inspect the descriptor inside the sandbox, under `/usr/share/sandbox/kit/<stem>/`." (from the docs)
+This is what the spec means by "A published Kit is self-describing: inside any sandbox that composes it, the declarations and the recipe are readable in place" (from the spec), and the docs say where to look: "You can also inspect the descriptor inside the sandbox, under `/usr/share/sandbox/kit/<stem>/`." (from the docs)
 
 ### Run it with docker run
 
@@ -4280,7 +4280,7 @@ To read a v3 kit's provenance, use `imagetools inspect --format "{{json .Provena
 
 ### Rebuild it and get the same digest
 
-The spec makes a claim about `built-by`: "It is deterministic, which is what `created` is not — the same frontend and the same descriptor give the same bytes, so a Kit keeps its digest across rebuilds and only moves when the frontend does." (from the spec) The lab rebuilt labtool 1.2.0 from the same source with the same frontend, three ways:
+The spec makes a claim about `built-by`: "It is deterministic, which is what `created` is not. The same frontend and the same descriptor give the same bytes, so a Kit keeps its digest across rebuilds and only moves when the frontend does." (from the spec) The lab rebuilt labtool 1.2.0 from the same source with the same frontend, three ways:
 
 ```console runnable
 $ crane digest --platform $P localhost:5000/lab/labtool:1.2.0
@@ -4321,7 +4321,7 @@ In CI, set it to the commit's time with `git log -1 --pretty=%ct`, as the docs' 
 
 ### The size budget
 
-The descriptor rides inside the manifest, and "manifests meet practical registry ceilings (~4 MB). The grammar exiles bulk by construction — guidance bodies stage into layers, content lives in layers — and the frontend enforces a budget: a warning above 64 KiB, an error above 512 KiB." (from the spec)
+The descriptor rides inside the manifest, and "manifests meet practical registry ceilings (~4 MB). The grammar exiles bulk by construction (guidance bodies stage into layers, content lives in layers) and the frontend enforces a budget: a warning above 64 KiB, an error above 512 KiB." (from the spec)
 
 Real descriptors are far below it: labtool's is 992 bytes, labshell's (with 114 derived `provides`) is 3207, and Docker's Codex kit, with 416 `provides` entries, is 15123. To find the edges, the lab generated mixins with one long `allow` list:
 

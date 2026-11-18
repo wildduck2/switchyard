@@ -1,7 +1,7 @@
 ---
 id: safe-api-and-iterators
 title: "A safe API and iterators"
-summary: "The core from the last lesson gets an API: an index that counts from the oldest element, both ends to look at and take from, and three iterators. Two of them borrow — a pointer, a shared cursor and a `PhantomData` each — and one owns the ring and needs no `unsafe` at all. `front` and `front_mut` lose their unsafe blocks on the way, `Debug` can finally show the elements, and the aliasing rule the core could only promise becomes something the borrow checker refuses to let you break."
+summary: "The core from the last lesson gets an API: an index that counts from the oldest element, both ends to look at and take from, and three iterators. Two of them borrow (a pointer, a shared cursor and a `PhantomData` each) and one owns the ring and needs no `unsafe` at all. `front` and `front_mut` lose their unsafe blocks on the way, `Debug` can finally show the elements, and the aliasing rule the core could only promise becomes something the borrow checker refuses to let you break."
 minutes: 70
 objectives:
   - "Put a safe index and both ends over a raw-pointer core, and shrink the unsafe surface while doing it"
@@ -29,7 +29,7 @@ sources:
 
 The core is written and it holds. Four invariants, three `debug_assert`s for the three of them that can be checked, a `SAFETY` comment for the one that cannot, and fourteen tests that pass under Miri. What the core does not have is an API worth using: a queue you can push to, pop from and look at the front of, and that is all. There is no way to read the third element, no way to look at the newest one, no way to walk the elements without taking them out, and `Debug` prints the size because it has no way to reach what is inside.
 
-That is the lesson. Everything added here is safe to call — no caller of this crate will ever write the word `unsafe` — and every piece of it rests on the same four invariants the last lesson wrote down. Two things are worth watching as it goes in. The first is that the unsafe surface does not grow in proportion to the API: `front` and `front_mut` lose their blocks on the way, because the index they are special cases of does the reading for them. The second is that the rule the core could only promise — never two references to the same element at once — stops being a promise. By the end of the lesson it is a compile error, and the code that refuses it is not ours.
+That is the lesson. Everything added here is safe to call (no caller of this crate will ever write the word `unsafe`) and every piece of it rests on the same four invariants the last lesson wrote down. Two things are worth watching as it goes in. The first is that the unsafe surface does not grow in proportion to the API: `front` and `front_mut` lose their blocks on the way, because the index they are special cases of does the reading for them. The second is that the rule the core could only promise (never two references to the same element at once) stops being a promise. By the end of the lesson it is a compile error, and the code that refuses it is not ours.
 
 The crate gains two modules: one for the iterators that borrow, one for the iterator that owns. The second has no `unsafe` in it anywhere, and that is not an accident.
 
@@ -63,9 +63,9 @@ pub use crate::ring::Ring;
 
 Three modules and three re-exports now. `iter` holds `Iter` and `IterMut`, the two that borrow the ring and hand out references into it; `into_iter` holds `IntoIter`, the one that takes the ring and hands out the elements themselves. They are in separate files because they are separate kinds of thing: one file needs `unsafe` on every page and the other needs none at all, and splitting them means the file that needs checking is small.
 
-The `pub use` lines matter more than they look. `Iter` and `IterMut` appear in the signatures of `Ring::iter` and `Ring::iter_mut`, and a type in a public signature that cannot be named by the caller is a type they cannot write down — not in a `let`, not in a struct field, not in a function they want to pass one to. Re-exporting them at the root means a caller writes `ring::Iter`, the way they write `ring::Ring`, and never has to know which file it came from.
+The `pub use` lines matter more than they look. `Iter` and `IterMut` appear in the signatures of `Ring::iter` and `Ring::iter_mut`, and a type in a public signature that cannot be named by the caller is a type they cannot write down: not in a `let`, not in a struct field, not in a function they want to pass one to. Re-exporting them at the root means a caller writes `ring::Iter`, the way they write `ring::Ring`, and never has to know which file it came from.
 
-The three lints are unchanged from the last lesson, and they are the reason this lesson is a readable amount of work. `missing_docs` is why every item added below arrives with a doc comment. `unsafe_op_in_unsafe_fn` is why the two `unsafe fn` constructors in `iter.rs` still have to open a block for anything unsafe they do — they do not do anything unsafe, as it turns out, which is itself a thing to notice. And `clippy::undocumented_unsafe_blocks` is why every one of the thirteen unsafe blocks this crate ends up with carries a `SAFETY` comment, and the two `unsafe impl`s as well.
+The three lints are unchanged from the last lesson, and they are the reason this lesson is a readable amount of work. `missing_docs` is why every item added below arrives with a doc comment. `unsafe_op_in_unsafe_fn` is why the two `unsafe fn` constructors in `iter.rs` still have to open a block for anything unsafe they do. They do not do anything unsafe, as it turns out, which is itself a thing to notice. And `clippy::undocumented_unsafe_blocks` is why every one of the thirteen unsafe blocks this crate ends up with carries a `SAFETY` comment, and the two `unsafe impl`s as well.
 
 ## An index that counts from the oldest element
 
@@ -153,26 +153,26 @@ $ sed -n '/A look at the element .index. places/,/^}$/p' src/ring.rs
 
 Eight methods. Take them in order.
 
-`get` takes an index and gives back a reference, or nothing. The index counts from the oldest element: index zero is what `pop` would take next, and `len` minus one is what was pushed last. It does not count slots. Those two numbers are the same only until the ring wraps, and after that they are different in a way no caller can predict — which is exactly why the slot number is private and the index is public.
+`get` takes an index and gives back a reference, or nothing. The index counts from the oldest element: index zero is what `pop` would take next, and `len` minus one is what was pushed last. It does not count slots. Those two numbers are the same only until the ring wraps, and after that they are different in a way no caller can predict, which is exactly why the slot number is private and the index is public.
 
 The body is four lines. The first is the only check there is: an index at or past `len` has no element, and the method says so by returning `None`. Then `slot(index)` turns the index into a slot number, counting round, with the same arithmetic `push` uses. Then one unsafe block, and the `SAFETY` comment on it says two separate things, because two separate things have to be true:
 
 - `index` is below `len`, so by invariant 4 the slot `slot(index)` names holds an initialised element. Without the check on the line above, this sentence is false, and `as_ref` would be building a reference to whatever bytes the allocator happened to hand over.
-- the reference borrows `self`, so the ring — and therefore the allocation, and therefore the element — outlives it. `NonNull::as_ref` is happy to give a reference with any lifetime at all, including one much longer than the allocation; the lifetime in the signature of `get` is what pins it to something true.
+- the reference borrows `self`, so the ring (and therefore the allocation, and therefore the element) outlives it. `NonNull::as_ref` is happy to give a reference with any lifetime at all, including one much longer than the allocation; the lifetime in the signature of `get` is what pins it to something true.
 
 `get_mut` is the same four lines with `as_mut` in place of `as_ref` and one extra clause in the comment: the borrow is exclusive. That clause is doing real work. `as_mut` hands out a `&mut T`, and a `&mut T` is a promise that nothing else can reach that element while it lives. Nothing in the pointer arithmetic can make that promise; `&mut self` in the signature can, because the compiler enforces it at every call site.
 
-There is no `Index` impl, and the doc comment says why. `ring[0]` reads as a slot number to anyone who has seen an array, and the slot a given element is in is this module's business. The other reason is that `Index` panics when it is out of range, and a ring that is asked for an element it does not have is not a bug worth killing a program over — `None` is the better answer, and `get` is the method that can give it.
+There is no `Index` impl, and the doc comment says why. `ring[0]` reads as a slot number to anyone who has seen an array, and the slot a given element is in is this module's business. The other reason is that `Index` panics when it is out of range, and a ring that is asked for an element it does not have is not a bug worth killing a program over: `None` is the better answer, and `get` is the method that can give it.
 
-`back` and `back_mut` are one line each, and the line is the only interesting part: `self.len.checked_sub(1)?`. The `?` is doing the empty check. On a ring with no elements, `len` is zero, `checked_sub(1)` is `None`, and the `?` returns `None` from `back` before `get` is ever called. On a ring with three, it is `Some(2)`, the `?` unwraps it, and `get(2)` gives back the newest element. One line, no branch written by hand, and no chance of an underflow on a `usize` — which would have been a panic in a debug build and a very large index in a release one.
+`back` and `back_mut` are one line each, and the line is the only interesting part: `self.len.checked_sub(1)?`. The `?` is doing the empty check. On a ring with no elements, `len` is zero, `checked_sub(1)` is `None`, and the `?` returns `None` from `back` before `get` is ever called. On a ring with three, it is `Some(2)`, the `?` unwraps it, and `get(2)` gives back the newest element. One line, no branch written by hand, and no chance of an underflow on a `usize`, which would have been a panic in a debug build and a very large index in a release one.
 
-`pop_back` is the way out of the end the elements came in at. It is `pop`, with the other end, and the three lines are in the same careful order. `slot(self.len.checked_sub(1)?)` is the newest element's slot, with the same `?` doing the empty check. `read` moves the element out, leaving the bytes where they are. Then `len` comes down by one, and the moment it does, that slot is outside the live region and nothing will read or drop it again. Nothing between the `read` and the `len` can panic — there is nothing between them at all — and that is what keeps the element from being dropped twice if a caller's code unwinds past here.
+`pop_back` is the way out of the end the elements came in at. It is `pop`, with the other end, and the three lines are in the same careful order. `slot(self.len.checked_sub(1)?)` is the newest element's slot, with the same `?` doing the empty check. `read` moves the element out, leaving the bytes where they are. Then `len` comes down by one, and the moment it does, that slot is outside the live region and nothing will read or drop it again. Nothing between the `read` and the `len` can panic (there is nothing between them at all) and that is what keeps the element from being dropped twice if a caller's code unwinds past here.
 
 The last two methods are the ones this lesson is really about, and they are the ones whose `unsafe` block does not read anything. `iter` hands the ring's pointer and three numbers to `Iter::new` and gives the result back. `Iter::new` is an `unsafe fn`, so calling it needs a block, and the `SAFETY` comment on that block is not about memory at all: it says that the numbers are this ring's own, so the cursor can only name slots inside the live region, and that `&self` keeps the ring borrowed for as long as the iterator lives. Those are the two things `Iter::new` asks for in its own `# Safety` section. The unsafety has moved to a boundary, and the boundary is a pair of sentences that can be checked by reading two functions.
 
 `iter_mut` is the same, with `&mut self`, and the extra clause is the same clause as in `get_mut`: the borrow is exclusive, so the iterator is the only way to reach the elements while it lives. That is what makes it sound for the iterator to hand out `&mut T`.
 
-The doc comment on `iter` carries an example, which is the second doc test in this crate. It pushes two numbers, doubles them through the iterator into a `Vec`, and then checks that the ring still has both elements — because that is the thing a reader wants to know about a method called `iter` on a queue, and an assertion is a better way to say it than a sentence.
+The doc comment on `iter` carries an example, which is the second doc test in this crate. It pushes two numbers, doubles them through the iterator into a `Vec`, and then checks that the ring still has both elements, because that is the thing a reader wants to know about a method called `iter` on a queue, and an assertion is a better way to say it than a sentence.
 
 ## Two blocks go away
 
@@ -370,42 +370,42 @@ impl<T> FusedIterator for IterMut<'_, T> {}
 
 Read `Cursor` first. It is three numbers and no pointer: the capacity to count round, the slot the next element from the front is in, and how many elements have not been handed out. It cannot read memory, it cannot dereference anything, and the worst a bug in it can do on its own is return the wrong `usize`. That is the point of separating it: the arithmetic that decides which slots an iterator touches is forty lines of safe code that can be read in one sitting, and every `&T` and `&mut T` this crate hands out of an iterator rests on it.
 
-`take_front` is the front half. An empty cursor gives `None`. Otherwise the slot is the current head, the head moves on one — counting round `cap`, the same `%` as `slot` — and `left` comes down by one. Note what it does not do: it does not touch the ring, it does not check the ring's `len`, and it does not know the ring exists. It hands out a number and forgets it.
+`take_front` is the front half. An empty cursor gives `None`. Otherwise the slot is the current head, the head moves on one (counting round `cap`, the same `%` as `slot`) and `left` comes down by one. Note what it does not do: it does not touch the ring, it does not check the ring's `len`, and it does not know the ring exists. It hands out a number and forgets it.
 
-`take_back` is the back half, and the order of its two lines is the whole trick. It takes one off `left` first, and then the slot it returns is `head + left`, counting round. On a cursor of three elements starting at head 2 of a capacity-4 ring, the first `take_back` makes `left` 2 and returns slot 0 — which is `2 + 2` counting round 4, the third element. Had it returned `head + left` before the subtraction it would have named the slot one past the end of the live region, which is uninitialised memory, and the `SAFETY` comments in the iterators would all have been quietly false.
+`take_back` is the back half, and the order of its two lines is the whole trick. It takes one off `left` first, and then the slot it returns is `head + left`, counting round. On a cursor of three elements starting at head 2 of a capacity-4 ring, the first `take_back` makes `left` 2 and returns slot 0, which is `2 + 2` counting round 4, the third element. Had it returned `head + left` before the subtraction it would have named the slot one past the end of the live region, which is uninitialised memory, and the `SAFETY` comments in the iterators would all have been quietly false.
 
 The two ends meet, and neither passes the other, because both of them give up the moment `left` is zero. That is the property that makes each slot come out exactly once, and the property every `&mut T` from `IterMut` depends on.
 
 Then `Iter`. Three fields:
 
-- `ptr`, the ring's pointer. Copied, not borrowed — the iterator does not keep a reference to the ring, which is what lets it hand out references that outlive it.
+- `ptr`, the ring's pointer. Copied, not borrowed: the iterator does not keep a reference to the ring, which is what lets it hand out references that outlive it.
 - `cursor`, which slots are left.
 - `marker`, a `PhantomData<&'a T>`, which holds nothing.
 
 The `PhantomData` is the field a reader stops at, so it is worth being precise about what it is for. Without it, `'a` and `T` appear nowhere in the struct's fields, and the compiler rejects the struct outright: an unused type or lifetime parameter is an error, not a warning. With it, the compiler treats an `Iter<'a, T>` as a thing that holds a `&'a T` for every purpose that matters:
 
 - the borrow checker keeps the ring borrowed for as long as the iterator lives, so the ring cannot be pushed to, popped from, moved or dropped while it walks;
-- the variance is the variance of `&'a T`, which is covariant in both — an `Iter<'long, T>` can be used where an `Iter<'short, T>` is wanted, which is what a reader expects of a shared iterator;
+- the variance is the variance of `&'a T`, which is covariant in both: an `Iter<'long, T>` can be used where an `Iter<'short, T>` is wanted, which is what a reader expects of a shared iterator;
 - the drop checker knows the iterator may read a `T`, which matters for a `T` that borrows.
 
 It is a zero-sized field that costs nothing at run time and says all of that at compile time. The pointer alone says none of it.
 
-`Iter::new` is `unsafe` because there is no way to check what it needs. It takes a pointer and a cursor; whether they belong to the same ring, and whether the ring stays put for `'a`, is knowledge the caller has and the function cannot get. So the requirement goes in a `# Safety` section — `ptr` has to be the ring's, `cursor` has to be its live region, and the ring has to stay borrowed and unchanged for `'a` — and one caller, `Ring::iter`, satisfies it by construction. That is the shape every well-behaved unsafe constructor has: a short list of things the caller must know, and a small number of callers who do.
+`Iter::new` is `unsafe` because there is no way to check what it needs. It takes a pointer and a cursor; whether they belong to the same ring, and whether the ring stays put for `'a`, is knowledge the caller has and the function cannot get. So the requirement goes in a `# Safety` section (`ptr` has to be the ring's, `cursor` has to be its live region, and the ring has to stay borrowed and unchanged for `'a`) and one caller, `Ring::iter`, satisfies it by construction. That is the shape every well-behaved unsafe constructor has: a short list of things the caller must know, and a small number of callers who do.
 
-`next` is four lines. `take_front` gives a slot or ends the iteration through `?`. Then the block, whose `SAFETY` comment names the three things it needs: the slot came from the cursor so it is in the allocation and live by invariant 4; the cursor will not name it again; and the ring is borrowed for `'a`, so nothing can move, drop or change the element while the reference exists. `as_ref` turns the pointer into a `&T`, and the lifetime it gets is `'a` — the one from the struct, which the `PhantomData` tied to the borrow of the ring.
+`next` is four lines. `take_front` gives a slot or ends the iteration through `?`. Then the block, whose `SAFETY` comment names the three things it needs: the slot came from the cursor so it is in the allocation and live by invariant 4; the cursor will not name it again; and the ring is borrowed for `'a`, so nothing can move, drop or change the element while the reference exists. `as_ref` turns the pointer into a `&T`, and the lifetime it gets is `'a`, the one from the struct, which the `PhantomData` tied to the borrow of the ring.
 
-`size_hint` reports the cursor's `left` as both the lower and the upper bound. It is called by `collect` to decide how much to allocate up front, and by every adaptor that wants to pass a hint along. Getting it wrong here would not be undefined behaviour — the standard library treats a hint as a hint everywhere safety is at stake — but it would make `collect` allocate the wrong amount, and it would make the next two lines lie.
+`size_hint` reports the cursor's `left` as both the lower and the upper bound. It is called by `collect` to decide how much to allocate up front, and by every adaptor that wants to pass a hint along. Getting it wrong here would not be undefined behaviour (the standard library treats a hint as a hint everywhere safety is at stake) but it would make `collect` allocate the wrong amount, and it would make the next two lines lie.
 
-`ExactSizeIterator` is the promise that the hint is exact, and its `len` is derived from `size_hint`, which is why the impl has an empty body. `FusedIterator` is the promise that an iterator which has returned `None` keeps returning `None` for ever; this one does, because an empty cursor stays empty. Neither trait is `unsafe` to implement, and neither can cause undefined behaviour when it is wrong — the trait that can is `TrustedLen`, which is `unsafe` for exactly that reason, and which this crate does not implement.
+`ExactSizeIterator` is the promise that the hint is exact, and its `len` is derived from `size_hint`, which is why the impl has an empty body. `FusedIterator` is the promise that an iterator which has returned `None` keeps returning `None` for ever; this one does, because an empty cursor stays empty. Neither trait is `unsafe` to implement, and neither can cause undefined behaviour when it is wrong: the trait that can is `TrustedLen`, which is `unsafe` for exactly that reason, and which this crate does not implement.
 
 `IterMut` is `Iter` with four differences, and they are all in the same place:
 
 - `Item` is `&'a mut T` rather than `&'a T`;
-- the marker is `PhantomData<&'a mut T>`, which keeps the ring borrowed exclusively and makes the iterator invariant in `T` — a `&mut` cannot be handed out with a shorter element type, because the holder could write through it;
+- the marker is `PhantomData<&'a mut T>`, which keeps the ring borrowed exclusively and makes the iterator invariant in `T`: a `&mut` cannot be handed out with a shorter element type, because the holder could write through it;
 - `next` and `next_back` call `as_mut` rather than `as_ref`;
 - the `SAFETY` comment carries the extra clause that makes a `&mut` sound: the cursor hands each slot out once, so no two of these references can be alive for the same element, and the ring is borrowed exclusively, so nothing else can reach the elements at all.
 
-That second clause is the one to remember. It is not enforced by anything in `IterMut` — it is a property of `Cursor`, forty lines away, and the reason this lesson gave the cursor its own type instead of three fields on each iterator.
+That second clause is the one to remember. It is not enforced by anything in `IterMut`: it is a property of `Cursor`, forty lines away, and the reason this lesson gave the cursor its own type instead of three fields on each iterator.
 
 ## The owning iterator
 
@@ -459,9 +459,9 @@ impl<T> ExactSizeIterator for IntoIter<T> {}
 impl<T> FusedIterator for IntoIter<T> {}
 ```
 
-Forty-six lines, no `unsafe`, nothing to check. `IntoIter<T>` holds a `Ring<T>` — the whole ring, moved in — and every step is a call to a safe method. `next` is `pop`, `next_back` is `pop_back`, `size_hint` reads `len` twice.
+Forty-six lines, no `unsafe`, nothing to check. `IntoIter<T>` holds a `Ring<T>` (the whole ring, moved in) and every step is a call to a safe method. `next` is `pop`, `next_back` is `pop_back`, `size_hint` reads `len` twice.
 
-What happens to the elements nobody asked for is the part worth sitting with. When an `IntoIter` is dropped, the `Ring` inside it is dropped, and `Ring::drop` clears what is left and frees the allocation. That code was written in the last lesson, it has a `SAFETY` comment, and Miri has run it. There is no second place where the leftovers are dropped, no `ManuallyDrop`, no `mem::forget`, and no way for this file to drop an element twice or forget one — because it never takes the elements out of the ring except through `pop`.
+What happens to the elements nobody asked for is the part worth sitting with. When an `IntoIter` is dropped, the `Ring` inside it is dropped, and `Ring::drop` clears what is left and frees the allocation. That code was written in the last lesson, it has a `SAFETY` comment, and Miri has run it. There is no second place where the leftovers are dropped, no `ManuallyDrop`, no `mem::forget`, and no way for this file to drop an element twice or forget one, because it never takes the elements out of the ring except through `pop`.
 
 This is what a safe core is for. The first lesson of this module wrote the invariants down; the second made them hold; and now a whole feature arrives for free, in a file a reviewer can read in a minute and approve without thinking about allocation at all.
 
@@ -512,7 +512,7 @@ impl<T: fmt::Debug> fmt::Debug for Ring<T> {
 
 The old `Debug` printed the capacity and the length and then a pair of dots, because it had no way to reach the elements. It has one now: `f.debug_list().entries(self)` takes anything that is `IntoIterator`, and `&Ring<T>` is, so the formatter walks the elements oldest first and prints them as a list.
 
-The bound is new. The old impl was `impl<T> fmt::Debug for Ring<T>` and worked for any `T` at all, including one that cannot be printed; the new one is `impl<T: fmt::Debug> fmt::Debug for Ring<T>`, because it prints the elements and the elements have to know how. That is a real change to the API — a `Ring<SomethingUnprintable>` can no longer be printed — and it is the kind of change worth noticing rather than discovering. The test that pinned the old line is rewritten to pin the new one: a ring holding one and two now prints as a two-element list.
+The bound is new. The old impl was `impl<T> fmt::Debug for Ring<T>` and worked for any `T` at all, including one that cannot be printed; the new one is `impl<T: fmt::Debug> fmt::Debug for Ring<T>`, because it prints the elements and the elements have to know how. That is a real change to the API (a `Ring<SomethingUnprintable>` can no longer be printed) and it is the kind of change worth noticing rather than discovering. The test that pinned the old line is rewritten to pin the new one: a ring holding one and two now prints as a two-element list.
 
 ## The tests
 
@@ -664,13 +664,13 @@ $ sed -n '/fn the_elements_come_out_of_the_iterator_oldest_first/,$p' src/ring.r
 Nine new tests, and the thirteen from the last lesson are untouched.
 
 - **the_elements_come_out_of_the_iterator_oldest_first** is the simple case, and its second assertion is the one that earns its keep: after iterating, the ring still has three elements. An iterator that quietly drained the ring would pass the first line.
-- **the_iterator_knows_how_many_are_left** walks both ends of one iterator. `len` is three, then one after a `next` and a `next_back`, and the last element comes out of the front. Then two calls to `next` and one to `next_back` at the end, all `None` — which is the `FusedIterator` promise, written as a test rather than trusted.
+- **the_iterator_knows_how_many_are_left** walks both ends of one iterator. `len` is three, then one after a `next` and a `next_back`, and the last element comes out of the front. Then two calls to `next` and one to `next_back` at the end, all `None`, which is the `FusedIterator` promise, written as a test rather than trusted.
 - **the_iterator_walks_round_the_wrap** builds a ring whose head is not at slot zero, by filling it, popping twice and pushing twice. The elements come out in the order they went in, and `rev` gives them back to front. This is the test that would fail if `take_back` subtracted in the wrong order.
 - **iter_mut_changes_the_elements_in_place** multiplies every element by ten through a `for` loop over `&mut ring`, then reaches the newest one with `iter_mut().next_back()` and sets it to zero. The changes are read back through `iter` and `back`, so the test proves the writes landed in the ring rather than in a copy.
 - **the_index_counts_from_the_oldest_element** is the one that distinguishes an index from a slot. The ring is wrapped first, so index zero and slot zero are different, and then `get(0)`, `get(2)`, `get(3)` and `get_mut(1)` are all checked. An implementation that read slots directly would pass none of it.
 - **the_newest_element_can_be_looked_at_and_taken** starts on an empty ring, where `back` and `pop_back` both give `None`, and then takes elements from both ends until there is nothing left.
 - **a_borrowing_loop_leaves_the_ring_alone** sums a ring in a `for` loop over `&ring` and then pops from it, which only compiles if the borrow ended with the loop.
-- **the_owning_iterator_hands_the_elements_over** collects a ring of `String` into a `Vec`, which moves each element out exactly once — a type that frees a buffer, so a double move would show up as a double free under Miri.
+- **the_owning_iterator_hands_the_elements_over** collects a ring of `String` into a `Vec`, which moves each element out exactly once (a type that frees a buffer, so a double move would show up as a double free under Miri).
 - **what_the_owning_iterator_leaves_is_dropped_with_it** is the one that matters most. A ring of four drop-counting values, two taken out of the iterator and dropped, then the iterator itself dropped with two still in it. The count goes two, then four. If `IntoIter` leaked what it held, the second assertion would say two.
 
 ## Running it
@@ -765,9 +765,9 @@ biggest: 18.0
 
 The example is the API in use, and it uses all three iterators.
 
-The loop keeps a window of the last five readings: when the window is full the oldest is popped, then the new reading goes in, and the mean comes from `window.iter().sum::<f64>()` divided by the length. For the first five readings the window grows and the oldest stays at twelve; from the sixth on, the window is full, each new reading pushes one out, and the oldest walks forward — fifteen and a half, then eleven.
+The loop keeps a window of the last five readings: when the window is full the oldest is popped, then the new reading goes in, and the mean comes from `window.iter().sum::<f64>()` divided by the length. For the first five readings the window grows and the oldest stays at twelve; from the sixth on, the window is full, each new reading pushes one out, and the oldest walks forward: fifteen and a half, then eleven.
 
-Then `for reading in &mut window` rounds every element in place, through `IterMut`, and the rounded values are read back through `iter` and joined — eleven, eighteen, fifteen, thirteen, sixteen, which is what fourteen and a half rounds to in the middle of the list. The last line moves the ring into `into_iter` and reduces it with `f64::max`, which hands each element over by value and drops nothing, because there is nothing left to drop.
+Then `for reading in &mut window` rounds every element in place, through `IterMut`, and the rounded values are read back through `iter` and joined: eleven, eighteen, fifteen, thirteen, sixteen, which is what fourteen and a half rounds to in the middle of the list. The last line moves the ring into `into_iter` and reduces it with `f64::max`, which hands each element over by value and drops nothing, because there is nothing left to drop.
 
 Nine lines of iterator work, none of it aware that the elements live in a hand-rolled allocation.
 
@@ -807,7 +807,7 @@ This is the lesson's last point, and it is the reason the previous sections were
 
 It does not get that far. The error is E0499, the borrow checker's, raised from the signature of `get_mut` alone: the first borrow of the ring is still in use on the third line, so the second cannot be taken. No unsafe code ran. No unsafe code was even compiled. The thing that refused the program is the same thing that refuses it for `Vec` and `HashMap`, and it refuses it because `get_mut` takes `&mut self` and gives back a reference whose lifetime is tied to that borrow.
 
-That is the whole trade this capstone is about. The core promises four invariants about memory it owns, and keeps those promises in thirteen small blocks with thirteen comments. The API's job is to make the promises impossible to break from outside — and the way it does that is not with checks at run time, but by choosing signatures the borrow checker can reason about.
+That is the whole trade this capstone is about. The core promises four invariants about memory it owns, and keeps those promises in thirteen small blocks with thirteen comments. The API's job is to make the promises impossible to break from outside, and the way it does that is not with checks at run time, but by choosing signatures the borrow checker can reason about.
 
 ## Under Miri, again
 
@@ -822,7 +822,7 @@ test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 All twenty-three tests, three and a bit seconds. Miri is reading every pointer the iterators build, every reference they hand out, and every drop at the end of a test, and it has nothing to say.
 
-What would it have said? If `take_back` had named a slot one past the live region, an out-of-bounds read of uninitialised memory. If the cursor had handed the same slot to `IterMut` twice, two `&mut` to one place, which its aliasing model rejects on the second one. If `IntoIter` had dropped the ring and then popped from it, a use after free. None of those can happen now, but none of them are impossible by inspection either — which is why the suite runs under Miri rather than only under `cargo test`.
+What would it have said? If `take_back` had named a slot one past the live region, an out-of-bounds read of uninitialised memory. If the cursor had handed the same slot to `IterMut` twice, two `&mut` to one place, which its aliasing model rejects on the second one. If `IntoIter` had dropped the ring and then popped from it, a use after free. None of those can happen now, but none of them are impossible by inspection either, which is why the suite runs under Miri rather than only under `cargo test`.
 
 ## Clean
 
@@ -856,7 +856,7 @@ options:
   - text: "It makes the struct zero-sized, so an iterator costs nothing to pass around"
     why: "`PhantomData` is zero-sized, but the struct also holds a pointer and three numbers. The field is there for the type system, not for the size."
   - text: "It stops the pointer being used after the ring is dropped, by holding a copy of it"
-    why: "It holds nothing at all. What stops the use after the drop is the borrow the lifetime stands for — and the lifetime is only in the signature because this field puts it in the type."
+    why: "It holds nothing at all. What stops the use after the drop is the borrow the lifetime stands for, and the lifetime is only in the signature because this field puts it in the type."
 explain: "Without it, `'a` and `T` are unused parameters and the struct does not compile. With it, the compiler treats an `Iter<'a, T>` as something that borrows `T` for `'a`: the ring stays borrowed, and the variance is the variance of `&'a T`."
 ```
 
@@ -869,21 +869,21 @@ options:
   - text: "`as_mut` takes `&mut self`, so the compiler has already checked it"
     why: "That borrow is of the iterator, not of the element. It stops two `next` calls overlapping; it says nothing about whether two different slots are really different."
   - text: "Each reference is dropped before the next call to `next`, so only one is alive at a time"
-    why: "Nothing drops them: the whole point of `&'a mut T` rather than `&mut T` is that the caller can keep every reference the iterator hands out — `collect::<Vec<&mut T>>()` is allowed."
-explain: "The cursor is the proof. It is a tiny piece of arithmetic that can be read in one sitting, and every `&mut` the iterator gives out rests on it — which is why it is worth keeping it that small."
+    why: "Nothing drops them: the whole point of `&'a mut T` rather than `&mut T` is that the caller can keep every reference the iterator hands out (`collect::<Vec<&mut T>>()` is allowed)."
+explain: "The cursor is the proof. It is a tiny piece of arithmetic that can be read in one sitting, and every `&mut` the iterator gives out rests on it, which is why it is worth keeping it that small."
 ```
 
 ```quiz
 id: the-owning-one-has-no-unsafe
 question: "`IntoIter<T>` holds a `Ring<T>` and nothing else. Why does its file need no `unsafe`?"
 options:
-  - text: "Every step is `pop` or `pop_back`, which are safe to call, and the ring it owns already drops what it still holds and frees its allocation — so the elements left over need no special handling"
+  - text: "Every step is `pop` or `pop_back`, which are safe to call, and the ring it owns already drops what it still holds and frees its allocation, so the elements left over need no special handling"
     correct: true
   - text: "Because an owning iterator never reads memory it does not own, and that is the only thing `unsafe` is for"
-    why: "It reads memory it owns through `pop`, which is full of `unsafe` — in `ring.rs`. The point is not that there is no unsafe code, it is that this file does not have to write any."
+    why: "It reads memory it owns through `pop`, which is full of `unsafe`, in `ring.rs`. The point is not that there is no unsafe code, it is that this file does not have to write any."
   - text: "Because `T` has to be `Copy` for the elements to be handed out by value"
     why: "No bound: `pop` moves the element out, which works for any `T`. The test that counts drops uses a type that is not `Copy`."
-explain: "This is what the two files are for. `ring.rs` keeps the invariants, and once it keeps them, code that only calls its safe methods — including the iterator that owns it — gets them for free."
+explain: "This is what the two files are for. `ring.rs` keeps the invariants, and once it keeps them, code that only calls its safe methods, including the iterator that owns it, gets them for free."
 ```
 
 ```quiz
@@ -906,7 +906,7 @@ options:
   - text: "The same argument now lives in one place instead of three: there are fewer blocks to get wrong, and the next person checking the soundness of the index has one function to read"
     correct: true
   - text: "They became safe to call, where before they were unsafe"
-    why: "They were always safe to call — `pub fn front(&self)` has no `unsafe` in its signature. What changed is how much unsafe code is inside."
+    why: "They were always safe to call. `pub fn front(&self)` has no `unsafe` in its signature. What changed is how much unsafe code is inside."
   - text: "They got faster, because `get` checks the index once instead of twice"
     why: "The old version checked `is_empty`, the new one checks `index >= len`. Both are one comparison, and both inline. The win is not in the generated code."
 explain: "Counting unsafe blocks is a crude measure, but it is the right direction: every block is a promise somebody has to check, and a promise made once and called twice is cheaper to keep than the same promise written out twice."
@@ -916,12 +916,12 @@ explain: "Counting unsafe blocks is a crude measure, but it is the right directi
 id: the-borrow-checker-does-the-rest
 question: "The example that asked for two elements to change at once never built. What refused it?"
 options:
-  - text: "The borrow checker, from the signature of `get_mut` alone — the unsafe code inside it never ran, and never had to"
+  - text: "The borrow checker, from the signature of `get_mut` alone: the unsafe code inside it never ran, and never had to"
     correct: true
   - text: "Miri, when the example was run under it"
     why: "Miri runs programs. This one was never built, so there was nothing to run."
   - text: "`get_mut`, which returned `None` the second time because the first reference was still alive"
-    why: "`get_mut` has no idea what else is alive. It could not tell you even if it wanted to — that knowledge is in the compiler, not at run time."
+    why: "`get_mut` has no idea what else is alive. It could not tell you even if it wanted to. That knowledge is in the compiler, not at run time."
 explain: "This is the whole point of the chapter. The core cannot stop anyone aliasing its elements; the API can, by taking `&mut self` and handing back a reference with a lifetime. The unsafe code only has to be right about what it is given."
 ```
 
@@ -931,7 +931,7 @@ explain: "This is the whole point of the chapter. The core cannot stop anyone al
 id: the-index
 title: An index, and the other end
 goal: |
-  `~/lab/ring` holds this lesson's crate with three holes in `src/ring.rs`: the bodies of `get`, `get_mut` and `pop_back` are each a `todo!`. Everything that reads an element goes through the first two — `front`, `front_mut`, `back`, `back_mut` — so most of the suite fails. Write all three.
+  `~/lab/ring` holds this lesson's crate with three holes in `src/ring.rs`: the bodies of `get`, `get_mut` and `pop_back` are each a `todo!`. Everything that reads an element goes through the first two (`front`, `front_mut`, `back`, `back_mut`) so most of the suite fails. Write all three.
 
   - `get` gives back a reference to the element `index` places after the oldest, or `None` when there is no such element. Index zero is the oldest; the slot it is in is `slot(index)`.
   - `get_mut` is the same with an exclusive borrow.
@@ -942,7 +942,7 @@ hints:
   - "`self.slot(steps)` is the slot `steps` places after the head, counting round. It is private, and it is the only arithmetic any of these three needs."
   - "`self.ptr.add(slot).as_ref()` and `.as_mut()` turn a slot into a reference; both are unsafe, and both hand out a lifetime of their own choosing, which the signature of the method pins to the borrow of `self`."
   - "`self.len.checked_sub(1)?` is the empty check for an end that counts from the back: `None` on an empty ring, and the newest element's index otherwise."
-  - "`pop_back` is `pop` with the other end. Read the element out, then take one off `len` — the slot is live until that line runs, and a panic in between would let it be dropped twice."
+  - "`pop_back` is `pop` with the other end. Read the element out, then take one off `len`. The slot is live until that line runs, and a panic in between would let it be dropped twice."
 folder: /home/learner/lab/ring
 setup: |
   @include shared/ring-iter.sh
@@ -1028,10 +1028,10 @@ goal: |
   - `take_front` gives the slot of the next element from the front and takes it out of the cursor; `take_back` does the same from the back. Both give `None` on a cursor with nothing left, and no slot may ever come out twice.
   - `Iter::next` and `Iter::next_back` turn a slot from the cursor into a `&'a T`; `IterMut`'s pair do the same with `&'a mut T`.
   - Each `unsafe` block gets a `SAFETY` comment, and `IterMut`'s has one clause more than `Iter`'s. Say what makes two mutable references to one element impossible.
-  - `cargo run --example mean` prints the same window it did before, and `cargo +nightly miri test --lib` passes — which is where a slot handed out twice, or one past the live region, is caught.
+  - `cargo run --example mean` prints the same window it did before, and `cargo +nightly miri test --lib` passes, which is where a slot handed out twice, or one past the live region, is caught.
 hints:
   - "The capacity is there to count round with: the slot after `head` is `(self.head + 1) % self.cap`, which is the same arithmetic `Ring::slot` uses."
-  - "`take_back` has to take one off `left` before it works out the slot. With `left` elements left, the last one is at `head + left - 1`, counting round — write it the other way and the first call names a slot outside the live region."
+  - "`take_back` has to take one off `left` before it works out the slot. With `left` elements left, the last one is at `head + left - 1`, counting round. Write it the other way and the first call names a slot outside the live region."
   - "`?` on the `Option` the cursor gives back is the whole of the end-of-iteration logic: `let slot = self.cursor.take_front()?;` and the rest of the body can assume there is an element."
   - "`self.ptr.add(slot).as_ref()` and `.as_mut()` are the two unsafe calls. `as_mut` needs `&mut self`, which `next` already has."
   - "What makes `IterMut` sound is not in `IterMut`: it is that the cursor hands each slot out at most once, and that the ring is borrowed exclusively for `'a`. Both belong in the `SAFETY` comment."

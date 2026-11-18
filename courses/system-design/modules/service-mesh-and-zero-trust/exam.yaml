@@ -1,0 +1,524 @@
+id: service-mesh-and-zero-trust-exam
+title: "[[service-mesh-and-zero-trust]] exam: Service mesh and zero trust"
+intro: |
+  This module''s lessons put a sidecar proxy in front of each service, give every service a
+  CA-signed identity so mTLS authenticates each call, and propagate the original user down a call
+  chain with audience-bound tokens instead of a shared secret. The practical part rebuilds those labs:
+  it proves the sidecar is the only way into a service, admits a verified identity while refusing an
+  anonymous and a forged one, and exchanges a token so the user propagates without being forwarded.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-why-sidecar
+    question: 'Why does a mesh move retries, timeouts, TLS and metrics into a sidecar proxy instead of leaving them in each service?'
+    options:
+      - text: 'They are cross-cutting concerns identical for every service, so writing them once in a proxy and configuring it centrally beats a correct copy in every service and language'
+        correct: true
+      - 'Services in compiled languages cannot perform retries or TLS, so a proxy must do it for them'
+      - 'A sidecar is faster than in-process networking because it avoids a system call'
+      - 'It is the only way two services on different hosts can communicate at all'
+    explain: 'Retry policy, timeouts, mTLS, tracing and metrics are the same job in every service. Duplicating them across forty services in five languages means forty versions with forty bugs, and a fleet-wide change becomes forty code changes. The mesh writes it once and configures the fleet from one place.'
+
+  - id: e-data-vs-control
+    question: 'What is the difference between the data plane and the control plane?'
+    options:
+      - text: 'The data plane is the fleet of sidecar proxies that carry requests; the control plane configures those proxies and never touches a request itself'
+        correct: true
+      - 'The data plane stores application data; the control plane stores configuration data'
+      - 'The data plane runs in production; the control plane runs in staging'
+      - 'They are two names for the same thing used by different vendors'
+    explain: 'The data plane is where traffic flows, applying retries, mTLS and metrics to real requests. The control plane knows every service and pushes configuration down but is not in the request path, which is what makes a policy change one change instead of forty.'
+
+  - id: e-control-plane-down
+    question: 'The mesh''s control plane goes down. What actually happens to traffic?'
+    options:
+      - text: 'Existing sidecars keep carrying traffic on their last-known configuration; what you lose is the ability to change configuration and learn about new instances'
+        correct: true
+      - 'All traffic stops immediately, because every request is routed through the control plane'
+      - 'The sidecars fall back to direct connections with no policy'
+      - 'Nothing can happen, because the control plane cannot go down'
+    explain: 'The control plane moves configuration, not bytes. With it down the data plane runs on its last config, so treating a control-plane outage as a total traffic outage is the wrong incident response.'
+
+  - id: e-loopback-mediation
+    question: 'In the lab the service binds to 127.0.0.1 and the sidecar shares its network namespace. Why bind the app to loopback, and how does a real mesh get the same effect?'
+    options:
+      - text: 'Loopback makes the service unreachable on the network, so the sidecar is the only way in and its policy cannot be bypassed; a real mesh gets the same mediation with iptables rules that redirect all pod traffic through the sidecar'
+        correct: true
+      - 'Loopback is faster, and real meshes bind every service to loopback exactly as the lab does'
+      - 'Two containers cannot otherwise share a port; real meshes use separate ports'
+      - 'The app must bind to loopback so the control plane can find it'
+    explain: 'If the service answered on the network directly, a caller could skip the sidecar and evade every policy. Binding to loopback in the shared namespace forces ingress through the sidecar; production does it with an init container''s iptables rules so an unmodified app still cannot be reached except through its proxy.'
+
+  - id: e-direct-port-refused
+    question: 'In the lab, a request to the app''s own port 8080 from the network is refused while port 80 through the sidecar answers. Why?'
+    options:
+      - text: 'The app bound 8080 to loopback inside the pod, so that port is not listening on the pod''s network address; only the sidecar on port 80 is reachable'
+        correct: true
+      - 'Port 8080 is blocked by a firewall rule the sidecar installed'
+      - 'The sidecar is slower to answer on 8080, so the request times out'
+      - 'Port 8080 is reserved by Docker and cannot be served'
+    explain: 'That refusal is the whole point. A service reachable only through its proxy cannot have its policy bypassed, which is what lets the sidecar enforce identity, retries and metrics.'
+
+  - id: e-sidecar-not-edge
+    question: 'How is a sidecar different from a single reverse proxy like nginx at the edge?'
+    options:
+      - text: 'A sidecar is one proxy per service instance, co-located with it, and every service has one; the mesh is the lattice they form plus a control plane that reconfigures them all at once'
+        correct: true
+      - 'A sidecar fronts the whole system, while an edge proxy fronts one service'
+      - 'A sidecar only encrypts, while an edge proxy also routes'
+      - 'They are the same; sidecar is just the newer word for an edge proxy'
+    explain: 'An edge proxy fronts the system; a sidecar is per-instance. The value is fleet-wide: changing one policy reconfigures every sidecar, which a single edge proxy cannot do for internal service-to-service calls.'
+
+  - id: e-mesh-not-free
+    question: 'A team assumes the mesh makes service calls free of failure. Why is that wrong?'
+    options:
+      - text: 'The sidecar centralises retries and timeouts but does not abolish partial failure: a call still crosses a network that can drop it, and a retry through a sidecar can still double an effect'
+        correct: true
+      - 'The mesh makes every call synchronous, so failures become impossible'
+      - 'The mesh retries forever, so no call ever fails'
+      - 'It is right; a mesh removes partial failure entirely'
+    explain: 'The mesh gives you one place to set the policy correctly, but idempotency, retry budgets and backoff still have to be designed. Centralising the knob is not the same as removing the failure.'
+
+  - id: e-zero-trust
+    question: 'What does zero trust replace, and with what?'
+    options:
+      - text: 'Trust based on network location (inside the perimeter is safe) with verification on every call (prove who you are, every time, regardless of where the call came from)'
+        correct: true
+      - 'Passwords with certificates, while still trusting any service inside the firewall'
+      - 'The firewall with a stronger firewall, so the perimeter is harder to breach'
+      - 'Encryption with authentication, since encrypting internal traffic is unnecessary'
+    explain: 'Perimeter security treats the network as the credential, so one breach turns the soft interior loose. Zero trust abolishes the inside: every call carries and proves an identity and is authorised on that proof, not on its origin.'
+
+  - id: e-mtls-vs-tls
+    question: 'How does mutual TLS differ from the ordinary TLS a browser uses, and why does the mesh need the mutual form?'
+    options:
+      - text: 'Ordinary TLS authenticates only the server and leaves the client anonymous at the TLS layer; mutual TLS has the client present a certificate too, so the server verifies the caller''s identity on every connection'
+        correct: true
+      - 'Mutual TLS uses two certificates for the server and none for the client'
+      - 'Mutual TLS encrypts in both directions, whereas ordinary TLS encrypts only the response'
+      - 'There is no difference; mutual TLS is a marketing term for ordinary TLS'
+    explain: 'Browser TLS proves the server is genuine while the client stays anonymous at the TLS layer. A zero-trust mesh needs the caller''s identity on every call without an application credential, so mTLS makes the client present a CA-signed certificate the server reads the identity from.'
+
+  - id: e-forged-cert
+    question: 'A caller presents a certificate whose subject is CN=client-a, but it was signed by a CA the service does not trust. The service refuses it. What does that teach about identity?'
+    options:
+      - text: 'The service verifies that the certificate chains to the CA it trusts, not the name written in it; a certificate from an untrusted CA does not validate, so identity is a signature from the trusted root, not a claimed string'
+        correct: true
+      - 'It is refused because the name client-a is already taken by the real client'
+      - 'It is refused because the certificate is self-signed, which is always rejected'
+      - 'It is accepted, because the subject name matches a known identity'
+    explain: 'Anyone can write any name in a certificate''s subject. What the server checks is the chain of trust: a signature from the CA it trusts. The rogue certificate is signed by rogue-ca, so it does not validate no matter what name it claims.'
+
+  - id: e-verify-client-on
+    question: 'In the mTLS config, what do ssl_client_certificate and ssl_verify_client on do?'
+    options:
+      - text: 'ssl_client_certificate names the CA client certificates are checked against, and ssl_verify_client on refuses any request whose client certificate does not chain to that CA'
+        correct: true
+      - 'They turn on encryption for the client, which ordinary TLS leaves off'
+      - 'They make the client present the server''s certificate back to it'
+      - 'They log the client''s IP address for every request'
+    explain: 'Together they are what makes TLS mutual: the server demands a client certificate and verifies it against the mesh CA, so a certificate from any other issuer is rejected even when it claims the right name.'
+
+  - id: e-anon-400
+    question: 'In the lab, a call with no client certificate (but trusting the server) gets HTTP 400, not 200. What is the lesson?'
+    options:
+      - text: 'ssl_verify_client refuses an anonymous caller -- no required SSL certificate was sent -- so being able to reach the service on the network is not permission to use it'
+        correct: true
+      - 'A 400 means the server is misconfigured and should return 200'
+      - 'The anonymous call succeeds but the body is empty'
+      - 'The 400 is the server''s own certificate being rejected by the client'
+    explain: 'The anonymous caller gets nothing because reachability is not authorisation. The TLS session still validates the server, but the client presents no certificate, so the mutual check refuses it.'
+
+  - id: e-identity-from-cert
+    question: 'The server reads the caller from $ssl_client_s_dn rather than an X-Service-Name header. Why does that matter?'
+    options:
+      - text: 'A header is a claim the client typed and can forge; $ssl_client_s_dn is the identity the server verified cryptographically from the client certificate, which the client cannot fake without the CA''s signature'
+        correct: true
+      - 'A header is slower to parse than a certificate field'
+      - 'Headers are stripped by the sidecar, so they never arrive'
+      - 'There is no difference; both are equally trustworthy'
+    explain: 'Reading identity from a header the caller controls is the perimeter-trust mistake in a new place. The verified certificate is the only identity the client cannot invent.'
+
+  - id: e-short-certs
+    question: 'Real meshes issue certificates that live hours and rotate them automatically, rather than long-lived ones. Why?'
+    options:
+      - text: 'A short-lived certificate makes a leaked key expire on its own, so compromise is self-healing, whereas revocation across a fleet is notoriously unreliable'
+        correct: true
+      - 'Short certificates are cheaper to compute, saving CPU'
+      - 'A long certificate cannot carry an identity, only a short one can'
+      - 'Rotation is required by TLS; the lifetime is irrelevant'
+    explain: 'A certificate that lives a year is a year-long window if its key leaks, and revocation lists are unreliable. Short lifetimes plus automatic rotation through the control-plane CA beat long lifetimes plus a revocation list.'
+
+  - id: e-plaintext-sideport
+    question: 'You turn on mTLS but leave a plaintext HTTP port open on the service. What goes wrong?'
+    options:
+      - text: 'An attacker uses the plaintext port and the mTLS listener is decorative; enforcement must cover every way in'
+        correct: true
+      - 'Nothing, because the mTLS port takes priority over the plaintext one'
+      - 'The plaintext port automatically upgrades to mTLS'
+      - 'The two ports load-balance, so half the traffic is still secure'
+    explain: 'If the service still answers unauthenticated HTTP on another port, the mTLS is bypassed. This is one more reason the mesh binds the service behind a single sidecar entry point with no unauthenticated side door.'
+
+  - id: e-why-propagate
+    question: 'The gateway calls orders, and orders calls payments, with mTLS on everywhere. Why does payments still need more to know it acts for the user alice?'
+    options:
+      - text: 'mTLS authenticates only the immediate caller, so payments learns its caller is orders, not that the chain began with alice; the end user''s identity must be carried in the request to reach payments'
+        correct: true
+      - 'mTLS encrypts but authenticates no one, so no identity is available at any hop'
+      - 'payments can read alice from the certificate orders presents, so nothing more is needed'
+      - 'payments should call back to the gateway to ask who the user is on every request'
+    explain: 'Each mTLS connection authenticates the two endpoints of one hop. On the orders-to-payments hop it proves the caller is orders and says nothing about alice, who is two hops upstream but is exactly where the user matters.'
+
+  - id: e-shared-secret
+    question: 'Why is a single shared INTERNAL_KEY that every service trusts the wrong way to authorise internal calls?'
+    options:
+      - text: 'It proves membership but not identity or destination: any holder can call any service as anyone, a leak anywhere unlocks everything, and no service can tell on whose behalf a call is made'
+        correct: true
+      - 'It is too slow to verify on every request, hurting latency more than tokens'
+      - 'It only works within one language runtime, so polyglot systems cannot use it'
+      - 'It is fine for authorisation; its only weakness is yearly rotation'
+    explain: 'The shared secret is the network-trust model wearing a header. It carries no subject and no audience, so a key leaked from the least important service opens the most important one, and every holder is an anonymous, omnipotent confused deputy.'
+
+  - id: e-token-exchange
+    question: 'orders holds a token with sub=alice, aud=orders and must call payments. Why exchange it instead of forwarding it, and what does the exchanged token contain?'
+    options:
+      - text: 'payments checks the audience against itself, so a token with aud=orders is refused there; exchange mints a new token with aud=payments that still carries sub=alice and records act=orders, so the user propagates while the token stays scoped to one hop'
+        correct: true
+      - 'Forwarding works fine; exchange only renews the expiry'
+      - 'Exchange replaces alice with orders as the subject, so payments sees orders'
+      - 'Exchange removes the audience so the token works at every downstream service'
+    explain: 'Audience binding makes a forwarded or stolen token nearly useless. To reach payments legitimately, orders asks the authority to exchange its token for one scoped to payments that keeps sub=alice and adds act=orders.'
+
+  - id: e-audience-blast
+    question: 'What does binding an audience to a token buy you that an audience-less bearer token does not?'
+    options:
+      - text: 'A token captured in transit or forwarded carelessly works only at the one service it was issued for, so a stolen token''s blast radius is a single hop'
+        correct: true
+      - 'A faster signature check, since the audience is shorter than the subject'
+      - 'The ability to use one token at every service, which is more convenient'
+      - 'Encryption of the token body, so it cannot be read on the wire'
+    explain: 'An audience-less token is a skeleton key: capture it once and replay it anywhere. The audience claim shrinks a stolen token to one service, and token exchange produces correctly scoped tokens for onward calls.'
+
+  - id: e-invalid-sig
+    question: 'In the token lab, changing one character of a token makes verify print INVALID_SIG before it even checks the audience. Why?'
+    options:
+      - text: 'The signature is an HMAC over the token body, so an altered body no longer matches its signature and the token is rejected as a forgery'
+        correct: true
+      - 'The token expired the moment it was changed'
+      - 'The audience field moved, so the parser failed first'
+      - 'A changed token is always for the wrong service'
+    explain: 'The body and the signature must agree. Verification checks the signature first, so a tampered token fails as a forgery before the audience or expiry is considered.'
+
+  - id: e-wrong-aud
+    question: 'orders forwards its token (aud=orders) straight to payments, and verify prints WRONG_AUD. What is this showing?'
+    options:
+      - text: 'payments checks the token''s audience against itself, so a token minted for orders is useless at payments by design -- the opposite of a shared secret that opens everything'
+        correct: true
+      - 'The token was signed by the wrong authority'
+      - 'payments is down, so any token fails'
+      - 'The token''s subject is wrong, so payments refuses it'
+    explain: 'A token minted for one audience fails the audience check at another. A credential captured in transit or forwarded carelessly only works at the one service it was issued for.'
+
+  - id: e-confused-deputy
+    question: 'The shared secret makes every service a confused deputy. What does that mean?'
+    options:
+      - text: 'A service holding the all-powerful key can be tricked into using it for a request it should have refused, and nothing downstream can tell, because downstream sees only the key, not who really asked'
+        correct: true
+      - 'A service forgets its own identity after too many requests'
+      - 'Two services share one deputy process that gets confused under load'
+      - 'A deputy service is elected to hold the key and confuses the others'
+    explain: 'Because the key carries no subject, a service that holds it can be manipulated into acting on a bad request, and the next hop cannot distinguish a legitimate call from a tricked one.'
+
+  - id: e-header-user-forge
+    question: 'Why is propagating the user as a plain header like X-User: alice the same mistake as the shared secret?'
+    options:
+      - text: 'A header is a claim any service or intruder can write, so it proves nothing; the subject must ride inside a signed token the downstream service verifies against the authority'
+        correct: true
+      - 'A header is too short to hold a username'
+      - 'Headers are dropped by the sidecar, so alice never arrives'
+      - 'A header can only be set by the gateway, so it is actually safe'
+    explain: 'X-User: alice is a string anyone can type. Only a signed token the downstream verifies carries an identity that cannot be fabricated by whoever happens to be making the call.'
+
+  - id: e-token-short-life
+    question: 'Why keep token lifetimes short -- minutes -- and mint or exchange fresh ones per call?'
+    options:
+      - text: 'A token is a bearer credential while valid, so a long expiry is a long replay window if one leaks; a short lifetime makes a captured token stale almost immediately'
+        correct: true
+      - 'A short token is smaller, so it fits in a header'
+      - 'Long tokens cannot carry an actor field'
+      - 'The authority can only sign short tokens'
+    explain: 'The same reasoning that makes short-lived mTLS certificates the norm applies to tokens: minimise the window in which a leaked credential is still useful.'
+
+  - id: e-cmd-net-mesh
+    kind: command
+    question: 'Create the Docker network `mesh` the sidecar lab runs on.'
+    accept:
+      - docker network create mesh
+    pattern: '^docker network create mesh$'
+    explain: 'The service, its sidecar and the client share one user-defined network so the client can reach the service by name.'
+
+  - id: e-cmd-sidecar-ns
+    kind: command
+    question: 'Start the sidecar `sc-b` in the background, sharing `app-b`''s network namespace, from the `nginx:1.27-alpine` image.'
+    accept:
+      - docker run -d --name sc-b --network container:app-b nginx:1.27-alpine
+      - 'docker run -d --name sc-b --network "container:app-b" nginx:1.27-alpine'
+    pattern: '^docker run -d --name sc-b --network (container:app-b|"container:app-b") nginx:1\.27-alpine$'
+    explain: '--network container:app-b puts the sidecar in the app''s namespace, so its listen 80 lands on the pod address while the app stays on loopback.'
+
+  - id: e-cmd-reload-scb
+    kind: command
+    question: 'After writing the sidecar config into `sc-b`, make nginx reload it.'
+    accept:
+      - docker exec sc-b nginx -s reload
+    pattern: '^docker exec sc-b nginx -s reload$'
+    explain: 'The reload picks up the proxy_pass to the app''s loopback port without dropping the listener.'
+
+  - id: e-cmd-probe-sidecar
+    kind: command
+    question: 'From the `client` container, probe the service through its sidecar at `http://app-b/`, quietly, with a 3-second timeout, to stdout.'
+    accept:
+      - docker exec client wget -q -T 3 -O- http://app-b/
+    pattern: '^docker exec client wget -q -T 3 -O- http://app-b/$'
+    explain: 'Port 80 on the pod address is the sidecar, which forwards to the app''s loopback port and returns the body.'
+
+  - id: e-cmd-probe-direct
+    kind: command
+    question: 'From the `client` container, probe the app''s own port directly at `http://app-b:8080/`, quietly, with a 3-second timeout, to stdout.'
+    accept:
+      - docker exec client wget -q -T 3 -O- http://app-b:8080/
+    pattern: '^docker exec client wget -q -T 3 -O- http://app-b:8080/$'
+    explain: 'The app bound 8080 to loopback inside the pod, so from the network that port is not listening and the request is refused.'
+
+  - id: e-cmd-vol-certs
+    kind: command
+    question: 'Create the Docker volume `meshcerts` that holds the mesh CA and the service and client identities.'
+    accept:
+      - docker volume create meshcerts
+    pattern: '^docker volume create meshcerts$'
+    explain: 'The server and the client both mount this volume, so they share the CA and their certificates.'
+
+  - id: e-cmd-run-svc
+    kind: command
+    question: 'Start the mTLS service in the background, named `svc`, on network `zt`, mounting the `meshcerts` volume at `/certs`, from `nginx:1.27-alpine`.'
+    accept:
+      - docker run -d --name svc --network zt -v meshcerts:/certs nginx:1.27-alpine
+    pattern: '^docker run -d --name svc --network zt -v meshcerts:/certs nginx:1\.27-alpine$'
+    explain: 'The service reads its own certificate and the CA from /certs and requires a CA-signed client certificate on every call.'
+
+  - id: e-cmd-curl-authed
+    kind: command
+    question: 'From the `client` container, make the authenticated mTLS call to `https://svc/`, trusting the CA and presenting the `client-a` identity, with a silent curl.'
+    accept:
+      - docker exec client curl -s --cacert /certs/ca.crt --cert /certs/client-a.crt --key /certs/client-a.key https://svc/
+    pattern: '^docker exec client curl -s --cacert /certs/ca\.crt --cert /certs/client-a\.crt --key /certs/client-a\.key https://svc/$'
+    explain: 'The client presents a CA-signed certificate, so the server admits it and reports caller=CN=client-a verify=SUCCESS, read from the certificate, not a header.'
+
+  - id: e-cmd-curl-anon
+    kind: command
+    question: 'From the `client` container, make the anonymous call to `https://svc/` -- trusting the CA but sending no client certificate -- with a silent curl.'
+    accept:
+      - docker exec client curl -s --cacert /certs/ca.crt https://svc/
+    pattern: '^docker exec client curl -s --cacert /certs/ca\.crt https://svc/$'
+    explain: 'With no client certificate the mutual check fails and the server returns 400 -- no required SSL certificate was sent -- because reachability is not authorisation.'
+
+  - id: e-cmd-mint
+    kind: command
+    question: 'In the `sts` container, load the token helper and mint a token for subject `alice`, audience `orders`.'
+    accept:
+      - "docker exec sts sh -c '. /tok.sh; mint alice orders'"
+    pattern: '^docker exec sts sh -c ''\. /tok\.sh; mint alice orders''$'
+    explain: 'mint issues a signed token carrying sub=alice and aud=orders, which orders verifies for its own audience.'
+
+practical:
+  intro: |
+    Each task rebuilds a lab from this module -- a service behind its sidecar, a service requiring mTLS,
+    or a token authority -- and captures each probe''s outcome with `cap` so the checks assert an
+    invariant rather than racing a freshly reloaded proxy or a handshake.
+  setup: |
+    docker pull -q nginx:1.27-alpine
+    docker pull -q alpine:3.21
+  tasks:
+    - id: p-sidecar-mediates
+      title: "Prove the sidecar is the only way in"
+      goal: |
+        The setup has built a network `mesh`, a service `app-b` that serves the body `service-b` but
+        binds only to `127.0.0.1:8080`, a sidecar `sc-b` sharing `app-b`''s namespace and forwarding
+        port 80 to the app''s loopback port, and a `client` container on the same network. The evidence
+        file is truncated.
+
+        Probe the service two ways and capture what each probe saw.
+
+        1. Through the sidecar: request `http://app-b/` (the pod address, port 80). It succeeds. Capture
+           event `via_sidecar` with `ok=1` on success (`ok=0` on failure).
+        2. Directly at the app''s own port: request `http://app-b:8080/`. It fails, because that port is
+           not on the network. Capture event `direct` with `ok=0` on failure (`ok=1` if it unexpectedly
+           succeeds).
+
+        Capture each outcome with `cap`. The invariants: the sidecar served the request, the app''s own
+        port did not, and the service still answers through the sidecar.
+      hints:
+        - "A probe that succeeds caps ok=1, else ok=0: `docker exec client wget -q -T 3 -O- http://app-b/ >/dev/null 2>&1 && cap via_sidecar ok=1 || cap via_sidecar ok=0`."
+        - "The direct probe hits port 8080: `docker exec client wget -q -T 3 -O- http://app-b:8080/ >/dev/null 2>&1 && cap direct ok=1 || cap direct ok=0`."
+        - "`cap <event> k=v` appends one JSON line to /tmp/evidence.jsonl; `assert-evidence <event> --where k=v` reads it back."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f app-b sc-b client >/dev/null 2>&1
+        docker network rm mesh >/dev/null 2>&1
+        docker network create mesh >/dev/null
+        docker run -d --name app-b --network mesh -w /www alpine:3.21 \
+          sh -c 'echo "service-b" > index.html && apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 127.0.0.1:8080 -h /www' >/dev/null
+        docker run -d --name sc-b --network "container:app-b" nginx:1.27-alpine >/dev/null
+        docker exec sc-b sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gODA7CiAgbG9jYXRpb24gLyB7CiAgICBwcm94eV9wYXNzIGh0dHA6Ly8xMjcuMC4wLjE6ODA4MDsKICB9Cn0K | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec sc-b nginx -s reload
+        docker run -d --name client --network mesh alpine:3.21 tail -f /dev/null >/dev/null
+        wait-for "docker exec client wget -q -T 2 -O- http://app-b/" --timeout 30
+      checks:
+        - name: "the request through the sidecar succeeded"
+          run: assert-evidence via_sidecar --where ok=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the app's own port was not reachable from the network"
+          run: assert-evidence direct --where ok=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the service still answers through the sidecar"
+          run: docker exec client wget -q -T 3 -O- http://app-b/
+          expect: service-b
+          within: 15
+      solution: |
+        docker exec client wget -q -T 3 -O- http://app-b/ >/dev/null 2>&1 && cap via_sidecar ok=1 || cap via_sidecar ok=0
+        docker exec client wget -q -T 3 -O- http://app-b:8080/ >/dev/null 2>&1 && cap direct ok=1 || cap direct ok=0
+
+    - id: p-mtls-refuse
+      title: "Admit the identity, refuse the rest"
+      goal: |
+        The setup has built a network `zt`, a `meshcerts` volume holding a mesh CA (`ca.crt`), a server
+        identity for `svc`, a legitimate client identity `client-a` (`client-a.crt` / `client-a.key`),
+        and a rogue identity (`rogue.crt` / `rogue.key`) that claims `CN=client-a` but is signed by an
+        untrusted CA. A service `svc` requires mTLS and echoes `caller=$ssl_client_s_dn`. A `client`
+        container has curl and mounts the certificates read-only. The evidence file is truncated.
+
+        Make three calls to `https://svc/` and capture what each got. In every call pass
+        `--cacert /certs/ca.crt` so curl trusts the server.
+
+        1. Authenticated: add `--cert /certs/client-a.crt --key /certs/client-a.key`. Capture event
+           `authed` with `code` set to the HTTP status, and `who=ok` if the body contains `CN=client-a`
+           (`who=bad` otherwise).
+        2. Anonymous: send no client certificate. Capture event `anon` with `refused=yes` if the status
+           is not 200 (`refused=no` if it is 200).
+        3. Forged: add `--cert /certs/rogue.crt --key /certs/rogue.key`. Capture event `forged` with
+           `refused=yes` if the status is not 200. A rejected handshake makes curl fail with status 000,
+           which still counts as refused.
+
+        Capture each outcome with `cap`. The invariants: `authed` got 200 and identified the caller,
+        `anon` was refused, `forged` was refused.
+      hints:
+        - "Get the status without the body: `curl -s -o /dev/null -w '%{http_code}' ...`; a handshake curl rejects yields 000, so default the variable."
+        - "Authenticated body: `body=$(docker exec client curl -s --cacert /certs/ca.crt --cert /certs/client-a.crt --key /certs/client-a.key https://svc/)`, then `echo \"$body\" | grep -q 'CN=client-a'`."
+        - "Compute the refused flag in the shell: `[ \"$code\" = 200 ] && cap anon refused=no || cap anon refused=yes`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f svc client >/dev/null 2>&1
+        docker network rm zt >/dev/null 2>&1
+        docker volume rm meshcerts >/dev/null 2>&1
+        docker network create zt >/dev/null
+        docker volume create meshcerts >/dev/null
+        docker run -d --name svc --network zt -v meshcerts:/certs nginx:1.27-alpine >/dev/null
+        docker exec svc sh -c 'apk add --no-cache openssl >/dev/null && cd /certs && \
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj "/CN=mesh-ca" 2>/dev/null && \
+          openssl req -newkey rsa:2048 -nodes -keyout svc.key -out svc.csr -subj "/CN=svc" 2>/dev/null && \
+          printf "subjectAltName=DNS:svc\n" > svc.ext && \
+          openssl x509 -req -in svc.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out svc.crt -days 2 -extfile svc.ext && \
+          openssl req -newkey rsa:2048 -nodes -keyout client-a.key -out client-a.csr -subj "/CN=client-a" 2>/dev/null && \
+          openssl x509 -req -in client-a.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out client-a.crt -days 2 && \
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout rogue-ca.key -out rogue-ca.crt -days 2 -subj "/CN=rogue-ca" 2>/dev/null && \
+          openssl req -newkey rsa:2048 -nodes -keyout rogue.key -out rogue.csr -subj "/CN=client-a" 2>/dev/null && \
+          openssl x509 -req -in rogue.csr -CA rogue-ca.crt -CAkey rogue-ca.key -CAcreateserial -out rogue.crt -days 2 && \
+          chmod -R a+rX /certs' >/dev/null 2>&1
+        docker exec svc sh -c 'echo c2VydmVyIHsKICBsaXN0ZW4gNDQzIHNzbDsKICBzZXJ2ZXJfbmFtZSBzdmM7CgogIHNzbF9jZXJ0aWZpY2F0ZSAgICAgICAgL2NlcnRzL3N2Yy5jcnQ7CiAgc3NsX2NlcnRpZmljYXRlX2tleSAgICAvY2VydHMvc3ZjLmtleTsKICBzc2xfY2xpZW50X2NlcnRpZmljYXRlIC9jZXJ0cy9jYS5jcnQ7CiAgc3NsX3ZlcmlmeV9jbGllbnQgICAgICBvbjsKCiAgbG9jYXRpb24gLyB7CiAgICBkZWZhdWx0X3R5cGUgdGV4dC9wbGFpbjsKICAgIHJldHVybiAyMDAgIm9rIGNhbGxlcj0kc3NsX2NsaWVudF9zX2RuIHZlcmlmeT0kc3NsX2NsaWVudF92ZXJpZnlcbiI7CiAgfQp9Cg== | base64 -d > /etc/nginx/conf.d/default.conf'
+        docker exec svc nginx -s reload
+        docker run -d --name client --network zt -v meshcerts:/certs:ro alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec client sh -c 'apk add --no-cache curl >/dev/null'
+        wait-for "docker exec client curl -s --cacert /certs/ca.crt --cert /certs/client-a.crt --key /certs/client-a.key https://svc/ -o /dev/null" --timeout 30
+      checks:
+        - name: "the authenticated call was admitted with a 200"
+          run: assert-evidence authed --where code=200 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the server identified the caller from the client certificate"
+          run: assert-evidence authed --where who=ok >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the anonymous call was refused"
+          run: assert-evidence anon --where refused=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the forged-identity call was refused"
+          run: assert-evidence forged --where refused=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        code=$(docker exec client curl -s -o /dev/null -w '%{http_code}' --cacert /certs/ca.crt --cert /certs/client-a.crt --key /certs/client-a.key https://svc/)
+        body=$(docker exec client curl -s --cacert /certs/ca.crt --cert /certs/client-a.crt --key /certs/client-a.key https://svc/)
+        who=bad; echo "$body" | grep -q 'CN=client-a' && who=ok
+        cap authed code=$code who=$who
+
+        acode=$(docker exec client curl -s -o /dev/null -w '%{http_code}' --cacert /certs/ca.crt https://svc/ 2>/dev/null) || acode=000
+        [ "$acode" = "200" ] && cap anon refused=no || cap anon refused=yes
+
+        fcode=$(docker exec client curl -s -o /dev/null -w '%{http_code}' --cacert /certs/ca.crt --cert /certs/rogue.crt --key /certs/rogue.key https://svc/ 2>/dev/null) || fcode=000
+        [ "$fcode" = "200" ] && cap forged refused=no || cap forged refused=yes
+
+    - id: p-token-propagate
+      title: "Propagate the user, refuse the wrong audience"
+      goal: |
+        The setup has started a container `sts` with `openssl` and the token helper at `/tok.sh`, loaded
+        with `. /tok.sh` inside each `docker exec`. It provides `mint <sub> <aud>`, `verify <token>
+        <aud>` (prints `OK sub=... act=...` or a reason such as `WRONG_AUD` / `INVALID_SIG`), and
+        `exchange <token> <me> <next>`. The evidence file is truncated.
+
+        Model a call chain: the gateway mints a token for `alice` to call `orders`; `orders` must then
+        reach `payments`. Capture each result.
+
+        1. Mint a token for subject `alice`, audience `orders`. Keep it in a shell variable.
+        2. Try to use that token at `payments` (`verify <token> payments`). It is refused. Capture event
+           `replay` with `rejected=yes` if the output is not an `OK` line (`rejected=no` if it is).
+        3. Exchange the token (`exchange <token> orders payments`) for one scoped to `payments`, keep it,
+           and `verify` it at `payments`. Capture event `propagated` with `accepted=yes` if the output
+           starts with `OK` (`accepted=no` otherwise), `sub` set to the subject verify reported, and
+           `act` set to the actor it reported.
+
+        Capture each outcome with `cap`. The invariants: the `orders` token is rejected at `payments`,
+        the exchanged token is accepted there, and it still carries `sub=alice` with `act=orders`.
+      hints:
+        - "Capture a token into a variable: `TOK=$(docker exec sts sh -c '. /tok.sh; mint alice orders')`."
+        - "Pass a token into a verify by single-quoting the expansion: `docker exec sts sh -c \". /tok.sh; verify '$TOK' payments\"`."
+        - "Decide rejected/accepted from the output: `echo \"$out\" | grep -q '^OK'` is true only when accepted."
+        - "Pull a field out of an OK line: `echo \"$out\" | sed -n 's/.*sub=\\([^ ]*\\).*/\\1/p'` gives the subject; the same with act= gives the actor."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f sts >/dev/null 2>&1
+        docker run -d --name sts alpine:3.21 tail -f /dev/null >/dev/null
+        docker exec sts sh -c 'apk add --no-cache openssl >/dev/null'
+        docker exec sts sh -c 'echo VE9LX1NFQ1JFVD0ibWVzaC1zdHMta2V5IgoKX3NpZygpIHsKICBwcmludGYgJyVzJyAiJDEiIHwgb3BlbnNzbCBkZ3N0IC1zaGEyNTYgLWhtYWMgIiRUT0tfU0VDUkVUIiB8IHNlZCAncy9eLio9IC8vJwp9CgpfZmllbGQoKSB7CiAgcHJpbnRmICclcycgIiQxIiB8IHNlZCAtbiAicy8uKiQyPVwoW147XSpcKS4qL1wxL3AiCn0KCm1pbnQoKSB7CiAgYm9keT0ic3ViPSQxO2F1ZD0kMjtleHA9JCgoICQoZGF0ZSArJXMpICsgMzAwICkpIgogIHByaW50ZiAnJXMuJXMnICIkYm9keSIgIiQoX3NpZyAiJGJvZHkiKSIKfQoKdmVyaWZ5KCkgewogIHRvaz0iJDEiOyB3YW50PSIkMiIKICBib2R5PSIke3RvayUuKn0iOyBzaWc9IiR7dG9rIyMqLn0iCiAgaWYgWyAiJHNpZyIgIT0gIiQoX3NpZyAiJGJvZHkiKSIgXTsgdGhlbiBlY2hvIElOVkFMSURfU0lHOyByZXR1cm4gMTsgZmkKICBpZiBbICIkKF9maWVsZCAiJGJvZHkiIGF1ZCkiICE9ICIkd2FudCIgXTsgdGhlbiBlY2hvIFdST05HX0FVRDsgcmV0dXJuIDE7IGZpCiAgaWYgWyAiJChkYXRlICslcykiIC1nZSAiJChfZmllbGQgIiRib2R5IiBleHApIiBdOyB0aGVuIGVjaG8gRVhQSVJFRDsgcmV0dXJuIDE7IGZpCiAgZWNobyAiT0sgc3ViPSQoX2ZpZWxkICIkYm9keSIgc3ViKSBhY3Q9JChfZmllbGQgIiRib2R5IiBhY3QpIgp9CgpleGNoYW5nZSgpIHsKICB0b2s9IiQxIjsgbWU9IiQyIjsgbmV4dD0iJDMiCiAgaWYgISB2ZXJpZnkgIiR0b2siICIkbWUiID4vZGV2L251bGwgMj4mMTsgdGhlbiBlY2hvIFJFRlVTRUQ7IHJldHVybiAxOyBmaQogIGlib2R5PSIke3RvayUuKn0iOyBzdWI9IiQoX2ZpZWxkICIkaWJvZHkiIHN1YikiCiAgYm9keT0ic3ViPSRzdWI7YXVkPSRuZXh0O2FjdD0kbWU7ZXhwPSQoKCAkKGRhdGUgKyVzKSArIDEyMCApKSIKICBwcmludGYgJyVzLiVzJyAiJGJvZHkiICIkKF9zaWcgIiRib2R5IikiCn0K | base64 -d > /tok.sh'
+      checks:
+        - name: "a token minted for orders is rejected at payments"
+          run: assert-evidence replay --where rejected=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the exchanged token is accepted at payments"
+          run: assert-evidence propagated --where accepted=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the exchanged token still carries the original user alice"
+          run: assert-evidence propagated --where sub=alice >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the exchanged token records orders as the actor"
+          run: assert-evidence propagated --where act=orders >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+      solution: |
+        TOK=$(docker exec sts sh -c '. /tok.sh; mint alice orders')
+
+        r=$(docker exec sts sh -c ". /tok.sh; verify '$TOK' payments")
+        echo "$r" | grep -q '^OK' && cap replay rejected=no || cap replay rejected=yes
+
+        NEXT=$(docker exec sts sh -c ". /tok.sh; exchange '$TOK' orders payments")
+        v=$(docker exec sts sh -c ". /tok.sh; verify '$NEXT' payments")
+        sub=$(echo "$v" | sed -n 's/.*sub=\([^ ]*\).*/\1/p')
+        act=$(echo "$v" | sed -n 's/.*act=\([^ ]*\).*/\1/p')
+        if echo "$v" | grep -q '^OK'; then cap propagated accepted=yes sub=$sub act=$act; else cap propagated accepted=no sub=$sub act=$act; fi

@@ -1,0 +1,10 @@
+#!/bin/sh
+# RabbitMQ for the comparison lessons, started with the machine (this machine runs no systemd). It
+# runs as the user rabbitmq. Already running is not a failure: a reset runs this again.
+set -u
+if ! rabbitmq-diagnostics -q ping >/dev/null 2>&1; then
+  install -d -o rabbitmq -g rabbitmq -m 755 /var/lib/rabbitmq /var/log/rabbitmq
+  runuser -u rabbitmq -- env HOME=/var/lib/rabbitmq rabbitmq-server -detached >/dev/null 2>&1
+fi
+i=0
+until rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1 || [ $i -ge 120 ]; do i=$((i + 1)); sleep 0.5; done

@@ -1,7 +1,7 @@
 ---
 id: filters-shallows-and-pack-transfer
 title: "Filters, shallow boundaries and pack transfer"
-summary: "Two ways to ask for less than everything: a filter leaves objects out of the pack, and a depth leaves history out. This lesson reads both in the packet trace — `filter blob:none`, `deepen`, `shallow-info`, `unshallow` — counts exactly what arrives in each case, watches a missing object get backfilled from the promisor remote, and reads the side-band channels the pack travels on."
+summary: "Two ways to ask for less than everything: a filter leaves objects out of the pack, and a depth leaves history out. This lesson reads both in the packet trace (`filter blob:none`, `deepen`, `shallow-info`, `unshallow`), counts exactly what arrives in each case, watches a missing object get backfilled from the promisor remote, and reads the side-band channels the pack travels on."
 minutes: 110
 objectives:
   - "Fetch with `--filter=blob:none` and count what the pack contains"
@@ -58,9 +58,9 @@ $ git -C full cat-file -s HEAD:ledger.md; git -C full cat-file -s HEAD:entry1.md
 8
 ```
 
-The lab is a bare repository with nine commits on `main` and an ordinary clone of it. Eight commits add a small file each; the ninth adds `ledger.md`, which is 491 bytes against the others' 8 — that difference is what a size filter will cut on. The full clone holds 27 objects: nine commits, nine trees, nine blobs.
+The lab is a bare repository with nine commits on `main` and an ordinary clone of it. Eight commits add a small file each; the ninth adds `ledger.md`, which is 491 bytes against the others' 8. That difference is what a size filter will cut on. The full clone holds 27 objects: nine commits, nine trees, nine blobs.
 
-One setting on the server matters. `uploadpack.allowFilter` is true here, and without it a filtered fetch is refused — quietly, as we will see. Hosting providers turn it on deliberately, because serving a filtered fetch costs the server more work than serving a whole pack.
+One setting on the server matters. `uploadpack.allowFilter` is true here, and without it a filtered fetch is refused, quietly, as we will see. Hosting providers turn it on deliberately, because serving a filtered fetch costs the server more work than serving a whole pack.
 
 ## Leaving the blobs behind
 
@@ -95,9 +95,9 @@ in-pack: 19
 packs: 2
 ```
 
-`--filter=blob:none` asks for the commits and trees and none of the file contents. Eighteen objects arrive instead of 27, and all nine commits are there — `git log` works, `git show --stat` does not have to guess, and nothing is lost that cannot be fetched later.
+`--filter=blob:none` asks for the commits and trees and none of the file contents. Eighteen objects arrive instead of 27, and all nine commits are there: `git log` works, `git show --stat` does not have to guess, and nothing is lost that cannot be fetched later.
 
-Look at what the fetch wrote into the configuration, because this is the part people miss. The repository format version has gone to 1, and the remote — named for the path it was fetched from — is now marked `promisor = true` with the filter recorded beside it. That pair is the promise: *objects may be missing here, and this remote will supply them on demand.*
+Look at what the fetch wrote into the configuration, because this is the part people miss. The repository format version has gone to 1, and the remote, named for the path it was fetched from, is now marked `promisor = true` with the filter recorded beside it. That pair is the promise: *objects may be missing here, and this remote will supply them on demand.*
 
 Which is what the last two commands show. Asking for one of the missing blobs by name returns its size, and the object count has gone from 18 to 19 in a second pack. Git fetched exactly one object, in the background, because something needed it. [[sparse-and-partial]] is the module that lives in this behaviour; what matters here is that the filter is a protocol feature and the backfill is its consequence.
 
@@ -141,9 +141,9 @@ in-pack: 27
 $ git -C srv.git config set uploadpack.allowFilter true
 ```
 
-In the request the filter is one pkt-line — `filter blob:none` — sitting with `thin-pack`, `no-progress` and `ofs-delta` in the arguments of `command=fetch`, before the `want`. That is the whole protocol change: a line in the request, and a server that honours it.
+In the request the filter is one pkt-line, `filter blob:none`, sitting with `thin-pack`, `no-progress` and `ofs-delta` in the arguments of `command=fetch`, before the `want`. That is the whole protocol change: a line in the request, and a server that honours it.
 
-The two warnings are worth more than they look. A clone from a path does not use the protocol at all — it copies or hardlinks the object store, so there is nothing to filter, and Git says `--filter is ignored in local clones; use file:// instead` and gives you all 27 objects. And a server with `uploadpack.allowFilter` turned off does not fail the fetch: it says `filtering not recognized by server, ignoring` and sends everything. Both are warnings, both exit 0, and in both cases you get a full repository where you asked for a thin one. If a partial clone is part of your plan, measure the result rather than trusting the command line.
+The two warnings are worth more than they look. A clone from a path does not use the protocol at all: it copies or hardlinks the object store, so there is nothing to filter, and Git says `--filter is ignored in local clones; use file:// instead` and gives you all 27 objects. And a server with `uploadpack.allowFilter` turned off does not fail the fetch: it says `filtering not recognized by server, ignoring` and sends everything. Both are warnings, both exit 0, and in both cases you get a full repository where you asked for a thin one. If a partial clone is part of your plan, measure the result rather than trusting the command line.
 
 ## By size, and by tree
 
@@ -181,9 +181,9 @@ $ git -C commitsonly log --oneline -1 FETCH_HEAD
 2f13535 yard: the ledger
 ```
 
-`blob:limit=256` takes every blob under 256 bytes and leaves the bigger ones out: 26 objects, which is everything except `ledger.md`. Reading one of the small blobs needs no network — the count stays at 26 and the pack count at one. Reading the big one backfills it, and the second pack appears.
+`blob:limit=256` takes every blob under 256 bytes and leaves the bigger ones out: 26 objects, which is everything except `ledger.md`. Reading one of the small blobs needs no network: the count stays at 26 and the pack count at one. Reading the big one backfills it, and the second pack appears.
 
-`tree:0` is the other extreme: nine objects, the commits alone, no trees and no blobs. It is what a tool wants when it only means to walk history — a `git log`, a bisect over commit metadata, a CI job that needs to know what changed but not what the files hold.
+`tree:0` is the other extreme: nine objects, the commits alone, no trees and no blobs. It is what a tool wants when it only means to walk history: a `git log`, a bisect over commit metadata, a CI job that needs to know what changed but not what the files hold.
 
 One asymmetry matters when you measure. A filtered fetch always keeps what it received as a pack, because a promisor pack needs its `.promisor` file beside it; an ordinary fetch of this size is exploded into loose objects instead, and its `in-pack:` stays at zero while `count:` holds the total. Read the line that applies, or a filter will look like it saved you everything.
 
@@ -229,9 +229,9 @@ Use '--' to separate paths from revisions, like this:
 'git <command> [<revision>...] -- [<file>...]'
 ```
 
-A depth takes a different bite: all the objects of a few commits rather than some of the objects of all. The trace shows `deepen 1` in the request — the same place the filter sat — and two identical `want` lines, because the clone wants both `HEAD` and `refs/heads/main` and they resolve to the same commit; a `want` carries an object name, so the same name is sent twice.
+A depth takes a different bite: all the objects of a few commits rather than some of the objects of all. The trace shows `deepen 1` in the request (the same place the filter sat) and two identical `want` lines, because the clone wants both `HEAD` and `refs/heads/main` and they resolve to the same commit; a `want` carries an object name, so the same name is sent twice.
 
-The reply has a section the earlier lessons never produced: `shallow-info`, holding one `shallow` line with the object name of the commit the history is cut at, then `0001` and the `packfile`. The client writes that object name into `.git/shallow`, and that file is the whole mechanism — a list of commits whose parents are to be treated as if they did not exist. One commit is reachable, eleven objects are present (the commit, its tree and its nine blobs), and `HEAD~1` is not a revision this repository knows.
+The reply has a section the earlier lessons never produced: `shallow-info`, holding one `shallow` line with the object name of the commit the history is cut at, then `0001` and the `packfile`. The client writes that object name into `.git/shallow`, and that file is the whole mechanism: a list of commits whose parents are to be treated as if they did not exist. One commit is reachable, eleven objects are present (the commit, its tree and its nine blobs), and `HEAD~1` is not a revision this repository knows.
 
 ## Deepening
 
@@ -272,9 +272,9 @@ d8cb441 yard: entry 7
 
 `--deepen=2` says *two more than you have*, and the request proves the conversation is two-sided: the client sends `shallow 2f13535…`, the boundary it already holds, then `deepen 2` and `deepen-relative`. The server has to be told where the cut currently is to work out what to send.
 
-The reply is the interesting half. `acknowledgments` first — a negotiation happens here too, since the client has a commit to offer — then `shallow-info` with two kinds of line: `shallow d8cb441…`, the new boundary, and `unshallow 2f13535…`, meaning *that commit is no longer a boundary, it now has its parents*. The client rewrites `.git/shallow` accordingly: three commits reachable, the boundary now at `yard: entry 7`.
+The reply is the interesting half. `acknowledgments` first (a negotiation happens here too, since the client has a commit to offer), then `shallow-info` with two kinds of line: `shallow d8cb441…`, the new boundary, and `unshallow 2f13535…`, meaning *that commit is no longer a boundary, it now has its parents*. The client rewrites `.git/shallow` accordingly: three commits reachable, the boundary now at `yard: entry 7`.
 
-A plain `--depth=N` on a shallow repository would be absolute — the newest N commits — where `--deepen=N` is relative to the boundary. Both exist because both questions get asked.
+A plain `--depth=N` on a shallow repository would be absolute (the newest N commits) where `--deepen=N` is relative to the boundary. Both exist because both questions get asked.
 
 ## Filling it in
 
@@ -310,7 +310,7 @@ packs: 1
 
 `--unshallow` is `deepen 2147483647` on the wire: the largest value that fits in a signed 32-bit integer, which is how the protocol spells *all of it*. The client offers the three commits it has as `have` lines, so only the missing six are sent.
 
-Afterwards there are nine commits, `.git/shallow` is gone — the file is removed, not emptied — and the object store holds the original pack of eleven plus sixteen loose objects, the ones that just arrived. A small fetch is exploded into loose objects rather than kept as a pack, which [[packs-and-performance]] covers; the point here is that an unshallowed repository is an ordinary repository again, with no trace of the boundary left in it.
+Afterwards there are nine commits, `.git/shallow` is gone (the file is removed, not emptied) and the object store holds the original pack of eleven plus sixteen loose objects, the ones that just arrived. A small fetch is exploded into loose objects rather than kept as a pack, which [[packs-and-performance]] covers; the point here is that an unshallowed repository is an ordinary repository again, with no trace of the boundary left in it.
 
 ## The channels the pack travels on
 
@@ -341,9 +341,9 @@ remote: Total 27 (delta 7), reused 0 (delta 0), pack-reused 0 (from 0)
 
 The pack does not arrive on its own stream. With `side-band-64k` in force, every packet carries a one-byte channel code, and Git's own documentation lists the three: pack data, progress messages, and a fatal error just before the stream aborts.
 
-The trace labels those packets `sideband`. A quiet clone shows two of them: `PACK ...`, which is how the trace abbreviates the pack payload it will not print, and the `0000` that ends the stream. Ask for progress and channel 2 appears — the trace prints `\2` and the message, and the very same text turns up a line later as `remote: Total 13 …`, because channel 2 is exactly where the `remote:` lines in every fetch and push come from.
+The trace labels those packets `sideband`. A quiet clone shows two of them: `PACK ...`, which is how the trace abbreviates the pack payload it will not print, and the `0000` that ends the stream. Ask for progress and channel 2 appears: the trace prints `\2` and the message, and the very same text turns up a line later as `remote: Total 13 …`, because channel 2 is exactly where the `remote:` lines in every fetch and push come from.
 
-The last command is that view from the user's side: `Enumerating`, `Counting`, `Compressing`, `Total`, each one a channel 2 packet written by `upload-pack` on the other side of the pipe. When a transfer hangs, the last `remote:` line tells you which phase the server was in — and now you know why that information arrives at all.
+The last command is that view from the user's side: `Enumerating`, `Counting`, `Compressing`, `Total`, each one a channel 2 packet written by `upload-pack` on the other side of the pipe. When a transfer hangs, the last `remote:` line tells you which phase the server was in, and now you know why that information arrives at all.
 
 ## Practice
 
@@ -399,11 +399,11 @@ title: Three filters, three packs
 goal: |
   `~/lab/protocols-and-negotiation/sized` holds the same repository and clone. `ledger.md` is 491 bytes; the eight `entry*.md` files are 8 bytes each.
 
-  Fetch `main` into three new empty repositories, one per filter — `blob:limit=256`, `tree:0` and no filter at all — and measure each. Then capture the request line that carries a filter. Write four files in the lab directory:
+  Fetch `main` into three new empty repositories, one per filter (`blob:limit=256`, `tree:0` and no filter at all) and measure each. Then capture the request line that carries a filter. Write four files in the lab directory:
 
   - `limit.txt`: the `in-pack:` line after the `blob:limit=256` fetch;
   - `tree.txt`: the `in-pack:` line after the `tree:0` fetch;
-  - `all.txt`: the `count:` line after the unfiltered fetch — a filtered fetch always keeps its pack, while an unfiltered one this small is exploded into loose objects, so the objects are counted on a different line;
+  - `all.txt`: the `count:` line after the unfiltered fetch (a filtered fetch always keeps its pack, while an unfiltered one this small is exploded into loose objects, so the objects are counted on a different line);
   - `line.txt`: the line of a packet trace that carries the size filter, from `filter` to the end.
 hints:
   - 'Each fetch needs its own empty repository, or the second measurement is not a measurement.'
@@ -447,7 +447,7 @@ title: One commit, then three, then all of them
 goal: |
   `~/lab/protocols-and-negotiation/depth` holds the same bare repository with nine commits on `main`.
 
-  Clone it with a depth of one — a filter or a depth needs a `file://` URL, since a clone from a path copies the object store instead — then deepen it by two, then fill it in completely. Write four files in the lab directory:
+  Clone it with a depth of one (a filter or a depth needs a `file://` URL, since a clone from a path copies the object store instead), then deepen it by two, then fill it in completely. Write four files in the lab directory:
 
   - `one.txt`: how many commits are reachable from `HEAD` in the shallow clone;
   - `boundary.txt`: the subject of the commit named in `.git/shallow` after the deepening;
@@ -534,7 +534,7 @@ solution: |
 id: fsp-filter-warnings
 question: "You run `git clone --filter=blob:none /srv/yard.git` and the clone has every blob in it. What happened?"
 options:
-  - text: "A clone from a path copies the object store instead of speaking the protocol, so the filter was ignored with a warning — `file://` would have used the protocol"
+  - text: "A clone from a path copies the object store instead of speaking the protocol, so the filter was ignored with a warning: `file://` would have used the protocol"
     correct: true
   - text: "The filter only applies to fetches, never to clones"
   - text: "The blobs were backfilled during the checkout, so the filter did work"
@@ -553,14 +553,14 @@ options:
   - text: "They mark the repository as read-only until `git fetch --refetch` completes it"
   - text: "They tell `git gc` not to prune the objects that were left out"
 explain: |
-  Without a promisor remote a missing object is corruption. With one it is a promise, and Git resolves it by fetching exactly what was asked for — the object count goes up by one, in a pack of its own. The repository format version is bumped to 1 at the same time, because an older Git must not read a repository whose objects may legitimately be absent.
+  Without a promisor remote a missing object is corruption. With one it is a promise, and Git resolves it by fetching exactly what was asked for: the object count goes up by one, in a pack of its own. The repository format version is bumped to 1 at the same time, because an older Git must not read a repository whose objects may legitimately be absent.
 ```
 
 ```quiz
 id: fsp-shallow-info
 question: "A deepening fetch came back with `shallow d8cb441…` and `unshallow 2f13535…` in its `shallow-info` section. What is the client being told?"
 options:
-  - text: "`d8cb441` is the new boundary, and `2f13535` is no longer one — it now has its parents, so remove it from `.git/shallow`"
+  - text: "`d8cb441` is the new boundary, and `2f13535` is no longer one: it now has its parents, so remove it from `.git/shallow`"
     correct: true
   - text: "`d8cb441` was grafted onto `2f13535`, which has been rewritten"
   - text: "`2f13535` could not be deepened and was skipped; `d8cb441` was sent instead"

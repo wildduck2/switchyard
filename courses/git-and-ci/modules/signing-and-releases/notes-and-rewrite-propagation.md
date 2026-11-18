@@ -1,7 +1,7 @@
 ---
 id: notes-and-rewrite-propagation
 title: "Notes and rewritten commits"
-summary: "A commit message is signed into the commit and can never be changed. Everything learned afterwards — who reviewed it, which build it passed, why it was reverted — has nowhere to go. Notes are Git's answer: a separate ref holding text attached to an object by name, editable forever, and surprisingly easy to lose when history is rewritten."
+summary: "A commit message is signed into the commit and can never be changed. Everything learned afterwards (who reviewed it, which build it passed, why it was reverted) has nowhere to go. Notes are Git's answer: a separate ref holding text attached to an object by name, editable forever, and surprisingly easy to lose when history is rewritten."
 minutes: 85
 objectives:
   - "Attach text to a commit with `git notes add`, and read it with `git notes show`"
@@ -77,7 +77,7 @@ Notes:
 
 `git notes add` is silent on success. `git notes show` prints the text back, and `git log` picks it up automatically and prints it under a `Notes:` heading after the message.
 
-That heading is the part worth looking at twice. The note is not part of the commit — the commit's hash is exactly what it was — but the default log output shows it as if it were, which is the whole design. Notes read like part of the message and are stored like a branch.
+That heading is the part worth looking at twice. The note is not part of the commit (the commit's hash is exactly what it was) but the default log output shows it as if it were, which is the whole design. Notes read like part of the message and are stored like a branch.
 
 ## Where a note actually lives
 
@@ -94,7 +94,7 @@ Reviewed by Night Baker.
 
 `git notes list` prints two object names per line: the blob holding the text, then the object it is attached to.
 
-`git ls-tree` shows why. `refs/notes/commits` is an ordinary ref pointing at an ordinary commit, whose tree holds one file per annotated object — and the **file name is the annotated object's full hash**. The content of that file is the note. That is the entire mechanism: a tree used as a lookup table from object name to text.
+`git ls-tree` shows why. `refs/notes/commits` is an ordinary ref pointing at an ordinary commit, whose tree holds one file per annotated object, and the **file name is the annotated object's full hash**. The content of that file is the note. That is the entire mechanism: a tree used as a lookup table from object name to text.
 
 Because it is a blob like any other, `git cat-file -p` reads it directly.
 
@@ -236,7 +236,7 @@ Tested twice.
 
 `git notes copy <from> <to>` takes the note attached to one object and attaches the same text to another. It refuses to overwrite without `-f`, exactly as `add` does.
 
-This is what moves a note when a commit is replaced — and doing it by hand is almost never necessary, because Git can do it during a rewrite. That is the rest of the lesson.
+This is what moves a note when a commit is replaced, and doing it by hand is almost never necessary, because Git can do it during a rewrite. That is the rest of the lesson.
 
 ## Notes do not follow a rewrite
 
@@ -280,7 +280,7 @@ $ git log --format="%h %s" -1
 485ac4b stall: add the jam stall
 ```
 
-`notes.rewriteRef` is the switch. It takes a ref or a glob, may be given several times, and **has no default** — which is why the first amend lost the note. With `refs/notes/*` set, every notes ref follows a rewrite.
+`notes.rewriteRef` is the switch. It takes a ref or a glob, may be given several times, and **has no default**, which is why the first amend lost the note. With `refs/notes/*` set, every notes ref follows a rewrite.
 
 The companion settings say which rewrites count. `notes.rewrite.amend` and `notes.rewrite.rebase` are both true by default, so once `notes.rewriteRef` is set, both commands carry notes over. `notes.rewriteMode` says what to do when the new commit already has a note: `overwrite` is the default, and `concatenate`, `cat_sort_uniq` and `ignore` are the alternatives.
 
@@ -337,7 +337,7 @@ error: no note found for object 45f763aa7304a11b17c5049f1bf6a5efc2b4099b.
 
 `git notes remove` echoes the revision exactly as it was typed, deletes the note, and leaves the commit alone.
 
-The count went up rather than down, and that is the amends and the rebase: every commit they replaced kept its note, and those notes are still in the tree even though nothing in the history points at the objects they annotate. `git notes prune` removes notes whose object no longer exists at all — which is not the same as unreachable, so it will not tidy these up until garbage collection has actually removed the commits. [[maintenance-and-integrity]] is where that happens.
+The count went up rather than down, and that is the amends and the rebase: every commit they replaced kept its note, and those notes are still in the tree even though nothing in the history points at the objects they annotate. `git notes prune` removes notes whose object no longer exists at all, which is not the same as unreachable, so it will not tidy these up until garbage collection has actually removed the commits. [[maintenance-and-integrity]] is where that happens.
 
 ## Where everything ended up
 
@@ -527,7 +527,7 @@ options:
   - text: "A commit whose tree holds one file per annotated object, named after that object's full hash."
     correct: true
   - text: "A file in `.git/notes` outside the object store."
-  - text: "Nothing — notes are stored inside the commits they annotate."
+  - text: "Nothing: notes are stored inside the commits they annotate."
 explain: "It is an ordinary ref pointing at an ordinary commit. The tree is a lookup table: the file name is the annotated object's hash and the file content is the note, which is why `git ls-tree` and `git cat-file -p` read it with no special commands. Every change to a note makes a new commit on that ref, so the notes have their own history."
 ```
 

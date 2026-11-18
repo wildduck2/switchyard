@@ -1,0 +1,387 @@
+id: certificates-and-acme-exam
+title: "[[certificates-and-acme]] exam: Certificates and ACME"
+intro: |
+  The practical part asks you to get a short-lived certificate from Pebble with nginx's ACME module behind a port-80 redirect, to serve http-01 tokens for an outside ACME client past a rule that hides dot files, and to staple an OCSP response you make with the lab CA.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fullchain
+    question: 'An ACME client saved `cert.pem`, `chain.pem`, `fullchain.pem` and `privkey.pem`. Which file goes in `ssl_certificate`?'
+    options:
+      - '`cert.pem`'
+      - '`chain.pem`'
+      - text: '`fullchain.pem`'
+        correct: true
+      - '`privkey.pem`'
+    explain: 'The leaf followed by the intermediate. With `cert.pem` alone, clients without the intermediate fail to verify the server.'
+
+  - id: e-http01
+    question: 'For an http-01 challenge for `shop.example.test`, what does the CA fetch?'
+    options:
+      - text: '`http://shop.example.test/.well-known/acme-challenge/TOKEN` on port 80, expecting the key authorization'
+        correct: true
+      - '`https://shop.example.test/.well-known/acme-challenge/TOKEN` on port 443'
+      - 'A TXT record at `_acme-challenge.shop.example.test`'
+      - 'The certificate nginx serves for `shop.example.test`'
+    explain: 'The key authorization is the token, a dot, and the account key''s thumbprint. A CA may follow redirects, but the first request always goes to port 80.'
+
+  - id: e-alpn
+    question: 'When is tls-alpn-01 the right challenge?'
+    options:
+      - 'For wildcard names'
+      - text: 'When port 80 is closed and the server that terminates TLS on 443 can answer the challenge itself'
+        correct: true
+      - 'When a CDN or another proxy terminates TLS in front of nginx'
+      - 'When the CA cannot reach the server at all'
+    explain: 'The CA connects to 443 offering only the ALPN protocol `acme-tls/1`, and the answer is a special certificate in that handshake. A proxy that terminates TLS in front of nginx breaks it.'
+
+  - id: e-wildcard
+    question: 'You need a certificate for `*.example.test`. What works?'
+    options:
+      - 'nginx''s ACME module with `server_name *.example.test;`'
+      - 'nginx''s ACME module with tls-alpn-01'
+      - text: 'A client that can do dns-01, such as certbot with a DNS plugin or acme.sh with a DNS provider''s API'
+        correct: true
+      - 'Any client with http-01 on every subdomain'
+    explain: 'CAs issue wildcards only after dns-01. The module has http-01 and tls-alpn-01, so it warns that there are no supported challenges and keeps retrying.'
+
+  - id: e-resolver
+    question: 'Why does the ACME module need `resolver` at the `http` level?'
+    options:
+      - 'To answer the CA''s DNS queries'
+      - text: 'To look up the CA''s host name: nginx''s own resolver does it, and it never reads `/etc/hosts`'
+        correct: true
+      - 'To check that each `server_name` exists'
+      - 'It does not; the system resolver is used'
+    explain: 'The same holds for OCSP responders with a name. In the lab, `resolver 127.0.0.1:8053;`.'
+
+  - id: e-variables
+    question: 'A server has `acme_certificate pebble;`. How does it serve the certificate?'
+    options:
+      - '`ssl_certificate /var/cache/nginx/acme_pebble/cert.pem;`'
+      - text: '`ssl_certificate $acme_certificate;` and `ssl_certificate_key $acme_certificate_key;`'
+        correct: true
+      - 'Automatically; no `ssl_certificate` is needed'
+      - '`ssl_certificate acme:pebble;`'
+    explain: 'The variables hand the certificate from the module''s shared memory to each handshake, so a renewal needs no reload.'
+
+  - id: e-port80
+    question: 'An issuer uses the default challenge, and the only server on port 80 is `default.conf` with `server_name localhost`. Does http-01 for `shop.example.test` work?'
+    options:
+      - 'No: a server for `shop.example.test` must listen on port 80'
+      - text: 'Yes: the module answers the challenge in whichever server on port 80 receives the request'
+        correct: true
+      - 'No: http-01 needs `challenge http-01;` in the server'
+      - 'Only after a restart'
+    explain: 'Something must listen on port 80. Without any listener, use tls-alpn-01.'
+
+  - id: e-leading-dot
+    question: 'A server has `server_name .shop.test;` and `acme_certificate le;`. Which names does the certificate cover?'
+    options:
+      - '`shop.test` and every subdomain'
+      - text: '`www.shop.test` and `shop.test`'
+        correct: true
+      - 'Only `shop.test`'
+      - 'None; the module refuses leading dots'
+    explain: 'The module cannot order a wildcard, so a leading dot becomes the name with and without `www.`.'
+
+  - id: e-rejected
+    question: 'The error log shows `[error]` with `rejectedIdentifier` for one certificate. When does the module try it again?'
+    options:
+      - 'In about a minute'
+      - 'Daily'
+      - text: 'At the next reload, after you fix the configuration'
+        correct: true
+      - 'Never, even after a reload'
+    explain: 'Errors in the order itself mark the certificate invalid until a reload; `warn` failures back off and retry on their own.'
+
+  - id: e-profile
+    question: 'An issuer has `profile tlsserver;` (without `require`) and the CA does not offer `tlsserver`. What happens?'
+    options:
+      - '`nginx -t` fails'
+      - text: 'The module orders without a profile, and the CA''s default applies'
+        correct: true
+      - 'The order fails with `invalidProfile`'
+      - 'The module waits until the CA offers it'
+    explain: 'With `require` the name is sent anyway, and the CA''s `invalidProfile` error stops the certificate until a reload.'
+
+  - id: e-caret-tilde
+    question: 'Why is the challenge location for an outside ACME client written `location ^~ /.well-known/acme-challenge/`?'
+    options:
+      - 'The `^~` makes the match case-insensitive'
+      - text: 'So no regular-expression location, such as one denying dot files, can take those requests'
+        correct: true
+      - 'Because `/.well-known/` is not a valid prefix otherwise'
+      - 'To serve the files as `text/plain`'
+    explain: 'A prefix match with `^~` stops the search before the regular expressions.'
+
+  - id: e-deploy-hook
+    question: 'certbot renews a certificate that nginx reads from `/etc/letsencrypt/live/NAME/`. What makes nginx serve the new one?'
+    options:
+      - 'Nothing: nginx watches the files'
+      - text: 'A reload, from `--deploy-hook ''nginx -s reload''` or a hook in `renewal-hooks/deploy`'
+        correct: true
+      - 'The `live` symbolic links'
+      - 'certbot''s timer restarts nginx'
+    explain: 'nginx reads certificate files named without variables only at start and reload.'
+
+  - id: e-acmesh-days
+    question: 'acme.sh 3.1.2 issued a 45-day certificate. When does it renew it, left alone?'
+    options:
+      - text: 'Too late: it renews 59 days after issuance whatever the lifetime, so the certificate expires first; use `--days`'
+        correct: true
+      - 'When a third of the lifetime is left'
+      - 'When the CA''s ARI window opens'
+      - 'Every night'
+    explain: 'Later acme.sh versions check ARI. 3.1.2, the Ubuntu 26.04 package, does not.'
+
+  - id: e-ari
+    question: 'What does ACME Renewal Information (ARI, RFC 9773) let a CA do?'
+    options:
+      - 'Revoke certificates without telling anyone'
+      - text: 'Suggest a window to renew each certificate, and move it into the past when certificates must be replaced early'
+        correct: true
+      - 'Extend a certificate without a new one'
+      - 'Skip validation for renewals'
+    explain: 'Clients ask at least twice a day and renew at a random time in the window; nginx''s module does.'
+
+  - id: e-ari-reload
+    question: 'A CA has just moved a certificate''s ARI window into the past. The module checked it two hours ago, and `Retry-After` was six hours. What makes nginx renew now?'
+    options:
+      - '`nginx -s reload`'
+      - text: 'Restarting nginx; otherwise the next check in about four hours'
+        correct: true
+      - 'Deleting the certificate from the state directory while nginx runs'
+      - 'Nothing; the CA pushes the new certificate'
+    explain: 'A reload keeps the schedules of certificates that are ready. A start loads them from the state directory and asks the CA at once.'
+
+  - id: e-monitor
+    question: 'Which alarm works for 90-day, 45-day and 6-day certificates alike?'
+    options:
+      - 'Fewer than 14 days left'
+      - 'Fewer than 2 days left'
+      - text: 'Less than a sixth of the lifetime left, measured on the certificate the server sends'
+        correct: true
+      - 'Let''s Encrypt''s expiry emails'
+    explain: 'Fixed days mean different things for different lifetimes, and the expiry emails ended in June 2025.'
+
+  - id: e-le-ocsp
+    question: 'Why does `ssl_stapling on;` do nothing for a Let''s Encrypt certificate issued in 2026?'
+    options:
+      - 'Stapling needs nginx Plus'
+      - text: 'The certificate has no OCSP responder URL: Let''s Encrypt dropped OCSP in 2025 and publishes revocations in CRLs only'
+        correct: true
+      - 'Stapling needs `ssl_stapling_verify on;`'
+      - 'Let''s Encrypt certificates are stapled automatically'
+    explain: 'nginx warns that there is no OCSP responder URL and starts without stapling.'
+
+  - id: e-stapling-file
+    question: 'A server staples from `ssl_stapling_file`. What refreshes the response?'
+    options:
+      - 'nginx, when `nextUpdate` passes'
+      - 'nginx, once an hour'
+      - text: 'Nothing in nginx: something else must write a new file and reload'
+        correct: true
+      - 'The client'
+    explain: 'nginx reads the file at configuration time and staples it without checking its age.'
+
+  - id: e-stapling-variables
+    question: 'Which certificates does nginx staple?'
+    options:
+      - 'Every certificate it serves'
+      - text: 'Those loaded with the configuration; certificates named by variables, `$acme_certificate` included, are not stapled'
+        correct: true
+      - 'Only those with an intermediate in the file'
+      - 'Only in the stream module'
+    explain: 'Stapling is set up per certificate when the configuration is loaded.'
+
+  - id: e-clientauth
+    question: 'A service checks client certificates for machine-to-machine traffic. Where should the client certificates come from now?'
+    options:
+      - 'Let''s Encrypt''s `classic` profile'
+      - 'Let''s Encrypt''s `tlsclient` profile'
+      - text: 'A private CA: Let''s Encrypt stopped issuing certificates for TLS client authentication in 2026'
+        correct: true
+      - 'Any public CA''s server certificate'
+    explain: '`classic` dropped the Client Authentication EKU in February 2026 and `tlsclient` ended in July 2026.'
+
+  - id: e-cmd-alpn
+    kind: command
+    question: 'Write the directive, inside an `acme_issuer` block, that makes the module validate with TLS on port 443 instead of HTTP on port 80.'
+    accept:
+      - challenge tls-alpn-01;
+      - challenge tls-alpn-01
+    pattern: '^challenge\s+tls-alpn-01;?$'
+    explain: 'The module then answers the CA''s `acme-tls/1` handshakes on every TLS listener.'
+
+  - id: e-cmd-certificate
+    kind: command
+    question: 'Write the directive, inside a `server` block, that asks the issuer `pebble` for a certificate for the server''s names.'
+    accept:
+      - acme_certificate pebble;
+      - acme_certificate pebble
+    pattern: '^acme_certificate\s+pebble;?$'
+    explain: 'The names come from `server_name`; add `key=rsa:2048` or another key type after the issuer if needed.'
+
+practical:
+  intro: |
+    Each task says what is ready. Write the configuration in the file it names, test it with `sudo nginx -t`, and reload.
+  tasks:
+    - id: p-acme-shop
+      title: A short-lived certificate behind a redirect
+      goal: |
+        Pebble is running (directory `https://localhost:14000/dir`, API root `/etc/nlab/pebble/pebble.minica.pem`). Load nginx's ACME module if it is not loaded, and write `/etc/nginx/conf.d/shop.conf` with: an issuer named `pebble` for Pebble that asks for the `shortlived` profile; a server for `shop.example.test` on port 443 that gets its certificate from that issuer and answers `shop exam`; and a server for `shop.example.test` on port 80 that redirects every request to the same URL over https with a 301.
+      hints:
+        - "`sudo sed -i '1i load_module modules/ngx_http_acme_module.so;' /etc/nginx/nginx.conf`, and `resolver 127.0.0.1:8053;` in the file."
+        - "In the issuer: `uri`, `ssl_trusted_certificate`, `profile shortlived;`, `accept_terms_of_service;`."
+        - "The module answers http-01 on port 80 before the server's `return 301` runs."
+      setup: |
+        curl -sS -m 5 -o /dev/null --cacert /etc/nlab/pebble/pebble.minica.pem https://localhost:14000/dir 2>/dev/null || nlab acme > /dev/null 2>&1
+        mkdir -p /home/learner/lab
+      checks:
+        - name: https://shop.example.test/ answers with a certificate from Pebble's current root
+          run: |
+            r=$(mktemp); curl -sS -m 10 --cacert /etc/nlab/pebble/pebble.minica.pem -o $r https://localhost:15000/roots/0 2>&1; curl -sS -m 10 --cacert $r https://shop.example.test/ 2>&1; rm -f $r
+          expect: "shop exam"
+          within: 120
+        - name: It is a six-day certificate (the shortlived profile)
+          run: |
+            c=$(timeout 10 openssl s_client -connect shop.example.test:443 -servername shop.example.test < /dev/null 2>/dev/null | openssl x509 -noout -startdate -enddate 2>&1); python3 -c 'import ssl, sys; d = dict(l.split("=", 1) for l in sys.argv[1].splitlines() if "=" in l); print(round((ssl.cert_time_to_seconds(d["notAfter"]) - ssl.cert_time_to_seconds(d["notBefore"])) / 86400))' "$c" 2>&1
+          expect: "6"
+        - name: Port 80 redirects to https with the same URL
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://shop.example.test/cart/items?page=2' 2>&1
+          expect: "301 https://shop.example.test/cart/items?page=2"
+        - name: The certificate comes from the issuer pebble
+          run: sudo sh -c 'ls /var/cache/nginx/acme_pebble/' 2>&1 | grep -q '^shop\.example\.test-.*\.crt$' && echo stored || echo "not in /var/cache/nginx/acme_pebble"
+          expect: "stored"
+      solution: |
+        grep -q ngx_http_acme_module /etc/nginx/nginx.conf || sudo sed -i '1i load_module modules/ngx_http_acme_module.so;' /etc/nginx/nginx.conf
+        sudo tee /etc/nginx/conf.d/shop.conf > /dev/null <<'EOF'
+        resolver 127.0.0.1:8053;
+
+        acme_issuer pebble {
+            uri                     https://localhost:14000/dir;
+            ssl_trusted_certificate /etc/nlab/pebble/pebble.minica.pem;
+            profile                 shortlived;
+            accept_terms_of_service;
+        }
+
+        server {
+            listen 80;
+            server_name shop.example.test;
+            return 301 https://$host$request_uri;
+        }
+
+        server {
+            listen 443 ssl;
+            server_name shop.example.test;
+            acme_certificate pebble;
+            ssl_certificate       $acme_certificate;
+            ssl_certificate_key   $acme_certificate_key;
+            default_type text/plain;
+            return 200 "shop exam\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-webroot
+      title: Challenge files past a dot-file rule
+      goal: |
+        `/etc/nginx/conf.d/webroot.conf` has a port-80 server for `api.example.test` and `static.example.test` that denies every path with a component starting with a dot and redirects everything else to https. An outside ACME client will write its tokens into `/home/learner/lab/exam-webroot/.well-known/acme-challenge/`. Change the server so those tokens are served as `text/plain`, a missing token answers 404, the dot-file rule still denies everything else (`/.git/config` answers 403), and the redirect keeps working.
+      hints:
+        - "A `location ^~ /.well-known/acme-challenge/` wins over the regular expression `location ~ /\\.`."
+        - "`root /home/learner/lab/exam-webroot;` and `default_type text/plain;` inside it."
+      setup: |
+        mkdir -p /home/learner/lab/exam-webroot/.well-known/acme-challenge
+        [ -s /etc/nginx/conf.d/webroot.conf ] || printf '%s\n' 'server {' '    listen 80;' '    server_name api.example.test static.example.test;' '' '    location ~ /\. {' '        deny all;' '    }' '' '    location / {' '        return 301 https://$host$request_uri;' '    }' '}' | sudo tee /etc/nginx/conf.d/webroot.conf > /dev/null
+        sudo nginx -t > /dev/null 2>&1 && sudo nginx -s reload > /dev/null 2>&1
+        true
+      checks:
+        - name: A token file is served on port 80
+          run: |
+            d=/home/learner/lab/exam-webroot/.well-known/acme-challenge; mkdir -p $d; t=$(openssl rand -hex 12); echo $t > $d/exam-$t; r=$(curl -sS -m 10 http://static.example.test/.well-known/acme-challenge/exam-$t 2>&1); rm -f $d/exam-$t; [ "$r" = "$t" ] && echo served || echo "got: $r"
+          expect: "served"
+          within: 30
+        - name: It goes out as text/plain
+          run: |
+            d=/home/learner/lab/exam-webroot/.well-known/acme-challenge; mkdir -p $d; t=$(openssl rand -hex 12); echo $t > $d/exam-$t; curl -sS -m 10 -o /dev/null -w '%{http_code} %{content_type}\n' http://api.example.test/.well-known/acme-challenge/exam-$t 2>&1; rm -f $d/exam-$t
+          expect: "200 text/plain"
+        - name: A missing token answers 404
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://api.example.test/.well-known/acme-challenge/no-such-token 2>&1
+          expect: "404"
+        - name: Other dot files are still denied
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://api.example.test/.git/config 2>&1
+          expect: "403"
+        - name: Everything else redirects to https
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}\n' 'http://api.example.test/v2/users?id=7' 2>&1
+          expect: "301 https://api.example.test/v2/users?id=7"
+      solution: |
+        sudo tee /etc/nginx/conf.d/webroot.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test static.example.test;
+
+            location ^~ /.well-known/acme-challenge/ {
+                root /home/learner/lab/exam-webroot;
+                default_type text/plain;
+            }
+
+            location ~ /\. {
+                deny all;
+            }
+
+            location / {
+                return 301 https://$host$request_uri;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-staple
+      title: Staple a two-day OCSP response
+      goal: |
+        The lab CA has signed a certificate for `www.example.test`, `/home/learner/lab/certs/www.example.test.crt` and `.key`. Make an OCSP response for it, signed by the lab CA (`/etc/nlab/ca/ca.crt` and `ca.key`), that says it is good and is valid for two days (`nextUpdate` two days after `thisUpdate`), and save it as `/home/learner/lab/exam-ocsp/www.ocsp`. Write `/etc/nginx/conf.d/www.conf`: a TLS server for `www.example.test` on port 443 with that certificate, which staples the response from that file and answers `www stapled`.
+      hints:
+        - "Index line, tab-separated: `V`, expiry `YYMMDDHHMMSSZ`, empty, serial, `unknown`, subject."
+        - "`openssl ocsp -issuer CA -cert CRT -no_nonce -reqout REQ`, then `openssl ocsp -index INDEX -CA CA -rsigner CA -rkey KEY -reqin REQ -respout RESP -ndays 2`."
+      setup: |
+        [ -s /home/learner/lab/certs/www.example.test.crt ] && [ -s /home/learner/lab/certs/www.example.test.key ] || nlab cert www.example.test > /dev/null 2>&1
+        mkdir -p /home/learner/lab/exam-ocsp
+      checks:
+        - name: https://www.example.test/ answers
+          run: curl -sS -m 10 https://www.example.test/ 2>&1
+          expect: "www stapled"
+          within: 30
+        - name: The handshake carries a good OCSP response
+          run: |
+            timeout 10 openssl s_client -connect www.example.test:443 -servername www.example.test -status < /dev/null 2>&1 | grep -o -m 1 -E 'Cert Status: [a-z]+|no response sent'
+          expect: "Cert Status: good"
+        - name: The response is valid for two days
+          run: |
+            o=$(timeout 10 openssl s_client -connect www.example.test:443 -servername www.example.test -status < /dev/null 2>/dev/null); python3 -c 'import re, ssl, sys; t = dict(re.findall(r"(This|Next) Update: (.+ GMT)", sys.argv[1])); print(round((ssl.cert_time_to_seconds(t["Next"]) - ssl.cert_time_to_seconds(t["This"])) / 86400))' "$o" 2>&1 | tail -n 1
+          expect: "2"
+        - name: It is stapled from the file
+          run: sudo nginx -T 2>/dev/null | grep -Eq '^[[:space:]]*ssl_stapling_file[[:space:]]+/home/learner/lab/exam-ocsp/www\.ocsp;' && echo "from the file" || echo "no ssl_stapling_file with that path"
+          expect: "from the file"
+      solution: |
+        c=/home/learner/lab/certs/www.example.test.crt
+        serial=$(openssl x509 -in $c -noout -serial | cut -d= -f2)
+        exp=$(python3 -c 'import ssl, sys, time; print(time.strftime("%y%m%d%H%M%SZ", time.gmtime(ssl.cert_time_to_seconds(sys.argv[1]))))' "$(openssl x509 -in $c -noout -enddate | cut -d= -f2)")
+        printf 'V\t%s\t\t%s\tunknown\t/CN=www.example.test\n' "$exp" "$serial" > /home/learner/lab/exam-ocsp/index.txt
+        openssl ocsp -issuer /etc/nlab/ca/ca.crt -cert $c -no_nonce -reqout /home/learner/lab/exam-ocsp/www.req
+        openssl ocsp -index /home/learner/lab/exam-ocsp/index.txt -CA /etc/nlab/ca/ca.crt -rsigner /etc/nlab/ca/ca.crt -rkey /etc/nlab/ca/ca.key -reqin /home/learner/lab/exam-ocsp/www.req -respout /home/learner/lab/exam-ocsp/www.ocsp -ndays 2
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        server {
+            listen 443 ssl;
+            server_name www.example.test;
+            ssl_certificate     /home/learner/lab/certs/www.example.test.crt;
+            ssl_certificate_key /home/learner/lab/certs/www.example.test.key;
+            ssl_stapling      on;
+            ssl_stapling_file /home/learner/lab/exam-ocsp/www.ocsp;
+            default_type text/plain;
+            return 200 "www stapled\n";
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

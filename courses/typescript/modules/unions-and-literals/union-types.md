@@ -1,7 +1,7 @@
 ---
 id: union-types
 title: Union types
-summary: "A union type says a value is one of several types — `string | number` means a string or a number, and nothing else. It is the way TypeScript models a value that genuinely varies: an id that is sometimes text and sometimes a count, a result that is a value or an error. The catch, and the point of this lesson, is that until you narrow it you may use only the members every branch of the union shares, because the compiler cannot know which one you hold."
+summary: "A union type says a value is one of several types. `string | number` means a string or a number, and nothing else. It is the way TypeScript models a value that genuinely varies: an id that is sometimes text and sometimes a count, a result that is a value or an error. The catch, and the point of this lesson, is that until you narrow it you may use only the members every branch of the union shares, because the compiler cannot know which one you hold."
 minutes: 20
 objectives:
   - "Write a union type with `|` to say a value is one of several types"
@@ -53,9 +53,9 @@ $ node id.ts
 00ab
 ```
 
-`id` is typed `string | number`, so both `"abc"` and `7` are legal assignments — each is one of the two members. The `pad` function accepts the same union as a parameter. This is the everyday use of a union: a value whose type honestly varies, modelled exactly, instead of reaching for `any` and giving up checking entirely.
+`id` is typed `string | number`, so both `"abc"` and `7` are legal assignments: each is one of the two members. The `pad` function accepts the same union as a parameter. This is the everyday use of a union: a value whose type honestly varies, modelled exactly, instead of reaching for `any` and giving up checking entirely.
 
-A union is not limited to two members, and the members need not be primitives — `string | number | boolean`, or a union of object types, or a mix. You will build unions of object shapes later in this module.
+A union is not limited to two members, and the members need not be primitives: `string | number | boolean`, or a union of object types, or a mix. You will build unions of object shapes later in this module.
 
 ## You may use only what every member shares
 
@@ -73,9 +73,9 @@ shout.ts(2,12): error TS2339: Property 'toUpperCase' does not exist on type 'str
   Property 'toUpperCase' does not exist on type 'number'.
 ```
 
-`toUpperCase` is a string method; a `number` has no such thing. The compiler reports `TS2339` and, on the second line, tells you exactly which member of the union fails: `number`. This is not the compiler being difficult — if it let the call through and `x` happened to be `7` at runtime, the program would crash. The union forces you to prove which type you hold before you use type-specific behaviour.
+`toUpperCase` is a string method; a `number` has no such thing. The compiler reports `TS2339` and, on the second line, tells you exactly which member of the union fails: `number`. This is not the compiler being difficult: if it let the call through and `x` happened to be `7` at runtime, the program would crash. The union forces you to prove which type you hold before you use type-specific behaviour.
 
-The way to prove it is **narrowing** — a `typeof x === "string"` check, for instance, after which the compiler knows `x` is a `string` inside that branch and lets you call `toUpperCase`. Narrowing is the whole of the module [[narrowing]]; here, just see the wall the union puts up, and why.
+The way to prove it is **narrowing**: a `typeof x === "string"` check, for instance, after which the compiler knows `x` is a `string` inside that branch and lets you call `toUpperCase`. Narrowing is the whole of the module [[narrowing]]; here, just see the wall the union puts up, and why.
 
 ```quiz
 id: ut-shared-members
@@ -98,7 +98,7 @@ options:
   - "`toUpperCase` was removed in TypeScript 7"
   - "Unions cannot have methods called on them ever"
   - "The string is empty"
-explain: "A union only exposes members common to all its branches. `toUpperCase` is string-only, so calling it on `string | number` is unsafe — `x` might be a number. Narrow with a `typeof` check first."
+explain: "A union only exposes members common to all its branches. `toUpperCase` is string-only, so calling it on `string | number` is unsafe. `x` might be a number. Narrow with a `typeof` check first."
 ```
 
 ```mistakes
@@ -114,7 +114,7 @@ explain: "A union only exposes members common to all its branches. `toUpperCase`
 id: ut-format-id
 title: Accept a string-or-number id
 goal: |
-  Work in `~/lab/unions-and-literals/union-types`. Write `tag.ts` with a function `tag(id: string | number)` that returns the string `#` followed by the id — using only a member both types share (`toString()`), with no narrowing.
+  Work in `~/lab/unions-and-literals/union-types`. Write `tag.ts` with a function `tag(id: string | number)` that returns the string `#` followed by the id, using only a member both types share (`toString()`), with no narrowing.
 
   Call `tag(7)` then `tag("x9")` and print both:
 
@@ -150,7 +150,7 @@ solution: |
 id: ut-catch-nonshared
 title: Let the union catch an unsafe call
 goal: |
-  Still in `~/lab/unions-and-literals/union-types`, write `unsafe.ts` with a function that takes a `string | number` and calls `.toFixed(1)` on it — a number-only method. Run `tsc --noEmit unsafe.ts`, capture the output into `err.txt`, and confirm the compiler reported `TS2339` — the union refusing an unsafe call.
+  Still in `~/lab/unions-and-literals/union-types`, write `unsafe.ts` with a function that takes a `string | number` and calls `.toFixed(1)` on it, a number-only method. Run `tsc --noEmit unsafe.ts`, capture the output into `err.txt`, and confirm the compiler reported `TS2339`, the union refusing an unsafe call.
 setup: |
   mkdir -p /home/learner/lab/unions-and-literals/union-types
 hints:

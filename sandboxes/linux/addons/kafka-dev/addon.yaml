@@ -1,0 +1,13 @@
+name: kafka-dev
+title: Java for Kafka programs
+description: >-
+  What the Kafka course's Kafka Streams and Java client lessons add: the OpenJDK 25 compiler,
+  javac, next to the Java runtime the kafka add-on already has, so a lesson can compile a small
+  program against the jars in /opt/kafka/libs and run it.
+install: |
+  command -v java >/dev/null || { echo "kafka-dev needs the kafka add-on first: there is no java" >&2; exit 1; }
+  echo "Installing the OpenJDK 25 compiler"
+  packages install openjdk-25-jdk-headless
+remove: |
+  packages remove openjdk-25-jdk-headless
+ready: { run: "javac -version 2>&1", timeout: 30 }

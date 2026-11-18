@@ -100,7 +100,7 @@ $ docker compose exec web getent hosts api
 172.18.0.2        api  api
 ```
 
-From `api` the name resolves; from `web` it does not resolve at all — nothing printed, exit 2, which is `getent` for "no such host". There is no address to connect to, so there is nothing for a firewall rule to allow or deny later. The daemon's own view of the two networks says the same thing from the other side:
+From `api` the name resolves; from `web` it does not resolve at all: nothing printed, exit 2, which is `getent` for "no such host". There is no address to connect to, so there is nothing for a firewall rule to allow or deny later. The daemon's own view of the two networks says the same thing from the other side:
 
 ```console runnable
 $ docker network inspect capstone_back -f '{{range .Containers}}{{.Name}} {{end}}'
@@ -122,7 +122,7 @@ default via 172.18.0.1 dev eth1
 172.20.0.0/16 dev eth0 scope link  src 172.20.0.3
 ```
 
-`cache` has one route, to its own subnet, and no `default` line: nothing to send a packet to an address off that network. `api` has a default route, on `eth1`, the `front` interface — so `api` reaches the internet and `cache` cannot, without a single firewall rule being written.
+`cache` has one route, to its own subnet, and no `default` line: nothing to send a packet to an address off that network. `api` has a default route, on `eth1`, the `front` interface, so `api` reaches the internet and `cache` cannot, without a single firewall rule being written.
 
 ```quiz
 id: why-two-networks
@@ -240,7 +240,7 @@ $ curl -s -w ' HTTP %{http_code}\n' localhost:8100/hits
 {"error": "cache unavailable: [Errno -5] Name has no usable address"} HTTP 503
 ```
 
-The API did not crash, did not retry forever, and did not go unhealthy: it reported the dependency's state in the response that needed it, with a status code a proxy and a monitor both understand. `Name has no usable address` is the error worth recognising — with `cache` stopped there is no container on `capstone_back` for the embedded DNS to answer with, so the failure arrives as a name lookup rather than a refused connection.
+The API did not crash, did not retry forever, and did not go unhealthy: it reported the dependency's state in the response that needed it, with a status code a proxy and a monitor both understand. `Name has no usable address` is the error worth recognising. With `cache` stopped there is no container on `capstone_back` for the embedded DNS to answer with, so the failure arrives as a name lookup rather than a refused connection.
 
 The `SIGTERM` handler is worth timing, because the alternative is not subtle:
 
@@ -265,7 +265,7 @@ $ docker inspect -f '{{.State.ExitCode}}' deaf
 137
 ```
 
-Ten seconds and exit 137 — the default grace period elapsed and `SIGKILL` finished the job. `0.23s` and exit `0` is what a handler buys, and it only works because `app.py` is PID 1: `/proc/1/comm` says `python`, not `sh`, so the signal reaches the program rather than a shell that will not pass it on.
+Ten seconds and exit 137. The default grace period elapsed and `SIGKILL` finished the job. `0.23s` and exit `0` is what a handler buys, and it only works because `app.py` is PID 1: `/proc/1/comm` says `python`, not `sh`, so the signal reaches the program rather than a shell that will not pass it on.
 ```quiz
 id: healthz-scope
 question: Why does `/healthz` ignore whether Redis is reachable?
@@ -331,7 +331,7 @@ $ stat -c '%i %u %g %a' secrets/api_token.txt
 46427 10001 1000 400
 ```
 
-The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's own owner and mode — and the `uid`, `gid` and `mode` options of the long secret syntax are **ignored** for file secrets. Ask for all three and watch them have no effect:
+The ownership matters more than it looks. Compose delivers a secret that comes from a `file:` as a **bind mount** of that file, so the container sees the host's own owner and mode, and the `uid`, `gid` and `mode` options of the long secret syntax are **ignored** for file secrets. Ask for all three and watch them have no effect:
 
 ```yaml
 services:
@@ -354,7 +354,7 @@ $ docker compose run --rm probe
 46427 10001 1000 400
 ```
 
-The same inode, the same owner, the same mode as on the host: one file, mounted, not a copy Docker made and could have re-owned. The documentation is explicit that this is silent — a bind mount cannot remap a UID, so Compose drops the request without a word.
+The same inode, the same owner, the same mode as on the host: one file, mounted, not a copy Docker made and could have re-owned. The documentation is explicit that this is silent: a bind mount cannot remap a UID, so Compose drops the request without a word.
 
 Those three options are not useless, though. They work when the secret's source is `environment:`, because then Compose writes the value into a file of its own making and can own it as asked. The same service, the same options, one line of top-level YAML changed:
 
@@ -369,7 +369,7 @@ $ TOKEN=$(sudo cat secrets/api_token.txt) docker compose run --rm probe
 60625 999 999 444
 ```
 
-A different inode — a new file — owned `999:999` with mode `444`, exactly as asked. That is the tell for which kind of secret you have. This capstone keeps `file:`, because requirement 4 says the token must never pass through an environment variable, and `environment:` would put it in the shell that runs Compose. So the host's `chown` and `chmod` are the only things that decide who can read it.
+A different inode (a new file) owned `999:999` with mode `444`, exactly as asked. That is the tell for which kind of secret you have. This capstone keeps `file:`, because requirement 4 says the token must never pass through an environment variable, and `environment:` would put it in the shell that runs Compose. So the host's `chown` and `chmod` are the only things that decide who can read it.
 
 So the API will run as user `10001` (Lesson 2), and the token has to be readable by that UID on the host. A token left owned by root with mode `600` is present at `/run/secrets/api_token` and unreadable to the API. Worth doing once, because of how little there is to see:
 
@@ -387,7 +387,7 @@ $ docker compose exec api sh -c 'ls -l /run/secrets/api_token; cat /run/secrets/
 cat: can't open '/run/secrets/api_token': Permission denied
 ```
 
-`-rw------- root root` is what a careful person's `ls` looks like, and the container is **healthy**: Docker is checking that the process answers, which it does. The file is there, the right size, the right mode, and the API cannot open it. The only thing anywhere that says so is the `secret_loaded: false` the application chose to report — which is the argument for a health endpoint that names its own preconditions rather than returning a bare `ok`.
+`-rw------- root root` is what a careful person's `ls` looks like, and the container is **healthy**: Docker is checking that the process answers, which it does. The file is there, the right size, the right mode, and the API cannot open it. The only thing anywhere that says so is the `secret_loaded: false` the application chose to report, which is the argument for a health endpoint that names its own preconditions rather than returning a bare `ok`.
 
 Owned by `10001` with mode `400`, only the API's user and root can read it, and the same request answers `"secret_loaded": true`.
 

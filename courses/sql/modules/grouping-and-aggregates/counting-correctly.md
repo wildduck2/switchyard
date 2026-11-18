@@ -68,7 +68,7 @@ $ psql -c "select count(*) as rows, count(visitor) as with_name, count(distinct 
 
 Put in words, the three questions are: how many visits, how many visits we know the visitor of, and how many visitors.
 
-`count(1)` and `count('x')` are `count(*)` with extra steps — a literal is never null, so every row is counted:
+`count(1)` and `count('x')` are `count(*)` with extra steps. A literal is never null, so every row is counted:
 
 ```console runnable
 $ psql -tA -F '|' -c "select count(*), count(1), count('x'), count(id) from visit"
@@ -84,7 +84,7 @@ $ psql -tA -F '|' -c "select count(*), count(agent), count(nullif(agent,'')), co
 7|6|5|3|2
 ```
 
-Six rows have an agent as far as SQL is concerned; five have an agent you would call an agent. And `count(distinct agent)` is three — `cli`, `web` and the empty string — where the honest answer is two. `nullif(agent,'')` returns null when the value is the empty string and the value otherwise, which converts one kind of emptiness into the other so the counts agree with the intent.
+Six rows have an agent as far as SQL is concerned; five have an agent you would call an agent. And `count(distinct agent)` is three (`cli`, `web` and the empty string), where the honest answer is two. `nullif(agent,'')` returns null when the value is the empty string and the value otherwise, which converts one kind of emptiness into the other so the counts agree with the intent.
 
 This is worth a habit: in a column imported from a form, a CSV or a web request, the empty string and the null both mean "nothing was entered", and only one of them is skipped by the counts. [[constraints]] is where you stop one of the two from getting in.
 
@@ -95,7 +95,7 @@ $ psql -tA -F '|' -c "select (select count(*) from visit), (select count(distinc
 7|3|4|6
 ```
 
-Seven rows, three distinct visitors — and four rows from `SELECT DISTINCT visitor`. **`SELECT DISTINCT` keeps the null as a row; `count(DISTINCT …)` does not count it.** Both are right about their own question, and a report that says "4 visitors" when one of them is the absence of a visitor is a report that has conflated the two.
+Seven rows, three distinct visitors, and four rows from `SELECT DISTINCT visitor`. **`SELECT DISTINCT` keeps the null as a row; `count(DISTINCT …)` does not count it.** Both are right about their own question, and a report that says "4 visitors" when one of them is the absence of a visitor is a report that has conflated the two.
 
 The fourth column is `SELECT DISTINCT` over a pair, which gives six distinct combinations of page and visitor.
 
@@ -116,7 +116,7 @@ $ psql -tA -F '|' -c "select count(*), count((page_id, visitor)), count(distinct
 7|7|6
 ```
 
-`(page_id, visitor)` is a row constructor, and `count` of it counts every row — seven, not six, even though one row's `visitor` is null and another's `page_id` is. A row value is only null when **every** field is null, and these all have at least one.
+`(page_id, visitor)` is a row constructor, and `count` of it counts every row: seven, not six, even though one row's `visitor` is null and another's `page_id` is. A row value is only null when **every** field is null, and these all have at least one.
 
 So what happens when a row does have both fields missing? Add one:
 
@@ -137,7 +137,7 @@ $ psql -tA -c "select (page_id, visitor) is null from visit where id = 8"
 t
 ```
 
-`IS NULL` on a row constructor is defined as "every field is null", which is true here. But the row value itself is not a SQL null, so `count` counts it. The two statements are consistent and the combination is genuinely confusing — it is the one place in SQL where `IS NULL` being true does not mean an aggregate will skip the value. `count(distinct …)` went from six to seven because the all-null pair is a new distinct value.
+`IS NULL` on a row constructor is defined as "every field is null", which is true here. But the row value itself is not a SQL null, so `count` counts it. The two statements are consistent and the combination is genuinely confusing: it is the one place in SQL where `IS NULL` being true does not mean an aggregate will skip the value. `count(distinct …)` went from six to seven because the all-null pair is a new distinct value.
 
 ```console runnable
 $ psql -c "delete from visit where id = 8"
@@ -162,7 +162,7 @@ Four counts per page, and `/pricing` is the row that explains why. No visit matc
 - `count(v.visitor)` says **0** too.
 - `count(distinct v.visitor)` says **0**.
 
-**After an outer join, `count(*)` counts padded rows as if they were real.** Count a column from the outer side that cannot be null in a genuine match — a primary key is the obvious choice — and the zero comes out right.
+**After an outer join, `count(*)` counts padded rows as if they were real.** Count a column from the outer side that cannot be null in a genuine match (a primary key is the obvious choice) and the zero comes out right.
 
 Compare `/docs`: three rows, three visits, but only two of those visits recorded a visitor, and those two visitors were different people. Four numbers, four questions, and the only way to pick is to know which one the report is asking.
 
@@ -200,7 +200,7 @@ $ psql -tA -c "select reltuples::bigint = (select count(*) from visit) from pg_c
 t
 ```
 
-Right after `ANALYZE` the estimate is exact. It drifts as rows are inserted and deleted, and is refreshed by `ANALYZE` and by autovacuum, so treat it as "roughly how many" — which is all a dashboard showing a row count usually needs.
+Right after `ANALYZE` the estimate is exact. It drifts as rows are inserted and deleted, and is refreshed by `ANALYZE` and by autovacuum, so treat it as "roughly how many", which is all a dashboard showing a row count usually needs.
 
 `count(DISTINCT …)` has its own cost, visible in the plan:
 
@@ -337,9 +337,9 @@ goal: |
   and `visit (id, page_id, visitor, agent)` with seven. One visit has no visitor, two have no
   agent, one has an agent that is the empty string, and one visit belongs to no page.
 
-  1. Write `three.txt`: one line, `rows|named|visitors|agented|agents`, over the whole visit table —
-     the row count, the number of rows with a visitor, the number of different visitors, the number
-     of rows with an agent, and the number of different agents.
+  1. Write `three.txt`: one line, `rows|named|visitors|agented|agents`, over the whole visit table
+     (the row count, the number of rows with a visitor, the number of different visitors, the number
+     of rows with an agent, and the number of different agents).
   2. Write `literals.txt`: one line, `a|b|c|d`, the counts of `*`, of the literal 1, of the literal
      `x`, and of the primary key. All four agree, and the goal is to see that they do.
   3. Write `blank.txt`: one line, `rows|agented|real|agents|real_agents`, where the third and fifth
@@ -390,16 +390,16 @@ goal: |
   In `/home/learner/lab/grouping/joincount`, the setup has created the same two tables.
 
   1. Write `perpage.txt`: one line per page, `path|rows|visits|named|visitors`, from a left join of
-     the pages to the visits grouped by path — the number of rows in the group, the number of
+     the pages to the visits grouped by path: the number of rows in the group, the number of
      actual visits, the number of those that recorded a visitor, and the number of different
-     visitors — in path order. One page has no visits at all.
+     visitors, in path order. One page has no visits at all.
   2. Write `pair.txt`: one line, `a|b|c`, the row count of the visit table, the count of the page
      and visitor pair taken as one value, and the count of its distinct values.
   3. Add a visit with no page and no visitor, write `bothnull.txt` as one line, `a|b|c|d`, the same
      three counts plus whether that new row's pair reports itself as null, then remove the row
      again.
   4. Write `fanout.txt`: one line, `a|b|c`, from a join of the visits to their pages and back to
-     the visits — the row count, the number of distinct visit ids on the first side, and the number
+     the visits: the row count, the number of distinct visit ids on the first side, and the number
      of distinct visitors on that side.
 folder: /home/learner/lab/grouping/joincount
 setup: |
@@ -449,8 +449,8 @@ goal: |
   In `/home/learner/lab/grouping/countcost`, the setup has created the same two tables.
 
   1. Write `cond.txt`: one line per page, `path|by_count|by_sum`, counting the visits whose agent is
-     `web` two ways — with a `CASE` that has no `ELSE` wrapped in `count`, and with a `CASE` that
-     returns 1 or 0 wrapped in `sum` — in path order.
+     `web` two ways: with a `CASE` that has no `ELSE` wrapped in `count`, and with a `CASE` that
+     returns 1 or 0 wrapped in `sum`, in path order.
   2. Write `estimate.txt`: one line, whether the planner's stored estimate of the visit table's row
      count equals the real count. The setup has already analyzed the table.
   3. Write `sorts.txt`: one line, `a|b`, the number of lines in the plan of a distinct count of the

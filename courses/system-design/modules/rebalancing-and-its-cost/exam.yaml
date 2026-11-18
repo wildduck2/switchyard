@@ -1,0 +1,518 @@
+id: rebalancing-and-its-cost-exam
+title: "[[rebalancing-and-its-cost]] exam: Rebalancing and its cost"
+intro: |
+  This module's lessons contrast the three real rebalancing strategies and the mod-N anti-strategy by
+  counting the keys a node join moves, then measure the bill a rebalance pays in bytes shipped and in
+  latency added to foreground traffic sharing the link. The practical part rebuilds those labs: count the
+  keys that move under fixed-count versus mod N, weigh the bytes a half-and-half move ships over a
+  rate-limited link, and prove the move made a foreground request slower.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-modn-poor
+    question: 'Why is `node = hash(key) % N` a poor way to assign keys when the cluster will change size?'
+    options:
+      - text: 'Changing N changes the divisor in every lookup, so almost every key''s remainder changes and almost every key has to move'
+        correct: true
+      - 'The hash function is not uniform, so some nodes get far more keys than others'
+      - 'It cannot be computed quickly enough at request time for a large cluster'
+      - 'It requires a central coordinator to store the mapping for every key'
+    explain: 'Mod N balances load fine; the problem is stability. N is baked into every key''s placement, so a one-node change reshuffles roughly four fifths of the keys going from four nodes to five.'
+
+  - id: e-three-requirements
+    question: 'Every rebalance must meet three requirements that are in tension. What are they?'
+    options:
+      - text: 'After it finishes the load is spread roughly evenly, while it runs the store keeps serving reads and writes, and it moves no more data than it has to'
+        correct: true
+      - 'It finishes in under a second, runs offline, and moves every key for a clean slate'
+      - 'It doubles the node count, halves the latency, and never touches the network'
+      - 'It rehashes every key, rewrites the map, and takes the store down briefly'
+    explain: 'Even load afterward, availability during, and minimal data moved -- the three pull against each other, and the strategy you chose decides how cheaply you can satisfy all three.'
+
+  - id: e-fixed-moves
+    question: 'In fixed-count partitioning, what moves when a node joins, and what stays put?'
+    options:
+      - text: 'A few whole partitions move to the new node; the key-to-partition map never changes, so every key in a partition that did not move stays where it was'
+        correct: true
+      - 'Every key is rehashed against the new partition count and most keys move'
+      - 'The partitions split in half and each half is reassigned'
+      - 'Nothing moves until a partition crosses a size threshold'
+    explain: 'A key belongs to the same partition forever; only the partition-to-node assignment changes. The joining node steals enough whole partitions to even the counts, so the join moves only about 1/(N+1) of the keys.'
+
+  - id: e-fixed-tradeoff
+    question: 'What is the price of fixed-count partitioning?'
+    options:
+      - text: 'The partition count is chosen once up front: too few caps how many nodes you can ever spread over, too many adds per-partition overhead, and since the count is fixed, partition size grows with the dataset'
+        correct: true
+      - 'It moves more keys than mod N on every join'
+      - 'It requires taking the store offline to add a node'
+      - 'It only works for range partitioning, never for hash'
+    explain: 'You pick a number for a future dataset you cannot see. A store that grows a hundredfold ends with partitions a hundred times larger than sized, which is slow to move when one finally must.'
+
+  - id: e-dynamic-gives
+    question: 'What does dynamic partitioning (split on growth, merge on shrink) give you that a fixed count does not?'
+    options:
+      - text: 'The partition count follows the data volume, so partitions stay within a size band as the dataset grows instead of ballooning with it'
+        correct: true
+      - 'It moves fewer keys than any other strategy when a node joins'
+      - 'It removes the need for a key-to-partition mapping entirely'
+      - 'It guarantees every node always holds exactly the same number of keys'
+    explain: 'A partition splits once it passes a threshold and merges when it falls below, so the count grows and shrinks with the data and each partition stays in a sensible size band -- no guessing the count up front.'
+
+  - id: e-dynamic-emptystart
+    question: 'What is the catch of dynamic partitioning, and how is it mitigated?'
+    options:
+      - text: 'A brand-new database has one partition on one node, so every early write hits that single node until it grows big enough to split; pre-splitting at creation spreads it across nodes if you know the key distribution'
+        correct: true
+      - 'It can never shrink, so deleted data wastes space forever; vacuuming mitigates it'
+      - 'It needs a fixed count anyway, set by the first insert'
+      - 'It corrupts ranges on a merge; checksums mitigate it'
+    explain: 'The empty start leaves the cluster idle through the first burst of load on one partition. Pre-splitting declares split points up front so the table starts with several partitions, which works only if you already know roughly how keys distribute.'
+
+  - id: e-proportional
+    question: 'How does partitioning proportional to nodes work, and what does it require?'
+    options:
+      - text: 'A fixed number of partitions per node, so the total grows as nodes are added and each partition shrinks; a joining node splits a fixed number of existing partitions at hash boundaries, which requires hash-based partitioning'
+        correct: true
+      - 'A fixed number of partitions total, split evenly by range among the nodes'
+      - 'One partition per node, merged when a node leaves; it needs range partitioning'
+      - 'A partition count tied to the data, requiring no hash'
+    explain: 'With the count per node fixed, partition size stays stable as the cluster scales. The new node carves split points out of existing hash ranges, so the boundaries must come from the hash space.'
+
+  - id: e-triggers
+    question: 'What triggers a rebalance under each of the three real strategies?'
+    options:
+      - text: 'Fixed-count when the node set changes; dynamic when a partition crosses a size threshold; proportional on a node join or leave, with the join itself creating partitions by splitting'
+        correct: true
+      - 'All three rebalance only on a fixed timer'
+      - 'All three rebalance whenever any key is written'
+      - 'Fixed-count on data growth, dynamic on node changes, proportional never'
+    explain: 'Fixed-count reacts to membership, dynamic to data volume independent of node count, and proportional to membership but changing the partition count at the same time by splitting.'
+
+  - id: e-auto-danger
+    question: 'Why do mature systems avoid fully automatic rebalancing in response to a node that stops answering?'
+    options:
+      - text: 'A slow node under load can be mistaken for a dead one; rebalancing its data away adds load, makes more nodes look dead, and cascades into a wider failure'
+        correct: true
+      - 'Automatic rebalancing always moves more data than a manual plan would'
+      - 'The rebalancer cannot compute a balanced assignment without human input'
+      - 'Automatic rebalancing corrupts data that manual rebalancing does not'
+    explain: 'Rebalancing is expensive and competes with foreground traffic. Treating a merely-slow node as dead and moving its partitions can push more nodes past their health-check deadline -- a feedback loop. A human approving the plan is slower and far harder to turn into an outage.'
+
+  - id: e-sim-result
+    question: 'The simulation lays 25,600 keys over 256 fixed partitions on four nodes, then adds a fifth. How many keys move under fixed-count versus mod N?'
+    options:
+      - text: 'Fixed-count moves 5,100 keys (the 51 whole partitions handed over, about a fifth); mod N moves 20,480 (about four fifths), because the new divisor reshuffles nearly every remainder'
+        correct: true
+      - 'Both move about 5,100, since the join is the same'
+      - 'Fixed-count moves 20,480 and mod N moves 5,100'
+      - 'Neither moves any keys, because the data did not grow'
+    explain: 'Fixed-count ships only the 51 partitions the new node needs, 100 keys each; mod N changes the divisor from four to five and moves four fifths of everything. Same keys, same join, same balance afterward.'
+
+  - id: e-nplus1-fraction
+    question: 'A fixed-count cluster goes from 4 nodes to 5. As a fraction of N+1, what share of the keys moves to the new node?'
+    options:
+      - text: '1/(N+1) -- here 1/5, about a fifth -- because the new node needs its fair share of the partitions and the key-to-partition map never changes'
+        correct: true
+      - '1/N, here 1/4'
+      - 'N/(N+1), here 4/5'
+      - '1/2, split with the neighbour'
+    explain: 'The join takes the node count from N to N+1, so the newcomer needs 1/(N+1) of the partitions, which is also the share of keys that move -- a fifth, versus mod N''s four fifths.'
+
+  - id: e-fixed-systems
+    question: 'Which real systems use a large, fixed number of partitions?'
+    options:
+      - text: 'Elasticsearch, Riak, Couchbase and Voldemort'
+        correct: true
+      - 'HBase, RethinkDB and MongoDB'
+      - 'Cassandra and the Ketama scheme'
+      - 'Redis Cluster and Memcached only'
+    explain: 'These fix the partition (shard) count up front and move only whole partitions on a membership change, which is why the shard count is a decision you live with.'
+
+  - id: e-dynamic-systems
+    question: 'Which systems use dynamic partitioning, splitting and merging with the data?'
+    options:
+      - text: 'HBase, RethinkDB, and MongoDB after its early versions'
+        correct: true
+      - 'Elasticsearch, Riak and Voldemort'
+      - 'Cassandra and the Ketama scheme'
+      - 'Postgres and MySQL only'
+    explain: 'These grow and shrink the partition count to track the data -- HBase regions split past a size threshold (around 10 GB) and merge when they shrink.'
+
+  - id: e-proportional-systems
+    question: 'Which approach uses a fixed number of partitions per node?'
+    options:
+      - text: 'Cassandra and the Ketama scheme -- partitioning proportional to the node count, which needs hash boundaries'
+        correct: true
+      - 'Elasticsearch and Couchbase'
+      - 'HBase and RethinkDB'
+      - 'Redis Cluster and Riak'
+    explain: 'A fixed count per node ties the total partition count to the number of nodes, keeping partition size stable as the cluster scales, with split points carved from the hash ranges.'
+
+  - id: e-strategies-why
+    question: 'The three real strategies are not about better balance than mod N. What are they about?'
+    options:
+      - text: 'Stability: moving as few keys as possible when the set of nodes changes, since mod N already balances load but reshuffles almost everything on a resize'
+        correct: true
+      - 'Spreading load more evenly than mod N, which hot-spots'
+      - 'Removing the hash function entirely'
+      - 'Making lookups faster than mod N''s remainder'
+    explain: 'Mod N balances fine; its flaw is that a one-node change moves four fifths of the keys. The strategies trade nothing on balance and everything on keeping the movement small and bounded.'
+
+  - id: e-two-costs
+    question: 'What are the two distinct costs a rebalance imposes, as the cost lesson measures them?'
+    options:
+      - text: 'The bytes of the moved partitions crossing the network, and the extra latency those bytes add to foreground requests sharing the same link'
+        correct: true
+      - 'The CPU to rehash every key, and the disk to rewrite the key-to-partition map'
+      - 'The downtime while the store is offline, and the time to bring it back up'
+      - 'The cost of the new node''s hardware, and the cost of the network switch'
+    explain: 'A moved partition is copied in full -- real bytes on a real link -- and while that transfer runs it competes with ordinary reads and writes for the same network, so foreground latency rises for everyone. The store never goes offline.'
+
+  - id: e-rate-limit
+    question: 'Why does the cost lab rate-limit the link with `netsim link src node2 --rate 10mbit` before moving the data?'
+    options:
+      - text: 'So the transfer takes measurable seconds and visibly contends with foreground traffic, reproducing a real bandwidth-bound rebalance that a too-fast local link would hide'
+        correct: true
+      - 'To make the move more reliable, because an uncapped link drops packets'
+      - 'Because netsim can only move data over a rate-limited link'
+      - 'To reduce the total bytes moved, so the experiment finishes sooner'
+    explain: 'Two containers on one box move 8 MiB in a blink, teaching nothing. Capping the link makes the move take seconds and forces the foreground request to share the narrow pipe -- how a real rebalance behaves. The cap does not change the bytes moved.'
+
+  - id: e-assert-capture
+    question: 'Why capture the baseline and during-move latencies with `cap` and assert the verdict with `assert-evidence`, rather than timing a live request inside a check?'
+    options:
+      - text: 'Whether a request is slow depends on catching it while the move is in flight, which is a race that grades at random; the captured latencies make a stable record to assert the invariant against'
+        correct: true
+      - 'assert-evidence measures latency more precisely than timing a request does'
+      - 'Checks may not run docker commands, so they can only read the evidence file'
+      - 'cap throttles the move so the check has time to observe it'
+    explain: 'The move lasts only seconds, so a live check lands inside the window at random and would pass and fail by luck. Capturing both latencies when measured writes down facts; the assertion reads that record -- during exceeds baseline, an invariant, not the millisecond.'
+
+  - id: e-throttle
+    question: 'Given that a rebalance competes with foreground requests for the link, what does that argue for in production?'
+    options:
+      - text: 'Throttling the rebalance so it uses only spare bandwidth, trading a slower move for protected foreground latency'
+        correct: true
+      - 'Running the rebalance as fast as possible so the contention window is as short as possible'
+      - 'Taking the store offline during the rebalance so there is no foreground traffic to compete with'
+      - 'Never rebalancing, since any move hurts foreground latency'
+    explain: 'Because the move and foreground share the link, an unthrottled rebalance saturates it and spikes user latency. Real systems cap the move rate -- one slot or partition at a time -- so it rides spare capacity, accepting a longer move.'
+
+  - id: e-bytes-moved
+    question: 'The move ships 128 partitions of 64 KiB each. How many bytes is that, and why does the lab assert that exact number?'
+    options:
+      - text: '8,388,608 bytes (8 MiB), an invariant of the dataset and the half-and-half split, so it is safe to assert exactly unlike a latency that varies with the box'
+        correct: true
+      - '8,388,608 bytes, but it is asserted only approximately because disk rounding varies'
+      - '65,536 bytes, the size of one partition'
+      - '16 MiB, the whole dataset, because a join copies everything'
+    explain: '128 times 65,536 is 8,388,608. The bytes moved are fixed by the data and the split, so the check pins them exactly; the latency, which depends on the box, is only asserted as a direction.'
+
+  - id: e-no-downtime
+    question: 'Why is there no downtime cost in the rebalance the cost lesson measures?'
+    options:
+      - text: 'The store keeps serving reads and writes throughout; the move runs alongside foreground traffic rather than taking the store offline, so the costs are the transfer and the contention, not downtime'
+        correct: true
+      - 'Because the move is instant, so there is no window to be down'
+      - 'Because the new node serves all traffic while the old one is offline'
+      - 'Because rebalancing always requires a planned maintenance window, which is not downtime'
+    explain: 'A live rebalance never stops serving; `src` answers the same requests over a busy link. The bill is the bytes shipped and the latency the contention adds, not any outage.'
+
+  - id: e-move-little
+    question: 'Why do the strategies care so much about how few partitions a join disturbs?'
+    options:
+      - text: 'Every moved partition is bytes copied across the network, and in a real cluster partitions are gigabytes, so fewer partitions moved means far less data shipped and less contention with foreground traffic'
+        correct: true
+      - 'Because moving a partition deletes it from the source node'
+      - 'Because the partition count must stay constant'
+      - 'Because moving partitions corrupts their data'
+    explain: 'The first cost is the bytes, and real partitions are gigabytes, not kilobytes. Judging a strategy by how few partitions a change disturbs is judging how little data it must ship.'
+
+  - id: e-wc-du
+    question: 'The lab counts the moved bytes with `cat /tmp/pulled/p* | wc -c` rather than `du`. Why?'
+    options:
+      - text: '`wc -c` gives the exact byte total of the data, while `du` reports a block-rounded figure that would overstate the real size moved'
+        correct: true
+      - '`du` cannot see files inside a container'
+      - '`wc -c` counts faster than `du` on many files'
+      - '`du` counts lines, not bytes'
+    explain: 'Concatenating and counting with `wc -c` yields the true 8,388,608 bytes; `du` rounds up to block boundaries, so it would not match the exact size the rebalance moved.'
+
+  - id: e-why-slow
+    question: 'During the move the foreground `fg` request is slower -- often roughly double. Why, given that `src` is unchanged?'
+    options:
+      - text: 'The request''s bytes and the move''s bytes are queued through the same capped link, and TCP shares the bandwidth between the two flows, so the foreground waits behind the move'
+        correct: true
+      - '`src` is overloaded by the move and answers the request more slowly'
+      - 'The move rewrites `fg`, so it must be re-read from scratch'
+      - 'The rate limit only applies to foreground traffic, not to the move'
+    explain: 'Nothing about `src` changed; the link is simply busy. Both flows share the narrow pipe, so TCP splits the bandwidth and the foreground request takes longer -- the second line item on the bill.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `cell` that the `src` and `node2` containers share.'
+    accept:
+      - docker network create cell
+    pattern: '^docker network create cell$'
+    explain: 'Both nodes join one user-defined network so node2 can reach src by name over a link netsim can shape.'
+
+  - id: e-cmd-run-node2
+    kind: command
+    question: 'Start the empty node `node2` in the background on `cell` with NET_ADMIN, from `nicolaka/netshoot:v0.13`, idling with `sleep infinity`.'
+    accept:
+      - docker run -d --name node2 --network cell --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity
+    pattern: '^docker run -d --name node2 --network cell --cap-add NET_ADMIN nicolaka/netshoot:v0\.13 sleep infinity$'
+    explain: 'netshoot carries tc and wget; NET_ADMIN lets netsim shape its link, and sleep infinity keeps the detached container alive to pull data later.'
+
+  - id: e-cmd-rate-limit
+    kind: command
+    question: 'Rate-limit the link between `src` and `node2` to 10 mbit so a bulk move takes measurable time.'
+    accept:
+      - netsim link src node2 --rate 10mbit
+    pattern: '^netsim link src node2 --rate 10mbit$'
+    explain: 'Capping the egress on both sides to 10 mbit (about 1.25 MB/s) makes the 8 MiB move take a few honest seconds instead of vanishing.'
+
+  - id: e-cmd-netsim-show
+    kind: command
+    question: 'Show the active netsim shaping on both ends of the link.'
+    accept:
+      - netsim show
+    pattern: '^netsim show$'
+    explain: 'netsim show prints the qdiscs on each node, confirming the rate cap is in place before the move.'
+
+  - id: e-cmd-wait-health
+    kind: command
+    question: 'Wait up to 30 seconds for `src` to serve its `health` file to `node2`, polling rather than sleeping.'
+    accept:
+      - 'wait-for "docker exec node2 wget -q -T 2 -O- http://src/health" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec node2 wget -q -T 2 -O- http://src/health"'
+    pattern: '^wait-for ("docker exec node2 wget -q -T 2 -O- http://src/health" --timeout 30|--timeout 30 "docker exec node2 wget -q -T 2 -O- http://src/health")$'
+    explain: 'The busybox httpd takes a moment to start; waiting on the health file polls for readiness instead of betting a fixed sleep is long enough.'
+
+  - id: e-cmd-wait-move
+    kind: command
+    question: 'Wait up to 120 seconds for the move to finish, polling until `node2` has 128 files in `/tmp/pulled`.'
+    accept:
+      - 'wait-for ''test "$(docker exec node2 ls /tmp/pulled | wc -l)" -eq 128'' --timeout 120'
+    pattern: '^wait-for ''test "\$\(docker exec node2 ls /tmp/pulled \| wc -l\)" -eq 128'' --timeout 120$'
+    explain: 'The condition is single-quoted so the command substitution re-runs on each poll; the move is done when the pulled count reaches 128.'
+
+  - id: e-cmd-count-bytes
+    kind: command
+    question: 'Count the exact number of bytes in all the pulled partition files on `node2` (files /tmp/pulled/p*), printing only the number.'
+    accept:
+      - 'docker exec node2 sh -c ''cat /tmp/pulled/p* | wc -c'''
+    pattern: '^docker exec node2 sh -c ''cat /tmp/pulled/p\* \| wc -c''$'
+    explain: 'Concatenating the files and counting with `wc -c` gives the exact byte total moved -- 8,388,608 bytes, 128 partitions of 65,536 each -- not the block-rounded figure `du` would report.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Remove the rate limit between `src` and `node2`, healing the link.'
+    accept:
+      - netsim heal src node2
+    pattern: '^netsim heal src node2$'
+    explain: 'netsim heal strips the shaping qdiscs from both ends, returning the link to its normal speed before teardown.'
+
+  - id: e-cmd-assert-bytes
+    kind: command
+    question: 'Assert the captured `move` evidence recorded exactly 8388608 bytes moved.'
+    accept:
+      - assert-evidence move --where bytes=8388608
+    pattern: '^assert-evidence move --where bytes=8388608$'
+    explain: 'The bytes moved are fixed by the dataset and the half-and-half split, so this exact number is a safe invariant to assert.'
+
+  - id: e-cmd-assert-added
+    kind: command
+    question: 'Assert the captured `rebalance` evidence recorded that the move added foreground latency.'
+    accept:
+      - assert-evidence rebalance --where added=yes
+    pattern: '^assert-evidence rebalance --where added=yes$'
+    explain: 'added=yes was recorded when the during-move latency exceeded the baseline -- the invariant that holds on any box, unlike the exact milliseconds.'
+
+practical:
+  intro: |
+    Each task rebuilds a piece of the module's labs -- the key-movement simulation, and the two-container
+    move over a rate-limited link -- and asserts an invariant that holds on any box (the exact key counts,
+    the exact bytes, or the direction of the latency change) rather than a value that varies with the box.
+  setup: docker pull -q nicolaka/netshoot:v0.13
+  tasks:
+    - id: p-count-the-move
+      title: "Count the keys that move under each strategy"
+      goal: |
+        Work in `/home/learner/lab/exam-rebalancing/count`. The setup has written `sim.py`, which lays out
+        25,600 keys over 256 fixed partitions on four nodes and also places the same keys by `hash % 4`,
+        then adds a fifth node and counts the keys that move under each scheme.
+
+        Run the simulation and pull its numbers into four single-line files:
+
+        1. `parts.txt`: the number of whole partitions handed to the new node under fixed-count.
+        2. `fixed.txt`: the number of keys that move under fixed-count partitioning.
+        3. `modn.txt`: the number of keys that move under hash mod N.
+        4. `verdict.txt`: the single word `FIXED_WINS`, written only when `fixed.txt` is strictly smaller
+           than `modn.txt`.
+
+        The simulation is pure arithmetic, so the counts are identical on every machine -- these are
+        invariants of the two strategies, not measurements of your box.
+      folder: /home/learner/lab/exam-rebalancing/count
+      hints:
+        - "Run it once into a file -- `python3 sim.py > out.txt` -- then read each number out with awk."
+        - "`awk '/fixed_keys_moved/ {print $2}' out.txt` prints just the count on that line."
+        - "For the verdict, compare in the shell: `[ \"$(cat fixed.txt)\" -lt \"$(cat modn.txt)\" ] && echo FIXED_WINS > verdict.txt`."
+      setup: |
+        mkdir -p /home/learner/lab/exam-rebalancing/count
+        rm -f /home/learner/lab/exam-rebalancing/count/*.txt
+        cat > /home/learner/lab/exam-rebalancing/count/sim.py <<'PY'
+        P = 256
+        KEYS_PER_PART = 100
+        NKEYS = P * KEYS_PER_PART
+
+        owner_before = {p: p % 4 for p in range(P)}
+        N = 4
+        move = P // (N + 1)
+        moved = set(range(P - move, P))
+        owner_after = dict(owner_before)
+        for p in moved:
+            owner_after[p] = 4
+
+        fixed_moved = sum(1 for k in range(NKEYS)
+                          if owner_before[k % P] != owner_after[k % P])
+        modn_moved = sum(1 for k in range(NKEYS) if (k % 4) != (k % 5))
+
+        print("partitions_moved", move)
+        print("fixed_keys_moved", fixed_moved)
+        print("modn_keys_moved", modn_moved)
+        print("total_keys", NKEYS)
+        PY
+      checks:
+        - name: "The new node took 51 whole partitions"
+          run: cd /home/learner/lab/exam-rebalancing/count && test -s parts.txt && cat parts.txt
+          expect: "51"
+        - name: "Fixed-count moved about a fifth of the keys"
+          run: cd /home/learner/lab/exam-rebalancing/count && test -s fixed.txt && cat fixed.txt
+          expect: "5100"
+        - name: "Mod N moved about four fifths of the keys"
+          run: cd /home/learner/lab/exam-rebalancing/count && test -s modn.txt && cat modn.txt
+          expect: "20480"
+        - name: "Fixed-count moved strictly less than mod N"
+          run: cd /home/learner/lab/exam-rebalancing/count && test -s verdict.txt && cat verdict.txt
+          expect: "FIXED_WINS"
+      solution: |
+        cd /home/learner/lab/exam-rebalancing/count
+        python3 sim.py > out.txt
+        awk '/partitions_moved/ {print $2}' out.txt > parts.txt
+        awk '/fixed_keys_moved/ {print $2}' out.txt > fixed.txt
+        awk '/modn_keys_moved/ {print $2}' out.txt > modn.txt
+        [ "$(cat fixed.txt)" -lt "$(cat modn.txt)" ] && echo FIXED_WINS > verdict.txt
+
+    - id: p-ship-the-bytes
+      title: "Weigh the bytes a half-and-half move ships"
+      goal: |
+        The setup has built a network `cell` with a node `src` holding 256 partitions of 64 KiB each (plus
+        a 1 MiB object `fg` and a `health` file) and an empty node `node2` with `/tmp/pulled` ready. Both
+        carry NET_ADMIN, the link is rate-limited to 10 mbit with `netsim`, and `/tmp/evidence.jsonl` has
+        been truncated.
+
+        Move half the data to the new node and weigh it:
+
+        1. Pull partitions `p0` through `p127` from `src` into `/tmp/pulled` on `node2`.
+        2. Wait until all 128 files are present, then count the exact bytes moved with
+           `cat /tmp/pulled/p* | wc -c` and capture it as event `move` with field `bytes` set to that
+           number.
+
+        The bytes are fixed by the dataset and the half-and-half split, so the checks assert the exact
+        count -- an invariant, not a measurement of your box.
+      hints:
+        - "Pull the half with `docker exec node2 sh -c 'for i in $(seq 0 127); do wget -q -O /tmp/pulled/p$i http://src/p$i; done'`."
+        - "Wait for the move with `wait-for 'test \"$(docker exec node2 ls /tmp/pulled | wc -l)\" -eq 128' --timeout 120` before counting."
+        - "Strip any stray characters from the count: `bytes=$(docker exec node2 sh -c 'cat /tmp/pulled/p* | wc -c' | tr -dc 0-9); cap move bytes=$bytes`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f src node2 >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name src --network cell --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'for i in $(seq 0 255); do head -c 65536 /dev/urandom > p$i; done; echo ok > health; head -c 1048576 /dev/urandom > fg; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name node2 --network cell --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec node2 mkdir -p /tmp/pulled
+        wait-for "docker exec node2 wget -q -T 2 -O- http://src/health" --timeout 30
+        netsim link src node2 --rate 10mbit
+      checks:
+        - name: "The move shipped exactly the 128 partitions of 64 KiB"
+          run: assert-evidence move --where bytes=8388608 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "All 128 partitions landed on node2"
+          run: docker exec node2 sh -c 'ls /tmp/pulled | wc -l | tr -d " "'
+          expect: "128"
+          within: 15
+        - name: "The bytes on disk match the 8 MiB moved"
+          run: docker exec node2 sh -c 'cat /tmp/pulled/p* | wc -c'
+          expect: "8388608"
+          within: 15
+      solution: |
+        docker exec node2 sh -c 'for i in $(seq 0 127); do wget -q -O /tmp/pulled/p$i http://src/p$i; done'
+        wait-for 'test "$(docker exec node2 ls /tmp/pulled | wc -l)" -eq 128' --timeout 120
+        bytes=$(docker exec node2 sh -c 'cat /tmp/pulled/p* | wc -c' | tr -dc 0-9)
+        cap move bytes=$bytes
+
+    - id: p-latency-added
+      title: "Prove the move made a foreground request slower"
+      goal: |
+        The setup has built the same lab -- `src` with 256 partitions, `fg` and `health`, an empty `node2`
+        with `/tmp/pulled`, the link rate-limited to 10 mbit, and `/tmp/evidence.jsonl` truncated.
+
+        Prove the rebalance added foreground latency:
+
+        1. Measure a baseline: time `docker exec node2 wget -q -O /dev/null http://src/fg` in milliseconds
+           with the link quiet, and capture it as `latency phase=baseline ms=<n>`.
+        2. Start the move detached -- pull `p0` through `p127` into `/tmp/pulled` -- and while it runs,
+           time the same `fg` request again and capture `latency phase=during ms=<n>`.
+        3. When the during latency is greater than the baseline, capture `rebalance added=yes` (otherwise
+           `added=no`). Then write `verdict.txt` with the single line `added_latency=yes`, written only when
+           asserting the evidence confirms the invariant held.
+
+        The milliseconds vary with the box, so you never assert them -- you assert that the move made the
+        foreground slower, which holds on any machine because a move sharing the link cannot speed it up.
+      folder: /home/learner/lab/exam-rebalancing/cost
+      hints:
+        - "Time with the host clock: `start=$(date +%s.%N); docker exec node2 wget -q -O /dev/null http://src/fg; end=$(date +%s.%N)`, then `awk \"BEGIN{printf \\\"%.0f\\\", ($end-$start)*1000}\"`."
+        - "Run the move detached with `docker exec -d node2 sh -c 'for i in $(seq 0 127); do wget -q -O /tmp/pulled/p$i http://src/p$i; done'`, then time `fg` immediately so the two overlap."
+        - "Compare with awk: `awk \"BEGIN{exit !($during > $baseline)}\"` exits zero when during is larger; write verdict.txt only after `assert-evidence rebalance --where added=yes` succeeds."
+      setup: |
+        mkdir -p /home/learner/lab/exam-rebalancing/cost
+        rm -f /home/learner/lab/exam-rebalancing/cost/*.txt
+        : > /tmp/evidence.jsonl
+        docker rm -f src node2 >/dev/null 2>&1 || true
+        docker network rm cell >/dev/null 2>&1 || true
+        docker network create cell >/dev/null
+        docker run -d --name src --network cell --cap-add NET_ADMIN -w /www nicolaka/netshoot:v0.13 \
+          sh -c 'for i in $(seq 0 255); do head -c 65536 /dev/urandom > p$i; done; echo ok > health; head -c 1048576 /dev/urandom > fg; apk add -q busybox-extras >/dev/null 2>&1 && httpd -f -p 80 -h /www' >/dev/null
+        docker run -d --name node2 --network cell --cap-add NET_ADMIN nicolaka/netshoot:v0.13 sleep infinity >/dev/null
+        docker exec node2 mkdir -p /tmp/pulled
+        wait-for "docker exec node2 wget -q -T 2 -O- http://src/health" --timeout 30
+        netsim link src node2 --rate 10mbit
+      checks:
+        - name: "A baseline latency was recorded"
+          run: assert-evidence latency --where phase=baseline >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The rebalance added foreground latency"
+          run: assert-evidence rebalance --where added=yes >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "The verdict file records the invariant"
+          run: cd /home/learner/lab/exam-rebalancing/cost && test -s verdict.txt && cat verdict.txt
+          expect: "added_latency=yes"
+      solution: |
+        cd /home/learner/lab/exam-rebalancing/cost
+        start=$(date +%s.%N); docker exec node2 wget -q -O /dev/null http://src/fg; end=$(date +%s.%N)
+        baseline=$(awk "BEGIN{printf \"%.0f\", ($end-$start)*1000}")
+        cap latency phase=baseline ms=$baseline
+        docker exec -d node2 sh -c 'for i in $(seq 0 127); do wget -q -O /tmp/pulled/p$i http://src/p$i; done'
+        start=$(date +%s.%N); docker exec node2 wget -q -O /dev/null http://src/fg; end=$(date +%s.%N)
+        during=$(awk "BEGIN{printf \"%.0f\", ($end-$start)*1000}")
+        cap latency phase=during ms=$during
+        wait-for 'test "$(docker exec node2 ls /tmp/pulled | wc -l)" -eq 128' --timeout 120
+        if awk "BEGIN{exit !($during > $baseline)}"; then cap rebalance added=yes; else cap rebalance added=no; fi
+        : > verdict.txt
+        assert-evidence rebalance --where added=yes && echo "added_latency=yes" >> verdict.txt

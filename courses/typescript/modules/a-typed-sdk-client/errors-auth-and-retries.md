@@ -1,12 +1,12 @@
 ---
 id: errors-auth-and-retries
 title: "Errors, auth and retries"
-summary: "A real SDK call does not just fetch and parse — it carries a token the caller set once, it fails in ways the caller needs to tell apart, and it retries the failures worth retrying; this lesson adds all three to the client: a token injected as an `Authorization` header from options set at creation, a typed `ApiError` carrying the status and body that a `catch` narrows with `instanceof` because the binding is `unknown`, and a bounded retry loop that repeats a `429` or `5xx` a few times before giving up and throwing."
+summary: "A real SDK call does not just fetch and parse. It carries a token the caller set once, it fails in ways the caller needs to tell apart, and it retries the failures worth retrying; this lesson adds all three to the client: a token injected as an `Authorization` header from options set at creation, a typed `ApiError` carrying the status and body that a `catch` narrows with `instanceof` because the binding is `unknown`, and a bounded retry loop that repeats a `429` or `5xx` a few times before giving up and throwing."
 minutes: 30
 objectives:
   - "Inject auth once: a token in the client's options becomes an `Authorization` header on every call"
   - "Define a typed `ApiError` that carries the status, path and body"
-  - "Narrow a caught error with `instanceof` — the `catch` binding is `unknown`, by design"
+  - "Narrow a caught error with `instanceof`: the `catch` binding is `unknown`, by design"
   - "Retry a `429` or `5xx` a bounded number of times, then throw"
   - "Keep success, auth, and failure paths distinct in the one request function"
 sources:
@@ -29,7 +29,7 @@ resources:
 
 ## Three jobs the request function has not done yet
 
-The wrapper so far fetches, checks `res.ok`, and (since the last lesson) validates. A production call does three more things. It **authenticates** — most endpoints need a token, and the caller should supply it once, not on every call. It **fails in distinguishable ways** — a `404` and a `401` and a dropped connection are different problems, and a `catch` block needs to tell them apart. And it **retries** the transient failures — a `429` or a `503` often succeeds a moment later, and the SDK should handle that so the caller does not.
+The wrapper so far fetches, checks `res.ok`, and (since the last lesson) validates. A production call does three more things. It **authenticates**: most endpoints need a token, and the caller should supply it once, not on every call. It **fails in distinguishable ways**: a `404` and a `401` and a dropped connection are different problems, and a `catch` block needs to tell them apart. And it **retries** the transient failures: a `429` or a `503` often succeeds a moment later, and the SDK should handle that so the caller does not.
 
 All three live in the request function, and all three are shaped by types. Here is the client with them added:
 
@@ -82,7 +82,7 @@ export async function send(options: ClientOptions, path: string): Promise<Respon
 EOF
 ```
 
-Three pieces answer the three jobs. `ApiError` is a class extending `Error` with `status`, `path`, and `body` as `readonly` fields — a failure the caller can inspect, not a bare string. `ClientOptions` holds the `baseUrl`, an optional `token`, and an optional `retries` count. And `send` is a loop: it builds the headers (adding `Authorization: Bearer <token>` only when a token is set), fetches, returns on success, retries a `429` or `5xx` while attempts remain, and otherwise throws an `ApiError`. It type-checks:
+Three pieces answer the three jobs. `ApiError` is a class extending `Error` with `status`, `path`, and `body` as `readonly` fields: a failure the caller can inspect, not a bare string. `ClientOptions` holds the `baseUrl`, an optional `token`, and an optional `retries` count. And `send` is a loop: it builds the headers (adding `Authorization: Bearer <token>` only when a token is set), fetches, returns on success, retries a `429` or `5xx` while attempts remain, and otherwise throws an `ApiError`. It type-checks:
 
 ```console
 $ tsc --noEmit client.ts
@@ -142,11 +142,11 @@ ApiError status: 404
 ApiError body: no such user
 ```
 
-Read the output against the three jobs. `calls: 3` — the first two `503`s were retried, the third succeeded, so the caller saw one success and never knew there were failures. `auth sent: Bearer secret-123` — the token set once in `options` rode every request as a header. And the `404` threw an `ApiError`, which the `catch` narrowed with `instanceof` to read `.status` and `.body` off a typed value. The `429`/`5xx` retried; the `404` did not, because a missing user will still be missing on a second try.
+Read the output against the three jobs. `calls: 3`, the first two `503`s were retried, the third succeeded, so the caller saw one success and never knew there were failures. `auth sent: Bearer secret-123`, the token set once in `options` rode every request as a header. And the `404` threw an `ApiError`, which the `catch` narrowed with `instanceof` to read `.status` and `.body` off a typed value. The `429`/`5xx` retried; the `404` did not, because a missing user will still be missing on a second try.
 
 ## Why the catch needs instanceof
 
-That `instanceof ApiError` is not optional politeness — it is forced by the types. In TypeScript a `catch` binding is `unknown`, because anything can be thrown: an `Error`, a string, `null`. So you cannot read `.status` off it until you have narrowed to a type that has one:
+That `instanceof ApiError` is not optional politeness; it is forced by the types. In TypeScript a `catch` binding is `unknown`, because anything can be thrown: an `Error`, a string, `null`. So you cannot read `.status` off it until you have narrowed to a type that has one:
 
 ```console runnable
 $ cat > err.ts <<'EOF'
@@ -168,11 +168,11 @@ $ tsc --noEmit --allowImportingTsExtensions err.ts
 err.ts(9,17): error TS18046: 'err' is of type 'unknown'.
 ```
 
-`TS18046` — `err` is `unknown`, so `.status` is a compile error. The narrowing with `instanceof ApiError` — the same [[narrowing]] the course covered, now on a caught value — is what makes `.status` legal, and it is also what separates *your* API's failures from everything else that could land in the `catch`. A typed error, the subject of [[errors-and-result-types]], is only useful if the caller is made to check its type, and `unknown` is the rule that makes them.
+`TS18046`: `err` is `unknown`, so `.status` is a compile error. The narrowing with `instanceof ApiError` (the same [[narrowing]] the course covered, now on a caught value) is what makes `.status` legal, and it is also what separates *your* API's failures from everything else that could land in the `catch`. A typed error, the subject of [[errors-and-result-types]], is only useful if the caller is made to check its type, and `unknown` is the rule that makes them.
 
 ## What to retry, and what not to
 
-The retry predicate is deliberate: `res.status === 429 || res.status >= 500`. A `429` means "too many requests, slow down" and a `5xx` means the server faltered — both are transient, both may succeed on a retry. A `4xx` like `404`, `400`, or `401` is a problem with the request itself; retrying it just sends the same broken call again. The loop is also **bounded** — `attempt < retries` — so a server that is truly down fails after a few tries instead of hanging forever, and the backoff (`sleep(5 * attempt)`) spaces the retries out. The final lesson packages this client — the surface, the wrapper, the validation, and this resilience — into something installable with its types intact.
+The retry predicate is deliberate: `res.status === 429 || res.status >= 500`. A `429` means "too many requests, slow down" and a `5xx` means the server faltered. Both are transient, both may succeed on a retry. A `4xx` like `404`, `400`, or `401` is a problem with the request itself; retrying it just sends the same broken call again. The loop is also **bounded** (`attempt < retries`), so a server that is truly down fails after a few tries instead of hanging forever, and the backoff (`sleep(5 * attempt)`) spaces the retries out. The final lesson packages this client (the surface, the wrapper, the validation, and this resilience) into something installable with its types intact.
 
 ```quiz
 id: ear-catch-unknown
@@ -195,15 +195,15 @@ options:
   - "A `404` is not a real HTTP status"
   - "`404` responses cannot be read with `res.text()`"
   - "Retrying a `404` would succeed, so it is unnecessary"
-explain: "`429` and `5xx` are transient — the server is overloaded or faltering and may recover. A `4xx` reflects the request itself; a missing resource stays missing on a retry, so retrying wastes time and hides the real error."
+explain: "`429` and `5xx` are transient; the server is overloaded or faltering and may recover. A `4xx` reflects the request itself; a missing resource stays missing on a retry, so retrying wastes time and hides the real error."
 ```
 
 ```mistakes
 - **Passing the token on every call.** A `token` argument repeated across `getUser`, `listUsers`, and `createUser` is noise and a place to forget it. Put it in the client's options once; the request function adds the header.
 - **Throwing a bare string or a plain `Error`.** `throw "not found"` or `throw new Error("404")` loses the status and body. A typed `ApiError` with fields lets the caller branch on `.status` instead of parsing a message.
-- **Typing the catch binding yourself.** `catch (err: ApiError)` is not allowed — TypeScript fixes the binding to `unknown` (or `any` under older settings). Narrow inside the block with `instanceof`; do not annotate the parameter.
+- **Typing the catch binding yourself.** `catch (err: ApiError)` is not allowed; TypeScript fixes the binding to `unknown` (or `any` under older settings). Narrow inside the block with `instanceof`; do not annotate the parameter.
 - **Retrying everything, or retrying forever.** Retrying a `4xx` resends a broken request; an unbounded loop hangs on a server that is down. Retry only `429`/`5xx`, and cap the attempts.
-- **Retrying without a delay.** Hammering a `429` immediately makes the rate limit worse. Back off between attempts — a fixed or growing `sleep` — and, in production, honor a `Retry-After` header when the server sends one.
+- **Retrying without a delay.** Hammering a `429` immediately makes the rate limit worse. Back off between attempts (a fixed or growing `sleep`) and, in production, honor a `Retry-After` header when the server sends one.
 ```
 
 ```task
@@ -212,13 +212,13 @@ title: Throw and narrow a typed error
 goal: |
   Work in `~/lab/a-typed-sdk-client/errors`. Create `client.ts` exporting a class `ApiError extends Error` with a `readonly status: number` field (its constructor takes `status` and calls `super("HTTP " + status)`), and `async function send(baseUrl: string, path: string): Promise<Response>` that fetches, returns the response when `res.ok`, and otherwise `throw new ApiError(res.status)`.
 
-  One probe mocks a `200` and prints the response status (`200`). One probe mocks a `404`, catches the error, and — only after `if (err instanceof ApiError)` — prints `status 404`.
+  One probe mocks a `200` and prints the response status (`200`). One probe mocks a `404`, catches the error, and, only after `if (err instanceof ApiError)`, prints `status 404`.
 setup: |
   mkdir -p /home/learner/lab/a-typed-sdk-client/errors
 hints:
   - "`export class ApiError extends Error { constructor(public readonly status: number) { super(\"HTTP \" + status) } }`."
   - "In `send`, `if (res.ok) return res` then `throw new ApiError(res.status)`."
-  - "In the catch, `if (err instanceof ApiError) console.log(\"status\", err.status)` — reading `err.status` without the check will not compile."
+  - "In the catch, `if (err instanceof ApiError) console.log(\"status\", err.status)`; reading `err.status` without the check will not compile."
 checks:
   - name: a successful call returns the response
     run: 'cd /home/learner/lab/a-typed-sdk-client/errors && printf ''import { send } from "./client.ts"\nglobalThis.fetch = async () => new Response("ok", { status: 200 })\nasync function main() { const r = await send("http://x", "/p"); console.log(r.status) }\nmain()\n'' > _ok.ts && tsx _ok.ts'

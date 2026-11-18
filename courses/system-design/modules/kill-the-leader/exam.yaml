@@ -1,0 +1,557 @@
+id: kill-the-leader-exam
+title: "[[kill-the-leader]] exam: Kill the leader"
+intro: |
+  This module runs a three-node etcd Raft across containers and does the thing that proves consensus
+  works: it kills and partitions the leader. The practical part brings up the cluster, finds the one
+  leader and proves a write replicated, kills the leader and shows the term climb to a new one among
+  the survivors, then partitions the leader into the minority and shows the majority keeps serving
+  while the isolated leader cannot commit.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-one-leader
+    question: 'You run endpoint status --cluster on a healthy three-node cluster. What is the right thing for a check to assert about leadership?'
+    options:
+      - text: 'That exactly one node reports IS LEADER true -- the invariant is one leader per term, not which node won'
+        correct: true
+      - 'That n1 is the leader, because it is listed first in the initial cluster'
+      - 'That all three nodes report IS LEADER true, since they share one log'
+      - 'That no node leads until a client writes the first key'
+    explain: 'Which node wins the start-up election is a race decided by randomized election timers, so asserting a specific node flakes on the next run. Raft''s safety property is at most one leader for a given term, so the stable invariant is exactly one IS LEADER true.'
+
+  - id: e-term-equal
+    question: 'Every row of endpoint status --cluster shows the same RAFT TERM. What does that agreement reflect?'
+    options:
+      - text: 'The cluster agreed on one leader for one term, which is the safety rule that a node votes at most once per term'
+        correct: true
+      - 'That all three nodes were started at the same wall-clock time'
+      - 'That the term counts how many keys have been written, so the writes are in sync'
+      - 'That the nodes share a clock and have synchronized it'
+    explain: 'The term is Raft''s logical clock for leadership. One shared term across the rows means the nodes agreed on a single leadership for that term, which follows from each node voting at most once per term.'
+
+  - id: e-replication
+    question: 'You write x=hello through n1 and then read x from n2 and n3, which also return hello. Why do the followers have the value?'
+    options:
+      - text: 'The leader appended the entry and replicated it with AppendEntries; the followers applied it in log order once it committed on a majority'
+        correct: true
+      - 'The client wrote x to all three nodes in parallel'
+      - 'etcd keeps a shared disk that every node reads from'
+      - 'The followers forwarded the read to the leader, so they never store x'
+    explain: 'A write goes to the leader, which appends it and ships it to the followers; once a majority holds it the entry commits and each follower applies it in the same order. The followers have hello because the leader replicated it, not because of shared storage.'
+
+  - id: e-three-nodes
+    question: 'Why is three the smallest useful cluster size for this demonstration?'
+    options:
+      - text: 'A majority of three is two, so the cluster can lose one node and the remaining two still form a majority and keep committing'
+        correct: true
+      - 'Raft refuses to start on any count other than three'
+      - 'Three is the maximum etcd supports'
+      - 'With three nodes every write commits instantly without a majority'
+    explain: 'A majority of three is two, so one node can die or be partitioned away and the other two still form a majority and keep serving. Two nodes could not survive a loss, because a majority of two is still two.'
+
+  - id: e-detect-leader
+    question: 'A check needs to find which node is the leader without hard-coding a name. How does it decide?'
+    options:
+      - text: 'It reads each node''s -w json endpoint status and treats a node as leader when the leader id it reports equals its own member id'
+        correct: true
+      - 'It assumes the lowest-numbered running node is always the leader'
+      - 'It reads the RAFT INDEX column and picks the highest'
+      - 'It picks whichever node answers a get the fastest'
+    explain: 'The json status prints both the node''s own member id and the id of the leader it sees; when they match, that node is the leader. That is a property of the run, read live, not a name you can assume.'
+
+  - id: e-term-is-clock
+    question: 'After a failover the raft term is strictly higher than before. Why is a strictly higher term the fingerprint of a real election rather than a hiccup?'
+    options:
+      - text: 'The term increments only when a candidate wins a majority of votes, so a higher term means a majority agreed on new leadership; an old leader that merely paused and resumed keeps the same term'
+        correct: true
+      - 'The term is a wall-clock timestamp, so a higher term just means time passed'
+      - 'The term counts committed keys, so it rises because of the probe write'
+      - 'A higher term proves the killed node came back, since only it can raise the term'
+    explain: 'A term rises only when a candidate starts and wins an election with a majority''s votes -- the one event that actually fails leadership over. A leader that paused and came back in the same term never failed over, which is exactly what the term lets you rule out.'
+
+  - id: e-sigkill
+    question: 'The lesson removes the leader with docker kill, which sends SIGKILL. Why that rather than a graceful stop?'
+    options:
+      - text: 'SIGKILL is an abrupt loss with no clean shutdown and no goodbye to the peers, which is exactly the failure Raft must survive'
+        correct: true
+      - 'SIGKILL lets the leader flush its log before exiting, so no entries are lost'
+      - 'A graceful stop would restart the leader automatically, defeating the test'
+      - 'docker kill is the only command that removes a container'
+    explain: 'docker kill sends SIGKILL, so the leader simply stops with no chance to tell its peers. That sudden silence, not a polite shutdown, is the event Raft was designed to detect and recover from.'
+
+  - id: e-wait-not-sleep
+    question: 'Right after killing the leader, why wait-for a survivor to accept a write instead of sleeping two seconds and then checking?'
+    options:
+      - text: 'The election takes a variable, randomized amount of time; wait-for polls until the cluster can actually commit, so it is neither too early (flaky) nor needlessly slow'
+        correct: true
+      - 'Sleeping is forbidden in the sandbox'
+      - 'wait-for restarts the killed leader, which the check needs'
+      - 'A fixed sleep heals the cluster too fast and skips the election'
+    explain: 'Election timeouts are randomized, so the time from the kill to a working new leader varies per run. A fixed sleep bets on that timing; wait-for polls a real readiness signal -- a survivor accepting a write -- and returns as soon as it is true.'
+
+  - id: e-new-leader-survivor
+    question: 'Why does the task assert the new leader is one of the two survivors, rather than that it is n2 specifically?'
+    options:
+      - text: 'Which survivor wins is a timer race that differs between runs; the invariant that always holds is that the new leader is a node still alive, never the one you killed'
+        correct: true
+      - 'n2 can never lead because it was listed second'
+      - 'etcd always promotes the lowest-numbered surviving node'
+      - 'The killed node is eligible to lead again immediately, so no node can be ruled out'
+    explain: 'After the kill the winner depends on whose randomized timer fires first, an accident of the run. The guarantee that holds every time is that the new leader is a live node; the killed node cannot lead because it is not running and cannot receive votes.'
+
+  - id: e-randomized-timeout
+    question: 'What does the randomized election timeout prevent among the survivors?'
+    options:
+      - text: 'It keeps the two survivors from both becoming candidates at the same instant and splitting the vote, so one times out first and wins'
+        correct: true
+      - 'It prevents the leader from ever being killed'
+      - 'It synchronizes the survivors'' clocks before the election'
+      - 'It guarantees the same node wins every election'
+    explain: 'If every follower timed out at once they would all become candidates together and split the vote repeatedly. The randomized timeout staggers them so one asks for votes first and the other grants it -- the same jittered timer you built in the Rust Raft.'
+
+  - id: e-partition-no-commit
+    question: 'The partitioned old leader is still running and still accepts your docker exec connection, yet a put fails. Why?'
+    options:
+      - text: 'Committing an entry in Raft requires a majority to acknowledge it, and the isolated leader can reach no other node, so it can never commit and the write times out'
+        correct: true
+      - 'docker exec cannot run etcdctl on a partitioned container'
+      - 'The old leader crashed the moment it was partitioned'
+      - 'etcd disables writes on any partitioned node, a safety setting you can turn off'
+    explain: 'The node is alive -- the connection succeeded -- which is what makes a partition harder than a crash. But a commit is defined as a majority holding the entry, and a lone node cut off from both peers cannot assemble one, so the put times out. That is the commit rule itself, not a bolted-on flag.'
+
+  - id: e-two-leaders-ok
+    question: 'During the partition the old leader still believes it leads its old term while the majority has elected a new leader for a higher term. Is this a bug?'
+    options:
+      - text: 'No -- both sides behaved correctly, and only the higher-term leader with a majority can commit, so the stale leader''s belief never becomes committed data'
+        correct: true
+      - 'Yes -- a correct Raft can never have two nodes that both think they lead'
+      - 'Yes -- the majority should have waited for the old leader to return before electing'
+      - 'No -- because the old leader''s term is actually the higher one'
+    explain: 'Two nodes can briefly hold leadership beliefs in different terms during a partition, because beliefs are not commits. The stale leader has no majority, so nothing it accepts becomes real; the new leader has the majority, so its writes do. On heal the stale leader sees the higher term and steps down.'
+
+  - id: e-heal-stepdown
+    question: 'You run netsim heal and the old leader soon returns majority-side for key k, the value committed while it was isolated. What happened?'
+    options:
+      - text: 'On reconnecting it saw a term higher than its own, stepped down to follower, and caught up its log from the new leader -- adopting what it missed and discarding nothing committed'
+        correct: true
+      - 'The old leader kept its own value, so the cluster now has two values for k'
+      - 'An operator manually copied the data over'
+      - 'Healing reset all three nodes to empty and k was recreated'
+    explain: 'A node that discovers a higher term reverts to follower, because a higher term means a more recent election it was not part of. It then reconciles its log from the new leader, adopting the committed entries it missed. No committed data ends up in conflict and no operator intervenes.'
+
+  - id: e-majority-dividing-line
+    question: 'Why is a majority the dividing line for committing, rather than a safety check layered on top of Raft?'
+    options:
+      - text: 'A majority is the smallest group guaranteed to overlap with any future leader''s election majority, so a committed entry can never be lost; the minority''s inability to progress is the price of never producing a split brain'
+        correct: true
+      - 'A majority is simply faster to collect than unanimity'
+      - 'etcd requires a majority only for reads, not for commits'
+      - 'The majority rule can be disabled to let the minority keep serving'
+    explain: 'An entry is committed only once a majority holds it, because any two majorities of the same set overlap -- so a committed entry reaches every future leader. A partitioned minority can never assemble a majority, so it can never commit two conflicting values. That refusal to progress is exactly what prevents a split brain.'
+
+  - id: e-committed-vs-accepted
+    question: 'The isolated leader accepted a write that never reached a majority, and after healing it is gone, while durable=survive-me remains. Is losing the first write a bug?'
+    options:
+      - text: 'No -- that write was never committed (never on a majority), so Raft made no promise about it; the guarantee covers only committed entries, and durable was committed'
+        correct: true
+      - 'Yes -- any write a leader accepted must be preserved'
+      - 'Yes -- Raft should have merged both writes on heal'
+      - 'No -- because the write was committed but simply overwritten'
+    explain: 'Raft''s durability promise is scoped to committed entries: those on a majority and acknowledged. A write an isolated leader appended but could not get a majority to accept was never committed, so discarding it on heal is correct. durable was committed while the cluster was whole, so it survives.'
+
+  - id: e-overlap-argument
+    question: 'What guarantees that a newly elected leader already holds every committed entry?'
+    options:
+      - text: 'A commit needs a majority and an election needs a majority, and any two majorities of the same set overlap, so at least one voter holds the entry; the election restriction then stops a candidate without it from winning'
+        correct: true
+      - 'The new leader downloads all committed entries from a central registry first'
+      - 'Committed entries are broadcast to every node instantly, so all nodes always have them'
+      - 'The old leader hands its log to the new leader as it steps down'
+    explain: 'The argument is counting: a committed entry is on a majority, a winner collected a majority of votes, and two majorities share a member. Raft''s election restriction makes it decisive -- a node will not vote for a candidate whose log is less up-to-date, so a candidate missing the entry cannot win. There is no registry and no handoff, which matters because the old leader may be dead.'
+
+  - id: e-capture-not-race
+    question: 'Why capture the term change and the new leadership to evidence and assert with assert-evidence, instead of reading the live cluster in the checks?'
+    options:
+      - text: 'When the election finishes and when the minority write times out both depend on timing, so a live check would race the failover; the capture is a stable record of the invariant'
+        correct: true
+      - 'assert-evidence is the only command allowed to run docker'
+      - 'Reading a cluster mid-failover is impossible, so it must be captured first'
+      - 'cap heals the partition, which the checks depend on'
+    explain: 'The exact moment a new leader is serving and the moment an isolated write times out depend on randomized timers, so observing them live grades on luck. The capture records each outcome as it happens and the checks assert the stable invariant -- the same discipline every chaos lab in the course uses.'
+
+  - id: e-phases-not-one-read
+    question: 'Why does the gauntlet task capture the committed entry''s presence after each failure and assert it survived at least three times, rather than reading it once at the end?'
+    options:
+      - text: 'A single final read could pass by luck on a node that happened to hold it; capturing survival after each failure proves the entry was never lost at any step, which is the actual invariant'
+        correct: true
+      - 'assert-evidence can only count to three'
+      - 'Each phase rewrites the entry, so the reads test three different keys'
+      - 'A single read is impossible while a node is restarting'
+    explain: 'The guarantee is that the committed entry survives every failure, not just that it exists once things are calm. One read at the end cannot tell an entry present throughout from one that vanished mid-gauntlet and was rewritten; capturing it after the kill, the partition and the heal turns the promise into evidence across all three.'
+
+  - id: e-cap-add-netadmin
+    question: 'Each node is launched with --cap-add NET_ADMIN. Why does the partition lesson need that?'
+    options:
+      - text: 'netsim cuts a link by running iptables inside the container, which needs NET_ADMIN and the iptables and tc tools the node image carries'
+        correct: true
+      - 'NET_ADMIN lets the container write to the host''s /etc/hosts'
+      - 'It gives the container root, which etcd requires to elect a leader'
+      - 'It is only needed so docker exec can reach the container'
+    explain: 'netsim partitions two containers by execing iptables rules into each one''s network namespace, so the container must carry iptables and tc and run with NET_ADMIN. That is why the node image is built on a base with those tools and the nodes start with the capability.'
+
+  - id: e-etcd-why
+    question: 'Why does the module drive etcd to watch Raft internals rather than your own Rust Raft binary?'
+    options:
+      - text: 'etcd runs the same Raft and prints the term, the leader and the raft index through etcdctl, so you can read those numbers without adding a debug endpoint to your own code'
+        correct: true
+      - 'etcd does not use Raft, so it avoids your Raft''s bugs'
+      - 'The Rust Raft cannot run inside a container'
+      - 'etcd replaces the algorithm with a simpler one that is easier to observe'
+    explain: 'Every behaviour in the module -- the term climbing at each election, the entry that survives a death -- is the Raft you wrote, now observable on a live cluster. etcd is chosen only because etcdctl hands you the term, leader and index directly.'
+
+  - id: e-majority-after-kill
+    question: 'The leader is killed, leaving two nodes. Why can those two still elect a new leader and commit writes?'
+    options:
+      - text: 'Two of three is still a majority, so the survivors can form a quorum, elect one of themselves and keep committing'
+        correct: true
+      - 'The killed node''s vote is reassigned to a survivor, giving them three'
+      - 'With the leader gone, committing no longer needs a majority'
+      - 'A two-node cluster commits every write unanimously, so no majority is needed'
+    explain: 'A majority of three is two, and the two survivors are a majority, so they can run an election and commit on their own agreement. The requirement for a majority never goes away; there just happen to be exactly enough nodes left to meet it.'
+
+  - id: e-write-forwarded
+    question: 'You send a write to a follower instead of the leader, and it still commits. How?'
+    options:
+      - text: 'etcd forwards the write to the leader, which appends it, replicates it with AppendEntries, and commits it once a majority acknowledges'
+        correct: true
+      - 'The follower commits the write locally and tells the leader later'
+      - 'The follower is secretly the leader whenever a client connects to it'
+      - 'The write is rejected unless sent directly to the leader'
+    explain: 'A write in Raft must go through the leader, but a client need not know which node that is: a follower forwards the request to the leader, which runs the normal replicate-and-commit path. The acknowledgement you get back means a majority holds it.'
+
+  - id: e-state-machine
+    question: 'In Raft''s state machine, what moves a follower to candidate?'
+    options:
+      - text: 'An election timeout with no heartbeat heard from the leader; the follower increments its term, becomes a candidate, and requests votes'
+        correct: true
+      - 'A client write arriving at the follower'
+      - 'The leader explicitly promoting it'
+      - 'Receiving a heartbeat from the current leader'
+    explain: 'A follower that stops hearing the leader''s heartbeats waits out its randomized election timeout, then bumps its term and asks the others to vote for it. A heartbeat is what keeps it a follower; the absence of one is what starts an election.'
+
+  - id: e-leader-higher-term
+    question: 'A running leader discovers a message carrying a term higher than its own. What does it do?'
+    options:
+      - text: 'It steps down to follower, because a higher term means a more recent election it was not part of'
+        correct: true
+      - 'It keeps leading until its current term''s writes drain'
+      - 'It raises its own term to match and stays leader'
+      - 'It ignores the message, since only the leader may change the term'
+    explain: 'A higher term is proof that a majority elected a newer leadership somewhere, so the old leader cannot still be in charge. The rule is immediate: on seeing a higher term a leader reverts to follower, which is how a deposed leader quietly yields after a partition heals.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `raftnet` that the three Raft nodes share.'
+    accept:
+      - docker network create raftnet
+    pattern: '^docker network create raftnet$'
+    explain: 'The three nodes sit on one user-defined network so they resolve each other by name, n1, n2 and n3.'
+
+  - id: e-cmd-wait-health
+    kind: command
+    question: 'Wait up to 90 seconds for the cluster to become healthy by polling n1, rather than sleeping a fixed time.'
+    accept:
+      - wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+    pattern: '^wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health$'
+    explain: 'endpoint health only reports healthy once the node is part of a working quorum, so polling it is how you wait for the election to finish instead of betting on a sleep.'
+
+  - id: e-cmd-status
+    kind: command
+    question: 'Ask through n1 for every node''s view -- the leader and the raft term -- printed as a table.'
+    accept:
+      - docker exec n1 etcdctl endpoint status --cluster -w table
+    pattern: '^docker exec n1 etcdctl endpoint status --cluster -w table$'
+    explain: '--cluster fans the status request out to every endpoint; the IS LEADER and RAFT TERM columns are the ones to read.'
+
+  - id: e-cmd-put
+    kind: command
+    question: 'Through n1, write the entry x=hello.'
+    accept:
+      - docker exec n1 etcdctl put x hello
+    pattern: '^docker exec n1 etcdctl put x hello$'
+    explain: 'The put goes to the leader (etcd forwards it) and the OK means a majority has committed it, after which every node can read it.'
+
+  - id: e-cmd-get
+    kind: command
+    question: 'Read the value of x from n2, printing only the value.'
+    accept:
+      - docker exec n2 etcdctl get x --print-value-only
+    pattern: '^docker exec n2 etcdctl get x --print-value-only$'
+    explain: 'n2 has the value only because the leader replicated it there, so reading it from a follower is how you prove replication.'
+
+  - id: e-cmd-kill
+    kind: command
+    question: 'Kill the container n1 outright with SIGKILL -- the abrupt loss Raft must survive.'
+    accept:
+      - docker kill n1
+    pattern: '^docker kill n1$'
+    explain: 'docker kill sends SIGKILL, so the node stops with no clean shutdown and no goodbye to its peers, which is exactly the failure that triggers an election.'
+
+  - id: e-cmd-start
+    kind: command
+    question: 'Restart the previously killed node n1 so it rejoins the cluster with its data.'
+    accept:
+      - docker start n1
+    pattern: '^docker start n1$'
+    explain: 'docker start brings the same container back; it rejoins, finds it is behind, and catches up the log from the leader.'
+
+  - id: e-cmd-partition
+    kind: command
+    question: 'Cut the link between n1 and n2 with netsim.'
+    accept:
+      - netsim partition n1 n2
+    pattern: '^netsim partition n1 n2$'
+    explain: 'Isolating a leader into the minority takes one such cut per peer; each drops traffic both ways between the two named containers.'
+
+  - id: e-cmd-heal
+    kind: command
+    question: 'Restore every network link that netsim cut.'
+    accept:
+      - netsim heal
+    pattern: '^netsim heal$'
+    explain: 'heal with no arguments removes every partition, after which a deposed leader hears the higher term and steps down.'
+
+  - id: e-cmd-put-timeout
+    kind: command
+    question: 'On the isolated old leader n1, attempt the write k=minority-side with a 3-second command timeout so it fails instead of hanging.'
+    accept:
+      - docker exec n1 etcdctl --command-timeout=3s put k minority-side
+    pattern: '^docker exec n1 etcdctl --command-timeout=3s put k minority-side$'
+    explain: 'The isolated leader cannot reach a majority, so the put cannot commit; the short command timeout makes it fail promptly rather than block.'
+
+practical:
+  intro: |
+    Each task rebuilds the same three-node etcd Raft the lessons use -- `n1`, `n2`, `n3` on `raftnet`,
+    each with `--cap-add NET_ADMIN` -- and captures the transient moment with `cap` so the checks
+    assert an invariant rather than racing the election.
+  setup: docker pull -q quay.io/coreos/etcd:v3.5.17
+  tasks:
+    - id: p-leader-and-replication
+      title: "Find the one leader and prove the log replicated"
+      goal: |
+        The setup has built the `etcd-node` image and a healthy three-node cluster -- `n1`, `n2`, `n3`
+        on `raftnet` -- which has already elected a leader.
+
+        Read the agreed state and prove replication, capturing invariants rather than reading the live
+        cluster in the checks.
+
+        1. For each node that is the leader (its own status reports a leader id equal to its own member
+           id), capture event `leaders` with field `node=<name>`. Exactly one node should be captured.
+        2. Write `x=hello` through any node.
+        3. Read `x` from all three nodes. For each node that returns `hello`, capture event `repl` with
+           `ok=1`. All three should be captured.
+
+        The election and the reads are transient, so capture the invariants and let the checks assert
+        them.
+      hints:
+        - "`docker exec <node> etcdctl -w json endpoint status` prints both the node's own member id (in the header) and the leader id it sees; when they are equal, that node is the leader."
+        - "Loop over n1 n2 n3, extract the leader id and member id with grep, and `cap leaders node=$n` only when they match."
+        - "`docker exec <node> etcdctl get x --print-value-only` returns the value; compare it to hello and `cap repl ok=1` when it matches."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm raftnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create raftnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network raftnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token raft >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+      checks:
+        - name: "exactly one node is the leader"
+          run: assert-evidence leaders --count 1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "all three nodes returned the replicated value"
+          run: assert-evidence repl --where ok=1 --count 3 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the value really is present on the cluster now"
+          run: docker exec n2 etcdctl --command-timeout=5s get x --print-value-only
+          expect: hello
+          within: 30
+      solution: |
+        for n in n1 n2 n3; do
+          s=$(docker exec "$n" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null) || continue
+          lid=$(echo "$s" | grep -oE '"leader":"?[0-9]+' | head -1 | grep -oE '[0-9]+')
+          mid=$(echo "$s" | grep -oE '"member_id":"?[0-9]+' | head -1 | grep -oE '[0-9]+')
+          [ -n "$lid" ] && [ "$lid" = "$mid" ] && cap leaders node="$n"
+        done
+        docker exec n1 etcdctl put x hello >/dev/null
+        for n in n1 n2 n3; do
+          v=$(docker exec "$n" etcdctl --command-timeout=3s get x --print-value-only 2>/dev/null)
+          [ "$v" = "hello" ] && cap repl ok=1
+        done
+
+    - id: p-kill-failover
+      title: "Kill the leader and prove the failover"
+      goal: |
+        The setup has built a healthy three-node Raft cluster -- `n1`, `n2`, `n3` on `raftnet`, each
+        with `--cap-add NET_ADMIN` -- and it has already elected a leader.
+
+        Kill the leader and prove the cluster failed over correctly.
+
+        1. Before killing anything, read the current raft term from any node and capture event `before`
+           with `term=<number>`.
+        2. Find the leader and kill its container with `docker kill`.
+        3. Wait until a surviving node can serve a write again -- that only works once a new leader
+           exists.
+        4. Read the raft term from a survivor. Capture event `after` with `term=<number>`, and
+           separately capture `elected` with `bumped=1` if the new term is strictly greater than the
+           term you recorded before (`bumped=0` if not).
+        5. Capture `newleader` with `survivor=1` if the node now reporting itself leader is one of the
+           two survivors (`survivor=0` if, impossibly, it is the killed node).
+
+        The election is transient, so capture the facts and let the checks assert the invariants.
+      hints:
+        - "A node is the leader when its own status's leader id equals its member id: `docker exec <node> etcdctl -w json endpoint status` prints both."
+        - "Read the term with `docker exec <node> etcdctl -w json endpoint status | grep -oE '\"raft_?[Tt]erm\":\"?[0-9]+' | head -1 | grep -oE '[0-9]+'`."
+        - "After the kill, `wait-for --timeout 60 -- docker exec <survivor> etcdctl --command-timeout=3s put probe up` blocks until a new leader can commit; compute bumped with `[ \"$after\" -gt \"$before\" ]`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm raftnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create raftnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network raftnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token raft >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+      checks:
+        - name: "a term was recorded before the kill"
+          run: assert-evidence before >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the election bumped the term"
+          run: assert-evidence elected --where bumped=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the new leader is one of the survivors"
+          run: assert-evidence newleader --where survivor=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "one node was killed and two survive"
+          run: docker ps --format '{{.Names}}' | grep -cE '^(n1|n2|n3)$'
+          expect: "2"
+          within: 30
+      solution: |
+        term_of() { docker exec "$1" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null | grep -oE '"raft_?[Tt]erm":"?[0-9]+' | head -1 | grep -oE '[0-9]+'; }
+        leader_among() { for n in "$@"; do s=$(docker exec "$n" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null) || continue; lid=$(echo "$s" | grep -oE '"leader":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); mid=$(echo "$s" | grep -oE '"member_id":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); [ -n "$lid" ] && [ "$lid" = "$mid" ] && { echo "$n"; return 0; }; done; return 1; }
+        before=$(term_of n1)
+        cap before term="$before"
+        L=$(leader_among n1 n2 n3)
+        docker kill "$L" >/dev/null
+        S=""
+        for n in n1 n2 n3; do [ "$n" != "$L" ] && { S="$n"; break; }; done
+        wait-for --timeout 60 -- docker exec "$S" etcdctl --command-timeout=3s put probe up
+        survivors=$(for n in n1 n2 n3; do [ "$n" != "$L" ] && printf '%s ' "$n"; done)
+        after=$(term_of "$S")
+        cap after term="$after"
+        [ -n "$after" ] && [ -n "$before" ] && [ "$after" -gt "$before" ] && cap elected bumped=1 || cap elected bumped=0
+        NL=$(leader_among $survivors)
+        case " $survivors " in *" $NL "*) cap newleader survivor=1 ;; *) cap newleader survivor=0 ;; esac
+
+    - id: p-partition-split
+      title: "Isolate the leader and prove the split"
+      goal: |
+        The setup has built a healthy three-node Raft cluster -- `n1`, `n2`, `n3` on `raftnet`, each
+        with `--cap-add NET_ADMIN` -- written `k=before-partition` while the network was whole, and
+        recorded the raft term as event `before` with field `term=<number>`.
+
+        Partition the leader into the minority and prove both halves of the split.
+
+        1. Find the current leader. Its two peers are the majority side.
+        2. Cut the leader off from both peers with two `netsim partition` calls.
+        3. Wait until a majority-side node accepts a write -- that proves it elected a new leader. Read
+           the term from the majority side and capture `majority` with `elected=1` if a majority node
+           now reports itself leader and the new term is strictly greater than the recorded `before`
+           term (else `elected=0`).
+        4. Try to write `k=minority-side` on the isolated old leader with a short command timeout. It
+           will fail. Capture `minority` with `committed=1` if the write unexpectedly succeeds, or
+           `committed=0` if it failed.
+        5. Heal the network with `netsim heal`.
+
+        The outcomes are transient, so capture them and let the checks assert the invariants.
+      hints:
+        - "The recorded before-term is already in /tmp/evidence.jsonl; read it by grepping the file for the term value."
+        - "Isolating the leader takes two cuts: `netsim partition <leader> <peerA>` and `netsim partition <leader> <peerB>`."
+        - "A majority node accepting `etcdctl --command-timeout=3s put ...` is the readiness signal to wait-for; the same put on the isolated leader will fail, so you record committed=0, then `netsim heal`."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f n1 n2 n3 >/dev/null 2>&1 || true
+        docker network rm raftnet >/dev/null 2>&1 || true
+        if ! docker image inspect etcd-node >/dev/null 2>&1; then
+          docker build -t etcd-node - <<'DOCKER'
+        FROM debian:bookworm-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables ca-certificates && rm -rf /var/lib/apt/lists/*
+        COPY --from=quay.io/coreos/etcd:v3.5.17 /usr/local/bin/etcd /usr/local/bin/etcdctl /usr/local/bin/
+        DOCKER
+        fi
+        docker network create raftnet >/dev/null
+        for N in n1 n2 n3; do
+          docker run -d --name "$N" --network raftnet --cap-add NET_ADMIN etcd-node \
+            etcd --name "$N" --data-dir /data \
+              --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls "http://$N:2379" \
+              --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls "http://$N:2380" \
+              --initial-cluster n1=http://n1:2380,n2=http://n2:2380,n3=http://n3:2380 \
+              --initial-cluster-state new --initial-cluster-token raft >/dev/null
+        done
+        wait-for --timeout 90 -- docker exec n1 etcdctl endpoint health
+        docker exec n1 etcdctl put k before-partition >/dev/null
+        before=$(docker exec n1 etcdctl -w json endpoint status 2>/dev/null | grep -oE '"raft_?[Tt]erm":"?[0-9]+' | head -1 | grep -oE '[0-9]+')
+        cap before term="$before"
+      checks:
+        - name: "the majority side elected a new leader for a higher term"
+          run: assert-evidence majority --where elected=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the isolated old leader could not commit"
+          run: assert-evidence minority --where committed=0 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "after healing, the old leader has the majority's value"
+          run: docker exec n1 etcdctl --command-timeout=5s get k --print-value-only
+          expect: majority-side
+          within: 45
+      solution: |
+        term_of() { docker exec "$1" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null | grep -oE '"raft_?[Tt]erm":"?[0-9]+' | head -1 | grep -oE '[0-9]+'; }
+        leader_among() { for n in "$@"; do s=$(docker exec "$n" etcdctl --command-timeout=3s -w json endpoint status 2>/dev/null) || continue; lid=$(echo "$s" | grep -oE '"leader":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); mid=$(echo "$s" | grep -oE '"member_id":"?[0-9]+' | head -1 | grep -oE '[0-9]+'); [ -n "$lid" ] && [ "$lid" = "$mid" ] && { echo "$n"; return 0; }; done; return 1; }
+        before=$(grep -oE '"term":"?[0-9]+' /tmp/evidence.jsonl | head -1 | grep -oE '[0-9]+')
+        L=$(leader_among n1 n2 n3)
+        set -- $(for n in n1 n2 n3; do [ "$n" != "$L" ] && printf '%s ' "$n"; done)
+        A=$1; B=$2
+        netsim partition "$L" "$A"
+        netsim partition "$L" "$B"
+        wait-for --timeout 60 -- docker exec "$A" etcdctl --command-timeout=3s put k majority-side
+        NL=$(leader_among "$A" "$B")
+        after=$(term_of "$A")
+        if [ -n "$NL" ] && [ -n "$after" ] && [ -n "$before" ] && [ "$after" -gt "$before" ]; then cap majority elected=1; else cap majority elected=0; fi
+        docker exec "$L" etcdctl --command-timeout=3s put k minority-side >/dev/null 2>&1 && cap minority committed=1 || cap minority committed=0
+        netsim heal

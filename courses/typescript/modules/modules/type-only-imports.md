@@ -1,7 +1,7 @@
 ---
 id: type-only-imports
 title: "Type-only imports"
-summary: "When you import something only to use it as a type — an interface, a type alias — you can mark the import `import type`, and the compiler erases it completely from the emitted JavaScript rather than leaving a real runtime import behind. This lesson writes the `import type` and `export type` forms, the inline `{ type X, value }` modifier, reads the emitted JavaScript to see the type import vanish, and explains why the `verbatimModuleSyntax` setting insists you mark them — so a single-file transpiler never has to guess whether an import carries a value or only a type."
+summary: "When you import something only to use it as a type (an interface, a type alias) you can mark the import `import type`, and the compiler erases it completely from the emitted JavaScript rather than leaving a real runtime import behind. This lesson writes the `import type` and `export type` forms, the inline `{ type X, value }` modifier, reads the emitted JavaScript to see the type import vanish, and explains why the `verbatimModuleSyntax` setting insists you mark them, so a single-file transpiler never has to guess whether an import carries a value or only a type."
 minutes: 25
 objectives:
   - "Import a type with `import type`, and export one with `export type`"
@@ -29,7 +29,7 @@ resources:
 
 ## A type you import but never run
 
-A type has no existence at runtime — an interface is erased when TypeScript compiles to JavaScript. So when you import something purely to annotate with it, the import is carrying nothing the running program needs. TypeScript lets you say so with `import type`:
+A type has no existence at runtime: an interface is erased when TypeScript compiles to JavaScript. So when you import something purely to annotate with it, the import is carrying nothing the running program needs. TypeScript lets you say so with `import type`:
 
 ```console runnable
 $ mkdir -p ~/lab/modules/typeonly
@@ -57,7 +57,7 @@ $ tsx app.ts
 Lin 1.0
 ```
 
-`app.ts` imports `User` with `import type` — a promise that this name is used only in type positions — and `VERSION` with a plain `import`, because it is a real value read at runtime. The program runs the same either way. The difference shows up in the *output*.
+`app.ts` imports `User` with `import type` (a promise that this name is used only in type positions) and `VERSION` with a plain `import`, because it is a real value read at runtime. The program runs the same either way. The difference shows up in the *output*.
 
 ## Watch the type import disappear
 
@@ -72,7 +72,7 @@ const u = { id: 2, name: "Lin" };
 console.log(u.name, VERSION);
 ```
 
-The `import type { User }` line is **gone**. Only `import { VERSION }` — the value import — survives, because `VERSION` is a real runtime binding and `User` was a type that erased. The emitted JavaScript imports exactly what it uses and nothing more. That is the payoff: a type-only import adds no runtime dependency, no extra module loaded just to satisfy a type annotation.
+The `import type { User }` line is **gone**. Only `import { VERSION }` (the value import) survives, because `VERSION` is a real runtime binding and `User` was a type that erased. The emitted JavaScript imports exactly what it uses and nothing more. That is the payoff: a type-only import adds no runtime dependency, no extra module loaded just to satisfy a type annotation.
 
 You do not need two separate lines. The inline `type` modifier marks one name inside a mixed import:
 
@@ -92,13 +92,13 @@ const u = { id: 1, name: "Ada" };
 console.log(u.name, VERSION);
 ```
 
-Same result from one import statement: `type User` is stripped, `VERSION` stays. There is a matching `export type` for the other direction — `export type { User }` forwards a type without emitting a runtime re-export — which is how a barrel passes types along without dragging code with them.
+Same result from one import statement: `type User` is stripped, `VERSION` stays. There is a matching `export type` for the other direction: `export type { User }` forwards a type without emitting a runtime re-export, which is how a barrel passes types along without dragging code with them.
 
 ```quiz
 id: to-what-erases
 question: "What does `import type { User } from \"./types\"` leave in the emitted JavaScript?"
 options:
-  - text: "Nothing — the whole import is erased, since a type has no runtime presence"
+  - text: "Nothing: the whole import is erased, since a type has no runtime presence"
     correct: true
   - "An empty `import \"./types\"` for side effects"
   - "`import { User } from \"./types\"` unchanged"
@@ -108,7 +108,7 @@ explain: "A type-only import is removed entirely from the output. It exists only
 
 ## Why verbatimModuleSyntax wants the marker
 
-`tsc` is clever enough to notice that `User` is only ever used as a type and erase a plain `import { User }` for you. But `tsc` is not the only tool that compiles TypeScript. A bundler like `tsx`, esbuild, or Babel often transpiles each file **on its own**, with no view of the other files — so when it sees `import { User } from "./types"`, it cannot know whether `User` is a type to erase or a value to keep. Guessing wrong either drops a needed import or keeps a dead one that loads a module for nothing.
+`tsc` is clever enough to notice that `User` is only ever used as a type and erase a plain `import { User }` for you. But `tsc` is not the only tool that compiles TypeScript. A bundler like `tsx`, esbuild, or Babel often transpiles each file **on its own**, with no view of the other files, so when it sees `import { User } from "./types"`, it cannot know whether `User` is a type to erase or a value to keep. Guessing wrong either drops a needed import or keeps a dead one that loads a module for nothing.
 
 The `verbatimModuleSyntax` setting removes the guessing by making the rule strict: an import used only as a type **must** say `type`, so every tool can erase exactly the `type` imports and keep the rest, verbatim, without analysis. Turn it on and a plain value import of a type is an error:
 
@@ -140,7 +140,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean. With the marker in place, any single-file transpiler knows to drop `User` and keep `VERSION` — no whole-program analysis required. That predictability is the whole reason modern TypeScript projects turn `verbatimModuleSyntax` on.
+Clean. With the marker in place, any single-file transpiler knows to drop `User` and keep `VERSION`, with no whole-program analysis required. That predictability is the whole reason modern TypeScript projects turn `verbatimModuleSyntax` on.
 
 ```quiz
 id: to-verbatim-why
@@ -157,7 +157,7 @@ explain: "`tsc` can infer which imports are types, but single-file tools compile
 ```mistakes
 - **Thinking `import type` changes runtime behavior.** It does not run differently; it only controls what the compiler *emits*. A type-only import is erased, so the output carries no dependency on that module for the type.
 - **Using `import type` for a value.** If you actually read the binding at runtime, a type-only import is an error (`TS1361`, the value is not available). `import type` is for names used solely in type positions.
-- **Ignoring `TS1484` by turning `verbatimModuleSyntax` off.** The setting is on for a reason — predictable erasure under bundlers. Mark the import with `type` instead of disabling the check.
+- **Ignoring `TS1484` by turning `verbatimModuleSyntax` off.** The setting is on for a reason: predictable erasure under bundlers. Mark the import with `type` instead of disabling the check.
 - **Forgetting `export type` on a type-forwarding barrel.** Under `verbatimModuleSyntax`, re-exporting a type with a plain `export { T } from` is the same error. Use `export type { T } from`.
 ```
 
@@ -173,7 +173,7 @@ goal: |
   origin 0 0
   ```
 
-  Compile `plot.ts` with `tsc --target es2022 --module esnext --moduleResolution bundler plot.ts` and confirm the emitted `plot.js` contains **no** import of `Point` — only the value import remains.
+  Compile `plot.ts` with `tsc --target es2022 --module esnext --moduleResolution bundler plot.ts` and confirm the emitted `plot.js` contains **no** import of `Point`; only the value import remains.
 setup: |
   mkdir -p /home/learner/lab/modules/marker
 hints:

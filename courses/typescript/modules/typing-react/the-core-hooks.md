@@ -24,12 +24,12 @@ resources:
   - title: "React TypeScript Cheatsheet: Hooks"
     url: https://react-typescript-cheatsheet.netlify.app/docs/basic/getting-started/hooks
     kind: reference
-    note: "Each hook's typing patterns in one place — when inference is enough and when to pass a type argument."
+    note: "Each hook's typing patterns in one place, when inference is enough and when to pass a type argument."
 ---
 
 ## useState infers a tuple
 
-`useState` returns a two-element tuple: the current value, and a setter. Its type comes straight from the initial value, and you rarely annotate it. Read what the compiler infers by emitting a declaration — the hook calls are at module scope here only so the types land in the `.d.ts`:
+`useState` returns a two-element tuple: the current value, and a setter. Its type comes straight from the initial value, and you rarely annotate it. Read what the compiler infers by emitting a declaration. The hook calls are at module scope here only so the types land in the `.d.ts`:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/hooks
@@ -59,7 +59,7 @@ declare const ref: import("react").RefObject<HTMLInputElement | null>;
 export { counter, maybe, ref };
 ```
 
-`counter` is `[number, Dispatch<SetStateAction<number>>]` — a number and a setter that accepts a number (or a function from the old number to a new one, which is what `SetStateAction` encodes). The compiler read `number` from the initial `0`. But `maybe` needed help: `useState(null)` alone would infer `null` and nothing else, so the state could never hold a string. Writing `useState<string | null>(null)` supplies the type argument the initial value cannot imply. That is the rule: **let inference work when the initial value is representative; pass a type argument when it is too narrow** — usually when the real state is `T | null` but you start at `null`.
+`counter` is `[number, Dispatch<SetStateAction<number>>]`: a number and a setter that accepts a number (or a function from the old number to a new one, which is what `SetStateAction` encodes). The compiler read `number` from the initial `0`. But `maybe` needed help: `useState(null)` alone would infer `null` and nothing else, so the state could never hold a string. Writing `useState<string | null>(null)` supplies the type argument the initial value cannot imply. That is the rule: **let inference work when the initial value is representative; pass a type argument when it is too narrow**, usually when the real state is `T | null` but you start at `null`.
 
 ```quiz
 id: tr-hook-usestate-null
@@ -75,7 +75,7 @@ explain: "Inference reads the state type from the initial value. `null` on its o
 
 ## Refs and effects
 
-`useRef<HTMLInputElement>(null)` is the standard way to hold a reference to a DOM node. Its type above is `RefObject<HTMLInputElement | null>` — nullable, because the ref is `null` until React attaches it after the first render. That `| null` is not an accident to assert away; you check it before use. `useEffect` takes a function that optionally returns a *cleanup* function, and its dependency array; the cleanup's type is why you return `() => clearInterval(id)` and not the interval id itself:
+`useRef<HTMLInputElement>(null)` is the standard way to hold a reference to a DOM node. Its type above is `RefObject<HTMLInputElement | null>`: nullable, because the ref is `null` until React attaches it after the first render. That `| null` is not an accident to assert away; you check it before use. `useEffect` takes a function that optionally returns a *cleanup* function, and its dependency array; the cleanup's type is why you return `() => clearInterval(id)` and not the interval id itself:
 
 ```console runnable
 $ cat > hooks.tsx <<'EOF'
@@ -105,11 +105,11 @@ $ tsc --noEmit --jsx react-jsx hooks.tsx && echo clean
 clean
 ```
 
-The effect returns `() => clearInterval(id)` — a function, which React calls on cleanup. `setCount((c) => c + 1)` uses the updater form, where `c` is typed `number` from the state, so `c + 1` is checked. And `name ?? "anon"` handles the `string | null` with the `??` operator from [[values-and-primitive-types]], so the render never puts a raw `null` where text is expected.
+The effect returns `() => clearInterval(id)`: a function, which React calls on cleanup. `setCount((c) => c + 1)` uses the updater form, where `c` is typed `number` from the state, so `c + 1` is checked. And `name ?? "anon"` handles the `string | null` with the `??` operator from [[values-and-primitive-types]], so the render never puts a raw `null` where text is expected.
 
 ## A wrong setState is caught
 
-Because the setter is typed to the state, giving it the wrong kind of value is a compile error — the mistake that would otherwise put a string where your component expects a number:
+Because the setter is typed to the state, giving it the wrong kind of value is a compile error, the mistake that would otherwise put a string where your component expects a number:
 
 ```console runnable
 $ cat > badhook.tsx <<'EOF'
@@ -127,11 +127,11 @@ $ tsc --noEmit --jsx react-jsx badhook.tsx
 badhook.tsx(5,12): error TS2345: Argument of type 'string' is not assignable to parameter of type 'SetStateAction<number>'.
 ```
 
-`TS2345` — `"three"` is not a `SetStateAction<number>`. The state was inferred `number` from `useState(0)`, and the setter will accept only a number or a number-to-number updater. The type flows from one `useState` call out to every `setCount` in the component.
+`TS2345`: `"three"` is not a `SetStateAction<number>`. The state was inferred `number` from `useState(0)`, and the setter will accept only a number or a number-to-number updater. The type flows from one `useState` call out to every `setCount` in the component.
 
 ## useReducer ties state to a typed action
 
-For state with several transitions, `useReducer` pairs a reducer `(state, action) => state` with a dispatch. Type the action as a **discriminated union** — the pattern from [[unions-and-literals]] — and every `dispatch` is checked against it:
+For state with several transitions, `useReducer` pairs a reducer `(state, action) => state` with a dispatch. Type the action as a **discriminated union** (the pattern from [[unions-and-literals]]) and every `dispatch` is checked against it:
 
 ```console runnable
 $ cat > reducer.ts <<'EOF'
@@ -179,7 +179,7 @@ declare const pair: [{
 export { reducer, pair };
 ```
 
-`pair` is `[State, ActionDispatch<[action: Action]>]` — the state, and a dispatch that accepts exactly an `Action`. Inside the reducer, each `case` narrows `action` by its `type`, so `action.by` is reachable only in the `"add"` branch where it exists. Now watch `dispatch` reject a malformed action:
+`pair` is `[State, ActionDispatch<[action: Action]>]`: the state, and a dispatch that accepts exactly an `Action`. Inside the reducer, each `case` narrows `action` by its `type`, so `action.by` is reachable only in the `"add"` branch where it exists. Now watch `dispatch` reject a malformed action:
 
 ```console runnable
 $ cat > baddispatch.ts <<'EOF'
@@ -204,12 +204,12 @@ baddispatch.ts(11,10): error TS2345: Argument of type '{ type: "add"; }' is not 
 baddispatch.ts(12,12): error TS2322: Type '"nope"' is not assignable to type '"add" | "increment"'.
 ```
 
-Two mistakes, two errors. `dispatch({ type: "add" })` omits the required `by` — `TS2345`, with the second line pinpointing the missing property. `dispatch({ type: "nope" })` uses a `type` that is not in the union — `TS2322`, listing the only valid tags. The discriminated-union action turns `useReducer` into a tiny typed state machine where no invalid transition compiles.
+Two mistakes, two errors. `dispatch({ type: "add" })` omits the required `by`: `TS2345`, with the second line pinpointing the missing property. `dispatch({ type: "nope" })` uses a `type` that is not in the union, `TS2322`, listing the only valid tags. The discriminated-union action turns `useReducer` into a tiny typed state machine where no invalid transition compiles.
 
 ```mistakes
 - **`useState(null)` for a value that becomes something.** It infers `null`. Write `useState<Thing | null>(null)` so the state can hold the real value.
-- **Asserting a ref non-null instead of checking it.** `ref.current!` hides the real `null` before mount. Guard with `if (ref.current)` — the type is `T | null` for a reason.
-- **Returning the wrong thing from `useEffect`.** The effect returns a cleanup *function* or nothing — `return () => clearInterval(id)`, not `return clearInterval` and not the id.
+- **Asserting a ref non-null instead of checking it.** `ref.current!` hides the real `null` before mount. Guard with `if (ref.current)`: the type is `T | null` for a reason.
+- **Returning the wrong thing from `useEffect`.** The effect returns a cleanup *function* or nothing: `return () => clearInterval(id)`, not `return clearInterval` and not the id.
 - **A plain string for a reducer action type.** Type the action as a discriminated union; a bare `string` lets any `dispatch` through and gives up every check this hook can do.
 ```
 
@@ -219,7 +219,7 @@ Two mistakes, two errors. `dispatch({ type: "add" })` omits the required `by` �
 id: tr-hook-usestate
 title: Infer and widen state
 goal: |
-  Work in `~/lab/typing-react/corehooks`. Write `state.ts` (a plain `.ts` is fine — the hooks are at module scope only to read their types) importing `useState`, with `const a = useState(0)` and `const b = useState<string | null>(null)`. Emit a declaration file and confirm `a`'s state is `number` and `b`'s is `string | null`.
+  Work in `~/lab/typing-react/corehooks`. Write `state.ts` (a plain `.ts` is fine: the hooks are at module scope only to read their types) importing `useState`, with `const a = useState(0)` and `const b = useState<string | null>(null)`. Emit a declaration file and confirm `a`'s state is `number` and `b`'s is `string | null`.
 setup: |
   mkdir -p /home/learner/lab/typing-react/corehooks
   cd /home/learner/lab/typing-react/corehooks
@@ -227,7 +227,7 @@ setup: |
 hints:
   - 'Pass the type argument on the nullable one: `useState<string | null>(null)`.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly --jsx react-jsx state.ts`.'
-  - 'Read `state.d.ts` — look for `[number,` and `[string | null,`.'
+  - 'Read `state.d.ts`: look for `[number,` and `[string | null,`.'
 checks:
   - name: The number state is inferred
     run: cd /home/learner/lab/typing-react/corehooks && tsc --declaration --emitDeclarationOnly --jsx react-jsx state.ts && grep -qE 'a:[[:space:]]*\[number' state.d.ts && echo ok

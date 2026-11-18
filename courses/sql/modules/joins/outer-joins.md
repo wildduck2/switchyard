@@ -27,7 +27,7 @@ resources:
     note: "Where RIGHT and FULL appear, with the version that added them."
 ---
 
-An inner join keeps the pairs that matched. An outer join keeps those too, and adds back the rows from one side, or both, that matched nothing — filling the other side's columns with nulls. That is the whole idea; the rest of the lesson is the three or four ways it surprises people.
+An inner join keeps the pairs that matched. An outer join keeps those too, and adds back the rows from one side, or both, that matched nothing, filling the other side's columns with nulls. That is the whole idea; the rest of the lesson is the three or four ways it surprises people.
 
 The same tables as the last lesson, with Cy who wrote nothing and Anon who was written by nobody:
 
@@ -98,7 +98,7 @@ $ psql -tA -F '|' -c "select (select count(*) from authors a join books b on b.a
 3|4|4|5
 ```
 
-Three matched pairs, plus one unmatched author on the left, plus one unmatched book on the right. Every outer join's row count is the inner count plus the rows the named side could not match — which is also the reason an outer join can never return fewer rows than the inner join of the same tables.
+Three matched pairs, plus one unmatched author on the left, plus one unmatched book on the right. Every outer join's row count is the inner count plus the rows the named side could not match, which is also the reason an outer join can never return fewer rows than the inner join of the same tables.
 
 `OUTER` is an optional noise word: `LEFT OUTER JOIN` and `LEFT JOIN` are the same thing, and `INNER JOIN` and `JOIN` are the same thing. Most people write the short forms.
 
@@ -143,14 +143,14 @@ $ psql -c "select a.name, b.title from authors a left join books b on b.author_i
 (2 rows)
 ```
 
-The order of operations explains it. `ON` decides which rows **match**: Tides fails the year test, so Ana keeps only Reefs, and Cy still matches nothing and is still kept with nulls. `WHERE` runs after the join has been formed, on the rows it produced — and Cy's row has `b.year` null, so `null > 2019` is unknown, and the filter discards the very row the `LEFT JOIN` was there to preserve.
+The order of operations explains it. `ON` decides which rows **match**: Tides fails the year test, so Ana keeps only Reefs, and Cy still matches nothing and is still kept with nulls. `WHERE` runs after the join has been formed, on the rows it produced, and Cy's row has `b.year` null, so `null > 2019` is unknown, and the filter discards the very row the `LEFT JOIN` was there to preserve.
 
 That is the trap, and it is worth saying in its blunt form: **a WHERE condition on the nullable side of an outer join turns it back into an inner join.** The planner knows this too; MySQL's manual calls the rewrite "outer join simplification" and does it deliberately.
 
 Two rules keep you out of it:
 
 - Conditions that decide what counts as a match go in `ON`.
-- Conditions that filter the result go in `WHERE` — and if one mentions the outer side, write `or b.id is null` on purpose, or accept that you meant an inner join.
+- Conditions that filter the result go in `WHERE`, and if one mentions the outer side, write `or b.id is null` on purpose, or accept that you meant an inner join.
 
 ```console runnable
 $ psql -c "select a.name, b.title from authors a left join books b on b.author_id = a.id where b.year > 2019 or b.id is null order by a.name"
@@ -174,7 +174,7 @@ $ psql -c "select a.name from authors a left join books b on b.author_id = a.id 
 (1 row)
 ```
 
-This is the **anti-join**, and it is the standard way to ask "which rows on this side have nothing on that side": authors with no books, orders with no payment, users who never logged in. Test a column that cannot be null in the right table — a primary key is ideal — because that null can only have come from the join.
+This is the **anti-join**, and it is the standard way to ask "which rows on this side have nothing on that side": authors with no books, orders with no payment, users who never logged in. Test a column that cannot be null in the right table (a primary key is ideal) because that null can only have come from the join.
 
 A `FULL JOIN` asks it of both sides at once:
 
@@ -201,7 +201,7 @@ $ psql -c "select a.name, count(*) as star, count(b.id) as books from authors a 
 (3 rows)
 ```
 
-Cy wrote no books and `count(*)` says 1, because the outer join gave Cy one row — a row with nulls in it, but a row. `count(*)` counts rows; `count(b.id)` counts non-null values of that column, which is 0 for a row that matched nothing.
+Cy wrote no books and `count(*)` says 1, because the outer join gave Cy one row: a row with nulls in it, but a row. `count(*)` counts rows; `count(b.id)` counts non-null values of that column, which is 0 for a row that matched nothing.
 
 **After a LEFT JOIN, count a column from the right-hand table, never `count(*)`.** The same applies to `sum`, `avg` and the rest in a quieter way: they skip nulls, so `sum(b.year)` over Cy's row is null rather than 0, and `coalesce(sum(b.year), 0)` is how you get a number. [[grouping-and-aggregates]] has the full set of rules for nulls in aggregates.
 
@@ -226,7 +226,7 @@ $ psql -c "select b.title, n.note, (n.book_id is null) as no_row from books b le
 (4 rows)
 ```
 
-Dunes has a note row whose text is null. Reefs and Anon have no note row at all. The `note` column cannot tell you which is which — only a column that is never null in the source table can, which is what `no_row` tests.
+Dunes has a note row whose text is null. Reefs and Anon have no note row at all. The `note` column cannot tell you which is which. Only a column that is never null in the source table can, which is what `no_row` tests.
 
 The difference is not academic:
 
@@ -352,19 +352,19 @@ explain: "The join is formed first, giving each unmatched left row a set of null
 id: outer-count-star
 question: "After `authors LEFT JOIN books`, an author with no books shows `count(*)` of 1. What should the query use instead?"
 options:
-  - text: "count(b.id) — a column from the right table, which counts non-null values and gives 0"
+  - text: "count(b.id): a column from the right table, which counts non-null values and gives 0"
     correct: true
   - text: "count(distinct *), which removes the manufactured row"
   - text: "count(*) - 1, since the outer join adds exactly one row per unmatched author"
   - text: "sum(1) filter (where true), which ignores nulls"
-explain: "The outer join really did produce a row for that author, so count(*) is 1 and is not wrong about rows — it is the wrong question. Counting a column from the preserved-against side skips the null and gives 0. The same care applies to sum and avg, where coalesce supplies the 0."
+explain: "The outer join really did produce a row for that author, so count(*) is 1 and is not wrong about rows. It is the wrong question. Counting a column from the preserved-against side skips the null and gives 0. The same care applies to sum and avg, where coalesce supplies the 0."
 ```
 
 ```quiz
 id: outer-anti-join
 question: "Which rows does `authors a LEFT JOIN books b ON b.author_id = a.id WHERE b.id IS NULL` return, and why test `b.id` in particular?"
 options:
-  - text: "Authors with no books — and b.id is the primary key, so a null there can only have been manufactured by the join"
+  - text: "Authors with no books, and b.id is the primary key, so a null there can only have been manufactured by the join"
     correct: true
   - "Books with no author, because the null is on the books side"
   - text: "All authors, since b.id is null for every row of a left join"
@@ -381,7 +381,7 @@ options:
   - text: "The join marks manufactured nulls, which `is distinct from` can detect"
   - text: "A stored null prints as an empty string and a manufactured one prints as nothing"
   - text: "count(*) counts the stored null and count(note) counts neither"
-explain: "A null is a null; nothing in the value records where it came from. Only a column that cannot be null in the source table separates 'no row matched' from 'the row matched and that field was empty' — and the two answer different questions, so a report that confuses them is off by the difference."
+explain: "A null is a null; nothing in the value records where it came from. Only a column that cannot be null in the source table separates 'no row matched' from 'the row matched and that field was empty', and the two answer different questions, so a report that confuses them is off by the difference."
 ```
 
 ```quiz
@@ -400,10 +400,10 @@ explain: "Joins chain left to right, and each one filters what the previous one 
 id: outer-engines
 question: "Which of the three joins is missing from MySQL 8.4, and what is the usual rewrite?"
 options:
-  - text: "FULL JOIN — written as a LEFT JOIN unioned with the rows of the RIGHT JOIN that have no left match"
+  - text: "FULL JOIN: written as a LEFT JOIN unioned with the rows of the RIGHT JOIN that have no left match"
     correct: true
-  - text: "RIGHT JOIN — written as a LEFT JOIN with the tables in the other order"
-  - text: "LEFT JOIN — written as a correlated subquery per row"
+  - text: "RIGHT JOIN: written as a LEFT JOIN with the tables in the other order"
+  - text: "LEFT JOIN: written as a correlated subquery per row"
   - text: "None; all three exist, but FULL JOIN requires an index on both keys"
 explain: "MySQL has LEFT and RIGHT but no FULL, and a query using it fails with a syntax error at the words FULL JOIN. SQLite gained RIGHT and FULL in 3.39, so older versions need the same kind of rewrite."
 ```
@@ -425,8 +425,8 @@ explain: "MySQL has LEFT and RIGHT but no FULL, and a query using it fails with 
 id: outer-three-joins
 title: "The rows an inner join would have dropped"
 goal: |
-  In `/home/learner/lab/joins/outer`, the setup has created `authors` with three rows — one of whom
-  wrote nothing — and `books` with four, one of which has a null `author_id`.
+  In `/home/learner/lab/joins/outer`, the setup has created `authors` with three rows, one of whom
+  wrote nothing, and `books` with four, one of which has a null `author_id`.
 
   1. Write `counts.txt`: one line, `a|b|c|d`, the row counts of the inner, left, right and full
      joins of `authors` to `books` on `books.author_id = authors.id`.

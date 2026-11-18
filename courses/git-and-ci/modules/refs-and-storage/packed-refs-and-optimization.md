@@ -26,7 +26,7 @@ resources:
     url: https://git-scm.com/docs/git-show-ref
     kind: reference
     note: "The command that reads both halves of the store and never says which half it came from."
-  - title: "Git Internals — Git References"
+  - title: "Git Internals: Git References"
     url: https://git-scm.com/book/en/v2/Git-Internals-Git-References
     kind: article
     note: "Where the packed file is introduced."
@@ -60,7 +60,7 @@ dc67111c991eaaea3fa7e625ec508e54795eeb43 refs/tags/v2
 88728855a76e62849d106f88b5de087758e23f15 refs/tags/v2.1
 ```
 
-Seven refs, seven files, and no `packed-refs` — the file does not exist until something creates it. `git show-ref` lists all seven, because it reads the ref store rather than the directory.
+Seven refs, seven files, and no `packed-refs`: the file does not exist until something creates it. `git show-ref` lists all seven, because it reads the ref store rather than the directory.
 
 The loose form is the simplest thing that can work and it has two problems at scale. Each ref costs an inode and a directory entry, so a repository with fifty thousand tags makes a listing slow on any filesystem; and reading them all means fifty thousand `open` calls. Packing replaces the lot with a single sorted text file.
 
@@ -86,9 +86,9 @@ dc67111c991eaaea3fa7e625ec508e54795eeb43 refs/tags/v2
 
 `git pack-refs` with no options packs **tags only**. The four branch and remote-tracking files are still there; the three tag files are gone, and `.git/packed-refs` has appeared with their contents.
 
-The reason for that default is churn. A tag is written once and never moved, so packing it costs nothing later. A branch moves on every commit, and every move to a packed ref has to write a loose file anyway — so packing branches is only worth it when there are enough of them that listing is slow.
+The reason for that default is churn. A tag is written once and never moved, so packing it costs nothing later. A branch moves on every commit, and every move to a packed ref has to write a loose file anyway, so packing branches is only worth it when there are enough of them that listing is slow.
 
-The file starts with a header line naming the properties this packer guaranteed — `peeled fully-peeled sorted` — then one line per ref: object name, space, full ref name, sorted by ref name. Any line beginning with `^` belongs to the ref above it and holds the commit that ref peels to. `refs/tags/v2` is an annotated tag, so its line is followed by `^29a9f8da…`, the commit inside the tag object. `refs/tags/v1` is lightweight and already a commit, so it has no `^` line.
+The file starts with a header line naming the properties this packer guaranteed (`peeled fully-peeled sorted`), then one line per ref: object name, space, full ref name, sorted by ref name. Any line beginning with `^` belongs to the ref above it and holds the commit that ref peels to. `refs/tags/v2` is an annotated tag, so its line is followed by `^29a9f8da…`, the commit inside the tag object. `refs/tags/v1` is lightweight and already a commit, so it has no `^` line.
 
 ```console runnable
 $ git pack-refs --all
@@ -120,7 +120,7 @@ dc67111c991eaaea3fa7e625ec508e54795eeb43 refs/tags/v2
 88728855a76e62849d106f88b5de087758e23f15 refs/tags/v2.1
 ```
 
-`--all` takes everything. No files are left under `.git/refs` at all — the directories remain, empty — and `git show-ref` prints exactly the same seven lines it printed before. That is the invariant worth holding on to: packing is a storage decision and changes nothing a Git command can observe about which refs exist or what they point at.
+`--all` takes everything. No files are left under `.git/refs` at all (the directories remain, empty) and `git show-ref` prints exactly the same seven lines it printed before. That is the invariant worth holding on to: packing is a storage decision and changes nothing a Git command can observe about which refs exist or what they point at.
 
 ```console runnable
 $ git for-each-ref --format='%(refname) %(objecttype) %(*objectname)' refs/tags
@@ -160,7 +160,7 @@ $ git rev-parse main
 29a9f8dab29878728dcc96dd9466e1a91d778f84
 ```
 
-`refs/heads/main` was packed a moment ago. Moving it created `.git/refs/heads/main` holding the new object name — and the old line is still sitting in `packed-refs`, now stale.
+`refs/heads/main` was packed a moment ago. Moving it created `.git/refs/heads/main` holding the new object name, and the old line is still sitting in `packed-refs`, now stale.
 
 That is not a corruption. The rule is simple and absolute: **if a loose file exists for a ref name, it is the ref, and the packed line for that name is ignored.** `git show-ref` and `git rev-parse` both report the loose value. This is also why you must never delete a ref by deleting its file: the packed line would be uncovered and the ref would come back from the dead, at its old value.
 
@@ -193,7 +193,7 @@ $ grep refs/heads/extra .git/packed-refs
 d382c36e2247d971aa504b7b5f0682a4f3c95608 refs/heads/extra
 ```
 
-`--no-prune` writes the packed file but leaves the loose files where they are, so `refs/heads/extra` is now in both places with the same value. It is harmless — the loose file wins and says the same thing — and the option exists for a specific reason: a very old Git, or a tool that reads `.git/refs` directly, will not find a ref that only exists in the packed file. Pruning is the default precisely because nothing current needs that.
+`--no-prune` writes the packed file but leaves the loose files where they are, so `refs/heads/extra` is now in both places with the same value. It is harmless (the loose file wins and says the same thing) and the option exists for a specific reason: a very old Git, or a tool that reads `.git/refs` directly, will not find a ref that only exists in the packed file. Pruning is the default precisely because nothing current needs that.
 
 ```console runnable
 $ git update-ref -d refs/heads/extra
@@ -209,7 +209,7 @@ fc42cf8e892751440226a0ed2a1a31d465135413 refs/heads/feature/bakery
 29a9f8dab29878728dcc96dd9466e1a91d778f84 refs/heads/release/1.0
 ```
 
-Deleting goes through `git update-ref -d` and it handles both halves: the loose file goes and the packed line is removed too, which means rewriting `packed-refs`. `git show-ref` no longer lists it. Doing this by hand — `rm .git/refs/heads/extra` — would have left the packed line behind and the branch would still exist.
+Deleting goes through `git update-ref -d` and it handles both halves: the loose file goes and the packed line is removed too, which means rewriting `packed-refs`. `git show-ref` no longer lists it. Doing this by hand (`rm .git/refs/heads/extra`) would have left the packed line behind and the branch would still exist.
 
 ## Packing part of the store
 
@@ -233,7 +233,7 @@ $ find .git/refs -type f | sort
 
 `--include <pattern>` packs only the refs matching it: `refs/heads/a` is packed and pruned, `refs/heads/b` is left loose. `--exclude <pattern>` is the complement, and combines with `--all`: everything is packed except `refs/heads/keep`, which keeps its file.
 
-These matter in a repository where one namespace churns and another does not — a mirror with a hundred thousand tags and a handful of active branches can pack `refs/tags` and leave `refs/heads` alone. The patterns are the same glob syntax `git for-each-ref` takes.
+These matter in a repository where one namespace churns and another does not: a mirror with a hundred thousand tags and a handful of active branches can pack `refs/tags` and leave `refs/heads` alone. The patterns are the same glob syntax `git for-each-ref` takes.
 
 ## The newer spelling
 
@@ -262,7 +262,7 @@ $ git repo info references.format
 references.format=files
 ```
 
-`git refs optimize --all` does what `git pack-refs --all` does. The `git refs` command is the backend-neutral front end for all of this: `optimize` means "make the ref store as efficient as this backend can", which for the files backend means writing `packed-refs`, and for reftable means compacting its tables. It takes the same `--no-prune`, `--include` and `--exclude`, plus `--auto`, which optimizes only if the store looks like it needs it — that is what `git gc` and `git maintenance` call.
+`git refs optimize --all` does what `git pack-refs --all` does. The `git refs` command is the backend-neutral front end for all of this: `optimize` means "make the ref store as efficient as this backend can", which for the files backend means writing `packed-refs`, and for reftable means compacting its tables. It takes the same `--no-prune`, `--include` and `--exclude`, plus `--auto`, which optimizes only if the store looks like it needs it, which is what `git gc` and `git maintenance` call.
 
 `git refs list` is `git for-each-ref` under another name, with the same formatting and selection options. `git refs exists` is the one from two lessons ago: nothing printed and status 0 when the ref is there, `error: reference does not exist` and status 2 when it is not.
 
@@ -283,11 +283,11 @@ d382c36e2247d971aa504b7b5f0682a4f3c95608 refs/heads/a
 d382c36e2247d971aa504b7b5f0682a4f3c95608 refs/heads/b
 ```
 
-`packed-refs` holds refs under `refs/`. `HEAD` is not one — it is a per-worktree file in the git directory, and packing never touches it. Nor are the other pseudorefs, nor the reflogs, which stay in `.git/logs` whatever the refs do.
+`packed-refs` holds refs under `refs/`. `HEAD` is not one: it is a per-worktree file in the git directory, and packing never touches it. Nor are the other pseudorefs, nor the reflogs, which stay in `.git/logs` whatever the refs do.
 
 `git show-ref --head` adds `HEAD` to the listing as a convenience, printing it first with the object name it currently resolves to, so a script that needs the current commit alongside the refs does not have to ask twice. It is still not a packed ref, and it is still not in the file.
 
-The cost model behind all of this is worth keeping: loose refs are cheap to write and expensive to enumerate, packed refs are the reverse, and `packed-refs` must be rewritten whole for any change to it. At a few hundred refs none of it is measurable. At a hundred thousand, every command that lists refs — including `git status` with a prompt that counts branches — is reading that one file, and it being one file is the reason it is fast. Scheduling the packing is [[maintenance-and-integrity]]; the storage format that solves the rewrite-whole-file problem properly is two lessons from here.
+The cost model behind all of this is worth keeping: loose refs are cheap to write and expensive to enumerate, packed refs are the reverse, and `packed-refs` must be rewritten whole for any change to it. At a few hundred refs none of it is measurable. At a hundred thousand, every command that lists refs (including `git status` with a prompt that counts branches) is reading that one file, and it being one file is the reason it is fast. Scheduling the packing is [[maintenance-and-integrity]]; the storage format that solves the rewrite-whole-file problem properly is two lessons from here.
 
 ## Practice
 
@@ -363,9 +363,9 @@ goal: |
   Pack every ref, then move `refs/heads/release/1.0` to wherever `main` is, with `git update-ref`. Then write four files above the book:
 
   - `../loose.txt`: the loose ref files that exist now;
-  - `../both.txt`: two lines — the contents of the loose file for that branch, then the line for that branch still sitting in `.git/packed-refs`;
+  - `../both.txt`: two lines, the contents of the loose file for that branch, then the line for that branch still sitting in `.git/packed-refs`;
   - `../resolved.txt`: what `git rev-parse refs/heads/release/1.0` reports;
-  - `../after.txt`: two lines — the number of loose ref files after packing again with `--all`, then the line for that branch in `.git/packed-refs`.
+  - `../after.txt`: two lines, the number of loose ref files after packing again with `--all`, then the line for that branch in `.git/packed-refs`.
 hints:
   - '`grep` the branch name out of `.git/packed-refs`; the ref name is on the line.'
   - 'The loose file is at the path that matches the ref name.'
@@ -529,7 +529,7 @@ explain: |
 id: packed-loose-precedence
 question: "A ref has a loose file *and* a line in `packed-refs`, with different object names. Which one does Git use?"
 options:
-  - text: "The loose file, always — the packed line is ignored while a loose file for that name exists"
+  - text: "The loose file, always: the packed line is ignored while a loose file for that name exists"
     correct: true
   - text: "The packed one, since the packed file is written later"
   - text: "Whichever has the newer modification time"
@@ -561,5 +561,5 @@ options:
   - text: "It optimizes the object store as well"
   - text: "It is the only one that can be run automatically"
 explain: |
-  `pack-refs` is named after what the files backend does. `refs optimize` is named after what is wanted, and each backend decides what that means — writing `packed-refs` here, compacting tables under reftable. Both take `--auto`, which is the form `git gc` and `git maintenance` use so that nothing is rewritten unless the store has drifted enough to be worth it.
+  `pack-refs` is named after what the files backend does. `refs optimize` is named after what is wanted, and each backend decides what that means: writing `packed-refs` here, compacting tables under reftable. Both take `--auto`, which is the form `git gc` and `git maintenance` use so that nothing is rewritten unless the store has drifted enough to be worth it.
 ```

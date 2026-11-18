@@ -1,0 +1,392 @@
+id: troubleshooting-exam
+title: "[[troubleshooting]] exam: Troubleshooting"
+intro: |
+  The theory part asks about the method, the error log and its levels, the debug log, the 502, 504 and 499 of a proxy, the 4xx and 5xx nginx gives by itself, the system tools and core files, the misconfigurations that pass `nginx -t`, and how another proxy names the same failure. The practical part asks you to find and fix a wrong port in an included file, let a slow request finish while logging the clients that give up, and stop a protected location from answering everyone.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-first-step
+    question: 'A user reports that the shop "is broken". What comes first in this module''s method?'
+    options:
+      - text: 'Reproduce it with `curl -v` against the same name and path, so you have one request to follow through the logs'
+        correct: true
+      - 'Raise the main `error_log` to `debug`'
+      - 'Restart nginx'
+      - 'Attach `strace` to every worker'
+    explain: 'One reproduced request gives a status, a time and a connection to find in the access and error logs. The heavier tools come after, if those do not answer.'
+
+  - id: e-star
+    question: 'An error log line reads `*57 connect() failed (111: Connection refused) while connecting to upstream`. Which access log variable has the same number for that request?'
+    options:
+      - text: '`$connection`'
+        correct: true
+      - '`$request_id`'
+      - '`$pid`'
+      - '`$connection_requests`'
+    explain: '`*N` is the connection''s serial number, which `$connection` logs; every error line of that connection, debug lines included, carries it.'
+
+  - id: e-levels
+    question: 'Which of these messages does the stock `error_log /var/log/nginx/error.log notice;` hide?'
+    options:
+      - text: '`client prematurely closed connection`'
+        correct: true
+      - text: '`client sent invalid method`'
+        correct: true
+      - '`connect() failed (111: Connection refused) while connecting to upstream`'
+      - '`upstream timed out (110: Connection timed out) while reading response header from upstream`'
+    explain: 'Mistakes and departures of clients are logged at `info`; failures of back ends at `error`.'
+
+  - id: e-debug-binary
+    question: 'You add `debug_connection 192.0.2.10;` to the `events` block and reload, with the stock `/usr/sbin/nginx` running. What happens?'
+    options:
+      - text: 'nginx warns that `debug_connection` is ignored, since the binary was not built `--with-debug`; the master must run `nginx-debug`'
+        correct: true
+      - 'Connections from 192.0.2.10 are logged at `debug`'
+      - 'Every connection is logged at `debug`'
+      - 'The reload fails with `[emerg] unknown directive`'
+    explain: 'nginx.org''s packages ship `/usr/sbin/nginx-debug` for this; switch the master to it, then the directive works.'
+
+  - id: e-refused
+    question: 'A 502 has `connect() failed (111: Connection refused) while connecting to upstream`, and `$upstream_connect_time` is `-`. What happened?'
+    options:
+      - text: 'Nothing listened on that address and port, so the connection never completed'
+        correct: true
+      - text: 'The back end accepted the connection and closed it before answering'
+        why: 'That is `upstream prematurely closed connection`, with a connect time logged.'
+      - text: 'The back end took longer than `proxy_read_timeout`'
+        why: 'That is a 504.'
+      - text: 'A firewall dropped the packets silently'
+        why: 'Dropped packets end in a connect timeout and a 504, not a refusal.'
+    explain: 'Check the address in the line''s `upstream:` field against what listens, with `ss -ltn`.'
+
+  - id: e-premature
+    question: 'What does `upstream prematurely closed connection while reading response header from upstream` mean?'
+    options:
+      - text: 'The back end accepted the request and closed the connection before sending complete response headers; the client gets 502'
+        correct: true
+      - text: 'The client closed the connection while nginx waited for the back end'
+        why: 'That is a 499 and `client prematurely closed connection`.'
+      - text: 'The back end sent headers nginx could not parse'
+        why: 'That is `upstream sent invalid header`.'
+      - 'nginx closed the connection after `proxy_read_timeout`'
+    explain: 'A crashed or killed worker of the application, or one that closes on purpose, are the usual causes: read the back end''s own log next.'
+
+  - id: e-504
+    question: '`upstream timed out (110: Connection timed out) while reading response header from upstream`, and `$request_time` is close to 60. Which timer fired?'
+    options:
+      - text: '`proxy_read_timeout`, whose default is 60 seconds'
+        correct: true
+      - text: '`proxy_connect_timeout`'
+        why: 'That one says `while connecting to upstream`.'
+      - '`keepalive_timeout`'
+      - '`client_body_timeout`'
+    explain: 'The phase in the message names the timer. Raise it only for the location that needs it, and fix the slow back end.'
+
+  - id: e-499
+    question: 'The access log shows 499 for a slow page. What is a 499?'
+    options:
+      - text: 'nginx''s own code for a client that closed the connection before nginx answered; it is logged, never sent'
+        correct: true
+      - 'A status the back end returned'
+      - 'An HTTP status every proxy sends for a client timeout'
+      - 'A 504 that nginx renamed'
+    explain: 'The client gave up first, often because of a timeout in the client or a proxy in front. `$upstream_status` shows whether the back end ever answered.'
+
+  - id: e-413
+    question: 'Uploads above one megabyte fail with 413, and the error log says `client intended to send too large body`. What is the fix?'
+    options:
+      - text: 'Raise `client_max_body_size` in the location that takes uploads; its default is `1m`'
+        correct: true
+      - text: 'Raise `client_body_buffer_size`'
+        why: 'That decides when a body goes to a temporary file, not whether it is accepted.'
+      - 'Raise `proxy_read_timeout`'
+      - text: 'Raise `large_client_header_buffers`'
+        why: 'That is for request headers.'
+    explain: 'Raise it where it is needed, not for the whole server, and keep the application''s own limit in step.'
+
+  - id: e-431
+    question: 'A client with a very large cookie gets an error. Which status does it receive?'
+    options:
+      - text: '400, with the page title `400 Request Header Or Cookie Too Large`'
+        correct: true
+      - text: '431 Request Header Fields Too Large'
+        why: 'nginx never sends 431.'
+      - '413 Content Too Large'
+      - text: '494, as the client sees it'
+        why: '494 is nginx''s internal code, for `error_page`; it goes out as 400.'
+    explain: 'The `info` line `client sent too long header line` quotes the start of the header.'
+
+  - id: e-namei
+    question: '`index.html` is mode 644, and the worker logs `open() "/home/dev/site/index.html" failed (13: Permission denied)`. Which commands find the cause?'
+    options:
+      - text: '`namei -l /home/dev/site/index.html` and `sudo -u nginx test -r /home/dev/site/index.html`'
+        correct: true
+      - text: '`ls -l /home/dev/site/index.html`'
+        why: 'It shows the file, which is readable; the missing permission is on a directory above it.'
+      - '`nginx -t`'
+      - '`curl -v`'
+    explain: 'Every directory on the path needs `x` for the workers'' user; `namei -l` prints them all, and `sudo -u nginx` tries as that user.'
+
+  - id: e-bind
+    question: '`sudo nginx -t` passes and `sudo nginx -s reload` exits 0, but the new server on port 8088 never answers. The error log shows `bind() to 0.0.0.0:8088 failed (98: Address already in use)` and then `still could not bind()`. What are the workers running?'
+    options:
+      - text: 'The old configuration: the master could not open the new socket, so it kept the configuration it had'
+        correct: true
+      - 'The new configuration, without the server on 8088'
+      - text: 'Nothing: nginx stopped'
+        why: 'A failed reload leaves the running nginx as it was.'
+      - 'The new configuration, sharing port 8088 with the other process'
+    explain: '`nginx -t` does not open listening sockets, so it cannot see the conflict. `sudo ss -ltnp` names the process that holds the port.'
+
+  - id: e-debug-points
+    question: 'What does `debug_points abort;` do?'
+    options:
+      - text: 'When nginx detects an internal error, such as a leaked socket at a worker''s exit, the process aborts and leaves a core file'
+        correct: true
+      - 'It stops nginx at every debug log line'
+      - 'It makes every worker abort after one request'
+      - 'It disables the debug log'
+    explain: '`debug_points stop;` stops the process instead, for a debugger to attach. A core file also needs `worker_rlimit_core` and a writable `working_directory`.'
+
+  - id: e-plus
+    question: 'Which of these directives is NGINX Plus only?'
+    options:
+      - text: '`stall_threshold`'
+        correct: true
+      - '`debug_connection`'
+      - '`worker_rlimit_core`'
+      - '`working_directory`'
+    explain: 'In open source nginx, a worker blocked by a slow operation shows in many slow requests with one `$pid`, and in that worker''s state in `/proc`.'
+
+  - id: e-double-slash
+    question: '`location /v2 { proxy_pass http://127.0.0.1:8081/api/; }`. What path does the back end get for `/v2/users`?'
+    options:
+      - text: '`/api//users`'
+        correct: true
+      - text: '`/api/users`'
+        why: 'That needs `location /v2/`, so that the slash is part of what is replaced.'
+      - '`/v2/users`'
+      - '`/apiusers`'
+    explain: 'The matched prefix `/v2` is replaced by `/api/`, and the rest of the URI, `/users`, follows it unchanged.'
+
+  - id: e-precedence
+    question: '`location /assets/ { expires 30d; }` and `location ~* \.css$ { expires 1h; }`. `/assets/a.css` gets `max-age=3600`. Which change gives it 30 days?'
+    options:
+      - text: '`location ^~ /assets/`'
+        correct: true
+      - text: 'Moving `location /assets/` after the regex location'
+        why: 'The order of prefix locations does not matter; a matching regex still wins.'
+      - text: '`location = /assets/`'
+        why: 'An exact match only matches `/assets/` itself.'
+      - 'Adding `break;` to `location /assets/`'
+    explain: 'With `^~` on the longest matching prefix, nginx skips the regular expressions.'
+
+  - id: e-welcome
+    question: 'Requests for `shop.example.test` log `$server_name` as `localhost`, and the shop shows "Welcome to nginx!". What is wrong?'
+    options:
+      - text: 'No server''s `server_name` matched `shop.example.test` on that address and port, so the default server answered'
+        correct: true
+      - 'The shop''s back end is down'
+      - text: 'DNS points the name at another server'
+        why: 'The request reached this nginx; it just found no server for the name.'
+      - 'The welcome page is cached in the browser'
+    explain: 'Compare the `server_name` and `listen` lines in `nginx -T`; a default server of your own makes the next mismatch obvious.'
+
+  - id: e-tls-listen
+    question: 'The access log has `"\x16\x03\x01..." 400` lines on port 443, and clients report `wrong version number`. What is the fix?'
+    options:
+      - text: 'Add `ssl` to the `listen 443` line'
+        correct: true
+      - text: 'Add `http2 on;`'
+        why: 'Without it the connection falls back to HTTP/1.1; it does not fail.'
+      - 'Renew the certificate'
+      - text: 'Add `error_page 497`'
+        why: 'That handles plain HTTP sent to a TLS port, the reverse case.'
+    explain: '`0x16 0x03 0x01` opens a TLS handshake; nginx read it as a request line because the socket is plain HTTP.'
+
+  - id: e-envoy
+    question: 'Envoy''s access log shows `UF` with a 503. What does nginx show for the same failure?'
+    options:
+      - text: '502, with `connect() failed (111: Connection refused) while connecting to upstream`'
+        correct: true
+      - text: '504, with `upstream timed out`'
+        why: 'That is Envoy''s `UT`.'
+      - text: '499'
+        why: 'That is a client leaving: Envoy''s `DC`.'
+      - '503, with `no live upstreams`'
+    explain: '`UF` is "Upstream connection failure"; Envoy answers it with 503 where nginx answers with 502.'
+
+  - id: e-cmd-conn
+    kind: command
+    question: 'Print every line of `/var/log/nginx/error.log` that belongs to connection 42.'
+    accept:
+      - grep ' \*42 ' /var/log/nginx/error.log
+    pattern: '^(sudo )?grep (-F [''"] \*42 [''"]|[''"] \\\*42 [''"]) /var/log/nginx/error\.log$'
+    placeholder: 'grep …'
+    explain: 'The spaces keep `*42` from matching `*420`; the backslash, or `-F`, makes `*` a plain character.'
+
+  - id: e-cmd-ss
+    kind: command
+    question: 'Show the listening TCP sockets on port 8088, with numeric addresses and the processes that own them, whichever user they run as.'
+    accept:
+      - sudo ss -ltnp 'sport = :8088'
+    pattern: '^sudo ss -(?=[ltnpH]*l)(?=[ltnpH]*t)(?=[ltnpH]*n)(?=[ltnpH]*p)[ltnpH]{4,5} [''"]\(? ?sport = :8088 ?\)?[''"]$'
+    placeholder: 'sudo ss …'
+    explain: '`-l` listening, `-t` TCP, `-n` numbers, `-p` processes; without `sudo`, `-p` names only your own processes.'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081 and app2 on 127.0.0.1:8082. Each task says which file its setup wrote. Test changes with `sudo nginx -t` and apply them with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 2 > /dev/null
+    mkdir -p /home/learner/lab/exam
+  tasks:
+    - id: p-billing
+      title: Find the line, fix the port
+      goal: |
+        `http://admin.example.test/billing/` answers 502. Its server is in `/etc/nginx/conf.d/portal.conf`, and billing is app2, on `127.0.0.1:8082`. Find the directive that breaks it, and write its file and line, as `PATH:LINE`, to `/home/learner/lab/exam/culprit.txt`. Then fix it, so billing is answered by app2.
+      folder: /home/learner/lab/exam
+      setup: |
+        sudo mkdir -p /etc/nginx/snippets
+        sudo tee /etc/nginx/snippets/billing.conf > /dev/null <<'EOF'
+        location /billing/ {
+            proxy_set_header Host $host;
+            proxy_pass http://127.0.0.1:8085;
+        }
+        EOF
+        sudo tee /etc/nginx/conf.d/portal.conf > /dev/null <<'EOF'
+        server {
+            listen       80;
+            server_name  admin.example.test;
+
+            location / {
+                proxy_pass http://127.0.0.1:8081;
+            }
+            include /etc/nginx/snippets/billing.conf;
+        }
+        EOF
+        rm -f /home/learner/lab/exam/culprit.txt
+        sudo nginx -t -q && sudo nginx -s reload
+        i=0; until curl -s -m 2 -o /dev/null -w '%{http_code}' http://admin.example.test/billing/ | grep -qx 502 || [ $i -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+      hints:
+        - "The error log's `upstream:` field names the address nginx tried."
+        - "`sudo nginx -qT | awk '/^# configuration file /{f=$4; sub(/:$/, \"\", f); n=0; next} {n++} /8085/{print f \":\" n}'` prints the file and line."
+      checks:
+        - name: culprit.txt names the file and line
+          run: cat /home/learner/lab/exam/culprit.txt 2>&1
+          expect: /etc/nginx/snippets/billing.conf:3
+        - name: Billing is answered by app2
+          run: curl -sS -m 5 -D - -o /dev/null http://admin.example.test/billing/ 2>&1 | tr -d '\r' | grep -i '^x-app:' || echo "no X-App header"
+          expect: "X-App: app2"
+          within: 15
+        - name: The running configuration no longer names 8085
+          run: sudo nginx -qT 2>&1 | grep -c 8085
+          expect: "0"
+      solution: |
+        sudo nginx -qT | awk '/^# configuration file /{f=$4; sub(/:$/, "", f); n=0; next} {n++} /8085/{print f ":" n}' > ~/lab/exam/culprit.txt
+        cat ~/lab/exam/culprit.txt
+        sudo sed -i 's/8085/8082/' /etc/nginx/snippets/billing.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-export
+      title: Let the export finish, and log who gives up
+      goal: |
+        `/etc/nginx/conf.d/export.conf` proxies `http://api.example.test/export/` to app1 with a three-second `proxy_read_timeout`. The export, `http://api.example.test/export/slow?s=5`, takes five seconds and gets a 504.
+
+        - Raise that location's `proxy_read_timeout` to 8 seconds, so the export answers 200.
+        - Give the server its own error log, `/var/log/nginx/export.error.log`, at the level that records a client closing the connection.
+
+        The check sends a request with a one-second client timeout, and expects a 499 in the access log and one line about it in `export.error.log`.
+      setup: |
+        sudo tee /etc/nginx/conf.d/export.conf > /dev/null <<'EOF'
+        server {
+            listen       80;
+            server_name  api.example.test;
+
+            location /export/ {
+                proxy_pass          http://127.0.0.1:8081/;
+                proxy_read_timeout  3s;
+            }
+        }
+        EOF
+        sudo nginx -t -q && sudo nginx -s reload
+        sudo rm -f /var/log/nginx/export.error.log
+        i=0; until curl -s -m 5 -o /dev/null -w '%{http_code}' http://api.example.test/export/ | grep -qx 200 || [ $i -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+      hints:
+        - "Reproduce: `curl -sS -m 10 -o /dev/null -w '%{http_code}\\n' 'http://api.example.test/export/slow?s=5'`."
+        - "`proxy_read_timeout 8s;` in the location; `error_log /var/log/nginx/export.error.log info;` in the server."
+      checks:
+        - name: The export answers 200
+          run: curl -sS -m 15 -o /dev/null -w '%{http_code}\n' 'http://api.example.test/export/slow?s=5' 2>&1
+          expect: "200"
+          within: 30
+        - name: The location's timeout is 8 seconds
+          run: sudo nginx -qT 2>&1 | grep -c -E 'proxy_read_timeout +8s?;'
+          expect: "1"
+        - name: A client that gives up is a 499 in the access log and a line in export.error.log
+          run: |
+            c=$$
+            curl -sS -m 1 -o /dev/null "http://api.example.test/export/slow?s=3&chk=$c" 2>/dev/null
+            i=0; until grep -q "chk=$c " /var/log/nginx/access.log || [ $i -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+            a=$(grep "chk=$c " /var/log/nginx/access.log | tail -n 1 | awk '{print $9}')
+            e=$(grep -c "client prematurely closed connection.*chk=$c " /var/log/nginx/export.error.log 2>/dev/null)
+            echo "access log: ${a:-none} error log: ${e:-0}"
+          expect: "access log: 499 error log: 1"
+      solution: |
+        sudo sed -i 's/proxy_read_timeout  3s;/proxy_read_timeout  8s;/' /etc/nginx/conf.d/export.conf
+        sudo sed -i 's|^    server_name  api.example.test;|&\n    error_log    /var/log/nginx/export.error.log  info;|' /etc/nginx/conf.d/export.conf
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-panel
+      title: A panel for one address
+      goal: |
+        `/etc/nginx/conf.d/panel.conf` serves `http://www.example.test/panel/`, meant for the address 127.0.0.2 only, and answers `panel: ok` to everyone. Make it answer `panel: ok` to 127.0.0.2 (`curl --interface 127.0.0.2 ...`) and 403 to every other address. Keep its `allow 127.0.0.2;` and `deny all;`.
+      setup: |
+        sudo tee /etc/nginx/conf.d/panel.conf > /dev/null <<'EOF'
+        server {
+            listen       80;
+            server_name  www.example.test;
+
+            location /panel/ {
+                allow   127.0.0.2;
+                deny    all;
+                return  200 "panel: ok\n";
+            }
+        }
+        EOF
+        sudo nginx -t -q && sudo nginx -s reload
+        i=0; until curl -s -m 2 http://www.example.test/panel/ | grep -q 'panel: ok' || [ $i -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+      hints:
+        - "`return` runs in the rewrite phase, before `allow` and `deny`."
+        - "In the location, replace `return` with `try_files /nothing-here @panel;`, and answer from `location @panel { return 200 \"panel: ok\\n\"; }`."
+      checks:
+        - name: 127.0.0.1 gets 403
+          run: curl -sS -m 5 -o /dev/null -w '%{http_code}\n' http://www.example.test/panel/ 2>&1
+          expect: "403"
+          within: 15
+        - name: 127.0.0.2 gets the panel
+          run: curl -sS -m 5 --interface 127.0.0.2 http://www.example.test/panel/ 2>&1
+          expect: "panel: ok"
+          within: 15
+        - name: allow and deny are still there
+          run: sudo nginx -qT 2>&1 | grep -c -E '^[[:space:]]*(allow[[:space:]]+127\.0\.0\.2|deny[[:space:]]+all)[[:space:]]*;'
+          expect: "2"
+      solution: |
+        sudo tee /etc/nginx/conf.d/panel.conf > /dev/null <<'EOF'
+        server {
+            listen       80;
+            server_name  www.example.test;
+
+            location /panel/ {
+                allow      127.0.0.2;
+                deny       all;
+                try_files  /nothing-here  @panel;
+            }
+            location @panel {
+                return  200 "panel: ok\n";
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload

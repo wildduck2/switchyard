@@ -34,7 +34,7 @@ resources:
 
 ## A series that was never mail
 
-A quilt series is the oldest shape a patch series takes, and the simplest: a directory holding patch files and one file called `series` that lists them in the order they apply. There is no mailbox, no `Message-ID`, no threading and no envelope — just text files, kept under their own version control or shipped inside a source package, and applied in order on top of whatever release they were written against.
+A quilt series is the oldest shape a patch series takes, and the simplest: a directory holding patch files and one file called `series` that lists them in the order they apply. There is no mailbox, no `Message-ID`, no threading and no envelope: just text files, kept under their own version control or shipped inside a source package, and applied in order on top of whatever release they were written against.
 
 Distributions still work this way. A Debian source package carries `debian/patches` in exactly this layout. `git quiltimport` is the one command that reads it.
 
@@ -99,11 +99,11 @@ The bread is out of the oven by four, so the gate may as well be open.
 Signed-off-by: Yard Keeper <keeper@yard.example>
 ```
 
-A patch file is a description and a diff, separated by a line of three dashes. The description may start with mail headers — `From:` for the author, `Date:`, `Subject:` for the first line of the commit message — and whatever follows the blank line becomes the rest of the message, trailers and all.
+A patch file is a description and a diff, separated by a line of three dashes. The description may start with mail headers (`From:` for the author, `Date:`, `Subject:` for the first line of the commit message) and whatever follows the blank line becomes the rest of the message, trailers and all.
 
 `git quiltimport` reads each file with `git mailinfo`, the same program the last three lessons used on mail, which is why mail headers work in a file that was never mailed. Everything mailinfo understands works here: a `Subject:` with a `[PATCH]` prefix has the prefix stripped, a scissors line cuts, and a file with no headers at all is treated as a message with no subject.
 
-The third patch has no `From:` and no `Date:`. That is normal in a quilt series — the directory often belongs to the project rather than to a person — and it is the one thing an import has to be told about.
+The third patch has no `From:` and no `Date:`. That is normal in a quilt series (the directory often belongs to the project rather than to a person) and it is the one thing an import has to be told about.
 
 ## Looking before importing
 
@@ -141,7 +141,7 @@ $ git status --short
 
 `--patches` names the directory. Git applies each patch in series order, commits it, and prints the file name as it goes. Three patches, three commits, and a clean working tree at the end.
 
-`--author` supplies the name and address for any patch that does not carry its own. It is not an override: the two patches with a `From:` line kept their own authors, as the next section shows. Without `--author`, and without a `From:` line, git asks at the terminal — and in a script, where there is no terminal to ask, that is a loop rather than an error. Supply it or dry-run first.
+`--author` supplies the name and address for any patch that does not carry its own. It is not an override: the two patches with a `From:` line kept their own authors, as the next section shows. Without `--author`, and without a `From:` line, git asks at the terminal, and in a script, where there is no terminal to ask, that is a loop rather than an error. Supply it or dry-run first.
 
 ## What survived
 
@@ -175,7 +175,7 @@ Three things to read here.
 
 **Authors.** Day Baker and Night Baker wrote the first two patches and still own them. The third, which had no `From:` line, belongs to the address given on the command line.
 
-**Dates.** The first two patches carried a `Date:` header, so their author dates are the days they were written. The third had none, so its author date is the moment of the import — the same as its committer date. All three committer dates are the import, because that is when these commit objects came into existence. A quilt series that cares about author dates has to carry them.
+**Dates.** The first two patches carried a `Date:` header, so their author dates are the days they were written. The third had none, so its author date is the moment of the import, the same as its committer date. All three committer dates are the import, because that is when these commit objects came into existence. A quilt series that cares about author dates has to carry them.
 
 **Trailers.** `Signed-off-by:` and `Acked-by:` came through as part of the message, and `%(trailers:key=...)` reads them back out by name. They are not a special field in the commit object: they are the last paragraph of the message, and git parses them on request. The whole message of the middle commit shows them where they live.
 
@@ -283,7 +283,7 @@ $ rm -rf ../broken
 
 Importing a series that is already applied fails on the first patch: `stalls.md` would be created again, and `git apply` refuses.
 
-What matters is the state it leaves. `git quiltimport` applies patches through the same machinery as `git am`, in the same `.git/rebase-apply` directory, and when it stops it leaves that directory behind. The repository is in the middle of an operation until it is cleared, and `git switch` will say so. `git am --abort` is the cleanup — the same command, because it is the same state.
+What matters is the state it leaves. `git quiltimport` applies patches through the same machinery as `git am`, in the same `.git/rebase-apply` directory, and when it stops it leaves that directory behind. The repository is in the middle of an operation until it is cleared, and `git switch` will say so. `git am --abort` is the cleanup: the same command, because it is the same state.
 
 A patch named in `series` that is not in the directory is not an error at all. Git prints `no-such.patch doesn't exist. Skipping.` and carries on with the rest, so a typo in the series file loses a patch quietly. Read the list of file names the import prints; it is the only confirmation that what you meant to apply is what was applied.
 
@@ -303,9 +303,9 @@ $ git diff --stat round1 round3
 $ git status --short
 ```
 
-Three branches off the same two-commit base: `round1` and `round3` from the first series, `round2` from the second. `round1` and `round3` have no difference between them, which is the useful property of this whole arrangement — a quilt directory is a description of a change that can be applied again and again and give the same tree.
+Three branches off the same two-commit base: `round1` and `round3` from the first series, `round2` from the second. `round1` and `round3` have no difference between them, which is the useful property of this whole arrangement. A quilt directory is a description of a change that can be applied again and again and give the same tree.
 
-What it does not give again is the same commits. Every import makes new objects with new committer dates, and anything the patches do not carry — author dates, author names, the order anybody applied them in before — is supplied at import time or lost. That is the trade for a format that is just files: it travels anywhere, and it remembers only what was written down.
+What it does not give again is the same commits. Every import makes new objects with new committer dates, and anything the patches do not carry (author dates, author names, the order anybody applied them in before) is supplied at import time or lost. That is the trade for a format that is just files: it travels anywhere, and it remembers only what was written down.
 
 ```quiz
 id: quilt-series-file
@@ -371,7 +371,7 @@ explain: "`.git/rebase-apply` is the am state directory. The command that made i
 id: quilt-check-before-importing
 title: Check the series before importing it
 goal: |
-  In the lab's `book`, on a new branch called `look` started from `main`, find out what importing `../patches` would do — without applying anything — and write what git says into `../check.txt`.
+  In the lab's `book`, on a new branch called `look` started from `main`, find out what importing `../patches` would do (without applying anything) and write what git says into `../check.txt`.
 
   The repository must be exactly where it started afterwards: same commit, nothing staged, no branch switched away from `look`.
 hints:
@@ -410,11 +410,11 @@ goal: |
 
   Then write three files in the lab folder, all taken from the imported commits rather than typed out:
 
-  `authors.txt` — one line per imported commit, oldest first, as `<author name> <email in angle brackets>` followed by the subject, separated by a single space.
+  `authors.txt`: one line per imported commit, oldest first, as `<author name> <email in angle brackets>` followed by the subject, separated by a single space.
 
-  `dates.txt` — the author dates of the two oldest imported commits, oldest first, in `YYYY-MM-DD` form, one per line.
+  `dates.txt`: the author dates of the two oldest imported commits, oldest first, in `YYYY-MM-DD` form, one per line.
 
-  `trailers.txt` — the `Acked-by` value of the commit that has one.
+  `trailers.txt`: the `Acked-by` value of the commit that has one.
 hints:
   - '`--author` only fills in what the patch does not say.'
   - '`git log --reverse` prints oldest first, and `--format` takes `%an`, `%ae`, `%ad` and `%s`.'
@@ -513,7 +513,7 @@ solution: |
 id: quilt-recover-from-a-stop
 title: Recover from an import that stopped
 goal: |
-  In the lab's `book`, import `../patches` onto a branch called `round1` started from `main`, with `Yard Keeper <keeper@yard.example>` as the fallback author. Then run the same import again, on the same branch, so that it fails — and write everything it said into `../failed.txt`.
+  In the lab's `book`, import `../patches` onto a branch called `round1` started from `main`, with `Yard Keeper <keeper@yard.example>` as the fallback author. Then run the same import again, on the same branch, so that it fails, and write everything it said into `../failed.txt`.
 
   Clear whatever the failed import left behind, so that the repository is not in the middle of an operation any more and `round1` still has its three commits.
 hints:

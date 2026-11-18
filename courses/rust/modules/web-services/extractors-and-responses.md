@@ -1,7 +1,7 @@
 ---
 id: extractors-and-responses
 title: "Extractors and responses"
-summary: "A handler's arguments are extractors and its return type is a response, and this lesson works through both. On the way in: a JSON body, a query string, the headers, and the four different refusals a body extractor can produce before a handler runs. On the way out: a status, a header and a body in a tuple, a redirect, and the `impl IntoResponse` return type. It ends with the rule every axum program meets once — the body extractor has to be the last argument — and the attribute that says so in words."
+summary: "A handler's arguments are extractors and its return type is a response, and this lesson works through both. On the way in: a JSON body, a query string, the headers, and the four different refusals a body extractor can produce before a handler runs. On the way out: a status, a header and a body in a tuple, a redirect, and the `impl IntoResponse` return type. It ends with the rule every axum program meets once (the body extractor has to be the last argument) and the attribute that says so in words."
 minutes: 50
 objectives:
   - "Take a JSON body with the `Json` extractor, and a query string with `Query`"
@@ -36,7 +36,7 @@ resources:
 
 ## A body, as a type
 
-The last lesson took input out of the path. Everything else a request carries — its body, its query string, its headers — comes the same way: one argument per piece, each a type that knows how to find itself.
+The last lesson took input out of the path. Everything else a request carries (its body, its query string, its headers) comes the same way: one argument per piece, each a type that knows how to find itself.
 
 The one most services start with is `Json`, which is both an extractor and a response. As an argument it reads the body and deserialises it; as a return value it serialises and sets the content type.
 
@@ -136,7 +136,7 @@ Failed to deserialize the JSON body into the target type: text: invalid type: in
 
 - **415 Unsupported Media Type**: no `content-type: application/json`. `Json` checks the header before it reads a byte, so a client that sends JSON without saying so is refused by the extractor.
 - **400 Bad Request**: the content type was right and the bytes are not JSON. The message names the column where the parse gave up.
-- **422 Unprocessable Entity**: valid JSON, but not this type — a field the type requires is missing. The distinction is worth keeping: 400 means the client's JSON is broken, 422 means it is fine JSON and the wrong shape.
+- **422 Unprocessable Entity**: valid JSON, but not this type, a field the type requires is missing. The distinction is worth keeping: 400 means the client's JSON is broken, 422 means it is fine JSON and the wrong shape.
 - **422** again for a field of the wrong type, with serde naming the field, what it found and what it wanted.
 
 All four are the extractor's answers, not the handler's. The handler has one job, and `NewPaste` arrives already correct.
@@ -169,7 +169,7 @@ A query parameter that the type does not mention is ignored, which is what makes
 
 ## The body extractor has to be last
 
-Extractors come in two kinds. Most of them read the parts of a request — the method, the path, the headers — and any number of those can be arguments, in any order. One of them consumes the body, and the body can only be read once, so it has to be the last argument. Put it anywhere else and the function stops being a handler:
+Extractors come in two kinds. Most of them read the parts of a request (the method, the path, the headers) and any number of those can be arguments, in any order. One of them consumes the body, and the body can only be read once, so it has to be the last argument. Put it anywhere else and the function stops being a handler:
 
 ```console runnable
 $ cargo build 2>&1 | head -13
@@ -249,7 +249,7 @@ date: Sat, 17 Oct 2026 02:58:46 GMT
 - `impl IntoResponse` as a return type says only that this returns something that is a response. It keeps a tuple of three parts out of the signature, and it is what most handlers end up written as.
 - `Redirect` is a response type of its own. `Redirect::to` is 303 See Other, the one to use after a POST; `Redirect::permanent` is 308 and `Redirect::temporary` is 307.
 
-The rule behind all of it: a handler's return type is turned into a response by `IntoResponse`, and tuples, statuses, strings, `Json` and `Redirect` all implement it. The next lesson gives the service something to answer with — state that outlives a single request.
+The rule behind all of it: a handler's return type is turned into a response by `IntoResponse`, and tuples, statuses, strings, `Json` and `Redirect` all implement it. The next lesson gives the service something to answer with: state that outlives a single request.
 
 ## Check yourself
 
@@ -323,7 +323,7 @@ explain: "`HeaderMap` hands over the headers as they arrived and leaves every de
 id: redirect-after-post
 question: "A handler answers a POST with `Redirect::to`. What status goes out?"
 options:
-  - text: "303 See Other, the one meant for after a POST — `permanent` is 308 and `temporary` is 307"
+  - text: "303 See Other, the one meant for after a POST: `permanent` is 308 and `temporary` is 307"
     correct: true
   - text: "301 Moved Permanently"
     correct: false
@@ -346,7 +346,7 @@ goal: |
   - a `location` header of `/p/1`,
   - and the JSON object `{"id":1,"title":"…","bytes":N}`, where `title` is the one that was sent or `untitled` when none was, and `bytes` is the length of `text` in bytes.
 
-  Everything the extractor refuses on its own — the missing content type, the broken JSON, the missing field — stays its business: do not check for any of them yourself.
+  Everything the extractor refuses on its own (the missing content type, the broken JSON, the missing field) stays its business: do not check for any of them yourself.
 hints:
   - "Two structs: one deriving `Deserialize` for what arrives, one deriving `Serialize` for what goes back."
   - "`(StatusCode::CREATED, [(header::LOCATION, \"/p/1\")], Json(answer))` is a status, a header and a body in one tuple."

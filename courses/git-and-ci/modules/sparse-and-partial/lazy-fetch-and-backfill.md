@@ -33,7 +33,7 @@ resources:
 
 The previous lesson left a partial clone that was missing ten blobs and a warning that the missing objects are a cost rather than an error. This lesson is that cost: what triggers it, what it looks like on the wire, how many round trips an everyday command spends, and how to pay it all at once instead.
 
-The lab has a larger repository — eight commits, twelve paths, twenty-one blobs, because several files were rewritten more than once — on a server that is willing to filter.
+The lab has a larger repository (eight commits, twelve paths, twenty-one blobs, because several files were rewritten more than once) on a server that is willing to filter.
 
 ```console runnable
 $ cd ~/lab/sparse-and-partial/backfill
@@ -92,7 +92,7 @@ $ git rev-list --objects --all --missing=print-info | grep "^?"
 ?e6d413f5a93b3a71176861971f4a1d558162057b path=bakery/ovens.md type=blob
 ```
 
-Eight older versions of six files. `yard/gate.md` and `yard/open.md` have earlier versions because the sixth and seventh commits added lines to them; `docs/handbook.md` appears once for the same reason. The path is the one Git happened to reach the object by during the walk, not a claim that the object belongs only there — a blob shared by two files is listed under the first path that reaches it.
+Eight older versions of six files. `yard/gate.md` and `yard/open.md` have earlier versions because the sixth and seventh commits added lines to them; `docs/handbook.md` appears once for the same reason. The path is the one Git happened to reach the object by during the walk, not a claim that the object belongs only there. A blob shared by two files is listed under the first path that reaches it.
 
 ## One fetch
 
@@ -130,7 +130,7 @@ $ git rev-list --objects --all --missing=print | grep -c "^?"
 6
 ```
 
-Three lines of substance. `filter blob:none` is the clone's recorded filter, sent again so the server does not helpfully include anything else. `want <id>` is the object, named by id — the client knows the id from the tree it already has, which is why a lazy fetch needs no search. `done` ends the negotiation immediately: there is nothing to negotiate, because this is not a history fetch and the client is not asking for anything reachable.
+Three lines of substance. `filter blob:none` is the clone's recorded filter, sent again so the server does not helpfully include anything else. `want <id>` is the object, named by id (the client knows the id from the tree it already has, which is why a lazy fetch needs no search). `done` ends the negotiation immediately: there is nothing to negotiate, because this is not a history fetch and the client is not asking for anything reachable.
 
 The timestamps at the start of each line are the trace's own, so yours will differ. Everything after `packet:` is the protocol.
 
@@ -154,9 +154,9 @@ $ git rev-list --objects --all --missing=print | grep -c "^?"
 3
 ```
 
-`git log -p -- docs` printed sixty-nine lines of patch, and to do it Git fetched three blobs in three separate round trips — four packs became seven. Each of those was a complete request and response: connect, advertise capabilities, want, done, receive a pack of one object, index it.
+`git log -p -- docs` printed sixty-nine lines of patch, and to do it Git fetched three blobs in three separate round trips. Four packs became seven. Each of those was a complete request and response: connect, advertise capabilities, want, done, receive a pack of one object, index it.
 
-Three is nothing. The same command over a repository with ten years of history in a directory of five hundred files is five thousand round trips, each one a few hundred milliseconds away, and the command does not finish inside a working day. This is the failure mode of partial clones in practice, and it arrives without warning in the middle of something routine — a `git blame` over an old file, a rebase across a year of commits, a bisect.
+Three is nothing. The same command over a repository with ten years of history in a directory of five hundred files is five thousand round trips, each one a few hundred milliseconds away, and the command does not finish inside a working day. This is the failure mode of partial clones in practice, and it arrives without warning in the middle of something routine: a `git blame` over an old file, a rebase across a year of commits, a bisect.
 
 ## Filling it in one request
 
@@ -180,7 +180,7 @@ in-pack: 50
 packs: 3
 ```
 
-Eight missing before, none after, and one new pack. The clone now holds all fifty objects and is, in content, a full clone — but it is still configured as a partial one, so anything fetched later follows the same filter.
+Eight missing before, none after, and one new pack. The clone now holds all fifty objects and is, in content, a full clone, but it is still configured as a partial one, so anything fetched later follows the same filter.
 
 Notice `git backfill` printed nothing. It is not a chatty command, and on a repository where it has real work to do it is the only thing running for a long time.
 
@@ -200,7 +200,7 @@ $ grep -c "fetch> want" oneshot.log
 8
 ```
 
-One request, eight wants. The default batch size is large enough — fifty thousand objects — that a repository this size is a single conversation.
+One request, eight wants. The default batch size is large enough (fifty thousand objects) that a repository this size is a single conversation.
 
 `--min-batch-size` lowers it, which splits the work.
 
@@ -263,7 +263,7 @@ $ git rev-list --objects --all --missing=print-info | grep "^?" | sed "s/^.\{41\
       1  path=bakery/buns.md type=blob
 ```
 
-Two objects fetched, fifteen left. The two were the older versions of `yard/open.md` and `yard/gate.md` — the history of what is in the cone. Everything still missing is under `bakery`, `docs` or `tools`, which this working copy does not have on disk and this user has not asked for.
+Two objects fetched, fifteen left. The two were the older versions of `yard/open.md` and `yard/gate.md`, the history of what is in the cone. Everything still missing is under `bakery`, `docs` or `tools`, which this working copy does not have on disk and this user has not asked for.
 
 That is the combination worth remembering: a sparse checkout to bound the disk, a partial clone to bound the download, and `git backfill --sparse` to make the history of the part you work on local, so that `git log -p` and `git blame` inside your own directory never touch the network again.
 
@@ -282,7 +282,7 @@ packs: 5
 
 ## Tidying up
 
-Nineteen fetches leave nineteen packs. Packs are cheap to have and expensive to have many of — every object lookup consults every index — so a clone that has been backfilled piecemeal is worth repacking.
+Nineteen fetches leave nineteen packs. Packs are cheap to have and expensive to have many of (every object lookup consults every index), so a clone that has been backfilled piecemeal is worth repacking.
 
 ```console runnable
 $ git repack -ad
@@ -306,7 +306,7 @@ true
 
 One pack, fifty objects, and the `.promisor` marker is still there: `git repack` knows that objects which came from a promisor remote must stay in a promisor pack, because they are allowed to reference objects this repository does not have. Mixing them into an ordinary pack would make every one of those references a corruption as far as `git fsck` is concerned.
 
-`git fsck` is silent, which is what a sound repository looks like. The remote is still marked as a promisor, so this clone will go on behaving like a partial clone — filtering future fetches, and lazily fetching anything a later `git fetch` leaves out.
+`git fsck` is silent, which is what a sound repository looks like. The remote is still marked as a promisor, so this clone will go on behaving like a partial clone, filtering future fetches, and lazily fetching anything a later `git fetch` leaves out.
 
 ## Where that leaves the lab
 
@@ -344,7 +344,7 @@ title: Fetch one old blob and nothing else
 goal: |
   Work in `~/lab/sparse-and-partial/onefetch`. It holds a `blob:none` clone in `mine`, with eight objects missing.
 
-  Make the first version of `yard/open.md` — the one the second commit recorded, before the compost line was added — present in the clone, without fetching any of the other seven.
+  Make the first version of `yard/open.md` (the one the second commit recorded, before the compost line was added) present in the clone, without fetching any of the other seven.
 hints:
   - 'Reading the content is enough: `git show <commit>:<path>`.'
   - '`git log --oneline -- yard/open.md` finds the commits that touched it.'
@@ -509,7 +509,7 @@ options:
   - text: "`git show HEAD~6:yard/open.md`"
   - text: "`git blame docs/handbook.md`"
 explain: |
-  Which commits touched a path is a question about trees, and the trees all came with the clone. The other three need file contents: a patch needs both sides of every change, showing an old version needs that version, and blame needs every version of the file along the history it walks. The checked-out versions are already local — it is the older ones that cost.
+  Which commits touched a path is a question about trees, and the trees all came with the clone. The other three need file contents: a patch needs both sides of every change, showing an old version needs that version, and blame needs every version of the file along the history it walks. The checked-out versions are already local: it is the older ones that cost.
 ```
 
 ```quiz
@@ -522,7 +522,7 @@ options:
   - text: "Fewer objects downloaded in total"
   - text: "A smaller repository, because small packs compress better"
 explain: |
-  The same eight objects were asked for either way — the trace counts eight wants in both runs. More requests means more round trips and more packs, which is worse until a request fails: a dropped connection loses one small batch instead of the whole transfer. That is the trade, and it is the reason the flag exists rather than a tuning knob worth turning by default.
+  The same eight objects were asked for either way: the trace counts eight wants in both runs. More requests means more round trips and more packs, which is worse until a request fails: a dropped connection loses one small batch instead of the whole transfer. That is the trade, and it is the reason the flag exists rather than a tuning knob worth turning by default.
 ```
 
 ```quiz
@@ -535,7 +535,7 @@ options:
     correct: true
   - text: "Nothing, because the checkout already fetched what it needed"
 explain: |
-  The checkout already has the current versions — it needed them to write the files. What `--sparse` adds is the rest of the history of those same paths, which is what `git log -p`, `git blame` and `git bisect` reach for. Everything outside the cone stays on the server, which is the point: the download is bounded by the part of the tree this working copy actually uses.
+  The checkout already has the current versions: it needed them to write the files. What `--sparse` adds is the rest of the history of those same paths, which is what `git log -p`, `git blame` and `git bisect` reach for. Everything outside the cone stays on the server, which is the point: the download is bounded by the part of the tree this working copy actually uses.
 ```
 
 ```quiz

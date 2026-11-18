@@ -107,7 +107,7 @@ To file:///home/learner/lab/remotes-and-collaboration/proposal/yard.git
    e709e20..eb761eb  main -> main
 ```
 
-The reviewer fetches and sees the new branch as `origin/specials` — remote-tracking refs are created for every branch the server has, not only the one you are on.
+The reviewer fetches and sees the new branch as `origin/specials`: remote-tracking refs are created for every branch the server has, not only the one you are on.
 
 Then they commit something of their own to `main` and push it. This is the ordinary case, not an awkward one: between opening a proposal and reviewing it, the branch it was cut from usually moves.
 
@@ -207,9 +207,9 @@ Switched to branch 'main'
 Your branch is up to date with 'origin/main'.
 ```
 
-`git switch --orphan reviews` starts a branch with no parent and no files — the working directory is emptied, which `ls` and `git status --short` both confirm. The first commit on it is a root commit, as `(root-commit)` in the output says, so these notes share no history with the code and will never turn up in a merge of it.
+`git switch --orphan reviews` starts a branch with no parent and no files. The working directory is emptied, which `ls` and `git status --short` both confirm. The first commit on it is a root commit, as `(root-commit)` in the output says, so these notes share no history with the code and will never turn up in a merge of it.
 
-Then it is pushed like any other branch. Review comments in a repository are an old practice and a limited one — they have no threading, no line anchors and no notifications — but they are versioned, they clone with the project, and nobody can lose them.
+Then it is pushed like any other branch. Review comments in a repository are an old practice and a limited one: they have no threading, no line anchors and no notifications, but they are versioned, they clone with the project, and nobody can lose them.
 
 ## The author responds
 
@@ -234,7 +234,7 @@ Review of specials
 - Everything else reads well.
 ```
 
-The author fetches, sees `origin/reviews` appear, and reads the file with `git show origin/reviews:reviews/specials.md`. That syntax — a ref, a colon, a path — reads a file out of a commit without checking anything out, and it works on any ref, including a remote-tracking one.
+The author fetches, sees `origin/reviews` appear, and reads the file with `git show origin/reviews:reviews/specials.md`. That syntax (a ref, a colon, a path) reads a file out of a commit without checking anything out, and it works on any ref, including a remote-tracking one.
 
 ```console runnable
 $ git switch specials
@@ -254,7 +254,7 @@ To file:///home/learner/lab/remotes-and-collaboration/proposal/yard.git
 
 The requested change is an ordinary commit on the topic branch, pushed with a plain `git push`, because the branch already has an upstream. The push is a fast-forward: `adaa5bd..736f9ff`.
 
-Adding a commit is the simplest way to answer a review and the easiest to re-read, because the reviewer can look at just the new commit. Rewriting the branch instead — amending, squashing, force-pushing — is the subject of a later lesson in this module, along with what it costs the reviewer.
+Adding a commit is the simplest way to answer a review and the easiest to re-read, because the reviewer can look at just the new commit. Rewriting the branch instead (amending, squashing, force-pushing) is the subject of a later lesson in this module, along with what it costs the reviewer.
 
 ## Re-reading after the update
 
@@ -310,7 +310,7 @@ To file:///home/learner/lab/remotes-and-collaboration/proposal/yard.git
    eb761eb..e2ec886  main -> main
 ```
 
-`git merge --no-ff origin/specials` is the integration. `--no-ff` forces a merge commit even where a fast-forward would have been possible, which keeps the proposal visible as a group of commits with a merge that names it — this is what a hosting service's Create a merge commit button does.
+`git merge --no-ff origin/specials` is the integration. `--no-ff` forces a merge commit even where a fast-forward would have been possible, which keeps the proposal visible as a group of commits with a merge that names it. This is what a hosting service's Create a merge commit button does.
 
 A fast-forward would have been impossible here anyway, since `main` has the delivery window commit. `--no-ff` matters on the days when the base has not moved, and asking for it every time is what makes the history consistent.
 
@@ -450,7 +450,7 @@ goal: |
 
   Working in the `night` clone, write two files into `~/lab/remotes-and-collaboration/proposed-work`:
 
-  `added.txt`, holding the names of the files the branch changes relative to where it forked from `main`, one per line — the list a pull request would show — and `base.txt`, holding the full id of the commit that comparison is measured from.
+  `added.txt`, holding the names of the files the branch changes relative to where it forked from `main`, one per line (the list a pull request would show) and `base.txt`, holding the full id of the commit that comparison is measured from.
 
   Take both from Git rather than typing them out.
 hints:
@@ -528,7 +528,7 @@ title: Answer the review and push the update
 goal: |
   In `~/lab/remotes-and-collaboration/after-review` the reviewer has pushed a `reviews` branch holding their notes on the `specials` branch.
 
-  In the `day` clone, read the review, make the change it asks for as a new commit on `specials` — one more line at the end of `specials.md`, reading `Thursday: seeded` — with the message `Add Thursday to the specials`, and push it.
+  In the `day` clone, read the review, make the change it asks for as a new commit on `specials` (one more line at the end of `specials.md`, reading `Thursday: seeded`) with the message `Add Thursday to the specials`, and push it.
 
   Do not rewrite the two commits that are already there, and do not touch `main`.
 hints:

@@ -325,7 +325,7 @@ path+file:///home/learner/lab/atelier/easel#0.1.0 ['sy_palette']
 sparse+http://127.0.0.1:3500/index/#sy-palette@1.1.0 []
 ```
 
-- `--format-version 1` is the format of the JSON, and 1 is "the only possible value". "The format is stable and versioned. When calling cargo metadata, you should pass --format-version flag explicitly to avoid forward incompatibility hazard." If Cargo ever changes the format in a way that breaks tools, it will be version 2, and a tool that asked for 1 keeps getting 1. New fields can appear in version 1: "Adding new fields — New fields will be added when needed."
+- `--format-version 1` is the format of the JSON, and 1 is "the only possible value". "The format is stable and versioned. When calling cargo metadata, you should pass --format-version flag explicitly to avoid forward incompatibility hazard." If Cargo ever changes the format in a way that breaks tools, it will be version 2, and a tool that asked for 1 keeps getting 1. New fields can appear in version 1: "Adding new fields. New fields will be added when needed."
 - `--no-deps` lists only the workspace's own packages, and doesn't resolve their dependencies: "Output information only about the workspace members and don’t fetch dependencies." Here that's `easel`. `python3 -m json.tool` printed the JSON indented.
 - `"id": "path+file:///home/learner/lab/atelier/easel#0.1.0"` is the package's ID: where it comes from, `path+file://` and the folder, then `#` and the version. Every package in the output is named by its ID. `"source": null` means a local package.
 - `dependencies` holds the dependencies as `Cargo.toml` states them: `"req": "^1"` is the requirement `1`, written as the caret requirement it is. `"kind": null` is "a normal dependency", from `[dependencies]`, where `"dev"` and `"build"` are the other two. `source` and `registry` are `sy`'s index. "Each package definition is intended to be an unaltered reproduction of the information within Cargo.toml": there's no `1.1.0` here.
@@ -523,7 +523,7 @@ options:
   - text: "Without it, `cargo metadata` prints nothing"
     why: "It prints JSON either way. The flag pins the format: \"you should pass --format-version flag explicitly to avoid forward incompatibility hazard.\""
   - text: "It makes the output smaller, with only version 1's fields"
-    why: "Version 1 gets new fields when Cargo needs them: \"Adding new fields — New fields will be added when needed.\" A tool ignores the fields it doesn't know."
+    why: "Version 1 gets new fields when Cargo needs them: \"New fields will be added when needed.\" A tool ignores the fields it doesn't know."
 explain: "\"The format is stable and versioned.\" 1 is the only version so far."
 ```
 

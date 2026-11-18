@@ -125,9 +125,9 @@ index a731834..3b6937f 100644
 
 `git cat-file -t refs/stash` confirms the type: a commit. `git cat-file -p` prints it raw, and it has three `parent` lines, which no ordinary commit ever has.
 
-The first parent, `refs/stash^1`, is `50c1f66 Add the oven list` — the commit you were sitting on when you stashed. The second, `refs/stash^2`, is a commit whose message reads `index on main: 50c1f66 Add the oven list`: it records what the index held. The third only exists because of `-u`, and its message reads `untracked files on main`; `git ls-tree` on it shows a tree with one entry, `night.md`. Without `-u` there is no third parent.
+The first parent, `refs/stash^1`, is `50c1f66 Add the oven list`: the commit you were sitting on when you stashed. The second, `refs/stash^2`, is a commit whose message reads `index on main: 50c1f66 Add the oven list`: it records what the index held. The third only exists because of `-u`, and its message reads `untracked files on main`; `git ls-tree` on it shows a tree with one entry, `night.md`. Without `-u` there is no third parent.
 
-The stash commit's own tree is the worktree as it was. So one commit holds three snapshots: where you were, what was staged, and what was untracked — which is why applying a stash can restore all three.
+The stash commit's own tree is the worktree as it was. So one commit holds three snapshots: where you were, what was staged, and what was untracked, which is why applying a stash can restore all three.
 
 `git stash show` defaults to a diff of the stash against its first parent, with `--stat` for the summary and `-p` for the patch. It reports only `yard.md`, because the untracked file is in the third parent and `git stash show` does not look there unless you ask it to with `-u`.
 
@@ -232,7 +232,7 @@ Night loaves: 20
 $ git stash list
 ```
 
-`git stash store` takes a commit and makes it the newest entry of the stash list, which means it writes `refs/stash` and appends to its reflog. `-m` sets the message; without it the entry is labelled as having been created by the command itself. There is no checking — `store` believes you that the commit is a stash — so give it a stash commit and not something else.
+`git stash store` takes a commit and makes it the newest entry of the stash list, which means it writes `refs/stash` and appends to its reflog. `-m` sets the message; without it the entry is labelled as having been created by the command itself. There is no checking (`store` believes you that the commit is a stash), so give it a stash commit and not something else.
 
 After that, the stash is an ordinary entry again. `git stash show --stat` works on it, and `git stash pop` applies it and drops it: `yard.md` is modified again, `night.md` is back as an untracked file, and the list is empty. The drop at the end of a pop is the same drop as before, so the commit is dangling again, which the next section uses.
 
@@ -329,11 +329,11 @@ A  night.md
 ?? draft.md
 ```
 
-`git ls-files -s` prints the index entry, including the blob id it points at, and running it before and after the second `git add` shows the entry switching from `38f9f7d` to `8692464`. Nothing else ever referred to `38f9f7d` — it was never in a commit — so it is dangling the moment the index entry changes, and `git fsck` says so.
+`git ls-files -s` prints the index entry, including the blob id it points at, and running it before and after the second `git add` shows the entry switching from `38f9f7d` to `8692464`. Nothing else ever referred to `38f9f7d` (it was never in a commit), so it is dangling the moment the index entry changes, and `git fsck` says so.
 
 `git cat-file` answers three questions about it: `-t` gives the type, `blob`; `-s` gives the size in bytes, `35`; `-p` prints the content, which is the three-line draft. Redirecting `-p` into a file is the recovery, and `git status --short` afterwards shows the index untouched with `A  night.md` and the recovered draft as a new untracked file.
 
-Two warnings about this one. The window is narrower than it looks: a blob that was never in a commit is unreachable from the moment it is replaced, so it starts ageing towards collection immediately. And `git add` is what saved you — content you edited and never added is in no object at all, and no amount of `fsck` will find it.
+Two warnings about this one. The window is narrower than it looks: a blob that was never in a commit is unreachable from the moment it is replaced, so it starts ageing towards collection immediately. And `git add` is what saved you: content you edited and never added is in no object at all, and no amount of `fsck` will find it.
 
 ## What --no-reflogs changes
 
@@ -411,7 +411,7 @@ dangling commit 834fa1d33de2fc9278bc8e289aff4f4dd1d87798
 dangling blob 38f9f7dd2b0c064d0b77952f69ef1ef23649ba2d
 ```
 
-`yard` is back to its two commits with the recovered `night.md` beside them, and `drafts` has one commit and two dangling objects left over from the experiments — the commit the reset abandoned and the draft blob that was overwritten.
+`yard` is back to its two commits with the recovered `night.md` beside them, and `drafts` has one commit and two dangling objects left over from the experiments: the commit the reset abandoned and the draft blob that was overwritten.
 
 ## What to remember
 
@@ -526,7 +526,7 @@ goal: |
 
   Only `night.md` is wanted. Write it back into the worktree with the content it had when it was stashed.
 
-  The change to `yard.md` must stay out of it, and the stash list must stay empty — do not store the stash and do not apply it.
+  The change to `yard.md` must stay out of it, and the stash list must stay empty: do not store the stash and do not apply it.
 hints:
   - 'The untracked files of a stash live in its third parent.'
   - 'git show <commit>:<path> prints one file out of one commit.'

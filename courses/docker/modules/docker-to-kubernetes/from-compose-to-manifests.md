@@ -253,7 +253,7 @@ $ kubectl diff -k . ; echo "exit $?"
 exit 0
 ```
 
-- `kubectl diff` sends the objects to the API server as a dry run and diffs the result against what runs. It writes both sides to temporary files and diffs those, which is why the header names paths under `/tmp` with random suffixes — they are not yours and they are gone when it returns.
+- `kubectl diff` sends the objects to the API server as a dry run and diffs the result against what runs. It writes both sides to temporary files and diffs those, which is why the header names paths under `/tmp` with random suffixes. They are not yours and they are gone when it returns.
 - The difference is shown **defaults included**: `progressDeadlineSeconds: 600` and `revisionHistoryLimit: 10` are in the context lines although no file mentions them, and that is the point of asking the server rather than reading YAML. The same applies to anything a mutating admission webhook would add.
 - It diffs more than the fields you set. `generation: 1` → `2` is the server telling you the spec would change at all, and the `last-applied-configuration` annotation carries the whole previous object as one JSON line, abbreviated above as `…`, which is what makes the diff of a large change long.
 - **The exit status is the answer**: `1` when something differs, `0` with no output when nothing does. A pipeline can gate on `kubectl diff -k . || echo "drift"` without parsing the text. Note that this reverses the usual meaning, so `set -e` in a script will abort on a difference, which is normally not what you want.

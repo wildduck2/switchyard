@@ -123,7 +123,7 @@ A step that echoes all three shows them being set and then read:
 [release/docker]   | imageid=sha256:6fec31888f36d656a00511491294724736dec517bd0545a6119d465ad377e30a
 ```
 
-In that run the two are the same string, because the build pushed an index and both names refer to it. Do not build anything on them being equal — `digest` is the one to pass to a deploy or a signature, since that is what it is documented to be.
+In that run the two are the same string, because the build pushed an index and both names refer to it. Do not build anything on them being equal: `digest` is the one to pass to a deploy or a signature, since that is what it is documented to be.
 
 ## What it builds from
 
@@ -285,7 +285,7 @@ $ docker container ls -a --filter name=buildx --format '{{.Names}}' | wc -l
 0
 ```
 
-None before, none after, and one in between — which matters on a self-hosted runner, where a builder left behind would hold its cache and its disk until something removed it.
+None before, none after, and one in between, which matters on a self-hosted runner, where a builder left behind would hold its cache and its disk until something removed it.
 
 The `call` input turns the same step into a check that publishes nothing. With a Dockerfile that has `FROM alpine:3.22 as build` and `ENV GREETING hello` in it:
 
@@ -299,7 +299,7 @@ $ echo $?
 1
 ```
 
-`call: check` fails the job on a warning, which `--call check` on the command line does not — there, `--check` is the flag that makes warnings fatal. The `::error::` is what puts the message on the run's summary page.
+`call: check` fails the job on a warning, which `--call check` on the command line does not: there, `--check` is the flag that makes warnings fatal. The `::error::` is what puts the message on the run's summary page.
 
 ```command
 id: act-secret

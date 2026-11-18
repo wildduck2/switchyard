@@ -1,7 +1,7 @@
 ---
 id: sparse-patterns-and-reapplication
 title: "Sparse patterns and reapplication"
-summary: "Cone mode selects directories; the older pattern mode selects anything a gitignore file could match. This lesson compares the two, then works through the situation sparse checkouts are genuinely awkward in — a merge that conflicts in a file the working tree does not have — and puts the tree back with reapply."
+summary: "Cone mode selects directories; the older pattern mode selects anything a gitignore file could match. This lesson compares the two, then works through the situation sparse checkouts are genuinely awkward in (a merge that conflicts in a file the working tree does not have) and puts the tree back with reapply."
 minutes: 90
 objectives:
   - "Watch a merge materialise paths that the sparse rules exclude"
@@ -53,7 +53,7 @@ How the yard runs, for new hands.
 Day shift keeps the keys.
 ```
 
-A fork, and a line each. Merging them will conflict — which would be unremarkable, except for what we are about to do to the working tree.
+A fork, and a line each. Merging them will conflict, which would be unremarkable, except for what we are about to do to the working tree.
 
 ```console runnable
 $ git sparse-checkout set yard
@@ -106,7 +106,7 @@ Git had no choice. A merge has to produce a result for every path both sides tou
 
 Two different things happened, and the status line for each is worth reading slowly.
 
-`bakery/ovens.md` merged cleanly — only the other branch changed it — so Git updated the index and left the file skipped. The status column says `M` in the first position, meaning staged, and the file is still not on disk. A staged change to a file you cannot see is a strange object, and it is exactly what a sparse checkout is for.
+`bakery/ovens.md` merged cleanly (only the other branch changed it), so Git updated the index and left the file skipped. The status column says `M` in the first position, meaning staged, and the file is still not on disk. A staged change to a file you cannot see is a strange object, and it is exactly what a sparse checkout is for.
 
 `docs/handbook.md` conflicted, so it had to be written out with markers for a human to fix.
 
@@ -132,7 +132,7 @@ After fixing the above paths, you may want to run `git sparse-checkout reapply`.
 
 `reapply` is the command that re-evaluates the rules and puts the tree back the way they describe. Here it declines, says exactly which path it left alone, and exits successfully.
 
-That is the right behaviour. Removing a file with an unresolved conflict in it would destroy work that exists nowhere else — the conflicted content is not in any commit.
+That is the right behaviour. Removing a file with an unresolved conflict in it would destroy work that exists nowhere else: the conflicted content is not in any commit.
 
 ## The refusal that catches everybody
 
@@ -181,7 +181,7 @@ docs
 yard
 ```
 
-The commit goes through, and `docs` is still on disk — nothing has removed it. A merge leaves the tree wide, and it stays that way until you ask for it back.
+The commit goes through, and `docs` is still on disk: nothing has removed it. A merge leaves the tree wide, and it stays that way until you ask for it back.
 
 ```console runnable
 $ git sparse-checkout reapply
@@ -242,7 +242,7 @@ open.md
 
 Here is what the restriction costs. These are gitignore patterns: `/*.md` takes the top-level Markdown files, `/yard/` takes the directory, and `!/yard/gate.md` then takes one file back out. Cone mode cannot express that last line at any price.
 
-The price of being able to is paid on every command that has to decide whether a path is in or out, because now each one has to be matched against the pattern list in order, last match winning. On a large repository that cost is the reason cone mode exists — and the reason the sparse index, in the next lesson, only works in cone mode.
+The price of being able to is paid on every command that has to decide whether a path is in or out, because now each one has to be matched against the pattern list in order, last match winning. On a large repository that cost is the reason cone mode exists, and the reason the sparse index, in the next lesson, only works in cone mode.
 
 ```console runnable
 $ git sparse-checkout set --cone yard
@@ -374,7 +374,7 @@ goal: |
 hints:
   - '`git sparse-checkout set --no-cone --stdin` reads one pattern per line.'
   - '`printf` with several arguments and one `%s\n` writes them as separate lines.'
-  - 'Raw patterns keep exactly what they name — no top-level files come along.'
+  - 'Raw patterns keep exactly what they name: no top-level files come along.'
 checks:
   - name: Only the two directories are on disk, and not the top-level file
     run: "ls /home/learner/lab/sparse-and-partial/listing/book"
@@ -406,7 +406,7 @@ solution: |
 id: patterns-exclude-one-file
 title: Keep a directory but leave one file out
 goal: |
-  In the lab, work in `book`. Using raw patterns, arrange a working tree that holds the top-level Markdown files and the `yard` directory — except for `yard/gate.md`, which must not be on disk.
+  In the lab, work in `book`. Using raw patterns, arrange a working tree that holds the top-level Markdown files and the `yard` directory, except for `yard/gate.md`, which must not be on disk.
 
   Use exactly three patterns, in this order: the top-level Markdown files, the directory, then the exclusion.
 hints:
@@ -453,7 +453,7 @@ options:
     correct: true
   - text: "Delete the file; it should not be there."
   - text: "Run `git sparse-checkout reapply` first, then stage it."
-explain: "The refusal is a guard, not a failure: it stops a tool from quietly recording changes to paths the rules say you are not working on. `--sparse` is the way to say it was deliberate. Reapply would not help — it leaves unmerged paths alone precisely so this content is not lost."
+explain: "The refusal is a guard, not a failure: it stops a tool from quietly recording changes to paths the rules say you are not working on. `--sparse` is the way to say it was deliberate. Reapply would not help: it leaves unmerged paths alone precisely so this content is not lost."
 ```
 
 ```quiz
@@ -465,7 +465,7 @@ options:
   - text: "A clean merge updates the index and leaves the file skipped; a conflicting one is written out to disk so it can be resolved."
     correct: true
   - text: "The merge writes every path it touches to disk, conflicting or not."
-explain: "Only the conflict forces a file onto the disk, because a conflict needs a human and a human needs the file. The clean merge in the same operation stays staged and invisible — a change to a file that is not on disk."
+explain: "Only the conflict forces a file onto the disk, because a conflict needs a human and a human needs the file. The clean merge in the same operation stays staged and invisible: a change to a file that is not on disk."
 ```
 
 ```quiz
@@ -489,5 +489,5 @@ options:
   - text: "Exclude a single file from a directory that is otherwise kept."
     correct: true
   - text: "Keep the files at the top level of the repository."
-explain: "Cone mode selects whole directories and always keeps the top-level files, which is what lets Git decide membership by walking directories. Raw patterns are gitignore patterns with negations, matched in order against every path — more expressive, and more expensive on every command that has to ask."
+explain: "Cone mode selects whole directories and always keeps the top-level files, which is what lets Git decide membership by walking directories. Raw patterns are gitignore patterns with negations, matched in order against every path: more expressive, and more expensive on every command that has to ask."
 ```

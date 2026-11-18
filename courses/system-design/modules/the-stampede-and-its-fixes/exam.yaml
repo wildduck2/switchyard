@@ -1,0 +1,537 @@
+id: the-stampede-and-its-fixes-exam
+title: "[[the-stampede-and-its-fixes]] exam: The stampede and its fixes"
+intro: |
+  This module's lessons reproduce a thundering herd when one hot key expires, then kill it two ways:
+  request coalescing elects one leader so the backend is called once, and stale-while-revalidate serves
+  the old value while a background job refreshes it. The practical part rebuilds the Redis cache lab to
+  fire a twenty-wide herd, coalesce it into a single backend call, and measure the latency the stale
+  path saves.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what-is-herd
+    question: 'What is a thundering herd (cache stampede)?'
+    options:
+      - text: 'A single hot key expires, and every concurrent request for it misses at the same moment and falls through to the backend together, turning one expiry into a burst of identical backend calls'
+        correct: true
+      - 'The cache runs out of memory and evicts every key at once, so all traffic hits the backend'
+      - 'The backend crashes and all requests retry simultaneously, overwhelming the cache'
+      - 'Many different keys expire at slightly different times, spreading load evenly over the backend'
+    explain: 'The stampede is about one key. While a hot key is cached the backend is idle for it; the instant it expires, every request that would have hit becomes a miss, and because the recompute takes time the key stays absent long enough for many concurrent requests to miss and all call the backend. One expiry becomes N simultaneous, identical calls.'
+
+  - id: e-worst-moment
+    question: 'Why is a stampede especially dangerous, beyond being a simple traffic spike?'
+    options:
+      - text: 'The backend is sized for the miss rate, not the request rate, so the herd can overload it; an overloaded backend recomputes more slowly, which keeps the key absent longer and lets even more requests pile on -- a self-feeding loop'
+        correct: true
+      - 'The cache permanently loses the key after a stampede, so the backend is hit forever'
+      - 'Stampedes only happen to cold keys nobody wants, so the work is always wasted'
+      - 'The backend returns errors that poison the cache with bad values'
+    explain: 'A cache lets you provision the backend for the trickle of misses, not the flood of requests. A stampede violates that all at once, and the overload is self-reinforcing: slower recomputes mean a longer window with the key absent, which means more misses and more load, which slows recomputes further -- the cascading-failure pattern a hot-key expiry classically triggers.'
+
+  - id: e-herd-size
+    question: 'A key receives 5,000 requests per second, and recomputing its value takes 200 ms. Roughly how big is the herd when it expires, and what are the two levers on that size?'
+    options:
+      - text: 'About 1,000 requests (5,000/s times 0.2 s); the levers are the request rate for the key and the backend''s recompute latency, since every request arriving while the key is absent misses'
+        correct: true
+      - 'Exactly 5,000, because the herd is always one second of traffic regardless of recompute time'
+      - 'About 200, because the herd size equals the recompute latency in milliseconds'
+      - 'Unbounded, because once a stampede starts the key can never be repopulated'
+    explain: 'The key is absent from the moment it expires until the first recompute writes it back -- a window equal to the recompute latency -- and every request in that window misses and calls the backend. So the herd is request rate times window: 5,000/s times 0.2 s is about 1,000. A faster backend shrinks the window; a lower request rate shrinks the herd.'
+
+  - id: e-herd-waste
+    question: 'Even when the backend survives the herd, why is the herd still pure waste?'
+    options:
+      - text: 'Every request in the herd computes the same value, so you do N times the work to produce one answer and discard N-1 of the results, and that wasted work is load'
+        correct: true
+      - 'The herd corrupts the cached value, so the result has to be recomputed again afterward'
+      - 'The herd fills the cache with duplicate copies of the key, wasting memory'
+      - 'The herd resets the TTL on every other key, forcing them all to refetch too'
+    explain: 'A thousand requests that all miss the same key all compute the identical value. You did a thousand times the work for one answer and threw nine hundred and ninety-nine away, paying for all of them in load. The herd is correctness-neutral but capacity-destroying -- the fix is to make one request do the work and the rest reuse it.'
+
+  - id: e-high-hit-rate
+    question: 'Why does a higher hit rate make a stampede worse rather than safer?'
+    options:
+      - text: 'A 99.9% hit rate means the backend is hidden from 99.9% of traffic, which is exactly how much load is waiting to be released when the hot key drops out -- the better the hit rate, the more there is to release in one burst'
+        correct: true
+      - 'A higher hit rate means a shorter TTL, which makes keys expire more often'
+      - 'A higher hit rate means the cache is larger, so it evicts more keys at once'
+      - 'A higher hit rate has no effect on stampede size; the two are unrelated'
+    explain: 'The cache''s success is what sets the trap: the more traffic it hides from the backend, the more there is to unleash the moment a hot key expires. A high hit rate makes the common case cheap and the stampede case worse, which is a reason to handle expiry deliberately, not a reason to stop worrying.'
+
+  - id: e-herd-capture
+    question: 'Why does the herd task capture the counter with cap and assert with assert-evidence rather than having a check watch the burst live?'
+    options:
+      - text: 'Whether any individual reader misses depends on the exact timing of its cache check relative to the expiry and recompute, so a live check would grade on scheduling luck; capturing the final count makes a stable record of the invariant that one expiry caused N calls'
+        correct: true
+      - 'assert-evidence is the only command permitted to read a Redis counter'
+      - 'cap slows the readers down so the herd is easier to observe'
+      - 'Checks cannot run docker, so the count must be captured first'
+    explain: 'The burst is transient and timing-dependent, so observing it live races the schedule and passes or fails nondeterministically. The evidence contract separates reproducing the race from asserting its result: fire the herd, let it settle, capture the count while it is fixed, then assert the stable invariant that twenty readers made twenty backend calls.'
+
+  - id: e-what-is-coalescing
+    question: 'What does request coalescing (single-flight) do to a thundering herd?'
+    options:
+      - text: 'It lets one request compute the value while the rest wait for and reuse its result, so N concurrent misses become one backend call no matter how many readers pile in'
+        correct: true
+      - 'It spreads the N requests evenly over time so the backend sees them one per second'
+      - 'It drops all but one of the requests and returns an error to the rest'
+      - 'It makes the cache compute the value itself so the backend is never called'
+    explain: 'The herd is N requests computing the same value at once, so only one needs to do the work. Coalescing elects one leader to call the backend and makes the other N-1 followers wait for the key it produces and reuse it. The backend''s load becomes one recompute per expiry, independent of the request rate -- the inverse of the stampede.'
+
+  - id: e-set-nx-election
+    question: 'The coalesced read uses `SET key:lock 1 NX EX 10` on a miss. What property of that command makes it the right tool for electing a leader?'
+    options:
+      - text: 'NX sets the key only if it does not already exist, and Redis executes it atomically, so of many simultaneous attempts exactly one returns OK and becomes the leader while the rest get nil'
+        correct: true
+      - 'EX 10 guarantees the backend call finishes within ten seconds, so every reader can rely on the key appearing'
+      - 'SET always overwrites, so the last reader to run wins and does the work'
+      - 'NX makes the command run on every Redis replica, so the lock is globally consistent'
+    explain: 'Election needs exactly one winner among many contenders, and atomic set-if-absent gives precisely that: Redis serialises the NX attempts so one succeeds with OK and the rest see the key set and return nil. The winner is the leader and runs the backend call; the losers become followers and wait.'
+
+  - id: e-lock-ttl-why
+    question: 'Why does the coalescing lock carry a TTL (EX 10)?'
+    options:
+      - text: 'So a leader that crashes mid-recompute cannot hold the lock forever and wedge the key; the TTL lets a dead leader''s lock expire so the next miss can elect a replacement leader'
+        correct: true
+      - 'To make the leader finish faster, since the recompute is cancelled when the TTL fires'
+      - 'Purely to save memory, since the lock key would otherwise live forever'
+      - 'So followers can read the lock value to learn the computed result directly'
+    explain: 'Without a TTL, a leader that dies after taking the lock but before populating the key leaves the lock held forever: followers time out empty and no new leader is elected, so the key is wedged. The TTL lets the dead leader''s lock self-release so the next miss re-elects. You trade a permanent deadlock for a bounded stall.'
+
+  - id: e-lock-ttl-choose
+    question: 'How should the coalescing lock''s TTL be chosen, and why not from the average recompute time?'
+    options:
+      - text: 'From the recompute''s tail (p99 or worse) with a margin: longer than the slowest legitimate recompute so a slow-but-alive leader keeps its lock, yet short enough that a dead leader does not stall followers for long'
+        correct: true
+      - 'From the average recompute time, since most recomputes finish near the average'
+      - 'As short as possible, so a crashed leader is replaced instantly'
+      - 'As long as possible, so a slow leader never loses its lock'
+    explain: 'Averages hide the tail, and the slow recomputes are what matter: a TTL shorter than a legitimate slow recompute expires while the leader is still working, a second reader wins a fresh lock, and both hit the backend -- a partial stampede. Choose it from the tail latency so only a genuinely dead leader ever loses its lock.'
+
+  - id: e-coalescing-cost
+    question: 'What does coalescing move rather than remove, compared with the naive herd?'
+    options:
+      - text: 'It converts a burst of backend load into a burst of followers blocked on one recompute; they would have waited anyway, but now a slow or hung leader stalls everyone waiting on that key'
+        correct: true
+      - 'It removes all waiting entirely, so no reader ever blocks under any circumstances'
+      - 'It moves the work to the followers, who each recompute a share of the value'
+      - 'It eliminates the need for a backend, since the leader''s result is permanent'
+    explain: 'Coalescing adds no latency in the common case -- each follower waits roughly the recompute time it would have spent running the recompute itself. What it changes is coupling: the followers now share the leader''s fate, so a leader whose recompute hangs stalls every reader waiting on that key, where before each request was independent.'
+
+  - id: e-in-process-coalescing
+    question: 'Why is in-process single-flight (like Go''s singleflight) not enough to protect a shared backend across a fleet of app servers?'
+    options:
+      - text: 'In-process coalescing collapses duplicate calls within one process, but across a fleet every server can elect its own leader, so a hot key still stampedes the backend with one call per server; cross-process coalescing needs a shared lock all servers contend on'
+        correct: true
+      - 'In-process coalescing is slower than a shared lock, so it cannot keep up with the request rate'
+      - 'In-process coalescing drops requests, so it loses data across servers'
+      - 'In-process coalescing only works for reads, not for cache misses'
+    explain: 'A per-process map collapses duplicates within one process, which suffices when each key''s traffic lands on one server. Across many servers, each elects its own leader and the backend sees one call per server -- a smaller but real stampede. To coalesce across processes you need a shared lock (a Redis SET NX) that all servers contend on.'
+
+  - id: e-follower-no-fallback
+    question: 'In the coalesced read, why must a follower that lost the lock election not fall back to calling the backend itself?'
+    options:
+      - text: 'If a follower calls the backend on a lost election the herd is back; its job is to wait for the leader''s result, and it should proceed to the backend only after the lock has expired and the key is still absent, meaning the leader failed'
+        correct: true
+      - 'A follower cannot reach the backend, because only the leader holds the network connection'
+      - 'A follower calling the backend would corrupt the leader''s in-flight computation'
+      - 'A follower is forbidden by Redis from issuing any command while a lock is held'
+    explain: 'The whole point is that one request does the work. If every loser falls back to the backend, you have recreated the stampede. The follower waits for the key the leader produces; the only time it should proceed is after the lock expired with the key still absent, which signals a failed leader and a needed re-election.'
+
+  - id: e-swr-two-horizons
+    question: 'What are the two horizons in stale-while-revalidate, and what happens in each region?'
+    options:
+      - text: 'Fresh (serve and do nothing) and stale (serve the old value immediately while refreshing in the background); only past the stale horizon, when the value is truly gone, must a reader block on a cold rebuild'
+        correct: true
+      - 'Read and write; reads serve the value and writes trigger a refresh'
+      - 'Hot and cold; hot keys are served from memory and cold keys from disk'
+      - 'Local and remote; local caches serve stale and remote caches serve fresh'
+    explain: 'The scheme splits one expiry into two. Within the fresh horizon the value is served with no extra work. Between fresh and the stale horizon it is still good enough, so the reader gets it immediately and a background refresh is kicked off for the next reader. Only past the stale horizon, with nothing cached, does a reader wait on a synchronous rebuild.'
+
+  - id: e-swr-why-fast
+    question: 'The cold miss took about 1000 ms and the stale hit a few milliseconds. Why is the stale hit so much faster?'
+    options:
+      - text: 'The stale hit serves the value already in the cache and returns before the refresh runs; the recompute happens in a background job the reader does not wait for, so only the cold miss blocks on the backend'
+        correct: true
+      - 'The stale value is stored in a faster Redis data type than the fresh value'
+      - 'The background refresh is cancelled, so no recompute ever happens on a stale hit'
+      - 'The stale hit skips Redis entirely and reads from the reader''s local memory'
+    explain: 'Stale-while-revalidate moves the recompute off the read path. On a stale hit the reader finds the value present, returns it at once, and spawns the refresh as a background job it never waits on -- a GET and a lock attempt, a few milliseconds. The cold miss is the one case where nothing is cached, so the reader must block on the backend.'
+
+  - id: e-swr-cold-only
+    question: 'Under stale-while-revalidate, when is the only time a reader blocks on the backend?'
+    options:
+      - text: 'On the very first cold miss, before the value exists at all; every expiry after that is covered by the stale value served instantly while the refresh runs behind it'
+        correct: true
+      - 'On every expiry, because the value must be rebuilt before it can be served'
+      - 'On every fresh hit, because the cache revalidates with the backend first'
+      - 'Never; stale-while-revalidate removes all backend calls entirely'
+    explain: 'Once the value exists, every later expiry is covered by the stale value: the reader is served instantly from what is cached and the refresh happens behind the answer, seen by nobody. Only the first cold miss, when nothing is cached yet, forces a synchronous block on the backend.'
+
+  - id: e-swr-price
+    question: 'What is the price of stale-while-revalidate, and when is it the wrong trade?'
+    options:
+      - text: 'Readers see data up to one refresh window out of date -- a deliberate, bounded staleness -- which is wrong for a value that must be exactly current, like a balance shown before a transfer or a stock level at the moment of sale'
+        correct: true
+      - 'It doubles the backend load, which is wrong for any expensive query'
+      - 'It can lose writes on a crash, which is wrong for durable data'
+      - 'It requires twice the cache memory, which is wrong for large values'
+    explain: 'The thing you spend is freshness: a stale hit returns a value past its fresh horizon, up to one refresh window old. Unlike accidental staleness, this is chosen and bounded. It is right for a price, a count, or a page, and wrong when the value must be exactly current at read time, where you want the synchronous path that blocks until fresh.'
+
+  - id: e-swr-warm-only
+    question: 'Why does stale-while-revalidate only help a key that is read often enough to stay warm?'
+    options:
+      - text: 'The background refresh fires only when a read lands in the stale window; if a key is read less often than its stale horizon is long, the next read arrives after the value has gone fully cold, so that reader pays the full synchronous miss'
+        correct: true
+      - 'A rarely-read key is never cached in the first place, so there is nothing to serve stale'
+      - 'Redis refuses to set a TTL on a key that is read infrequently'
+      - 'The scheme requires a minimum request rate configured in Redis'
+    explain: 'The refresh is triggered by a read in the stale window, so if reads are spaced further apart than the stale horizon, the value is gone entirely by the second read and that reader eats the cold miss. Stale-while-revalidate smooths the latency of hot keys -- the same ones that stampede -- and does nothing for cold keys, which never had a herd anyway.'
+
+  - id: e-swr-coalesce-refresh
+    question: 'Why must the background refresh in stale-while-revalidate be guarded by the same SET NX lock from the coalescing lesson?'
+    options:
+      - text: 'Otherwise every reader that sees a stale value kicks off its own refresh, which is a thundering herd in the background -- N concurrent refreshes of the same key; the lock makes exactly one refresh run per stale window'
+        correct: true
+      - 'Otherwise the stale value would be served to the wrong user'
+      - 'Otherwise the refresh would block the reader instead of running in the background'
+      - 'The lock is only there to save memory on the refresh job'
+    explain: 'If every stale read fires its own refresh you have reinvented the herd, just moved it behind the answer. Guarding the refresh with SET NX means one background refresh runs per stale window while every reader is still served the stale value immediately. Coalescing and stale-while-revalidate are complementary, not alternatives.'
+
+  - id: e-swr-horizons-distinct
+    question: 'Why must the stale horizon be meaningfully longer than the fresh horizon, not equal to it?'
+    options:
+      - text: 'If the value disappears the instant it stops being fresh, there is nothing to serve while it refreshes, so every expiry is a cold miss again; the stale horizon must cover a refresh plus the gap until the next read'
+        correct: true
+      - 'A longer stale horizon makes the fresh data more accurate'
+      - 'Redis requires the two horizons to differ by at least a factor of two'
+      - 'The stale horizon controls memory use, so it must be larger to hold the value'
+    explain: 'The fresh horizon controls how stale your data can be; the stale horizon controls whether the refresh is ever hidden. If they are equal, the value is gone the moment it stops being fresh and there is nothing old to serve during the refresh, so the latency spike comes back on every expiry.'
+
+  - id: e-three-tools
+    question: 'How do the module''s three tools stack together to make an expiry invisible?'
+    options:
+      - text: 'A good hit rate from the eviction policy keeps most reads off the backend, coalescing caps the misses that remain at one backend call per expiry, and stale-while-revalidate hides even that one call''s latency from the reader'
+        correct: true
+      - 'Each tool replaces the previous one, so you pick exactly one depending on the workload'
+      - 'Coalescing and stale-while-revalidate both remove the backend, so no backend is needed'
+      - 'The three tools must all run on separate Redis instances to avoid interfering'
+    explain: 'They are complementary layers. The eviction policy decides the hit rate; coalescing protects the backend by collapsing concurrent misses into one recompute; stale-while-revalidate protects the reader by serving the old value while the refresh runs behind it. Put together, the thundering herd stops being a thing that happens to you.'
+
+  - id: e-swr-capture
+    question: 'Why does the stale-while-revalidate task capture each latency with cap and a boolean (slow/fast) and assert with assert-evidence, rather than checking the raw millisecond count?'
+    options:
+      - text: 'The exact millisecond count depends on scheduling, so grading a raw number would flake; capturing the latency plus a boolean for whether it met its bound makes a stable record, and the invariant (stale fast, cold slow) is what defines the win'
+        correct: true
+      - 'assert-evidence can compare numbers but cap cannot, so the boolean is required'
+      - 'The millisecond count is secret and must not be written to evidence'
+      - 'cap converts milliseconds to a fixed value so every run records the same number'
+    explain: 'A raw latency varies run to run with scheduling and load, so asserting an exact number grades nondeterministically. The task records the measured count for honesty alongside a boolean answering the yes/no question the invariant needs -- was the stale read under its bound, the cold read over it -- and the checks assert those booleans, which hold across runs.'
+
+  - id: e-cmd-net-create
+    kind: command
+    question: 'Create the Docker network `herd` that the cache''s Redis and the reader share.'
+    accept:
+      - docker network create herd
+    pattern: '^docker network create herd$'
+    explain: 'The lab puts Redis and the reader on one user-defined network so the reader can reach Redis by the name `redis`.'
+
+  - id: e-cmd-run-redis
+    kind: command
+    question: 'Start the cache''s Redis in the background, named `redis`, attached to `herd`, from `redis:7-alpine`.'
+    accept:
+      - docker run -d --name redis --network herd redis:7-alpine
+    pattern: '^docker run -d --name redis --network herd redis:7-alpine$'
+    explain: 'The server is detached with -d so the command returns; the reader runs the same image so it carries redis-cli.'
+
+  - id: e-cmd-run-rc
+    kind: command
+    question: 'Start the reader container `rc` on `herd` from `redis:7-alpine`, kept alive with `tail -f /dev/null`.'
+    accept:
+      - docker run -d --name rc --network herd redis:7-alpine tail -f /dev/null
+    pattern: '^docker run -d --name rc --network herd redis:7-alpine tail -f /dev/null$'
+    explain: 'tail -f /dev/null keeps the container running so you can docker exec the read script into it repeatedly; it carries redis-cli to talk to Redis.'
+
+  - id: e-cmd-wait-ready
+    kind: command
+    question: 'Wait up to 30 seconds for Redis to answer PING from `rc`, polling rather than sleeping a fixed time.'
+    accept:
+      - 'wait-for "docker exec rc redis-cli -h redis PING" --timeout 30'
+      - 'wait-for --timeout 30 "docker exec rc redis-cli -h redis PING"'
+    pattern: '^wait-for ("docker exec rc redis-cli -h redis PING" --timeout 30|--timeout 30 "docker exec rc redis-cli -h redis PING")$'
+    explain: 'A fixed sleep is a bet on how fast Redis starts; wait-for polls the condition and fails loudly if it never becomes true, instead of hanging.'
+
+  - id: e-cmd-reset-counter
+    kind: command
+    question: 'From `rc`, reset the backend-call counter by setting the Redis key `calls` to 0.'
+    accept:
+      - docker exec rc redis-cli -h redis SET calls 0
+    pattern: '^docker exec rc redis-cli -h redis SET calls 0$'
+    explain: 'The counter is the instrument: the read path increments it at exactly the point a real cache-aside read would call the backend, so its value is the number of backend calls.'
+
+  - id: e-cmd-del-hot
+    kind: command
+    question: 'From `rc`, delete the hot key so the next reads are genuine misses.'
+    accept:
+      - docker exec rc redis-cli -h redis DEL hot
+    pattern: '^docker exec rc redis-cli -h redis DEL hot$'
+    explain: 'DEL forces the expiry on demand so the timing is yours to control, standing in for the moment a TTL fires on a hot key.'
+
+  - id: e-cmd-get-calls
+    kind: command
+    question: 'From `rc`, read the backend-call counter `calls`.'
+    accept:
+      - docker exec rc redis-cli -h redis GET calls
+    pattern: '^docker exec rc redis-cli -h redis GET calls$'
+    explain: 'Reading calls after firing the herd tells you how many backend calls one expiry caused -- twenty for the naive herd, one after coalescing.'
+
+  - id: e-cmd-acquire-lock
+    kind: command
+    question: 'From `rc`, acquire the coalescing lock for the hot key: set `hot:lock` to 1 only if it does not already exist, with a 10-second expiry.'
+    accept:
+      - docker exec rc redis-cli -h redis SET hot:lock 1 NX EX 10
+      - docker exec rc redis-cli -h redis SET hot:lock 1 EX 10 NX
+    pattern: '^docker exec rc redis-cli -h redis SET hot:lock 1 (NX EX 10|EX 10 NX)$'
+    explain: 'NX elects exactly one leader among simultaneous misses; EX 10 lets a crashed leader''s lock self-release so a replacement can be elected.'
+
+  - id: e-cmd-del-key-lock
+    kind: command
+    question: 'From `rc`, clear both the hot key and its lock so the next reads miss and re-elect a leader.'
+    accept:
+      - docker exec rc redis-cli -h redis DEL hot hot:lock
+    pattern: '^docker exec rc redis-cli -h redis DEL hot hot:lock$'
+    explain: 'DEL takes multiple keys at once, so this removes the cached value and the leftover lock in one call before firing a fresh herd.'
+
+  - id: e-cmd-del-fresh
+    kind: command
+    question: 'From `rc`, delete the freshness marker `hot:fresh` to make the value stale but still present.'
+    accept:
+      - docker exec rc redis-cli -h redis DEL hot:fresh
+    pattern: '^docker exec rc redis-cli -h redis DEL hot:fresh$'
+    explain: 'The value carries the long stale horizon and the short-lived marker means still fresh; deleting the marker forces the stale branch deterministically instead of waiting for it to lapse.'
+
+practical:
+  intro: |
+    Each task rebuilds the Redis cache lab the lessons use -- a `redis` and a reader `rc` on the `herd`
+    network, with the module's cache-aside read script -- and captures the transient moment with `cap`
+    so the checks assert an invariant rather than racing the burst. The setups truncate the evidence
+    file, so the assertions fail until your solution captures the evidence.
+  setup: docker pull -q redis:7-alpine
+  tasks:
+    - id: p-reproduce-herd
+      title: "Expire a hot key and count the herd"
+      goal: |
+        The setup has built a Redis cache `redis` and a reader container `rc` carrying `read.sh`, a
+        cache-aside read whose miss path increments the Redis counter `calls`, sleeps one second to stand
+        in for a slow backend, and populates key `hot` with a 30-second TTL. Reproduce a thundering herd
+        and capture its size.
+
+        1. Reset the counter: set `calls` to 0 and `DEL hot` so the next reads are genuine misses.
+        2. Fire twenty readers concurrently against `hot`, each in its own background subshell inside
+           `rc`, and wait for them all to finish.
+        3. Read the counter and capture event `herd` with field `calls=<the value of GET calls>`.
+
+        Whether any single reader misses depends on timing, so capture the final count with `cap` and let
+        the checks assert the invariant rather than watching the live burst.
+      hints:
+        - "Reset with docker exec rc redis-cli -h redis SET calls 0 and docker exec rc redis-cli -h redis DEL hot."
+        - "Fire the herd with docker exec rc sh -c 'for i in $(seq 20); do sh /root/read.sh hot & done; wait' so all twenty check the cache before the first recompute finishes."
+        - "Read the count into a variable and capture it: c=$(docker exec rc redis-cli -h redis GET calls); cap herd calls=$c."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm herd >/dev/null 2>&1 || true
+        docker network create herd >/dev/null
+        docker run -d --name redis --network herd redis:7-alpine >/dev/null
+        docker run -d --name rc --network herd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec -i rc sh -c 'cat > /root/read.sh' <<'EOF'
+        key="$1"
+        v=$(redis-cli -h redis GET "$key")
+        if [ -n "$v" ]; then
+          echo "hit $v"
+        else
+          redis-cli -h redis INCR calls >/dev/null
+          sleep 1
+          v=built
+          redis-cli -h redis SET "$key" "$v" EX 30 >/dev/null
+          echo "miss $v"
+        fi
+        EOF
+      checks:
+        - name: "one expiry under concurrency produced a herd of twenty backend calls"
+          run: assert-evidence herd --where calls=20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the counter really recorded the whole herd"
+          run: docker exec rc redis-cli -h redis GET calls
+          expect: "20"
+          within: 15
+      solution: |
+        docker exec rc redis-cli -h redis SET calls 0
+        docker exec rc redis-cli -h redis DEL hot
+        docker exec rc sh -c 'for i in $(seq 20); do sh /root/read.sh hot & done; wait'
+        c=$(docker exec rc redis-cli -h redis GET calls)
+        cap herd calls=$c
+
+    - id: p-coalesce
+      title: "Coalesce the herd into one call"
+      goal: |
+        The setup has built a Redis cache `redis` and a reader container `rc` carrying `read.sh`, a
+        coalesced cache-aside read: on a miss it tries `SET key:lock 1 NX EX 10`, and the one reader that
+        wins calls the backend (increments the Redis counter `calls`, sleeps one second, populates key
+        `hot` with a 30-second TTL, releases the lock), while every reader that loses waits for `hot` to
+        appear and reuses it. Reproduce the same twenty-wide herd and prove it coalesced.
+
+        1. Reset the counter (`calls` to 0) and clear both `hot` and `hot:lock` so the next reads miss.
+        2. Fire twenty readers concurrently against `hot`, each in its own background subshell inside
+           `rc`, and capture their combined output.
+        3. From that output, count how many readers were served the value `built` (leader plus
+           followers).
+        4. Capture event `coalesced` with `calls=<GET calls>` and `served=<count of lines containing built>`.
+
+        Which reader wins the lock is nondeterministic, so capture the settled counts with `cap` and let
+        the checks assert the invariant rather than watching the election.
+      hints:
+        - "Reset with docker exec rc redis-cli -h redis SET calls 0 and docker exec rc redis-cli -h redis DEL hot hot:lock."
+        - "Fire and capture: out=$(docker exec rc sh -c 'for i in $(seq 20); do sh /root/read.sh hot & done; wait')."
+        - "Count the served readers with served=$(echo \"$out\" | grep -c built) -- both leader built and follower built count; then cap coalesced calls=$c served=$served."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm herd >/dev/null 2>&1 || true
+        docker network create herd >/dev/null
+        docker run -d --name redis --network herd redis:7-alpine >/dev/null
+        docker run -d --name rc --network herd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec -i rc sh -c 'cat > /root/read.sh' <<'EOF'
+        key="$1"
+        v=$(redis-cli -h redis GET "$key")
+        if [ -n "$v" ]; then
+          echo "hit $v"
+        else
+          got=$(redis-cli -h redis SET "$key:lock" 1 NX EX 10)
+          if [ "$got" = "OK" ]; then
+            redis-cli -h redis INCR calls >/dev/null
+            sleep 1
+            v=built
+            redis-cli -h redis SET "$key" "$v" EX 30 >/dev/null
+            redis-cli -h redis DEL "$key:lock" >/dev/null
+            echo "leader $v"
+          else
+            tries=0
+            while [ -z "$v" ] && [ "$tries" -lt 100 ]; do
+              sleep 0.1
+              v=$(redis-cli -h redis GET "$key")
+              tries=$((tries + 1))
+            done
+            echo "follower $v"
+          fi
+        fi
+        EOF
+      checks:
+        - name: "the herd produced exactly one backend call"
+          run: assert-evidence coalesced --where calls=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "every reader was still served the value"
+          run: assert-evidence coalesced --where served=20 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the backend counter really shows one call"
+          run: docker exec rc redis-cli -h redis GET calls
+          expect: "1"
+          within: 15
+      solution: |
+        docker exec rc redis-cli -h redis SET calls 0
+        docker exec rc redis-cli -h redis DEL hot hot:lock
+        out=$(docker exec rc sh -c 'for i in $(seq 20); do sh /root/read.sh hot & done; wait')
+        served=$(echo "$out" | grep -c built)
+        c=$(docker exec rc redis-cli -h redis GET calls)
+        cap coalesced calls=$c served=$served
+
+    - id: p-stale-while-revalidate
+      title: "Measure the latency stale-while-revalidate saves"
+      goal: |
+        The setup has built a Redis cache `redis` and a reader container `rc` carrying `read.sh` and
+        `timed.sh`. `read.sh` is a two-horizon read of key `hot`: a cold miss blocks one second on the
+        backend (incrementing `calls`) then serves and marks the value fresh; a stale hit (value present,
+        freshness marker `hot:fresh` gone) serves the old value immediately and spawns one background
+        refresh; a fresh hit just serves. `timed.sh KEY` runs a read and prints how many milliseconds it
+        took. The counter `calls` starts at 0 and `hot` is cold.
+
+        Measure the cold miss and a stale hit and prove the stale hit was far faster.
+
+        1. Time a read of `hot` with `timed.sh`. It is a cold miss and takes about a second. Call this `cold`.
+        2. Delete the freshness marker `hot:fresh` so the value is stale but still present.
+        3. Time another read of `hot`. It serves the stale value immediately. Call this `stale`.
+        4. Capture event `cold_read` with `ms=<cold>` and `slow=1` if `cold` is at least 500, else `slow=0`.
+        5. Capture event `stale_read` with `ms=<stale>` and `fast=1` if `stale` is under 300, else `fast=0`.
+
+        The millisecond counts depend on scheduling, so capture them with `cap` and let the checks assert
+        the invariant (stale fast, cold slow) rather than grading a raw number.
+      hints:
+        - "Capture a timing into a variable: cold=$(docker exec rc sh /root/timed.sh hot)."
+        - "Force staleness deterministically with docker exec rc redis-cli -h redis DEL hot:fresh between the two reads."
+        - "Turn a latency into a boolean with test: test \"$cold\" -ge 500 && slow=1 || slow=0, then cap cold_read ms=$cold slow=$slow."
+      setup: |
+        : > /tmp/evidence.jsonl
+        docker rm -f redis rc >/dev/null 2>&1 || true
+        docker network rm herd >/dev/null 2>&1 || true
+        docker network create herd >/dev/null
+        docker run -d --name redis --network herd redis:7-alpine >/dev/null
+        docker run -d --name rc --network herd redis:7-alpine tail -f /dev/null >/dev/null
+        wait-for "docker exec rc redis-cli -h redis PING" --timeout 30
+        docker exec -i rc sh -c 'cat > /root/read.sh' <<'EOF'
+        key="$1"
+        v=$(redis-cli -h redis GET "$key")
+        if [ -n "$v" ]; then
+          fresh=$(redis-cli -h redis GET "$key:fresh")
+          if [ -z "$fresh" ]; then
+            if [ "$(redis-cli -h redis SET "$key:lock" 1 NX EX 10)" = "OK" ]; then
+              ( redis-cli -h redis INCR calls >/dev/null
+                sleep 1
+                redis-cli -h redis SET "$key" built EX 30 >/dev/null
+                redis-cli -h redis SET "$key:fresh" 1 EX 5 >/dev/null
+                redis-cli -h redis DEL "$key:lock" >/dev/null ) &
+            fi
+            echo "stale $v"
+          else
+            echo "fresh $v"
+          fi
+        else
+          redis-cli -h redis INCR calls >/dev/null
+          sleep 1
+          v=built
+          redis-cli -h redis SET "$key" "$v" EX 30 >/dev/null
+          redis-cli -h redis SET "$key:fresh" 1 EX 5 >/dev/null
+          echo "cold $v"
+        fi
+        EOF
+        docker exec -i rc sh -c 'cat > /root/timed.sh' <<'EOF'
+        s=$(cut -d' ' -f1 /proc/uptime)
+        sh /root/read.sh "$1" >/dev/null
+        e=$(cut -d' ' -f1 /proc/uptime)
+        awk "BEGIN{print int(($e - $s) * 1000)}"
+        EOF
+        docker exec rc redis-cli -h redis SET calls 0 >/dev/null
+        docker exec rc redis-cli -h redis DEL hot hot:fresh hot:lock >/dev/null
+      checks:
+        - name: "the cold miss blocked on the backend (slow)"
+          run: assert-evidence cold_read --where slow=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the stale hit served immediately (fast)"
+          run: assert-evidence stale_read --where fast=1 >/dev/null && echo CONFIRMED
+          expect: CONFIRMED
+        - name: "the value is still served after the episode"
+          run: docker exec rc redis-cli -h redis GET hot
+          expect: built
+          within: 15
+      solution: |
+        cold=$(docker exec rc sh /root/timed.sh hot)
+        docker exec rc redis-cli -h redis DEL hot:fresh
+        stale=$(docker exec rc sh /root/timed.sh hot)
+        test "$cold" -ge 500 && slow=1 || slow=0
+        test "$stale" -lt 300 && fast=1 || fast=0
+        cap cold_read ms=$cold slow=$slow
+        cap stale_read ms=$stale fast=$fast

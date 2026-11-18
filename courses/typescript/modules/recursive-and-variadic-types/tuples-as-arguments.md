@@ -1,7 +1,7 @@
 ---
 id: tuples-as-arguments
 title: "Tuples as arguments"
-summary: "A function's whole parameter list is a tuple type, so a generic helper can capture it as `Args extends readonly unknown[]`, take a matching tuple of values, and spread it into the call — this is how a type-safe `apply` works, where the argument tuple is checked position by position against the function's parameters. This lesson builds that `apply`, runs it, and watches the compiler reject an argument tuple whose element has the wrong type."
+summary: "A function's whole parameter list is a tuple type, so a generic helper can capture it as `Args extends readonly unknown[]`, take a matching tuple of values, and spread it into the call. This is how a type-safe `apply` works, where the argument tuple is checked position by position against the function's parameters. This lesson builds that `apply`, runs it, and watches the compiler reject an argument tuple whose element has the wrong type."
 minutes: 24
 objectives:
   - "See that a function's parameter list is a tuple type"
@@ -53,7 +53,7 @@ $ node apply.ts
 20
 ```
 
-Read the signature. `Args` is constrained to a tuple, and `R` is the return type. The first parameter `fn` is any function from `Args` to `R`; the second, `args`, is a tuple of exactly that `Args`. When you call `apply(area, [4, 5])`, the compiler infers `Args = [number, number]` from `area`'s parameters and `R = number` from its return type — then it checks `[4, 5]` against `Args`. Everything lines up, so the call type-checks and `fn(...args)` spreads the tuple back into a normal call. The result is `20`. The built-in `Parameters<T>` utility, covered in [[utility-types]], extracts this same parameter tuple from a function type for you.
+Read the signature. `Args` is constrained to a tuple, and `R` is the return type. The first parameter `fn` is any function from `Args` to `R`; the second, `args`, is a tuple of exactly that `Args`. When you call `apply(area, [4, 5])`, the compiler infers `Args = [number, number]` from `area`'s parameters and `R = number` from its return type, then it checks `[4, 5]` against `Args`. Everything lines up, so the call type-checks and `fn(...args)` spreads the tuple back into a normal call. The result is `20`. The built-in `Parameters<T>` utility, covered in [[utility-types]], extracts this same parameter tuple from a function type for you.
 
 ## The tuple is checked against the parameters
 
@@ -77,7 +77,7 @@ $ tsc --noEmit apply-bad.ts
 apply-bad.ts(10,29): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-`area` wants two numbers. The tuple `[4, "five"]` has a string in the second slot, so the second element fails the check against the second parameter: `Type 'string' is not assignable to type 'number'`. The argument tuple is not treated as a loose array — it is matched position by position against the parameter list, exactly as a direct call would be. You get the safety of a normal call while passing the arguments as data.
+`area` wants two numbers. The tuple `[4, "five"]` has a string in the second slot, so the second element fails the check against the second parameter: `Type 'string' is not assignable to type 'number'`. The argument tuple is not treated as a loose array: it is matched position by position against the parameter list, exactly as a direct call would be. You get the safety of a normal call while passing the arguments as data.
 
 ```quiz
 id: taa-apply-infer
@@ -104,7 +104,7 @@ explain: "Binding `args` to the same `Args` that types `fn`'s parameters ties th
 ```
 
 ```mistakes
-- **Typing the arguments as `any[]` or `unknown[]`.** That compiles but throws away the checking — a wrong-typed or wrong-length tuple slips through. Tie the argument tuple to the function with a shared `Args` type parameter.
+- **Typing the arguments as `any[]` or `unknown[]`.** That compiles but throws away the checking: a wrong-typed or wrong-length tuple slips through. Tie the argument tuple to the function with a shared `Args` type parameter.
 - **Forgetting the `extends readonly unknown[]` constraint.** Without it, `Args` is not known to be a tuple, so `(...args: Args)` and `args: Args` are errors. Constrain `Args` to a tuple type.
 - **Expecting `apply(fn, args)` to allow extra or missing elements.** The tuple's length is part of its type, so a two-parameter function needs a two-element tuple. Pass exactly the arguments the function declares.
 - **Confusing this with `Function.prototype.apply`'s `this` argument.** The runtime `fn.apply(thisArg, args)` takes a receiver first; this typed helper is the plain "call with an argument tuple" idea and takes no `this`. Keep them separate.
@@ -167,13 +167,13 @@ goal: |
   ababab
   ```
 
-  `R` is inferred as `string` from `repeat`'s return type, so the result of `callWith` is a `string` — the return type flows through the helper.
+  `R` is inferred as `string` from `repeat`'s return type, so the result of `callWith` is a `string`, the return type flows through the helper.
 setup: |
   mkdir -p /home/learner/lab/recursive-and-variadic-types
 hints:
   - 'Reuse the exact `callWith` signature from the previous task.'
   - '`repeat` returns a `string`, so `R` is inferred as `string`.'
-  - 'The argument tuple is `["ab", 3]` — a string then a number, matching `repeat`.'
+  - 'The argument tuple is `["ab", 3]`: a string then a number, matching `repeat`.'
 checks:
   - name: The file type-checks cleanly
     run: cd /home/learner/lab/recursive-and-variadic-types && tsc --noEmit callreturn.ts && echo clean

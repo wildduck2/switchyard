@@ -65,7 +65,7 @@ The shell greeted you, took one command and left, and `ls` still prints nothing.
 
 ## A table, typed in
 
-Open it again and do some work. This is the shell being interactive, so the fence below is a transcript to read rather than a block to run — the next section shows the forms you can paste:
+Open it again and do some work. This is the shell being interactive, so the fence below is a transcript to read rather than a block to run. The next section shows the forms you can paste:
 
 ```console runnable
 $ sqlite3 notes.db
@@ -108,13 +108,13 @@ Nine things happened there, and all nine are worth naming.
 
 **`.tables` printed nothing** the first time, because the database has no tables yet. It is a dot command: a request to the shell, not SQL.
 
-**The prompt changed to `(x1...>`** as soon as the first line of `CREATE TABLE` was accepted without a semicolon. SQLite's shell keeps reading until the statement ends, and the continuation prompt tells you two things: that the statement is unfinished, and that one parenthesis is still open — `x1` is the nesting depth. A statement ends at a **semicolon**, so a forgotten one leaves you at a prompt that seems to ignore you. Nothing was sent to the engine until the `;` after `) STRICT`.
+**The prompt changed to `(x1...>`** as soon as the first line of `CREATE TABLE` was accepted without a semicolon. SQLite's shell keeps reading until the statement ends, and the continuation prompt tells you two things: that the statement is unfinished, and that one parenthesis is still open. `x1` is the nesting depth. A statement ends at a **semicolon**, so a forgotten one leaves you at a prompt that seems to ignore you. Nothing was sent to the engine until the `;` after `) STRICT`.
 
 **The definition itself** is the one from the last lesson plus a new column. `created TEXT NOT NULL DEFAULT (datetime('now'))` gives the column a default: when an `INSERT` does not mention `created`, the engine evaluates `datetime('now')` and stores the result, so a row cannot exist without a timestamp. The parentheses are required around an expression default. `DEFAULT` is the subject of a section in [[creating-tables]], and `datetime` of a whole module in [[functions-and-operators]].
 
-**`.schema notes`** printed the table's definition back, formatted exactly as it was typed — SQLite stores the original text of your statement, which is why the indentation survived. Run `.schema` with no argument to get every table in the database.
+**`.schema notes`** printed the table's definition back, formatted exactly as it was typed. SQLite stores the original text of your statement, which is why the indentation survived. Run `.schema` with no argument to get every table in the database.
 
-**The two inserts name their columns.** `INSERT INTO notes (title, body) VALUES (...)` lists the columns it supplies, so the ones it leaves out — `id` and `created` — take their defaults. The second insert supplies only a title. This column-listing form is the one to prefer in anything you keep: it survives a later column being added, and it does not depend on declaration order.
+**The two inserts name their columns.** `INSERT INTO notes (title, body) VALUES (...)` lists the columns it supplies, so the ones it leaves out (`id` and `created`) take their defaults. The second insert supplies only a title. This column-listing form is the one to prefer in anything you keep: it survives a later column being added, and it does not depend on declaration order.
 
 **`SELECT * FROM notes`** returned every column of every row, `*` meaning *all columns*. The output is one line per row with `|` between values, which is `list` mode, the default. `Call the bank` has nothing between the two `|` near its end: that is the `NULL` body, printed as nothing at all.
 
@@ -122,7 +122,7 @@ Nine things happened there, and all nine are worth naming.
 
 **`.mode box` and `.headers on`** changed how the shell prints results, not what the query returned. The box drawing is the client's; the engine sent the same values either way.
 
-**`.quit`** ended the session, and everything above it was already saved — each statement committed as it ran, because nothing asked for a transaction. [[transactions]] is where that stops being automatic.
+**`.quit`** ended the session, and everything above it was already saved: each statement committed as it ran, because nothing asked for a transaction. [[transactions]] is where that stops being automatic.
 
 ```quiz
 id: sqlite-file-continuation
@@ -138,7 +138,7 @@ explain: "A SQL statement ends at a semicolon. Until one arrives, the shell show
 
 ## Dot commands are the client, not the language
 
-Every line starting with a dot is a command to the `sqlite3` program. The engine never sees it, no other SQLite client has to offer it, and nothing you learn here transfers to another engine's shell — `psql` has its own set, spelled with backslashes, and the next lesson meets them. There are 63 of them in this version:
+Every line starting with a dot is a command to the `sqlite3` program. The engine never sees it, no other SQLite client has to offer it, and nothing you learn here transfers to another engine's shell: `psql` has its own set, spelled with backslashes, and the next lesson meets them. There are 63 of them in this version:
 
 ```console runnable
 $ sqlite3 notes.db ".help" | grep -c "^\."
@@ -274,7 +274,7 @@ $ sqlite3 notes.db "SELECT count(*) FROM notes"; echo "exit status $?"
 exit status 0
 ```
 
-**`Error: in prepare, no such table: nope`** says the statement failed while being prepared — parsed and checked against the schema — rather than while running, which is the engine's way of saying your SQL never got as far as touching data. `$?` is the shell's variable for the last command's exit status, and `1` against `0` is what `set -e` and every CI runner looks at.
+**`Error: in prepare, no such table: nope`** says the statement failed while being prepared (parsed and checked against the schema) rather than while running, which is the engine's way of saying your SQL never got as far as touching data. `$?` is the shell's variable for the last command's exit status, and `1` against `0` is what `set -e` and every CI runner looks at.
 
 ```quiz
 id: sqlite-file-dot-vs-sql
@@ -314,7 +314,7 @@ $ sqlite3 notes.db "PRAGMA journal_mode"
 delete
 ```
 
-**`main`** is the name of the database you opened; a session can attach others under names of their own with `ATTACH`. **`r/w`** says this one is open for reading and writing, which depends on the file's permissions. The `PRAGMA` is SQLite's way of asking about engine settings — the dialect equivalent in Postgres is `SHOW` — and **`delete`** names the default journal mode: during a write, SQLite copies the pages it is about to change into a `notes.db-journal` file beside the database, and deletes that file when the change is committed. You never saw it because no write was in progress when you ran `ls`. The alternative, `wal`, leaves two companion files in place and is the subject of a section in [[durability-and-recovery]].
+**`main`** is the name of the database you opened; a session can attach others under names of their own with `ATTACH`. **`r/w`** says this one is open for reading and writing, which depends on the file's permissions. The `PRAGMA` is SQLite's way of asking about engine settings (the dialect equivalent in Postgres is `SHOW`) and **`delete`** names the default journal mode: during a write, SQLite copies the pages it is about to change into a `notes.db-journal` file beside the database, and deletes that file when the change is committed. You never saw it because no write was in progress when you ran `ls`. The alternative, `wal`, leaves two companion files in place and is the subject of a section in [[durability-and-recovery]].
 
 One consequence is worth saying out loud now: because this database is a file and nothing is holding it open, copying it with `cp` while nothing is writing is a valid backup. That is false for every server-based engine, where the data directory is being written to constantly and `cp` gives you a corrupt copy. [[backup-and-restore]] is about doing it properly there, and the difference starts here.
 

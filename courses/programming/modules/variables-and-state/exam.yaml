@@ -1,0 +1,416 @@
+id: variables-and-state-exam
+title: "[[variables-and-state]] exam: Variables and state"
+intro: |
+  The theory part draws 15 questions from a pool of 25, many of them asking what a short program prints, so keep a pencil and paper for state tables. The practical part asks you to fix a parking meter, move three books between shelves, and finish a savings plan.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-predict-area
+    question: "`let width = 4;`, then `let height = 3;`, then `let area = width * height;`, then `println!(\"{width} by {height} is {area}\");`. What does it print?"
+    options:
+      - text: "`4 by 3 is 12`"
+        correct: true
+      - "`{width} by {height} is {area}`"
+      - "`4 by 3 is width * height`"
+      - "`3 by 4 is 12`"
+    explain: "Each name in braces is replaced by its value, and `area` holds 12, worked out on its own line."
+
+  - id: e-predict-tickets
+    question: "`let mut tickets = 5;`, then `tickets += 3;`, then `tickets -= 6;`, then `println!(\"{tickets}\");`. What does it print?"
+    options:
+      - text: "`2`"
+        correct: true
+      - "`5`"
+      - "`8`"
+      - "`-1`"
+    explain: "5, then 8, then 2. `+=` and `-=` change the variable by an amount."
+
+  - id: e-predict-copy
+    question: "`let mut morning = 8;`, then `let evening = morning;`, then `morning += 4;`, then `println!(\"{morning} {evening}\");`. What does it print?"
+    options:
+      - text: "`12 8`"
+        correct: true
+      - "`12 12`"
+      - "`8 8`"
+      - "`8 12`"
+    explain: "`evening` got a copy of 8. Changing `morning` afterwards does not reach the copy."
+
+  - id: e-predict-shadow-chain
+    question: "`let speed = 30;`, then `let speed = speed + 20;`, then `let speed = speed * 2;`, then `println!(\"{speed}\");`. What does it print?"
+    options:
+      - text: "`100`"
+        correct: true
+      - "`60`"
+      - "`80`"
+      - "It does not build: `speed` is immutable"
+    explain: "Each `let` makes a new `speed` from the one before: 30, then 50, then 100. Nothing is changed, so no `mut` is needed."
+
+  - id: e-predict-block-shadow
+    question: "`let floor = 1;`, then a block `{ let floor = floor + 3; println!(\"{floor}\"); }`, then `println!(\"{floor}\");` after the block. What does it print?"
+    options:
+      - text: "`4`, then `1` on the next line"
+        correct: true
+      - "`4`, then `4` on the next line"
+      - "`1`, then `1` on the next line"
+      - "It does not build: `floor` is made twice"
+    explain: "The block's `floor` is a new variable, 4, that ends at the `}`. The outer `floor` was never changed."
+
+  - id: e-predict-block-change
+    question: "`let mut floor = 1;`, then a block `{ floor += 3; println!(\"{floor}\"); }`, then `println!(\"{floor}\");` after the block. What does it print?"
+    options:
+      - text: "`4`, then `4` on the next line"
+        correct: true
+      - "`4`, then `1` on the next line"
+      - "`1`, then `1` on the next line"
+      - "It does not build: a block cannot change an outer variable"
+    explain: "With no `let`, `floor += 3` changes the outer `floor` itself, and the change stays after the `}`."
+
+  - id: e-predict-const
+    question: "`const DAYS_PER_WEEK: u32 = 7;` at the top of the file, and in `main`: `let weeks = 3;`, then `let extra_days = 2;`, then `let days = weeks * DAYS_PER_WEEK + extra_days;`, then `println!(\"{days}\");`. What does it print?"
+    options:
+      - text: "`23`"
+        correct: true
+      - "`27`"
+      - "`21`"
+      - "`12`"
+    explain: "3 times 7 is 21, plus 2 is 23. The multiplication happens before the addition."
+
+  - id: e-predict-broken-swap
+    question: "`let mut first = \"red\";`, `let mut second = \"blue\";`, `println!(\"{first} {second}\");`, then `first = second;`, `second = first;`, and `println!(\"{first} {second}\");` again. What does it print?"
+    options:
+      - text: "`red blue`, then `blue blue`"
+        correct: true
+      - "`red blue`, then `blue red`"
+      - "`red blue`, then `red red`"
+      - "`red blue`, then `red blue`"
+    explain: "`first = second;` overwrites the red before anything has kept it, so `second = first;` copies the blue back. A swap needs a temporary variable."
+
+  - id: e-predict-rotate
+    question: "`let mut left = \"tea\";`, `let mut middle = \"juice\";`, `let mut right = \"coffee\";`, then `let held = left;`, `left = middle;`, `middle = right;`, `right = held;`, and `println!(\"{left} {middle} {right}\");`. What does it print?"
+    options:
+      - text: "`juice coffee tea`"
+        correct: true
+      - "`coffee tea juice`"
+      - "`juice coffee coffee`"
+      - "`tea juice coffee`"
+    explain: "`held` keeps the tea while `left` and `middle` each take the next cup's drink; then `right` gets the held tea."
+
+  - id: e-predict-lost-sum
+    question: "`let mut balance = 100;`, then `balance + 25;`, then `println!(\"{balance}\");`. What does it print?"
+    options:
+      - text: "`100`, after warnings that the sum is unused and the `mut` is not needed"
+        correct: true
+      - "`125`"
+      - "Nothing: the program does not build"
+      - "`25`"
+    explain: "`balance + 25` works out 125 and throws it away. `balance += 25;` would keep it."
+
+  - id: e-predict-name-in-quotes
+    question: "`let name = \"Ada\";`, then `println!(\"name: {name}\");`, then `println!(\"{}, {}\", name, \"name\");`. What does it print?"
+    options:
+      - text: "`name: Ada`, then `Ada, name`"
+        correct: true
+      - "`Ada: Ada`, then `Ada, Ada`"
+      - "`name: Ada`, then `Ada, Ada`"
+      - "`name: name`, then `name, name`"
+    explain: "Only a name in braces, or a name after the comma, is looked up. Text in quotes, `\"name\"`, is printed as it is."
+
+  - id: e-predict-count-then
+    question: "`let mut count = 10;`, then `let count_then = count;`, then `count -= 4;`, then `let count = count + count_then;`, then `println!(\"{count}\");`. What does it print?"
+    options:
+      - text: "`16`"
+        correct: true
+      - "`20`"
+      - "`12`"
+      - "`6`"
+    explain: "`count_then` keeps the 10. `count` becomes 6, and the new `count` is 6 + 10, 16."
+
+  - id: e-error-immutable
+    question: "`let seats = 120;`, then `seats = seats - 8;`. What does the compiler say?"
+    options:
+      - text: "E0384: cannot assign twice to immutable variable `seats`, with a help that adds `mut`"
+        correct: true
+      - "Nothing; the program builds and `seats` becomes 112"
+      - "E0425: cannot find value `seats` in this scope"
+      - "A warning only, and `seats` stays 120"
+    explain: "A variable made with plain `let` is immutable. `let mut seats = 120;` lets it change."
+
+  - id: e-error-use-before-let
+    question: "`let items = apples + eggs;` on line 3, and `let eggs = 12;` on line 4. What does the compiler say?"
+    options:
+      - text: "E0425: cannot find value `eggs` in this scope"
+        correct: true
+      - "Nothing; Rust finds `eggs` further down"
+      - "E0384: cannot assign twice to immutable variable `eggs`"
+      - "A warning, and `eggs` counts as 0 on line 3"
+    explain: "Lines run from the top down, and a name exists only from its `let` line on."
+
+  - id: e-error-mut-type
+    question: "`let mut indent = \"    \";`, then `indent = indent.len();`. What does the compiler say?"
+    options:
+      - text: "E0308: mismatched types, expected `&str`, found `usize`"
+        correct: true
+      - "Nothing; `indent` becomes 4"
+      - "E0384: cannot assign twice to immutable variable `indent`"
+      - "A warning that `indent` does not need to be mutable"
+    explain: "A `mut` variable keeps its type. `let indent = indent.len();`, a shadow, can change it."
+
+  - id: e-error-const-type
+    question: "`const LIMIT = 50;` What does the compiler say?"
+    options:
+      - text: "``missing type for `const` item``, with a help that adds a type"
+        correct: true
+      - "Nothing; it infers `i32`"
+      - "A warning that the name should be in small letters"
+      - "``const globals cannot be mutable``"
+    explain: "A constant's type is always written: `const LIMIT: u32 = 50;`."
+
+  - id: e-error-const-from-let
+    question: "In `main`, `let guests = 6;`, then `const CHAIRS: u32 = guests + 2;`. Why does it not build?"
+    options:
+      - text: "A constant is worked out at compile time, and a variable's value is only known at run time (E0435)"
+        correct: true
+      - "A constant cannot be made inside `main`"
+      - "`+` is not allowed in a constant"
+      - "`CHAIRS` should be in small letters"
+    explain: "A value that depends on a variable is a variable too: `let chairs = guests + 2;`."
+
+  - id: e-valid-names
+    question: "Which of these are variable names Rust accepts with no error and no warning?"
+    options:
+      - text: "`price_cents`"
+        correct: true
+      - text: "`day2`"
+        correct: true
+      - "`2nd_day`"
+      - "`price-cents`"
+      - "`PriceCents`"
+    explain: "Letters, digits and underscores, not starting with a digit, in snake_case. `PriceCents` builds, with a warning."
+
+  - id: e-const-name
+    question: Which is the name Rust's style expects for a constant holding the most guests a room may have?
+    options:
+      - text: "`MAX_GUESTS`"
+        correct: true
+      - "`max_guests`"
+      - "`MaxGuests`"
+      - "`maxGuests`"
+    explain: "Constants are in UPPER_SNAKE_CASE. `max_guests` builds, with a warning that it should have an upper case name."
+
+  - id: e-shadow-vs-mut
+    question: What can shadowing a variable with a second `let` do that assigning to a `mut` variable cannot?
+    options:
+      - text: Give the name a value of another type
+        correct: true
+      - Change the first variable's value
+      - Keep the new value after the end of the block it was made in
+      - Change a constant
+    explain: "Shadowing makes a new variable, which may have a new type; the old one keeps its value behind it."
+
+  - id: e-unused-mut
+    question: "The compiler prints `warning: variable does not need to be mutable` for `let mut owner = \"Sam\";`. What does it mean?"
+    options:
+      - text: Nothing in the program changes `owner`, so the `mut` can go
+        correct: true
+      - "`owner` must be changed somewhere, or the program will not run"
+      - Text can never be mutable
+      - The program does not build until the `mut` is removed
+    explain: "A warning lets the program build and run. Start without `mut`, and add it only where a value changes."
+
+  - id: e-state-table-row
+    question: What does one row of a state table show?
+    options:
+      - text: The value of every variable after one line has run, and what that line printed
+        correct: true
+      - Every value one variable will ever hold
+      - The lines that have errors
+      - The type of each variable
+    explain: "One row per line run, one column per variable; reading down a column shows how one variable changes."
+
+  - id: e-why-immutable
+    question: Why are Rust variables immutable unless you write `mut`?
+    options:
+      - text: So that a reader knows which values can change, and the compiler can check that the others never do
+        correct: true
+      - Because a computer cannot change a stored value
+      - Because immutable variables use less memory
+      - Because `mut` is only allowed for numbers
+    explain: "A line you forgot about cannot change a value you meant to keep fixed."
+
+  - id: e-cmd-let-mut
+    kind: command
+    question: "Write the statement that makes a variable named `score`, starting at 0, that later lines will change with `+=`."
+    accept: ["let mut score = 0;"]
+    pattern: '^let mut score(: ?[iu](8|16|32|64|128|size))? ?= ?0;$'
+    placeholder: "let …"
+    explain: "`mut` goes between `let` and the name, so that `score += 10;` is allowed later."
+
+  - id: e-cmd-const
+    kind: command
+    question: "Write the line that makes a constant for the 7 days in a week, of type `u32`, named in Rust's style for constants."
+    accept: ["const DAYS_PER_WEEK: u32 = 7;"]
+    pattern: '^const [A-Z][A-Z0-9_]*: ?u32 ?= ?7;$'
+    placeholder: "const …"
+    explain: "`const`, an UPPER_SNAKE_CASE name, the type after a colon, and the value."
+
+practical:
+  intro: Each task's **Prepare the sandbox for this task** button makes its program under `~/lab/variables-and-state/exam`. The checks build your programs and run them, as the lessons' checks did.
+  tasks:
+    - id: p-parking-meter
+      title: Fix the parking meter
+      goal: |
+        `~/lab/variables-and-state/exam/parking_meter` shows the minutes left on a parking meter: each coin buys 15 minutes. It has three mistakes from this module. Fix them all, keeping the 15 in a constant, so that it prints, with no warnings:
+
+        ```text
+        Minutes left: 0
+        After two coins: 30
+        Ten minutes later: 20
+        ```
+      hints:
+        - "Run `cargo run` and fix the first error, then run it again: the next mistake shows once the first is gone."
+        - "A constant needs a type, and a name in capital letters; a variable that changes needs `mut`."
+      folder: /home/learner/lab/variables-and-state/exam/parking_meter
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the minutes left
+          run: sy-run /home/learner/lab/variables-and-state/exam/parking_meter
+          expect: |-
+            Minutes left: 0
+            After two coins: 30
+            Ten minutes later: 20
+        - name: src/main.rs keeps the 15 in an UPPER_SNAKE_CASE constant with a type
+          run: |
+            grep -c -E '^const [A-Z][A-Z0-9_]*: [a-z0-9]+ = 15;' /home/learner/lab/variables-and-state/exam/parking_meter/src/main.rs
+          expect: "1"
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/variables-and-state/exam/parking_meter
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/variables-and-state/exam/parking_meter
+        cat > src/main.rs <<'RS'
+        const MINUTES_PER_COIN: u32 = 15;
+
+        fn main() {
+            let mut minutes = 0;
+            println!("Minutes left: {minutes}");
+            minutes += 2 * MINUTES_PER_COIN;
+            println!("After two coins: {minutes}");
+            minutes -= 10;
+            println!("Ten minutes later: {minutes}");
+        }
+        RS
+        cargo run
+
+    - id: p-bookshelf
+      title: Move the books down a shelf
+      goal: |
+        `~/lab/variables-and-state/exam/bookshelf` has three shelves, each with one book. Following the comment, move every book down one shelf, and the bottom book up to the top, using one temporary variable and without writing any book's title a second time. It should print, with no warnings:
+
+        ```text
+        Before: atlas, cookbook, dictionary
+        After: dictionary, atlas, cookbook
+        ```
+      hints:
+        - "Draw the state table first. Which value would be lost by the first assignment, and so has to be kept?"
+        - "Keep the bottom book in a temporary variable, then fill the bottom shelf from the middle, the middle from the top, and the top from the kept book."
+      folder: /home/learner/lab/variables-and-state/exam/bookshelf
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the shelves before and after
+          run: sy-run /home/learner/lab/variables-and-state/exam/bookshelf
+          expect: |-
+            Before: atlas, cookbook, dictionary
+            After: dictionary, atlas, cookbook
+        - name: Each title is written in quotes once, so the books are moved, not retyped
+          run: |
+            grep -c '"atlas"' /home/learner/lab/variables-and-state/exam/bookshelf/src/main.rs
+            grep -c '"cookbook"' /home/learner/lab/variables-and-state/exam/bookshelf/src/main.rs
+            grep -c '"dictionary"' /home/learner/lab/variables-and-state/exam/bookshelf/src/main.rs
+          expect: |-
+            1
+            1
+            1
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/variables-and-state/exam/bookshelf
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/variables-and-state/exam/bookshelf
+        cat > src/main.rs <<'RS'
+        fn main() {
+            let mut top = "atlas";
+            let mut middle = "cookbook";
+            let mut bottom = "dictionary";
+            println!("Before: {top}, {middle}, {bottom}");
+            // move every book down one shelf; the bottom book goes up to the top
+            let held = bottom;
+            bottom = middle;
+            middle = top;
+            top = held;
+            println!("After: {top}, {middle}, {bottom}");
+        }
+        RS
+        cargo run
+
+    - id: p-savings-plan
+      title: Finish the savings plan
+      goal: |
+        `~/lab/variables-and-state/exam/savings_plan` starts with 40 saved and a constant for the 15 saved each week. Finish it: add one week of saving with `WEEKLY_SAVING`, three times, and print the total after each week, so that it prints, with no warnings:
+
+        ```text
+        Saved so far: 40
+        After week 1: 55
+        After week 2: 70
+        After week 3: 85
+        ```
+
+        Write the number 15 only in the `const` line.
+      hints:
+        - "`saved += WEEKLY_SAVING;` adds one week."
+        - "Each week is two lines: the `+=`, then a `println!` with the week's number in the text and `{saved}`."
+      folder: /home/learner/lab/variables-and-state/exam/savings_plan
+      setup: |
+        @include shared/exam.sh
+      checks:
+        - name: The program prints the total after each week
+          run: sy-run /home/learner/lab/variables-and-state/exam/savings_plan
+          expect: |-
+            Saved so far: 40
+            After week 1: 55
+            After week 2: 70
+            After week 3: 85
+        - name: 15 is written only in the const line, and WEEKLY_SAVING is used three times or more
+          run: |
+            grep -c -w 15 /home/learner/lab/variables-and-state/exam/savings_plan/src/main.rs
+            grep -v '^const' /home/learner/lab/variables-and-state/exam/savings_plan/src/main.rs | grep -c WEEKLY_SAVING
+          match: '1\n[3-9]'
+        - name: The build has no warnings
+          run: |
+            @include shared/warns.sh
+            warns /home/learner/lab/variables-and-state/exam/savings_plan
+          expect: no warnings
+      solution: |
+        cd /home/learner/lab/variables-and-state/exam/savings_plan
+        cat > src/main.rs <<'RS'
+        const WEEKLY_SAVING: u32 = 15;
+
+        fn main() {
+            let mut saved = 40;
+            println!("Saved so far: {saved}");
+            // add one week of saving three times, and print the total after each week
+            saved += WEEKLY_SAVING;
+            println!("After week 1: {saved}");
+            saved += WEEKLY_SAVING;
+            println!("After week 2: {saved}");
+            saved += WEEKLY_SAVING;
+            println!("After week 3: {saved}");
+        }
+        RS
+        cargo run

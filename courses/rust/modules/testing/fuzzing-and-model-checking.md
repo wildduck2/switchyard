@@ -111,7 +111,7 @@ $ cargo test -q --offline --lib 2>&1 | tail -n 3
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-`frames` returns `Option<Vec<&[u8]>>`: `None` when the input is malformed, and a vector of slices borrowed from the input when it isn't. Both branches take the payload with `bytes.get(start..end)?`, which returns `None` rather than panicking when the range runs past the end — that's the check the third test exercises. The escape branch reads its two length bytes with `bytes[i + 1]` and `bytes[i + 2]` instead, and nothing has told it those bytes exist.
+`frames` returns `Option<Vec<&[u8]>>`: `None` when the input is malformed, and a vector of slices borrowed from the input when it isn't. Both branches take the payload with `bytes.get(start..end)?`, which returns `None` rather than panicking when the range runs past the end: that's the check the third test exercises. The escape branch reads its two length bytes with `bytes[i + 1]` and `bytes[i + 2]` instead, and nothing has told it those bytes exist.
 
 Three tests, three passes. The code looks careful. Nothing here says which input to try next.
 
@@ -215,7 +215,7 @@ Part by part.
 
 `panics` runs the parser inside `panic::catch_unwind`. The closure is wrapped in `AssertUnwindSafe` because `&[u8]` is borrowed across the boundary and the compiler wants to be told that a panic can't leave it in a torn state; for a read-only slice that's true. `catch_unwind` returns `Err` when the closure panicked, so `is_err` is the whole crash oracle.
 
-`main` silences the panic hook with `panic::set_hook(Box::new(|_| {}))` before the loop, so the thousands of caught panics during shrinking don't print anything, and puts the real hook back with `take_hook` before printing the result. The corpus starts with one valid input and grows with every mutant under 32 bytes — not only the interesting ones, which is where a real fuzzer does better.
+`main` silences the panic hook with `panic::set_hook(Box::new(|_| {}))` before the loop, so the thousands of caught panics during shrinking don't print anything, and puts the real hook back with `take_hook` before printing the result. The corpus starts with one valid input and grows with every mutant under 32 bytes, not only the interesting ones, which is where a real fuzzer does better.
 
 The run finds a panic at case 3881. The input is seven bytes. The shrinker gives back the same seven bytes.
 
@@ -382,7 +382,7 @@ $ cargo run -q --offline --example structured
 [1] -> Ok(Get { key: "" })
 ```
 
-`Unstructured::new(bytes)` wraps the input, and `Command::arbitrary(&mut u)` takes bytes off it until it has a variant and its fields. Four inputs, four values, and the mapping is not the obvious one: the first byte is not the tag. Which bytes decide the variant is arbitrary's business and changes between versions; what matters is that the same bytes always give the same value, and that running out of bytes is not an error — the one-byte input still produced a `Command`, with an empty key.
+`Unstructured::new(bytes)` wraps the input, and `Command::arbitrary(&mut u)` takes bytes off it until it has a variant and its fields. Four inputs, four values, and the mapping is not the obvious one: the first byte is not the tag. Which bytes decide the variant is arbitrary's business and changes between versions; what matters is that the same bytes always give the same value, and that running out of bytes is not an error: the one-byte input still produced a `Command`, with an empty key.
 
 The `#[allow(dead_code, reason = …)]` is there because nothing reads the fields: the derive writes them and `Debug` prints them, and neither counts as a read for the dead-code lint.
 
@@ -477,7 +477,7 @@ $ cargo add --dev --target 'cfg(loom)' loom
 
 The table name `cfg(loom)` makes cargo apply it only when the configuration matches, the same way `cfg(windows)` works, and `--dev` keeps it to the test build. The one crate brings in thirty, because the model is a scheduler with its own tracing.
 
-The same test, in `tests/loom.rs`, written against loom's types. The static `RUNS` counter is an ordinary `std` atomic — deliberately, since loom shouldn't model it — and counts how many times the closure ran:
+The same test, in `tests/loom.rs`, written against loom's types. The static `RUNS` counter is an ordinary `std` atomic (deliberately, since loom shouldn't model it) and counts how many times the closure ran:
 
 ```console runnable
 $ cat tests/loom.rs
@@ -606,7 +606,7 @@ running 1 test
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
 ```
 
-27 becomes 6,225. The documentation says to expect it: "The number of possible execution interleavings grows exponentially with the number of threads, as each possible execution of each additional thread must be taken into account for each possible execution of the current threads." There's a hard ceiling too — `loom::MAX_THREADS`, which the next section prints as 5 — and a model that needs more threads than that is rejected rather than run.
+27 becomes 6,225. The documentation says to expect it: "The number of possible execution interleavings grows exponentially with the number of threads, as each possible execution of each additional thread must be taken into account for each possible execution of the current threads." There's a hard ceiling too (`loom::MAX_THREADS`, which the next section prints as 5), and a model that needs more threads than that is rejected rather than run.
 
 When a model gets too big, you stop asking for all of it. A preemption is the scheduler stopping one thread to run another, and bounding the number of them bounds the exploration:
 
@@ -919,7 +919,7 @@ neither is installed
 
 Installing Kani means a tool that carries its own nightly toolchain and a C bounded model checker, which is a different weight class from `cargo add`. It is also not a replacement for loom: "There is support for a fair amount of Rust language features, but not all (e.g., concurrency)."
 
-Three tools, three questions. A fuzzer asks whether some input crashes this. loom asks whether some schedule breaks this. A model checker asks whether any input can, and proves it when the answer is no. The first is cheap and finds real bugs today; the last is expensive and worth it for the handful of functions where being wrong is unacceptable — the [[unsafe-rust]] core of a data structure, a length calculation, a parser in a network path.
+Three tools, three questions. A fuzzer asks whether some input crashes this. loom asks whether some schedule breaks this. A model checker asks whether any input can, and proves it when the answer is no. The first is cheap and finds real bugs today; the last is expensive and worth it for the handful of functions where being wrong is unacceptable: the [[unsafe-rust]] core of a data structure, a length calculation, a parser in a network path.
 
 ## The crate, all of it
 
@@ -1103,7 +1103,7 @@ placeholder: … RUSTFLAGS="--cfg loom" cargo test --test loom
 id: the-case-the-fuzzer-finds
 title: The case the fuzzer finds
 goal: |
-  `~/lab/crates/header` reads one header line: a name, a colon and a space, the value, and a carriage return and a line feed at the end. `header` returns the name and the value, or `None` for anything that isn't a header line — it must never panic, whatever bytes it's given. Three tests in `tests/header.rs` pass. `src/bin/fuzz.rs` is the harness from the lesson, pointed at `header`; don't change it.
+  `~/lab/crates/header` reads one header line: a name, a colon and a space, the value, and a carriage return and a line feed at the end. `header` returns the name and the value, or `None` for anything that isn't a header line. It must never panic, whatever bytes it's given. Three tests in `tests/header.rs` pass. `src/bin/fuzz.rs` is the harness from the lesson, pointed at `header`; don't change it.
 
   Run it with `cargo run --bin fuzz`, read the input it shrinks to, and then:
 
@@ -1113,7 +1113,7 @@ goal: |
   The three tests that are there must still pass, and `header` must still return the name and the value for a good line.
 hints:
   - "The shrunk input prints as a list of byte values. 58 is a colon, 13 is a carriage return, 10 is a line feed, so `[58, 13, 10]` is the three-byte line that is only a colon and the ending."
-  - "Follow the panic: run `cargo test` after adding the test and read the line it names. Two places index without checking — the subtraction that finds the end, and the range that slices the value."
+  - "Follow the panic: run `cargo test` after adding the test and read the line it names. Two places index without checking: the subtraction that finds the end, and the range that slices the value."
   - "`usize::checked_sub` returns `None` on underflow, and `slice::get` with a range returns `None` when the range is out of bounds. Both work with `?` in a function that returns `Option`."
 folder: /home/learner/lab/crates/header
 setup: |
@@ -1196,7 +1196,7 @@ goal: |
 
   Write `tests/loom.rs`: the same two offers, under `loom::model`, with loom's `Arc` and `thread`. Run it with `RUSTFLAGS="--cfg loom" cargo test --test loom` and watch it fail. Then fix `offer` so it passes, without changing either test.
 hints:
-  - "Start the file with `#![cfg(loom)]`, so a plain `cargo test` compiles it to nothing. Then `use loom::sync::Arc;` and `use loom::thread;` — the type under test comes from the crate as always."
+  - "Start the file with `#![cfg(loom)]`, so a plain `cargo test` compiles it to nothing. Then `use loom::sync::Arc;` and `use loom::thread;`: the type under test comes from the crate as always."
   - "Everything inside `loom::model(|| { … })` runs once per schedule, so build the `Arc`, spawn the threads and assert inside the closure, not outside it."
   - "The lost update is the load and the store being two steps. One method does both at once, and loom's atomics have it: look for the one whose name says maximum."
 folder: /home/learner/lab/crates/highwater

@@ -513,7 +513,7 @@ The book's warning: "Getting these to work can be tricky." Whether a fix worked 
 
 ## The compiler's own assembly
 
-`objdump` reads the finished binary. The compiler can also write out the assembly it made, before it's assembled and linked. The rustc book on `--emit`: "asm — Generates a file with the crate's assembly code."
+`objdump` reads the finished binary. The compiler can also write out the assembly it made, before it's assembled and linked. The rustc book on `--emit`: "asm. Generates a file with the crate's assembly code."
 
 ```console runnable
 $ cargo rustc -q --profile profiling -- --emit asm && ls target/profiling/deps/*.s

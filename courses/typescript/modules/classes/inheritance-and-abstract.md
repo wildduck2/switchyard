@@ -1,7 +1,7 @@
 ---
 id: inheritance-and-abstract
 title: "Inheritance and abstract"
-summary: "A class can `extend` another, inheriting its fields and methods and adding or replacing its own. A derived class's constructor must call `super(...)` before it touches `this`, and overriding a base method is clearer when you mark it `override` — with `noImplicitOverride` the compiler requires the keyword and catches a rename that silently breaks the link. An `abstract` class is a base that cannot be instantiated: it can declare `abstract` methods with no body that every concrete subclass must implement, so `new AbstractThing()` is `TS2511` and a subclass that skips a method is `TS2515`. This lesson builds a small hierarchy, calls `super`, declares an abstract base, and reads each error the rules raise."
+summary: "A class can `extend` another, inheriting its fields and methods and adding or replacing its own. A derived class's constructor must call `super(...)` before it touches `this`, and overriding a base method is clearer when you mark it `override`: with `noImplicitOverride` the compiler requires the keyword and catches a rename that silently breaks the link. An `abstract` class is a base that cannot be instantiated: it can declare `abstract` methods with no body that every concrete subclass must implement, so `new AbstractThing()` is `TS2511` and a subclass that skips a method is `TS2515`. This lesson builds a small hierarchy, calls `super`, declares an abstract base, and reads each error the rules raise."
 minutes: 25
 objectives:
   - "Extend a class and inherit its members"
@@ -24,12 +24,12 @@ resources:
   - title: "MDN: extends"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/extends
     kind: reference
-    note: "The runtime `extends` that inheritance compiles to. TypeScript adds the type checking — `super` ordering, abstract members, override — on top of this JavaScript."
+    note: "The runtime `extends` that inheritance compiles to. TypeScript adds the type checking (`super` ordering, abstract members, override) on top of this JavaScript."
 ---
 
 ## Extending a class
 
-`class B extends A` makes `B` a subclass of `A`: every field and method of `A` is part of `B`, and `B` adds its own or replaces what it inherits. A derived class's constructor must call `super(...)` — which runs the base constructor — **before** it reads or writes `this`, because `this` is not fully built until the base has set it up:
+`class B extends A` makes `B` a subclass of `A`: every field and method of `A` is part of `B`, and `B` adds its own or replaces what it inherits. A derived class's constructor must call `super(...)`, which runs the base constructor, **before** it reads or writes `this`, because `this` is not fully built until the base has set it up:
 
 ```console runnable
 $ mkdir -p ~/lab/classes/inheritance-and-abstract
@@ -59,11 +59,11 @@ $ tsx animals.ts
 Rex barks
 ```
 
-`Dog extends Animal`, so a `Dog` has `name` and `speak`. `Dog`'s constructor calls `super(name)` first, handing the name to `Animal`'s constructor, which stores it in the `protected name` field — and because it is `protected`, `Dog`'s own `speak` can read `this.name`, where outside code could not (the `protected` rule from earlier in this module). `Dog` then **overrides** `speak`, replacing the inherited version with its own. `d.speak()` runs `Dog`'s version and prints `Rex barks`. (The file uses a parameter property, so it runs under `tsx`, as the fields-and-constructors lesson explained.)
+`Dog extends Animal`, so a `Dog` has `name` and `speak`. `Dog`'s constructor calls `super(name)` first, handing the name to `Animal`'s constructor, which stores it in the `protected name` field, and because it is `protected`, `Dog`'s own `speak` can read `this.name`, where outside code could not (the `protected` rule from earlier in this module). `Dog` then **overrides** `speak`, replacing the inherited version with its own. `d.speak()` runs `Dog`'s version and prints `Rex barks`. (The file uses a parameter property, so it runs under `tsx`, as the fields-and-constructors lesson explained.)
 
 ## super must come first
 
-Reach for `this` before calling `super`, or forget `super` entirely, and the compiler stops you — a derived object does not exist until the base constructor has run:
+Reach for `this` before calling `super`, or forget `super` entirely, and the compiler stops you. A derived object does not exist until the base constructor has run:
 
 ```console runnable
 $ cat > nosuper.ts <<'EOF'
@@ -82,7 +82,7 @@ nosuper.ts(5,3): error TS2377: Constructors for derived classes must contain a '
 nosuper.ts(6,5): error TS17009: 'super' must be called before accessing 'this' in the constructor of a derived class.
 ```
 
-Two errors, both about order. `TS2377` — this derived constructor never calls `super` at all. `TS17009` — it touches `this.name` before any `super` call. The fix is one line: start the constructor with `super(...)`, passing whatever the base constructor needs, and only then use `this`.
+Two errors, both about order. `TS2377`, this derived constructor never calls `super` at all. `TS17009`, it touches `this.name` before any `super` call. The fix is one line: start the constructor with `super(...)`, passing whatever the base constructor needs, and only then use `this`.
 
 ```quiz
 id: ia-super-first
@@ -98,7 +98,7 @@ explain: "A derived instance is initialized by the base constructor first. Acces
 
 ## override, and the rename trap
 
-Marking an overriding method with `override` is more than documentation. Turn on `noImplicitOverride` and the compiler *requires* the keyword on any method that replaces a base method — which means if someone later renames the base method, the now-orphaned subclass method is caught instead of silently becoming a new, unrelated method:
+Marking an overriding method with `override` is more than documentation. Turn on `noImplicitOverride` and the compiler *requires* the keyword on any method that replaces a base method, which means if someone later renames the base method, the now-orphaned subclass method is caught instead of silently becoming a new, unrelated method:
 
 ```console runnable
 $ cat > implicit.ts <<'EOF'
@@ -114,11 +114,11 @@ $ tsc --noEmit --noImplicitOverride implicit.ts
 implicit.ts(5,3): error TS4114: This member must have an 'override' modifier because it overrides a member in the base class 'Base'.
 ```
 
-`TS4114` asks for the keyword. Add `override` before `greet` in `Sub` and it compiles. The payoff: if `Base.greet` is later renamed to `hello`, the `override greet` in `Sub` no longer overrides anything, and the compiler flags *that* — whereas without the keyword, `Sub.greet` would quietly turn into a brand-new method that nobody calls, a bug with no error. `noImplicitOverride` is one of the settings [[tsconfig-in-depth]] recommends turning on.
+`TS4114` asks for the keyword. Add `override` before `greet` in `Sub` and it compiles. The payoff: if `Base.greet` is later renamed to `hello`, the `override greet` in `Sub` no longer overrides anything, and the compiler flags *that*, whereas without the keyword, `Sub.greet` would quietly turn into a brand-new method that nobody calls, a bug with no error. `noImplicitOverride` is one of the settings [[tsconfig-in-depth]] recommends turning on.
 
 ## Abstract classes
 
-An `abstract` class is a base meant only to be extended, never instantiated on its own. It can declare `abstract` members — methods or fields with a signature but no body — that every concrete subclass is obliged to implement. It is the tool for "every shape has an `area`, but there is no such thing as a generic shape":
+An `abstract` class is a base meant only to be extended, never instantiated on its own. It can declare `abstract` members (methods or fields with a signature but no body) that every concrete subclass is obliged to implement. It is the tool for "every shape has an `area`, but there is no such thing as a generic shape":
 
 ```console runnable
 $ cat > shapes.ts <<'EOF'
@@ -146,11 +146,11 @@ $ tsx shapes.ts
 area is 9
 ```
 
-`Shape` is `abstract` and declares `abstract area(): number` — no body. It *also* has a concrete `describe` method that calls `this.area()`, trusting that any real subclass supplies one. `Square` extends it and implements `area`, so `new Square(3)` works: `sq.area()` is `9`, and the inherited `describe` uses it to print `area is 9`. The abstract base defined the shared behavior once; each subclass fills in the one piece only it knows.
+`Shape` is `abstract` and declares `abstract area(): number`, no body. It *also* has a concrete `describe` method that calls `this.area()`, trusting that any real subclass supplies one. `Square` extends it and implements `area`, so `new Square(3)` works: `sq.area()` is `9`, and the inherited `describe` uses it to print `area is 9`. The abstract base defined the shared behavior once; each subclass fills in the one piece only it knows.
 
 ## The two abstract walls
 
-Two rules make abstract classes safe, and each has its own error. First, you cannot instantiate an abstract class directly — it is incomplete by design:
+Two rules make abstract classes safe, and each has its own error. First, you cannot instantiate an abstract class directly. It is incomplete by design:
 
 ```console runnable
 $ cat > new-abstract.ts <<'EOF'
@@ -164,7 +164,7 @@ $ tsc --noEmit new-abstract.ts
 new-abstract.ts(4,11): error TS2511: Cannot create an instance of an abstract class.
 ```
 
-`TS2511` — `new Shape()` is forbidden because `Shape.area` has no implementation; an instance would have a method that does nothing. Second, a non-abstract subclass must implement every abstract member, or it is not concrete either:
+`TS2511`: `new Shape()` is forbidden because `Shape.area` has no implementation; an instance would have a method that does nothing. Second, a non-abstract subclass must implement every abstract member, or it is not concrete either:
 
 ```console runnable
 $ cat > incomplete.ts <<'EOF'
@@ -179,18 +179,18 @@ $ tsc --noEmit incomplete.ts
 incomplete.ts(4,7): error TS2515: Non-abstract class 'Dot' does not implement inherited abstract member area from class 'Shape'.
 ```
 
-`TS2515` — `Dot` claims to be a concrete `Shape` but never implements `area`, so it is not actually usable. Give it an `area` method and the error clears. Together, `TS2511` and `TS2515` guarantee that every object you can actually create has every abstract member filled in.
+`TS2515`: `Dot` claims to be a concrete `Shape` but never implements `area`, so it is not actually usable. Give it an `area` method and the error clears. Together, `TS2511` and `TS2515` guarantee that every object you can actually create has every abstract member filled in.
 
 ```quiz
 id: ia-abstract-instantiate
 question: "`abstract class Shape { abstract area(): number }`. What does `new Shape()` produce?"
 options:
-  - text: "`TS2511` — an abstract class cannot be instantiated"
+  - text: "`TS2511`: an abstract class cannot be instantiated"
     correct: true
   - "A `Shape` whose `area` returns `undefined`"
   - "Nothing; abstract classes instantiate normally"
   - "`TS2515`"
-explain: "An abstract class is incomplete — `area` has no body — so creating an instance is `TS2511`. You instantiate a concrete subclass that implements the abstract members instead. `TS2515` is the different error a subclass gets for leaving one unimplemented."
+explain: "An abstract class is incomplete (`area` has no body) so creating an instance is `TS2511`. You instantiate a concrete subclass that implements the abstract members instead. `TS2515` is the different error a subclass gets for leaving one unimplemented."
 ```
 
 ```mistakes
@@ -271,7 +271,7 @@ setup: |
   mkdir -p /home/learner/lab/classes/inheritance-and-abstract
 hints:
   - 'Mark the class `abstract` and give it an `abstract wheels(): number`.'
-  - 'The last line is `new Vehicle()` — the move the rule forbids.'
+  - 'The last line is `new Vehicle()`, the move the rule forbids.'
   - 'Grep the compiler output for `TS2511`.'
 checks:
   - name: Instantiating the abstract class is a TS2511 error

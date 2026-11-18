@@ -1,7 +1,7 @@
 ---
 id: argv-and-parsing
 title: "argv and parsing"
-summary: "A command-line tool starts as `process.argv` — a flat array of strings with no structure and no types — and the job of the first layer is to turn `todo add --file work.json \"buy milk\"` into something typed: a command, some flags, and the leftover words; this lesson does that with `node:util`'s built-in `parseArgs`, which takes an options spec and hands back a `values` object whose types follow the spec and a `positionals` array, and which throws a tagged error on an unknown flag so the mistake surfaces at the edge instead of deep inside the program."
+summary: "A command-line tool starts as `process.argv` (a flat array of strings with no structure and no types) and the job of the first layer is to turn `todo add --file work.json \"buy milk\"` into something typed: a command, some flags, and the leftover words; this lesson does that with `node:util`'s built-in `parseArgs`, which takes an options spec and hands back a `values` object whose types follow the spec and a `positionals` array, and which throws a tagged error on an unknown flag so the mistake surfaces at the edge instead of deep inside the program."
 minutes: 24
 objectives:
   - "Read raw arguments from `process.argv` and know what its first two entries are"
@@ -15,7 +15,7 @@ sources:
   - title: "Node.js: process.argv"
     url: https://nodejs.org/api/process.html#processargv
 resources:
-  - title: "pkgjs/parseargs — the reference implementation"
+  - title: "pkgjs/parseargs: the reference implementation"
     url: https://github.com/pkgjs/parseargs
     kind: reference
     note: "The standalone package `parseArgs` grew from, with the full grammar it accepts: `--flag`, `--flag=value`, short-option groups, and the `--` terminator that stops option parsing."
@@ -23,7 +23,7 @@ resources:
 
 ## The tool is a project you grow
 
-This is the first lesson of the course's final build. Over the next six lessons you write one real program — a small task tracker called `todo`, with `add`, `list` and `done` — and each lesson adds a layer: parsing arguments here, loading config next, then a typed command core, typed output and errors, packaging it as a runnable `bin`, and finally testing and shipping it. The project lives in one directory and grows; nothing is throwaway. By the end you have a tool you could `npm install -g` and use.
+This is the first lesson of the course's final build. Over the next six lessons you write one real program (a small task tracker called `todo`, with `add`, `list` and `done`) and each lesson adds a layer: parsing arguments here, loading config next, then a typed command core, typed output and errors, packaging it as a runnable `bin`, and finally testing and shipping it. The project lives in one directory and grows; nothing is throwaway. By the end you have a tool you could `npm install -g` and use.
 
 Make the directory now. You will come back to it every lesson.
 
@@ -37,9 +37,9 @@ $ npm install --save-dev @types/node
 
 ## argv is a flat array of strings
 
-Everything a user types after the program name arrives as `process.argv`: an array of strings. The first two entries are fixed — the path to the `node` binary and the path to the script — and the real arguments start at index 2. So `todo add "buy milk"` gives you `process.argv` of roughly `['/usr/bin/node', '/home/you/cli.ts', 'add', 'buy milk']`, and `process.argv.slice(2)` is the `['add', 'buy milk']` you actually care about.
+Everything a user types after the program name arrives as `process.argv`: an array of strings. The first two entries are fixed (the path to the `node` binary and the path to the script) and the real arguments start at index 2. So `todo add "buy milk"` gives you `process.argv` of roughly `['/usr/bin/node', '/home/you/cli.ts', 'add', 'buy milk']`, and `process.argv.slice(2)` is the `['add', 'buy milk']` you actually care about.
 
-You could parse that slice by hand — loop over it, check for strings starting with `--`, pull the next word as the value — but that is a surprising amount of fiddly code, and every tool reinvents it slightly differently and slightly wrong. Node ships a parser so you do not have to: `parseArgs`, from the built-in `node:util` module.
+You could parse that slice by hand (loop over it, check for strings starting with `--`, pull the next word as the value), but that is a surprising amount of fiddly code, and every tool reinvents it slightly differently and slightly wrong. Node ships a parser so you do not have to: `parseArgs`, from the built-in `node:util` module.
 
 ## Describe the options, get back values and positionals
 
@@ -65,9 +65,9 @@ console.log("positionals:", positionals)
 EOF
 ```
 
-Read the config field by field. `options` names each flag the tool accepts. Each option has a `type` — `"boolean"` for a flag that is either present or not (`--all`), or `"string"` for one that takes a value (`--file work.json`). `short` gives a one-letter alias, so `-a` means `--all` and `-f` means `--file`. `default` is the value you get when the flag is absent, which is what keeps the rest of your program from having to handle `undefined` everywhere. `allowPositionals: true` tells the parser to collect the non-flag words — the subcommand and its arguments — into `positionals` instead of rejecting them.
+Read the config field by field. `options` names each flag the tool accepts. Each option has a `type`: `"boolean"` for a flag that is either present or not (`--all`), or `"string"` for one that takes a value (`--file work.json`). `short` gives a one-letter alias, so `-a` means `--all` and `-f` means `--file`. `default` is the value you get when the flag is absent, which is what keeps the rest of your program from having to handle `undefined` everywhere. `allowPositionals: true` tells the parser to collect the non-flag words (the subcommand and its arguments) into `positionals` instead of rejecting them.
 
-By default `parseArgs` reads `process.argv.slice(2)` for you, so you do not pass the arguments in — it finds them. Run it with a realistic command line:
+By default `parseArgs` reads `process.argv.slice(2)` for you, so you do not pass the arguments in: it finds them. Run it with a realistic command line:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -78,7 +78,7 @@ values: [Object: null prototype] { all: true, file: 'data.json' }
 positionals: [ 'list', 'extra' ]
 ```
 
-The split is exactly what you want. `--all` flipped `all` to `true`; `--file data.json` set `file`; the two bare words `list` and `extra` landed in `positionals`, with `list` — the subcommand — first. The `[Object: null prototype]` prefix is just Node telling you `values` has no inherited `Object` methods; it behaves like a plain object for every purpose you have.
+The split is exactly what you want. `--all` flipped `all` to `true`; `--file data.json` set `file`; the two bare words `list` and `extra` landed in `positionals`, with `list` (the subcommand) first. The `[Object: null prototype]` prefix is just Node telling you `values` has no inherited `Object` methods; it behaves like a plain object for every purpose you have.
 
 ## Defaults fill the gaps
 
@@ -93,7 +93,7 @@ values: [Object: null prototype] { all: false, file: 'todos.json' }
 positionals: [ 'list' ]
 ```
 
-`all` is `false` and `file` is `'todos.json'` — the defaults — even though the user typed neither. The short aliases work too, and can be grouped the way CLI users expect:
+`all` is `false` and `file` is `'todos.json'` (the defaults), even though the user typed neither. The short aliases work too, and can be grouped the way CLI users expect:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -104,11 +104,11 @@ values: [Object: null prototype] { all: true, file: 'work.json' }
 positionals: [ 'done', '3' ]
 ```
 
-Note that `3` stayed a string — `'3'`, not the number `3`. `parseArgs` never guesses types for positionals; converting `'3'` to a number is your job, and a later lesson does exactly that, carefully, because `Number('abc')` is `NaN` and you want to catch that.
+Note that `3` stayed a string: `'3'`, not the number `3`. `parseArgs` never guesses types for positionals; converting `'3'` to a number is your job, and a later lesson does exactly that, carefully, because `Number('abc')` is `NaN` and you want to catch that.
 
 ## The types follow the spec
 
-The reason to prefer `parseArgs` over a hand-rolled loop is not only that it is less code — it is that `values` is *typed from your config*. Because you declared `all` as a `"boolean"` and `file` as a `"string"`, the compiler knows `values.all` is a `boolean` and `values.file` is a `string`. Type-check the file to prove the pieces line up:
+The reason to prefer `parseArgs` over a hand-rolled loop is not only that it is less code: it is that `values` is *typed from your config*. Because you declared `all` as a `"boolean"` and `file` as a `"string"`, the compiler knows `values.all` is a `boolean` and `values.file` is a `string`. Type-check the file to prove the pieces line up:
 
 ```console runnable
 $ cd ~/lab/a-cli-tool
@@ -130,12 +130,12 @@ options:
   - "`values` holds strings and `positionals` holds numbers"
   - "`values` is the raw `process.argv` and `positionals` is a filtered copy"
   - "They are the same array under two names"
-explain: "`parseArgs` returns `values`, an object of the declared options with types that follow each option's `type`, and `positionals`, the array of words that are not flags — your subcommand and its arguments. You enable the second by passing `allowPositionals: true`."
+explain: "`parseArgs` returns `values`, an object of the declared options with types that follow each option's `type`, and `positionals`, the array of words that are not flags (your subcommand and its arguments). You enable the second by passing `allowPositionals: true`."
 ```
 
 ## An unknown flag is a tagged error
 
-What happens when the user mistypes a flag? `parseArgs` does not silently ignore it — it throws, and it throws a *tagged* error, one whose `code` you can test for. Watch an unknown option blow up (the output goes to stderr, and includes a stack trace, so this block just shows the message and the code):
+What happens when the user mistypes a flag? `parseArgs` does not silently ignore it: it throws, and it throws a *tagged* error, one whose `code` you can test for. Watch an unknown option blow up (the output goes to stderr, and includes a stack trace, so this block just shows the message and the code):
 
 ```console
 $ node args.ts --bogus list
@@ -147,7 +147,7 @@ TypeError [ERR_PARSE_ARGS_UNKNOWN_OPTION]: Unknown option '--bogus'. To specify 
 }
 ```
 
-Two things to take from this. First, by default `parseArgs` is *strict*: an undeclared flag is an error, not a silently-passed positional, which is the behaviour you want — a typo should fail loudly, not quietly do the wrong thing. Second, the error carries `code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION'`, a stable identifier you can catch and turn into a friendly message instead of a stack trace. Right now the stack trace is fine; the lesson on output and errors wraps this parse in a `try`/`catch` and converts the throw into a clean one-line usage error with a proper exit code.
+Two things to take from this. First, by default `parseArgs` is *strict*: an undeclared flag is an error, not a silently-passed positional, which is the behaviour you want. A typo should fail loudly, not quietly do the wrong thing. Second, the error carries `code: 'ERR_PARSE_ARGS_UNKNOWN_OPTION'`, a stable identifier you can catch and turn into a friendly message instead of a stack trace. Right now the stack trace is fine; the lesson on output and errors wraps this parse in a `try`/`catch` and converts the throw into a clean one-line usage error with a proper exit code.
 
 ```quiz
 id: ap-strict
@@ -162,7 +162,7 @@ explain: "`parseArgs` is strict by default: an undeclared option throws a `TypeE
 ```
 
 ```mistakes
-- **Reading arguments from `process.argv[0]` or `[1]`.** Those are the `node` binary and the script path. The real arguments start at index 2 — and `parseArgs` already slices them off for you, so you rarely touch `argv` directly.
+- **Reading arguments from `process.argv[0]` or `[1]`.** Those are the `node` binary and the script path. The real arguments start at index 2, and `parseArgs` already slices them off for you, so you rarely touch `argv` directly.
 - **Expecting a positional number to arrive as a `number`.** Everything in `positionals` is a string. `todo done 3` gives you `'3'`; convert it yourself, and check for `NaN`.
 - **Forgetting `allowPositionals: true`.** Without it, `parseArgs` rejects bare words, so your subcommand (`add`, `list`, `done`) becomes an error instead of a positional.
 - **Assuming an unknown flag is harmless.** It throws. Catch `ERR_PARSE_ARGS_UNKNOWN_OPTION` at the program edge and turn it into a usage message, rather than letting the stack trace reach the user.

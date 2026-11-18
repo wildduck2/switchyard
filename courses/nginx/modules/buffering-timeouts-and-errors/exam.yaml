@@ -1,0 +1,358 @@
+id: buffering-timeouts-and-errors-exam
+title: "[[buffering-timeouts-and-errors]] exam: Buffering, timeouts and errors"
+intro: |
+  The practical part asks you to stream one path while widening the header buffer for the rest, to give up on a slow back end while streaming uploads to it, and to build a front door that fails over to a backup and shows one page for every outage.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-buf-why
+    question: 'Why does `proxy_buffering on` (the default) protect an application server with a fixed pool of workers?'
+    options:
+      - 'It compresses responses'
+      - text: 'nginx reads the whole response as fast as the back end sends it, so the worker is free while a slow client downloads from nginx'
+        correct: true
+      - 'It caches every response'
+      - 'It limits how many clients connect'
+    explain: 'A slow client then holds nginx, which handles thousands of connections, not an application worker.'
+
+  - id: e-buf-urt
+    question: 'A log line shows `rt=30.012 urt=0.150` for a large download. What does it say?'
+    options:
+      - 'The back end took 30 seconds'
+      - text: 'The back end was done after 0.15 s; the client took 30 s to download from nginx'
+        correct: true
+      - 'The request was retried'
+      - 'The response was cut short'
+    explain: '$upstream_response_time ends when nginx has the whole response; $request_time when the client has it.'
+
+  - id: e-buf-stream
+    question: 'Server-sent events through a location arrive in bursts or all at the end. Which change makes them arrive as they are sent?'
+    options:
+      - '`proxy_buffers 64 4k;`'
+      - text: '`proxy_buffering off;` in that location, or `X-Accel-Buffering: no` from the back end'
+        correct: true
+      - '`proxy_read_timeout 0;`'
+      - '`sendfile off;`'
+    explain: 'Buffered output is not flushed and waits for postpone_output bytes; unbuffered output is flushed piece by piece.'
+
+  - id: e-buf-cache
+    question: 'What happens to a response in a location with `proxy_buffering off;` and `proxy_cache` set?'
+    options:
+      - 'It is cached once it is complete'
+      - text: 'It is not cached: nginx frees the cache entry for an unbuffered response'
+        correct: true
+      - 'It is cached in memory only'
+      - '`nginx -t` refuses the combination'
+    explain: 'Caching needs the buffered path.'
+
+  - id: e-buf-header
+    question: 'A response gets 502 and the error log says `upstream sent too big header while reading response header from upstream`. What is too small?'
+    options:
+      - '`large_client_header_buffers`'
+      - text: '`proxy_buffer_size`'
+        correct: true
+      - '`proxy_max_temp_file_size`'
+      - '`client_header_buffer_size`'
+    explain: 'The whole response header must fit in proxy_buffer_size, one page by default.'
+
+  - id: e-buf-busy
+    question: 'After adding `proxy_buffer_size 32k;` with the default `proxy_buffers 8 4k;`, `nginx -t` says `"proxy_busy_buffers_size" must be less than the size of all "proxy_buffers" minus one buffer`. Which change fixes it?'
+    options:
+      - 'Set `proxy_busy_buffers_size 16k;`'
+      - text: 'Raise the response buffers too, for example `proxy_buffers 8 32k;`'
+        correct: true
+      - 'Set `proxy_buffering off;`'
+      - 'Set `proxy_temp_file_write_size 32k;`'
+    explain: 'Busy buffers must be at least the largest buffer (32k) and at most seven 4k buffers (28k). No value fits both, so the response buffers must grow; with 16k, nginx -t says it is smaller than the largest buffer.'
+
+  - id: e-tmp-deleted
+    question: 'Where can you see a temporary file that a worker is writing for a slow client?'
+    options:
+      - 'In `ls /var/cache/nginx/proxy_temp`'
+      - text: 'As a `(deleted)` link in `/proc/PID/fd` of the worker'
+        correct: true
+      - 'In the access log'
+      - 'Nowhere: they live in memory'
+    explain: 'nginx removes a temporary file''s name as soon as it opens it.'
+
+  - id: e-tmp-zero
+    question: 'What does `proxy_max_temp_file_size 0;` do to a large response going to a slow client?'
+    options:
+      - 'It is refused with 502'
+      - text: 'It never touches the disk: nginx reads from the back end only as the client frees the memory buffers'
+        correct: true
+      - 'It is buffered in memory whatever its size'
+      - 'It switches proxy_buffering off'
+    explain: 'The back end is then held for the length of the download.'
+
+  - id: e-limit-rate
+    question: 'What does `proxy_limit_rate 1m;` slow down?'
+    options:
+      - 'Each client''s download'
+      - text: 'nginx''s reading of each response from the back end'
+        correct: true
+      - 'Uploads to the back end'
+      - 'New connections per second'
+    explain: 'It needs buffering, and it holds the back end longer; client rates are limit_rate.'
+
+  - id: e-req-default
+    question: 'With the defaults, when does the back end start to receive a 100 MB upload?'
+    options:
+      - 'With the request headers'
+      - text: 'When nginx has read the whole body'
+        correct: true
+      - 'After client_body_timeout'
+      - 'After the first 8 KB'
+    explain: 'proxy_request_buffering is on by default.'
+
+  - id: e-req-chunked
+    question: 'A location has `proxy_request_buffering off;` and `proxy_http_version 1.0;`. How is a chunked upload passed on?'
+    options:
+      - 'In chunks, as it arrives'
+      - text: 'Read whole first, then sent with a Content-Length'
+        correct: true
+      - 'Refused with 411'
+      - 'Sent without a length'
+    explain: 'HTTP/1.0 has no chunked encoding; with HTTP/1.1, the default since 1.29.7, it streams.'
+
+  - id: e-early
+    question: 'What does `client_body_early_read` (1.31.5) make possible?'
+    options:
+      - 'Streaming bodies to gRPC back ends'
+      - text: 'Using `$request_body` before a location and its handler are chosen, for example to route by the body'
+        correct: true
+      - 'Larger bodies than client_max_body_size'
+      - 'Reading bodies from a file'
+    explain: 'It reads the body right after the headers, with the server''s body settings.'
+
+  - id: e-early-limits
+    question: 'A server reads bodies early and has `client_max_body_size 16k;`. Its `location /files/` sets `client_max_body_size 50m;`. A 1 MB upload to /files/ gets what?'
+    options:
+      - text: '413: the early read uses the server''s limit'
+        correct: true
+      - 'Accepted: the location''s limit applies'
+      - 'Accepted, but not read early'
+      - '502'
+    explain: 'Read early only where needed, with a map on $uri, for example.'
+
+  - id: e-read-gap
+    question: '`proxy_read_timeout 30s;` and a stream that sends a heartbeat every 20 seconds for an hour. What happens?'
+    options:
+      - '504 after 30 seconds'
+      - text: 'It runs for the hour: the timeout counts each gap between reads'
+        correct: true
+      - 'It is cut after 30 seconds'
+      - 'It is retried'
+    explain: 'The connect timeout is one stretch; the send and read timeouts count gaps.'
+
+  - id: e-phase
+    question: 'Which timer ran out when the error log says `upstream timed out (110: Connection timed out) while sending request to upstream`?'
+    options:
+      - '`proxy_connect_timeout`'
+      - text: '`proxy_send_timeout`'
+        correct: true
+      - '`proxy_read_timeout`'
+      - '`client_body_timeout`'
+    explain: 'The back end stopped reading the request.'
+
+  - id: e-cut
+    question: 'A back end sends a 200 header, then stalls past `proxy_read_timeout`. What do the client and the access log see?'
+    options:
+      - 'A 504 page; 504 in the log'
+      - text: 'The 200 and part of the body, then a closed connection; 200 in the log'
+        correct: true
+      - 'A retry on another server'
+      - 'The complete body, late'
+    explain: 'The error log line ends with while reading upstream.'
+
+  - id: e-whose
+    question: 'A 502 line has a number in `$upstream_header_time` and the error log has no line for it. Who made the 502?'
+    options:
+      - 'nginx, because the connection was refused'
+      - text: 'The back end, which answered 502 itself'
+        correct: true
+      - 'The client'
+      - 'The resolver'
+    explain: 'nginx''s own 502s never have a header time, and always have an error log line.'
+
+  - id: e-nolive
+    question: 'What does `no live upstreams while connecting to upstream` mean?'
+    options:
+      - 'The upstream block is empty'
+      - text: 'Every server of the group was marked unavailable after recent failures, so nginx tried none'
+        correct: true
+      - 'DNS failed'
+      - 'The back ends are slow'
+    explain: 'Read the failures logged before it; they are the cause.'
+
+  - id: e-post
+    question: 'A POST reached the first server of a group and timed out. With the default `proxy_next_upstream`, what happens?'
+    options:
+      - 'It is passed to the next server'
+      - text: 'It is not passed on; the client gets 504'
+        correct: true
+      - 'It is passed on only if the body was streamed'
+      - 'It waits for proxy_next_upstream_timeout'
+    explain: 'Only with non_idempotent; a POST that never reached a server is passed on.'
+
+  - id: e-intercept
+    question: 'A location has `error_page 503 /down.html;`. When does a client get /down.html?'
+    options:
+      - text: 'When nginx itself answers 503'
+        correct: true
+      - text: 'When the back end answers 503 and `proxy_intercept_errors on;` is set'
+        correct: true
+      - 'Whenever the back end answers 503'
+      - 'Never: error_page does not work with proxy_pass'
+    explain: 'error_page handles nginx''s own errors; proxy_intercept_errors hands it the back end''s.'
+
+  - id: e-cmd-buffering
+    kind: command
+    question: 'Write the directive that passes responses to the client as they arrive from the back end.'
+    accept: ['proxy_buffering off;']
+    pattern: '^proxy_buffering +off;$'
+    placeholder: 'proxy_buffering …'
+
+  - id: e-cmd-next
+    kind: command
+    question: 'Write the directive that passes a request to the next server on errors, timeouts and 503 answers.'
+    accept: ['proxy_next_upstream error timeout http_503;']
+    pattern: '^proxy_next_upstream +(error +timeout +http_503|error +http_503 +timeout|timeout +error +http_503|timeout +http_503 +error|http_503 +error +timeout|http_503 +timeout +error);$'
+    placeholder: 'proxy_next_upstream …'
+
+practical:
+  intro: |
+    app1 runs on 127.0.0.1:8081 and app2 on 127.0.0.1:8082. Write each configuration under `/etc/nginx/conf.d/`, test it with `sudo nginx -t` and apply it with `sudo nginx -s reload`.
+  setup: |
+    nlab backends 2
+    nlab well app1 >/dev/null
+    nlab well app2 >/dev/null
+    mkdir -p /home/learner/lab/exam
+    printf 'Sorry, the site is resting\n' > /home/learner/lab/exam/sorry.html
+  tasks:
+    - id: p-events
+      title: Stream the events, widen the headers
+      goal: |
+        Write `/etc/nginx/conf.d/api.conf` with a server for `api.example.test` on port 80 that passes every request to app1. Responses under `/events/` are passed to the client as they arrive, and reach app1 with `/events/` removed (`/events/stream` becomes `/stream`). Every other path stays buffered, and accepts response headers of about 6,000 bytes.
+      hints:
+        - "`location /events/ { proxy_buffering off; proxy_pass http://127.0.0.1:8081/; }`"
+        - "`proxy_buffer_size 8k;` in `location /`."
+      checks:
+        - name: The first line of /events/stream arrives at once
+          run: |
+            t=$(curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_starttransfer}' 'http://api.example.test/events/stream?n=3&every=2' 2>&1); echo "$t" | awk '{ print (($1 == 200 && $2 < 1.5) ? "first byte at once" : "got " $0) }'
+          expect: first byte at once
+          within: 30
+        - name: The same stream outside /events/ is buffered
+          run: |
+            t=$(curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_starttransfer}' 'http://api.example.test/stream?n=3&every=2' 2>&1); echo "$t" | awk '{ print (($1 == 200 && $2 >= 3) ? "held until the end" : "got " $0) }'
+          expect: held until the end
+        - name: A 6000-byte response header gets through
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' "http://api.example.test/headers?X-Big=$(head -c 6000 /dev/zero | tr '\0' a)" 2>&1
+          expect: "200"
+      solution: |
+        sudo tee /etc/nginx/conf.d/api.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name api.example.test;
+
+            location / {
+                proxy_buffer_size 8k;
+                proxy_pass http://127.0.0.1:8081;
+            }
+
+            location /events/ {
+                proxy_buffering off;
+                proxy_pass http://127.0.0.1:8081/;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-uploads
+      title: Patient with uploads, impatient with answers
+      goal: |
+        Write `/etc/nginx/conf.d/static.conf` with a server for `static.example.test` on port 80 that passes every request to app1, answers 504 when app1 has not started answering within 2 seconds, accepts request bodies up to 20 megabytes, and sends them to app1 as they arrive, without a temporary file.
+      hints:
+        - "`proxy_read_timeout 2s;`"
+        - "`client_max_body_size 20m;` and `proxy_request_buffering off;`"
+      checks:
+        - name: A 1-second answer gets through
+          run: curl -sS -m 10 -o /dev/null -w '%{http_code}' 'http://static.example.test/slow?s=1' 2>&1
+          expect: "200"
+          within: 30
+        - name: A 5-second answer gets 504 within 4 seconds
+          run: |
+            curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_total}' 'http://static.example.test/slow?s=5' 2>&1 | awk '{ print (($1 == 504 && $2 < 4) ? "504 in time" : "got " $0) }'
+          expect: 504 in time
+        - name: A 5 MB upload arrives whole, with no temporary file
+          run: |
+            n=$(grep -c 'client request body is buffered' /var/log/nginx/error.log); r=$(head -c 5242880 /dev/zero | curl -sS -m 20 --data-binary @- http://static.example.test/upload 2>&1); m=$(grep -c 'client request body is buffered' /var/log/nginx/error.log); if [ "$r" != '{"bytes": 5242880}' ]; then echo "got $r"; elif [ "$m" -eq "$n" ]; then echo streamed; else echo "buffered to a temporary file"; fi
+          expect: streamed
+      solution: |
+        sudo tee /etc/nginx/conf.d/static.conf > /dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name static.example.test;
+            client_max_body_size 20m;
+
+            location / {
+                proxy_read_timeout 2s;
+                proxy_request_buffering off;
+                proxy_pass http://127.0.0.1:8081;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
+
+    - id: p-front
+      title: A front door that fails over
+      goal: |
+        Write `/etc/nginx/conf.d/www.conf` with an upstream group `site` of app1 with `backup` app2, and a server for `www.example.test` on port 80 that passes every request to it. Requests that app1 refuses, or answers with 503, are answered by app2. Every 502, 503 and 504 the client would get, from nginx or from a back end, is replaced by `/home/learner/lab/exam/sorry.html` with the same status.
+      hints:
+        - "`proxy_next_upstream error timeout http_503;`"
+        - "`root /home/learner/lab/exam;`, `error_page 502 503 504 /sorry.html;` and `proxy_intercept_errors on;`"
+      checks:
+        - name: With app1 well, app1 answers
+          run: curl -sS -m 10 http://www.example.test/ 2>&1 | jq -r '.app // .' 2>&1
+          expect: app1
+          within: 30
+        - name: A 503 from app1 is answered by app2
+          run: |
+            nlab sick app1 >/dev/null 2>&1; r=$(curl -sS -m 10 http://www.example.test/health 2>&1 | jq -r '(.app // "?") + " " + (.health // "?")' 2>&1); nlab well app1 >/dev/null 2>&1; echo "$r"
+          expect: app2 ok
+        - name: With both sick, the client gets the page with a 5xx status
+          run: |
+            nlab sick app1 >/dev/null 2>&1; nlab sick app2 >/dev/null 2>&1; r=$(printf '%s ' "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' http://www.example.test/health 2>&1)"; curl -sS -m 10 http://www.example.test/health 2>&1 | head -n 1); nlab well app1 >/dev/null 2>&1; nlab well app2 >/dev/null 2>&1; echo "$r"
+          match: '50[23] Sorry, the site is resting'
+        - name: With app1 stopped, app2 answers
+          run: |
+            nlab kill app1 >/dev/null 2>&1; r=$(curl -sS -m 10 http://www.example.test/ 2>&1 | jq -r '.app // .' 2>&1); nlab revive app1 >/dev/null 2>&1; echo "$r"
+          expect: app2
+      solution: |
+        sudo tee /etc/nginx/conf.d/www.conf > /dev/null <<'EOF'
+        upstream site {
+            server 127.0.0.1:8081;
+            server 127.0.0.1:8082 backup;
+        }
+
+        server {
+            listen 80;
+            server_name www.example.test;
+            root /home/learner/lab/exam;
+            error_page 502 503 504 /sorry.html;
+
+            location / {
+                proxy_next_upstream error timeout http_503;
+                proxy_intercept_errors on;
+                proxy_pass http://site;
+            }
+
+            location = /sorry.html {
+                internal;
+            }
+        }
+        EOF
+        sudo nginx -t && sudo nginx -s reload
