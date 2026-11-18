@@ -146,14 +146,14 @@ modules:
   - id: control-flow
     part: "First steps"
     title: "Control flow"
-    outcome: "Steer a program with conditionals and loops, and understand how each form narrows types."
+    outcome: "Steer a program with conditionals and loops, and see how a condition narrows a type."
     lessons:
       - id: if-else-and-blocks
         title: "if, else and blocks"
-        objective: "Branch with `if`/`else` and block scope, and see a condition narrow a union inside its branch."
+        objective: "Branch with `if`/`else`, scope names to a block, and see a condition narrow a union inside its branch."
       - id: switch
         title: "switch"
-        objective: "Match a value with `switch`, fall through deliberately, and cover every case."
+        objective: "Match a value with `switch`, group cases on purpose, and avoid accidental fall-through."
       - id: loops
         title: "Loops"
         objective: "Iterate with `for`, `while`, `for...of` and `for...in`, and say which gives values and which gives keys."
@@ -162,10 +162,10 @@ modules:
         objective: "Leave a loop early with `break`, skip with `continue`, and target an outer loop with a label."
       - id: ternary-and-short-circuits
         title: "The ternary and short-circuits"
-        objective: "Choose a value with `?:`, and lean on `&&` and `||` short-circuiting for control flow."
+        objective: "Choose a value with `?:`, and use `&&` and `||` short-circuiting as control flow."
       - id: exhaustiveness-with-never
         title: "Exhaustiveness with never"
-        objective: "Make the compiler prove a `switch` covers every case by assigning the fallthrough to `never`."
+        objective: "Make the compiler prove a `switch` covers every case by assigning the leftover value to `never`."
   - id: arrays-and-tuples
     part: "First steps"
     title: "Arrays and tuples"
