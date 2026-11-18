@@ -565,26 +565,26 @@ modules:
   - id: infer-and-inference
     part: "The type system in depth"
     title: "infer and inference"
-    outcome: "Capture a piece of a type with `infer`, and understand how the compiler infers types."
+    outcome: "Capture part of a type with `infer` and understand how the compiler infers types."
     lessons:
       - id: the-infer-keyword
         title: "The infer keyword"
-        objective: "Extract a type from within another using `infer` in a conditional."
+        objective: "Extract a type from inside another type with `infer` in a conditional."
       - id: inferring-from-tuples
         title: "Inferring from tuples"
-        objective: "Pull the element or the first and rest types out of a tuple."
+        objective: "Capture the first element, the rest or the last element of a tuple."
       - id: inferring-function-parts
         title: "Inferring function parts"
         objective: "Recover a function's parameters and return type with `infer`."
       - id: multiple-and-recursive-infer
         title: "Multiple and recursive infer"
-        objective: "Use several `infer` positions, and recurse to walk a type."
+        objective: "Capture from several positions with `infer` and recurse to walk a nested type."
       - id: inference-sites-and-priority
         title: "Inference sites and priority"
-        objective: "Understand where inference happens and which site wins."
+        objective: "Find the inference sites in a call and predict which one decides the type."
       - id: steering-inference
         title: "Steering inference"
-        objective: "Steer inference deliberately with `NoInfer` and explicit arguments."
+        objective: "Steer inference with `NoInfer` and explicit type arguments."
   - id: template-literal-types
     part: "The type system in depth"
     title: "Template literal types"
