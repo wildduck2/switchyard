@@ -1143,26 +1143,26 @@ modules:
   - id: the-dom-types
     part: "In the browser and frameworks"
     title: "The DOM types"
-    outcome: "Work with the typed DOM (elements, events and queries) from TypeScript."
+    outcome: "Work with the typed DOM from TypeScript, including elements, events and queries."
     lessons:
       - id: the-dom-lib
         title: "The DOM lib"
-        objective: "Turn on the DOM types with `lib: dom`, and know they are browser-only."
+        objective: "Find the DOM types in the default `lib`, and explain why they describe only the browser."
       - id: selecting-elements
         title: "Selecting elements"
-        objective: "Query elements with the right return types, and narrow a generic `Element`."
+        objective: "Query elements, read their return types and narrow away the `null`."
       - id: element-types-and-casts
         title: "Element types and casts"
         objective: "Reach a specific element type when the DOM API returns a general one."
       - id: events-and-listeners
         title: "Events and listeners"
-        objective: "Add typed event listeners and read the event's type."
+        objective: "Add typed event listeners, and read the type of each event."
       - id: creating-and-mutating-nodes
         title: "Creating and mutating nodes"
         objective: "Create, append and change nodes with typed APIs."
       - id: fetch-and-web-apis
         title: "fetch and the web APIs"
-        objective: "Call `fetch` and read its typed `Response`, and meet other web APIs."
+        objective: "Call `fetch`, read its typed `Response` and meet the other web APIs."
   - id: jsx-and-tsx
     part: "In the browser and frameworks"
     title: "JSX and TSX"
