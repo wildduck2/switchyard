@@ -1,15 +1,15 @@
 ---
 id: encoding-allowed-transitions
 title: "Encoding allowed transitions"
-summary: "The transition function of the previous lesson returns the state unchanged for an event a state cannot handle, a silent no-op. This lesson tightens that to a compile error by encoding the whole transition table as a type: a nested object type where each state maps the events it accepts to the state each one leads to, read by a generic `send<S, E>(state: S, event: E): Graph[S][E]` whose constraint `E extends keyof Graph[S]` means an event a state does not accept is rejected by `tsc`, and whose return type is the exact next state as a literal. It captures the three errors this buys (a wrong event, an event sent to a terminal state, and a mis-typed result) and is honest about the one case the typed table cannot cover."
+summary: "The transition function of the last lesson returns the state unchanged for an event that a state cannot handle, which is a silent no-op. This lesson tightens that into a compile error by encoding the whole transition table as a type. It is a nested object type in which each state maps the events that it accepts to the state that each one leads to. A generic `send<S, E>(state: S, event: E): Graph[S][E]` reads it. Its constraint `E extends keyof Graph[S]` makes `tsc` reject an event that a state does not accept, and its return type is the exact next state as a literal. The lesson captures the errors that this buys and is honest about the case that the typed table cannot cover."
 minutes: 28
 objectives:
-  - "Encode the transition table as a nested object type keyed by state then event"
+  - "Encode the transition table as a nested object type keyed by state and then by event"
   - "Represent a terminal state as the empty object type, whose `keyof` is `never`"
   - "Write a generic `send<S, E>` constrained by `keyof Graph` and `keyof Graph[S]`"
-  - "Return the exact next state as a literal via the indexed access `Graph[S][E]`"
-  - "Read the three compiler errors illegal transitions now produce"
-  - "Know when the typed table applies and when the runtime switch is the right tool"
+  - "Return the exact next state as a literal through the indexed access `Graph[S][E]`"
+  - "Read the four compiler errors that illegal calls now produce"
+  - "Know when the typed table applies, and when the `switch` at runtime is the right tool"
 sources:
   - title: "TypeScript Handbook: Keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
@@ -21,7 +21,7 @@ resources:
   - title: "TypeScript Handbook: Everyday Types (the object type and `{}`)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#the-object-type
     kind: reference
-    note: "Why `{}` as a state's entry has `keyof` of `never` (no keys), which is how a terminal state rejects every event."
+    note: "Why `{}`, as the entry of a state, has no keys, so that its `keyof` is `never`. That is how a terminal state rejects every event."
   - title: "TypeScript Handbook: Generics (using type parameters in constraints)"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#using-type-parameters-in-generic-constraints
     kind: reference
@@ -30,13 +30,13 @@ resources:
 
 ## A no-op is not a guarantee
 
-The `transition` function from the previous lesson is lenient by design: send a `draft` an event it does not handle and it returns `draft` unchanged. That is the right behaviour when events arrive at runtime from the outside world: a stray click should not crash the machine. But it means the *type system* says nothing about which events a state accepts. Writing `transition("draft", { type: "publish" })` compiles cleanly; you discover the mistake only by noticing the state did not move.
+The `transition` function from the last lesson is lenient by design. Send a `draft` an event that it does not handle, and it returns `draft` unchanged. That is the right behavior when events arrive at runtime from the outside world, because a stray click should not crash the machine. But it means that the type system says nothing about which events a state accepts. `transition("draft", { type: "publish" })` compiles cleanly, and you discover the mistake only by noticing that the state did not move.
 
-This lesson takes the opposite stance for the cases we can check at compile time. It encodes the transition table itself as a **type**, so that `send("draft", "publish")` is not a no-op but a *compile error*. The two approaches are complementary, and the last section says which to reach for; first, the table.
+This lesson takes the opposite stance for the calls that can be checked at compile time. It encodes the transition table itself as a type, so that `send("draft", "publish")` is a compile error instead of a no-op. The two approaches complement each other, and the last section says which one to reach for. First, the table.
 
 ## The table as a type
 
-A transition table is a mapping from a state, to an event, to the next state. That is exactly what a nested object type expresses. The outer keys are the states, and each state's value is an object whose keys are the events it accepts and whose values are the next states:
+A transition table maps a state and an event to the next state. A nested object type expresses exactly that. The outer keys are the states. The value of each state is an object whose keys are the events that it accepts and whose values are the next states.
 
 ```console runnable
 $ mkdir -p ~/lab/state-machine
@@ -73,40 +73,38 @@ const b = send("inReview", "reject")
 console.log(a)
 console.log(b)
 EOF
-```
 
-Two things live together here. `Graph` is a **type**: the rules, with no values. `graph` is a **value** of that type, the same table at runtime, which `send` indexes into to return the actual next state. The entry for `published` is `{}`, the empty object type: a terminal state that accepts no events. Running it confirms the values:
-
-```console
 $ tsx encode.ts
 inReview
 rejected
 ```
 
-`send("draft", "submit")` returns `"inReview"` and `send("inReview", "reject")` returns `"rejected"`, the strings from the table. The interesting part is not the values but the *types* the compiler gave `a` and `b`, which the next sections draw out.
+Two things live together in this file. `Graph` is a type, the rules with no values. `graph` is a value of that type, the same table at runtime, and `send` indexes into it to return the actual next state. The entry for `published` is `{}`, the empty object type, which makes it a terminal state that accepts no events.
+
+`send("draft", "submit")` returns `"inReview"`, and `send("inReview", "reject")` returns `"rejected"`, the strings from the table. What matters more than the values is the types that the compiler gave `a` and `b`. `a` has the literal type `"inReview"`, not `string`, and the next sections show what that buys.
 
 ## The signature does the work
 
-Every guarantee in this lesson comes from one signature, so it is worth reading slowly:
+Every guarantee in this lesson comes from one signature, so it is worth reading slowly.
 
-```text
+```ts
 function send<S extends keyof Graph, E extends keyof Graph[S]>(
   state: S,
   event: E,
 ): Graph[S][E]
 ```
 
-- `S extends keyof Graph`: the first type parameter is constrained to the **keys of `Graph`**, which are the five state names. Pass a string that is not a state and `S` cannot be inferred. `[[keyof-and-indexed-access]]` covers `keyof`; here it produces `"draft" | "inReview" | "approved" | "rejected" | "published"`.
-- `E extends keyof Graph[S]`, the second type parameter is constrained to the keys of *this state's* entry. `Graph[S]` is an **indexed access**: for `S = "draft"` it is `{ submit: "inReview" }`, whose `keyof` is `"submit"`. So the events you may pass are computed *per state*. This is the line that ties the event to the state.
-- the return type `Graph[S][E]`, index twice: into the state, then into the event, landing on the exact next-state literal. For `send("draft", "submit")` that is `Graph["draft"]["submit"]`, which is `"inReview"`, not `string`, not `MachineState`, but the single literal `"inReview"`.
+- `S extends keyof Graph` limits the first type parameter to the keys of `Graph`, which are the five names of the states, `"draft" | "inReview" | "approved" | "rejected" | "published"`. A string that is not a state is rejected. [[keyof-and-indexed-access]] covers `keyof`.
+- `E extends keyof Graph[S]` limits the second type parameter to the keys of the entry for this state. `Graph[S]` is an indexed access. For `S = "draft"` it is `{ submit: "inReview" }`, whose `keyof` is `"submit"`. So the events that you may pass are computed for each state, and this is the line that ties the event to the state.
+- The return type `Graph[S][E]` indexes twice, into the state and then into the event, and lands on the exact literal of the next state. For `send("draft", "submit")` that is `Graph["draft"]["submit"]`, which is the single literal `"inReview"`, not `string` and not `MachineState`.
 
-Because `S` and `E` are inferred from the arguments you pass, calling `send` with concrete string literals resolves the whole chain at compile time. `[[generic-constraints-and-defaults]]` is the mechanism that lets one type parameter's constraint mention another.
+`S` and `E` are inferred from the arguments, so calling `send` with string literals resolves the whole chain at compile time. [[generic-constraints-and-defaults]] covers the mechanism that lets the constraint of one type parameter mention another.
 
-## Three errors you now get
+## Four errors you now get
 
-The payoff is that three distinct mistakes become compile errors. Here they are in one file, each on its own line:
+The payoff is that four distinct mistakes become compile errors. `encode-bad.ts` puts them in one file, one call each. It declares `graph` instead of building it, because only the types matter here.
 
-```console
+```console runnable
 $ cat > encode-bad.ts <<'EOF'
 type Graph = {
   draft: { submit: "inReview" }
@@ -123,102 +121,142 @@ function send<S extends keyof Graph, E extends keyof Graph[S]>(
   return graph[state][event]
 }
 
-// "publish" is not an event the draft state accepts.
+// "archived" is not a state at all.
+send("archived", "submit")
+// "publish" is not an event that the draft state accepts.
 send("draft", "publish")
 // published accepts no events at all.
 send("published", "submit")
-// the result type is the exact next state, so a wrong annotation is caught.
+// The result type is the exact next state, so a wrong annotation is caught.
 const wrong: "draft" = send("inReview", "approve")
 console.log(wrong)
 EOF
 
 $ tsc --noEmit encode-bad.ts
-encode-bad.ts(17,15): error TS2345: Argument of type '"publish"' is not assignable to parameter of type '"submit"'.
-encode-bad.ts(19,19): error TS2345: Argument of type '"submit"' is not assignable to parameter of type 'never'.
-encode-bad.ts(21,7): error TS2322: Type '"approved"' is not assignable to type '"draft"'.
+encode-bad.ts(17,6): error TS2345: Argument of type '"archived"' is not assignable to parameter of type 'keyof Graph'.
+encode-bad.ts(19,15): error TS2345: Argument of type '"publish"' is not assignable to parameter of type '"submit"'.
+encode-bad.ts(21,19): error TS2345: Argument of type '"submit"' is not assignable to parameter of type 'never'.
+encode-bad.ts(23,7): error TS2322: Type '"approved"' is not assignable to type '"draft"'.
 ```
 
-Read the three:
+Each line is one mistake, and the column points at the argument or the name that is wrong.
 
-- **Wrong event.** `send("draft", "publish")`: with `S` inferred as `"draft"`, the parameter `E` is constrained to `keyof Graph["draft"]`, which is just `"submit"`. So `"publish"` is rejected: **TS2345**, `not assignable to parameter of type '"submit"'`. The compiler lists the only event `draft` accepts.
-- **Terminal state.** `send("published", "submit")`: `Graph["published"]` is `{}`, and `keyof {}` is `never`. The parameter type is `never`, so *every* event is rejected: **TS2345**, `not assignable to parameter of type 'never'`. A state with no outgoing transitions accepts nothing, and the type says so. `[[the-top-and-bottom]]` explains why `never` is the type with no values and therefore no valid argument.
-- **Wrong result.** `const wrong: "draft" = send("inReview", "approve")`. The call is legal and returns `"approved"`, but it is assigned to a variable annotated `"draft"`: **TS2322**, `'"approved"' is not assignable to type '"draft"'`. Because the return type is the precise literal, the compiler knows the next state statically and catches a wrong assumption about where a transition leads.
+- Line 17 sends a state that does not exist. `"archived"` is not one of the keys of `Graph`, so TS2345 says that it is not assignable to `keyof Graph`.
+- Line 19 sends the wrong event. With `S` inferred as `"draft"`, the parameter `E` is limited to `keyof Graph["draft"]`, which is only `"submit"`. So `"publish"` is rejected with TS2345, and the message names the only event that `draft` accepts.
+- Line 21 sends an event to a terminal state. `Graph["published"]` is `{}`, and `keyof {}` is `never`. The parameter type is `never`, so every event is rejected, and TS2345 says `not assignable to parameter of type 'never'`. A state with no transitions out accepts nothing, and the type says so. [[the-top-and-bottom]] explains why `never` is the type with no values, and so with no valid argument.
+- Line 23 assumes the wrong result. `send("inReview", "approve")` is legal and returns `"approved"`, but the variable is annotated `"draft"`, so TS2322 says that `'"approved"' is not assignable to type '"draft"'`. The return type is the precise literal, so the compiler knows the next state statically and catches a wrong assumption about where a transition leads.
 
-None of these needed a runtime check, a test, or a comment. The table is the single source of truth, and the signature turns every departure from it into a `tsc` error.
+None of these needed a check at runtime, a test or a comment. The table is the single source of truth, and the signature turns every departure from it into a `tsc` error.
 
 ```quiz
 id: eat-keyof-per-state
-question: "In `send<S extends keyof Graph, E extends keyof Graph[S]>`, why is the second parameter constrained to `keyof Graph[S]` rather than a fixed union of all event names?"
+question: "In `send<S extends keyof Graph, E extends keyof Graph[S]>`, why is the second parameter constrained to `keyof Graph[S]` instead of a fixed union of all the event names?"
 options:
-  - text: "`keyof Graph[S]` is computed from the specific state `S`, so the events you may pass are exactly the ones that state accepts; a fixed union would allow any event in any state"
+  - text: "The events that you may pass are exactly the ones that the state accepts, because `keyof Graph[S]` is computed from the specific state `S`, while a fixed union would allow any event in any state"
     correct: true
-  - "`keyof Graph[S]` runs faster than a union"
-  - "A fixed union of event names is not legal TypeScript"
-  - "It makes `S` optional"
-explain: "`Graph[S]` is the entry for whichever state was inferred, and its `keyof` is that state's legal events. Constraining `E` to it ties the event to the state. A fixed union `\"submit\" | \"approve\" | ...` would accept `approve` in the `draft` state, which is the error we are trying to prevent."
+  - "`keyof Graph[S]` runs faster than a union, because the compiler caches it"
+  - "A fixed union of event names is not legal TypeScript, because a constraint must use `keyof`"
+  - "It makes `S` optional, because `E` can be inferred on its own"
+explain: "`Graph[S]` is the entry for whichever state was inferred, and its `keyof` is the set of legal events of that state. Constraining `E` to it ties the event to the state. A fixed union of every event name would accept `approve` in the `draft` state, which is the error that the table exists to prevent."
 ```
 
 ```quiz
 id: eat-empty-never
 question: "Why does `send(\"published\", \"submit\")` fail with `not assignable to parameter of type 'never'`?"
 options:
-  - text: "`Graph[\"published\"]` is `{}`, and `keyof {}` is `never`, so the event parameter's type is `never`: no value is assignable to it, which is exactly how a terminal state rejects every event"
+  - text: "No value is assignable to the event parameter, because `Graph[\"published\"]` is `{}` and `keyof {}` is `never`, which is exactly how a terminal state rejects every event"
     correct: true
-  - "`published` is misspelled in the table"
-  - "`submit` is not a string literal"
-  - "`never` means the compiler gave up"
-explain: "The empty object type has no keys, so its `keyof` is `never`. A parameter typed `never` accepts no argument at all, which models a terminal state precisely: there is nothing you can send it."
+  - "`published` is misspelled in the table, because the error names the type `never`"
+  - "`submit` is not a string literal, because the call passes it as a `string`"
+  - "The compiler gave up, because `never` is the type that it falls back to"
+explain: "The empty object type has no keys, so its `keyof` is `never`. A parameter typed `never` accepts no argument at all, which models a terminal state precisely, because there is nothing that you can send it."
 ```
 
 ## When the table is the wrong tool
 
-The typed table rejects an illegal transition only when the state and event are **known literals at the call site**. That is perfect for a statically-written sequence: a setup script, a migration, a test. But events usually arrive at runtime, typed as the whole union:
+The typed table rejects an illegal transition only when the state and the event are known literals at the call site. That is perfect for a sequence written out in code, such as a setup script, a migration or a test. But events usually arrive at runtime, typed as the whole union. `dynamic.ts` tries to route such an event through `send`.
 
-```text
-function handle(state: MachineState, event: MachineEvent) {
-  // state is MachineState, event is MachineEvent — not literals.
-  // send(state, event.type) cannot be checked per-state here:
-  // E would have to be keyof Graph[MachineState], the INTERSECTION
-  // of every state's events, which is never.
+```console runnable
+$ cat > dynamic.ts <<'EOF'
+type MachineState = "draft" | "inReview" | "approved" | "rejected" | "published"
+type MachineEvent =
+  | { type: "submit" }
+  | { type: "approve"; by: string }
+  | { type: "reject"; reason: string }
+  | { type: "revise" }
+  | { type: "publish" }
+
+type Graph = {
+  draft: { submit: "inReview" }
+  inReview: { approve: "approved"; reject: "rejected" }
+  approved: { publish: "published" }
+  rejected: { revise: "draft" }
+  published: {}
 }
+declare const graph: Graph
+function send<S extends keyof Graph, E extends keyof Graph[S]>(
+  state: S,
+  event: E,
+): Graph[S][E] {
+  return graph[state][event]
+}
+
+// A live event loop knows only the unions, not the literals.
+function handle(state: MachineState, event: MachineEvent) {
+  return send(state, event.type)
+}
+EOF
+
+$ tsc --noEmit dynamic.ts
+dynamic.ts(26,22): error TS2345: Argument of type '"approve" | "publish" | "reject" | "revise" | "submit"' is not assignable to parameter of type 'never'.
+  Type '"approve"' is not assignable to type 'never'.
 ```
 
-When the state is only known to be *some* `MachineState`, `keyof Graph[S]` collapses to the events common to *all* states, and since the states share no events, that is `never`. So the generic `send` is not the tool for a live event loop; the runtime `transition` switch from the previous lesson is, because it narrows on the actual state at runtime and handles whatever event arrives. Use the typed table where the transitions are fixed and known; use the runtime switch where they are dynamic. A real machine, as the testing lesson shows, often carries **both**: the switch to run, the table to prove illegal transitions in type-level tests.
+Inside `handle`, `state` is any `MachineState`, so `S` is inferred as the whole union of states. `Graph[S]` is then the union of all five entries, and the `keyof` of a union of object types holds only the keys that every member shares. The states share no events, and `published` has none at all, so the event parameter becomes `never`. The first line shows `event.type`, the union of all five events, failing against it. The indented line names the first event that does not fit, `"approve"`.
+
+So the generic `send` is not the tool for a live loop of events. The `transition` switch from the last lesson is, because it narrows on the actual state at runtime and handles whatever event arrives. Use the typed table where the transitions are fixed and known, and the switch where they are dynamic. A real machine often carries both. The switch runs it, and the table proves in tests that illegal transitions do not compile, as the last lesson of this module shows.
 
 ## Mistakes
 
 ```mistakes
-- **Expecting the table to check a runtime event.** `send(someState, someEvent.type)` where the arguments are union-typed does not get per-state checking: `keyof Graph[MachineState]` is `never`. The typed table is for literal call sites; use the runtime switch for dynamic events.
-- **Writing a terminal state as `published: never` instead of `published: {}`.** `Graph["published"]` must be an object so the indexed access is well-formed; `{}` gives it `keyof` of `never`, which is what rejects events. `never` as the whole entry breaks `Graph[S]`.
-- **Annotating `send`'s return as `MachineState`.** That throws away the precision: the whole point is that `Graph[S][E]` is the *exact* next literal, so a wrong assumption about the target is caught. Let the indexed access be the return type.
-- **Letting `graph` (the value) drift from `Graph` (the type).** Annotate the constant `const graph: Graph = …` so that if you add a transition to the type but forget the value (or the reverse), `tsc` flags it. The type and the runtime table must agree.
-- **Reaching for the table when a `switch` is clearer.** For a small machine driven by live events, the exhaustive `switch` reads better and handles the dynamic case. The typed table earns its keep when you want illegal transitions to be *compile* errors at known call sites.
+- **Passing values typed as unions to `send`.** In `send(state, event.type)`, with `state` typed `MachineState`, the event parameter is `keyof Graph[MachineState]`, which is `never`, so the call is TS2345. The typed table is for call sites with literals. Use the `switch` for events that arrive while the program runs.
+- **Writing a terminal state as `published: never` instead of `published: {}`.** No object fits `never`, so the value `published: {}` becomes TS2322. Worse, `keyof never` is `string | number | symbol`, so `send("published", "submit")` compiles. `{}` has no keys, and its `keyof` is `never`, which is what rejects every event.
+- **Annotating the return type of `send` as `MachineState`.** That throws away the precision. The point is that `Graph[S][E]` is the exact literal of the next state, so a wrong assumption about the target is caught. Let the indexed access be the return type.
+- **Letting the value `graph` drift from the type `Graph`.** Annotate the constant as `const graph: Graph`. Then a transition in the type that the value lacks is TS2741, and a transition in the value that the type lacks is TS2353. The type and the table at runtime must agree.
+- **Reaching for the table when a `switch` is clearer.** For a small machine driven by live events, the exhaustive `switch` reads better and handles the dynamic case. The typed table earns its keep when you want illegal transitions to be compile errors at known call sites.
 ```
 
 ## Practice
 
 ```task
 id: eat-media-player
-title: Encode a media player's transitions in a type
+title: Encode the transitions of a media player in a type
 goal: |
-  Work in `~/lab/state-machine/task-player`. A media player has three states
-  (`idle`, `playing`, `paused`) and three events (`play`, `pause`, `stop`).
-  In `player.ts`, encode the table as a type and read it with a generic:
+  Work in `~/lab/state-machine/task-player`. A media player has three
+  states, `idle`, `playing` and `paused`, and three events, `play`, `pause`
+  and `stop`. In `player.ts`, encode the table as a type and read it with a
+  generic.
 
-  - `type Graph` with: `idle` accepts `play` -> `"playing"`; `playing` accepts
-    `pause` -> `"paused"` and `stop` -> `"idle"`; `paused` accepts
-    `play` -> `"playing"` and `stop` -> `"idle"`.
-  - `const graph: Graph`: the same table as a value.
+  - `type Graph` holds the table. `idle` accepts `play`, which leads to
+    `"playing"`. `playing` accepts `pause`, which leads to `"paused"`, and
+    `stop`, which leads to `"idle"`. `paused` accepts `play`, which leads to
+    `"playing"`, and `stop`, which leads to `"idle"`.
+  - `const graph: Graph` is the same table as a value.
   - `function go<S extends keyof Graph, E extends keyof Graph[S]>(state: S, event: E): Graph[S][E]`
-    returning `graph[state][event]`.
+    returns `graph[state][event]`.
 
-  Finish by logging `go("idle", "play")` then `go("playing", "stop")`.
+  Finish by logging `go("idle", "play")` and then `go("playing", "stop")`.
+
+  The first check runs `tsx player.ts` and expects `playing` and then
+  `idle`. The second runs `tsc --noEmit player.ts` and prints `clean` when
+  the output has no `error TS` line. The third checks that `player.ts`
+  contains `keyof Graph[S]` and `Graph[S][E]`.
 setup: |
   mkdir -p /home/learner/lab/state-machine/task-player
 hints:
-  - 'Each state is a key of `Graph`; its value is an object of event -> next-state literals.'
+  - 'Each state is a key of `Graph`, and its value is an object that maps each event to the literal of its next state.'
   - 'The generic signature is `<S extends keyof Graph, E extends keyof Graph[S]>` returning `Graph[S][E]`.'
-  - 'A state that accepts two events lists both, e.g. `playing: { pause: "paused"; stop: "idle" }`.'
+  - 'A state that accepts two events lists both, as in `playing: { pause: "paused"; stop: "idle" }`.'
 checks:
   - name: Running prints the two transitions' next states
     run: 'cd /home/learner/lab/state-machine/task-player && tsx player.ts'

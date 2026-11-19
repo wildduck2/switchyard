@@ -1586,22 +1586,22 @@ modules:
     lessons:
       - id: states-and-events-as-types
         title: "States and events as types"
-        objective: "Model states and events as discriminated unions."
+        objective: "Model the states as a union of literals and the events as a discriminated union."
       - id: the-transition-function
         title: "The transition function"
-        objective: "Write a transition function the compiler checks for exhaustiveness."
+        objective: "Write a transition function that the compiler checks for exhaustiveness."
       - id: encoding-allowed-transitions
         title: "Encoding allowed transitions"
-        objective: "Encode the transition table in types so wrong ones are errors."
+        objective: "Encode the transition table in a type, so that an illegal transition is a type error."
       - id: guards-and-actions
         title: "Guards and actions"
-        objective: "Add typed guards and side-effecting actions."
+        objective: "Add a typed context, with guards that gate a transition and actions that compute the next context."
       - id: hierarchical-and-parallel
         title: "Hierarchical and parallel states"
-        objective: "Extend to nested and parallel states."
+        objective: "Extend the machine with a compound state that holds two parallel regions."
       - id: testing-the-machine
         title: "Testing the machine"
-        objective: "Test transitions and prove illegal ones do not compile."
+        objective: "Test the behavior with Vitest, and prove with `@ts-expect-error` that illegal transitions do not compile."
   - id: a-typed-sdk-client
     part: "The hard builds"
     title: "A typed SDK client"

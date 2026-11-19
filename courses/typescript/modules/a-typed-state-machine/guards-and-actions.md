@@ -1,15 +1,15 @@
 ---
 id: guards-and-actions
 title: "Guards and actions"
-summary: "A real workflow carries data as well as a state (a title, a revision count, who approved), and transitions depend on and change that data. This lesson adds a typed `Context` to the machine and two typed hooks on each transition: a `Guard`, a pure predicate `(ctx, event) => boolean` that must pass for the transition to fire, and an `Action`, a pure `(ctx, event) => Context` that computes the next context. The transition table becomes a mapped `Config` type keyed by state then event, and `send` reads the rule, checks the guard, runs the action, and returns the next machine. It captures a guard passing, a guard blocking an empty-title approval, and an action incrementing a revision count."
+summary: "A real workflow carries data as well as a state, such as a title, a count of revisions and who approved. Transitions depend on that data and change it. This lesson adds a typed `Context` to the machine and two typed hooks to each transition. A `Guard` is a pure predicate `(ctx, event) => boolean` that must pass for the transition to fire, and an `Action` is a pure `(ctx, event) => Context` that computes the next context. The transition table becomes a mapped `Config` type keyed by state and then by event, and `send` reads the rule, checks the guard, runs the action and returns the next machine. The lesson captures a guard passing, a guard blocking the approval of an empty title and an action adding to a count of revisions."
 minutes: 28
 objectives:
-  - "Add a typed `Context`: the machine's extended state beyond the discrete state"
+  - "Add a typed `Context`, the extended state that the machine carries beyond its state"
   - "Type a guard as `(ctx, event) => boolean` and an action as `(ctx, event) => Context`"
   - "Hang an optional guard and action on each transition rule"
-  - "Build the transition table as a mapped `Config` type keyed by state then event type"
-  - "Write `send` to look up the rule, run the guard, apply the action, and move"
-  - "Read event payload inside an action only after narrowing on the event type"
+  - "Build the transition table as a mapped `Config` type keyed by state and then by event type"
+  - "Write `send` to look up the rule, run the guard, apply the action and move"
+  - "Read the payload of an event inside an action only after narrowing on its type"
 sources:
   - title: "TypeScript Handbook: Mapped Types"
     url: https://www.typescriptlang.org/docs/handbook/2/mapped-types.html
@@ -21,22 +21,22 @@ resources:
   - title: "TypeScript Handbook: More on Functions (function type expressions)"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#function-type-expressions
     kind: reference
-    note: "The `(ctx: Context, event: MachineEvent) => boolean` syntax that names a guard's or action's shape as a reusable type."
+    note: "The `(ctx: Context, event: MachineEvent) => boolean` syntax, which names the shape of a guard or an action as a reusable type."
   - title: "Stately: Context (extended state)"
     url: https://stately.ai/docs/context
     kind: reference
-    note: "The statechart idea this lesson's Context implements (the quantitative data a machine carries alongside its one discrete state)."
+    note: "The statechart idea that the `Context` of this lesson implements, the data that a machine carries alongside its one state."
 ---
 
 ## A state is not all the machine knows
 
-So far the machine is in exactly one of five states and nothing more. But a review workflow also knows things that are not states: the document's title, how many times it has been revised, who approved it. That data is the machine's **context** (its *extended state*) and it rides alongside the discrete state. Two documents can both be `inReview` yet differ entirely in context.
+So far the machine is in exactly one of five states and knows nothing more. But a review workflow also knows things that are not states, such as the title of the document, how many times it has been revised and who approved it. That data is the *context* of the machine, also called its extended state, and it rides alongside the state. Two documents can both be `inReview` and still differ entirely in context.
 
-Context changes how transitions behave in two ways. A transition may be **conditional**: `approve` should fire only if the document actually has a title. And a transition may have an **effect**: approving should record *who* approved. TypeScript lets us name both as types (a guard for the condition, an action for the effect) and attach them to the rules in the table.
+Context changes how transitions behave in two ways. A transition may be conditional, because `approve` should fire only when the document actually has a title. And a transition may have an effect, because approving should record who approved. TypeScript can name both as types, a guard for the condition and an action for the effect, and the rules in the table can carry them.
 
-## Context, guards, and actions as types
+## Context, guards and actions as types
 
-Here is the machine with context added and the two hooks typed:
+`machine.ts` is the machine with context added and the two hooks typed. Its `send` function is the whole interpreter, and the next section reads it line by line.
 
 ```console runnable
 $ mkdir -p ~/lab/state-machine
@@ -73,7 +73,7 @@ export type Rule = {
   action?: Action
 }
 
-// state -> event type -> rule
+// For each state, and for each event type, an optional rule.
 export type Config = {
   [S in MachineState]?: {
     [E in MachineEvent["type"]]?: Rule
@@ -114,38 +114,41 @@ export function send(machine: Machine, event: MachineEvent): Machine {
   return { state: rule.target, context }
 }
 EOF
-```
 
-It type-checks:
-
-```console
 $ tsc --noEmit machine.ts
 ```
 
-Nothing printed: clean. Walk the new pieces:
+These commands print nothing, so `machine.ts` has no errors. The new pieces are these.
 
-- **`Context`** is the extended state: a title, a revision count, and `approvedBy`, which is `string | null` because nobody has approved yet at the start.
-- **`Guard`** and **`Action`** are *function types*, named once with `[[functions-as-types]]` syntax so every rule can refer to them. A guard answers "may this transition fire?"; an action answers "what is the context afterwards?". Both take `(ctx, event)`.
-- **`Rule`** bundles a `target` state with an optional `guard` and optional `action`. A plain transition is just `{ target }`.
-- **`Config`** is a **mapped type**. `[S in MachineState]?` makes one optional entry per state; inside, `[E in MachineEvent["type"]]?` makes one optional entry per event *tag* (`MachineEvent["type"]` is the union `"submit" | "approve" | …`). So `Config` is "for each state, optionally, for each event, optionally, a rule", the shape of a transition table. `[[mapped-types]]` is the full treatment.
+- `Context` is the extended state, a title, a revision count and `approvedBy`. `approvedBy` is `string | null`, because nobody has approved the document at the start.
+- `Guard` and `Action` are function types, named once in the syntax that [[functions-as-types]] covers, so that every rule can refer to them. A guard answers whether this transition may fire. An action answers what the context is afterwards. Both take the context and the event.
+- `Rule` bundles a `target` state with an optional `guard` and an optional `action`. A plain transition is only `{ target }`.
+- `Config` is a mapped type. `[S in MachineState]?` makes one optional entry for each state. Inside it, `[E in MachineEvent["type"]]?` makes one optional entry for each tag of an event, because `MachineEvent["type"]` is the union `"submit" | "approve" | "reject" | "revise" | "publish"`. So `Config` describes an optional rule for each event in each state, which is the shape of a transition table. [[mapped-types]] is the full treatment.
+- `Machine` pairs the current state with the current context, and `config` is the table itself, typed as `Config`.
 
 ## `send` runs the rule
 
-`send` now takes the whole `Machine` (state plus context) and returns the next machine. Its four lines are the entire interpreter:
+`send` now takes the whole `Machine`, the state plus the context, and returns the next machine. Its body is five lines.
 
-```text
-const rule = config[machine.state]?.[event.type]   // 1. look up the rule
-if (!rule) return machine                          // 2. no rule: stay put
-if (rule.guard && !rule.guard(ctx, event)) return machine  // 3. guard blocks: stay put
-const context = rule.action ? rule.action(ctx, event) : ctx // 4. action updates context
-return { state: rule.target, context }             // ...and move
+```ts
+const rule = config[machine.state]?.[event.type]
+if (!rule) return machine
+if (rule.guard && !rule.guard(machine.context, event)) return machine
+const context = rule.action ? rule.action(machine.context, event) : machine.context
+return { state: rule.target, context }
 ```
 
-The `?.` matters: `config[machine.state]` may be `undefined` (a state with no outgoing transitions, like `published`), and `?.[event.type]` may be `undefined` (an event this state does not accept). Either way `rule` is `undefined` and the machine stays put, the lenient runtime behaviour, correct for events that arrive from outside. When a rule exists, the guard gates it and the action computes the new context before the state moves.
+1. The first line looks up the rule for the current state and the type of the event.
+2. With no rule, the machine stays where it is.
+3. When a guard exists and returns `false`, the machine also stays where it is.
+4. When an action exists, it computes the new context. Otherwise the context carries over unchanged.
+5. The last line moves to the target state with that context.
+
+The `?.` matters. `config[machine.state]` may be `undefined`, for a state such as `published` with no transitions out. `?.[event.type]` may be `undefined` too, for an event that this state does not accept. Either way `rule` is `undefined` and the machine stays put, which is the lenient behavior that suits events from outside. When a rule exists, the guard gates it, and the action computes the new context before the state moves.
 
 ## Guards and actions at work
 
-Three scenarios, in one driver, show all of it:
+`run-guards.ts` shows all of it in three scenarios.
 
 ```console runnable
 $ cat > run-guards.ts <<'EOF'
@@ -176,85 +179,98 @@ let rej: Machine = {
 rej = send(rej, { type: "revise" })
 console.log(rej.state, "revisions:", rej.context.revisions)
 EOF
-```
 
-```console
 $ tsx run-guards.ts
 approved approvedBy: ada
 inReview approvedBy: null
 draft revisions: 3
 ```
 
-Each line is a different hook firing:
+Each line shows a different hook at work.
 
-- **Guard passes.** The document has the title `"Q4 report"`, so `ctx.title.trim().length > 0` is true, the `approve` transition fires, and its action records `approvedBy: "ada"`. The machine is `approved`.
-- **Guard blocks.** The title is `"   "` (whitespace only), so `trim().length` is `0`, the guard returns `false`, and `send` returns the machine unchanged. It is still `inReview` and `approvedBy` is still `null`. No error, no exception: a blocked transition is simply a no-op, which is what a guard is for.
-- **Action updates.** `revise` from `rejected` has no guard but an action that returns `{ ...ctx, revisions: ctx.revisions + 1 }`. Starting from `revisions: 2`, the machine lands in `draft` with `revisions: 3`.
+- The guard passes. The document has the title `"Q4 report"`, so `ctx.title.trim().length > 0` is true, the `approve` transition fires, and its action records `approvedBy: "ada"`. The machine is `approved`.
+- The guard blocks. The title `"   "` holds only spaces, so `trim().length` is `0`, the guard returns `false`, and `send` returns the machine unchanged. It is still `inReview`, and `approvedBy` is still `null`. There is no error and no exception. A blocked transition is a no-op, which is what a guard is for.
+- The action updates. `revise` from `rejected` has no guard, but its action returns `{ ...ctx, revisions: ctx.revisions + 1 }`. Starting from `revisions: 2`, the machine lands in `draft` with `revisions: 3`.
 
-Notice the `approve` action reads `event.by` only after `event.type === "approve"`. The action's parameter is the whole `MachineEvent` union, so `by` is not available until the type is narrowed, the same discipline from `[[narrowing]]`, now inside an action. The ternary returns the unchanged `ctx` on the (impossible-in-practice) other arms to keep the function total.
+The `approve` action reads `event.by` only after `event.type === "approve"`. The parameter of the action is the whole `MachineEvent` union, so `by` is out of reach until the type is narrowed, the same discipline as in [[narrowing]], now inside an action. The table runs this action only for `approve` events, so the other branch of the ternary never runs in practice. It returns the unchanged `ctx` to keep the function total.
 
 ```quiz
 id: ga-guard-blocks
-question: "When a transition's guard returns `false`, what does `send` return?"
+question: "When the guard of a transition returns `false`, what does `send` return?"
 options:
-  - text: "The machine unchanged (same state, same context), so a blocked transition is a no-op"
+  - text: "The machine unchanged, with the same state and the same context, because a blocked transition is a no-op"
     correct: true
-  - "A machine in an `error` state"
-  - "`undefined`"
-  - "It throws an exception the caller must catch"
-explain: "`if (rule.guard && !rule.guard(ctx, event)) return machine` returns the current machine untouched. A guard gates a transition; failing it means the event is ignored, not that anything breaks."
+  - "A machine in an `error` state, because a failed guard is an error"
+  - "`undefined`, because the rule did not produce a machine"
+  - "Nothing, because it throws an exception that the caller must catch"
+explain: "`if (rule.guard && !rule.guard(machine.context, event)) return machine` returns the current machine untouched. A guard gates a transition. Failing it means that the event is ignored, not that anything breaks."
 ```
 
 ```quiz
 id: ga-action-pure
 question: "Why does the `revise` action return `{ ...ctx, revisions: ctx.revisions + 1 }` instead of writing `ctx.revisions += 1`?"
 options:
-  - text: "An action is typed `(ctx, event) => Context`: it computes and returns a new context rather than mutating the old one, so `send` can build the next machine from its result and the previous machine is left intact"
+  - text: "The action computes a new context instead of changing the old one, because it is typed `(ctx, event) => Context`, so `send` builds the next machine from its result and the previous machine stays intact"
     correct: true
-  - "`+=` is not allowed on a number in strict mode"
-  - "Returning a new object is required for the code to compile"
-  - "Mutation would change the event, not the context"
-explain: "Actions are pure: they take the current context and return the next one. `send` uses the returned value as the new machine's context. Mutating in place would make transitions depend on hidden shared state and break the one-way flow the machine relies on; the compiler allows mutation, so keeping actions pure is a discipline the types encourage by having actions return `Context`."
+  - "`+=` is not allowed on a number in strict mode, because strict mode forbids compound assignment"
+  - "Only a new object compiles, because the compiler rejects an action that returns its argument"
+  - "Mutation would change the event, because `ctx` and the event share one object"
+explain: "Actions are pure. They take the current context and return the next one, and `send` uses the returned value as the context of the new machine. Changing the context in place would make transitions depend on hidden shared state. The compiler allows mutation, so keeping actions pure is a discipline, and the return type `Context` encourages it."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Reading `event.by` in an action without narrowing.** The action receives the whole `MachineEvent` union, so `event.by` is TS2339 until you check `event.type === "approve"`. Narrow first, then read the payload.
-- **Mutating the context in an action.** `ctx.revisions += 1` changes the caller's object. Return a fresh context, `{ ...ctx, revisions: ctx.revisions + 1 }`, so `send` owns the update and transitions stay pure.
-- **Putting a precondition in the action instead of a guard.** If a transition should sometimes *not* fire, that belongs in a guard, which can block it. An action always runs once the transition is chosen; it cannot cancel the move.
-- **Giving a guard side effects.** A guard is a predicate: it only answers yes or no. Logging, saving, or changing context inside a guard runs even when the guard is re-evaluated and makes the machine unpredictable. Keep effects in actions.
-- **Forgetting the optional markers in `Config`.** Without the `?` on `[S in MachineState]?` and `[E in …]?`, every state would be required to list every event, and the table would not type-check. Most state/event pairs have no rule; the `?` makes them absent.
+- **Reading `event.by` in an action without narrowing.** The action receives the whole `MachineEvent` union, so `event.by` is TS2339 until you check `event.type === "approve"`. Narrow first, and then read the payload.
+- **Changing the context in place inside an action.** `ctx.revisions += 1` changes the object that the caller holds. Return a fresh context, `{ ...ctx, revisions: ctx.revisions + 1 }`, so that `send` owns the update and transitions stay pure.
+- **Putting a precondition in the action instead of a guard.** If a transition should sometimes not fire, that check belongs in a guard, which can block it. An action runs once the transition is chosen, and it cannot cancel the move.
+- **Giving a guard side effects.** A guard runs on every attempt, before `send` knows whether the transition fires. A log line or a save inside it runs even when the guard blocks the move. Keep a guard to a yes or a no, and put effects in actions.
+- **Forgetting the optional markers in `Config`.** Without the `?` on `[E in MachineEvent["type"]]`, every entry must list all five events, and each entry in `config` is TS2739 for the events that it lacks. Without the `?` on `[S in MachineState]`, `config` is TS2741, because it has no entry for `published`. Most pairs of a state and an event have no rule, and the `?` lets them be absent.
 ```
 
 ## Practice
 
 ```task
 id: ga-ticket-reopens
-title: A guarded, counting support ticket
+title: A support ticket with a guard and a counter
 goal: |
   Work in `~/lab/state-machine/task-ticket`. Model a support ticket in
-  `ticket.ts`:
+  `ticket.ts`.
 
-  - `type TicketState = "open" | "resolved"`,
+  - Write `type TicketState = "open" | "resolved"`,
     `type TicketEvent = { type: "resolve" } | { type: "reopen" }`,
-    `type Context = { reopens: number }`, and
+    `type Context = { reopens: number }` and
     `type Machine = { state: TicketState; context: Context }`.
-  - `function send(m: Machine, event: TicketEvent): Machine`:
-    from `open`, a `resolve` moves to `resolved` (context unchanged).
-    From `resolved`, a `reopen` is **guarded**: it fires only while
-    `m.context.reopens` is below `2`, and its **action** increments
-    `reopens` by one as it moves back to `open`. Any other pairing returns
+  - Write `function send(m: Machine, event: TicketEvent): Machine`. From
+    `open`, a `resolve` moves to `resolved` and keeps the context. From
+    `resolved`, a `reopen` has a guard. It fires only while
+    `m.context.reopens` is below `2`, and its action adds one to `reopens`
+    as it moves back to `open`. Any other pair of state and event returns
     `m` unchanged.
 
-  Drive from `{ state: "open", context: { reopens: 0 } }` through the events
-  `resolve, reopen, resolve, reopen, resolve, reopen`, printing
-  `` `${event.type}: ${m.state} (reopens ${m.context.reopens})` `` after each.
+  Drive the machine from `{ state: "open", context: { reopens: 0 } }`
+  through the events `resolve`, `reopen`, `resolve`, `reopen`, `resolve`
+  and `reopen`, and after each one print
+  `` `${event.type}: ${m.state} (reopens ${m.context.reopens})` ``.
+
+  The first check runs `tsx ticket.ts` and expects these six lines.
+
+      resolve: resolved (reopens 0)
+      reopen: open (reopens 1)
+      resolve: resolved (reopens 1)
+      reopen: open (reopens 2)
+      resolve: resolved (reopens 2)
+      reopen: resolved (reopens 2)
+
+  The last line is the guard blocking the third reopen. The second check
+  runs `tsc --noEmit ticket.ts` and prints `clean` when the output has no
+  `error TS` line. The third checks that `ticket.ts` contains the word
+  `reopens`.
 setup: |
   mkdir -p /home/learner/lab/state-machine/task-ticket
 hints:
-  - 'Define a limit, e.g. `const MAX_REOPENS = 2`, and guard with `m.context.reopens >= MAX_REOPENS`.'
-  - 'The reopen action returns a new context: `{ reopens: m.context.reopens + 1 }`.'
+  - 'Define a limit such as `const MAX_REOPENS = 2`, and let the guard return `m` unchanged when `m.context.reopens >= MAX_REOPENS`.'
+  - 'The reopen action returns a new context, `{ reopens: m.context.reopens + 1 }`.'
   - 'After two reopens the guard blocks the third, so the final `reopen` leaves the ticket `resolved`.'
 checks:
   - name: Driving the events shows the guard capping reopens at two
