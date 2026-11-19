@@ -1,43 +1,54 @@
 ---
 id: testing-the-parser
 title: "Testing the parser"
-summary: "A parser is the perfect thing to test, because its output is a plain data structure: you feed it a string and assert on the tree that comes back, with no mocks and no setup. This lesson writes a Vitest suite over the parser (`toEqual` for a whole node, `toMatchObject` for the shape that matters, `toThrow` for the errors), runs it green, then reads a real failure where the asserted tree and the actual tree disagree, which is also how you catch a precedence bug."
+summary: "A parser is the perfect thing to test, because its output is plain data. You feed it a string and assert on the tree that comes back, with no mocks and no setup. This lesson writes a Vitest suite over the parser, with `toEqual` for a whole node, `toMatchObject` for the part of the shape that matters and `toThrow` for the errors. It runs the suite green, then reads a real failure where the asserted tree and the actual tree disagree, which is also how you catch a bug in precedence."
 minutes: 26
 objectives:
-  - "Assert on a parsed node with `toEqual` and on part of one with `toMatchObject`"
-  - "Test that bad input throws a `ParseError` with `toThrow`"
-  - "Check an error's message and position inside a `catch`"
-  - "Cover a precedence case by asserting the tree's root operator"
-  - "Read a tree-shape failure diff and locate the disagreement"
+  - "Assert on a parsed node with `toEqual`, and on part of one with `toMatchObject`"
+  - "Test with `toThrow` that bad input throws a `ParseError`"
+  - "Check the message and the position of an error inside a `catch`"
+  - "Cover a case of precedence by asserting the operator at the root of the tree"
+  - "Read the diff of a failure on the shape of a tree and locate the disagreement"
 sources:
-  - title: "Vitest: Test API reference"
+  - title: "Vitest: Test API Reference"
     url: https://vitest.dev/api/
-  - title: "Vitest: expect matchers"
+  - title: "Vitest: expect"
     url: https://vitest.dev/api/expect.html
   - title: "Vitest: Getting Started"
     url: https://vitest.dev/guide/
 resources:
-  - title: "Vitest: toThrow / toThrowError"
+  - title: "Vitest: toThrowError"
     url: https://vitest.dev/api/expect.html#tothrowerror
     kind: reference
-    note: "The matcher for asserting a function throws, and how to match the error by class or message. Used here for the parse-error tests."
+    note: "The matcher that asserts that a function throws, and how to match the error by class or by message. Used here for the tests of parse errors."
   - title: "Vitest: toMatchObject"
     url: https://vitest.dev/api/expect.html#tomatchobject
     kind: reference
-    note: "Assert that an object contains a subset of properties, the right matcher for checking a node's shape without spelling out every leaf of a deep tree."
+    note: "Asserts that an object contains some of the properties, which is the right matcher for checking the shape of a node without spelling out every leaf of a deep tree."
 ---
 
 ## Why a parser is easy to test
 
-Most code is awkward to test because it reaches outside itself (a database, a clock, the network) and you have to fake those. A parser reaches outside itself for nothing. It is a pure function: tokens in, tree out, the same tree every time for the same input. So a test is just "parse this string, assert on that tree," with no mocks and no fixtures. This is the payoff of the [[errors-and-result-types]] discipline and of modelling the AST as plain data: the output is a value you can compare directly.
+Most code is awkward to test, because it reaches outside itself, to a database, a clock or the network, and you have to fake those. A parser reaches outside itself for nothing. It is a pure function, with tokens in and a tree out, and the same tree every time for the same input. So a test is only "parse this string and assert on that tree", with no mocks and no fixtures. Modeling the AST as plain data pays off here, because the output is a value that you can compare directly.
 
-The runner is Vitest, set up in [[testing]]. Here the subject under test is the `parse` function, and the assertions are about the shape of what it returns.
+The runner is Vitest, set up in [[testing]]. Here the subject of the tests is the `parse` function, and the assertions are about the shape of what it returns.
 
 ## Asserting on the tree
 
-`toEqual` compares a value against an expected one by structure (deep equality, the right matcher for a whole node). `toMatchObject` is looser: it checks that the actual object **contains** the properties you list, ignoring the rest, which is what you want for a deep tree where only part of the shape matters. `toThrow` asserts a function throws. The suite uses all three:
+Three matchers do the work.
 
-```ts
+- `toEqual` compares a value with an expected one by structure. It is deep equality, the right matcher for a whole node.
+- `toMatchObject` is looser. It checks that the actual object contains the properties that you list and ignores the rest, which is what you want for a deep tree where only part of the shape matters.
+- `toThrow` asserts that a function throws.
+
+The suite uses all three. Write it next to the parser from the last lesson.
+
+```console runnable
+$ mkdir -p ~/lab/a-parser
+
+$ cd ~/lab/a-parser
+
+$ cat > parser.test.ts <<'EOF'
 import { test, expect } from "vitest"
 import { lex } from "./lex.ts"
 import { parse, ParseError } from "./parser.ts"
@@ -79,61 +90,86 @@ test("a missing FROM throws a ParseError at the offending token", () => {
     expect(e.token.column).toBe(11)
   }
 })
+EOF
 ```
 
-Four tests, each a different kind of check. The first asserts the full tree with `toEqual` on each part: exact node shapes for the columns and the condition. The second pins the `*` case and uses `toBeUndefined` to assert there is no `where` key. The third is the precedence test: rather than write out the whole nested tree, `toMatchObject` says only what matters (the root is `OR`, its left is an `AND`, its right is a comparison), which is precisely the claim "AND binds tighter." The fourth checks the error path two ways: `toThrow(ParseError)` confirms the class, and the `try`/`catch` reads the thrown error's `message` and `token.column` to confirm the position. The `as ParseError` is safe because the line above already proved the throw is a `ParseError`.
+These commands print nothing. There are four tests, each a different kind of check.
 
-```quiz
-id: ttp-matchobject-why
-question: "The precedence test uses `toMatchObject({ op: \"OR\", left: { op: \"AND\" }, right: { op: \"=\" } })` instead of `toEqual` with the full tree. Why?"
-options:
-  - text: "`toMatchObject` asserts only the shape that matters (the operators at each level) without respelling every leaf node, so the test states the precedence claim directly"
-    correct: true
-  - "`toEqual` cannot compare nested objects"
-  - "`toMatchObject` is required whenever a tree is more than two levels deep"
-  - "`toEqual` ignores the `op` field"
-explain: "The precedence claim is about which operator sits where: `OR` at the root, `AND` on the left, a comparison on the right. `toMatchObject` checks exactly that subset and ignores the leaves, so the test reads as the claim. `toEqual` would force you to write out every `Column` and `Number` node, burying the point."
-```
+- The first asserts the full tree with `toEqual` on each part, with the exact shapes of the nodes for the columns and for the condition.
+- The second pins the case of `*` and uses `toBeUndefined` to assert that `where` is `undefined`. That matcher passes for a missing key and for a key that holds `undefined`, so it does not tell the two apart. The check with `in` from the lesson on statements and clauses does.
+- The third is the test of precedence. Instead of writing out the whole nested tree, `toMatchObject` says only what matters, that the root is `OR`, its left side is an `AND` and its right side is a comparison, which is exactly the claim that `AND` binds tighter. The line before it, `expect(stmt.where?.kind).toBe("Binary")`, checks that there is a condition at all. `?.` reads `kind` only when `where` exists, and gives `undefined` otherwise.
+- The fourth checks the path of an error in two ways. `toThrow(ParseError)` confirms the class, and the `try` and `catch` read the `message` and the `token.column` of the thrown error to confirm the position, column 11, where `users` sits. The cast `err as ParseError` is safe, because the line above already proved that the throw is a `ParseError`.
 
 ## Running it green
 
-```console runnable
-$ cd ~/lab/a-parser
+```console
+$ vitest run
 
-$ vitest run parser.test.ts
+ RUN  v4.1.12 /home/learner/lab/a-parser
 
- RUN  v4.1.12 ~/lab/a-parser
+ ✓ parser.test.ts (4 tests) 2ms
+   ✓ parses columns, table and a WHERE comparison 1ms
+   ✓ SELECT * yields a single Star column 0ms
+   ✓ AND binds tighter than OR 0ms
+   ✓ a missing FROM throws a ParseError at the offending token 0ms
 
  Test Files  1 passed (1)
       Tests  4 passed (4)
-   Start at  15:40:11
-   Duration  464ms (transform 54ms, setup 0ms, import 93ms, tests 7ms, environment 0ms)
+   Start at  19:37:33
+   Duration  107ms (transform 30ms, setup 0ms, import 37ms, tests 2ms, environment 0ms)
 ```
 
-Read the summary from the bottom: `Tests  4 passed (4)` (all four ran and passed) and `Test Files  1 passed (1)` (the one file passed). The `Duration` and `Start at` lines change every run and are never anything to assert on. Four green checks mean the tree shapes, the precedence, and the error are all what the parser promised.
+Read it from the top.
 
-## Reading a tree-shape failure
+- `RUN  v4.1.12` names the version of Vitest, and the path after it is the folder where it looks for test files.
+- `✓ parser.test.ts (4 tests) 2ms` is the result for the file, four tests that took 2 milliseconds in all. The four indented lines below it name each test by the first argument of its `test` call. Vitest lists every test like this when the run has one test file.
+- `Test Files  1 passed (1)` counts files, and `Tests  4 passed (4)` counts tests. All four ran, and all four passed.
+- `Start at` and `Duration` change on every run, so never assert on them.
 
-A failing assertion on a tree is where Vitest's diff earns its keep. Take the precedence test and get it deliberately wrong, claim the root operator is `AND` when the parser (correctly) makes it `OR`:
+Four green checks mean that the shapes of the tree, the precedence and the error are all what the parser promised.
 
-```ts
+```quiz
+id: ttp-matchobject-why
+question: "The test of precedence uses `toMatchObject({ op: \"OR\", left: { op: \"AND\" }, right: { op: \"=\" } })` instead of `toEqual` with the full tree. Why?"
+options:
+  - text: "It asserts only the operators at each level without spelling out every leaf, because `toMatchObject` ignores the properties that the test does not list"
+    correct: true
+  - "`toEqual` cannot compare nested objects, because it checks only the top level"
+  - "`toMatchObject` is required for trees more than two levels deep, because `toEqual` stops at depth two"
+  - "`toEqual` ignores the `op` field, because it compares only `kind`"
+explain: "The claim about precedence is about which operator sits where, `OR` at the root, `AND` on the left and a comparison on the right. `toMatchObject` checks exactly that subset and ignores the leaves, so the test reads as the claim. `toEqual` would force you to write out every `Column` and `Number` node, which buries the point."
+```
+
+## Reading a failure on the shape of a tree
+
+A failing assertion on a tree is where the diff of Vitest earns its keep. Take the test of precedence and get it wrong on purpose, by claiming that the root operator is `AND` when the parser correctly makes it `OR`. Put the failing test in a folder of its own, next to the parser, so that it never joins the real suite. Its imports reach into `../a-parser` for the lexer and the parser.
+
+```console runnable
+$ mkdir -p ~/lab/a-parser-fail
+
+$ cd ~/lab/a-parser-fail
+
+$ cat > fail.test.ts <<'EOF'
 import { test, expect } from "vitest"
-import { lex } from "./lex.ts"
-import { parse } from "./parser.ts"
+import { lex } from "../a-parser/lex.ts"
+import { parse } from "../a-parser/parser.ts"
 
 test("wrong expectation: OR at the root, not AND", () => {
   const stmt = parse(lex("SELECT * FROM t WHERE a = 1 AND b = 2 OR c = 3"))
   expect(stmt.where).toMatchObject({ op: "AND" })
 })
+EOF
 ```
 
+These commands print nothing. Run it.
+
 ```console
-$ vitest run fail.test.ts
+$ vitest run
 
- RUN  v4.1.12 ~/lab/a-parser
+ RUN  v4.1.12 /home/learner/lab/a-parser-fail
 
- ❯ fail.test.ts (1 test | 1 failed) 14ms
-   × wrong expectation: OR at the root, not AND 12ms
+ ❯ fail.test.ts (1 test | 1 failed) 4ms
+   × wrong expectation: OR at the root, not AND 4ms
 
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
@@ -151,37 +187,53 @@ AssertionError: expected { kind: 'Binary', op: 'OR', …(2) } to match object { 
 
  ❯ fail.test.ts:7:22
       5| test("wrong expectation: OR at the root, not AND", () => {
-      6|   const stmt = parse(lex("SELECT * FROM t WHERE a = 1 AND b = 2 OR …
+      6|   const stmt = parse(lex("SELECT * FROM t WHERE a = 1 AND b = 2 OR c =…
       7|   expect(stmt.where).toMatchObject({ op: "AND" })
        |                      ^
       8| })
+      9|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
 
  Test Files  1 failed (1)
       Tests  1 failed (1)
+   Start at  19:37:33
+   Duration  81ms (transform 12ms, setup 0ms, import 17ms, tests 4ms, environment 0ms)
 ```
 
-The diff is small because `toMatchObject` only compared the `op`: `- "AND"` is what the test expected, `+ "OR"` is what the parser actually produced. The `AssertionError` line even previews the real node, `{ kind: 'Binary', op: 'OR', …(2) }`, and the caret under `expect(stmt.where)` points at the failing line. The diff tells you the truth here: the root really is `OR`, because `OR` binds loosest, so the test's expectation was wrong, not the parser. A real precedence **bug** would show up the same way: the asserted `op` and the actual `op` disagreeing, which is exactly why asserting on the tree catches it.
+Read it from the top.
+
+- `❯ fail.test.ts (1 test | 1 failed)` is the result for the file, and the `×` line under it names the test that failed.
+- The `Failed Tests 1` banner opens the details. `FAIL` names the file and the test, joined by `>`.
+- The `AssertionError` line previews the real node, `{ kind: 'Binary', op: 'OR', …(2) }`, where `…(2)` stands for the two properties that it did not print, `left` and `right`. The line in parentheses after it says how many properties Vitest left out of the diff, because the test did not ask about them.
+- In the diff, `- Expected` marks what the test wanted, and `+ Received` marks what the parser produced. `-   "op": "AND"` is the expectation, and `+   "op": "OR"` is the real value.
+- `❯ fail.test.ts:7:22` is the place of the failure, line 7, column 22, and the frame below shows lines 5 to 9 with a caret under column 22, the start of `toMatchObject`. Line 6 is longer than the terminal is wide, so Vitest cut it off with `…`.
+- `[1/1]` closes the first of one failures, and the summary counts one failed file and one failed test.
+
+The diff is small, because `toMatchObject` compared only the `op`. The diff tells you the truth here. The root really is `OR`, because `OR` binds loosest, so the expectation of the test was wrong, not the parser. A real bug in precedence would show up the same way, with the asserted `op` and the actual `op` disagreeing, which is exactly why asserting on the tree catches it.
 
 ```quiz
 id: ttp-diff-read
-question: "The failure shows `- \"AND\"` and `+ \"OR\"` for the root `op`. What does that tell you?"
+question: "The failure shows `- \"AND\"` and `+ \"OR\"` for the `op` at the root. What does that tell you?"
 options:
-  - text: "The parser produced `OR` at the root (the `+ Received` line); the test expected `AND` (the `- Expected` line), and since `OR` binds loosest, the parser is right and the test is wrong"
+  - text: "The parser put `OR` at the root and the test expected `AND`, and the parser is right, because `+` marks the received value and `OR` binds loosest"
     correct: true
-  - "The parser has a precedence bug and produced `AND`"
-  - "Both operators are present in the tree at the root"
-  - "Vitest could not determine the root operator"
-explain: "`+ Received` is what the code produced (`OR` at the root) and `- Expected` is what the assertion wanted (`AND`). `OR` binds loosest so it belongs at the root; the parser is correct and the test's expectation is the error. The same diff shape is how a genuine precedence regression would announce itself."
+  - "The parser has a bug in precedence and produced `AND`, because `-` marks the value that the parser removed"
+  - "Both operators sit at the root of the tree, because the diff prints two lines"
+  - "Vitest could not find the root operator, because the diff omitted properties"
+explain: "`+ Received` is what the code produced, `OR` at the root, and `- Expected` is what the assertion wanted, `AND`. `OR` binds loosest, so it belongs at the root. The parser is correct, and the expectation of the test is the error. A real regression in precedence would announce itself with the same shape of diff."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Asserting on a stringified tree.** Comparing `JSON.stringify(tree)` to a string is brittle: key order and whitespace break it for no reason. Assert on the object with `toEqual`/`toMatchObject` so the comparison is structural.
-- **Using `toBe` on a node.** `toBe` is reference identity; two structurally equal trees fail it. Use `toEqual` for deep equality and `toMatchObject` for a partial shape.
-- **Forgetting the function wrapper in `toThrow`.** `expect(parse(lex(bad))).toThrow()` calls `parse` immediately, so it throws before `expect` can catch it. Pass a function: `expect(() => parse(lex(bad))).toThrow()`.
-- **Over-specifying with `toEqual` on a deep tree.** Spelling out every leaf to check one operator makes the test fragile and hides its point. `toMatchObject` with just the nodes that matter says what you mean.
-- **Never testing the error path.** A parser's errors are part of its contract. Assert that malformed input throws a `ParseError`, and check the message or position, not just that *something* threw.
+- **Asserting on a tree turned into a string.** Comparing `JSON.stringify(tree)` with a string is brittle, because the order of keys and the whitespace break it for no reason. Assert on the object with `toEqual` or `toMatchObject`, so that the comparison is structural.
+- **Using `toBe` on a node.** `toBe` checks whether two values are the same object, so two trees with the same structure fail it. Use `toEqual` for deep equality and `toMatchObject` for part of a shape.
+- **Forgetting the function around the call in `toThrow`.** `expect(parse(lex(bad))).toThrow()` calls `parse` at once, so it throws before `expect` can catch it. Pass a function, as in `expect(() => parse(lex(bad))).toThrow()`.
+- **Spelling out a deep tree with `toEqual` to check one operator.** Writing every leaf makes the test fragile and hides its point. `toMatchObject` with only the nodes that matter says what you mean.
+- **Leaving a failing experiment in the folder of the suite.** `vitest run` with no file name runs every test file under the folder, so a forgotten `fail.test.ts` there turns the whole suite red. Keep experiments in a folder of their own, or delete them.
+- **Never testing the path of an error.** The errors of a parser are part of its contract. Assert that malformed input throws a `ParseError`, and check the message or the position, not only that something threw.
 ```
 
 ## Practice
@@ -190,12 +242,12 @@ explain: "`+ Received` is what the code produced (`OR` at the root) and `- Expec
 id: ttp-write-suite
 title: Write a parser test suite
 goal: |
-  Work in `~/lab/a-parser`. The setup provides the finished parser (`tokens.ts`, `ast.ts`, `lex.ts`, `parser.ts` with `ParseError`). Write `parser.test.ts` with two tests:
+  Work in `~/lab/a-parser`. The setup writes the finished parser, `tokens.ts`, `ast.ts`, `lex.ts` and a `parser.ts` with `ParseError`. Write `parser.test.ts` with two tests.
 
-  - one that parses `SELECT name FROM users` and asserts `from` is `"users"` and `columns` equals `[{ kind: "Named", name: "name" }]`;
-  - one that asserts `parse(lex("SELECT FROM users"))` throws a `ParseError` (the column list is missing).
+  - One parses `SELECT name FROM users` and asserts that `from` is `"users"` and that `columns` equals `[{ kind: "Named", name: "name" }]`.
+  - One asserts that `parse(lex("SELECT FROM users"))` throws a `ParseError`, because the list of columns is missing.
 
-  `vitest run` must report two passing tests.
+  The check runs `vitest run` in the folder and prints `ok` when the summary says `Tests  2 passed`.
 setup: |
   mkdir -p /home/learner/lab/a-parser
   cd /home/learner/lab/a-parser

@@ -1536,14 +1536,14 @@ modules:
   - id: a-parser
     part: "The hard builds"
     title: "A parser"
-    outcome: "Build a recursive-descent parser that turns tokens into a typed AST for a SQL subset."
+    outcome: "Build a recursive-descent parser that turns tokens into a typed AST for a subset of SQL."
     lessons:
       - id: grammar-and-ast
         title: "Grammar and AST"
         objective: "Define a small SQL grammar and model its AST as types."
       - id: recursive-descent
         title: "Recursive descent"
-        objective: "Parse by one function per grammar rule."
+        objective: "Parse with one function for each grammar rule."
       - id: expressions-and-precedence
         title: "Expressions and precedence"
         objective: "Parse expressions with correct operator precedence."
@@ -1552,7 +1552,7 @@ modules:
         objective: "Parse `SELECT` with its clauses into the AST."
       - id: parse-errors
         title: "Parse errors"
-        objective: "Produce helpful errors and recover where sensible."
+        objective: "Produce errors that name the failing token, and fail fast."
       - id: testing-the-parser
         title: "Testing the parser"
         objective: "Test the parser by asserting on the AST."
