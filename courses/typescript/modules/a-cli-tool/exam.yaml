@@ -1,7 +1,7 @@
 id: a-cli-tool-exam
 title: "Exam: [[a-cli-tool]]"
 intro: |
-  This exam covers building a real command-line tool in TypeScript end to end: parsing argv with Node's `parseArgs`, validating typed configuration with a schema, modelling commands as a discriminated union with an exhaustive core, separating stdout from stderr and returning honest exit codes, packaging the tool as an installable `bin` that ships compiled JavaScript, and testing and dry-run-publishing it. Answer the written questions, then build a small CLI that parses input, runs a pure core and reports failure with an exit code, and package a one-file CLI so its tarball ships the compiled bin and not the source.
+  This exam covers building a real command-line tool in TypeScript from start to finish. That means parsing argv with Node's `parseArgs`, validating typed configuration with a schema, modeling commands as a discriminated union with an exhaustive core, separating stdout from stderr and returning honest exit codes. It also means packaging the tool as an installable `bin` that ships compiled JavaScript, testing it and reading a dry run of the publish. Answer the written questions, then build a small CLI that parses input, runs a pure core and reports failure with an exit code, and package a one-file CLI so its tarball ships the compiled bin and not the source.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -9,236 +9,233 @@ questions:
   - id: ex-allow-positionals
     question: "In `parseArgs`, what does `allowPositionals: true` change?"
     options:
-      - text: "Non-option arguments (like a subcommand name or free text) are collected into `positionals` instead of making `parseArgs` throw"
+      - text: "Arguments that are not options, such as a subcommand name or free text, are collected into `positionals`, because without it `parseArgs` throws on them"
         correct: true
-      - "It turns every flag into a positional argument"
-      - "It allows unknown `--flags` without an error"
-      - "It makes all options required"
+      - "It turns every flag into a positional argument, because flags and positionals then share one list"
+      - "It allows unknown `--flags` without an error, because it relaxes the strict mode"
+      - "It makes every option required, because positionals must then match an option"
     explain: "By default `parseArgs` is strict and rejects bare positional arguments. `allowPositionals: true` lets them through and gathers them in the returned `positionals` array, which is how you read a subcommand name and its operands."
 
   - id: ex-parseargs-throw
     question: "With a default `parseArgs` configuration, the user passes `--bogus`. What happens, and how do you give them a friendly error?"
     options:
-      - text: "`parseArgs` throws on the unknown option; wrap the call in `try`/`catch` and turn the caught error into your own usage message"
+      - text: "`parseArgs` throws on the unknown option, so wrap the call in `try` and `catch` and turn the caught error into your own usage message"
         correct: true
-      - "`parseArgs` returns `bogus: undefined`; check for it afterwards"
-      - "`parseArgs` prints a usage message and exits for you"
-      - "`parseArgs` ignores unknown options silently"
-    explain: "`parseArgs` is strict by default, so an unknown option throws. Catching that exception lets you convert a raw parser error into a controlled usage result with your own message and exit code, rather than letting a stack trace reach the user."
+      - "`parseArgs` returns `bogus: undefined`, because unknown options are kept with no value, so check for it afterwards"
+      - "`parseArgs` prints a usage message and exits, because it handles errors for you"
+      - "`parseArgs` ignores the option, because unknown options are dropped silently"
+    explain: "`parseArgs` is strict by default, so an unknown option throws. Catching that exception lets you turn a raw parser error into a controlled usage result with your own message and exit code, instead of letting a stack trace reach the user."
 
   - id: ex-short-option
     question: "You declare `options: { all: { type: \"boolean\", short: \"a\" } }`. What does `-a` on the command line do?"
     options:
-      - text: "It sets `values.all` to `true`: `short` makes `-a` an alias for `--all`"
+      - text: "It sets `values.all` to `true`, because `short` makes `-a` another name for `--all`"
         correct: true
-      - "It creates a separate `values.a` boolean"
-      - "It is rejected because short flags must be declared separately"
-      - "It sets `values.all` to the string \"a\""
-    explain: "`short` registers a one-letter alias that maps onto the same long option, so `-a` and `--all` both set `values.all`. There is no separate `a` entry."
+      - "It creates a separate `values.a` boolean, because every flag gets its own key"
+      - "It is rejected, because short flags must be declared as separate options"
+      - "It sets `values.all` to the string `\"a\"`, because short flags carry their letter as a value"
+    explain: "`short` registers a one-letter alias for the same long option, so `-a` and `--all` both set `values.all`. There is no separate `a` entry."
 
   - id: ex-parse-vs-safeparse
     question: "A config schema is given bad input. How do `schema.parse(x)` and `schema.safeParse(x)` differ?"
     options:
-      - text: "`parse` throws a `ZodError`; `safeParse` never throws and returns `{ success: false, error }` so you can report it yourself"
+      - text: "`parse` throws a `ZodError`, while `safeParse` never throws and returns `{ success: false, error }`, so you can report the problem yourself"
         correct: true
-      - "`parse` returns `null`; `safeParse` returns `undefined`"
-      - "They are identical; `safeParse` is a deprecated alias"
-      - "`safeParse` skips validation and returns the input unchanged"
-    explain: "`parse` throws on invalid input, which is fine when a crash is acceptable. `safeParse` returns a discriminated result (`success` with `data`, or failure with `error`), letting a CLI print a clean message and set an exit code instead of throwing."
+      - "`parse` returns `null` and `safeParse` returns `undefined`, because both signal failure with an empty value"
+      - "They are identical, because `safeParse` is a deprecated alias"
+      - "`safeParse` returns the input unchanged, because it skips validation"
+    explain: "`parse` throws on invalid input, which is fine when a crash is acceptable. `safeParse` returns a discriminated result, either `success: true` with `data` or `success: false` with `error`, so a CLI can print a clean message and set an exit code instead of throwing."
 
   - id: ex-zinfer
-    question: "Why derive the config type with `type Config = z.infer<typeof ConfigSchema>` rather than writing a separate `interface Config`?"
+    question: "Why derive the config type with `type Config = z.infer<typeof ConfigSchema>` instead of writing a separate `interface Config`?"
     options:
-      - text: "The runtime schema and the static type come from one definition, so they can never drift apart"
+      - text: "The runtime schema and the static type come from one definition, because `z.infer` reads the type off the schema, so they can never drift apart"
         correct: true
-      - "`z.infer` makes validation run faster"
-      - "An `interface` cannot describe a config object"
-      - "It avoids importing zod at runtime"
-    explain: "`z.infer` reads the static type straight off the schema. The validator you run and the type you program against are then the same source of truth: change the schema and the type follows, so they stay in sync."
+      - "`z.infer` makes validation run faster, because it precompiles the schema"
+      - "An `interface` cannot describe a config object, because interfaces cannot hold numbers"
+      - "It avoids importing zod at runtime, because `z.infer` is erased"
+    explain: "`z.infer` reads the static type straight off the schema. The validator you run and the type you program against then have one source of truth. Change the schema and the type follows, so the two stay in sync."
 
   - id: ex-env-layering
-    question: "Config comes from a file and from environment variables, and env should win. Which merge expresses that?"
+    question: "Config comes from a file and from environment variables, and the environment should win. Which merge expresses that?"
     options:
-      - text: "`{ ...fromFile, ...fromEnv }`: later spreads overwrite earlier keys, so env values override file values"
+      - text: "`{ ...fromFile, ...fromEnv }`, because later spreads overwrite earlier keys, so env values replace file values"
         correct: true
-      - "`{ ...fromEnv, ...fromFile }`"
-      - "`Object.freeze({ ...fromFile, ...fromEnv })`"
-      - "`{ ...fromFile, ...fromEnv }` only works if the keys differ"
+      - "`{ ...fromEnv, ...fromFile }`, because the first spread takes precedence"
+      - "`Object.freeze({ ...fromFile, ...fromEnv })`, because only a frozen object keeps the env values"
+      - "`{ ...fromFile, ...fromEnv }` works only when the keys differ, because spread refuses duplicate keys"
     explain: "Object spread applies left to right, so a key in a later object overwrites the same key from an earlier one. Putting `fromEnv` last means an environment value takes precedence over the file, which is the layering you want."
 
   - id: ex-discriminant
-    question: "What makes `{ kind: \"add\"; text: string } | { kind: \"list\"; all: boolean } | { kind: \"done\"; id: number }` a *discriminated* union?"
+    question: "What makes `{ kind: \"add\"; text: string } | { kind: \"list\"; all: boolean } | { kind: \"done\"; id: number }` a discriminated union?"
     options:
-      - text: "Every member shares a common literal property (`kind`) whose value tells the compiler which member you have, narrowing the rest of its fields"
+      - text: "Every member shares a literal property, `kind`, whose value tells the compiler which member you have, because checking it narrows the rest of the fields"
         correct: true
-      - "All members have the same number of fields"
-      - "The members are listed in alphabetical order"
-      - "Every member has a `string` field"
-    explain: "A discriminated union has a shared property with a distinct literal type per member. Switching on that tag (`kind`) narrows the value to one member inside each branch, so `cmd.text` or `cmd.id` becomes available only where it exists."
+      - "All members have the same number of fields, because the compiler compares their sizes"
+      - "The members are listed in alphabetical order, because the compiler checks them in order"
+      - "Every member has a `string` field, because the tag must be a string field"
+    explain: "A discriminated union has a shared property with a different literal type in each member. Switching on that tag, `kind`, narrows the value to one member inside each branch, so `cmd.text` or `cmd.id` is available only where it exists."
 
   - id: ex-never-exhaustive
-    question: "In the `default` branch of the `switch (cmd.kind)` you write `const exhaustive: never = cmd`. What does that buy you?"
+    question: "In the `default` branch of `switch (cmd.kind)` you write `const exhaustive: never = cmd`. What does that buy you?"
     options:
-      - text: "If someone later adds a new command variant and forgets a `case`, `cmd` is no longer narrowed to `never` and the assignment fails to compile: a compile-time reminder of the missing branch"
+      - text: "A compile error when someone adds a command variant and forgets its `case`, because `cmd` is then no longer narrowed to `never` in `default`"
         correct: true
-      - "It throws a runtime error for unknown commands"
-      - "It makes the switch run faster"
-      - "It silences the compiler for unhandled cases"
-    explain: "When every known `kind` is handled, control only reaches `default` for an impossible value, so `cmd` is `never` and assigns cleanly. Add a variant without a `case` and `cmd` still has that type in `default`, so it is not assignable to `never` and you get a build error pointing at the gap."
+      - "A runtime error for unknown commands, because a `never` assignment throws"
+      - "A faster switch, because the compiler drops the default branch"
+      - "Silence for unhandled cases, because `never` turns off the compiler's checks"
+    explain: "When every known `kind` is handled, control reaches `default` only for an impossible value, so `cmd` is `never` and the assignment compiles. Add a variant without a `case` and `cmd` has that type in `default`, which is not assignable to `never`, so the build fails and points at the gap."
 
   - id: ex-pure-core
     question: "Why is `run(cmd, tasks)` written as a pure function that returns a new task list, instead of reading and writing the file itself?"
     options:
-      - text: "A pure core is deterministic and testable with a plain call and comparison; keeping file I/O in a separate store means the logic has no side effects to mock"
+      - text: "A pure core gives the same result for the same input and is testable with a plain call and comparison, because the file reads and writes live in a separate store"
         correct: true
-      - "Pure functions run on more Node versions"
-      - "It is the only way to use a discriminated union"
-      - "Returning a new array is required by `parseArgs`"
-    explain: "With the reading and writing pushed into a tiny store, `run` just maps a command and a list to a new list and some output. That is trivial to test (no filesystem, no process) and it is why the tests can call `run` directly."
+      - "Pure functions run on more Node versions, because they use fewer APIs"
+      - "It is the only way to use a discriminated union, because unions cannot touch files"
+      - "`parseArgs` requires it, because it expects a new array back"
+    explain: "With the reading and writing moved into a tiny store, `run` only maps a command and a list to a new list and some output. That is easy to test, with no filesystem and no process, and it is why the tests call `run` directly."
 
   - id: ex-stdout-stderr
-    question: "Why send command results to stdout and errors/diagnostics to stderr?"
+    question: "Why send command results to stdout and errors to stderr?"
     options:
-      - text: "So a pipe or `$(...)` captures only the data, while errors still reach the terminal without polluting the captured output"
+      - text: "A pipe or `$(...)` then captures only the data, because errors go to the other stream and still reach the terminal"
         correct: true
-      - "stderr is faster than stdout"
-      - "stdout cannot display error text"
-      - "It is required for `process.exitCode` to work"
-    explain: "The two streams exist precisely so machine-consumable output and human-facing diagnostics stay separate. A caller doing `tasks=$(todo list)` gets just the list; a usage error written to stderr is still visible but is not mixed into the captured value."
+      - "stderr is faster than stdout, because it is not buffered"
+      - "stdout cannot display error text, because it rejects messages that start with an error"
+      - "`process.exitCode` needs it, because the exit code is read from stderr"
+    explain: "The two streams exist so output for programs and messages for people stay separate. A caller doing `tasks=$(todo list)` gets only the list. A usage error written to stderr is still visible but is not mixed into the captured value."
 
   - id: ex-exit-codes
-    question: "What is the convention a CLI's exit code should follow?"
+    question: "What convention should a CLI's exit code follow?"
     options:
-      - text: "`0` means success and any non-zero value means failure, and distinct non-zero codes can distinguish kinds of failure"
+      - text: "`0` means success and any other value means failure, because shells branch on it, and different non-zero codes can tell kinds of failure apart"
         correct: true
-      - "`0` means failure and `1` means success"
-      - "The exit code is the number of tasks processed"
-      - "Any value is fine; callers ignore it"
-    explain: "Shells and scripts branch on the exit code: zero is success, non-zero is failure. Mapping each error kind (a usage error, a not-found) to its own code lets a caller react differently, which is why the tool keeps a small code table."
+      - "`0` means failure and `1` means success, because `0` is false in JavaScript"
+      - "The exit code is the number of tasks processed, because callers read it as a count"
+      - "Any value is fine, because callers ignore it"
+    explain: "Shells and scripts branch on the exit code, where zero is success and anything else is failure. Mapping each kind of error, such as a usage error or a missing task, to its own code lets a caller react to each one, which is why the tool keeps a small code table."
 
   - id: ex-exitcode-vs-exit
     question: "Why prefer `process.exitCode = 2` over calling `process.exit(2)` after writing output?"
     options:
-      - text: "`process.exit` can terminate the process before buffered stdout is flushed, truncating output; setting `exitCode` lets the program finish naturally and still exit non-zero"
+      - text: "`process.exit` can end the process before pending writes to stdout finish, because it stops at once, while setting `exitCode` lets the program finish and still exit with 2"
         correct: true
-      - "`process.exit` is not available in ES modules"
-      - "`process.exitCode` runs faster"
-      - "They are identical in every case"
-    explain: "`process.exit` ends the process immediately, which can cut off writes that are still buffered. Assigning `process.exitCode` records the code and lets the event loop drain, so your output is complete and the exit status is still what you set."
+      - "`process.exit` is not available in ES modules, because modules have no `process`"
+      - "`process.exitCode` runs faster, because it skips the exit handlers"
+      - "They are identical in every case, because both end with status 2"
+    explain: "`process.exit` ends the process immediately, which can cut off writes that are still pending, for example to a pipe. Assigning `process.exitCode` records the status and lets the event loop drain, so the output is complete and the exit status is still the one you set."
 
   - id: ex-json-flag
-    question: "The tool prints a human-readable list by default but also accepts `--json`. What problem does the flag solve?"
+    question: "The tool prints a readable list by default but also accepts `--json`. What problem does the flag solve?"
     options:
-      - text: "It gives scripts and other programs a stable, machine-readable form of the output, without taking away the readable default for people"
+      - text: "It gives scripts a stable form of the output that a program can parse, because it prints JSON, and people keep the readable default"
         correct: true
-      - "It makes the output load faster"
-      - "It is required whenever the tool writes to a file"
-      - "It disables stderr"
-    explain: "A pretty list is good for a human and awkward for a program to parse. A `--json` mode emits structured output another tool can consume reliably, so the one command serves both audiences."
+      - "It makes the output load faster, because JSON is smaller than text"
+      - "It is required whenever the tool writes to a file, because files must hold JSON"
+      - "It turns off stderr, because JSON output cannot mix with errors"
+    explain: "A pretty list is good for a person and awkward for a program to parse. A `--json` mode prints structured output that another tool can read reliably, so one command serves both."
 
   - id: ex-type-stripping
     question: "You publish a CLI whose `bin` points at `cli.ts`. On a user's machine it fails with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`. Why?"
     options:
-      - text: "Node strips types from your own files but refuses to do so for files under `node_modules`, where an installed package lives, so a published CLI must ship compiled JavaScript"
+      - text: "Node strips types from your own files but refuses to under `node_modules`, because installed packages are expected to ship JavaScript, and that is where an installed package lives"
         correct: true
-      - "The user's Node version is too new"
-      - "`npm install` deleted the type annotations"
-      - "The shebang line is missing"
-    explain: "Running `.ts` directly works in your project because Node strips types from your files, but it deliberately will not strip types for anything under `node_modules`. An installed package lands there, so its entry has to be real JavaScript emitted by a build."
+      - "The user's Node version is too new, because newer releases removed type stripping"
+      - "`npm install` deleted the type annotations, because it minifies source files"
+      - "The shebang line is missing, because Node needs it to read TypeScript"
+    explain: "Running `.ts` directly works in your project because Node strips types from your files. It deliberately refuses for anything under `node_modules`. An installed package lands there, so its entry must be real JavaScript emitted by a build."
 
   - id: ex-shebang
     question: "What is the job of the first line `#!/usr/bin/env node` in the CLI entry file?"
     options:
-      - text: "It tells the operating system to execute the file with the `node` found on `PATH`, so the installed command runs as a program"
+      - text: "It tells the kernel to run the file with the `node` found on the PATH, because the kernel reads a first line that starts with `#!`, so the installed command runs as a program"
         correct: true
-      - "It imports the Node standard library"
-      - "It enables type stripping"
-      - "It is a comment with no effect"
-    explain: "The shebang makes an executable text file self-running: the kernel reads it and launches `node` (located via `env` on the user's `PATH`) with the file as input. Without it, the `bin` npm installs would not know what interpreter to use."
+      - "It imports the Node standard library, because `env` loads the built-in modules"
+      - "It turns on type stripping, because it is a TypeScript directive"
+      - "It has no effect, because a line starting with `#` is a comment"
+    explain: "The shebang makes an executable text file run on its own. The kernel reads it and starts `node`, found by `env` on the user's PATH, with the file's path. Without it, the command npm installs would not run with Node."
 
   - id: ex-bin-compiled
-    question: "Why must the `bin` entry in `package.json` point at `dist/cli.js` rather than `cli.ts`?"
+    question: "Why must the `bin` entry in `package.json` point at `dist/cli.js` instead of `cli.ts`?"
     options:
-      - text: "An installed package runs from `node_modules`, where Node will not strip types, so the published entry must be the compiled JavaScript"
+      - text: "An installed package runs from `node_modules`, because that is where npm puts it, and Node will not strip types there, so the entry must be compiled JavaScript"
         correct: true
-      - "npm cannot read a `.ts` path in `bin`"
-      - "TypeScript files cannot have a shebang"
-      - "It only matters for the version number"
-    explain: "The `bin` path is what npm links onto the user's `PATH`, and it executes under `node_modules`. Because type stripping is refused there, the entry has to be the built `.js`; the source `.ts` would throw on the user's machine."
+      - "npm cannot read a `.ts` path in `bin`, because it accepts only `.js` names"
+      - "TypeScript files cannot have a shebang, because `tsc` rejects the line"
+      - "It matters only for the version number, because npm reads the version from the bin file"
+    explain: "The `bin` path is what npm links onto the user's PATH, and the file runs from under `node_modules`. Type stripping is refused there, so the entry must be the built `.js`. The `.ts` source would throw on the user's machine."
 
   - id: ex-files-allowlist
     question: "Your `package.json` has `\"files\": [\"dist\"]`. What is the effect on what ships?"
     options:
-      - text: "The tarball is restricted to the build output under `dist` (plus files npm always includes like `package.json`), keeping source and tests out"
+      - text: "The tarball holds only the build output under `dist` and the files npm always includes, such as `package.json`, because `files` is an allowlist, so source and tests stay out"
         correct: true
-      - "It adds `dist` to `.gitignore`"
-      - "It forces consumers to rebuild from source"
-      - "It publishes everything except `dist`"
-    explain: "`files` is an allow-list: only the listed paths, plus npm's always-included files, go into the tarball. Shipping just `dist` means users get the compiled program and not your `.ts` sources or test files, and a file you forget to list is simply absent, not leaked."
+      - "It adds `dist` to `.gitignore`, because npm keeps build output out of git"
+      - "It forces users to rebuild from source, because `dist` is left out"
+      - "It publishes everything except `dist`, because `files` lists what to exclude"
+    explain: "`files` is an allowlist. Only the listed paths and the files npm always includes go into the tarball. Shipping only `dist` means users get the compiled program and not your `.ts` sources or test files, and a file you forget to list is missing instead of leaked."
 
   - id: ex-prepack
     question: "Why add a `prepack` script that runs `tsc` before packing?"
     options:
-      - text: "It rebuilds `dist` every time the package is packed or published, so the tarball can never ship a stale or missing build"
+      - text: "It rebuilds `dist` every time the package is packed or published, because npm runs `prepack` for both, so the tarball cannot ship a stale or missing build"
         correct: true
-      - "It uploads the package to the registry"
-      - "It runs the test suite on the consumer's machine"
-      - "It is required for the shebang to work"
-    explain: "`prepack` runs on `npm pack` and `npm publish`, so wiring the build into it guarantees the emitted JavaScript is current whenever a tarball is assembled. You cannot forget to build, and you cannot ship last week's `dist`."
+      - "It uploads the package to the registry, because `prepack` runs after the publish"
+      - "It runs the test suite on the user's machine, because `prepack` runs at install time"
+      - "The shebang needs it, because `tsc` adds the shebang"
+    explain: "npm runs `prepack` for `npm pack` and `npm publish`, so putting the build there makes sure the emitted JavaScript is current whenever a tarball is made. You cannot forget to build, and you cannot ship last week's `dist`."
 
   - id: ex-import-meta-main
     question: "A test does `import { parse } from \"./cli.ts\"` and the whole CLI does not run. Why not?"
     options:
-      - text: "The program runs only inside `if (import.meta.main)`, which is true only for the entry module Node started: false when the file is imported, as in a test"
+      - text: "The program runs only inside `if (import.meta.main)`, because that is true only for the module Node started, and a test imports the file instead"
         correct: true
-      - "Vitest strips the program before importing"
-      - "Exported functions never run their module's top-level code"
-      - "The test runs the file in a sandbox that blocks `process`"
-    explain: "`import.meta.main` is true only for the module that was run directly. Guarding the program body with it means importing `cli.ts` gives you its exported functions without executing `main`, which is exactly what makes the entry testable."
+      - "Vitest removes the program before importing, because it rewrites entry files"
+      - "A module that exports functions never runs its top-level code, because `export` turns it off"
+      - "The test runs the file in a sandbox that blocks `process`, because Vitest isolates every file"
+    explain: "`import.meta.main` is true only for the module that was run directly. Guarding the program with it means importing `cli.ts` gives you its exported functions without running `main`, which is what makes the entry testable."
 
   - id: ex-vitest-run
-    question: "Why run the suite with `vitest run` rather than plain `vitest` in a `test` script or CI?"
+    question: "Why write `vitest run` instead of plain `vitest` in a `test` script?"
     options:
-      - text: "`vitest run` executes the tests once and exits with a status code; plain `vitest` starts interactive watch mode, which never exits and would hang the pipeline"
+      - text: "`vitest run` runs the tests once and exits with a status everywhere, because plain `vitest` starts watch mode in an interactive terminal and waits for changes"
         correct: true
-      - "`vitest run` is the only form that reports failures"
-      - "Plain `vitest` cannot find test files"
-      - "They behave identically"
-    explain: "`vitest` defaults to watch mode. It stays running and re-runs on change, which is useful while developing but wrong for an automated run. `vitest run` does a single pass and returns an exit code a script or CI can act on."
+      - "`vitest run` is the only form that reports failures, because watch mode hides them"
+      - "Plain `vitest` cannot find test files, because it looks only in a `test` folder"
+      - "They behave identically, because `run` is the default subcommand"
+    explain: "In an interactive terminal, plain `vitest` starts watch mode. It stays running and reruns the tests when files change, which is useful while you work but means `npm test` never returns. Vitest runs once on its own only when it detects CI or a terminal that is not interactive, so `vitest run` makes the script behave the same everywhere."
 
   - id: ex-version-immutable
     question: "You published `1.0.0`, then found a bug in the tarball. What is the correct recovery?"
     options:
-      - text: "Publish a new version (e.g. `1.0.1`): a published version is immutable and cannot be overwritten"
+      - text: "Publish a new version such as `1.0.1`, because a published version can never be overwritten"
         correct: true
-      - "Run `npm publish` again to overwrite `1.0.0`"
-      - "Edit the files on the registry website"
-      - "Delete the local `dist` and republish `1.0.0`"
-    explain: "The registry refuses a second publish of a version that already exists. A bad release is fixed by shipping a new version, which is why reading the `npm publish --dry-run` plan first (registry, tag, access, contents) is worth the habit."
+      - "Run `npm publish` again to overwrite `1.0.0`, because a second publish replaces the first"
+      - "Edit the files on the registry website, because the website can change a published tarball"
+      - "Delete the local `dist` and publish `1.0.0` again, because a fresh build replaces the old one"
+    explain: "The registry refuses a second publish of a version that already exists, and it never lets a version number be reused. A bad release is fixed by shipping a new version, which is why reading the `npm publish --dry-run` plan first, with its registry, tag, access and contents, is worth the habit."
 
   - id: ex-test-pure-core
-    question: "Why test `run` and `parse` by calling them directly instead of spawning the built CLI and diffing its output?"
+    question: "Why test `run` and `parse` by calling them directly instead of starting the built CLI and comparing its output?"
     options:
-      - text: "They are pure functions, so a direct call-and-compare is fast, deterministic, and needs no process to spawn or stdout to capture"
+      - text: "They are pure functions, so a direct call and comparison is fast and gives the same result every time, because there is no process to start and no stdout to capture"
         correct: true
-      - "Spawning a process is not possible in Vitest"
-      - "Direct calls are the only way to measure coverage"
-      - "The built CLI has no exports"
-    explain: "Because the core is pure and the entry is exported behind the `import.meta.main` guard, a test imports the functions and asserts on their return values. That is quicker and less brittle than launching the binary, feeding it argv, and parsing its stdout."
+      - "Starting a process is impossible in Vitest, because tests cannot run commands"
+      - "Direct calls are the only way to measure coverage, because coverage ignores child processes"
+      - "The built CLI has no exports, because `tsc` removes them"
+    explain: "The core is pure and the entry is exported behind the `import.meta.main` guard, so a test imports the functions and asserts on what they return. That is quicker and less brittle than starting the binary, feeding it argv and parsing its stdout."
 
 practical:
   intro: |
-    Two tasks on the real tool-building path. First build a small CLI that parses an argument, runs a pure core, and reports bad input with a non-zero exit code while staying importable. Then package a one-file CLI as an installable `bin` and confirm with `npm pack --dry-run` that the tarball ships the compiled JavaScript and not the source. Neither task publishes anything.
+    Two tasks on the real path of building a tool. First build a small CLI that parses an argument, runs a pure core and reports bad input with a non-zero exit code, while staying safe to import. Then package a one-file CLI as an installable `bin` and confirm with `npm pack --dry-run` that the tarball ships the compiled JavaScript and not the source. Neither task publishes anything.
   tasks:
     - id: ex-cli-core
       title: Parse, run a pure core, and exit with a code
       goal: |
-        In `/home/learner/lab/exam-a-cli-tool/core`, write `age.ts`. Export a pure function `classify(n: number): string` that returns `"minor"` when `n < 18` and `"adult"` otherwise. When the file is run directly, parse a single positional argument with `parseArgs`, convert it to a number, and:
+        In `/home/learner/lab/exam-a-cli-tool/core`, write `age.ts`. Export a pure function `classify(n: number): string` that returns `"minor"` when `n < 18` and `"adult"` otherwise. When the file is run directly, read one positional argument with `parseArgs` and convert it to a number. If it is missing or not a finite number, write `age: need a number` to stderr and set the exit code to `2`. Otherwise write the classification to stdout. The setup leaves a `probe.ts` that imports `classify` and prints `classify(20)`, so the program must run only when `age.ts` is started directly.
 
-        - if it is missing or not a finite number, write `age: need a number` to stderr and set the exit code to `2`;
-        - otherwise write the classification to stdout.
-
-        The program must run only when the file is executed directly, so that importing `classify` does not run the CLI. A `probe.ts` that imports `classify` is already present; `node probe.ts` must print `adult` and nothing else.
+        The first two checks run `node age.ts 30` and `node age.ts 10` and expect `adult` and `minor`. The third runs `node age.ts bogus` and expects the exit status `2`. The fourth runs `node probe.ts` and expects only `adult`.
       folder: /home/learner/lab/exam-a-cli-tool/core
       setup: |
         mkdir -p /home/learner/lab/exam-a-cli-tool/core
@@ -251,7 +248,7 @@ practical:
       hints:
         - 'Parse with `parseArgs({ args: process.argv.slice(2), allowPositionals: true })` and read `positionals[0]`.'
         - 'Guard the program with `if (import.meta.main) { ... }` so the import in `probe.ts` does not run it.'
-        - 'Use `Number.isFinite(Number(positionals[0]))` to reject missing or non-numeric input, and set `process.exitCode = 2` rather than calling `process.exit`.'
+        - 'Use `Number.isFinite(Number(positionals[0]))` to reject a missing or non-numeric argument, and set `process.exitCode = 2` instead of calling `process.exit`.'
       checks:
         - name: An adult age prints the classification
           run: cd /home/learner/lab/exam-a-cli-tool/core && node age.ts 30
@@ -291,11 +288,11 @@ practical:
     - id: ex-package-bin
       title: Package a bin so the tarball ships compiled JavaScript
       goal: |
-        In `/home/learner/lab/exam-a-cli-tool/pkg`, a CLI source file `greet.ts` is already present (it has a `#!/usr/bin/env node` shebang and prints a greeting). Configure and build it so it ships as an installable `bin` named `greet`.
+        In `/home/learner/lab/exam-a-cli-tool/pkg`, the setup installs `@types/node` and leaves `greet.ts`, a CLI with a `#!/usr/bin/env node` shebang that prints a greeting. Configure and build it so it ships as an installable `bin` named `greet`.
 
-        Write a `tsconfig.json` that compiles `greet.ts` to `dist` (`module: "nodenext"`, `outDir: "dist"`, `types: ["node"]`). Write a `package.json` that is `type: module`, maps `bin.greet` to the compiled file `dist/greet.js` (the built JavaScript, not the `.ts` source), restricts the tarball with `"files": ["dist"]`, and builds in a `prepack` script.
+        Write a `tsconfig.json` that compiles `greet.ts` to `dist` with `module: "nodenext"`, `outDir: "dist"` and `types: ["node"]`. Write a `package.json` with `"type": "module"`, a `bin` that maps `greet` to the compiled `dist/greet.js`, `"files": ["dist"]` and a `prepack` script that builds. Build it, then read what `npm pack --dry-run` would put in the tarball. Do not publish.
 
-        Build it, then confirm with `npm pack --dry-run` that the tarball ships `dist/greet.js` and does not ship the `greet.ts` source. Do not publish.
+        The first check builds and expects the first line of `dist/greet.js` to be `#!/usr/bin/env node`. The second runs `node dist/greet.js` and expects `hello from greet`. The third reads `package.json` and expects `true` when the type, the `bin` path and the `files` list are all as described. The fourth counts the lines of `npm pack --dry-run` that mention `dist/greet.js` and expects `1`. The fifth counts the lines that mention `greet.ts` outside `dist` and expects `0`.
       folder: /home/learner/lab/exam-a-cli-tool/pkg
       setup: |
         mkdir -p /home/learner/lab/exam-a-cli-tool/pkg
@@ -306,9 +303,9 @@ practical:
         process.stdout.write("hello from greet\n")
         EOF
       hints:
-        - 'A minimal build config: `{ "compilerOptions": { "module": "nodenext", "target": "es2023", "outDir": "dist", "types": ["node"] }, "include": ["greet.ts"] }`.'
-        - 'The `bin` value is `dist/greet.js` with no leading `./`; set `"files": ["dist"]` and `"scripts": { "prepack": "tsc -p tsconfig.json" }`.'
-        - 'Check what ships with `npm pack --dry-run`: the notice lines list each path in the tarball.'
+        - 'A minimal build config is `{ "compilerOptions": { "module": "nodenext", "target": "es2023", "outDir": "dist", "types": ["node"] }, "include": ["greet.ts"] }`.'
+        - 'The `bin` value is `dist/greet.js` with no leading `./`. Also set `"files": ["dist"]` and `"scripts": { "prepack": "tsc -p tsconfig.json" }`.'
+        - 'Run `npm pack --dry-run` to see what ships. The notice lines list each path in the tarball.'
       checks:
         - name: The build emits the bin with its shebang intact
           run: cd /home/learner/lab/exam-a-cli-tool/pkg && tsc -p tsconfig.json >/dev/null 2>&1 && head -1 dist/greet.js

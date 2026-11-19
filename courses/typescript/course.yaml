@@ -1674,23 +1674,23 @@ modules:
   - id: a-cli-tool
     part: "The hard builds"
     title: "A CLI tool"
-    outcome: "Tie it together: a typed, tested, published command-line tool."
+    outcome: "Tie it together in a typed, tested command-line tool, packaged and ready to publish."
     lessons:
       - id: argv-and-parsing
         title: "argv and parsing"
-        objective: "Parse arguments with `util.parseArgs` into a typed config."
+        objective: "Parse arguments and flags with `util.parseArgs`, and turn its errors into usage messages."
       - id: typed-configuration
         title: "Typed configuration"
-        objective: "Load and validate config files and the environment."
+        objective: "Load a config file and environment variables, and validate both with a schema."
       - id: the-command-structure
         title: "The command structure"
-        objective: "Structure subcommands with typed handlers."
+        objective: "Model subcommands as a discriminated union and run them in a pure core."
       - id: output-and-errors
         title: "Output and errors"
-        objective: "Print typed output and exit codes, and handle errors."
+        objective: "Send results to stdout and errors to stderr, with an exit code for each kind of failure."
       - id: packaging-a-bin
         title: "Packaging a bin"
-        objective: "Expose a `bin`, and make it runnable with a shebang."
+        objective: "Expose a `bin` with a shebang, and ship it as compiled JavaScript."
       - id: shipping-the-cli
         title: "Shipping the CLI"
-        objective: "Build, test and publish the CLI."
+        objective: "Test the CLI with Vitest, and read a dry run of the publish."
