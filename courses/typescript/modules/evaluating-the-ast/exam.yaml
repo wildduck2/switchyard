@@ -1,287 +1,298 @@
 id: evaluating-the-ast-exam
 title: "Exam: [[evaluating-the-ast]]"
 intro: |
-  Six lessons that grow an `Expr` tree into a working query engine. A visitor
-  that walks a discriminated union of nodes, with a `never` default that turns
-  a forgotten case into a compile error. Evaluating expressions to a
-  `Value = string | number | boolean`: looking a `Column` up in a row,
-  dispatching the eight operators, and routing every relational comparison
-  through an `order` guard because the compiler will not check a cross-type
-  comparison on a union. A full `SELECT` as a pipeline: resolve the table,
-  filter by `WHERE`, sort by `ORDER BY`, project the columns, split into a
-  module so a query file and a Vitest suite can import it. Where the types
-  stop helping: two `Value`s compare without complaint, a well-typed
-  `age > 'old'` still breaks at runtime, and the guard is what keeps the
-  result honest. Turning every failure into a value with a `QueryError` union
-  wrapped in `Result<T>`, threaded through with an early return on failure.
-  And extending the engine with `LIKE` end to end, letting the `never` check
-  point at exactly the code the new operator breaks.
+  Six lessons grow an `Expr` tree into a working query engine. The first
+  writes a visitor that walks a discriminated union of nodes, with a `never`
+  default that turns a forgotten case into a compile error. The second
+  evaluates expressions to a `Value`, which is `string | number | boolean`. It
+  looks a `Column` up in a row, dispatches the eight operators and sends every
+  relational comparison through an `order` guard, because the compiler does
+  not check a comparison across types on a union. The third runs a full
+  `SELECT` as a pipeline that resolves the table, filters by `WHERE`, sorts by
+  `ORDER BY` and projects the columns, in a module that a query file and a
+  Vitest suite can both import. The fourth shows where the types stop
+  helping. Two `Value`s compare without complaint, a well-typed `age > 'old'`
+  still breaks at runtime, and the guard keeps the result honest. The fifth
+  turns every failure into a value, a `QueryError` union wrapped in
+  `Result<T>` and passed up with an early return. The sixth extends the engine
+  with `LIKE` from end to end and lets the `never` check point at the code
+  that the new operator breaks.
 
-  The questions check that you can predict what the engine returns and say why
-  the types behave as they do. The practical gives you a sandbox: build the
-  error-aware engine and run queries that succeed and queries that fail.
+  The questions check that you can predict what the engine returns and say
+  why the types behave as they do. The practical gives you a sandbox where you
+  build the engine that returns errors as values and run queries that succeed
+  and queries that fail.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-ea-discriminated-expr
-    question: "What makes `Expr` a discriminated union the engine can walk safely?"
+    question: "What makes `Expr` a discriminated union that the engine can walk safely?"
     options:
-      - text: "Every arm carries a `kind` literal (`\"Binary\"`, `\"Column\"`, `\"Number\"`, `\"String\"`) so a `switch` on `e.kind` narrows to one arm per case"
+      - text: "Every member carries a `kind` literal such as `\"Binary\"` or `\"Column\"`, because that shared tag lets a `switch` on `e.kind` narrow to one member in each case"
         correct: true
-      - "All arms share the same fields, so no narrowing is needed"
-      - "The arms are classes, and the engine uses `instanceof`"
-      - "Each arm is a separate type with no common property"
-    explain: "A discriminated union tags each member with a shared literal field (here `kind`) so switching on it narrows the type to exactly one shape inside each branch. That is what lets `evalExpr` read `e.value` in the `Number` case and `e.name` in the `Column` case without a cast."
+      - "All members share the same fields, because a union of identical shapes needs no narrowing"
+      - "The members are classes, because the engine tells them apart with `instanceof`"
+      - "Each member is a separate type with no common property, because the compiler matches them by shape"
+    explain: "A discriminated union tags each member with a shared literal field, here `kind`. Switching on it narrows the type to exactly one shape inside each branch. That is what lets `evalExpr` read `e.value` in the `Number` case and `e.name` in the `Column` case without a cast."
   - id: e-ea-never-default
     question: "In a `switch (e.kind)`, what does a `default` branch with `const _exhaustive: never = e` accomplish?"
     options:
-      - text: "If every `kind` is handled, `e` is `never` there and it compiles; if a case is missing, `e` still has a type and the assignment fails to compile"
+      - text: "It compiles only when every `kind` is handled, because `e` is then `never` at the default, and a missing case leaves `e` with a type that cannot be assigned to `never`"
         correct: true
-      - "It throws at runtime when an unknown node appears"
-      - "It silently ignores any node kind the switch forgot"
-      - "It is required syntax with no effect on type-checking"
-    explain: "Each handled `case` removes a member from `e`'s type. Reach `default` with all of them handled and `e` is `never`, so the assignment is fine. Miss one and `e` is still that member, which is not assignable to `never`, a compile error pointing at the unhandled case."
+      - "It throws at runtime when an unknown node appears, because `never` is checked while the program runs"
+      - "It silently ignores any kind of node that the switch forgot, because the default catches everything"
+      - "It is required syntax with no effect on type-checking, because every `switch` needs a `default`"
+    explain: "Each handled `case` removes a member from the type of `e`. Reach `default` with all of them handled, and `e` is `never`, so the assignment is fine. Miss one, and `e` is still that member, which is not assignable to `never`. The result is a compile error that points at the unhandled case."
   - id: e-ea-column-lookup
     question: "How does `evalExpr` evaluate a `{ kind: \"Column\", name: \"age\" }` node against a row?"
     options:
-      - text: "It returns `row[e.name]`: the value stored under that column name in the current row"
+      - text: "It returns `row[e.name]`, because a column names a cell, and its value is whatever the current row stores under that name"
         correct: true
-      - "It returns the string `\"age\"`, the column's name"
-      - "It returns the whole row object"
-      - "It evaluates the column name as another expression"
-    explain: "A column node names a cell; evaluating it reads that cell from the row, `row[e.name]`. Literal nodes carry their own value, but a column's value comes from the data, which is why `evalExpr` takes the row as a second argument."
+      - "It returns the string `\"age\"`, because the name of the column is its value"
+      - "It returns the whole row object, because a column stands for the row"
+      - "It evaluates the name of the column as another expression, because every node is evaluated recursively"
+    explain: "A column node names a cell, and evaluating it reads that cell from the row, `row[e.name]`. Literal nodes carry their own value, but the value of a column comes from the data, which is why `evalExpr` takes the row as a second argument."
   - id: e-ea-value-type
     question: "What is the `Value` type that `evalExpr` returns?"
     options:
-      - text: "`string | number | boolean`: a literal value, or the boolean a comparison produces"
+      - text: "`string | number | boolean`, because a node yields a literal value or the boolean that a comparison produces"
         correct: true
       - "`boolean`, because every expression is a condition"
-      - "`string`, the rendered form of the node"
-      - "`Row`, the data the expression came from"
-    explain: "Evaluating a node yields a number, a string, or the boolean a comparison or boolean operator produces, so the result type is the union `string | number | boolean`. Only a top-level `WHERE` is expected to be boolean; a sub-expression like a `Number` node is not."
+      - "`string`, because evaluation renders the node as text"
+      - "`Row`, because an expression returns the data that it came from"
+    explain: "Evaluating a node yields a number, a string or the boolean that a comparison or a boolean operator produces, so the result type is the union `string | number | boolean`. Only a top-level `WHERE` is expected to be a boolean. A sub-expression such as a `Number` node is not."
   - id: e-ea-two-dispatch
     question: "Why does the engine split evaluation into `evalExpr` and `evalBinary`?"
     options:
-      - text: "`evalExpr` dispatches on the node kind and walks the tree; `evalBinary` dispatches on the operator: two switches, each about one thing"
+      - text: "`evalExpr` dispatches on the kind of node and walks the tree, and `evalBinary` dispatches on the operator, because each `switch` then stays about one thing"
         correct: true
-      - "`evalBinary` is faster, so it handles the common case"
-      - "They are identical; the split is only for readability"
-      - "`evalExpr` handles numbers and `evalBinary` handles strings"
-    explain: "A `Binary` node needs two decisions: which node kind, then which operator. Splitting them keeps each `switch` focused: `evalExpr` walks the tree and recurses, `evalBinary` knows the eight operators and works on already-evaluated values."
+      - "`evalBinary` is faster, because it handles the common case"
+      - "They are identical, because the split only helps readability"
+      - "`evalExpr` handles numbers and `evalBinary` handles strings, because each type needs its own evaluator"
+    explain: "A `Binary` node needs two decisions, first which kind of node and then which operator. Splitting them keeps each `switch` focused. `evalExpr` walks the tree and recurses, and `evalBinary` knows the eight operators and works on values that are already evaluated."
   - id: e-ea-order-guard
-    question: "Why do the relational operators route through an `order` helper instead of writing `l < r` directly?"
+    question: "Why do the relational operators go through an `order` helper instead of writing `l < r` directly?"
     options:
-      - text: "`l` and `r` are each a `Value`, and comparing across `string`/`number`/`boolean` is meaningless: `order` uses `typeof` guards to compare only like with like, and rejects the rest"
+      - text: "`order` compares only like with like and rejects the rest, because `l` and `r` are each a `Value`, and a comparison across `string`, `number` and `boolean` means nothing"
         correct: true
-      - "`order` is faster than the `<` operator"
-      - "The `<` operator does not exist for numbers in TypeScript"
-      - "`order` converts everything to strings first"
-    explain: "At the union level the compiler cannot prove the two sides are the same kind, and it will not write the check. `order` recovers the concrete type at runtime with `typeof` and compares number-to-number or string-to-string, treating anything else as an error."
+      - "`order` is faster than the `<` operator, because it skips the coercion step"
+      - "The `<` operator does not exist for numbers in TypeScript, because it is defined only for strings"
+      - "`order` converts everything to strings first, because strings always compare cleanly"
+    explain: "With two operands of the union type, the compiler cannot prove that the two sides are the same kind, and it does not write the check. `order` recovers the concrete type at runtime with `typeof` and compares a number with a number or a string with a string, treating anything else as an error."
   - id: e-ea-execute-pipeline
-    question: "What are the four steps `execute` runs, in order?"
+    question: "What are the four steps that `execute` runs, in order?"
     options:
-      - text: "Resolve the table from the database, keep rows the `WHERE` accepts, sort by `ORDER BY`, project the selected columns"
+      - text: "Resolve the table, keep the rows that the `WHERE` accepts, sort by `ORDER BY` and project the selected columns, because `WHERE` and `ORDER BY` must still see every column"
         correct: true
-      - "Project the columns, sort, filter, then find the table"
-      - "Sort, project, filter, resolve: order does not matter"
-      - "Resolve the table, project, then filter the projection"
-    explain: "A `SELECT` is a pipeline over rows: find the table named in `FROM`, filter with the `WHERE` condition, sort by `ORDER BY`, then narrow each surviving row to the chosen columns. The order matters: filtering before projecting means `WHERE` can read columns the result does not keep."
+      - "Project the columns, sort, filter and then find the table, because projecting first leaves less data to filter"
+      - "Sort, project, filter and resolve, because the order of the steps does not matter"
+      - "Resolve the table, project and then filter the projection, because filtering works on the result"
+    explain: "A `SELECT` is a pipeline over rows. Find the table named in `FROM`, filter with the `WHERE` condition, sort by `ORDER BY` and then narrow each surviving row to the chosen columns. The order matters. Filtering and sorting before projecting means that `WHERE` and `ORDER BY` can read columns that the result does not keep."
   - id: e-ea-filter-true
     question: "The `WHERE` filter keeps a row only when `evalExpr(where, row) === true`. Why the explicit `=== true`?"
     options:
-      - text: "`evalExpr` returns a `Value`, which can be a number or string; comparing against `true` keeps the filter honest instead of accepting any truthy result"
+      - text: "It keeps only rows whose condition is the boolean `true`, because `evalExpr` returns a `Value`, which can also be a number or a string"
         correct: true
-      - "`=== true` is faster than a plain truthiness check"
-      - "Without it, the filter would reject every row"
-      - "It converts the result to a boolean"
-    explain: "A `WHERE` result is a `Value`, not necessarily a boolean. Filtering on bare truthiness would keep a row whose condition evaluated to `\"false\"` or `1`. Comparing against the literal `true` keeps only rows whose condition is genuinely a true boolean."
+      - "`=== true` is faster than a plain truthiness check, because it skips the conversion"
+      - "Without it, the filter would reject every row, because `filter` ignores truthy values"
+      - "It converts the result to a boolean, because `===` coerces its operands"
+    explain: "The result of a `WHERE` is a `Value`, not necessarily a boolean. Filtering on bare truthiness would keep a row whose condition evaluated to `\"false\"` or `1`. Comparing with the literal `true` keeps only rows whose condition is really the boolean `true`."
   - id: e-ea-project-star
-    question: "How does `project` handle `SELECT *` versus `SELECT name`?"
+    question: "How does `project` handle `SELECT *` and `SELECT name`?"
     options:
-      - text: "For `*` it returns the row unchanged; for named columns it builds a fresh object holding only those keys"
+      - text: "For `*` it returns the row unchanged, and for named columns it builds a new object that holds only those keys, because only `*` asks for every field"
         correct: true
-      - "Both return the whole row; the difference is only cosmetic"
-      - "For `*` it returns an empty object; for named columns the whole row"
-      - "It always returns a new object with every column"
-    explain: "`project` checks whether any selected column is `Star`; if so the row passes through whole. Otherwise it constructs a new object copying only the named columns, which is the difference between keeping every field and narrowing to the chosen ones."
+      - "Both return the whole row, because the difference is only cosmetic"
+      - "For `*` it returns an empty object and for named columns the whole row, because `*` means no columns"
+      - "It always returns a new object with every column, because projection never drops a field"
+    explain: "`project` checks whether any selected column is `Star`, and if so the row passes through whole. Otherwise it builds a new object that copies only the named columns. That is the difference between keeping every field and narrowing to the chosen ones."
   - id: e-ea-sort-comparator
-    question: "Why can the same `order` helper the operators use also sort rows for `ORDER BY`?"
+    question: "Why can the same `order` helper that the operators use also sort the rows for `ORDER BY`?"
     options:
-      - text: "It returns a negative number, zero, or a positive number: exactly the comparator contract `Array.prototype.sort` expects"
+      - text: "It returns a negative number, zero or a positive number, because that is exactly the contract that `Array.prototype.sort` expects from a comparator"
         correct: true
-      - "Because `sort` calls the `<` operator on each pair directly"
-      - "Because `order` returns a boolean and `sort` sorts by truthiness"
-      - "It cannot; `ORDER BY` needs a comparator returning `true`/`false`"
-    explain: "`order` returns a number whose sign says which argument comes first, the contract `Array.prototype.sort` wants from its callback. Negating the result, `direction === \"ASC\" ? d : -d`, flips ascending to descending."
+      - "`sort` calls the `<` operator on each pair directly, because it ignores the comparator"
+      - "`order` returns a boolean, because `sort` orders rows by truthiness"
+      - "It cannot, because `ORDER BY` needs a comparator that returns `true` or `false`"
+    explain: "`order` returns a number whose sign says which argument comes first, which is the contract that `Array.prototype.sort` wants from its callback. Negating the result, `direction === \"ASC\" ? d : -d`, turns ascending into descending."
   - id: e-ea-sort-copy
     question: "Why does the `ORDER BY` step sort `[...rows]` rather than `rows`?"
     options:
-      - text: "`Array.prototype.sort` mutates the array it is given, so sorting a copy avoids reordering the filtered list in place"
+      - text: "It keeps the step safe if it is ever handed the stored table, because `Array.prototype.sort` reorders the array that it is given"
         correct: true
-      - "`[...rows]` is faster to sort than the original"
-      - "`sort` cannot run on a `filter` result without copying"
-      - "The spread is required for the comparator to receive the rows"
-    explain: "`sort` sorts and returns the same array, mutating it. Spreading into a new array first means the sort does not disturb the filtered list, a bug that surfaces only when the same rows are read again later."
+      - "`[...rows]` is faster to sort than the original, because a copy is packed more tightly"
+      - "`sort` cannot run on the result of `filter`, because that array is read-only"
+      - "The spread is required for the comparator to receive the rows, because `sort` passes indexes otherwise"
+    explain: "`sort` sorts and returns the same array, changing it. In `execute`, `filter` has already made a new array, so the copy is a safety habit rather than a fix. It keeps the step correct even if a later change hands it the stored table itself, which must never be reordered."
   - id: e-ea-unknown-table
     question: "`db[stmt.from]` is typed as a `Table` because `Database` is `Record<string, Table>`. Why does `execute` still check it for `undefined`?"
     options:
-      - text: "The record type promises every key maps to a table, but the object does not actually hold every name: an unknown table reads as `undefined` at runtime"
+      - text: "An unknown table reads as `undefined` at runtime, because the record type promises that every key maps to a table, but the object does not hold every name"
         correct: true
-      - "`undefined` is a valid `Table`, so the check is redundant"
-      - "The check is only there to satisfy a linter"
-      - "`Record` makes every lookup return `undefined` by default"
-    explain: "A `Record<string, Table>` types every string key as present, a promise the runtime object cannot keep. Looking up a name that is not there yields `undefined`, so the engine checks before using the result rather than crashing on the next line."
+      - "The check is redundant, because `undefined` is a valid `Table`"
+      - "The check is there only to satisfy a linter, because the compiler already rules out a missing key"
+      - "`Record` makes every lookup return `undefined` by default, because its values are optional"
+    explain: "A `Record<string, Table>` types every string key as present, a promise that the object cannot keep at runtime. Looking up a name that is not there yields `undefined`, so the engine checks before using the result instead of crashing on the next line."
   - id: e-ea-import-ext
     question: "Why does the query file import `from \"./engine\"` with no `.ts` on the path?"
     options:
-      - text: "`tsx` runs an explicit `.ts` import fine, but `tsc` rejects the extension without a compiler flag: the bare path satisfies both"
+      - text: "The bare path works for both tools, because `tsx` runs a `.ts` import, but `tsc` rejects it with TS5097 unless `allowImportingTsExtensions` is on"
         correct: true
-      - "The `.ts` extension would import a different file"
-      - "Extensionless imports load faster at runtime"
-      - "TypeScript forbids relative imports with extensions entirely"
-    explain: "Adding `.ts` makes `tsc` complain that an import path can only end in `.ts` when a specific flag is set, even though `tsx` resolves it. Importing the bare `\"./engine\"` resolves to `engine.ts` for both the runtime and the type-checker."
+      - "The `.ts` extension would import a different file, because the bare name means a compiled `.js` file"
+      - "Imports without an extension load faster at runtime, because the resolver skips a check"
+      - "TypeScript forbids relative imports with extensions entirely, because only bare package names are allowed"
+    explain: "With `.ts` on the path, `tsc` reports `TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.`, even though `tsx` resolves the file. Importing the bare `\"./engine\"` resolves to `engine.ts` for both the runtime and the type-checker."
   - id: e-ea-union-compiles
     question: "Why does `l < r` type-check when `l` and `r` are both typed `string | number | boolean`?"
     options:
-      - text: "An operator is allowed on a union when it is valid for the members, and `<` works between numbers and between strings, so the compiler accepts it rather than reasoning about which pairing runs"
+      - text: "Two `Value`s are the same type, so they overlap, and the checker accepts `<` between overlapping types that are not numbers, because it does not ask which members meet at runtime"
         correct: true
-      - "The compiler never checks comparisons on unions"
-      - "`<` is defined for every pair of types in TypeScript"
-      - "Union types are treated as `any` for operators"
-    explain: "On a union the compiler asks whether the operation is valid for the member types, not which pairing executes. Since `<` is defined between numbers and between strings, it permits `l < r`, which is exactly why the engine needs a runtime guard the compiler declined to write."
+      - "The compiler never checks comparisons on unions, because a union turns the checks off"
+      - "`<` is defined for every pair of types in TypeScript, because JavaScript coerces any operands"
+      - "Union types are treated as `any` for operators, because the compiler gives up on them"
+    explain: "For `<`, the checker accepts two operands that are both numbers, or two operands that are not numbers and whose types overlap. Two `Value`s are the same type, so they overlap, and `l < r` passes. The checker does not ask which pairing runs. That is exactly why the engine needs a guard at runtime that the compiler does not write."
   - id: e-ea-concrete-errors
-    question: "When does the compiler reject a cross-type comparison like `a < b`?"
+    question: "When does the compiler reject a comparison across types such as `a < b`?"
     options:
-      - text: "When `a` and `b` are narrowed to concrete, non-overlapping types (a `number` and a `string`) it reports TS2365 / TS2367"
+      - text: "When `a` and `b` narrow to a concrete `number` and a concrete `string`, because it can then prove that the types do not overlap, and it reports TS2365 for `<` and TS2367 for `===`"
         correct: true
-      - "Never; TypeScript always allows `<`"
-      - "Only when one operand is `any`"
-      - "Only inside a function, never at the top level"
-    explain: "Once the operands narrow to a concrete `number` and `string` (for example two `const` bindings assigned literals) the compiler can prove the comparison crosses types with no overlap and reports the error. Inside the engine every value is a `Value`, never narrowed, so it never gets this help."
+      - "Never, because TypeScript always allows `<`"
+      - "Only when one operand is `any`, because `any` turns on the overlap check"
+      - "Only inside a function and never at the top level, because top-level code is not checked"
+    explain: "Once the operands narrow to a concrete `number` and a concrete `string`, for example two variables declared `string | number` and assigned a number and a string, the compiler can prove that the comparison crosses types and reports the error. Inside the engine, every value is a `Value` and is never narrowed, so it never gets this help."
   - id: e-ea-well-typed-wrong
     question: "Why does a query tree for `WHERE age > 'old'` type-check even though it fails at runtime?"
     options:
-      - text: "The AST types describe the shape of the tree (a `Binary` of a `Column` and a `String`), not whether the column holds numbers"
+      - text: "It is a well-formed `Binary` of a `Column` and a `String`, because the AST types describe the shape of the tree, not whether the column holds numbers"
         correct: true
-      - "The compiler assumes every column is a string"
-      - "`age` is inferred as a string from its name"
-      - "It does not type-check; the tree is a compile error"
-    explain: "`Expr` encodes structure, not the types of the data a column names. `age > 'old'` is as well-formed a `Binary` node as `age > 30`, so it compiles; whether `age` actually holds numbers is a runtime concern the `order` guard catches."
+      - "The compiler assumes that every column is a string, because rows come from text"
+      - "`age` is inferred as a string from its name, because column names carry types"
+      - "It does not type-check, because the tree is a compile error"
+    explain: "`Expr` encodes structure, not the types of the data that a column names. `age > 'old'` is as well-formed a `Binary` node as `age > 30`, so it compiles. Whether `age` holds numbers is a question for runtime, and the `order` guard catches it."
   - id: e-ea-throw-invisible
-    question: "The original `execute` returns `Row[]` but can throw. Why is that a problem?"
+    question: "The first `execute` returns `Row[]` but can throw. Why is that a problem?"
     options:
-      - text: "The thrown failure is not in the return type, so a caller reading `const rows = execute(...)` is told it always gets rows and is never warned to handle an error"
+      - text: "The failure is not in the return type, because a caller that writes `const rows = execute(...)` is told that it always gets rows and is never warned to handle an error"
         correct: true
-      - "Throwing is slower than returning a value"
-      - "The `Row[]` type is wrong; it should be `Row`"
-      - "Exceptions cannot cross function boundaries in TypeScript"
-    explain: "An exception travels outside the type system. The signature promises `Row[]`, the reality is rows or a throw, and nothing makes the caller account for the failure. Returning a `Result` instead puts the failure in the type where the compiler can enforce handling it."
+      - "Throwing is slower than returning a value, because the stack has to unwind"
+      - "The type `Row[]` is wrong, because it should be `Row`"
+      - "Exceptions cannot cross function boundaries in TypeScript, because each function catches its own"
+    explain: "An exception travels outside the type system. The signature promises `Row[]`, the reality is rows or a throw, and nothing makes the caller account for the failure. Returning a `Result` puts the failure in the type, where the compiler can enforce handling it."
   - id: e-ea-result-type
-    question: "What is `Result<T>` in the error-aware engine?"
+    question: "What is `Result<T>` in the engine that returns errors as values?"
     options:
-      - text: "A union: `{ ok: true; value: T }` or `{ ok: false; error: QueryError }`, either a success value or a typed error"
+      - text: "A union of `{ ok: true; value: T }` and `{ ok: false; error: QueryError }`, because a query yields either a success value or a typed error"
         correct: true
-      - "A class that wraps a value and may be null"
-      - "An alias for `T | undefined`"
-      - "A tuple of a value and an error, both always present"
-    explain: "`Result<T>` is a discriminated union with an `ok` tag: the success arm carries a `value` of type `T`, the failure arm carries a `QueryError`. The caller must check `ok` before it can reach either field, which is how the failure becomes part of the type."
+      - "A class that wraps a value and may be `null`, because errors are represented as `null`"
+      - "An alias for `T | undefined`, because a failure has no value"
+      - "A tuple of a value and an error, both always present, because the caller reads both"
+    explain: "`Result<T>` is a discriminated union with an `ok` tag. The success side carries a `value` of the type `T`, and the failure side carries a `QueryError`. The caller must check `ok` before it can reach either field, which is how the failure becomes part of the type."
   - id: e-ea-err-never
     question: "Why does the `err` constructor return `Result<never>`?"
     options:
-      - text: "`err` carries no success value, and `never` is assignable to every `T`, so one `err` fits wherever any `Result<T>` is expected"
+      - text: "One `err` fits wherever any `Result<T>` is expected, because `err` carries no success value, and `never` is assignable to every `T`"
         correct: true
-      - "`never` makes `err` throw instead of return"
-      - "It is a mistake; `err` should return `Result<unknown>`"
-      - "`Result<never>` means the error is ignored"
-    explain: "The failure arm has no `value`, so its success type is irrelevant and typed `never`. Because `never` is the bottom type (assignable to every other), a single `err(...)` slots into a `Result<Value>`, a `Result<Row[]>`, or any other return type without a separate constructor."
+      - "`never` makes `err` throw instead of return, because a `never` function cannot finish"
+      - "It is a mistake, because `err` should return `Result<unknown>`"
+      - "`Result<never>` means that the error is ignored, because `never` values are dropped"
+    explain: "The failure side has no `value`, so its success type does not matter and is typed `never`. Because `never` is the bottom type, assignable to every other type, a single `err(...)` fits a `Result<Value>`, a `Result<Row[]>` or any other return type without a separate constructor."
   - id: e-ea-early-return
-    question: "In `evalExpr`'s `Binary` case, what does `if (!l.ok) return l` do?"
+    question: "In the `Binary` case of `evalExpr`, what does `if (!l.ok) return l` do?"
     options:
-      - text: "It stops as soon as the left child fails and passes that same error up, since `l` is already a `Result` holding it"
+      - text: "It stops as soon as the left child fails and passes that same error up, because `l` is already a `Result` that holds it"
         correct: true
-      - "It throws the error for a `try`/`catch` higher up"
-      - "It substitutes a default value and keeps evaluating"
-      - "It retries the left child until it succeeds"
-    explain: "`l` is a `Result<Value>`. When `l.ok` is false it is the failure arm carrying a `QueryError`, so returning `l` forwards that exact error upward, the manual, typed equivalent of letting a throw bubble. Only after both children are `ok` does the code reach `l.value` and `r.value`."
+      - "It throws the error for a `try` and a `catch` higher up, because returning a failure throws it again"
+      - "It substitutes a default value and keeps evaluating, because evaluation has to continue"
+      - "It retries the left child until it succeeds, because a failed `Result` is retried"
+    explain: "`l` is a `Result<Value>`. When `l.ok` is false, `l` is the failure side, which carries a `QueryError`, so returning `l` forwards that exact error upward. It is the manual, typed version of letting a throw travel up. Only after both children are `ok` does the code reach `l.value` and `r.value`."
   - id: e-ea-narrow-ok
-    question: "Given `const r = execute(stmt, db)` returning a `Result<Row[]>`, why can't you read `r.value` directly?"
+    question: "Given `const r = execute(stmt, db)`, which returns a `Result<Row[]>`, why can you not read `r.value` directly?"
     options:
-      - text: "`value` exists only on the success arm; the compiler blocks it until you narrow with `if (r.ok)`, because `r` might be the error arm"
+      - text: "The compiler blocks it until you narrow with `if (r.ok)`, because `value` exists only on the success side, and `r` might be the error side"
         correct: true
-      - "`r.value` is always `undefined` and must be awaited"
-      - "You can; the union exposes `value` on both arms"
-      - "`value` is private and needs a getter"
-    explain: "On a discriminated union the `value` field is present only when `ok` is true. Until you narrow (`if (r.ok)`) the compiler treats `r` as possibly the failure arm, which has `error`, not `value`, so reaching for `r.value` is a type error. That is the forced handling the plain `Row[]` return never gave."
+      - "`r.value` is always `undefined` and must be awaited, because `execute` is asynchronous"
+      - "You can, because the union exposes `value` on both sides"
+      - "`value` is private and needs a getter, because `Result` hides its fields"
+    explain: "On a discriminated union, the `value` field is present only when `ok` is true. Until you narrow with `if (r.ok)`, the compiler treats `r` as possibly the failure side, which has `error`, not `value`, so reaching for `r.value` is a type error. That is the forced handling that the plain `Row[]` return type never gave."
   - id: e-ea-never-guides-ext
     question: "You add `\"LIKE\"` to `BinaryOp` and nothing else. What does the compiler report?"
     options:
-      - text: "An error on `const _exhaustive: never = op` in `evalBinary`'s default: `op` can still be `\"LIKE\"` there, which is not assignable to `never`"
+      - text: "An error on `const _exhaustive: never = op` in the default of `evalBinary`, because `op` can still be `\"LIKE\"` there, and `\"LIKE\"` is not assignable to `never`"
         correct: true
-      - "Nothing; adding a union member never breaks existing code"
-      - "An error on every `case`, handled or not"
-      - "A runtime error when a `LIKE` query runs"
-    explain: "Each handled `case` strips its literal from `op`. With `\"LIKE\"` unhandled, `op` is still `\"LIKE\"` at the default, so `const _exhaustive: never = op` fails with TS2322. The error is the to-do list: it points at exactly the switch that needs the new case."
+      - "Nothing, because adding a member to a union never breaks existing code"
+      - "An error on every `case`, handled or not, because the union changed under all of them"
+      - "A runtime error when a `LIKE` query runs, because the compiler does not check unions"
+    explain: "Each handled `case` removes its literal from `op`. With `\"LIKE\"` unhandled, `op` is still `\"LIKE\"` at the default, so `const _exhaustive: never = op` fails with TS2322. The error is the to-do list, because it points at exactly the `switch` that needs the new case."
   - id: e-ea-like-wildcards
-    question: "How does `likeMatch` turn a SQL `LIKE` pattern into a regular expression?"
+    question: "How does `likeMatch` turn a `LIKE` pattern into a regular expression?"
     options:
-      - text: "It escapes regex metacharacters, then replaces `%` with `.*` and `_` with `.`, and anchors the whole pattern with `^` and `$`"
+      - text: "It escapes the metacharacters first, then turns `%` into `.*` and `_` into `.`, and then anchors the pattern with `^` and `$`, because `LIKE` must match the whole value"
         correct: true
-      - "It passes the pattern straight to `new RegExp` unchanged"
-      - "It replaces `%` with `.` and `_` with `.*`"
-      - "It compares the strings character by character without a regex"
-    explain: "SQL's `%` means any run of characters and `_` means exactly one, mapping to `.*` and `.`. The pattern is first escaped so literal metacharacters stay literal, then the wildcards are converted, then `^...$` anchors it so `LIKE` matches the whole value: `'A%'` is \"starts with A,\" not \"contains A.\""
+      - "It passes the pattern straight to `new RegExp` unchanged, because SQL patterns are already regular expressions"
+      - "It replaces `%` with `.` and `_` with `.*`, because `%` stands for one character"
+      - "It compares the strings character by character without a regular expression, because wildcards cannot be written as one"
+    explain: "In SQL, `%` means any run of characters and `_` means exactly one, so they map to `.*` and `.`. The pattern is escaped first, so literal metacharacters stay literal. Then the wildcards are converted, and `^` and `$` anchor the result, so `LIKE` matches the whole value. `'A%'` means that the value starts with `A`, not that it contains an `A`."
   - id: e-ea-three-layers
     question: "Adding the `LIKE` operator to the language touches which parts?"
     options:
-      - text: "Three layers: the lexer recognises the keyword, the parser builds a `Binary` node for it, and the engine evaluates it"
+      - text: "Three layers, because the lexer recognizes the keyword, the parser builds a `Binary` node for it, and the engine evaluates it"
         correct: true
-      - "Only the engine; the lexer and parser need no change"
-      - "Only the parser, which handles everything about operators"
-      - "Only the lexer, since it decides what tokens exist"
-    explain: "A feature that crosses the pipeline needs an edit at each stage: the lexer must tokenise `LIKE` as a keyword, the parser must accept it as a comparison operator and emit a `Binary` node, and the engine must evaluate that node. The feature is done only when all three know about it."
+      - "Only the engine, because the lexer and the parser need no change"
+      - "Only the parser, because it handles everything about operators"
+      - "Only the lexer, because it decides which tokens exist"
+    explain: "A feature that crosses the pipeline needs an edit at each stage. The lexer must tokenize `LIKE` as a keyword, the parser must accept it as a comparison operator and emit a `Binary` node, and the engine must evaluate that node. The feature is done only when all three know about it."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    files from nothing. You will write the error-aware query engine (the one
-    that returns a `Result` instead of throwing) and run three queries: one
-    that succeeds, one that names a missing table, and one that compares across
-    types. The engine prints `ok` or the error's `kind` for each. `tsx` and
-    `tsc` are already installed.
+    files from nothing. You write the query engine that returns a `Result`
+    instead of throwing, and run three queries. One succeeds, one names a
+    missing table, and one compares across types. The program prints `ok` or
+    the `kind` of the error for each. `tsx` and `tsc` are already installed.
   tasks:
     - id: p-ea-result-engine
       title: Build the error-aware engine and run three queries
       goal: |
-        Work in `~/lab/exam-evaluating-the-ast`. Write `run.ts` containing the
-        `Result`-based engine from the module: the `Expr` and `BinaryOp` types,
-        a `QueryError` union with `UnknownTable`, `UnknownColumn` and
-        `TypeMismatch` arms, `Result<T>`, the `ok`/`err` constructors, `order`
-        (returning a `Result<number>` and an `err` on a cross-type compare),
-        `evalBinary`, `evalExpr`, `project`, and `execute` (returning
-        `Result<Row[]>`, an `UnknownTable` error when the table is missing, and
-        propagating any evaluation error out of the `WHERE` loop).
+        Work in `~/lab/exam-evaluating-the-ast`. Write `run.ts` with the engine
+        from the module that returns a `Result`. It needs these parts.
+
+        - The `Expr` and `BinaryOp` types.
+        - A `QueryError` union with the members `UnknownTable`,
+          `UnknownColumn` and `TypeMismatch`.
+        - `Result<T>` and the `ok` and `err` constructors.
+        - `order`, which returns a `Result<number>`, with an `err` when the
+          two sides have different types.
+        - `evalBinary`, `evalExpr` and `project`.
+        - `execute`, which returns a `Result<Row[]>`. It returns an
+          `UnknownTable` error when the table is missing and passes any error
+          from evaluation out of the `WHERE` loop.
 
         Use the `users` table `[{ name: "Ada", age: 36 },
-        { name: "Grace", age: 85 }]` and a `report(r: Result<Row[]>)` helper
-        that prints `ok: <json of the rows>` when `r.ok` and
-        `error: <kind>` otherwise. Call `report` on three queries in this order:
+        { name: "Grace", age: 85 }]` and a helper `report(r: Result<Row[]>)`,
+        which prints `ok: ` and the rows as JSON when `r.ok` is true, and
+        `error: ` and the `kind` of the error otherwise. Call `report` on
+        three queries in this order.
 
         1. `SELECT name FROM users WHERE age > 40`
         2. `SELECT * FROM orders`
         3. `SELECT * FROM users WHERE age > 'old'`
 
-        The output must be exactly:
+        The first check runs `tsx run.ts` and expects exactly these three
+        lines.
 
             ok: [{"name":"Grace"}]
             error: UnknownTable
             error: TypeMismatch
+
+        The second runs `tsc --noEmit run.ts` and prints `clean` when the
+        output has no `error TS` line.
       folder: /home/learner/lab/exam-evaluating-the-ast
       setup: |
         mkdir -p /home/learner/lab/exam-evaluating-the-ast
       hints:
         - 'The three error arms are `{ kind: "UnknownTable"; table: string }`, `{ kind: "UnknownColumn"; column: string }` and `{ kind: "TypeMismatch"; detail: string }`.'
-        - 'In `order`, the last line returns `err({ kind: "TypeMismatch", detail: ... })` instead of throwing; every caller unwraps with `if (!x.ok) return x`.'
-        - '`report` narrows first: `if (r.ok) console.log("ok: " + JSON.stringify(r.value)) else console.log("error: " + r.error.kind)`.'
+        - 'In `order`, the last line returns `err({ kind: "TypeMismatch", detail: ... })` instead of throwing, and every caller unwraps with `if (!x.ok) return x`.'
+        - '`report` narrows first, with `if (r.ok) console.log("ok: " + JSON.stringify(r.value)) else console.log("error: " + r.error.kind)`.'
       checks:
         - name: The three queries report ok, UnknownTable, TypeMismatch
           run: 'cd /home/learner/lab/exam-evaluating-the-ast && tsx run.ts'

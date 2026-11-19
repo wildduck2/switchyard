@@ -1559,26 +1559,26 @@ modules:
   - id: evaluating-the-ast
     part: "The hard builds"
     title: "Evaluating the AST"
-    outcome: "Walk the AST to execute it, a tiny typed query engine over in-memory data."
+    outcome: "Walk the AST to run it, and build a small typed query engine over data in memory."
     lessons:
       - id: the-visitor-pattern
         title: "The visitor pattern"
         objective: "Walk a typed AST with an exhaustive visitor."
       - id: evaluating-expressions
         title: "Evaluating expressions"
-        objective: "Evaluate expressions against a row, with types."
+        objective: "Evaluate a typed expression against a row of data."
       - id: executing-a-select
         title: "Executing a SELECT"
-        objective: "Run `WHERE`, projection and `ORDER BY` over rows."
+        objective: "Run `WHERE`, `ORDER BY` and projection over rows."
       - id: types-through-the-engine
         title: "Types through the engine"
-        objective: "Keep types sound from AST to result."
+        objective: "Keep the types sound from the AST to the result."
       - id: errors-at-runtime
         title: "Errors at runtime"
-        objective: "Handle evaluation errors as values."
+        objective: "Turn errors at runtime into values with `Result`."
       - id: extending-the-engine
         title: "Extending the engine"
-        objective: "Add a feature end to end, from lexer to result."
+        objective: "Add the `LIKE` operator from the lexer to the result."
   - id: a-typed-state-machine
     part: "The hard builds"
     title: "A typed state machine"

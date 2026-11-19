@@ -1,14 +1,14 @@
 ---
 id: evaluating-expressions
 title: "Evaluating expressions"
-summary: "Rendering an AST back to text was a warm-up; evaluating it is the real job, turning `age > 30 AND city = 'Oslo'` plus a row of data into a single `true` or `false`. This lesson writes `evalExpr`, a visitor that returns a `string | number | boolean` instead of a string, looks columns up in a row, dispatches the eight operators, and meets the first place the type system cannot help: comparing two values whose types it only knows as a union."
+summary: "Rendering an AST back to text was a warm-up. Evaluating it is the real job, turning `age > 30 AND city = 'Oslo'` and a row of data into a single `true` or `false`. This lesson writes `evalExpr`, a visitor that returns a `string | number | boolean` instead of a string. It looks columns up in a row, dispatches the eight operators and meets the first place where the type system cannot help, comparing two values whose types it only knows as a union."
 minutes: 26
 objectives:
-  - "Write `evalExpr` that returns a runtime value, not text"
+  - "Write `evalExpr`, which returns a value at runtime instead of text"
   - "Resolve a `Column` node by looking its name up in a row"
   - "Dispatch the comparison and boolean operators from a `Binary` node"
-  - "Give the engine a `Value = string | number | boolean` result type"
-  - "See why comparing two `Value`s needs a runtime `typeof` guard the compiler will not write for you"
+  - "Give the engine the result type `Value = string | number | boolean`"
+  - "Explain why comparing two `Value`s needs a `typeof` guard that the compiler does not write for you"
 sources:
   - title: "Crafting Interpreters: Evaluating Expressions"
     url: https://craftinginterpreters.com/evaluating-expressions.html
@@ -20,28 +20,28 @@ resources:
   - title: "MDN: Equality comparisons and sameness"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Equality_comparisons_and_sameness
     kind: reference
-    note: "What `===` and the relational operators actually do in JavaScript, the runtime behaviour the evaluator is wiring the AST operators to."
+    note: "What `===` and the relational operators do in JavaScript, which is the behavior at runtime that the evaluator wires the operators of the AST to."
   - title: "TypeScript Handbook: Narrowing (typeof type guards)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#typeof-type-guards
     kind: reference
-    note: "How `typeof x === \"number\"` narrows a union at runtime, the guard the comparison helper uses to recover a concrete type the compiler lost."
+    note: "How `typeof x === \"number\"` narrows a union at runtime. The comparison helper uses this guard to recover a concrete type that the compiler lost."
 ---
 
 ## From text to a value
 
-The walker in the last lesson returned a `string`. To *evaluate* the tree, the walker returns a **value**, and a value here can be a number (`42`), a string (`"Oslo"`), or a boolean (the result of a comparison). That is one type:
+The walker in the last lesson returned a `string`. To *evaluate* the tree, the walker returns a value instead, and a value here is a number such as `42`, a string such as `"Oslo"` or a boolean, the result of a comparison. That is one type.
 
-```text
+```ts
 type Value = string | number | boolean
 ```
 
-Evaluation also needs data. A **row** is a record of columns to their values, which in this engine are text or numbers:
+Evaluation also needs data. A *row* maps the names of columns to their values, which in this engine are text or numbers.
 
-```text
+```ts
 type Row = Record<string, string | number>
 ```
 
-Now the visitor. It has the same shape as `show` (a `switch` on `e.kind`) but each case produces a `Value`. Leaf nodes are easy: a `Number` or `String` node returns its literal, and a `Column` node looks its name up in the row. A `Binary` node evaluates its two children and combines them:
+The visitor has the same shape as `show`, a `switch` on `e.kind`, but each case produces a `Value`. The leaf nodes are easy. A `Number` or a `String` node returns its literal, and a `Column` node looks its name up in the row. A `Binary` node evaluates its two children and combines them. `eval.ts` holds the evaluator, a row and two conditions to evaluate against it.
 
 ```console runnable
 $ mkdir -p ~/lab/evaluating-the-ast/eval
@@ -119,46 +119,50 @@ const condition: Expr = {
 console.log(evalExpr(condition, row))
 console.log(evalExpr({ kind: "Binary", op: ">", left: { kind: "Column", name: "age" }, right: { kind: "Number", value: 50 } }, row))
 EOF
-```
 
-```console
 $ tsx eval.ts
 true
 false
 ```
 
-The first query, `age > 30 AND city = 'Oslo'`, is `true` for the row `{ age: 42, city: "Oslo" }`: `42 > 30` is true, `"Oslo" = "Oslo"` is true, and `AND` combines them. The second, `age > 50`, is `false`. Two things are worth pulling apart: how `Binary` dispatches, and why comparison needed that `order` helper.
+The first condition, `age > 30 AND city = 'Oslo'`, is `true` for the row `{ age: 42, city: "Oslo" }`. `42 > 30` is true, `"Oslo" = "Oslo"` is true, and `AND` combines them. The second condition, `age > 50`, prints `false`, because 42 is not greater than 50. Two things are worth pulling apart, how a `Binary` node dispatches, and why the comparisons need the `order` helper.
 
 ## Two levels of dispatch
 
-`evalExpr` dispatches on the **node kind**: is this a column, a literal, a binary operation? A `Binary` node then needs a second decision, on the **operator**, and that is `evalBinary`'s job. Splitting it in two keeps each `switch` about one thing: `evalExpr` walks the tree, `evalBinary` knows the eight operators. The equality operators (`=`, `!=`) map straight onto JavaScript's `===` and `!==`. The boolean operators (`AND`, `OR`) coerce each side to a boolean with `Boolean(...)` and combine them. Both `switch`es keep the `never` default from the last lesson, so adding an operator or a node kind is a guided edit, the subject of this module's final lesson.
+`evalExpr` dispatches on the kind of node, whether it is a column, a literal or a binary operation. A `Binary` node then needs a second decision, on the operator, and that is the job of `evalBinary`. Splitting it in two keeps each `switch` about one thing. `evalExpr` walks the tree, and `evalBinary` knows the eight operators.
+
+- The equality operators `=` and `!=` map straight onto `===` and `!==` in JavaScript.
+- The boolean operators `AND` and `OR` turn each side into a boolean with `Boolean(...)` and combine the two.
+- The relational operators `<`, `>`, `<=` and `>=` all call `order`, which the next section explains.
+
+Both `switch` statements keep the `never` default from the last lesson, so adding an operator or a kind of node is a guided edit. That is the subject of the last lesson in this module.
 
 ## Where the types stop helping
 
-The four relational operators (`<`, `>`, `<=`, `>=`) all route through `order`, which returns a negative number, zero, or a positive number, the same contract as a sort comparator. Why not just write `l < r`? Because `l` and `r` are each a `Value`, which is `string | number | boolean`, and comparing across those types is meaningless: what is `"Oslo" < 42`? The `order` helper uses `typeof` guards to handle the two cases that make sense (number against number, string against string) and treats anything else as an error. Right now that error is a thrown exception; `[[errors-and-result-types]]` is a better home for it, and this module's errors lesson moves it there.
+`order` returns a negative number, zero or a positive number, the same contract as a comparator for sorting. Why not write `l < r`? Because `l` and `r` are each a `Value`, and comparing across those types means nothing. What is `"Oslo" < 42`? The `order` helper uses `typeof` guards to handle the two cases that make sense, a number against a number and a string against a string, and treats anything else as an error. For now that error is a thrown exception. [[errors-and-result-types]] covers a better home for it, and the lesson on errors at runtime in this module moves it there.
 
-The important part is *why the guard is necessary at all*: the type system knows the sides only as `Value`, so it cannot prove they are the same kind of value, and it will not write the check for you. The next lessons return to exactly this seam: it is where a typed engine still needs runtime decisions. `[[narrowing]]` is the tool that recovers the concrete type at runtime; `typeof l === "number"` narrows `l` from `Value` down to `number` inside the branch.
+The important part is why the guard is needed at all. The type system knows both sides only as `Value`, so it cannot prove that they are the same kind of value, and it does not write the check for you. In fact, `l < r` on two `Value`s compiles without a word, which the lesson on types through the engine shows. This seam is where a typed engine still needs decisions at runtime. [[narrowing]] covers the tool that recovers the concrete type. Inside the branch of `typeof l === "number"`, the type of `l` narrows from `Value` down to `number`.
 
 ```quiz
 id: ee-column-lookup
 question: "In `evalExpr`, how is a `{ kind: \"Column\", name: \"age\" }` node evaluated against a row?"
 options:
-  - text: "It returns `row[e.name]`: the value stored under that column name in the row"
+  - text: "It returns `row[e.name]`, because a column names a cell, and its value is whatever the current row stores under that name"
     correct: true
-  - "It returns the string `\"age\"`, the column's name"
-  - "It returns the whole row object"
-  - "It recursively evaluates the column as another expression"
-explain: "A column node names a cell; evaluating it means reading that cell from the current row, `row[e.name]`. The literal nodes carry their own value, but a column's value comes from the data being queried, which is why `evalExpr` takes the `row` as a second argument."
+  - "It returns the string `\"age\"`, because the name of the column is its value"
+  - "It returns the whole row object, because a column stands for the row"
+  - "It evaluates the column as another expression, because every node is evaluated recursively"
+explain: "A column node names a cell, and evaluating it reads that cell from the current row, `row[e.name]`. The literal nodes carry their own value, but the value of a column comes from the data that is being queried, which is why `evalExpr` takes the `row` as its second argument."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Returning the column name instead of its value.** A `Column` node evaluates to `row[e.name]`, the data in that cell, not to `e.name`, which is just the identifier. Confusing the two makes every comparison compare against a column name.
-- **Writing `l < r` directly on two `Value`s.** It is meaningless across types and, when both sides share the union type, the compiler allows it anyway. Route relational operators through a helper that checks `typeof` first.
-- **Forgetting that `AND`/`OR` take truthiness, not booleans.** The operands of `AND` may themselves be comparisons (already booleans) or raw values. `Boolean(l) && Boolean(r)` is explicit about coercing; relying on `l && r` returning a `Value` leaks a non-boolean out of a condition.
-- **Evaluating a `Binary` node without recursing on its children first.** `evalBinary` works on values, not nodes. You must evaluate `e.left` and `e.right` to values before combining them.
-- **Giving `evalExpr` a return type of `boolean`.** A sub-expression like the `Number` node `30` evaluates to a number, not a boolean. The result type is the whole `Value` union; only a top-level `WHERE` is expected to be boolean.
+- **Returning the name of the column instead of its value.** A `Column` node evaluates to `row[e.name]`, the data in that cell, not to `e.name`, which is only the identifier. Mixing them up makes every comparison compare against a column name.
+- **Writing `l < r` directly on two `Value`s.** Across types it means nothing, and the compiler allows it anyway, because both sides have the same union type. Send the relational operators through a helper that checks `typeof` first.
+- **Forgetting that `AND` and `OR` work on truthiness.** The operands of `AND` may be comparisons, which are already booleans, or raw values. `Boolean(l) && Boolean(r)` makes the conversion explicit. A bare `l && r` returns one of its operands, so a value that is not a boolean leaks out of a condition.
+- **Combining a `Binary` node without evaluating its children first.** `evalBinary` works on values, not nodes. Evaluate `e.left` and `e.right` to values before combining them.
+- **Giving `evalExpr` the return type `boolean`.** A sub-expression such as the `Number` node `30` evaluates to a number, not a boolean. The result type is the whole `Value` union, and only a top-level `WHERE` is expected to be a boolean.
 ```
 
 ## Practice
@@ -167,15 +171,17 @@ explain: "A column node names a cell; evaluating it means reading that cell from
 id: ee-eval-condition
 title: Evaluate a condition against a row
 goal: |
-  Work in `~/lab/evaluating-the-ast/task-eval`. Paste the `Expr`, `Row`,
-  `Value`, `order`, `evalBinary` and `evalExpr` definitions from the lesson
-  into `run.ts`. Then build the AST for `price < 100 AND stock > 0` and
-  evaluate it against the row `{ price: 80, stock: 5 }`, logging the result;
-  then evaluate the same condition against `{ price: 120, stock: 5 }` and log
-  that too.
+  Work in `~/lab/evaluating-the-ast/task-eval`. Copy the `BinaryOp`, `Expr`,
+  `Row` and `Value` types and the `order`, `evalBinary` and `evalExpr`
+  functions from the lesson into `run.ts`. Then build the AST for
+  `price < 100 AND stock > 0`, evaluate it against the row
+  `{ price: 80, stock: 5 }` and log the result. Evaluate the same condition
+  against `{ price: 120, stock: 5 }` and log that result too.
 
-  The first must print `true` (80 < 100 and 5 > 0) and the second `false`
-  (120 is not < 100).
+  The first check runs `tsx run.ts` and expects `true` and then `false`,
+  because 80 is below 100 and 120 is not. The second runs
+  `tsc --noEmit run.ts` and prints `clean` when the output has no `error TS`
+  line.
 setup: |
   mkdir -p /home/learner/lab/evaluating-the-ast/task-eval
 hints:
