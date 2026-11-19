@@ -1489,17 +1489,17 @@ modules:
   - id: the-native-compiler-and-migration
     part: "Engineering a real project"
     title: "The native compiler and migration"
-    outcome: "Understand TypeScript 7's native compiler and move a project from 5.x to 7."
+    outcome: "Understand the native compiler of TypeScript 7, and move a project from 5.x to 7."
     lessons:
       - id: why-a-native-compiler
         title: "Why a native compiler"
         objective: "Explain the Go rewrite and the speed it buys."
       - id: tsc-and-tsgo
         title: "tsc and tsgo"
-        objective: "Run the native `tsc`, and where the old binary name went."
+        objective: "Run the native `tsc`, and learn where the preview name `tsgo` went."
       - id: the-6-0-bridge
         title: "The 6.0 bridge"
-        objective: "Use 6.0 as the migration bridge, where the breaking changes sit."
+        objective: "Use 6.0 as the bridge that lists every option that 7 removes."
       - id: default-and-config-changes
         title: "Default and config changes"
         objective: "Handle the `rootDir`, `types` and strictness default changes."
