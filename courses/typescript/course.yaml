@@ -1390,7 +1390,7 @@ modules:
         objective: "Test promises, timers and async iterators."
       - id: testing-the-types
         title: "Testing the types"
-        objective: "Assert type-level behaviour with `expectTypeOf` or `tsd`."
+        objective: "Assert type-level behavior with `expectTypeOf` or `tsd`."
       - id: coverage-and-ci
         title: "Coverage and CI"
         objective: "Measure coverage and run the suite in CI."
