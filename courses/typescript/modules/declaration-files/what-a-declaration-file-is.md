@@ -1,7 +1,7 @@
 ---
 id: what-a-declaration-file-is
 title: "What a declaration file is"
-summary: "A declaration file (a file named `.d.ts`) carries types and nothing else: it describes the shape of code to the compiler but emits no JavaScript of its own, which is how the compiler can know a library's API without ever seeing or running its source. This lesson emits a `.d.ts` beside the `.js` it describes so you can see the split, strips the runtime away with `--emitDeclarationOnly`, and proves a `.d.ts` produces no output by compiling one."
+summary: "A declaration file, a file whose name ends in `.d.ts`, carries types and nothing else. It describes the shape of code to the compiler but emits no JavaScript of its own, which is how the compiler can know the API of a library without seeing or running its source. This lesson emits a `.d.ts` beside the `.js` that it describes so you can see the split. It then leaves out the JavaScript with `--emitDeclarationOnly`, and it compiles a `.d.ts` to show that it produces no output."
 minutes: 24
 objectives:
   - "Explain that a `.d.ts` holds only types and emits no runtime code"
@@ -14,24 +14,24 @@ sources:
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/introduction.html
   - title: "TypeScript Handbook: Declaration Files (Do's and Don'ts)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html
-  - title: "TSConfig: emitDeclarationOnly"
+  - title: "TSConfig Reference: emitDeclarationOnly"
     url: https://www.typescriptlang.org/tsconfig/#emitDeclarationOnly
 resources:
-  - title: "TypeScript Handbook: .d.ts files"
+  - title: "TypeScript Handbook: Type Declarations"
     url: https://www.typescriptlang.org/docs/handbook/2/type-declarations.html
     kind: docs
-    note: "Where declaration files come from (bundled with a package, installed from `@types`, or written by hand). This lesson is the first of those three; the others are the subject of [[typing-an-untyped-library]]."
-  - title: "TSConfig: declaration"
+    note: "Where declaration files come from. A package can bundle them, an `@types` package can provide them, or you can write them by hand. The next module covers the last two."
+  - title: "TSConfig Reference: declaration"
     url: https://www.typescriptlang.org/tsconfig/#declaration
     kind: reference
-    note: "The flag that turns on `.d.ts` emission. This lesson uses it to show the split; emitting declarations for your own package is the whole of a later lesson."
+    note: "The flag that turns on `.d.ts` output. This lesson uses it to show the split, and the emitting-declarations lesson of this module uses it for a package of your own."
 ---
 
 ## Two files from one
 
-Every value in a program has two separate lives. At **runtime** it is JavaScript: functions that run, constants that hold values. At **compile time** it is a *type*: a description the compiler checks against. A declaration file is that second life written down on its own: a file ending in `.d.ts` that holds the types and none of the code.
+Every value in a program has two separate lives. At runtime it is JavaScript, such as a function that runs or a constant that holds a value. At compile time it is a type, a description that the compiler checks against. A *declaration file* is that second life written down on its own, a file ending in `.d.ts` that holds the types and none of the code.
 
-The clearest way to see the split is to make the compiler produce both halves at once. Write a tiny module, then compile it with `--declaration`:
+The clearest way to see the split is to make the compiler produce both halves at once. Write a small module, and then compile it with `--declaration`:
 
 ```console runnable
 $ mkdir -p ~/lab/declaration-files/intro
@@ -49,7 +49,7 @@ EOF
 $ tsc --declaration money.ts
 ```
 
-`tsc` ran silently. The `--declaration` flag asked it to emit a declaration file *alongside* the usual JavaScript, so now there are two outputs next to the source:
+`tsc` printed nothing. The `--declaration` flag asked it to emit a declaration file beside the usual JavaScript, so now there are two outputs next to the source:
 
 ```console runnable
 $ ls
@@ -58,7 +58,7 @@ money.js
 money.ts
 ```
 
-Read them side by side. The `.js` is the runtime, the real code, with the types erased:
+Read them side by side. The `.js` is the runtime half, the real code, with the types removed:
 
 ```console runnable
 $ cat money.js
@@ -68,7 +68,7 @@ export function format(cents) {
 export const CURRENCY = "USD";
 ```
 
-The `.d.ts` is the other half, the types, with the *bodies* erased:
+The `.d.ts` is the other half, the types, with the bodies removed:
 
 ```console runnable
 $ cat money.d.ts
@@ -76,23 +76,23 @@ export declare function format(cents: number): string;
 export declare const CURRENCY = "USD";
 ```
 
-Look at what survived into each. `money.js` kept the function body and dropped `: number` and `: string`. `money.d.ts` kept the signature `(cents: number): string` and dropped the body entirely. There is no `return` in it, because a declaration file describes *what* `format` is, never *how* it works. The word `declare` in front of each line is the compiler saying "this value exists somewhere else; here is only its type." The two files together are the module: one to run, one to check against.
+Look at what each file kept. `money.js` kept the function body and dropped `: number` and `: string`. `money.d.ts` kept the signature `(cents: number): string` and dropped the body. It has no `return`, because a declaration file describes what `format` is, never how it works. The word `declare` in front of each line says that the value exists somewhere else and that this file holds only its type. `CURRENCY` keeps the literal type `"USD"`, because a `const` cannot change. Together the two files are the module, one to run and one to check against.
 
 ```quiz
 id: dts-two-halves
 question: "What does an emitted `.d.ts` contain that the matching `.js` does not, and vice versa?"
 options:
-  - text: "The `.d.ts` keeps the type signatures and drops the function bodies; the `.js` keeps the bodies and drops the types"
+  - text: "The `.d.ts` keeps the signatures without the bodies and the `.js` keeps the bodies without the types, because each file holds one half of the module"
     correct: true
-  - "They contain the same thing in two file extensions"
-  - "The `.d.ts` keeps the bodies; the `.js` keeps the types"
-  - "The `.d.ts` is a minified copy of the `.js`"
-explain: "A declaration file is the type half of a module: signatures with no implementations. The `.js` is the runtime half: implementations with the types erased. Neither is a copy of the other."
+  - "They contain the same thing, because only the file extension differs"
+  - "The `.d.ts` keeps the bodies and the `.js` keeps the types, because the compiler reads bodies to check calls"
+  - "The `.d.ts` is a minified copy of the `.js`, because declaration files are built for size"
+explain: "A declaration file is the type half of a module, signatures with no implementations. The `.js` is the runtime half, implementations with the types removed. Neither is a copy of the other."
 ```
 
-## Just the types
+## Only the types
 
-You do not always want the JavaScript back. When you only need the declaration (to inspect what the compiler infers, or to ship types for code compiled some other way), add `--emitDeclarationOnly`:
+You do not always want the JavaScript back. Sometimes you need only the declaration, to inspect what the compiler infers or to ship types for code that another tool compiles. For that, add `--emitDeclarationOnly`:
 
 ```console runnable
 $ rm money.js money.d.ts
@@ -104,11 +104,11 @@ money.d.ts
 money.ts
 ```
 
-Only `money.d.ts` came back this time; there is no `money.js` at all. That is the flag's whole job: emit the type half and skip the runtime half. Throughout this course you have used exactly this pair of flags to *reveal* an inferred type: `--declaration --emitDeclarationOnly` writes the compiler's answer into a `.d.ts` you can read. Now you know what that file is: a real declaration file, the same kind a library ships.
+Only `money.d.ts` came back this time, and there is no `money.js`. The flag emits the type half and skips the runtime half. Earlier modules used this same pair of flags to show an inferred type. `--declaration --emitDeclarationOnly` writes the answer of the compiler into a `.d.ts` that you can read. That file is a real declaration file, the same kind that a library ships.
 
 ## A declaration file emits nothing
 
-The deepest fact about a `.d.ts` is that it is **input only**: it has no output of its own. Hand the compiler one directly and watch nothing come out:
+A `.d.ts` is input only, and it has no output of its own. Give the compiler one directly and nothing comes out:
 
 ```console runnable
 $ cat > types.d.ts <<'EOF'
@@ -126,25 +126,25 @@ money.ts
 types.d.ts
 ```
 
-No `types.js` appeared. A declaration file compiles to *nothing*, because there is nothing in it to run. It is pure description. This is why a `.d.ts` can sit next to a JavaScript library and teach the compiler the library's types without adding a single byte to what ships or runs. The types live in the `.d.ts`; the behavior lives in the `.js`; the compiler reads the first to check your calls and the second never has to change.
+`tsc` printed nothing, and no `types.js` appeared. A declaration file compiles to nothing, because there is nothing in it to run. That is why a `.d.ts` can sit next to a JavaScript library and give the compiler the types of the library without adding a single byte to the code that runs. The types live in the `.d.ts`, and the behavior lives in the `.js`. The compiler reads the `.d.ts` to check your calls, and the `.js` never has to change.
 
 ```quiz
 id: dts-no-emit
 question: "You run `tsc` on a file named `shapes.d.ts`. What JavaScript does it emit?"
 options:
-  - text: "None: a declaration file contains only types, so there is nothing to emit"
+  - text: "None, because a declaration file contains only types and has nothing to emit"
     correct: true
-  - "A `shapes.js` with empty function bodies"
-  - "A `shapes.js` containing the interfaces as objects"
-  - "It errors, because `.d.ts` files cannot be compiled"
-explain: "A `.d.ts` is pure type information with no runtime code, so compiling it produces no `.js`. That is exactly what lets a declaration file describe a library without being part of it."
+  - "A `shapes.js` with empty function bodies, because every signature needs a body at runtime"
+  - "A `shapes.js` with the interfaces as objects, because interfaces become runtime values"
+  - "It reports an error, because `.d.ts` files cannot be compiled"
+explain: "A `.d.ts` holds type information and no runtime code, so compiling it produces no `.js`. That is what lets a declaration file describe a library without being part of it."
 ```
 
 ```mistakes
-- **Thinking a `.d.ts` is a minified or compiled `.js`.** It is the opposite half: the types with no bodies. The `.js` is the bodies with no types.
-- **Expecting a declaration file to run.** It emits nothing and executes nothing. If you need behavior, it belongs in a `.ts`/`.js`, not a `.d.ts`.
-- **Writing a function body in a `.d.ts`.** A declaration only describes signatures. A body there is a type error, not a shortcut.
-- **Confusing `--emitDeclarationOnly` with `--declaration`.** `--declaration` emits the `.d.ts` *and* the `.js`; `--emitDeclarationOnly` emits only the `.d.ts`. You usually want the first when building a package.
+- **Thinking that a `.d.ts` is a minified or compiled `.js`.** It is the other half, the types with no bodies. The `.js` is the bodies with no types.
+- **Expecting a declaration file to run.** It emits nothing and runs nothing. Behavior belongs in a `.ts` or `.js` file, not in a `.d.ts`.
+- **Writing a function body in a `.d.ts`.** A declaration describes only signatures. A body there gives `TS1183: An implementation cannot be declared in ambient contexts`.
+- **Confusing `--emitDeclarationOnly` with `--declaration`.** `--declaration` emits the `.d.ts` and the `.js`, and adding `--emitDeclarationOnly` emits only the `.d.ts`. You usually want both files when you build a package.
 ```
 
 ## Practice
@@ -153,24 +153,26 @@ explain: "A `.d.ts` is pure type information with no runtime code, so compiling 
 id: dts-emit-both
 title: Emit a declaration beside its JavaScript
 goal: |
-  Work in `~/lab/declaration-files/intro`. Write `greet.ts` with a single exported function `export function greet(name: string): string { return "hi " + name }`. Compile it with `--declaration` so both `greet.js` and `greet.d.ts` are produced, then confirm the declaration kept the signature and dropped the body.
+  Work in `~/lab/declaration-files/intro`. Write `greet.ts` with one exported function, `export function greet(name: string): string`, whose body returns `"hi " + name`. Compile it with `--declaration` so that both `greet.js` and `greet.d.ts` are produced.
 
-  Reading `greet.d.ts` should show exactly:
+  The check runs `tsc --declaration greet.ts` and then looks in `greet.d.ts` for this line, the signature with no body:
 
   ```
   export declare function greet(name: string): string;
   ```
+
+  A second check looks for `return "hi " + name` in `greet.js`, where the body stays.
 setup: |
   mkdir -p /home/learner/lab/declaration-files/intro
 hints:
   - 'Compile with `tsc --declaration greet.ts`.'
-  - 'The `.d.ts` has no `return` line, only the signature with `declare`.'
+  - 'The `.d.ts` has no `return` line, only the signature with `declare` in front of it.'
   - 'Read it with `cat greet.d.ts`.'
 checks:
   - name: The declaration shows the signature with no body
     run: 'cd /home/learner/lab/declaration-files/intro && tsc --declaration greet.ts && grep -q ''export declare function greet(name: string): string;'' greet.d.ts && echo ok'
     expect: ok
-  - name: The runtime JS keeps the body
+  - name: The JavaScript keeps the body
     run: cd /home/learner/lab/declaration-files/intro && grep -q 'return "hi " + name' greet.js && echo ok
     expect: ok
 solution: |
@@ -189,9 +191,9 @@ solution: |
 id: dts-no-output
 title: Prove a declaration file emits nothing
 goal: |
-  Still in `~/lab/declaration-files/intro`, write `shapes.d.ts` containing `export interface Point { x: number; y: number }`. Compile just that file with `tsc shapes.d.ts` and confirm no `shapes.js` is produced: a declaration file has no runtime output.
+  Work in `~/lab/declaration-files/intro`. Write `shapes.d.ts` with one exported interface `Point` that has the properties `x: number` and `y: number`. Compile only that file with `tsc shapes.d.ts`, and confirm that no `shapes.js` is produced, because a declaration file has no runtime output.
 
-  Print `no js` to prove the file is absent:
+  The check runs `tsc shapes.d.ts` and then prints `no js` only if `shapes.js` does not exist. Its output must be exactly:
 
   ```
   no js
@@ -199,9 +201,9 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/declaration-files/intro
 hints:
-  - 'Put only an `interface` in `shapes.d.ts`, no runnable code.'
-  - 'Run `tsc shapes.d.ts`, then test for the missing file.'
-  - 'A `test ! -f shapes.js && echo "no js"` reports whether it stayed absent.'
+  - 'Put only an `interface` in `shapes.d.ts`, with no code that runs.'
+  - 'Run `tsc shapes.d.ts`, and then test for the missing file.'
+  - '`test ! -f shapes.js && echo "no js"` prints `no js` only when the file does not exist.'
 checks:
   - name: Compiling the d.ts produces no JavaScript
     run: cd /home/learner/lab/declaration-files/intro && tsc shapes.d.ts; test ! -f shapes.js && echo "no js"

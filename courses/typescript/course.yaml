@@ -1011,19 +1011,19 @@ modules:
         objective: "Explain how a `.d.ts` carries types with no runtime code."
       - id: reading-a-dts
         title: "Reading a .d.ts"
-        objective: "Read a real library's `.d.ts` and map it to its API."
+        objective: "Read the `.d.ts` of a real library and map it to its API."
       - id: the-declare-keyword
         title: "The declare keyword"
-        objective: "Describe existing values with `declare` without emitting them."
+        objective: "Describe values that exist elsewhere with `declare`, which emits no code."
       - id: ambient-modules
         title: "Ambient modules"
-        objective: "Declare a module's shape with `declare module 'name'`."
+        objective: "Declare the shape of a module with `declare module \"name\"`."
       - id: emitting-declarations
         title: "Emitting declarations"
-        objective: "Emit `.d.ts` for your own code with `declaration`."
+        objective: "Emit a `.d.ts` for your own code with `--declaration` and point users at it."
       - id: declaration-maps
         title: "Declaration maps"
-        objective: "Ship `declarationMap` so consumers can jump to your source."
+        objective: "Ship declaration maps so that users can jump to your source."
   - id: typing-an-untyped-library
     part: "TypeScript meets JavaScript"
     title: "Typing an untyped library"
