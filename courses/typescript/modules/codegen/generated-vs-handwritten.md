@@ -1,13 +1,13 @@
 ---
 id: generated-vs-handwritten
 title: "Generated versus hand-written"
-summary: "Generated code is an output, not a source: the moment you edit it by hand your change is on borrowed time, gone at the next regeneration, so the skill is adding the ergonomics people actually want (a configured instance, a convenience method, an extra field) in hand-written files that sit beside the generated one and survive it. This lesson draws the line between what to generate and what to write, shows how to extend a generated type and wrap a generated client without touching either, and contrasts the string-templating emitter you built with building a real syntax tree through the compiler's factory, so you know when to reach past string concatenation."
+summary: "Generated code is an output, not a source. A hand edit to it lasts only until the next regeneration. So the ergonomics that people want, such as a configured instance, a convenience method or an extra field, go in hand-written files that sit beside the generated one and survive it. This lesson draws the line between what to generate and what to write. It extends a generated type and wraps a generated client without touching either. It also compares the string emitter of this module with building a real syntax tree through the factory of the compiler, so you know when to go past string concatenation."
 minutes: 24
 objectives:
-  - "Treat generated files as build outputs (committed but never hand-edited), guarded by a banner"
+  - "Treat generated files as build outputs, committed but never edited by hand, and marked with a banner"
   - "Extend a generated type in a separate file instead of editing the generated one"
-  - "Wrap a generated client to add ergonomics the generator does not produce"
-  - "Contrast string-template emission with building an AST through the compiler's factory"
+  - "Wrap a generated client to add ergonomics that the generator does not produce"
+  - "Compare emitting strings with building a syntax tree through the factory of the compiler"
   - "Decide what belongs in the generator and what belongs in hand-written code"
 sources:
   - title: "TypeScript: intersection types"
@@ -20,22 +20,22 @@ resources:
   - title: "TypeScript: declaration merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: reference
-    note: "One way to add to a generated type without editing it (reopen an interface in a hand-written file). See [[declaration-merging-and-augmentation]] for when merging beats a separate alias."
+    note: "One way to add to a generated type without editing it is to reopen the interface in a hand-written file. [[declaration-merging-and-augmentation]] covers when merging beats a separate alias."
   - title: "TypeScript: the Utility Types reference"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
     kind: reference
-    note: "`Omit`, `Pick`, and `&` are how a hand-written layer reshapes generated types (dropping a server-only field, adding a computed one) without the generator knowing."
+    note: "`Omit`, `Pick` and `&` are how a hand-written layer reshapes generated types, such as dropping a field that only the server uses or adding a computed one, without the generator knowing."
 ---
 
 ## Generated files are outputs, not sources
 
-A generated file has the same status as compiled JavaScript or a bundled artifact: it is produced from a source, and the source is the only thing you edit. The `// GENERATED` banner the emitter prints is not decoration: it is an instruction to every reader, human and tool, that this file is overwritten on the next run and any hand-edit will vanish. Treating it as editable is the single most common way a codegen setup rots: someone fixes one awkward name in the output, the fix works until the next schema change, and then it is silently gone and the bug is back.
+A generated file has the same status as compiled JavaScript or a bundle. It is produced from a source, and the source is the only thing that you edit. The `// GENERATED` banner that the emitter prints is an instruction to every reader, person and tool alike. It says that the next run overwrites this file and that any hand edit will vanish. Treating the file as editable is the most common way a codegen setup rots. Someone fixes one awkward name in the output, the fix works until the next schema change, and then it is gone and the bug is back.
 
-So the generated file is committed (so consumers and the type-checker see it without a build) and left alone. Everything you would be tempted to add to it (a nicer method, a derived field, a configured default) goes in a *hand-written* file next to it that imports from it. The generated file stays pure and regeneration-safe; your ergonomics live where regeneration cannot touch them.
+The generated file is therefore committed, so that consumers and the type checker see it without a build, and then left alone. Everything that you might want to add to it, such as a nicer method, a derived field or a configured default, goes in a hand-written file next to it that imports from it. The generated file stays safe to regenerate, and your additions live where regeneration cannot touch them.
 
 ## Extending a generated type without editing it
 
-Generate a small model and look at it, the banner marks it as untouchable:
+`mini.ts` is a trimmed generator that writes one interface behind a banner.
 
 ```console runnable
 $ mkdir -p ~/lab/codegen/blend
@@ -43,10 +43,10 @@ $ mkdir -p ~/lab/codegen/blend
 $ cd ~/lab/codegen/blend
 
 $ cat > mini.ts <<'EOF'
-// A trimmed generator — enough to show the blending pattern.
+// A trimmed generator that writes one interface behind a banner.
 import { writeFileSync, mkdirSync } from "node:fs"
 
-const BANNER = "// GENERATED by mini.ts — do not edit by hand."
+const BANNER = "// GENERATED by mini.ts. Do not edit by hand."
 const iface = ["export interface User {", "  id: number", "  name: string", "}"].join("\n")
 
 mkdirSync("generated", { recursive: true })
@@ -58,7 +58,7 @@ $ tsx mini.ts
 wrote generated/model.ts
 
 $ cat generated/model.ts
-// GENERATED by mini.ts — do not edit by hand.
+// GENERATED by mini.ts. Do not edit by hand.
 
 export interface User {
   id: number
@@ -66,36 +66,40 @@ export interface User {
 }
 ```
 
-Say the UI needs a `displayName` on every user and a helper to build it. That field is not in the schema and should not be: it is a frontend concern, not part of the API contract. Put it in a hand-written file that imports the generated `User`, reshapes it with an intersection, and adds the logic:
+- `wrote generated/model.ts` is the message from `mini.ts`.
+- `cat` shows the file, with the banner on the first line, then a blank line and the `User` interface.
+
+Say the UI needs a `displayName` on every user, with a helper to build it. That field is not in the schema and should not be, because it is a concern of the frontend and not part of the API contract. It goes in a hand-written file that imports the generated `User`, extends it with an intersection and adds the logic.
 
 ```console runnable
 $ cat > ergonomics.ts <<'EOF'
 import type { User } from "./generated/model.ts"
 
-// A view model built on top of the generated type — never edit the generated file.
+// A view model built on the generated type. The generated file stays untouched.
 export type UserView = User & { displayName: string }
 
 export function toView(u: User): UserView {
   return { ...u, displayName: `${u.name} (#${u.id})` }
 }
 EOF
-```
 
-```console
 $ tsc --noEmit ergonomics.ts
-$ echo "exit: $?"
-exit: 0
+
+$ echo "exit $?"
+exit 0
 ```
 
-The type-check passes, and `UserView` tracks the generated `User`. Add a field to the schema and regenerate, and `toView` either keeps working or fails to compile because the shape changed, which is exactly the signal you want. Regenerating `generated/model.ts` never disturbs `ergonomics.ts`. When the addition belongs *on* the type rather than beside it, declaration merging can reopen the generated interface from a hand-written file instead; [[declaration-merging-and-augmentation]] covers that trade, and when the generated file is a `.d.ts` the same rules from [[declaration-files]] apply.
+The `tsc` line prints nothing, and `exit 0` means that the file type-checks. The `import type` from `./generated/model.ts` needs no flag, because a type-only import is erased and never loads the `.ts` file at runtime. `UserView` follows the generated `User`. Add a field to `User` and regenerate, and `UserView` gains it with no edit. Rename `name` in the schema, and `toView` stops compiling at `u.name`, which is the signal you want. Regenerating `generated/model.ts` never touches `ergonomics.ts`.
 
-The same pattern wraps a generated *client*. Rather than editing a generated `createClient`, write an `api.ts` that calls it and adds what the generator cannot know: a configured base URL, a retry, an auth header, a convenience method that combines two calls. Callers import your wrapper; the generated client stays a faithful, regenerable mirror of the schema. Validating responses with [[runtime-validation]] before trusting the client's `as User` casts is another job for that hand-written layer.
+When the addition belongs on the type itself and not beside it, declaration merging can reopen the generated interface from a hand-written file. [[declaration-merging-and-augmentation]] covers that choice, and when the generated file is a `.d.ts`, the rules from [[declaration-files]] apply.
+
+The same pattern wraps a generated client. Instead of editing a generated `createClient`, write an `api.ts` that calls it and adds what the generator cannot know, such as a configured base URL, a retry, an auth header or a method that combines two calls. Callers import your wrapper, and the generated client stays a faithful mirror of the schema that can be regenerated at any time. Validating responses with [[runtime-validation]] before trusting the `as User` casts of the client is another job for that hand-written layer.
 
 ## Strings versus a real syntax tree
 
-The emitter you built concatenates strings. That is the right first tool (it is simple, obvious, and easy to read), but it has a ceiling. You are responsible for every space, comma, and escape: a field name that is a reserved word, a string default that contains a quote, correct indentation as nesting deepens. Past a certain complexity, managing formatting by hand becomes the bulk of the code and a source of subtle bugs.
+The emitter in this module concatenates strings. That is the right first tool, because it is simple and easy to read, but it has a ceiling. You are responsible for every space, comma and escape, such as a field name like `first-name` that needs quotes, a default string that contains a quote and the indentation as nesting gets deeper. Past a certain size, managing the formatting by hand becomes most of the code and a source of quiet bugs.
 
-The alternative is to build the output as a real abstract syntax tree and let the compiler print it. TypeScript's own `factory` constructs nodes, and a `printer` turns them into correctly formatted source: indentation, semicolons, and escaping handled for you. The TypeScript 7 `typescript` package is a thin shim over the native compiler and does not expose this API, so the factory lives in the `typescript6` package, which the lab provides for exactly this. Build the same `User` interface as nodes:
+The alternative is to build the output as a real abstract syntax tree and let the compiler print it. The `factory` in TypeScript constructs nodes, and a `printer` turns them into formatted source, with the indentation, the semicolons and the escaping inside string literals handled for you. The `typescript` package of TypeScript 7 is a thin wrapper over the native compiler and does not expose this API. So the factory comes from the `typescript6` package, which the lab installs for this purpose. `factory-demo.ts` builds the same `User` interface as nodes, with only the `id` member.
 
 ```console runnable
 $ cat > factory-demo.ts <<'EOF'
@@ -121,63 +125,82 @@ const printer = ts.createPrinter()
 const sourceFile = ts.createSourceFile("out.ts", "", ts.ScriptTarget.Latest)
 console.log(printer.printNode(ts.EmitHint.Unspecified, iface, sourceFile))
 EOF
-```
 
-```console
 $ tsx factory-demo.ts
 export interface User {
     id: number;
 }
 ```
 
-Look at what the printer chose: four-space indentation and a trailing semicolon, the compiler's canonical style, not the two-space, no-semicolon style our string emitter happened to produce. That is the point. With the factory you describe *what* the code is (an exported interface with a numeric `id` property) and never touch *how* it is formatted or escaped; the printer owns that and gets it right in every case, including the reserved words and quotes that would trip up string concatenation. The cost is verbosity: three nested factory calls for what a template literal says in one line. The compiler API is a module of its own ([[the-compiler-api]] goes deep on the factory, the AST, and transforms), so treat this as the signpost: when string munging starts to strain, build a tree instead.
+The printer chose four spaces of indentation and a semicolon after the member, which is the canonical style of the compiler. It is not the two spaces and no semicolons that the string emitter writes. That is the point. With the factory you describe what the code is, an exported interface with a numeric `id` property, and the printer decides how it is formatted. The demo makes four factory calls.
+
+- `createInterfaceDeclaration` builds the interface from its modifiers, its name and its members. The two `undefined` arguments are its type parameters and its `extends` clauses, which this interface does not have.
+- `createModifier(ts.SyntaxKind.ExportKeyword)` is the `export` keyword.
+- `createPropertySignature` builds the `id` member. Its two `undefined` arguments are the modifiers and the question token, so the member is neither `readonly` nor optional.
+- `createKeywordTypeNode(ts.SyntaxKind.NumberKeyword)` is the `number` type.
+
+`createPrinter` makes the printer. `printNode` needs a source file for context, so `createSourceFile` makes an empty one. The cost is length, four factory calls for what a template literal says in one line. [[the-compiler-api]] covers the factory, the syntax tree and transforms in depth, so treat this as the signpost. When string handling starts to strain, build a tree instead.
 
 ## What to generate, and what to write
 
-Draw the line by asking where the truth lives. The shapes and operations the server defines (types, request and response models, the raw client methods) have their truth in the schema, so generate them and never hand-edit them. The ergonomics around them (a configured instance, convenience helpers, view models, retries, response validation) have their truth in your application, so write them by hand in files beside the generated output. And before writing a generator at all, check whether a mature one already fits: for OpenAPI, `openapi-typescript` and `openapi-fetch` cover the common cases, and `ts-morph` wraps the compiler API in a friendlier surface. Rolling your own, as this module did, is worth it to understand the machinery and for a schema shape no off-the-shelf tool handles, but a battle-tested generator you configure beats one you maintain. When the thing you generate is itself a package other projects install, [[publishing-a-package]] applies to the generated output the same as to hand-written code.
+Draw the line by asking where the truth lives. The shapes and operations that the server defines have their truth in the schema. They are the types, the request and response models and the raw client methods. Generate them and never edit them by hand. The ergonomics around them, such as a configured instance, convenience helpers, view models, retries and response validation, have their truth in your application. Write them by hand in files beside the generated output.
+
+Before writing a generator at all, check whether a mature one already fits. For OpenAPI, `openapi-typescript` and `openapi-fetch` cover the common cases, and `ts-morph` wraps the compiler API in a friendlier surface. Writing your own, as this module did, is worth it to understand the machinery, or for a schema shape that no existing tool handles. Otherwise a well-tested generator that you configure beats one that you maintain. When the thing that you generate is itself a package that other projects install, [[publishing-a-package]] applies to the generated output the same as to hand-written code.
 
 ```quiz
 id: gvh-no-edit
 question: "You need a `displayName` on the generated `User` type for the UI. Where does it belong?"
 options:
-  - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }`: the generated file stays untouched and regeneration-safe"
+  - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }`, because the generated file then stays untouched and safe to regenerate"
     correct: true
-  - "Added directly to the generated interface, since it is a small change"
-  - "In the schema, as a new property on the User definition"
-  - "Nowhere: generated types cannot be extended"
-explain: "`displayName` is a frontend concern, not part of the API contract, so it does not belong in the schema. Editing the generated file loses the change on the next run. A hand-written intersection beside the generated file survives regeneration and still tracks the base type."
+  - "Added straight to the generated interface, because it is a small change"
+  - "In the schema, as a new property of `User`, because every field belongs in the schema"
+  - "Nowhere, because a generated type cannot be extended"
+explain: "`displayName` is a concern of the frontend and not part of the API contract, so it does not belong in the schema. Editing the generated file loses the change on the next run. A hand-written intersection beside the generated file survives regeneration and still follows the base type."
 ```
 
 ```quiz
 id: gvh-factory
 question: "What do you gain by building output with `ts.factory` and a printer instead of concatenating strings?"
 options:
-  - text: "The compiler owns formatting and escaping (indentation, semicolons, reserved words, quoted strings) so you describe what the code is, not how it is spelled"
+  - text: "The printer owns the formatting, such as the indentation, the semicolons and the escaping inside string literals, because you describe what the code is and not how it is spelled"
     correct: true
-  - "The factory runs faster than string concatenation"
-  - "The factory validates the generated code against the schema automatically"
-  - "String templates cannot produce valid TypeScript at all"
-explain: "String emission makes you responsible for every character, which breaks down on edge cases like reserved-word field names or quotes in defaults. The factory builds an AST and the printer renders canonical source, handling those details, at the cost of more verbose construction."
+  - "The factory runs faster than string concatenation, because it skips parsing"
+  - "The factory checks the generated code against the schema, because it reads the schema too"
+  - "String templates cannot produce valid TypeScript, because only the compiler can write TypeScript"
+explain: "String emission makes you responsible for every character, which breaks down on cases such as a quote inside a default string. The factory builds a syntax tree and the printer renders it in the canonical style of the compiler, at the cost of longer construction code. You still choose the right kind of node, such as a string literal for a name that needs quotes."
 ```
 
 ```mistakes
-- **Hand-editing the generated file.** The fix survives exactly until the next regeneration, then vanishes, and the bug returns with no trace of the edit that once masked it. The banner says not to for a reason; put the change in the schema, the emitter, or a hand-written file beside the output.
-- **Putting application concerns into the schema to make them generate.** A `displayName`, a computed total, a UI-only flag. Forcing these into the schema so the generator emits them pollutes the API contract with frontend details. Keep the schema the server's truth; add view concerns in hand-written code.
-- **Reaching for the compiler API too early.** Building an AST for a handful of flat interfaces is more code than a template and harder to read. String emission is the right default; switch to the factory when escaping and formatting edge cases start to dominate, not before.
-- **Writing a generator when a mature one exists.** For OpenAPI, tools like `openapi-typescript` already handle the cases you have not thought of yet. Build your own to learn the machinery or for a shape nothing off-the-shelf covers; otherwise configure a proven one and spend your effort on the hand-written layer.
+- **Editing the generated file by hand.** The fix survives until the next regeneration and then vanishes, and the bug returns with no trace of the edit that once hid it. The banner says not to for a reason. Put the change in the schema, the emitter or a hand-written file beside the output.
+- **Putting application concerns in the schema so that they generate.** A `displayName`, a computed total or a flag that only the UI uses does not belong in the API contract. Forcing it into the schema fills the contract with details of the frontend. Keep the schema the truth of the server, and add view concerns in hand-written code.
+- **Expecting the printer to fix an invalid name.** Pass `"first-name"` to `createPropertySignature` as a plain string and the printer writes `first-name: string;`, which does not parse. Build the name with `ts.factory.createStringLiteral("first-name")` and it prints `"first-name": string;`. The printer formats the nodes that you give it, so you still choose the right kind of node.
+- **Reaching for the compiler API too early.** Building a syntax tree for a handful of flat interfaces is more code than a template and harder to read. String emission is the right default. Switch to the factory when escaping and formatting cases start to dominate, not before.
+- **Writing a generator when a mature one exists.** For OpenAPI, tools such as `openapi-typescript` already handle the cases that you have not thought of yet. Build your own to learn the machinery or for a shape that no existing tool covers. Otherwise configure a proven one and spend your effort on the hand-written layer.
 ```
+
+## Practice
 
 ```task
 id: gvh-extend-generated
 title: Extend a generated type beside it
 goal: |
-  Work in `~/lab/codegen/blend-task`. A generated file `generated/model.ts` is already there, with a `// GENERATED` banner and an `export interface User { id: number; name: string }`. Do **not** edit it.
+  Work in `~/lab/codegen/blend-task`. The setup writes a generated file,
+  `generated/model.ts`, with a `// GENERATED` banner and
+  `export interface User { id: number; name: string }`. Do not edit it.
 
-  Create `ergonomics.ts` that:
+  Write `ergonomics.ts` with three parts.
 
-  - imports the `User` type from `./generated/model.ts`;
-  - exports `type UserView = User & { displayName: string }`;
-  - exports `toView(u: User): UserView` that returns the user spread with a `displayName` of the form `` `${u.name} (#${u.id})` ``.
+  - It imports the `User` type from `./generated/model.ts`.
+  - It exports `type UserView = User & { displayName: string }`.
+  - It exports `toView(u: User): UserView`, which returns the user
+    spread into a new object with a `displayName` of the form
+    `` `${u.name} (#${u.id})` ``.
+
+  The first check writes a probe that prints
+  `toView({ id: 7, name: "Ada" }).displayName` with `tsx` and expects
+  `Ada (#7)`. The second checks that the first line of
+  `generated/model.ts` still holds the banner and expects `unedited`.
 setup: |
   mkdir -p /home/learner/lab/codegen/blend-task/generated
   cat > /home/learner/lab/codegen/blend-task/generated/model.ts <<'EOF'

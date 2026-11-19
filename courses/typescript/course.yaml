@@ -1635,19 +1635,19 @@ modules:
         objective: "See where codegen beats hand-written types."
       - id: reading-a-schema
         title: "Reading a schema"
-        objective: "Parse an OpenAPI or JSON-Schema source into a model."
+        objective: "Validate a JSON Schema document with Zod and turn it into a typed model."
       - id: emitting-types
         title: "Emitting types"
-        objective: "Generate `.ts` types from the model."
+        objective: "Generate TypeScript interfaces from the model and type-check them."
       - id: emitting-a-client
         title: "Emitting a client"
-        objective: "Generate typed client functions from the endpoints."
+        objective: "Generate a typed client method for each endpoint."
       - id: keeping-it-in-sync
         title: "Keeping it in sync"
-        objective: "Wire codegen into the build so types never drift."
+        objective: "Add a drift check that fails the build when the generated file is stale."
       - id: generated-vs-handwritten
         title: "Generated versus hand-written"
-        objective: "Blend generated code with hand-written ergonomics."
+        objective: "Keep generated files untouched and add ergonomics in hand-written files beside them."
   - id: the-compiler-api
     part: "The hard builds"
     title: "The compiler API"
