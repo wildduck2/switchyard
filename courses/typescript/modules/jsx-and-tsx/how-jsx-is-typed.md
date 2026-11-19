@@ -1,37 +1,37 @@
 ---
 id: how-jsx-is-typed
 title: "How JSX is typed"
-summary: "When the compiler reads a JSX element it does not guess. It consults a specially named namespace called `JSX`, and everything about how your tags are checked lives inside it. `JSX.Element` is the type every JSX expression has; `JSX.IntrinsicElements` is the catalogue that says which lowercase tags exist and what attributes each one takes, which is why an unknown tag is a real type error. This lesson looks directly at that namespace: where it comes from, what `JSX.Element` and `JSX.IntrinsicElements` are, and how the compiler decides which `JSX` namespace to use."
+summary: "When the compiler reads a JSX element, it does not guess. It consults a namespace with the special name `JSX`, and everything about how your tags are checked lives inside it. `JSX.Element` is the type that every JSX expression has. `JSX.IntrinsicElements` is the catalog that says which lowercase tags exist and what attributes each one takes, which is why an unknown tag is a real type error. This lesson looks at that namespace directly, at where it comes from, at what `JSX.Element` and `JSX.IntrinsicElements` are and at how the compiler decides which `JSX` namespace to use."
 minutes: 25
 objectives:
   - "Explain that the compiler type-checks JSX through a namespace named `JSX`"
   - "Identify `JSX.Element` as the type of every JSX expression"
-  - "Read an intrinsic tag's attributes from `JSX.IntrinsicElements`"
-  - "Recognize `TS2339` as an unknown tag not found in `JSX.IntrinsicElements`"
+  - "Read the attributes of an intrinsic tag from `JSX.IntrinsicElements`"
+  - "Recognize `TS2339` on a tag as a name that `JSX.IntrinsicElements` does not have"
   - "Describe how the automatic runtime picks the `JSX` namespace from the import source"
 sources:
-  - title: "TypeScript Handbook: JSX (The JSX namespace)"
+  - title: "TypeScript Handbook: JSX, The JSX Namespace"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#the-jsx-namespace
-  - title: "TypeScript Handbook: JSX (Type Checking)"
+  - title: "TypeScript Handbook: JSX, Type Checking"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#type-checking
   - title: "MDN: HTML elements reference"
     url: https://developer.mozilla.org/en-US/docs/Web/HTML/Element
 resources:
-  - title: "TypeScript Handbook: JSX (Intrinsic elements)"
+  - title: "TypeScript Handbook: JSX, Intrinsic Elements"
     url: https://www.typescriptlang.org/docs/handbook/jsx.html#intrinsic-elements
     kind: docs
-    note: "The rule that a lowercase tag is looked up as a property of `JSX.IntrinsicElements`, and an uppercase one is resolved as a value in scope. The next lesson builds on exactly this split."
-  - title: "DefinitelyTyped: the React JSX types"
+    note: "The rule that a lowercase tag is looked up as a property of `JSX.IntrinsicElements` and an uppercase one is resolved as a value in scope. The next lesson builds on this split."
+  - title: "DefinitelyTyped: the React types"
     url: https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react
     kind: reference
-    note: "Where the `JSX` namespace you are using actually comes from when you install the React types, the declarations that list every intrinsic tag and its attributes."
+    note: "The source of the `JSX` namespace that you use when you install the React types, with the declarations that list every intrinsic tag and its attributes."
 ---
 
 ## A specially named namespace
 
-TypeScript does not have JSX built into the language the way it has `string` or `number`. Instead, when it reads a JSX element, it looks up a namespace that must be named exactly `JSX` and reads the answer to every question from there: what type does an element have, which tags are allowed, what attributes each tag takes. The namespace is supplied by whatever library you are targeting, `@types/react` for React, which is why installing those types is what made JSX type-check in the previous lesson.
+TypeScript does not have JSX built into the language the way it has `string` or `number`. Instead, when it reads a JSX element, it looks up a namespace that must be named `JSX`, and it reads the answer to every question from there. That covers what type an element has, which tags are allowed and what attributes each tag takes. The library that you target supplies the namespace, `@types/react` for React, which is why installing those types made JSX type-check in the previous lesson.
 
-You can reach into that namespace yourself. With the React types installed, `React.JSX` is the namespace the automatic runtime uses, and its members are ordinary types you can name:
+You can use that namespace yourself. With the React types installed, `React.JSX` is the namespace that the automatic runtime uses, and its members are ordinary types that you can name:
 
 ```console runnable
 $ mkdir -p ~/lab/jsx-and-tsx/typed
@@ -39,7 +39,9 @@ $ mkdir -p ~/lab/jsx-and-tsx/typed
 $ cd ~/lab/jsx-and-tsx/typed
 
 $ npm install --no-save @types/react @types/react-dom
-added 7 packages in 2s
+up to date, audited 4 packages in 678ms
+
+found 0 vulnerabilities
 
 $ cat > ns.tsx <<'EOF'
 import * as React from "react"
@@ -60,11 +62,13 @@ $ echo "exit $?"
 exit 0
 ```
 
-Both lines type-check. `React.JSX.Element` is a real type you can annotate with, and `React.JSX.IntrinsicElements["a"]` is the type of the attributes an `<a>` tag accepts. Indexing it by `"href"` gives the type of the `href` attribute, a `string`. The whole of JSX checking is reading from this one namespace.
+The previous lesson already installed these packages into `~/lab/node_modules`, so npm reports `up to date`. If you start with this lesson, you see the `added 3 packages` line instead.
+
+Both annotations type-check. `React.JSX.Element` is a real type that you can annotate with, and `React.JSX.IntrinsicElements["a"]` is the type of the attributes that an `<a>` tag accepts. Indexing it by `"href"` gives the type of the `href` attribute, a `string`. All of JSX checking reads from this one namespace.
 
 ## JSX.Element: the type of an element
 
-Every JSX expression (`<h1>Hi</h1>`, `<Card />`, a fragment) has the same type: `JSX.Element`. You can prove it by assigning one to the wrong type and reading the error:
+Every JSX expression, such as `<h1>Hi</h1>`, `<Card />` or a fragment, has the same type, `JSX.Element`. You can prove it by assigning one to the wrong type and reading the error:
 
 ```console runnable
 $ cat > eltype.tsx <<'EOF'
@@ -76,23 +80,23 @@ $ tsc --jsx react-jsx --noEmit eltype.tsx
 eltype.tsx(2,7): error TS2322: Type 'Element' is not assignable to type 'number'.
 ```
 
-The compiler reports the type of `el` as `Element`. That is `JSX.Element`, printed with its short name. This is why a function that returns JSX is typed as returning `JSX.Element` (or, in React, `ReactElement`), and why you can store a piece of UI in a variable and pass it around: it is just a value of a known type.
+The error points at `(2,7)`, the name `n`, and reports the type of `el` as `Element`. That is `JSX.Element`, printed with its short name. This is why a function that returns JSX is typed as returning `JSX.Element`, or `ReactElement` in React. It is also why you can store a piece of UI in a variable and pass it around, because it is a value of a known type.
 
 ```quiz
 id: hjt-element-type
 question: "What is the type of the expression `<h1>Hello</h1>` in a `.tsx` file?"
 options:
-  - text: "`JSX.Element`: every JSX expression has this one type"
+  - text: "`JSX.Element`, because every JSX expression has this one type"
     correct: true
   - "`string`, because it renders to HTML text"
-  - "`HTMLHeadingElement`, the DOM type for an `h1`"
-  - "`any`, until it is rendered"
-explain: "A JSX expression's type is `JSX.Element`, taken from the `JSX` namespace. It is not the DOM element type and not a string. It is a description of an element the runtime will later turn into something real."
+  - "`HTMLHeadingElement`, because it is the DOM type for an `h1`"
+  - "`any`, because the type is not known until it is rendered"
+explain: "The type of a JSX expression is `JSX.Element`, taken from the `JSX` namespace. It is not the DOM element type and not a string. It describes an element that the runtime will later turn into something real."
 ```
 
-## JSX.IntrinsicElements: the catalogue of tags
+## JSX.IntrinsicElements: the catalog of tags
 
-The reason `<h1>` is allowed but `<notatag>` is not comes down to one interface: `JSX.IntrinsicElements`. It has a property for every lowercase tag the library knows, and each property's type is that tag's attributes. A tag that is not a property of it simply does not exist as far as the checker is concerned:
+The reason why `<h1>` is allowed but `<notatag>` is not comes down to one interface, `JSX.IntrinsicElements`. It has a property for every lowercase tag that the library knows, and the type of each property is the attributes of that tag. A tag that is not a property of it does not exist as far as the checker is concerned:
 
 ```console runnable
 $ cat > bad.tsx <<'EOF'
@@ -101,32 +105,33 @@ EOF
 
 $ tsc --jsx react-jsx --noEmit bad.tsx
 bad.tsx(1,15): error TS2339: Property 'notatag' does not exist on type 'JSX.IntrinsicElements'.
+bad.tsx(1,26): error TS2339: Property 'notatag' does not exist on type 'JSX.IntrinsicElements'.
 ```
 
-`TS2339` is the ordinary "property does not exist" error (the same one you get reading a missing property off any object), because that is literally what is happening: `notatag` is not a property of the `JSX.IntrinsicElements` interface. When you write `<div>`, the compiler finds `div` on that interface, reads its attribute type, and checks the attributes you passed against it. This is the whole mechanism, and the next lesson, on intrinsic versus component elements, builds directly on the lowercase-versus-uppercase rule it implies.
+The error appears twice, at `(1,15)` for the opening `<notatag>` and at `(1,26)` for the closing `</notatag>`. `TS2339` is the ordinary error for a missing property, the same one that you get when you read a missing property from any object. That is what is happening here, because `notatag` is not a property of the `JSX.IntrinsicElements` interface. When you write `<div>`, the compiler finds `div` on that interface, reads its attribute type and checks the attributes that you passed against it. That is the whole mechanism, and the next lesson, on intrinsic and component elements, builds on the rule about lowercase and uppercase names that follows from it.
 
 ## Which JSX namespace the compiler uses
 
-There is one subtlety worth knowing. There is not always a single global `JSX` namespace; under the automatic runtime the compiler finds the namespace through the **import source**. When `jsx` is `react-jsx`, the compiler reads `jsxImportSource`, `react` by default, and looks for the `JSX` namespace exported from that package's `jsx-runtime`. That is why the modern React types expose `React.JSX` rather than relying on one global: different parts of a program could, in principle, target different JSX libraries, each with its own namespace.
+There is not always a single global `JSX` namespace. Under the automatic runtime, the compiler finds the namespace through the *import source*. When `jsx` is `react-jsx`, the compiler reads `jsxImportSource`, which is `react` by default, and looks for the `JSX` namespace exported from the `jsx-runtime` of that package. That is why the React types expose `React.JSX` instead of relying on one global. Different parts of a program could target different JSX libraries, each with its own namespace.
 
-For the classic `react` mode the compiler instead looks for a global `JSX` namespace, which is why classic-mode code needed `import React` to bring that global into play. You rarely have to think about this (install the types, set the mode, and the right namespace is found), but it explains why the error messages talk about `JSX.IntrinsicElements` as though it were a fixed, well-known name: to the compiler, it is.
+In the classic `react` mode, the compiler looks for `JSX` inside the factory namespace, `React`, so it finds `React.JSX` through the `React` import, and it falls back to a global `JSX` only if there is one. The current React types declare no global `JSX`, which is why classic code without `import React` fails with `TS7026` as well as `TS2874`. You rarely have to think about this, because once you install the types and set the mode, the compiler finds the right namespace. It does explain why the error messages talk about `JSX.IntrinsicElements` as though it were a fixed, well-known name, because to the compiler it is one.
 
 ```quiz
 id: hjt-unknown-tag
 question: "Why is `<notatag>hi</notatag>` the error `TS2339: Property 'notatag' does not exist on type 'JSX.IntrinsicElements'`?"
 options:
-  - text: "Lowercase tags are looked up as properties of `JSX.IntrinsicElements`, and `notatag` is not one of them"
+  - text: "`notatag` is not a property of `JSX.IntrinsicElements`, because lowercase tags are looked up there"
     correct: true
-  - "`notatag` is a reserved word"
-  - "The tag is missing a `className` attribute"
-  - "JSX tags must be uppercase"
-explain: "`JSX.IntrinsicElements` is an interface whose properties are the known lowercase tags. A tag that is not a property of it produces the ordinary 'property does not exist' error, `TS2339`."
+  - "`notatag` is a reserved word, because JSX reserves unknown tags"
+  - "The tag is missing a `className` attribute, because every tag needs one"
+  - "The tag is lowercase, because JSX tags must be uppercase"
+explain: "`JSX.IntrinsicElements` is an interface whose properties are the known lowercase tags. A tag that is not a property of it produces the ordinary error for a missing property, `TS2339`."
 ```
 
 ```mistakes
-- **Thinking JSX is built into TypeScript.** It is not. The compiler reads everything about JSX from a namespace named `JSX`, supplied by a types package like `@types/react`. No types, no checking.
-- **Expecting a JSX element to be a DOM node type.** `<h1>` has type `JSX.Element`, not `HTMLHeadingElement`. The DOM type comes later, when the element is rendered; the JSX type describes the element before that.
-- **Reading `TS2339` on a tag as a syntax error.** It is a type error: the tag is not a property of `JSX.IntrinsicElements`. Either the tag is misspelled, or it is a component that should be capitalized.
+- **Thinking that JSX is built into TypeScript.** It is not. The compiler reads everything about JSX from a namespace named `JSX`, which a types package such as `@types/react` supplies. Without the types, there is no checking.
+- **Expecting a JSX element to have a DOM node type.** `<h1>` has type `JSX.Element`, not `HTMLHeadingElement`. The DOM type comes later, when the element is rendered, and the JSX type describes the element before that.
+- **Reading `TS2339` on a tag as a syntax error.** It is a type error, because the tag is not a property of `JSX.IntrinsicElements`. Either the tag is misspelled, or it is a component that should be capitalized.
 ```
 
 ## Practice
@@ -135,13 +140,15 @@ explain: "`JSX.IntrinsicElements` is an interface whose properties are the known
 id: hjt-intrinsic-attr
 title: Read an attribute type from the namespace
 goal: |
-  Work in `~/lab/jsx-and-tsx/typed`. Write `probe.ts` (a plain `.ts` file, no JSX in it) that declares a type alias `InputProps = React.JSX.IntrinsicElements["input"]` and a `const t: InputProps["type"]` assigned the string `"password"`. Confirm it type-checks: the `type` attribute of an `<input>` accepts that string.
+  Work in `~/lab/jsx-and-tsx/typed`. Write `probe.ts`, a plain `.ts` file with no JSX in it. Declare a type alias `InputProps = React.JSX.IntrinsicElements["input"]` and a `const t: InputProps["type"]` assigned the string `"password"`. It type-checks, because the `type` attribute of an `<input>` accepts that string.
+
+  One check runs `tsc --jsx react-jsx --noEmit probe.ts`, which must report no errors.
 setup: |
   mkdir -p /home/learner/lab/jsx-and-tsx/typed
   cd /home/learner/lab/jsx-and-tsx/typed && npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1
 hints:
   - 'Import the namespace with `import * as React from "react"`.'
-  - 'Index the interface by the tag name: `React.JSX.IntrinsicElements["input"]`.'
+  - 'Index the interface by the tag name, as in `React.JSX.IntrinsicElements["input"]`.'
   - 'Then index that by `"type"` to get the attribute type.'
 checks:
   - name: The attribute type resolves and type-checks
@@ -162,9 +169,9 @@ solution: |
 id: hjt-element-value
 title: Store an element in a typed variable
 goal: |
-  Still in `~/lab/jsx-and-tsx/typed`, write `store.tsx` that assigns a JSX element to a variable annotated `React.JSX.Element`, then logs its `typeof`. Because it is a plain object at runtime (React has not rendered it), compile with the automatic runtime and run the emitted JS.
+  Work in `~/lab/jsx-and-tsx/typed`. Write `store.tsx` that assigns a JSX element to a variable annotated `React.JSX.Element` and exports the variable. The lab installs only the React types, not React itself, so this task type-checks the file and does not run it.
 
-  The annotated assignment must type-check. (You do not need React installed to *run* it, just to type-check, so the check only confirms it compiles cleanly.)
+  One check runs `tsc --jsx react-jsx --noEmit store.tsx`, which must report no errors.
 setup: |
   mkdir -p /home/learner/lab/jsx-and-tsx/typed
   cd /home/learner/lab/jsx-and-tsx/typed && npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1

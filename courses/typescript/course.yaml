@@ -1170,7 +1170,7 @@ modules:
     lessons:
       - id: enabling-jsx
         title: "Enabling JSX"
-        objective: "Configure `jsx` and `.tsx`, and the emit modes."
+        objective: "Turn on JSX with the `jsx` option and `.tsx` files, and choose an emit mode."
       - id: how-jsx-is-typed
         title: "How JSX is typed"
         objective: "Explain the `JSX` namespace and `JSX.Element`."
@@ -1179,13 +1179,13 @@ modules:
         objective: "Separate intrinsic tags from component elements in the type system."
       - id: typing-props-and-children
         title: "Typing props and children"
-        objective: "Type an element's attributes and its children."
+        objective: "Type the props and the children of a component."
       - id: the-jsx-factory
         title: "The JSX factory"
-        objective: "Point JSX at a factory and runtime with `jsxImportSource`."
+        objective: "Point JSX at a factory with `jsxFactory` and at a runtime with `jsxImportSource`."
       - id: jsx-without-react
         title: "JSX without React"
-        objective: "Type-check JSX for a non-React library."
+        objective: "Type-check and run JSX with no React, using your own namespace and factory."
   - id: typing-react
     part: "In the browser and frameworks"
     title: "Typing React"
