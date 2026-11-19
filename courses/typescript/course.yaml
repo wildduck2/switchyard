@@ -1655,22 +1655,22 @@ modules:
     lessons:
       - id: the-compiler-api-surface
         title: "The compiler API surface"
-        objective: "Load the API, including the 7.1 split entry points, and create a `Program`."
+        objective: "Find the split entry points of TypeScript 7, load the classic API from `typescript6` and create a `Program`."
       - id: walking-the-ast
         title: "Walking the AST"
-        objective: "Visit the compiler's AST and read node kinds."
+        objective: "Walk the syntax tree of a file and read the kind of each node."
       - id: the-type-checker
         title: "The type checker"
         objective: "Ask the `TypeChecker` about symbols and types."
       - id: transformers
         title: "Transformers"
-        objective: "Write a transformer that rewrites the AST on emit."
+        objective: "Write a transformer that rewrites the AST, and print the result."
       - id: the-language-service
         title: "The language service"
-        objective: "Drive editor features through the language-service API."
+        objective: "Drive editor features, such as a hover and diagnostics, through the language service."
       - id: a-small-codemod
         title: "A small codemod"
-        objective: "Build a working codemod over a codebase."
+        objective: "Build a codemod that renames one function across a small project."
   - id: a-cli-tool
     part: "The hard builds"
     title: "A CLI tool"

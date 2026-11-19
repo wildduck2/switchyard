@@ -2,274 +2,276 @@ id: the-compiler-api-exam
 title: "Exam: [[the-compiler-api]]"
 intro: |
   Six lessons on driving the compiler as a library. On TypeScript 7 the
-  `typescript` package is a shim over the native Go binary: `import ts from
-  "typescript"` gives you a `version` and nothing else, `ts.createProgram` is
+  `typescript` package root is a shim over the native Go binary. `import ts
+  from "typescript"` gives you a `version`, and `ts.createProgram` is
   `undefined`. The native JavaScript API is split into `typescript/unstable/*`
-  entry points (`sync`, `ast`, `ast/factory`, `fs`), still settling for 7.1,
-  while the complete classic API ships as the `typescript6` package, which is
-  what this module imports. From there the toolkit is small and composable:
-  `createProgram` builds a whole compilation and reports syntactic and semantic
-  diagnostics; `createSourceFile` parses one string into an AST with no program
-  at all; `forEachChild` walks the tree and the `isX` type guards narrow each
-  node so you can read its fields; `getTypeChecker` answers `getTypeAtLocation`
-  and renders types with `typeToString`; a `TransformerFactory` rewrites the
-  tree with `ts.factory` and `visitEachChild`, and `createPrinter` turns it back
-  to text; the language service wraps the checker for editors, answering by
-  position and tracking file versions; and a codemod is all of that run over a
-  set of files.
+  entry points, such as `sync`, `ast` and `ast/factory`, whose names may still
+  change in a later release. The complete classic API ships as the
+  `typescript6` package, which is what this module imports.
 
-  The questions check that you know where the API lives on 7, how to walk and
-  type-check a tree, how a transform rebuilds and reprints code, and why a real
-  codemod splices text instead of printing the whole tree. The practical gives
-  you a sandbox: read a program's inferred types through the checker, and write
-  a codemod that renames an identifier across a file.
+  From there the toolkit is small, and the pieces fit together.
+
+  - `createProgram` builds a whole compilation and reports syntactic and
+    semantic diagnostics.
+  - `createSourceFile` parses one string into an AST with no program at all.
+  - `forEachChild` walks the tree, and the `isX` type guards narrow each node
+    so that you can read its fields.
+  - `getTypeChecker` answers `getTypeAtLocation` and renders types with
+    `typeToString`.
+  - A `TransformerFactory` rewrites the tree with `ts.factory` and
+    `visitEachChild`, and `createPrinter` turns it back into text.
+  - The language service wraps the checker for editors. It answers by
+    position and tracks the version of each file.
+  - A codemod is all of that run over a set of files.
+
+  The questions check that you know where the API lives on TypeScript 7, how
+  to walk and type-check a tree, how a transform rebuilds and prints code and
+  why a real codemod splices text instead of printing the whole tree. The
+  practical gives you a sandbox. You read the inferred types of a program
+  through the checker, then write a codemod that renames an identifier in a
+  file.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-ca-shim
-    question: "On TypeScript 7, `import ts from \"typescript\"` gives an object with `version` but `ts.createProgram` is `undefined`. Why?"
+    question: "On TypeScript 7, `import ts from \"typescript\"` gives an object with `version`, but `ts.createProgram` is `undefined`. Why?"
     options:
-      - text: "The native compiler is a Go binary, so the `typescript` package root is only a version shim; it no longer carries the JavaScript compiler API"
+      - text: "The native compiler is a Go binary, so the root of the `typescript` package is only a version shim, because it no longer carries the JavaScript compiler API"
         correct: true
-      - "The install is broken and needs reinstalling"
-      - "`createProgram` was renamed to `createProject` on the same package"
-      - "You must pass a flag to expose the API"
-    explain: "TypeScript 7's compiler is native code. The npm `typescript` package exposes `version` and `versionMajorMinor` and not the classic JS API; the API lives elsewhere."
+      - "The install is broken, because a clean install would bring `createProgram` back"
+      - "`createProgram` was renamed to `createProject` on the same package, because the native compiler works in projects"
+      - "The API is hidden behind a flag, because it is experimental"
+    explain: "The compiler of TypeScript 7 is native code. The root of the npm `typescript` package exposes `version` and `versionMajorMinor` and not the classic JavaScript API, which lives elsewhere."
   - id: e-ca-native-api
     question: "Where does TypeScript 7 expose its native JavaScript API?"
     options:
-      - text: "Under split entry points `typescript/unstable/*` (`sync`, `ast`, `ast/factory`, `fs`), the shape settling for 7.1"
+      - text: "Under the split entry points `typescript/unstable/*`, such as `sync`, `async`, `fs` and `ast`, because the native API is new and its names may still change"
         correct: true
-      - "On the `typescript` package root, same as before"
-      - "Only through the `tsc` command; there is no JS API at all"
-      - "In a separate `@typescript/api` package you must install"
-    explain: "The native API is split into `typescript/unstable/*` entry points. The `unstable` segment is literal: names may still move before 7.1 freezes them, so pin your version."
+      - "On the root of the `typescript` package, because nothing moved"
+      - "Nowhere, because the only way to reach the native compiler is the `tsc` command"
+      - "In a separate `@typescript/api` package, because the compiler package holds only the binary"
+    explain: "The `exports` map of the `typescript` package lists the entry points under `./unstable/`. The word `unstable` is literal, so names may still move in a later release. Pin the version that you build on."
   - id: e-ca-typescript6
-    question: "This module imports the compiler API from `typescript6`, not `typescript`. Why?"
+    question: "This module imports the compiler API from `typescript6` and not from `typescript`. Why?"
     options:
-      - text: "The 6.x line is the last JavaScript-based compiler and ships the complete classic API (`createProgram`, the checker, transformers) unchanged"
+      - text: "The 6.x line is the last compiler written in JavaScript, and it ships the complete classic API unchanged, because `createProgram`, the checker and the transformers all still live there"
         correct: true
-      - "`typescript6` is faster than `typescript`"
-      - "`typescript6` is the preview name for TypeScript 7"
-      - "The two packages are identical; the name is arbitrary"
-    explain: "The classic in-process API is complete in `typescript6`. Tools like typescript-eslint and ts-morph rely on it today for exactly this reason, and the sandbox installs it beside the native `typescript`."
+      - "`typescript6` is faster than `typescript`, because it skips the type check"
+      - "`typescript6` is the preview name of TypeScript 7, because the native compiler ships under it first"
+      - "The two packages are identical, because the name is only an alias"
+    explain: "The classic in-process API is complete in `typescript6`, and the sandbox installs it beside the native `typescript`. Its `createProgram` is a function, while the TypeScript 7 root has none."
   - id: e-ca-diagnostics
     question: "A `Program` reports `getSyntacticDiagnostics()` and `getSemanticDiagnostics()`. What is the difference?"
     options:
-      - text: "Syntactic diagnostics are parse errors (a missing brace); semantic diagnostics are type errors (a wrong argument)"
+      - text: "Syntactic diagnostics are parse errors, such as a missing brace, and semantic diagnostics are type errors, such as a wrong argument, because they come from the parser and the checker"
         correct: true
-      - "Syntactic are warnings; semantic are errors"
-      - "Syntactic cover your files; semantic cover the built-in lib files"
-      - "They are the same list returned twice"
-    explain: "The two phases of error-finding: parsing produces syntactic diagnostics, type-checking produces semantic ones. Both are empty for a valid program."
+      - "Syntactic diagnostics are warnings and semantic diagnostics are errors, because only type errors fail a build"
+      - "Syntactic diagnostics cover your files and semantic diagnostics cover the lib files, because the lib files are checked separately"
+      - "They are the same list returned twice, because both run the whole compiler"
+    explain: "Finding errors has two phases. Parsing produces syntactic diagnostics, and type checking produces semantic ones. Both lists are empty for a valid program."
   - id: e-ca-sourcefile-no-program
     question: "You want to read the shape of a single file with no type information. Which call do you reach for?"
     options:
-      - text: "`ts.createSourceFile(name, text, target, true)`: it parses one string into an AST with no `Program` needed"
+      - text: "`ts.createSourceFile(name, text, target, true)`, because it parses one string into an AST with no `Program`"
         correct: true
-      - "`ts.createProgram`, which is the only way to get a tree"
-      - "`ts.getTypeChecker`, then read the tree from it"
-      - "`ts.transpileModule`, then parse its output"
-    explain: "`createSourceFile` parses a string on its own, with no other files and no types. It is the right tool for reading or rewriting a single file's syntax."
+      - "`ts.createProgram`, because it is the only way to get a tree"
+      - "`ts.getTypeChecker`, because the tree hangs off the checker"
+      - "`ts.transpileModule`, because its output can be parsed again"
+    explain: "`createSourceFile` parses a string on its own, with no other files and no types. It is the right tool for reading or rewriting the syntax of a single file."
   - id: e-ca-foreachchild
-    question: "Your `forEachChild` callback only ever sees the top-level statements, not the nodes inside them. What is wrong?"
+    question: "Your `forEachChild` callback only ever sees the top-level statements and never the nodes inside them. What is wrong?"
     options:
-      - text: "`forEachChild` visits direct children only; you recurse by having the callback call `forEachChild` again on each node"
+      - text: "`forEachChild` visits the direct children only, because you recurse by having the callback call `forEachChild` again on each node"
         correct: true
-      - "`forEachChild` needs a `{ deep: true }` option"
-      - "You must call `getChildren` instead, which recurses automatically"
-      - "The tree was not parsed with types, so children are hidden"
-    explain: "`forEachChild` is one level deep. Depth-first traversal comes from the callback invoking `forEachChild` on each node it receives."
+      - "`forEachChild` needs a `{ deep: true }` option, because it is shallow by default"
+      - "You must call `getChildren` instead, because it recurses on its own"
+      - "The tree was parsed without types, because children are hidden until the checker runs"
+    explain: "`forEachChild` goes one level deep. A depth-first walk comes from the callback calling `forEachChild` on each node that it receives."
   - id: e-ca-guards
-    question: "Inside `if (ts.isClassDeclaration(node)) { ... }` you can read `node.name`, which is not on the general `ts.Node` type. Why?"
+    question: "Inside `if (ts.isClassDeclaration(node)) { ... }` you can read `node.name`, which is not a field of the general `ts.Node` type. Why?"
     options:
-      - text: "`isClassDeclaration` is a type guard (`node is ts.ClassDeclaration`), so the compiler narrows `node` inside the block to a type that has `name`"
+      - text: "`isClassDeclaration` is a type guard, `node is ts.ClassDeclaration`, because the compiler then narrows `node` inside the block to a type that has `name`"
         correct: true
-      - "`name` exists on every node; the guard is only cosmetic"
-      - "The guard copies `node` into a new typed variable"
-      - "`createSourceFile` adds `name` to all nodes"
-    explain: "The `isX` functions are type predicates. The boolean they return also narrows the node's type for the rest of the block, which is what makes the specific field readable."
+      - "`name` exists on every node, because the guard is only there for readability"
+      - "The guard copies `node` into a new typed variable, because narrowing needs a fresh variable"
+      - "`createSourceFile` adds `name` to every node, because the parser fills in names"
+    explain: "The `isX` functions are type predicates. The boolean that one returns also narrows the type of the node for the rest of the block, which is what makes the specific field readable."
   - id: e-ca-setparent
-    question: "You parsed with `createSourceFile(..., false)` and now `node.parent` is `undefined`. What controls that?"
+    question: "You parsed with `createSourceFile(..., false)`, and now `node.parent` is `undefined`. What controls that?"
     options:
-      - text: "The `setParentNodes` argument: pass `true` to get `parent` pointers, needed to walk up the tree or find an enclosing function"
+      - text: "The `setParentNodes` argument, because `true` sets the `parent` pointers that you need to walk up the tree or find an enclosing function"
         correct: true
-      - "`strict` mode in the compiler options"
-      - "Whether the file is a module or a script"
-      - "Whether you got the tree from a `Program` or `createSourceFile`"
-    explain: "`setParentNodes` controls whether each node's `parent` is set. Pass `true` whenever you will navigate upward; it costs a little memory and is almost always worth it."
+      - "The `strict` compiler option, because strict mode records parents"
+      - "Whether the file is a module or a script, because only modules have parents"
+      - "Whether the tree came from a `Program`, because `createSourceFile` never sets parents"
+    explain: "`setParentNodes` controls whether the `parent` of each node is set. Pass `true` whenever you will navigate upward. It costs a little memory and is almost always worth it."
   - id: e-ca-syntaxkind
-    question: "A probe shows `ts.SyntaxKind.CallExpression` is `214`. Should you compare `node.kind === 214` in your code?"
+    question: "A probe shows that `ts.SyntaxKind.CallExpression` is `214`. Should you write `node.kind === 214` in your code?"
     options:
-      - text: "No: the numbers are an implementation detail that shifts between versions; compare against `ts.SyntaxKind.CallExpression` by name, or use the guard"
+      - text: "No, because the numbers are an implementation detail that can differ between versions and compilers, so compare against `ts.SyntaxKind.CallExpression` or use the guard"
         correct: true
-      - "Yes: the numbers are fixed across all versions"
-      - "Yes: comparing the number is faster and recommended"
-      - "It does not matter; `node.kind` is a string, not a number"
-    explain: "`SyntaxKind` values are version-specific. Hard-coding `214` breaks on an upgrade. Compare by the named enum member or use the corresponding `isX` guard."
+      - "Yes, because the numbers are fixed across all versions"
+      - "Yes, because comparing a number is faster and is the recommended style"
+      - "It does not matter, because `node.kind` is a string and not a number"
+    explain: "`SyntaxKind` values are specific to a version. `Identifier` is `80` in TypeScript 6 and `79` in the native compiler. Compare by the named enum member or use the matching `isX` guard."
   - id: e-ca-checker-needs-program
-    question: "You parsed a file with `createSourceFile` and want the type of a variable, but `getTypeAtLocation` is unavailable. Why?"
+    question: "You parsed a file with `createSourceFile` and want the type of a variable in it, but there is no `getTypeAtLocation` to call. Why?"
     options:
-      - text: "The checker lives on a `Program`; a standalone `SourceFile` has no types. Build a `Program` and call `program.getTypeChecker()`"
+      - text: "The checker lives on a `Program`, because a standalone `SourceFile` has no type information, so you build a `Program` and call `program.getTypeChecker()`"
         correct: true
-      - "`getTypeAtLocation` was removed in TypeScript 6"
-      - "You must pass `{ types: true }` to `createSourceFile`"
-      - "Types are only available after emitting JavaScript"
-    explain: "Resolving a type can span the whole compilation, so types exist on a `Program`, not on a lone parsed file. Get the checker from the program."
+      - "`getTypeAtLocation` was removed in TypeScript 6, because `node.type` replaced it"
+      - "`createSourceFile` needs a `{ types: true }` option, because types are off by default"
+      - "Types exist only after you emit JavaScript, because emit runs the checker"
+    explain: "Resolving a type can span the whole compilation, so types exist on a `Program` and not on a lone parsed file. Get the checker from the program."
   - id: e-ca-literal
-    question: "The checker reports `const count: 42`, not `const count: number`. Why the literal type?"
+    question: "The checker reports `const count: 42` and not `const count: number`. Why the literal type?"
     options:
-      - text: "A `const` binding initialised to a literal keeps that literal type; `let count = 42` would widen to `number`"
+      - text: "A `const` binding initialized to a literal keeps that literal type, because it can never be reassigned, while `let count = 42` would widen to `number`"
         correct: true
-      - "`typeToString` prints the value, not the type"
-      - "`strict: true` turns every number into a literal type"
-      - "The checker could not resolve `number`"
-    explain: "`const` with a literal initialiser infers the literal type, the same narrowing an editor shows on hover. `let` widens to the base type."
+      - "`typeToString` prints the value, because it reads the initializer"
+      - "`strict: true` turns every number into a literal type, because strict mode narrows numbers"
+      - "The checker could not resolve `number`, because the lib files were missing"
+    explain: "A `const` with a literal initializer is inferred as the literal type, the same narrowing that an editor shows on hover. A `let` widens to the base type."
   - id: e-ca-symbol-vs-type
-    question: "In the checker's model, what is the difference between a symbol and a type?"
+    question: "In the model of the checker, what is the difference between a symbol and a type?"
     options:
-      - text: "A symbol is the named thing a reference points at (its declaration identity); a type describes a value's shape. The call `greet` and the declared `greet` share one symbol"
+      - text: "A symbol is the named thing that a reference points at, and a type describes the shape of a value, because the `greet` that you call and the `greet` that you declared share one symbol"
         correct: true
-      - "They are the same object under two method names"
-      - "A symbol describes shape; a type names the declaration"
-      - "A symbol only exists for variables, a type only for functions"
-    explain: "Symbols give names identity (the basis of go-to-definition and rename) while types describe shapes. `getSymbolAtLocation` and `getTypeAtLocation` return the two views."
+      - "They are the same object, because the two methods return one result"
+      - "A symbol describes a shape and a type names a declaration, because types come from declarations"
+      - "A symbol exists only for variables and a type only for functions, because functions have signatures"
+    explain: "Symbols give names an identity, which is the basis of go to definition and rename. Types describe shapes. `getSymbolAtLocation` and `getTypeAtLocation` return the two views."
   - id: e-ca-signature
-    question: "How do you get a function declaration's call signature as a readable string like `(name: string): string`?"
+    question: "How do you get the call signature of a function declaration as a readable string such as `(name: string): string`?"
     options:
-      - text: "`checker.getSignatureFromDeclaration(fn)` for the `Signature`, then `checker.signatureToString(sig)`"
+      - text: "`checker.getSignatureFromDeclaration(fn)` returns the `Signature`, and `checker.signatureToString(sig)` renders it, because the checker resolves the parameters and the return type"
         correct: true
-      - "`fn.signature.toString()`"
-      - "`checker.typeToString(fn)` directly on the declaration"
-      - "Read `fn.parameters` and `fn.type` and format them by hand"
-    explain: "`getSignatureFromDeclaration` resolves the parameters and return type into a `Signature`, and `signatureToString` renders it the way you would write it."
+      - "`fn.signature.toString()`, because every declaration carries its signature"
+      - "`checker.typeToString(fn)` on the declaration, because a declaration is a type"
+      - "Read `fn.parameters` and `fn.type` and format them by hand, because the checker has no signature method"
+    explain: "`getSignatureFromDeclaration` resolves the parameters and the return type into a `Signature`, and `signatureToString` renders it the way you would write it. That works even when the return type is inferred and `fn.type` is `undefined`."
   - id: e-ca-visiteachchild
-    question: "In a transformer's visitor, what does returning `ts.visitEachChild(node, visit, context)` for the non-matching case do?"
+    question: "In the visitor of a transformer, what does returning `ts.visitEachChild(node, visit, context)` for a node that does not match do?"
     options:
-      - text: "Keeps `node` but rebuilds its children with the visitor applied, carrying the rewrite down into the subtree"
+      - text: "It keeps `node` but rebuilds its children with the visitor applied, because that carries the rewrite down into the subtree"
         correct: true
-      - "Deletes the node's children"
-      - "Stops the traversal at `node`"
-      - "Converts `node` to text"
-    explain: "`visitEachChild` is the recursion for transforms. Omit it and the visitor never descends, so the transform only touches the root node."
+      - "It deletes the children of the node, because the visitor replaces them"
+      - "It stops the traversal at `node`, because the visitor is done with it"
+      - "It turns `node` into text, because the printer needs it"
+    explain: "`visitEachChild` is the recursion for transforms. Leave it out and the visitor never descends, so the transform touches only the root."
   - id: e-ca-factory
-    question: "To replace an identifier in a transform, why build the new node with `ts.factory.createIdentifier(\"sum\")` rather than mutating the old node or writing an object literal?"
+    question: "To replace an identifier in a transform, why build the new node with `ts.factory.createIdentifier(\"sum\")` instead of changing the old node or writing an object literal?"
     options:
-      - text: "Compiler nodes are treated as immutable, and the factory sets up the internal fields a hand-written object literal would miss"
+      - text: "Compiler nodes are treated as immutable, and the factory sets up internal fields that a hand-written object literal would miss, because the compiler relies on those fields"
         correct: true
-      - "`ts.factory` is only for performance; mutation also works"
-      - "Object literals are rejected by TypeScript's own type-checker only"
-      - "The factory renames the node in place without creating a new one"
-    explain: "You return a replacement rather than editing in place, and `ts.factory.createX` constructs nodes with the correct internal fields that `{ kind, text }` lacks."
+      - "`ts.factory` only makes it faster, because changing the node in place also works"
+      - "Only the type checker of TypeScript rejects object literals, because the runtime accepts them"
+      - "The factory renames the node in place, because it does not create a new one"
+    explain: "You return a replacement instead of editing in place, and `ts.factory.createX` builds nodes with the internal fields that `{ kind, text }` lacks."
   - id: e-ca-printer-reformats
-    question: "After a transform-and-print round trip, your two-space file came back four-space with semicolons added on untouched lines. Why?"
+    question: "After a round trip through a transform and the printer, your file with a two-space indent came back with a four-space indent and with semicolons on lines that you did not touch. Why?"
     options:
-      - text: "Whitespace is not part of the AST, so `printer.printFile` re-serialises the whole tree with its own formatting rules"
+      - text: "Whitespace is not part of the AST, so `printer.printFile` writes the whole tree with its own formatting rules, because the tree has no record of your spacing"
         correct: true
-      - "`createPrinter` has a bug fixed by `{ preserveFormat: true }`"
-      - "The transformer changed the indentation deliberately"
-      - "`ts.transform` reformats before running the visitor"
-    explain: "The printer builds text from the tree, and the tree holds no whitespace, so it formats everything itself. This is why formatting-preserving codemods splice text instead."
+      - "`createPrinter` has a bug, because a `{ preserveFormat: true }` option would fix it"
+      - "The transformer changed the indentation on purpose, because a visitor rewrites every node"
+      - "`ts.transform` reformats the file before it runs the visitor, because it parses the text again"
+    explain: "The printer builds text from the tree, and the tree holds no whitespace, so the printer formats everything itself. That is why codemods that keep the formatting splice text instead."
   - id: e-ca-transform-run
     question: "How do you run a `TransformerFactory` over a `SourceFile` and get the new tree back?"
     options:
-      - text: "`const result = ts.transform(sf, [factory])`, read `result.transformed[0]`, then call `result.dispose()`"
+      - text: "`const result = ts.transform(sf, [factory])`, then read `result.transformed[0]` and call `result.dispose()`, because `ts.transform` returns a `TransformationResult`"
         correct: true
-      - "`factory(sf)` directly, which returns the new file"
-      - "`sf.transform(factory)`"
-      - "`ts.createPrinter().transform(sf, factory)`"
-    explain: "`ts.transform` runs the list of transformers and returns a `TransformationResult`; `transformed[0]` is the new `SourceFile`, and `dispose()` releases its resources."
+      - "`factory(sf)`, because the factory returns the new file"
+      - "`sf.transform(factory)`, because a source file transforms itself"
+      - "`ts.createPrinter().transform(sf, factory)`, because the printer runs transforms"
+    explain: "`ts.transform` runs the list of transformers and returns a `TransformationResult`. `transformed[0]` is the new `SourceFile`, and `dispose()` releases its resources."
   - id: e-ca-langservice
-    question: "What does the language service give you that calling the `Program`/checker directly does not?"
+    question: "What does the language service give you that calling a `Program` and its checker directly does not?"
     options:
-      - text: "Position-based queries (hover, completions, diagnostics at a character offset) and version tracking that reuses unchanged files, so it stays fast on every edit"
+      - text: "Queries by position, such as a hover, completions or diagnostics at a character offset, and version tracking that reuses unchanged files, because an editor needs fast answers on every edit"
         correct: true
-      - "Access to types, which the raw checker cannot provide"
-      - "The ability to emit JavaScript, which the Program cannot"
-      - "Nothing; it is the same object renamed"
-    explain: "The service wraps the checker for editor use (answering by position and caching by file version), which is what makes per-keystroke queries affordable."
+      - "Access to types, because the raw checker cannot report them"
+      - "The ability to emit JavaScript, because a `Program` cannot emit"
+      - "Nothing, because it is the same object under a different name"
+    explain: "The service wraps the checker for editor use. It answers by position and caches by file version, which is what makes a query on every keystroke affordable."
   - id: e-ca-scriptversion
-    question: "Why must `getScriptVersion` return a different string when a file's text changes?"
+    question: "Why must `getScriptVersion` return a different string when the text of a file changes?"
     options:
-      - text: "The service compares versions to know what to reuse; if the version does not change after an edit, it serves answers against the old, stale snapshot"
+      - text: "The service compares versions to decide what to reuse, because with an unchanged version it answers against the old text"
         correct: true
-      - "The version is shown in the hover tooltip"
-      - "It is only used for logging"
-      - "It selects which TypeScript version to load"
-    explain: "Version strings drive the service's cache. A bumped version marks a file as changed and forces a reparse; a constant version makes the service answer from the stale text."
+      - "The version is shown in the hover tooltip, because editors display it"
+      - "It is used only for logging, because the service reads the text anyway"
+      - "It selects which TypeScript version to load, because the host picks the compiler"
+    explain: "Version strings drive the cache of the service. A new version marks a file as changed and makes the service parse it again. A constant version makes it answer from the stale text."
   - id: e-ca-defaultlib
-    question: "Your language service reports phantom errors. `toUpperCase` and `Array` are 'unknown'. Which host method did you likely get wrong?"
+    question: "Your language service reports phantom errors. `Property 'toUpperCase' does not exist on type '\"hello\"'`, and the global diagnostics say `Cannot find global type 'Array'`. Which host method most likely returns the wrong thing?"
     options:
-      - text: "`getDefaultLibFileName`: without it the service cannot load `lib.d.ts`, so the built-in types are missing"
+      - text: "`getDefaultLibFileName`, because a wrong path such as `\"lib.d.ts\"` instead of `ts.getDefaultLibFilePath(o)` leaves the service without the built-in declarations"
         correct: true
-      - "`getScriptFileNames`, which lists the wrong files"
-      - "`getCurrentDirectory`, which points at the wrong folder"
-      - "`readDirectory`, which the service never calls"
-    explain: "`getDefaultLibFileName` points the service at the built-in declaration files. Without them the global built-ins are undefined and every file fills with false errors."
+      - "`getScriptFileNames`, because a wrong file list hides the methods of strings"
+      - "`getCurrentDirectory`, because a wrong folder removes the global types"
+      - "`readDirectory`, because the service reads the lib files through it"
+    explain: "`getDefaultLibFileName` points the service at the built-in declaration files. With a wrong path the global built-ins are missing, and every file fills with false errors. Leaving the method out entirely fails differently, because the first query throws `host.getDefaultLibFileName is not a function`."
   - id: e-ca-codemod-vs-regex
     question: "Why is a codemod more correct than a regex for renaming the identifier `add` to `sum`?"
     options:
-      - text: "It works on the parsed tree, so it renames only the identifier `add`, not the substring in `address`, in a string, or in a comment"
+      - text: "It works on the parsed tree, so it renames the identifier `add` and not the text inside `address`, a string or a comment, because the parser knows which characters form an identifier"
         correct: true
-      - "Regexes cannot match the word `add`"
-      - "A codemod is faster to write than a regex"
-      - "A codemod edits files without reading them"
-    explain: "The codemod renames nodes the parser identified as the identifier. A regex matches text, so it also hits `address`, string contents, and comments, and cannot tell the import binding is the same symbol."
+      - "A regex cannot match the word `add`, because regexes have no word boundaries"
+      - "A codemod is faster to write than a regex, because the compiler does the work"
+      - "A codemod edits files without reading them, because it works on the tree"
+    explain: "The codemod renames nodes that the parser identified as identifiers. A regex matches text, so it also hits `address`, the contents of strings and comments. Matching by name is still not enough on its own, because the `add` method of a `Set` has the same name. Comparing symbols with the checker renames only the function that you mean."
   - id: e-ca-codemod-vs-codegen
-    question: "What distinguishes a codemod from codegen?"
+    question: "What separates a codemod from codegen?"
     options:
-      - text: "A codemod edits code that already exists, so it starts by parsing; codegen writes new code from a schema or spec. Both end in a printed tree"
+      - text: "A codemod edits code that already exists and starts by parsing it, and codegen writes new code from a schema or a spec, because the two start from different inputs"
         correct: true
-      - "A codemod generates code; codegen edits it"
-      - "They are the same thing under two names"
-      - "A codemod cannot write files; codegen can"
-    explain: "The difference is the input. A codemod parses existing source and rewrites it; codegen builds a tree from a schema with nothing to parse first."
+      - "A codemod generates code and codegen edits it, because the names are swapped"
+      - "They are the same thing, because both end in a printed tree"
+      - "A codemod cannot write files and codegen can, because a codemod only reports changes"
+    explain: "The difference is the input. A codemod parses existing source and rewrites it. Codegen builds a tree from a schema with nothing to parse first. Both can end in a printed tree."
   - id: e-ca-splice
-    question: "A shipping codemod avoids printing the whole tree. What does it do instead, and why?"
+    question: "A codemod that ships avoids printing the whole tree. What does it do instead, and why?"
     options:
-      - text: "It splices new text into only the changed node's span (using each node's start/end offsets) in the original source, keeping the diff minimal and reviewable"
+      - text: "It splices new text into the span of each changed node in the original source, using the start and end offsets of the node, because that keeps the diff small enough to review"
         correct: true
-      - "It prints the tree but runs a formatter afterwards to undo the changes"
-      - "It rewrites the file in a different language to avoid reformatting"
-      - "It edits the AST in place and never serialises"
-    explain: "Printing the tree reformats the whole file because whitespace is not in the AST. Replacing only the changed spans leaves every other byte untouched, so the diff shows just the real change."
+      - "It prints the tree and runs a formatter afterwards, because the formatter restores the original layout"
+      - "It rewrites the file in another language, because that avoids reformatting"
+      - "It edits the AST in place and never prints, because the AST is saved to disk"
+    explain: "Printing the tree reformats the whole file, because whitespace is not in the AST. Replacing only the changed spans leaves every other byte untouched, so the diff shows only the real change."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
     files from nothing. Both tasks import the classic compiler API from
-    `typescript6` and run with `tsx`. You will read a program's inferred types
-    through the checker, then write a codemod that renames an identifier across a
+    `typescript6` and run with `tsx`. You read the inferred types of a program
+    through the checker, then write a codemod that renames an identifier in a
     file and reports what it changed.
   tasks:
     - id: p-ca-checker-types
       title: Read inferred types through the checker
       goal: |
         Work in `~/lab/exam-compiler-api-checker`. Write `types.ts` that imports
-        `typescript6`, builds an in-memory `Program` from a single file
-        `config.ts` with these contents:
+        `typescript6` and builds a `Program` in memory from one file,
+        `config.ts`, whose contents are three lines,
+        `export const port = 8080`, `export const host = "local"` and
+        `export const opts = { tls: false }`.
 
-        ```
-        export const port = 8080
-        export const host = "local"
-        export const opts = { tls: false }
-        ```
+        Print one line for each `const`, in source order, as `name => type`,
+        where the type is what `typeToString` renders.
 
-        and prints, one line per `const` in source order, as `name => type`,
-        where the type is what `typeToString` renders. The output must be exactly:
-
-        ```
-        port => 8080
-        host => "local"
-        opts => { tls: boolean; }
-        ```
+        The first check looks for `getTypeChecker` in `types.ts` and the second
+        for `from "typescript6"`, and each expects `ok`. The third runs
+        `tsx types.ts` and expects three lines, `port => 8080`,
+        `host => "local"` and `opts => { tls: boolean; }`.
       folder: /home/learner/lab/exam-compiler-api-checker
       setup: |
         mkdir -p /home/learner/lab/exam-compiler-api-checker
       hints:
-        - 'Feed the file from memory: override `host.readFile` and `host.fileExists` on `ts.createCompilerHost({})`.'
+        - 'Serve the file from memory by overriding `host.readFile` and `host.fileExists` on `ts.createCompilerHost({})`.'
         - 'Get the checker with `program.getTypeChecker()` and the file with `program.getSourceFile("config.ts")`.'
-        - 'For each declaration in a `ts.isVariableStatement`: `checker.typeToString(checker.getTypeAtLocation(decl))`, name from `decl.name.getText()`.'
+        - 'For each declaration in a statement where `ts.isVariableStatement` is true, the type is `checker.typeToString(checker.getTypeAtLocation(decl))` and the name is `decl.name.getText()`.'
       checks:
         - name: It gets the checker from the program
           run: cd /home/learner/lab/exam-compiler-api-checker && grep -q 'getTypeChecker' types.ts && echo ok
@@ -318,21 +320,22 @@ practical:
     - id: p-ca-codemod-rename
       title: Write a codemod that renames an identifier
       goal: |
-        Work in `~/lab/exam-compiler-api-codemod`. The setup writes `src/temp.ts`.
-        Write `mod.ts` that renames every identifier `toCelsius` to `toC` in that
-        file: parse with `createSourceFile`, transform with a `ts.factory`
-        visitor, print with `createPrinter`, and write the file back only if it
-        changed, then print `rewrote src/temp.ts` followed by `changed: 1`.
+        Work in `~/lab/exam-compiler-api-codemod`. The setup writes
+        `src/temp.ts`, which declares `export function toCelsius(f: number)`
+        and calls it with `212`.
 
-        Running it must print exactly:
+        Write `mod.ts` that renames every identifier `toCelsius` to `toC` in
+        that file. Parse it with `createSourceFile`, transform it with a
+        visitor that builds the new name with `ts.factory`, print it with
+        `createPrinter` and write the file back only if it changed. Print
+        `rewrote src/temp.ts` for the rewritten file and `changed: ` with the
+        count at the end.
 
-        ```
-        rewrote src/temp.ts
-        changed: 1
-        ```
-
-        and afterwards `src/temp.ts` must contain `export function toC(` and the
-        call `toC(212)`.
+        The first check looks for `factory.createIdentifier` in `mod.ts` and
+        expects `ok`. The second writes `src/temp.ts` again, runs `tsx mod.ts`
+        and expects `rewrote src/temp.ts` and `changed: 1`. The last two
+        checks expect `ok` when `src/temp.ts` contains `export function toC(`
+        and the call `toC(212)`.
       folder: /home/learner/lab/exam-compiler-api-codemod
       setup: |
         mkdir -p /home/learner/lab/exam-compiler-api-codemod/src
@@ -341,9 +344,9 @@ practical:
         export const c = toCelsius(212)
         EOF
       hints:
-        - 'The visitor: `if (ts.isIdentifier(node) && node.text === "toCelsius") return ts.factory.createIdentifier("toC")`, else `ts.visitEachChild(node, visit, context)`.'
-        - 'Read with `ts.sys.readFile`, parse, `ts.transform`, `ts.createPrinter().printFile(result.transformed[0])`, and write back with `ts.sys.writeFile` only when the output differs from the input.'
-        - 'Count the one rewrite and print `changed: <count>` at the end.'
+        - 'In the visitor, `if (ts.isIdentifier(node) && node.text === "toCelsius") return ts.factory.createIdentifier("toC")` replaces the name, and every other node returns `ts.visitEachChild(node, visit, context)`.'
+        - 'Read the file with `ts.sys.readFile`, parse it, run `ts.transform` and print with `ts.createPrinter().printFile(result.transformed[0])`. Write it back with `ts.sys.writeFile` only when it changed. The file contains `toCelsius`, so comparing the printed output with the original text works here.'
+        - 'Count the rewrite and print `changed: ` with the count at the end.'
       checks:
         - name: It builds the new name with the factory
           run: cd /home/learner/lab/exam-compiler-api-codemod && grep -q 'factory.createIdentifier' mod.ts && echo ok
