@@ -1,39 +1,39 @@
 ---
 id: emitting-types
 title: "Emitting types"
-summary: "A published package carries not just JavaScript but the `.d.ts` declarations its consumers type-check against, and this lesson is about producing them well. It emits a declaration with a declaration map so an editor can jump from a consumer straight into your source, emits types alone with `emitDeclarationOnly` when a bundler is handling the JavaScript, and turns on `isolatedDeclarations`, the TypeScript 5.5-and-later mode that forces explicit types on every export so declarations can be produced file-by-file without whole-program inference. It closes on why the many `.d.ts` files `tsc` emits are sometimes rolled into one, and which tool does it."
+summary: "A published package carries the JavaScript and also the `.d.ts` declarations that other projects type-check against, and this lesson is about producing them well. It emits a declaration with a declaration map, so that an editor can jump from code that uses the package into your source. It emits types alone with `emitDeclarationOnly` when a bundler handles the JavaScript. It turns on `isolatedDeclarations`, the mode from TypeScript 5.5 that requires explicit types on exports, so that declarations can be produced one file at a time without inference across the program. It ends on why the many `.d.ts` files that `tsc` emits are sometimes rolled into one, and which tools do it."
 minutes: 25
 objectives:
   - "Emit `.d.ts` declarations and a `.d.ts.map` for go-to-definition"
-  - "Emit types alone with `emitDeclarationOnly` when a bundler makes the JS"
+  - "Emit types alone with `emitDeclarationOnly` when a bundler makes the JavaScript"
   - "Require explicit export types with `isolatedDeclarations`"
   - "Read the `isolatedDeclarations` error and fix it with an annotation"
   - "Know why declarations get bundled into one file, and what does it"
 sources:
-  - title: "TSConfig reference: declarationMap"
+  - title: "TSConfig Reference: declarationMap"
     url: https://www.typescriptlang.org/tsconfig/#declarationMap
-  - title: "TSConfig reference: emitDeclarationOnly"
+  - title: "TSConfig Reference: emitDeclarationOnly"
     url: https://www.typescriptlang.org/tsconfig/#emitDeclarationOnly
-  - title: "TSConfig reference: isolatedDeclarations"
+  - title: "TSConfig Reference: isolatedDeclarations"
     url: https://www.typescriptlang.org/tsconfig/#isolatedDeclarations
 resources:
-  - title: "TypeScript 5.5 release notes: Isolated Declarations"
+  - title: "TypeScript 5.5 Release Notes: Isolated Declarations"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-5.html#isolated-declarations
     kind: reference
-    note: "Why isolated declarations exist: with explicit export types, a `.d.ts` can be produced from one file alone, so external tools can emit declarations in parallel and far faster than whole-program inference."
+    note: "Why isolated declarations exist. With explicit export types, a `.d.ts` can be produced from one file alone, so other tools can emit declarations in parallel and much faster than inference across the whole program."
   - title: "API Extractor"
     url: https://api-extractor.com/
     kind: tool
-    note: "The Microsoft tool that rolls many emitted `.d.ts` files into a single public declaration file and reports on your package's API surface. One answer to the declaration-bundling problem at the end of this lesson."
+    note: "The Microsoft tool that rolls many emitted `.d.ts` files into a single public declaration file and reports on the public API of your package. It is one answer to the problem of bundling declarations at the end of this lesson."
 ---
 
 ## Types are part of the build
 
-Compiling a package produces two payloads, and the previous lessons concentrated on the first: the `.js` a runtime executes. The second is the `.d.ts` **declaration** a consumer's compiler reads to type-check their use of your package. [[the-project-layout]] turned declaration emit on with `"declaration": true` and read the result. This lesson goes further: a declaration map for better editor navigation, declarations without JavaScript, and a mode that makes declaration emit fast and local.
+Compiling a package produces two kinds of output, and the previous lessons covered the first, the `.js` that a runtime executes. The second is the `.d.ts` declaration file, which the compiler of a project that installs your package reads to type-check its use of your code. [[the-project-layout]] turned on declaration output with `"declaration": true` and read the result. This lesson goes further, with a declaration map for better navigation in an editor, declarations without JavaScript and a mode that makes declaration output fast and local.
 
-## A declaration map for go-to-definition
+## A declaration map for go to definition
 
-By default, when a consumer in their editor does "go to definition" on one of your functions, they land in your `.d.ts`: the signature, with no body. A **declaration map** fixes that. `"declarationMap": true` emits a `.d.ts.map` beside each `.d.ts`, linking the declaration back to the original `.ts`. With the map (and your source) shipped, go-to-definition jumps all the way into the real code:
+By default, when someone runs go to definition in their editor on one of your functions, they land in your `.d.ts`, which holds the signature with no body. A *declaration map* fixes that. `"declarationMap": true` emits a `.d.ts.map` beside each `.d.ts`, which links the declaration back to the original `.ts`. When you ship the map and your source, go to definition jumps into the real code.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/types/src
@@ -68,7 +68,7 @@ index.d.ts.map
 index.js
 ```
 
-Three files now, where declaration emit alone gave two. Read the declaration and its map:
+The commands print nothing until `ls dist`. It lists three files, where `declaration` alone gave two. `index.d.ts` is the declaration, `index.d.ts.map` is its map and `index.js` is the JavaScript. Read the declaration and its map.
 
 ```console runnable
 $ cat dist/index.d.ts
@@ -81,23 +81,32 @@ $ cat dist/index.d.ts.map
 {"version":3,"file":"index.d.ts","sourceRoot":"","sources":["../src/index.ts"],"names":[],"mappings":"AAAA,wBAAgB,IAAI,CAAC,KAAK,EAAE,MAAM,EAAE,MAAM,EAAE,MAAM,GAAG,MAAM,CAE1D"}
 ```
 
-The `.d.ts` ends with a `sourceMappingURL` comment pointing at the map, and the map's `sources` field points back at `../src/index.ts`. For this to help a consumer, their installed package has to include the `src` the map refers to, so a package that ships declaration maps also ships its source. A library does this to make itself pleasant to explore; an app that keeps its code private leaves declaration maps off.
+The `.d.ts` holds the signature of `area` with the `declare` keyword, which marks a declaration with no body. It ends with a `sourceMappingURL` comment that points at the map. The map is one line of JSON with these fields:
+
+- `"version":3` is the version of the source map format.
+- `"file":"index.d.ts"` names the file that the map belongs to.
+- `"sourceRoot":""` is a prefix for the source paths, empty here.
+- `"sources":["../src/index.ts"]` points back at the original source, relative to the map.
+- `"names":[]` would list renamed identifiers, and there are none.
+- `"mappings"` encodes which position in the `.d.ts` came from which position in the source.
+
+For this to help someone, the installed package has to include the `src` that the map refers to, so a package that ships declaration maps also ships its source. A library does this to make itself easy to explore. An app that keeps its code private leaves declaration maps off.
 
 ```quiz
 id: emit-declarationmap
-question: "What does `declarationMap: true` give a consumer of your package?"
+question: "What does `declarationMap: true` give a project that installs your package?"
 options:
-  - text: "Go-to-definition that lands in your original `.ts` source instead of the `.d.ts` signature, if you also ship the source"
+  - text: "Go to definition that lands in your original `.ts` source instead of the `.d.ts` signature, because the map links each declaration to its source, if you also ship the source"
     correct: true
-  - "Smaller declaration files"
-  - "Runtime source maps for debugging the JavaScript"
-  - "Automatic bundling of all declarations into one file"
-explain: "A declaration map (`.d.ts.map`) links each declaration back to the source it came from, so an editor's go-to-definition reaches the real code. It only works if the referenced source ships with the package. Runtime debugging is what an ordinary `.js.map` is for. A different map."
+  - "Smaller declaration files, because the map replaces part of the `.d.ts`"
+  - "Runtime source maps for debugging the JavaScript, because the map covers the `.js`"
+  - "One bundled declaration file, because the map merges the `.d.ts` files"
+explain: "A declaration map, the `.d.ts.map` file, links each declaration back to the source that it came from, so go to definition in an editor reaches the real code. It works only if the source ships with the package. Runtime debugging uses a different map, the ordinary `.js.map`."
 ```
 
 ## Types without JavaScript
 
-When a bundler like esbuild is producing your JavaScript, you do not want `tsc` emitting `.js` too. You only want it for the declarations esbuild cannot make. `emitDeclarationOnly` runs the declaration emit and skips the JavaScript entirely:
+When a bundler like esbuild produces your JavaScript, you do not want `tsc` to emit `.js` too. You want it only for the declarations, which esbuild cannot make. `emitDeclarationOnly` runs the declaration output and skips the JavaScript.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/declonly/src
@@ -131,13 +140,13 @@ $ ls dist
 index.d.ts
 ```
 
-Only `index.d.ts`, no `.js`. This is the other half of the bundler pipeline: esbuild builds the runnable code, and `tsc --emitDeclarationOnly` produces the types to ship alongside it. The bundler is fast but makes no declarations; `tsc` makes the declarations. Each tool does the part it is good at.
+The commands print nothing until `ls dist`, which lists only `index.d.ts`, with no `.js`. This is the other half of the bundler pipeline. esbuild builds the code that runs, and `tsc` with `emitDeclarationOnly` produces the types to ship next to it. The bundler is fast but makes no declarations, so `tsc` makes them. Each tool does the part that it is good at.
 
-## isolatedDeclarations: explicit types at the border
+## isolatedDeclarations, explicit types at the border
 
-Emitting a `.d.ts` normally requires the full type-checker: to write down the type of an export whose type you left implicit, `tsc` has to infer it, and that inference can reach across many files. That is accurate but slow, and it means no other tool can produce your declarations without reimplementing the whole checker.
+Emitting a `.d.ts` normally needs the full type checker. To write down the type of an export whose type you left out, `tsc` has to infer it, and that inference can reach across many files. That is accurate but slow, and it means that no other tool can produce your declarations without rebuilding the whole checker.
 
-`isolatedDeclarations` (from TypeScript 5.5, and on by choice in TypeScript 7) changes the deal. It requires every exported declaration to state its types explicitly, so a `.d.ts` can be produced from **one file alone**, with no cross-file inference. The payoff is speed and portability: external build tools can emit declarations in parallel. The cost is that the compiler now rejects an export whose type it would have had to infer:
+`isolatedDeclarations` changes the deal. It arrived in TypeScript 5.5, and it is still off unless you turn it on, in TypeScript 7 too. It requires exported declarations to state their types, so that a `.d.ts` can be produced from one file alone, with no inference. The payoff is speed and portability, because other build tools can emit declarations in parallel. Simple cases still pass, such as `export const VERSION = "1.0.0"`, whose type a tool can read from the literal. The cost is that the compiler now rejects an export whose type it would have to infer.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/isodecl/src
@@ -169,7 +178,7 @@ $ tsc -p .
 src/index.ts(2,10): error TS9013: Expression type can't be inferred with --isolatedDeclarations.
 ```
 
-The function has a parameter type but no **return** type, so the declaration would need the compiler to infer what `makeTag` returns, exactly what `isolatedDeclarations` forbids. The fix is to say it: annotate the return type, and the border of the module is now fully explicit.
+`tsc` reports `TS9013` at line 2, column 10, where the expression `prefix.toUpperCase() + "-tag"` starts. The function has a parameter type but no return type, so the declaration would need the compiler to infer the type of the returned expression. `isolatedDeclarations` forbids that. The fix is to write the type down. Annotate the return type, and the border of the module is fully explicit.
 
 ```console runnable
 $ cat > src/index.ts <<'EOF'
@@ -184,31 +193,31 @@ $ cat dist/index.d.ts
 export declare function makeTag(prefix: string): string;
 ```
 
-Clean, and the declaration is exactly the signature you wrote. The discipline `isolatedDeclarations` imposes (explicit types on everything a module exports) is good practice for a public API anyway, which is why it pairs naturally with publishing. [[the-native-compiler-and-migration]] returns to why fast, local declaration emit matters at scale.
+The `cat` and `tsc` commands print nothing, because the build is clean now. The declaration is the signature that you wrote. The habit that `isolatedDeclarations` enforces, explicit types on what a module exports, is good practice for a public API anyway, which is why it pairs well with publishing. [[the-native-compiler-and-migration]] covers why fast, local declaration output matters at scale.
 
 ```quiz
 id: emit-isolated
 question: "With `isolatedDeclarations` on, `tsc` rejects an exported function that has typed parameters but no return type. Why?"
 options:
-  - text: "The declaration would need the compiler to infer the return type, and isolated declarations forbid cross-file inference, so exports must state their types"
+  - text: "Exports must state their types, because the declaration would need the compiler to infer the return type, and isolated declarations must be written from one file without inference"
     correct: true
-  - "The function body has a runtime bug"
-  - "Return types are never allowed to be inferred in TypeScript"
-  - "`isolatedDeclarations` disables declaration emit entirely"
-explain: "Isolated declarations require that a `.d.ts` be producible from one file without inference, so every export must declare its types explicitly. An inferred return type breaks that guarantee, so the compiler asks you to annotate it."
+  - "The function body has a runtime bug, because the compiler found one"
+  - "TypeScript never infers return types, because every function needs one"
+  - "Declaration output is off, because `isolatedDeclarations` disables it"
+explain: "Isolated declarations require that a tool can write the `.d.ts` from one file without inference, so exports must declare their types. An inferred return type breaks that guarantee, so the compiler asks you to annotate it."
 ```
 
 ## Why declarations get bundled
 
-`tsc` emits one `.d.ts` per source file, mirroring your modules, just as it does for `.js`. For a package with many internal files, that is a sprawl of declaration files, most of them internal detail a consumer should not see. The same instinct that bundles JavaScript applies to types: roll the public declarations into a **single** `.d.ts` that presents one clean API surface.
+`tsc` emits one `.d.ts` for each source file, mirroring your modules, as it does for `.js`. A package with many internal files gets a sprawl of declaration files, and most of them are internal detail that other projects should not see. The reason to bundle JavaScript applies to types too. You roll the public declarations into a single `.d.ts` that presents one clean API.
 
-`tsc` itself does not do this: bundling declarations, like bundling code, is a separate tool's job. The common ones are **API Extractor**, which also reports on your public API, **`rollup-plugin-dts`**, and **tsup**'s `--dts` flag (which wraps exactly this). You emit per-file declarations with `tsc`, then one of these flattens them into the single file your `types` field points at. Authoring those declarations well (what belongs in the public surface, how to model it) is the subject of [[declaration-files]], and shipping them is part of [[publishing-a-package]].
+`tsc` itself does not do this, because bundling declarations, like bundling code, is the job of a separate tool. The common ones are API Extractor, which also reports on your public API, and `rollup-plugin-dts`. tsup builds the same bundle with its `--dts` flag, which uses `rollup-plugin-dts`, and its successor tsdown has a similar option. You emit declarations for each file with `tsc`, and then one of these tools flattens them into the single file that your `types` field points at. [[declaration-files]] covers how to write those declarations well, such as what belongs in the public API and how to model it, and [[publishing-a-package]] covers shipping them.
 
 ```mistakes
-- **Shipping declaration maps without the source.** A `.d.ts.map` points at `src` files. If the package does not include them, go-to-definition lands nowhere. Ship the source, or leave `declarationMap` off.
-- **Letting `tsc` emit `.js` when a bundler already does.** Two tools writing the runtime code means duplicated, possibly conflicting output. Use `emitDeclarationOnly` so `tsc` produces only the types.
-- **Fighting `isolatedDeclarations` by turning it off.** The errors mark exactly the exports whose types you left implicit. Annotating them is the point: it makes your public API explicit and declaration emit fast.
-- **Publishing dozens of internal `.d.ts` files.** Consumers then import types that were never meant to be public. Bundle the declarations into one entry with API Extractor, `rollup-plugin-dts`, or tsup.
+- **Shipping declaration maps without the source.** A `.d.ts.map` points at `src` files. If the package does not include them, go to definition lands nowhere. Ship the source, or leave `declarationMap` off.
+- **Letting `tsc` emit `.js` when a bundler already does.** Two tools that write the runtime code mean duplicated output that can conflict. Use `emitDeclarationOnly`, so that `tsc` produces only the types.
+- **Fighting `isolatedDeclarations` by turning it off.** The errors mark the exports whose types you left out. Annotating them is the point, because it makes your public API explicit and declaration output fast.
+- **Publishing dozens of internal `.d.ts` files.** Other projects then import types that were never meant to be public. Bundle the declarations into one entry with API Extractor, `rollup-plugin-dts` or tsup.
 ```
 
 ## Practice
@@ -217,9 +226,9 @@ explain: "Isolated declarations require that a `.d.ts` be producible from one fi
 id: emit-decl-and-map
 title: Emit a declaration and its map
 goal: |
-  Work in `~/lab/building-and-bundling/task-types`. Put `export function volume(w: number, h: number, d: number): number` (returns the product) in `src/index.ts`. Write a `tsconfig.json` that turns on both `declaration` and `declarationMap`, with `rootDir` `src` and `outDir` `dist`. Build with `tsc -p .`.
+  Work in `~/lab/building-and-bundling/task-types`. Put `export function volume(w: number, h: number, d: number): number` in `src/index.ts`, and make it return the product of the three numbers. Write a `tsconfig.json` that turns on both `declaration` and `declarationMap`, with `rootDir` set to `src` and `outDir` set to `dist`. Build with `tsc -p .`.
 
-  After the build, `dist` must contain the `.js`, the `.d.ts`, and the `.d.ts.map`. Confirm the map is there:
+  One check builds and tests that `dist/index.d.ts` exists, and prints `ok`. Another looks for `function volume` in the declaration and prints `ok`. A third tests that `dist/index.d.ts.map` exists, and must print exactly:
 
   ```
   has-map
@@ -269,9 +278,9 @@ solution: |
 id: emit-isolated-fix
 title: Satisfy isolatedDeclarations
 goal: |
-  Work in `~/lab/building-and-bundling/task-iso`. Write `src/index.ts` that exports `function label(n: number)` returning `"#" + n`, deliberately without a return type. Write a `tsconfig.json` with `declaration` and `isolatedDeclarations` on, build, and watch it fail. Then add the return type `string` and build clean.
+  Work in `~/lab/building-and-bundling/task-iso`. Write a `src/index.ts` that exports `function label(n: number)`, which returns `"#" + n`, on purpose without a return type. Write a `tsconfig.json` with `declaration` and `isolatedDeclarations` on, build and watch it fail. Then add the return type `string` and build again, with no errors.
 
-  The final clean build must emit a declaration whose signature includes the return type:
+  One check runs `tsc -p .` and must print `ok`. Another looks for `label(n: number): string` in `dist/index.d.ts`, and must print exactly:
 
   ```
   iso-clean

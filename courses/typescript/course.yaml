@@ -1328,26 +1328,26 @@ modules:
   - id: building-and-bundling
     part: "Engineering a real project"
     title: "Building and bundling"
-    outcome: "Produce JavaScript and declarations with the right tool, including dual ESM and CJS."
+    outcome: "Produce JavaScript and declarations with the right tool, including a dual ESM and CJS build."
     lessons:
       - id: tsc-as-a-build
         title: "tsc as a build"
-        objective: "Build with `tsc`, and the native `tsc` in TypeScript 7."
+        objective: "Build with `tsc`, and know what the native compiler of TypeScript 7 changed."
       - id: bundlers
         title: "Bundlers"
-        objective: "Bundle with esbuild, tsup or Rollup, and when a bundler beats `tsc`."
+        objective: "Bundle with esbuild, know when a bundler beats `tsc`, and know where tsup and Rollup fit."
       - id: dual-esm-and-cjs
         title: "Dual ESM and CJS"
         objective: "Ship both module formats from one source."
       - id: emitting-types
         title: "Emitting types"
-        objective: "Emit and bundle `.d.ts` for consumers."
+        objective: "Emit `.d.ts` files for the projects that use your package, and bundle them."
       - id: source-maps
         title: "Source maps"
         objective: "Generate source maps and ship them responsibly."
       - id: build-performance
         title: "Build performance"
-        objective: "Speed up builds with incremental builds and the native compiler."
+        objective: "Speed up builds with an incremental cache, `skipLibCheck` and the native compiler."
   - id: project-references-and-monorepos
     part: "Engineering a real project"
     title: "Project references and monorepos"
