@@ -1420,14 +1420,14 @@ modules:
   - id: runtime-validation
     part: "Engineering a real project"
     title: "Runtime validation"
-    outcome: "Validate data crossing your program's boundary, and connect it to static types."
+    outcome: "Validate data that crosses the boundary of your program, and connect it to static types."
     lessons:
       - id: why-types-are-not-enough
         title: "Why types are not enough"
         objective: "See why static types cannot check `JSON.parse` or a network response."
       - id: parse-dont-validate
         title: "Parse, don't validate"
-        objective: "Adopt parse-don't-validate to narrow `unknown` at the edge."
+        objective: "Parse instead of validate, to narrow `unknown` at the edge."
       - id: using-a-schema-library
         title: "Using a schema library"
         objective: "Validate with Zod, and infer static types from a schema."
