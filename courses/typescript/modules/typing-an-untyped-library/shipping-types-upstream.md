@@ -1,44 +1,44 @@
 ---
 id: shipping-types-upstream
 title: "Shipping types upstream"
-summary: "A local `.d.ts` fixes the problem for you; shipping types upstream fixes it for everyone. For a package you author, you generate the declarations from your TypeScript source with `--declaration` and point `package.json`'s `types` field at the result, so consumers resolve the types with no `@types` install at all. For a package you do not own, you add a declaration to DefinitelyTyped, which publishes it as `@types/<name>`. This lesson emits a real `.d.ts` from source, wires up a package whose types resolve from its `types` field, and walks the DefinitelyTyped contribution."
+summary: "A local `.d.ts` fixes the problem for you, and shipping types upstream fixes it for everyone. For a package that you write, you generate the declarations from your TypeScript source with `--declaration` and point the `types` field of `package.json` at the result, so users get the types with no `@types` install. For a package that you do not own, you add a declaration to DefinitelyTyped, which publishes it as `@types/<name>`. This lesson emits a real `.d.ts` from source, builds a package whose types load through its `types` field, and walks through a DefinitelyTyped contribution."
 minutes: 26
 objectives:
   - "Generate a `.d.ts` from TypeScript source with `--declaration --emitDeclarationOnly`"
-  - "Point a package's `types` field at its bundled declaration file"
-  - "Confirm a consumer resolves bundled types with no `@types` package"
-  - "Describe the DefinitelyTyped contribution flow for a package you do not own"
+  - "Point the `types` field of a package at its bundled declaration file"
+  - "Confirm that an importing file finds bundled types with no `@types` package"
+  - "Describe how to contribute types to DefinitelyTyped for a package that you do not own"
   - "Choose between bundling types and contributing to DefinitelyTyped"
 sources:
-  - title: "TypeScript Handbook: Publishing declaration files"
+  - title: "TypeScript Handbook: Publishing"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/publishing.html
-  - title: "TSConfig reference: declaration"
+  - title: "TSConfig Reference: declaration"
     url: https://www.typescriptlang.org/tsconfig/#declaration
-  - title: "DefinitelyTyped repository"
+  - title: "GitHub: DefinitelyTyped"
     url: https://github.com/DefinitelyTyped/DefinitelyTyped
 resources:
-  - title: "TSConfig reference: emitDeclarationOnly"
+  - title: "TSConfig Reference: emitDeclarationOnly"
     url: https://www.typescriptlang.org/tsconfig/#emitDeclarationOnly
     kind: reference
-    note: "Emit the `.d.ts` files without the `.js`, exactly what you want when a bundler builds your JavaScript and you only need the compiler for types."
-  - title: "npm docs: package.json"
-    url: https://docs.npmjs.com/cli/v10/configuring-npm/package-json
+    note: "Emits the `.d.ts` files without the `.js`, which is what you want when a bundler builds your JavaScript and you need the compiler only for types."
+  - title: "npm Docs: package.json"
+    url: https://docs.npmjs.com/cli/configuring-npm/package-json/
     kind: docs
-    note: "The manifest fields that matter for shipping types (`types`/`typings`, `main`, `exports`) and how a published package declares where its declarations live."
+    note: "The fields that matter for shipping types, such as `types`, `main` and `exports`, and how a published package says where its declarations live."
 ---
 
-## Two ways to give consumers types
+## Two ways to give users types
 
-There are two durable fixes for an untyped dependency, both better than a local `.d.ts` that only you benefit from:
+There are two lasting fixes for an untyped dependency, and both are better than a local `.d.ts` that helps only you:
 
-- **Bundle the types in the package**: when you author it, or can send a pull request. The package ships its own `.d.ts` and declares where it is, so every consumer gets types with no extra install.
-- **Contribute to DefinitelyTyped**: when it is someone else's package and bundling is not an option. You add a declaration to the DefinitelyTyped repository, and it is published as `@types/<name>` for everyone.
+- Bundle the types in the package when you write it or can send a pull request. The package ships its own `.d.ts` and says where it is, so every user gets types with no extra install.
+- Contribute to DefinitelyTyped when the package belongs to someone else and bundling is not an option. You add a declaration to the DefinitelyTyped repository, and it is published as `@types/<name>` for everyone.
 
-The first is the modern default and the one to prefer. The second is how the enormous back catalogue of untyped npm packages got typed.
+The first is the modern default and the one to prefer. The second is how the large back catalog of untyped npm packages got its types.
 
 ## Generating the declaration from source
 
-If your package is written in TypeScript, you do not hand-write its `.d.ts`. The compiler generates it. `--declaration` turns on declaration emit, and `--emitDeclarationOnly` writes just the `.d.ts`, leaving the `.js` to your bundler or a separate build:
+If your package is written in TypeScript, you do not write its `.d.ts` by hand, because the compiler generates it. `--declaration` turns on declaration emit, and `--emitDeclarationOnly` writes only the `.d.ts` and leaves the `.js` to your bundler or a separate build:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-an-untyped-library/shipping
@@ -57,23 +57,23 @@ $ cat shape.d.ts
 export declare function area(r: number): number;
 ```
 
-The generated `shape.d.ts` is the public signature with the body stripped: `export declare function area(r: number): number;`. It stays in lockstep with the source because it *is* the source, minus implementation. This is the whole advantage of authoring in TypeScript: the types ship for free and can never drift from the code, unlike a hand-written declaration you must remember to update.
+The generated `shape.d.ts` is the public signature with the body removed. `tsc` adds `declare` and a closing semicolon, and the parameter and return types come from the source. The file always matches the source, because the compiler writes it from the source on every build. That is the advantage of writing a package in TypeScript. The types come at no extra cost and never drift from the code, unlike a hand-written declaration that you must remember to update.
 
 ```quiz
 id: stu-emit
 question: "You author a library in TypeScript and want to ship its declarations. What produces them?"
 options:
-  - text: "The compiler, with `--declaration`: it emits a `.d.ts` from your source so the types cannot drift from the code"
+  - text: "The compiler with `--declaration`, because it emits a `.d.ts` from your source so that the types cannot drift from the code"
     correct: true
-  - "You hand-write a `.d.ts` to match the source and keep it in sync manually"
-  - "You copy the `.ts` files into the package and let consumers compile them"
-  - "You submit the package to DefinitelyTyped"
-explain: "`--declaration` generates the `.d.ts` from the TypeScript source, so the published types are exactly the source's public signatures. Hand-writing is for libraries whose implementation is plain JavaScript; a TypeScript package generates its types."
+  - "You, by hand, because a `.d.ts` must be written to match the source and kept in sync"
+  - "Your users, because you ship the `.ts` files and they compile them"
+  - "DefinitelyTyped, because every package's types are published there"
+explain: "`--declaration` generates the `.d.ts` from the TypeScript source, so the published types are exactly the public signatures of the source. Writing declarations by hand is for libraries whose implementation is plain JavaScript."
 ```
 
 ## Pointing the package at its types
 
-Generating the `.d.ts` is half the job; the package also has to tell the compiler where it is. That is the `types` field in `package.json` (its older spelling is `typings`). Here is a tiny bundled-types package laid out under `node_modules`, the way an installed dependency would be:
+Generating the `.d.ts` is half the job, and the compiler also has to find it. The `types` field in `package.json` says where the declaration is, and `typings` is an older spelling of the same field. Here is a small package with bundled types, laid out under `node_modules` the way an installed dependency would be:
 
 ```console runnable
 $ mkdir -p node_modules/greet
@@ -98,7 +98,7 @@ export declare function greet(name: string): string
 EOF
 ```
 
-`"types": "index.d.ts"` names the declaration beside the entry point. Now a consumer imports the package by name, and the compiler finds the bundled types with no `@types` install:
+`"types": "index.d.ts"` names the declaration beside the entry point. Now a file imports the package by name, and the compiler finds the bundled types with no `@types` install:
 
 ```console runnable
 $ cat > consumer.ts <<'EOF'
@@ -113,52 +113,55 @@ $ echo "exit $?"
 exit 0
 ```
 
-The import type-checks because the compiler read `greet`'s `package.json`, saw the `types` field, and loaded `index.d.ts`. And it runs:
+The import type-checks because the compiler read the `package.json` of `greet`, found the `types` field and loaded `index.d.ts`. It also runs:
 
 ```console runnable
 $ tsx consumer.ts
 Hello, Ada
 ```
 
-Modern packages increasingly use the `exports` field instead, with a `"types"` condition per entry point, which lets the types differ between a package's ESM and CommonJS builds. The mechanics of that (and of publishing the package to npm) are the subject of [[publishing-a-package]]. The principle is the same: a resolvable `types` entry is what turns a `TS7016` for your consumers into types that just work.
+In this package, the field is optional. With no `types` field, the compiler looks for a `.d.ts` beside the file that `main` names, and `index.d.ts` sits beside `index.js`. The field is required when the declaration lives elsewhere, such as `main` pointing at `dist/index.js` with the declaration in `types/index.d.ts`. [[declaration-files]] showed both cases. Setting the field anyway makes the location explicit.
+
+Modern packages often use the `exports` field instead, with a `"types"` condition for each entry point, which lets the types differ between the ESM and CommonJS builds of a package. [[publishing-a-package]] covers that and the steps to publish the package to npm. The principle is the same. A declaration that the compiler can find turns `TS7016` for your users into types that work.
 
 ```quiz
 id: stu-types-field
-question: "Your package ships a correct `index.d.ts`, but consumers still get `TS7016`. What is the most likely cause?"
+question: "Your package sets `\"main\": \"dist/index.js\"` and ships a correct declaration at `types/index.d.ts`, but users still get `TS7016`. What is the most likely cause?"
 options:
-  - text: "The `package.json` has no `types` (or `typings`) field pointing at the declaration, so the compiler never finds it"
+  - text: "The `package.json` has no `types` field that points at `types/index.d.ts`, so the compiler never finds it"
     correct: true
-  - "The `.d.ts` needs to be named `types.d.ts` to be recognized"
-  - "Consumers must also install `@types/<your-package>`"
-  - "Declaration files cannot be published to npm"
-explain: "The compiler locates a package's bundled types through the `types`/`typings` field in `package.json` (or a `types` condition in `exports`), or a top-level `index.d.ts` by convention. Without one of those, the shipped `.d.ts` is invisible and the import is `TS7016`."
+  - "The declaration has the wrong name, because the compiler accepts only `types.d.ts`"
+  - "Users have not installed `@types/<your-package>`, because bundled types also need it"
+  - "npm dropped the file, because declaration files cannot be published"
+explain: "Without a `types` field or a `types` condition in `exports`, the compiler looks for a `.d.ts` beside the `main` file, here `dist/index.d.ts`. The declaration in `types/` is not beside it, so the compiler never sees it and the import is `TS7016`. A `types` field that points at `types/index.d.ts` fixes it."
 ```
 
 ## Contributing to DefinitelyTyped
 
-When the package is not yours and the author will not bundle types, DefinitelyTyped is the route. It is one GitHub repository, and each package's types live in a `types/<name>/` folder containing a handful of files:
+When the package is not yours and its author will not bundle types, DefinitelyTyped is the route. It is one GitHub repository, and the types for each package live in a `types/<name>/` folder with a few files, as in this layout for `he`:
 
 ```text
 types/
-  leftpad/
+  he/
+    .npmignore          the files left out of the published package
+    he-tests.ts         code that uses the types, which is the test
     index.d.ts          the declarations, written by hand
-    leftpad-tests.ts    usage that exercises the types (the "test")
-    tsconfig.json       the compile settings for this package
-    package.json        the @types package metadata and version
+    package.json        the name, version and owners of @types/he
+    tsconfig.json       the compiler settings for this package
 ```
 
-The `index.d.ts` is the declaration you would otherwise keep locally. The `*-tests.ts` file is not a runtime test: it is TypeScript code that *uses* the types the way a consumer would, and it must type-check, which is how a reviewer confirms the declarations are usable and catches regressions. You open a pull request adding the folder; once it merges, a bot publishes the folder to npm as `@types/<name>` and keeps it updated. The payoff is exactly the `npm i -D @types/<name>` workflow from [[declaration-files]]: you are adding the package that command installs.
+The `index.d.ts` is the declaration that you would otherwise keep locally. The `he-tests.ts` file never runs. It is TypeScript code that uses the types the way a real program would, and it must type-check, which is how the repository confirms that the declarations are usable and catches regressions. The `version` in `package.json` holds the major and minor version of the library followed by `.9999`, and the publisher sets the patch number. You open a pull request that adds the folder. Once it merges, a bot publishes the folder to npm as `@types/<name>` and publishes again after each later change. That is the package that `npm i -D @types/<name>` from the first lesson of this module installs.
 
-The choice between the two routes:
+Choose between the two routes this way:
 
-- **Bundle** when you author the package or can get a PR merged. Types that ship with the code never go stale and need no second package.
-- **DefinitelyTyped** when the package is untyped, unmaintained for types, or its author declines to bundle. It is the only way to type a dependency you do not control so that everyone benefits.
+- Bundle the types when you write the package or can get a pull request merged. Types that ship with the code never go stale and need no second package.
+- Use DefinitelyTyped when the package is untyped and its author does not maintain types or declines to bundle them. It is the only way to type a dependency that you do not control so that everyone benefits.
 
 ```mistakes
-- **Shipping a `.d.ts` with no `types` field.** The file is in the package but the compiler never looks at it. Add `"types"` to `package.json`, or place the declaration at the conventional `index.d.ts`.
-- **Hand-writing declarations for a TypeScript package.** They drift from the source the first time someone edits the code. Generate them with `--declaration` so they are always exact.
-- **Adding types to DefinitelyTyped for a package that already bundles them.** You create a conflicting `@types` package. Check whether the library ships its own types first; only untyped packages belong in DefinitelyTyped.
-- **Forgetting the `*-tests.ts` file in a DefinitelyTyped contribution.** Without usage that type-checks, reviewers cannot confirm the declarations work, and the PR will not be accepted. The test file is how the types are validated.
+- **Shipping the declaration away from `main` with no `types` field.** The file is in the package, but the compiler looks only beside the `main` file and never finds it. Add `"types"` to `package.json`, or put the `.d.ts` beside the `main` file.
+- **Writing declarations by hand for a TypeScript package.** They drift from the source the first time someone edits the code. Generate them with `--declaration` so that they always match.
+- **Adding types to DefinitelyTyped for a package that already bundles them.** The compiler uses the bundled types and ignores the `@types` package, so the contribution is an outdated copy, and DefinitelyTyped removes such packages. Check whether the library ships its own types first.
+- **Leaving out the `<name>-tests.ts` file in a DefinitelyTyped contribution.** Without code that uses the types and type-checks, nothing confirms that the declarations work, and the pull request is not accepted.
 ```
 
 ## Practice
@@ -167,7 +170,9 @@ The choice between the two routes:
 id: stu-emit-dts
 title: Generate a declaration from source
 goal: |
-  Work in `~/lab/typing-an-untyped-library/shipping`. Write `mathlib.ts` exporting `export function double(n: number): number { return n * 2 }`. Emit only its declaration with `tsc --declaration --emitDeclarationOnly mathlib.ts`, and confirm `mathlib.d.ts` contains the stripped signature `export declare function double(n: number): number;`.
+  Work in `~/lab/typing-an-untyped-library/shipping`. Write `mathlib.ts`, which exports a function `double` that takes a `number` and returns it times 2. Emit only its declaration with `tsc --declaration --emitDeclarationOnly mathlib.ts`.
+
+  One check runs that command and looks for the signature `export declare function double(n: number): number;` in `mathlib.d.ts`. Another confirms that no `mathlib.js` was written.
 setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/shipping
 hints:
@@ -175,7 +180,7 @@ hints:
   - 'The emitted file is `mathlib.d.ts` beside the source.'
   - 'The signature in it is `export declare function double(n: number): number;`.'
 checks:
-  - name: The declaration is emitted with the stripped signature
+  - name: The declaration is emitted with the signature
     run: 'cd /home/learner/lab/typing-an-untyped-library/shipping && tsc --declaration --emitDeclarationOnly mathlib.ts && grep -q ''export declare function double(n: number): number;'' mathlib.d.ts && echo ok'
     expect: ok
   - name: Only the declaration was emitted, not the JS
@@ -196,9 +201,13 @@ solution: |
 id: stu-resolve-types
 title: Resolve types from a package's types field
 goal: |
-  Still in `~/lab/typing-an-untyped-library/shipping`, create a package under `node_modules/tiny`: a `package.json` with `"main": "index.js"` and `"types": "index.d.ts"`, an `index.js` with `exports.len = function (s) { return s.length }`, and an `index.d.ts` with `export declare function len(s: string): number`. Then `use-tiny.ts` that imports `len` from `"tiny"` and prints `len("hello")`.
+  Work in `~/lab/typing-an-untyped-library/shipping`. Create a package in `node_modules/tiny` with three files:
 
-  The output must be:
+  - `package.json`, with `"main": "index.js"` and `"types": "index.d.ts"`.
+  - `index.js`, which sets `exports.len` to a function that returns the `length` of its string argument.
+  - `index.d.ts`, with `export declare function len(s: string): number`.
+
+  Then write `use-tiny.ts`, which imports `len` from `"tiny"` and prints `len("hello")`. One check runs `tsc --noEmit use-tiny.ts`, which must report no errors, and another looks for a `"types"` field in the package's `package.json`. The output of `tsx use-tiny.ts` must be exactly:
 
   ```
   5
@@ -207,7 +216,7 @@ setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/shipping/node_modules/tiny
 hints:
   - 'The `types` field in `package.json` must point at `index.d.ts`.'
-  - 'Import by the bare package name: `import { len } from "tiny"`.'
+  - 'Import by the package name, as in `import { len } from "tiny"`.'
   - 'Run with `tsx use-tiny.ts`.'
 checks:
   - name: The bundled types let it type-check with no @types

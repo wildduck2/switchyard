@@ -1031,7 +1031,7 @@ modules:
     lessons:
       - id: the-types-packages
         title: "The @types packages"
-        objective: "Install community types from `@types`, and know DefinitelyTyped."
+        objective: "Install community types from `@types` and know that they come from DefinitelyTyped."
       - id: writing-a-local-dts
         title: "Writing a local .d.ts"
         objective: "Write a local `.d.ts` for an untyped dependency."
@@ -1040,7 +1040,7 @@ modules:
         objective: "Decide between an ambient module and a global declaration."
       - id: typing-a-commonjs-module
         title: "Typing a CommonJS module"
-        objective: "Type a CommonJS export with `export =` and `esModuleInterop`."
+        objective: "Type a CommonJS export with `export =` and import it with a default import."
       - id: shipping-types-upstream
         title: "Shipping types upstream"
         objective: "Contribute types to DefinitelyTyped or the package itself."
