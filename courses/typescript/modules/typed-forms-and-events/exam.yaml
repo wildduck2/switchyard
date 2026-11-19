@@ -1,26 +1,29 @@
 id: typed-forms-and-events-exam
 title: "Exam: [[typed-forms-and-events]]"
 intro: |
-  Six lessons on handling events and forms with precise types. The three
-  phases every event travels (capture down, the target, bubble back up)
-  and why `event.target` is the wide, honest `EventTarget | null` while
-  `this` in a non-arrow handler is the exact element. How `addEventListener`
-  reads the event name to type its handler, so a `click` is a `PointerEvent`
-  and a `keydown` a `KeyboardEvent`, and how `instanceof` turns a wide target
-  into a real element with no cast. Reading a form: the element type an input
-  needs for `.value`, and `FormData.get` returning `string | File | null`,
-  text all the way down. The line between narrowing a type and validating a
-  value, a type-predicate function that turns `unknown` into a known shape at
-  the boundary, and the schema validator that does the same job for real.
-  Custom events that carry a typed `detail`, and the event-map merge that
-  types a listener for your own event. And the cleanup half: delegation
-  through the bubble phase, removing a listener by the exact reference you
-  added, and an `AbortController` that clears a group at once.
+  Six lessons on handling events and forms with precise types. The event model
+  covers the three phases that every event travels, capture down, the target
+  and bubbling back up. It also covers why `event.target` is the wide
+  `EventTarget | null`, while `this` in a `function` handler is the exact
+  element. Typed handlers covers how `addEventListener` reads the event name
+  to type its handler, so a `click` is a `PointerEvent` and a `keydown` is a
+  `KeyboardEvent`, and how `instanceof` turns a wide target into a real
+  element with no cast. Form data and inputs covers the element type that an
+  input needs for `.value` and `FormData.get`, which returns
+  `string | File | null`, with every value as text. Validation at the edge
+  covers the line between narrowing a type and validating a value, a type
+  predicate that turns `unknown` into a known shape at the boundary and the
+  schema validator that does the same job in production. Custom events covers
+  events that carry a typed `detail` and the merge into the event map that
+  types a listener for your own event. Delegation and cleanup covers
+  delegation through the bubble phase, removing a listener by the exact
+  reference that you added and an `AbortController` that clears a group at
+  once.
 
-  The questions check that you can predict a handler parameter's type, a
-  value's type after narrowing, and a program's output before you run it. The
-  practical gives you a sandbox with two files: one DOM file that must
-  type-check, and one Node file that validates input, drives an event, and
+  The questions check that you can predict the type of a handler parameter,
+  the type of a value after narrowing and the output of a program before you
+  run it. The practical gives you a sandbox with two files, one DOM file that
+  must type-check and one Node file that validates input, drives an event and
   prints an exact result.
 passPercent: 80
 minutes: 25
@@ -29,240 +32,242 @@ questions:
   - id: e-tfe-phase-order
     question: "In what order does a DOM event travel through the tree?"
     options:
-      - text: "Capture, from the root down to the target; then the target; then bubble, from the target back up to the root"
+      - text: "Capture, target, then bubble, because it goes down from the root, reaches the target and goes back up"
         correct: true
-      - "Bubble up to the root, then capture down to the target"
-      - "Straight to the target, with no travel through ancestors"
-      - "Target first, then capture, then bubble"
-    explain: "An event captures down from the root, reaches the target, then bubbles back up. Listeners run during the bubble phase by default, which is what lets an ancestor hear a descendant's event, the basis of delegation."
+      - "Bubble, then capture, because it goes up to the root first and comes back down"
+      - "Target only, because the event goes straight there with no travel through ancestors"
+      - "Target, capture, then bubble, because it starts where the click happened"
+    explain: "An event captures down from the root, reaches the target and then bubbles back up. Listeners run during the bubble phase by default, which is what lets an ancestor hear an event from a descendant, the basis of delegation."
   - id: e-tfe-target-wide
     question: "Why is `event.target` typed `EventTarget | null` rather than a specific element type?"
     options:
-      - text: "The event could have started on any nested element, or none, so the DOM lib gives the widest honest type and makes you narrow it"
+      - text: "Accuracy, because the event could have started on any nested element, or none"
         correct: true
-      - "It is a bug in the DOM lib you should cast away"
-      - "`target` is always `null` in TypeScript"
-      - "Because only inputs can be event targets"
-    explain: "`target` is where the event started, which could be any descendant or nothing. The lib refuses to guess, so it is `EventTarget | null`. Narrow it with `instanceof` to reach element properties."
+      - "A bug, because the DOM lib should type it as the element and you should cast it away"
+      - "Null safety, because `target` is always `null` in TypeScript"
+      - "Element rules, because only inputs can be event targets"
+    explain: "`target` is where the event started, which could be any descendant or nothing. The lib does not guess, so it is `EventTarget | null`. Narrow it with `instanceof` to reach element properties."
   - id: e-tfe-this-element
-    question: "In a handler added with `addEventListener`, when is `this` typed as the element the listener is attached to?"
+    question: "In a handler added with `addEventListener`, when is `this` typed as the element that the listener is attached to?"
     options:
-      - text: "When the handler is a non-arrow `function` expression; an arrow captures `this` from the outer scope instead"
+      - text: "When the handler is a `function` expression, because an arrow captures `this` from the outer scope"
         correct: true
-      - "Always, in both arrow and non-arrow handlers"
-      - "Only when you annotate `this` yourself"
-      - "Never: `this` is always the event"
-    explain: "A non-arrow `function` handler has `this` typed as the attached element (more precise than `currentTarget`, which is `EventTarget | null`). An arrow has no handler `this`, so reach the element through its variable or `currentTarget`."
+      - "Always, because arrow and `function` handlers both get the element"
+      - "Only when you annotate `this`, because the compiler cannot infer it"
+      - "Never, because `this` is always the event"
+    explain: "A `function` handler has `this` typed as the attached element, which is more precise than `currentTarget`, typed `EventTarget | null`. An arrow has no `this` of its own, so reach the element through its variable or through `currentTarget`."
   - id: e-tfe-target-vs-current
     question: "How do `event.target` and `event.currentTarget` differ when a click bubbles up from a nested element?"
     options:
-      - text: "`target` is where the event started (the nested element); `currentTarget` is the element whose listener is running"
+      - text: "`target` is the nested element where it started, and `currentTarget` is the element whose listener is running"
         correct: true
-      - "They are always the same element"
-      - "`currentTarget` is where the event started; `target` is the listener's element"
-      - "`target` is typed; `currentTarget` is `any`"
-    explain: "`target` is the origin of the event; `currentTarget` is the element the current listener is attached to. They differ precisely when the event bubbled up from a descendant to the listener's element."
+      - "They do not differ, because they are always the same element"
+      - "`currentTarget` is where it started, and `target` is the element of the listener"
+      - "`target` is typed, and `currentTarget` is `any`"
+    explain: "`target` is the origin of the event, and `currentTarget` is the element that the current listener is attached to. They differ only when the event bubbled up from a descendant to the element of the listener."
   - id: e-tfe-click-pointer
     question: "What type does the compiler infer for the parameter of a `click` handler added with `addEventListener`?"
     options:
-      - text: "`PointerEvent`, which extends `MouseEvent`, so mouse properties like `clientX` are available too"
+      - text: "`PointerEvent`, because the DOM lib maps `\"click\"` to it, and it extends `MouseEvent`"
         correct: true
-      - "`MouseEvent`, exactly"
-      - "`Event`, the base type"
-      - "`ClickEvent`"
+      - "`MouseEvent`, because a click comes from a mouse"
+      - "`Event`, because handlers get the base type"
+      - "`ClickEvent`, because each event name has a type of its own"
     explain: "Modern browsers deliver clicks as pointer events, and the DOM lib maps `\"click\"` to `PointerEvent`. Because it extends `MouseEvent`, `clientX` and `button` are still there, but the inferred type is `PointerEvent`."
   - id: e-tfe-keydown-key
     question: "A `keydown` handler reads `event.key` with no annotation and no cast. Why does it type-check?"
     options:
-      - text: "`addEventListener` maps `\"keydown\"` to `KeyboardEvent`, which has a `key: string` property"
+      - text: "The event map, because `addEventListener` maps `\"keydown\"` to `KeyboardEvent`, which has `key: string`"
         correct: true
-      - "`key` exists on the base `Event` type"
-      - "`event` is `any`, so any property is allowed"
-      - "You must annotate the parameter `KeyboardEvent` first"
-    explain: "The event name types the parameter through `HTMLElementEventMap`: `\"keydown\"` gives a `KeyboardEvent`, and `key` lives there. No annotation needed: the inference is exact."
+      - "The base type, because `key` exists on every `Event`"
+      - "Loose typing, because `event` is `any` and allows any property"
+      - "It does not, because you must annotate the parameter as `KeyboardEvent` first"
+    explain: "The event name types the parameter through `HTMLElementEventMap`. `\"keydown\"` gives a `KeyboardEvent`, and `key` lives there. No annotation is needed, because the inference is exact."
   - id: e-tfe-event-map
-    question: "Where does `addEventListener` look to decide the type of a handler's event parameter?"
+    question: "Where does `addEventListener` look to decide the type of the event parameter of a handler?"
     options:
-      - text: "In `HTMLElementEventMap`, which maps each event name to its event type"
+      - text: "In `HTMLElementEventMap`, because it maps each event name to its event type"
         correct: true
-      - "It always uses the base `Event` type"
-      - "It infers from the handler body"
-      - "It uses `any` unless you annotate"
-    explain: "`addEventListener` is typed to read the event-name string key out of `HTMLElementEventMap`. That is why `\"input\"` gives `InputEvent` and `\"submit\"` gives `SubmitEvent`, and why merging your own entry types a custom event."
+      - "Nowhere, because it always uses the base `Event` type"
+      - "In the handler body, because the compiler infers from what you read"
+      - "Nowhere, because it uses `any` unless you annotate"
+    explain: "`addEventListener` is typed to look the event name up as a key in `HTMLElementEventMap`. That is why `\"input\"` gives `InputEvent` and `\"submit\"` gives `SubmitEvent`, and why merging your own entry types a custom event."
   - id: e-tfe-instanceof-value
-    question: "What is the clean way to read `.value` off `event.target` inside an input handler?"
+    question: "What is the clean way to read `.value` from `event.target` inside an input handler?"
     options:
-      - text: "Narrow it with `if (target instanceof HTMLInputElement)`, then read `.value` inside the branch"
+      - text: "Narrow it with `instanceof HTMLInputElement`, because the check also narrows the type inside the branch"
         correct: true
-      - "Read `event.target.value` directly: the lib allows it"
-      - "Annotate the handler parameter as `HTMLInputElement`"
-      - "Cast with `as HTMLInputElement`: the only option"
+      - "Read `event.target.value` directly, because the lib allows it"
+      - "Annotate the handler parameter as `HTMLInputElement`, because that types the target"
+      - "Cast with `as HTMLInputElement`, because it is the only option"
     explain: "`event.target` is `EventTarget | null`. `instanceof HTMLInputElement` is a runtime check that also narrows the type, so `.value` is available with no cast. A direct read is rejected, and you cannot annotate the event parameter as an element."
   - id: e-tfe-annotate-wider
-    question: "You annotate a `click` handler's parameter. Which annotation is accepted?"
+    question: "You annotate the parameter of a `click` handler. Which annotation is accepted?"
     options:
-      - text: "`MouseEvent`: a wider type than the `PointerEvent` the map produces, and a handler may ask for less"
+      - text: "`MouseEvent`, because it is wider than the `PointerEvent` that the map produces"
         correct: true
-      - "`KeyboardEvent`: narrower and unrelated, so it is fine"
-      - "`string`: events are strings"
-      - "No annotation is ever allowed on a handler parameter"
-    explain: "A handler is more flexible when it accepts a wider type: a `PointerEvent` is a `MouseEvent`, so `(e: MouseEvent)` works. Annotating too narrowly, like `KeyboardEvent`, is rejected. In practice the inference is exact, so you rarely annotate."
+      - "`KeyboardEvent`, because any event type fits a handler"
+      - "`string`, because events are strings"
+      - "None, because a handler parameter can never be annotated"
+    explain: "A handler is more flexible when it accepts a wider type. A `PointerEvent` is a `MouseEvent`, so `(e: MouseEvent)` works. An annotation that is too narrow, such as `KeyboardEvent`, is rejected. In practice the inference is exact, so you rarely annotate."
   - id: e-tfe-queryselector-generic
     question: "`document.querySelector(\"#email\")!.value` fails to type-check. Why, and what fixes it?"
     options:
-      - text: "A non-tag selector returns `Element`, which has no `value`; use `querySelector<HTMLInputElement>(\"#email\")`"
+      - text: "It returns `Element`, because the selector is not a tag, so use `querySelector<HTMLInputElement>(\"#email\")`"
         correct: true
-      - "`querySelector` always returns `null`, so `.value` is unreachable"
-      - "You must use `getElementById` to read a value"
-      - "`value` only exists after you call `.focus()`"
-    explain: "With an id or class selector, `querySelector` returns the general `Element`, which has no `value`. Pass the element type parameter (`querySelector<HTMLInputElement>`) or select by tag, which the lib infers."
+      - "It returns `null`, because `querySelector` always does, so `.value` is unreachable"
+      - "The method is wrong, because only `getElementById` can read a value"
+      - "The input is not focused, because `value` exists only after `.focus()`"
+    explain: "With an id or class selector, `querySelector` returns the general `Element`, which has no `value`. Pass the element type parameter, as in `querySelector<HTMLInputElement>`, or select by tag, which the lib infers."
   - id: e-tfe-formdata-get
     question: "What type does `FormData.get(name)` return?"
     options:
-      - text: "`FormDataEntryValue | null`, which is `string | File | null`"
+      - text: "`FormDataEntryValue | null`, because a field is a string or a `File`, or missing"
         correct: true
-      - "`string`, always"
-      - "`string | undefined`"
-      - "`any`"
-    explain: "A field is text (`string`) unless it is a file input (`File`), and `get` returns `null` when no field has that name. Narrow it, usually with `typeof v === \"string\"`, before using it as a string."
+      - "`string`, because form values are always text"
+      - "`string | undefined`, because a missing field is `undefined`"
+      - "`any`, because form data is untyped"
+    explain: "A field is text, a `string`, unless it is a file input, a `File`, and `get` returns `null` when no field has that name. Narrow it, usually with `typeof v === \"string\"`, before using it as a string."
   - id: e-tfe-form-text
     question: "A number field holds `36`. What does `FormData.get(\"age\")` give you, once narrowed to a string?"
     options:
-      - text: "The string `\"36\"`: form values are text, so you convert with `Number(...)` deliberately"
+      - text: "The string `\"36\"`, because form values are text, and you convert with `Number(...)` on purpose"
         correct: true
-      - "The number `36`, already typed `number`"
-      - "A `bigint`, `36n`"
+      - "The number `36`, because the field is a number field"
+      - "The `bigint` value `36n`, because form numbers are exact"
       - "`NaN`, because forms cannot hold numbers"
-    explain: "Every form value is text at the wire. `get(\"age\")` is `\"36\"`, a string. Turning it into a real `number` is a conversion you do yourself, after confirming the field is present."
+    explain: "Every form value is text. `get(\"age\")` is `\"36\"`, a string. Turning it into a real `number` is a conversion that you do yourself, after confirming that the field is present."
   - id: e-tfe-named-item
     question: "What type is `form.elements.namedItem(\"email\")`?"
     options:
-      - text: "`Element | RadioNodeList | null`: one control, a group of same-named controls, or none"
+      - text: "`Element | RadioNodeList | null`, because the name can match one control, a group or none"
         correct: true
-      - "`HTMLInputElement`, always"
-      - "`string`, the field's value"
-      - "`FormData`"
-    explain: "`namedItem` returns `Element` for a single control, `RadioNodeList` when several share the name, and `null` when none match. Narrow with `instanceof` to reach a value; for reading values, `FormData` is usually simpler."
+      - "`HTMLInputElement`, because named controls are inputs"
+      - "`string`, because it returns the value of the field"
+      - "`FormData`, because it reads the form"
+    explain: "`namedItem` returns `Element` for a single control, `RadioNodeList` when several share the name and `null` when none match. Narrow with `instanceof` to reach a value. For reading values, `FormData` is usually simpler."
   - id: e-tfe-narrow-vs-validate
     question: "What is the difference between narrowing a value and validating it?"
     options:
-      - text: "Narrowing establishes the type (it is a `string`); validation establishes the value is acceptable (a non-empty, well-formed email)"
+      - text: "Type against value, because narrowing proves a type and validation proves the value is acceptable"
         correct: true
-      - "They are two names for the same operation"
-      - "Narrowing runs at compile time; validation runs at runtime"
-      - "Narrowing is for numbers, validation for strings"
-    explain: "Narrowing answers a type question; validation answers a value question. A string can pass narrowing and still be empty or malformed. At a boundary you need both."
+      - "None, because they are two names for the same operation"
+      - "Timing, because narrowing runs at compile time and validation at runtime"
+      - "Data kind, because narrowing is for numbers and validation is for strings"
+    explain: "Narrowing answers a question about the type, and validation answers a question about the value. A string can pass narrowing and still be empty or malformed. At a boundary, you need both."
   - id: e-tfe-type-predicate
     question: "A function is written `function isUser(v: unknown): v is User`. What does returning `true` do for the caller?"
     options:
-      - text: "Inside `if (isUser(x))`, the compiler narrows `x` to `User`, so its properties are typed with no cast"
+      - text: "It narrows `x` to `User` inside `if (isUser(x))`, because the return type is a type predicate"
         correct: true
-      - "Nothing at compile time; it is only a runtime boolean"
-      - "It converts `x` into a `User` at runtime"
-      - "It throws when `x` is not a `User`"
+      - "Nothing at compile time, because it is only a runtime boolean"
+      - "It converts `x` into a `User`, because the predicate builds the object"
+      - "It throws when `x` is not a `User`, because predicates assert"
     explain: "The `v is User` return type is a type predicate. A `true` result narrows the argument in the calling branch, so you read `User` properties safely. It changes only the static type, never the value."
   - id: e-tfe-unknown-boundary
-    question: "Why model untrusted input (a form field, a network response) as `unknown` rather than its expected type?"
+    question: "Why model untrusted input, such as a form field or a network response, as `unknown` rather than its expected type?"
     options:
-      - text: "`unknown` lets you do nothing until you narrow it, so the compiler forces the validation before the data is used"
+      - text: "To force validation, because `unknown` lets you do nothing until you narrow it"
         correct: true
-      - "`unknown` is faster to type-check than a specific type"
-      - "`unknown` and the specific type behave identically"
-      - "Because `unknown` disables strict mode for that value"
-    explain: "If input is typed as its expected shape before any check, the check is skipped by definition. Starting from `unknown` forces you to validate, keeping unproven data out of code that assumes it is good."
+      - "Speed, because `unknown` is faster to type-check than a specific type"
+      - "No reason, because `unknown` and the specific type behave the same"
+      - "Freedom, because `unknown` turns off strict mode for that value"
+    explain: "If input is typed as its expected shape before any check, the compiler never asks for the check. Starting from `unknown` forces you to validate, which keeps unproven data out of code that assumes that it is good."
   - id: e-tfe-typeof-null
     question: "A shape check starts with `typeof value === \"object\"`. What must it also test, and why?"
     options:
-      - text: "`value !== null`, because `typeof null` is `\"object\"` and `null` would otherwise pass the check"
+      - text: "`value !== null`, because `typeof null` is `\"object\"` and `null` would otherwise pass"
         correct: true
-      - "Nothing: `typeof \"object\"` already excludes `null`"
+      - "Nothing, because `typeof` already excludes `null`"
       - "`value !== undefined`, because `typeof undefined` is `\"object\"`"
       - "`Array.isArray(value)`, because arrays are not objects"
-    explain: "`typeof null` is the famous `\"object\"`, so a plain `typeof === \"object\"` check lets `null` through, and reading a field off it throws. Rule out `null` explicitly before probing properties."
+    explain: "`typeof null` is the famous `\"object\"`, so a plain `typeof === \"object\"` check lets `null` through, and reading a field from it throws. Rule out `null` explicitly before probing properties."
   - id: e-tfe-nan-check
     question: "You convert form text with `Number(raw)`. What check catches `Number(\"abc\")`?"
     options:
-      - text: "`Number.isNaN(n)`: the conversion returns `NaN`, which slips past a careless check"
+      - text: "`Number.isNaN(n)`, because the conversion returns `NaN` rather than failing"
         correct: true
-      - "`n === null`, since bad input becomes `null`"
-      - "`typeof n === \"string\"`, since it stays a string"
-      - "No check is needed; `Number` throws on bad input"
-    explain: "`Number(\"abc\")` is `NaN`, not an error and not `null`. `Number.isNaN(n)` is the reliable test (better than the global `isNaN`), and a range check like `n < 0` catches valid numbers that are not valid values."
+      - "`n === null`, because bad input becomes `null`"
+      - "`typeof n === \"string\"`, because bad input stays a string"
+      - "None, because `Number` throws on bad input"
+    explain: "`Number(\"abc\")` is `NaN`, not an error and not `null`. `Number.isNaN(n)` is the reliable test, better than the global `isNaN`, and a range check such as `n < 0` catches valid numbers that are not valid values."
   - id: e-tfe-customevent-detail
-    question: "Where does a `CustomEvent` carry the data you attach, and how is it typed?"
+    question: "Where does a `CustomEvent` carry the data that you attach, and how is it typed?"
     options:
-      - text: "In its `detail` property, typed by `CustomEvent`'s type parameter, so `new CustomEvent<T>(...)` makes `detail` a `T`"
+      - text: "In `detail`, typed by the type parameter, because `new CustomEvent<T>(...)` makes `detail` a `T`"
         correct: true
-      - "In its `type` property"
-      - "As top-level properties on the event object"
-      - "In `detail`, but always typed `any`"
-    explain: "A custom event's payload lives in `detail`, and `CustomEvent<T>` types it as `T`, so reading it is fully checked. Pass a mismatched `detail` or read a missing field and the compiler rejects it."
+      - "In `type`, because the event name carries the data"
+      - "On the event itself, because each field becomes a property of the event"
+      - "In `detail` as `any`, because payloads are untyped"
+    explain: "The payload of a custom event lives in `detail`, and `CustomEvent<T>` types it as `T`, so reading it is fully checked. Pass a mismatched `detail` or read a missing field, and the compiler rejects it."
   - id: e-tfe-merge-map
     question: "How do you make `element.addEventListener(\"saved\", ...)` type its handler as `CustomEvent<SavedDetail>` with no cast?"
     options:
-      - text: "Merge `saved: CustomEvent<SavedDetail>` into `HTMLElementEventMap` inside `declare global`, in a module (with `export {}`)"
+      - text: "Merge `saved: CustomEvent<SavedDetail>` into `HTMLElementEventMap` in `declare global`, because the method looks names up there"
         correct: true
-      - "Cast the element to `any` first"
-      - "Pass the type as `addEventListener<SavedDetail>(...)`"
-      - "It is impossible; custom events always need a cast"
-    explain: "`addEventListener` reads the name from `HTMLElementEventMap`. Merging your event name and its `CustomEvent` type into that interface makes the lookup find your type. `declare global` requires the file be a module, so add `export {}`."
+      - "Cast the element to `any` first, because that types the handler"
+      - "Pass the type as `addEventListener<SavedDetail>(...)`, because the method takes the detail type"
+      - "You cannot, because custom events always need a cast"
+    explain: "`addEventListener` looks the name up in `HTMLElementEventMap`. Merging your event name and its `CustomEvent` type into that interface makes the lookup find your type. `declare global` requires the file to be a module, so add `export {}`."
   - id: e-tfe-remove-reference
-    question: "What does `removeEventListener` need to actually remove a listener?"
+    question: "What does `removeEventListener` need to remove a listener?"
     options:
-      - text: "The exact same function reference that was passed to `addEventListener`"
+      - text: "The same function reference, because removal matches the listener by identity"
         correct: true
-      - "Any function with the same body"
-      - "Just the event name: the handler is found automatically"
-      - "A call to `stopPropagation` inside the handler"
+      - "Any function with the same body, because removal compares the code"
+      - "The event name alone, because the handler is found from it"
+      - "A `stopPropagation` call, because that detaches the handler"
     explain: "Removal is by reference identity. A named function held in a variable can be passed to both add and remove. A fresh arrow with identical code is a different object and removes nothing, which is why inline arrow handlers cannot be removed."
   - id: e-tfe-abort-controller
-    question: "A component adds several listeners and must tear them all down together. What is the modern way?"
+    question: "A component adds several listeners and must remove them all together. What is the modern way?"
     options:
-      - text: "Pass `{ signal: controller.signal }` when adding each, then call `controller.abort()` once to remove them all"
+      - text: "One `AbortController`, because `controller.abort()` removes every listener added with its `signal`"
         correct: true
-      - "Call `removeEventListener` with a fresh arrow for each"
-      - "Set `element.onclick = null` to clear every listener"
-      - "Reload the page to drop the listeners"
-    explain: "An `AbortController`'s signal, passed as a listener option, ties each listener to that signal. One `controller.abort()` removes every listener bound to it, no need to hold each handler's reference or match names. It also cancels `fetch` and anything else taking an `AbortSignal`."
+      - "`removeEventListener` with a fresh arrow for each, because the code matches"
+      - "`element.onclick = null`, because that clears every listener"
+      - "A page reload, because that drops the listeners"
+    explain: "The signal of an `AbortController`, passed as a listener option, ties each listener to that signal. One `controller.abort()` removes every listener bound to it, with no need to hold the reference of each handler or match names. It also cancels `fetch` and anything else that takes an `AbortSignal`."
   - id: e-tfe-delegation
     question: "Why can one `click` listener on a `<ul>` handle clicks on all its `<li>` children, including ones added later?"
     options:
-      - text: "A click on a child bubbles up to the `<ul>`, so the single listener there receives every descendant's click"
+      - text: "Bubbling, because a click on a child travels up to the `<ul>`, where the one listener hears it"
         correct: true
-      - "The DOM copies the listener onto every child"
-      - "`<ul>` listeners are special and cover all descendants by design"
-      - "`querySelectorAll` attaches the listener to each child at once"
-    explain: "Delegation uses the bubble phase: the event travels up from the clicked child through the `<ul>`, so one listener hears them all. `event.target`, narrowed and passed through `closest`, tells you which child it was, and new children work with no extra wiring."
+      - "Copying, because the DOM copies the listener onto every child"
+      - "A special case, because `<ul>` listeners cover all descendants by design"
+      - "Selection, because `querySelectorAll` attaches the listener to each child at once"
+    explain: "Delegation uses the bubble phase. The event travels up from the clicked child through the `<ul>`, so one listener hears them all. `event.target`, narrowed and passed through `closest`, tells you which child it was, and new children work with no extra wiring."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
-    file from nothing. You will write two files. The first is a DOM handler
-    that must type-check cleanly: it uses `document`, so it is checked, not
-    run. The second runs in Node: it validates input with a type predicate,
-    drives an event through an `EventTarget`, cleans up its listener, and
-    prints an exact result. The grader checks the types and the output you
-    leave behind.
+    file from nothing. You write two files. The first is a DOM handler that
+    must type-check cleanly. It uses `document`, so it is checked, not run.
+    The second runs in Node. It validates input with a type predicate, drives
+    an event through an `EventTarget`, cleans up its listener and prints an
+    exact result. The grader checks the types and the output.
   tasks:
     - id: p-tfe-typed-submit
       title: A typed submit handler that reads a form
       goal: |
         Work in `~/lab/exam-typed-forms-and-events`. Write `submit.ts` that
-        selects a `<form>`, attaches a `submit` listener, and inside it:
+        selects a `<form>` and attaches a `submit` listener that does three
+        things:
 
-        - calls `preventDefault()` on the event,
-        - builds a `new FormData(form)`,
-        - reads `data.get("email")`, narrows it with `typeof ... === "string"`,
-          and logs the trimmed value inside that branch.
+        - calls `preventDefault()` on the event
+        - builds a `new FormData(form)`
+        - reads `data.get("email")`, narrows it with `typeof ... === "string"`
+          and logs the trimmed value inside that branch
 
-        No cast anywhere. The file must type-check with `tsc --noEmit submit.ts`.
-        It is a DOM file, so you only type-check it. You do not run it.
+        Use no cast anywhere. It is a DOM file, so you only type-check it and
+        do not run it. One check runs `tsc --noEmit submit.ts`, which must
+        report no errors. Another looks for `new FormData` and `typeof` in
+        `submit.ts` and fails if it finds ` as `.
       folder: /home/learner/lab/exam-typed-forms-and-events
       setup: |
         mkdir -p /home/learner/lab/exam-typed-forms-and-events
       hints:
-        - 'Select with `document.querySelector("form")!`.'
-        - 'A `submit` handler parameter is a `SubmitEvent`, which has `preventDefault()`.'
-        - '`data.get("email")` is `FormDataEntryValue | null`; narrow with `typeof entry === "string"` before `.trim()`.'
+        - 'Select the form with `document.querySelector("form")!`.'
+        - 'The parameter of a `submit` handler is a `SubmitEvent`, which has `preventDefault()`.'
+        - '`data.get("email")` is `FormDataEntryValue | null`, so narrow it with `typeof entry === "string"` before `.trim()`.'
       checks:
         - name: It type-checks cleanly
           run: cd /home/learner/lab/exam-typed-forms-and-events && tsc --noEmit submit.ts && echo clean
@@ -286,23 +291,27 @@ practical:
         EOF
         tsc --noEmit submit.ts && echo clean
     - id: p-tfe-validate-and-dispatch
-      title: Validate input, drive an event, clean up
+      title: Validate input, drive an event and clean up
       goal: |
-        Still in `~/lab/exam-typed-forms-and-events`, write `intake.ts` that:
+        Work in `~/lab/exam-typed-forms-and-events`. Write `intake.ts` that
+        does five things:
 
-        - declares `type Signup = { email: string; age: number }`,
+        - declares `type Signup = { email: string; age: number }`
         - writes a type predicate `isSignup(value: unknown): value is Signup`
-          that rules out non-objects and `null`, then checks `email` is a
-          `string` and `age` is a `number`,
-        - makes a `new EventTarget()`, a counter, and a named handler that
-          increments it on `"signup"`, added with `addEventListener`,
-        - loops over two inputs typed `unknown` (`{ email: "ada@example.com",
-          age: 36 }` and `{ email: "bad", age: "x" }`) and for each, if it is
-          a signup, dispatches `"signup"` and logs `accepted:` with the email,
-          otherwise logs `rejected`,
-        - removes the listener by its reference and logs the final count.
+          that rules out non-objects and `null` and then checks that `email`
+          is a `string` and `age` is a `number`
+        - makes a `new EventTarget()`, a counter and a named handler that
+          increments the counter on `"signup"`, added with `addEventListener`
+        - loops over two inputs typed `unknown`,
+          `{ email: "ada@example.com", age: 36 }` and
+          `{ email: "bad", age: "x" }`, and for each one dispatches `"signup"`
+          and logs `accepted:` with the email if it is a signup, and otherwise
+          logs `rejected`
+        - removes the listener by its reference and logs the final count
 
-        Run it with `node intake.ts`. The output must be exactly:
+        One check runs `tsc --noEmit intake.ts`, which must report no errors.
+        Another looks for `value is Signup` and `removeEventListener` in
+        `intake.ts`. A third runs `node intake.ts`, which must print exactly:
 
         ```
         accepted: ada@example.com
@@ -313,8 +322,8 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-typed-forms-and-events
       hints:
-        - 'The predicate must start by ruling out non-objects and `null`: `if (typeof value !== "object" || value === null) return false`.'
-        - 'Use a named `function onSignup()` so the same reference goes to both `addEventListener` and `removeEventListener`.'
+        - 'The predicate must start by ruling out non-objects and `null`, with `if (typeof value !== "object" || value === null) return false`.'
+        - 'Use a named `function onSignup()`, so that the same reference goes to both `addEventListener` and `removeEventListener`.'
         - 'Dispatch with `bus.dispatchEvent(new Event("signup"))`.'
       checks:
         - name: It type-checks cleanly

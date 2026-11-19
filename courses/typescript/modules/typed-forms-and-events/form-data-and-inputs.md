@@ -1,13 +1,13 @@
 ---
 id: form-data-and-inputs
 title: Form data and inputs
-summary: "A form is a collection of typed inputs, and the DOM gives you two ways to read it: one field at a time through a specific element type, or all of them at once through `FormData`. Both hand you values the compiler insists you check: `querySelector` returns a general `Element` with no `.value`, and `FormData.get` returns `FormDataEntryValue | null`, which is `string | File | null`. This lesson reads a single input with the right element type, pulls a whole form into a `FormData`, narrows what comes out, and runs it in Node to see the real values."
+summary: "A form is a collection of typed inputs, and the DOM gives you two ways to read it, one field at a time through a specific element type, or all of them at once through `FormData`. Both hand you values that the compiler makes you check. `querySelector` returns a general `Element` with no `.value`, and `FormData.get` returns `FormDataEntryValue | null`, which is `string | File | null`. This lesson reads a single input with the right element type, pulls a whole form into a `FormData` and narrows what comes out. Then it runs the code in Node to show the real values."
 minutes: 25
 objectives:
-  - "Reach an input's `value` by selecting it as the specific element type"
+  - "Reach the `value` of an input by selecting it as the specific element type"
   - "Build a `FormData` from a form element"
   - "Read a field with `FormData.get` and narrow its `string | File | null` result"
-  - "Iterate a form's entries with their types"
+  - "Iterate the entries of a form with their types"
   - "Reach named controls through `form.elements`"
 sources:
   - title: "MDN: FormData"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: FormData.get()"
     url: https://developer.mozilla.org/en-US/docs/Web/API/FormData/get
     kind: reference
-    note: "Returns the first value for a name as a string or File, or null if the name is not present, the `FormDataEntryValue | null` this lesson narrows."
+    note: "How `get` returns the first value for a name as a string or a `File`, or `null` if the name is not present, the `FormDataEntryValue | null` that this lesson narrows."
   - title: "MDN: HTMLInputElement"
     url: https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement
     kind: reference
-    note: "The element type whose `value` property is a string: what you reach when you select an input as `HTMLInputElement` rather than the general `Element`."
+    note: "The element type whose `value` property is a string, which you reach when you select an input as `HTMLInputElement` rather than the general `Element`."
 ---
 
 ## One input, the right type
 
-To read an input's `value`, you have to hold the input as its specific element type. A bare `querySelector` gives you the general `Element`, which has no `value`, so the compiler stops you:
+To read the `value` of an input, you have to hold the input as its specific element type. A bare `querySelector` gives you the general `Element`, which has no `value`, so the compiler stops you:
 
 ```console runnable
 $ mkdir -p ~/lab/typed-forms-and-events/forms
@@ -45,7 +45,7 @@ $ tsc --noEmit generic.ts
 generic.ts(2,29): error TS2339: Property 'value' does not exist on type 'Element'.
 ```
 
-`querySelector("#email")` returns `Element | null`; the `!` drops the `null`, leaving `Element`, and `Element` has no `value`. The fix is to tell `querySelector` what you are selecting, through its type parameter:
+The error at `(2,29)` points at `value`. `querySelector("#email")` returns `Element | null`, the `!` drops the `null` and leaves `Element`, and `Element` has no `value`. The fix is to tell `querySelector` what you are selecting, through its type parameter:
 
 ```console runnable
 $ cat > typed.ts <<'EOF'
@@ -60,23 +60,23 @@ $ echo "exit $?"
 exit 0
 ```
 
-With `querySelector<HTMLInputElement>`, `field` is `HTMLInputElement`, and `.value` is there, typed `string`. (For a tag selector like `querySelector("input")` the DOM lib infers `HTMLInputElement` for you; the explicit type parameter is for selectors it cannot read, like a class or id.) The full story of element types and when to cast is [[the-dom-types]]'s; here it is enough to know that an input's `value` lives on `HTMLInputElement`, not on `Element`.
+`tsc` prints nothing, and `echo` prints `exit 0`. With `querySelector<HTMLInputElement>`, `field` is an `HTMLInputElement`, and `.value` is there, typed `string`. For a tag selector such as `querySelector("input")`, the DOM lib infers `HTMLInputElement` for you. The explicit type parameter is for selectors that it cannot read, such as a class or an id. [[the-dom-types]] covers element types and when to cast in full. Here it is enough to know that the `value` of an input lives on `HTMLInputElement`, not on `Element`.
 
 ```quiz
 id: fdi-generic-element
 question: "Why does `document.querySelector(\"#email\")!.value` fail to type-check?"
 options:
-  - text: "`querySelector` with a non-tag selector returns `Element`, which has no `value` property; you need `querySelector<HTMLInputElement>`"
+  - text: "The selector is not a tag, because then `querySelector` returns `Element`, which has no `value`"
     correct: true
-  - "`value` is always `null`"
-  - "The `!` operator removes the `value` property"
-  - "You must use `getElementById` to read a value"
-explain: "A class or id selector gives the general `Element`, and `value` lives on `HTMLInputElement`. Pass the element type as `querySelector<HTMLInputElement>` (or select by tag, which the lib infers) to reach `value`."
+  - "The value is missing, because `value` is always `null`"
+  - "The `!` is to blame, because it removes the `value` property"
+  - "The method is wrong, because only `getElementById` can read a value"
+explain: "A class or id selector gives the general `Element`, and `value` lives on `HTMLInputElement`. Pass the element type, as in `querySelector<HTMLInputElement>`, or select by tag, which the lib infers, to reach `value`."
 ```
 
 ## The whole form at once: FormData
 
-Reading twelve fields one `querySelector` at a time is tedious. `FormData` reads them all: you build one from a form element, and it collects every named control's value. But what comes back out is deliberately wide. `FormData.get` returns `FormDataEntryValue | null`:
+Reading twelve fields one `querySelector` at a time is tedious. `FormData` reads them all. You build one from a form element, and it collects the value of every named control. But what comes back out is wide on purpose. `FormData.get` returns `FormDataEntryValue | null`:
 
 ```console runnable
 $ cat > fd.ts <<'EOF'
@@ -90,7 +90,7 @@ fd.ts(3,7): error TS2322: Type 'FormDataEntryValue | null' is not assignable to 
   Type 'null' is not assignable to type 'string'.
 ```
 
-`FormDataEntryValue` is `string | File`: a field is text, unless it is a file input, in which case it is a `File`. And the `| null` is there because `get` returns `null` when no field has that name. So you cannot treat `data.get("email")` as a string until you have checked it is one. Narrow it exactly as you would any union:
+The error at `(3,7)`, the name `raw`, says that the result may be `null`. `FormDataEntryValue` is `string | File`, because a field is text, unless it is a file input, in which case it is a `File`. The `| null` is there because `get` returns `null` when no field has that name. So you cannot treat `data.get("email")` as a string until you have checked that it is one. Narrow it as you would any union:
 
 ```console runnable
 $ cat > narrow.ts <<'EOF'
@@ -108,11 +108,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Inside the `typeof entry === "string"` branch, `entry` is a plain `string` (`null` and `File` are both ruled out) and `.trim()` is available. This is the [[narrowing]] you already know, applied to form input. The next lesson, on validation at the edge, takes it further: a real form needs more than "is it a string," it needs "is it a valid email," and that is validation, not just narrowing.
+`tsc` prints nothing, and `echo` prints `exit 0`. Inside the `typeof entry === "string"` branch, `entry` is a plain `string`, because `null` and `File` are both ruled out, and `.trim()` is available. [[narrowing]] covers this kind of check, here applied to form input. The next lesson, on validation at the edge, takes it further. A real form needs to know more than whether a value is a string. It needs to know whether it is a valid email, and that is validation, not only narrowing.
 
 ## FormData at runtime
 
-`FormData` is not browser-only: Node has it as a global too, so you can run the shape of this code and watch the values move. Build one by hand with `append`, read it back, and iterate its entries:
+`FormData` is not only for browsers. Node has it as a global too, so you can run the same kind of code and watch the values. Build one by hand with `append`, read it back, and iterate its entries:
 
 ```console runnable
 $ cat > fdrun.ts <<'EOF'
@@ -136,23 +136,23 @@ email = ada@example.com
 age = 36
 ```
 
-Every value went in as a string and came back as one. `entries()` yields `[string, FormDataEntryValue]` pairs: the key is always a string, the value is `string | File`, so iterating a form is fully typed. Note that numbers arrive as strings: `"36"`, not `36`. A form is text at the wire, and turning `"36"` into a real `number` is a conversion you do deliberately, after you have confirmed it is there.
+The first line comes from the narrowed `get`, and the other two come from the loop. Every value went in as a string and came back as one. `entries()` yields `[string, FormDataEntryValue]` pairs, where the key is always a string and the value is `string | File`, so iterating a form is fully typed. Numbers arrive as strings, `"36"` and not `36`. A form sends text, and turning `"36"` into a real `number` is a conversion that you do on purpose, after you have confirmed that the field is there.
 
 ```quiz
 id: fdi-get-type
 question: "What type does `FormData.get(name)` return?"
 options:
-  - text: "`FormDataEntryValue | null`: that is `string | File | null`"
+  - text: "`FormDataEntryValue | null`, because a field is a string or a `File`, or missing"
     correct: true
-  - "`string`, always"
-  - "`string | undefined`"
-  - "`any`"
-explain: "A field is text (`string`) unless it is a file input (`File`), and `get` returns `null` when no field has that name. So the type is `string | File | null`, and you narrow it, usually with `typeof value === \"string\"`, before use."
+  - "`string`, because form values are always text"
+  - "`string | undefined`, because a missing field is `undefined`"
+  - "`any`, because form data is untyped"
+explain: "A field is text, a `string`, unless it is a file input, a `File`, and `get` returns `null` when no field has that name. So the type is `string | File | null`, and you narrow it before use, usually with `typeof value === \"string\"`."
 ```
 
 ## Named controls through form.elements
 
-A form element also exposes its controls directly, through `form.elements`. Looking one up by name with `namedItem` gives another wide, honest type:
+A form element also exposes its controls directly, through `form.elements`. Looking one up by name with `namedItem` gives another wide type:
 
 ```console runnable
 $ cat > elements.ts <<'EOF'
@@ -165,12 +165,12 @@ elements.ts(2,7): error TS2322: Type 'Element | RadioNodeList | null' is not ass
   Type 'null' is not assignable to type 'string'.
 ```
 
-The error names the type exactly: `form.elements.namedItem("email")` is `Element | RadioNodeList | null`. It is `Element` for a single control, `RadioNodeList` when several controls share the name (a group of radio buttons), and `null` when none match. To reach a value you narrow it (`instanceof HTMLInputElement`) just like a target. For most form reading, `FormData` is the simpler path; `form.elements` is there when you need a specific live control rather than a snapshot of values.
+The error names the type exactly. `form.elements.namedItem("email")` is `Element | RadioNodeList | null`. It is `Element` for a single control, `RadioNodeList` when several controls share the name, as a group of radio buttons does, and `null` when none match. To reach a value, you narrow it with `instanceof HTMLInputElement`, as you do with a target. For most form reading, `FormData` is the simpler path. `form.elements` is there when you need a specific live control rather than a snapshot of values.
 
 ```mistakes
-- **Reading `.value` off a general `Element`.** `querySelector` with a class or id selector returns `Element`, which has no `value`. Select as `HTMLInputElement` (or by tag) first.
-- **Treating `FormData.get` as a string.** It is `string | File | null`. Narrow with `typeof v === "string"` before calling string methods, or you get a compile error, and if you cast past it, a runtime surprise on file inputs.
-- **Expecting numbers from a form.** Every form value is text. `get("age")` is `"36"`, a string. Convert with `Number(...)` deliberately, after checking the field is present.
+- **Reading `.value` from a general `Element`.** `querySelector` with a class or id selector returns `Element`, which has no `value`. Select it as `HTMLInputElement`, or by tag, first.
+- **Treating `FormData.get` as a string.** It is `string | File | null`. Narrow with `typeof v === "string"` before calling string methods. Otherwise you get a compile error, and if you cast past it, a surprise at runtime on file inputs.
+- **Expecting numbers from a form.** Every form value is text. `get("age")` is `"36"`, a string. Convert it with `Number(...)` on purpose, after checking that the field is present.
 - **Forgetting the `| null`.** A name that is not in the form gives `null`, both from `FormData.get` and from `form.elements.namedItem`. Handle the missing case.
 ```
 
@@ -180,11 +180,13 @@ The error names the type exactly: `form.elements.namedItem("email")` is `Element
 id: fdi-read-input
 title: Read an input value through the right type
 goal: |
-  Work in `~/lab/typed-forms-and-events/forms`. Write `single.ts` that selects an input with id `name` as an `HTMLInputElement` using `document.querySelector<HTMLInputElement>("#name")!`, reads its `.value` into a `const` annotated `string`, and logs the value's length. It must type-check with `tsc --noEmit single.ts`.
+  Work in `~/lab/typed-forms-and-events/forms`. Write `single.ts` that selects an input with id `name` as an `HTMLInputElement`, using `document.querySelector<HTMLInputElement>("#name")!`. Read its `.value` into a `const` annotated `string`, and log the length of the value.
+
+  One check runs `tsc --noEmit single.ts`, which must report no errors, and looks for `querySelector<HTMLInputElement>` in `single.ts`.
 setup: |
   mkdir -p /home/learner/lab/typed-forms-and-events/forms
 hints:
-  - 'Pass the element type as a type parameter: `querySelector<HTMLInputElement>("#name")`.'
+  - 'Pass the element type as a type parameter, as in `querySelector<HTMLInputElement>("#name")`.'
   - '`HTMLInputElement.value` is typed `string`.'
   - 'A clean `tsc --noEmit` prints nothing.'
 checks:
@@ -205,9 +207,9 @@ solution: |
 id: fdi-formdata-run
 title: Build and read a FormData, narrowing what comes out
 goal: |
-  Still in `~/lab/typed-forms-and-events/forms`, write `collect.ts` that builds a `FormData`, appends `"city"` as `"Paris"` and `"year"` as `"1889"`, reads `city` back with `get`, and, only after narrowing it with `typeof city === "string"`, prints it.
+  Work in `~/lab/typed-forms-and-events/forms`. Write `collect.ts` that builds a `FormData` and appends `"city"` as `"Paris"` and `"year"` as `"1889"`. Read `city` back with `get`, and print it only after narrowing it with `typeof city === "string"`.
 
-  Run it with `node collect.ts`. The output must be exactly:
+  One check looks for `typeof` in `collect.ts` and runs `node collect.ts`, which must print exactly:
 
   ```
   city: Paris
@@ -215,8 +217,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/typed-forms-and-events/forms
 hints:
-  - '`new FormData()` with no argument makes an empty one you can `append` to.'
-  - '`data.get("city")` is `string | File | null`: narrow with `typeof city === "string"`.'
+  - '`new FormData()` with no argument makes an empty one that you can `append` to.'
+  - '`data.get("city")` is `string | File | null`, so narrow it with `typeof city === "string"`.'
   - 'Print with `console.log("city:", city)`.'
 checks:
   - name: Narrowing is present and the value prints

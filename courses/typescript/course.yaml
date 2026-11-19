@@ -1216,10 +1216,10 @@ modules:
     lessons:
       - id: the-event-model
         title: "The event model"
-        objective: "Explain capture, target and bubble, and the typed `Event`."
+        objective: "Explain the capture, target and bubble phases, and why `event.target` is typed so wide."
       - id: typed-handlers
         title: "Typed handlers"
-        objective: "Write handlers whose event and `currentTarget` are correctly typed."
+        objective: "Write handlers whose event type comes from the event name, and narrow the target with `instanceof`."
       - id: form-data-and-inputs
         title: "Form data and inputs"
         objective: "Read form values with typed inputs and `FormData`."
@@ -1228,10 +1228,10 @@ modules:
         objective: "Validate user input and narrow `unknown` form data."
       - id: custom-events
         title: "Custom events"
-        objective: "Define and dispatch typed `CustomEvent`s."
+        objective: "Define and dispatch a typed `CustomEvent`, and type its listener through the event map."
       - id: delegation-and-cleanup
         title: "Delegation and cleanup"
-        objective: "Delegate events and remove listeners to avoid leaks."
+        objective: "Delegate events to a parent, and remove listeners to avoid leaks."
   - id: typing-node
     part: "In the browser and frameworks"
     title: "Typing Node"
