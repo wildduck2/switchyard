@@ -1109,13 +1109,13 @@ modules:
         objective: "Rename `.js` to `.ts` one file at a time and fix the fallout."
       - id: tightening-strictness
         title: "Tightening strictness"
-        objective: "Ratchet up the strictness flags as the port progresses."
+        objective: "Turn on the strictness flags one at a time as the port moves forward."
       - id: handling-any-and-ts-ignore
         title: "Handling any and @ts-expect-error"
-        objective: "Contain `any` and use `@ts-expect-error` over `@ts-ignore`."
+        objective: "Contain `any`, and use `@ts-expect-error` instead of `@ts-ignore`."
       - id: a-migration-plan
         title: "A migration plan"
-        objective: "Sequence a real migration from loosest to strictest."
+        objective: "Order a real migration from the loosest settings to the strictest."
   - id: decorators-and-metadata
     part: "TypeScript meets JavaScript"
     title: "Decorators and metadata"
