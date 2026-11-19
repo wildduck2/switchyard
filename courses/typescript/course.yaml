@@ -1248,13 +1248,13 @@ modules:
         objective: "Read `process.argv` and a typed `process.env`."
       - id: files-and-paths
         title: "Files and paths"
-        objective: "Work with `fs`, `fs/promises` and `path` with their types."
+        objective: "Read and write files with `fs/promises`, and build paths with `path`."
       - id: buffers-and-streams
         title: "Buffers and streams"
         objective: "Handle `Buffer` and Node streams in typed code."
       - id: dual-browser-and-node
         title: "Dual browser and Node"
-        objective: "Write code that runs in both, guarding environment-specific APIs."
+        objective: "Write code that runs in both, with a guard around APIs that only one has."
   # --------------------------------------------------- Part 7: Engineering a real project
   - id: the-project-layout
     part: "Engineering a real project"
