@@ -1443,14 +1443,14 @@ modules:
   - id: design-and-composition
     part: "Engineering a real project"
     title: "Design and composition"
-    outcome: "Structure code well with TypeScript's mix of functional and object-oriented tools."
+    outcome: "Structure code well with the mix of functional and object-oriented tools in TypeScript."
     lessons:
       - id: composition-over-inheritance
         title: "Composition over inheritance"
-        objective: "Favour composing behaviour over deep class trees."
+        objective: "Prefer composing behavior over deep class trees."
       - id: dependency-injection
         title: "Dependency injection"
-        objective: "Invert dependencies with constructor or function injection, typed."
+        objective: "Invert dependencies with typed constructor or function injection."
       - id: functional-patterns
         title: "Functional patterns"
         objective: "Apply immutability, pure functions and `Result` types."
