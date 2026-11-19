@@ -1,41 +1,41 @@
 ---
 id: triple-slash-directives
 title: "Triple-slash directives"
-summary: "A triple-slash directive is a single-line comment at the very top of a file (`/// <reference ... />`) that the compiler reads as an instruction rather than a comment, and it comes in three forms: `path` to include another file, `types` to depend on an `@types` package, and `lib` to pull in a built-in library. This lesson triggers the `TS2304` a file gets when it relies on ambient names it never pulled in, then fixes it with each of the three directives and explains where they still belong in a world of modules and `tsconfig.json`."
+summary: "A triple-slash directive is a one-line comment at the top of a file, `/// <reference ... />`, that the compiler reads as an instruction. It comes in three forms. `path` includes another file, `types` loads an `@types` package and `lib` adds a built-in library. This lesson triggers the `TS2304` error that a file gets when it relies on ambient names that it never loaded. It fixes the error with each of the three directives and explains where directives still belong now that modules and `tsconfig.json` exist."
 minutes: 25
 objectives:
   - "Include a declaration file from another with `/// <reference path />`"
   - "Depend on an `@types` package with `/// <reference types />`"
-  - "Pull a built-in library into one file with `/// <reference lib />`"
-  - "Place a directive correctly: at the top, before any statement"
-  - "Know that directives are legacy, kept for `.d.ts` files and edge cases"
+  - "Add a built-in library to one file with `/// <reference lib />`"
+  - "Place a directive at the top of the file, before any statement"
+  - "Know that directives are a legacy tool, kept for `.d.ts` files and rare cases"
 sources:
   - title: "TypeScript Handbook: Triple-Slash Directives"
     url: https://www.typescriptlang.org/docs/handbook/triple-slash-directives.html
-  - title: "TypeScript Handbook: Modules (Reference directives)"
-    url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#reference-directives
-  - title: "TypeScript tsconfig reference: lib"
+  - title: "TSConfig Reference: types"
+    url: https://www.typescriptlang.org/tsconfig/#types
+  - title: "TSConfig Reference: lib"
     url: https://www.typescriptlang.org/tsconfig/#lib
 resources:
-  - title: "TypeScript Handbook: Triple-Slash Directives"
+  - title: "TypeScript Handbook: Triple-Slash Directives, reference path"
     url: https://www.typescriptlang.org/docs/handbook/triple-slash-directives.html#-reference-path-
     kind: docs
-    note: "The reference for all three forms, including the rule that a directive must precede any statement. The modern replacements (imports and `tsconfig.json`) are covered in [[modules]] and [[tsconfig-in-depth]]."
-  - title: "DefinitelyTyped: the @types ecosystem"
+    note: "The reference for all three forms, including the rule that a directive must come before any statement. [[modules]] and [[tsconfig-in-depth]] cover the modern replacements, which are imports and `tsconfig.json`."
+  - title: "GitHub: DefinitelyTyped"
     url: https://github.com/DefinitelyTyped/DefinitelyTyped
     kind: reference
-    note: "The source of the `@types` packages a `types` directive names. Consuming one for an untyped library is the subject of [[typing-an-untyped-library]]."
+    note: "The source of the `@types` packages that a `types` directive names. [[typing-an-untyped-library]] covers using one for an untyped library."
 ---
 
 ## A comment the compiler obeys
 
-Most `//` comments are ignored by the compiler. A **triple-slash directive** is the exception: a comment that begins with three slashes and holds a single self-closing XML tag, placed at the very top of a file, which the compiler reads as an instruction. There are three, and each answers "this file also needs something that is not an import":
+The compiler ignores most `//` comments. A *triple-slash directive* is the exception. It is a comment that begins with three slashes and holds one self-closing XML tag, placed at the top of a file, and the compiler reads it as an instruction. There are three forms, and each says that this file also needs something that is not an import:
 
-- `/// <reference path="./other.d.ts" />`: include another file in the compilation.
-- `/// <reference types="node" />`: depend on an `@types` package.
-- `/// <reference lib="esnext" />`: pull in a built-in library.
+- `/// <reference path="./other.d.ts" />` includes another file in the compilation.
+- `/// <reference types="node" />` loads an `@types` package.
+- `/// <reference lib="esnext" />` adds a built-in library.
 
-They are a relic of the era before ES modules, but they have not gone away: declaration files use them constantly, and they are sometimes the only tool for the job. Start with the problem they solve. A file that leans on ambient names it never pulled in fails to resolve them:
+They come from the time before ES modules, but they have not gone away. Declaration files use them often, and sometimes they are the only tool for the job. Start with the problem that they solve. A file that relies on ambient names that it never loaded cannot resolve them:
 
 ```console runnable
 $ mkdir -p ~/lab/ambient-and-global-types/triple
@@ -57,11 +57,11 @@ start.ts(1,1): error TS2304: Cannot find name 'emit'.
 start.ts(1,16): error TS2304: Cannot find name 'RELEASE'.
 ```
 
-The declarations are right there in `ambient.d.ts`, but compiling `start.ts` by itself never loads that file, so `emit` and `RELEASE` are unknown. You saw in [[typing-an-untyped-library]] that passing the `.d.ts` on the command line fixes this; a `path` directive fixes it from *inside* the file.
+The declarations are in `ambient.d.ts`, but compiling `start.ts` by itself never loads that file, so `emit` at `(1,1)` and `RELEASE` at `(1,16)` are unknown. [[typing-an-untyped-library]] showed that passing the `.d.ts` on the command line fixes this. A `path` directive fixes it from inside the file.
 
 ## path: include another file
 
-`/// <reference path="..." />` tells the compiler to also include the named file, resolved relative to the file that holds the directive. Add one line to the top of `start.ts` and it compiles on its own:
+`/// <reference path="..." />` tells the compiler to also include the named file, resolved relative to the file that holds the directive. Add one line to the top of `start.ts`, and it compiles on its own:
 
 ```console runnable
 $ cat > start.ts <<'EOF'
@@ -76,23 +76,40 @@ $ echo "exit $?"
 exit 0
 ```
 
-Silent, exit zero. The directive pulled `ambient.d.ts` into the compilation, so its global declarations are now in scope for `start.ts` without naming the file on the command line. This is exactly how one declaration file states "to understand me, you must also load that one": a `.d.ts` that uses types from a sibling references it by path. It is a dependency edge written in a comment.
+`tsc` prints nothing and exits with status 0. The directive added `ambient.d.ts` to the compilation, so its global declarations are in scope for `start.ts` without naming the file on the command line. This is how one declaration file says that it needs another. A `.d.ts` that uses types from a file next to it references that file by path. It is a dependency written in a comment.
 
 ```quiz
 id: tsd-path
 question: "What does `/// <reference path=\"./shapes.d.ts\" />` at the top of a file do?"
 options:
-  - text: "It includes `shapes.d.ts` (resolved relative to this file) in the compilation, so its declarations are in scope here"
+  - text: "It includes `shapes.d.ts` in the compilation, resolved relative to this file, so its declarations are in scope here"
     correct: true
-  - "It imports the default export of `shapes.d.ts`"
-  - "It is an ordinary comment the compiler ignores"
-  - "It copies the text of `shapes.d.ts` into the output JavaScript"
-explain: "A `path` directive adds the referenced file to the program, resolved relative to the current file. It brings that file's declarations into scope without an `import`, the pre-module way one declaration file depends on another."
+  - "It imports the default export of `shapes.d.ts`, because a directive is a short form of `import`"
+  - "Nothing, because the compiler ignores every comment"
+  - "It copies the text of `shapes.d.ts` into the output JavaScript, because the directive inlines the file"
+explain: "A `path` directive adds the referenced file to the program, resolved relative to the current file. It brings the declarations of that file into scope without an `import`. It is the way that one declaration file depended on another before modules."
 ```
 
 ## types: depend on an @types package
 
-`/// <reference types="..." />` names an ambient type *package* rather than a file, the `@types/...` packages from the next lesson. It is the per-file equivalent of adding that package to the `types` array in `tsconfig.json`. Here a tiny `@types/toast` sits in `node_modules`, declaring a global `toast`, and one directive opts this file into it:
+`/// <reference types="..." />` names an ambient type package instead of a file, such as the `@types` packages that [[typing-an-untyped-library]] installed. It does for one file what the `types` array in `tsconfig.json` does for a project. Make a small `@types/toast` package in `node_modules` that declares a global `toast`, and use it without a directive first:
+
+```console runnable
+$ mkdir -p node_modules/@types/toast
+
+$ cat > node_modules/@types/toast/index.d.ts <<'EOF'
+declare function toast(message: string): void
+EOF
+
+$ cat > notify.ts <<'EOF'
+toast("saved")
+EOF
+
+$ tsc --noEmit notify.ts
+notify.ts(1,1): error TS2304: Cannot find name 'toast'.
+```
+
+The package is on disk, but the compiler does not load an `@types` package unless something asks for it, so `toast` at `(1,1)` has no declaration. The next lesson explains that default. One directive asks for the package:
 
 ```console runnable
 $ cat > notify.ts <<'EOF'
@@ -107,11 +124,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-It resolves, even though nothing was passed on the command line and no `types` option was set. The directive is a request: "load the ambient declarations from the `toast` package." You will meet this most often inside declaration files that depend on another package's globals: a `.d.ts` for a library that assumes `@types/node` is present writes `/// <reference types="node" />` so its own types resolve. The next lesson, on `types` and `typeRoots`, covers the project-wide way to control the same thing.
+The name resolves, even though nothing else was passed on the command line and no `types` option was set. The directive asks the compiler to load the ambient declarations from the `toast` package. You will meet this most often inside declaration files that depend on the globals of another package. A `.d.ts` for a library that assumes `@types/node` is present writes `/// <reference types="node" />` so that its own types resolve. The next lesson, on `types` and `typeRoots`, covers the way to control the same thing for a whole project.
 
 ## lib: pull in a built-in library
 
-`/// <reference lib="..." />` adds one of the compiler's own built-in libraries (the same names you pass to the `lib` option) from inside a file. A file that needs an `esnext` API can ask for it directly:
+`/// <reference lib="..." />` adds one of the built-in libraries of the compiler from inside a file. It takes the same names that the `lib` option takes. A file that needs an `esnext` API can ask for it directly:
 
 ```console runnable
 $ cat > modern.ts <<'EOF'
@@ -127,29 +144,47 @@ $ echo "exit $?"
 exit 0
 ```
 
-Without the directive, `Array.fromAsync` would be the `TS2550` from the last lesson; with it, the `esnext` library is added to this compilation and the method resolves. The built-in libraries are themselves built this way: `lib.es2023.d.ts` opens with a `lib` reference to `es2022`, which references `es2021`, and so on down the chain. You rarely need a `lib` directive in application code, where the `lib` option is the right place, but it is how the library files compose, and it is occasionally handy in a standalone `.d.ts`.
+Without the directive, `Array.fromAsync` would be the `TS2550` error from the last lesson. With it, the `esnext` library is added to this compilation, and the method resolves. The built-in libraries are built the same way. After its license comment, `lib.es2023.d.ts` starts with `/// <reference lib="es2022" />`, and each older edition references the one before it. You rarely need a `lib` directive in application code, where the `lib` option is the right place. It is how the library files fit together, and it sometimes helps in a standalone `.d.ts`.
+
+## Directives go at the top
+
+A directive works only at the top of a file. Comments, including other directives, may come before it, but code may not. Move the `types` directive below a statement, and the compiler reads it as an ordinary comment:
+
+```console runnable
+$ cat > late.ts <<'EOF'
+const label = "saved"
+/// <reference types="toast" />
+
+toast(label)
+EOF
+
+$ tsc --noEmit late.ts
+late.ts(4,1): error TS2304: Cannot find name 'toast'.
+```
+
+The compiler gives no warning about the directive itself. It skips the line, so `toast` at `(4,1)` has no declaration again.
 
 ```quiz
 id: tsd-placement
 question: "Where must a triple-slash directive appear to take effect?"
 options:
-  - text: "At the very top of the file, before any statement: only comments and whitespace may precede it"
+  - text: "At the top of the file, before any statement, because only comments may come before it"
     correct: true
-  - "Anywhere in the file, like a normal comment"
-  - "At the bottom of the file, after the code it affects"
-  - "Only inside a `declare global` block"
-explain: "The compiler reads triple-slash directives only in the leading comment block. Once a statement (or even a non-directive comment that starts the code) appears, any later `/// <reference />` is treated as an ordinary comment and ignored."
+  - "Anywhere in the file, because the compiler scans every comment"
+  - "At the bottom of the file, because it applies to the code above it"
+  - "Inside a `declare global` block, because directives are global"
+explain: "A triple-slash directive may come after other comments, including other directives, but not after a statement. Below the first statement, a `/// <reference />` line is an ordinary comment, and the compiler ignores it without a warning."
 ```
 
-## They are legacy, and that is fine
+## Directives are legacy, and that is fine
 
-Triple-slash directives predate ES modules. In ordinary application code today, you reach a value by importing it and you configure the ambient world with `tsconfig.json`: `lib`, `types`, and `include` do the project-wide job that `reference` once did per file. So most code you write will never contain one. Where they survive is declaration files: a hand-written `.d.ts` that is not a module, and that depends on another file or another package's globals, still states that dependency with a directive, because it has no `import` to use and no `tsconfig.json` of its own. Recognize them, know the three forms, place them at the top, and prefer imports and config everywhere you have the choice. Namespaces, covered in [[namespaces]], are the other legacy feature you will meet in the same old `.d.ts` files.
+Triple-slash directives are older than ES modules. In application code today, you reach a value by importing it, and you configure the ambient names with `tsconfig.json`. The `lib`, `types` and `include` options do for the whole project what `reference` once did for each file. So most code that you write will never contain one. Directives survive in declaration files. A hand-written `.d.ts` that is not a module, and that depends on another file or on the globals of another package, still states that dependency with a directive. It has no `import` to use and no `tsconfig.json` of its own. Recognize the three forms, place them at the top, and prefer imports and config wherever you have the choice. [[namespaces]] covers namespaces, the other legacy feature that you will meet in the same old `.d.ts` files.
 
 ```mistakes
-- **Putting a directive below code.** A `/// <reference />` only works in the leading comment block. One statement above it and the compiler treats it as a plain comment and silently ignores it.
-- **Confusing `path` and `types`.** `path` takes a file path relative to the current file; `types` takes a package name resolved from `node_modules/@types`. Swapping them gives a "cannot find" error.
-- **Reaching for a directive where an import belongs.** In module code, import the value: the dependency is then visible to tools and bundlers. Save `reference` for declaration files that cannot import.
-- **Expecting a directive to emit code.** Like every ambient construct, it only affects type-checking and which files are loaded. The runtime value still has to come from the referenced package or file.
+- **Putting a directive below code.** A `/// <reference />` works only before the first statement. Below it, the compiler treats the line as a plain comment and ignores it without a warning.
+- **Confusing `path` and `types`.** `path` takes a file path relative to the current file. `types` takes a package name that the compiler resolves from `node_modules/@types`. Swapping them gives a "cannot find" error.
+- **Reaching for a directive where an import belongs.** In module code, import the value, so that tools and bundlers can see the dependency. Save `reference` for declaration files that cannot import.
+- **Expecting a directive to emit code.** Like every ambient construct, it affects only type-checking and which files are loaded. The runtime value still has to come from the referenced package or file.
 ```
 
 ## Practice
@@ -158,13 +193,9 @@ Triple-slash directives predate ES modules. In ordinary application code today, 
 id: tsd-add-path
 title: Wire a declaration file with a path directive
 goal: |
-  Work in `~/lab/ambient-and-global-types/triple-task`. A `shims.d.ts` declares a global `FEATURE_FLAGS` (a `Record<string, boolean>`), and `run.ts` uses it but does not pull it in, so compiling `run.ts` alone fails with `TS2304`. Add a `/// <reference path />` directive to the top of `run.ts` pointing at `./shims.d.ts`, so the single-file compile type-checks.
+  Work in `~/lab/ambient-and-global-types/triple-task`. The setup writes a `shims.d.ts` that declares a global `FEATURE_FLAGS`, a `Record<string, boolean>`, and a `run.ts` that uses it without loading it, so compiling `run.ts` alone fails with `TS2304`. Add a `/// <reference path />` directive to the top of `run.ts` that points at `./shims.d.ts`.
 
-  A clean compile prints:
-
-  ```
-  clean
-  ```
+  One check runs `tsc --noEmit run.ts`, which must report no errors. Another looks for `reference path` in `run.ts`.
 folder: /home/learner/lab/ambient-and-global-types/triple-task
 setup: |
   mkdir -p /home/learner/lab/ambient-and-global-types/triple-task
@@ -178,8 +209,8 @@ setup: |
   EOF
 hints:
   - 'The directive goes on the very first line, before the `if`.'
-  - 'The path is relative to `run.ts`: `/// <reference path="./shims.d.ts" />`.'
-  - 'Compile just the one file: `tsc --noEmit run.ts`.'
+  - 'The path is relative to `run.ts`, as in `/// <reference path="./shims.d.ts" />`.'
+  - 'Compile only the one file with `tsc --noEmit run.ts`.'
 checks:
   - name: run.ts type-checks on its own with the directive
     run: cd /home/learner/lab/ambient-and-global-types/triple-task && tsc --noEmit run.ts && echo clean
@@ -203,13 +234,9 @@ solution: |
 id: tsd-add-lib
 title: Pull in a library with a lib directive
 goal: |
-  Still in `~/lab/ambient-and-global-types/triple-task`, a `pipe.ts` uses `Array.fromAsync`, which is not in the default library, so it fails with `TS2550`. Add a `/// <reference lib="esnext" />` directive to the top of `pipe.ts` so the method resolves and the file type-checks.
+  Work in `~/lab/ambient-and-global-types/triple-task`. The setup writes a `pipe.ts` that uses `Array.fromAsync`, which is not in the default library, so it fails with `TS2550`. Add a `/// <reference lib="esnext" />` directive to the top of `pipe.ts` so that the method resolves.
 
-  A clean compile prints:
-
-  ```
-  clean
-  ```
+  One check runs `tsc --noEmit pipe.ts`, which must report no errors. Another looks for `reference lib` in `pipe.ts`.
 folder: /home/learner/lab/ambient-and-global-types/triple-task
 setup: |
   mkdir -p /home/learner/lab/ambient-and-global-types/triple-task

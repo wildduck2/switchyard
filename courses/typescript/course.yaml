@@ -1050,17 +1050,17 @@ modules:
   - id: ambient-and-global-types
     part: "TypeScript meets JavaScript"
     title: "Ambient and global types"
-    outcome: "Declare globals, configure the ambient library, and use triple-slash directives."
+    outcome: "Declare globals, configure the ambient library and use triple-slash directives."
     lessons:
       - id: global-declarations
         title: "Global declarations"
         objective: "Add a global value or type with `declare global`."
       - id: the-lib-option
         title: "The lib option"
-        objective: "Choose the ambient library with `lib`, and what `target` implies."
+        objective: "Choose the ambient library with `lib`, and know the default that `target` implies."
       - id: triple-slash-directives
         title: "Triple-slash directives"
-        objective: "Reference types and libs with a `/// <reference>` directive."
+        objective: "Load files, type packages and libraries with a `/// <reference />` directive."
       - id: types-and-typeroots
         title: "types and typeRoots"
         objective: "Control which ambient type packages load with `types` and `typeRoots`."
