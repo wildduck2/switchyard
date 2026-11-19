@@ -1,31 +1,32 @@
 id: tsconfig-in-depth-exam
 title: "Exam: [[tsconfig-in-depth]]"
 intro: |
-  Six lessons on the file that drives the compiler. The shape of a
-  `tsconfig.json`: `compilerOptions` for how to compile, `include`/`exclude`/
-  `files` for what to compile, `extends` to inherit a shared base, `tsc` with no
-  arguments to read it, and `TS5112` when you name a file on the command line
-  while a config is present. The `target` option: how it down-levels syntax
-  newer than the level you name, how TypeScript 7's default emits modern syntax
-  unchanged, the `TS5108` that `ES5` now raises because it was removed, and the
-  way `target` implies a default `lib`. The `strict` family: one switch that
-  turns on `noImplicitAny` (`TS7006`), `strictNullChecks` (`TS2322`),
-  `strictPropertyInitialization` (`TS2564`) and the rest, and why a new project
-  starts there. The extra opt-in flags on top of `strict`:
-  `noUncheckedIndexedAccess` adding `| undefined` to index access (`TS18048`),
-  `exactOptionalPropertyTypes` rejecting an explicit `undefined` (`TS2375`), and
-  `noUnusedLocals` flagging dead bindings (`TS6133`). The single-file-transpile
-  flags `isolatedModules` (`TS1205`), `verbatimModuleSyntax` (`TS1484`) and
-  `erasableSyntaxOnly` (`TS1294`), and why a bundler that converts one file at a
-  time needs them. And `paths`: the modern relative form, the removed `baseUrl`
-  (`TS5102`), the banned non-relative target (`TS5090`), and the gotcha that
-  `tsc` resolves the alias but does not rewrite it in the emitted JavaScript.
+  Six lessons on the file that drives the compiler. The lesson on the shape of
+  a `tsconfig.json` covers `compilerOptions`, which say how to compile, and
+  `include`, `exclude` and `files`, which say what to compile. It also covers
+  `extends` to inherit a shared base, `tsc` with no arguments to read the
+  config and the `TS5112` error that appears when you name a file on the
+  command line while a config is present. Target and lib covers how `target`
+  down-levels syntax newer than the level you name and how the default target
+  of TypeScript 7 leaves modern syntax alone. It also covers the `TS5108`
+  error that `ES5` now raises and the default `lib` that `target` implies. The
+  strict family covers the one switch that turns on `noImplicitAny`,
+  `strictNullChecks`, `strictPropertyInitialization` and the rest, and why a
+  new project starts there. Extra safety flags covers the opt-in checks on top
+  of `strict`, such as `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes` and `noUnusedLocals`. Emit and isolation covers
+  `isolatedModules`, `verbatimModuleSyntax` and `erasableSyntaxOnly`, and why
+  a tool that converts one file at a time needs them. Paths and baseUrl covers
+  the modern relative form of `paths` and the removed `baseUrl`. It ends with
+  the trap that `tsc` resolves an alias but does not rewrite it in the emitted
+  JavaScript.
 
-  The questions check that you can read an error back to the option that raised
-  it, predict what `target` and `strict` change, and tell a compile-time
-  resolution hint from a runtime one. The practical gives you a sandbox: write a
-  strict config and fix the error it surfaces, then modernize a config full of
-  removed options until it compiles.
+  The questions check that you can trace an error back to the option that
+  raised it and predict what `target` and `strict` change. They also check
+  that you can tell a hint for the compiler from a resolver that works at
+  runtime. The practical gives you a sandbox where you write a strict config
+  and fix the error that it finds, then modernize a config full of removed
+  options until it compiles.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -33,259 +34,287 @@ questions:
   - id: e-tc-tsc-no-args
     question: "Where does `tsc` read its settings from when you run it with no file arguments?"
     options:
-      - text: "From `tsconfig.json` in the project root: it finds the config, reads which files to compile and every option, and runs"
+      - text: "From `tsconfig.json`, because the config lists the files to compile and every option"
         correct: true
-      - "From command-line flags only; with no arguments it does nothing"
-      - "From a `.tsc` file in your home directory"
-      - "From `package.json`'s `typescript` field"
-    explain: "A real project keeps its settings in `tsconfig.json`, and `tsc` with no arguments finds and reads it. The presence of that file is also what marks a directory as the root of a TypeScript project."
+      - "From nowhere, because with no arguments `tsc` does nothing"
+      - "From a `.tsc` file in your home folder, because that holds the user defaults"
+      - "From the `typescript` field of `package.json`, because npm stores the settings there"
+    explain: "A real project keeps its settings in `tsconfig.json`, and `tsc` with no arguments finds and reads it. That file is also what marks a folder as the root of a TypeScript project."
+
   - id: e-tc-extends
-    question: "A `tsconfig.json` has `\"extends\": \"./base.json\"` and no `strict` of its own; `base.json` sets `\"strict\": true`. You get `TS7006` on an un-annotated parameter. Why?"
+    question: "A `tsconfig.json` has `\"extends\": \"./base.json\"` and no `noEmit` of its own, and `base.json` sets `\"noEmit\": true`. `tsc` checks the code but writes no `.js` files. Why?"
     options:
-      - text: "`extends` merges the base's `compilerOptions` into the child, so `strict` (and its `noImplicitAny`) applies even though the child never wrote it"
+      - text: "Inheritance, because `extends` merges the `compilerOptions` of the base into the child"
         correct: true
-      - "`TS7006` fires regardless of configuration"
-      - "The child must repeat `strict` for it to take effect"
-      - "`extends` inherits only `include`, not `compilerOptions`"
-    explain: "`extends` is inheritance: the parent's options merge into the child. The child did not set `strict`, but the base did, so `noImplicitAny` is on and the un-annotated parameter is an error."
+      - "A rule, because `tsc` never writes `.js` files for a config that uses `extends`"
+      - "A missing `outDir`, because `tsc` writes nothing until one is set"
+      - "The `include` list, because `extends` copies only `include` and that stops the emit"
+    explain: "`extends` is inheritance. The options of the base merge into the child, and the child can override any of them. The child never set `noEmit`, but the base did, so the compile writes nothing. `tsc --showConfig` prints the merged result."
+
   - id: e-tc-include-vs-files
     question: "What is the difference between `include` and `files` in a tsconfig?"
     options:
-      - text: "`include` takes glob patterns the compiler expands into a file set; `files` is an explicit list of individual files with no globbing"
+      - text: "Patterns, because `include` expands globs into a set of files and `files` lists exact paths with no globbing"
         correct: true
-      - "`files` supports globs and `include` does not"
-      - "They are two names for the same setting"
-      - "`include` is for `.ts` and `files` is for `.d.ts`"
-    explain: "`include` globs. `[\"src\"]` walks the directory. `files` is a literal list of paths with no expansion, for when you want to name exactly which files make up the program."
+      - "The reverse, because `files` supports globs and `include` does not"
+      - "Nothing, because they are two names for the same setting"
+      - "File type, because `include` is for `.ts` and `files` is for `.d.ts`"
+    explain: "`include` expands patterns, so `[\"src\"]` walks the whole folder. `files` is an exact list of paths with no expansion, for when you want to name every file that makes up the program."
+
   - id: e-tc-ts5112
     question: "A `tsconfig.json` is present and you run `tsc app.ts`. What happens under TypeScript 7?"
     options:
-      - text: "`TS5112`: the config is not loaded when files are named on the command line; use `tsc` with no arguments, or `tsc --ignoreConfig app.ts`"
+      - text: "`TS5112`, because the config is not loaded when files are named on the command line"
         correct: true
-      - "The config and the named file are merged"
-      - "It compiles `app.ts` using the config silently"
-      - "`TS5108`, the removed-option error"
-    explain: "Naming a file on the command line while a `tsconfig.json` is present raises `TS5112`, because the config is ignored in that case. Run `tsc` with no arguments to use the config, or `--ignoreConfig` to skip it deliberately."
+      - "A merge, because the config and the named file are combined"
+      - "A normal compile, because `tsc` applies the config to `app.ts` anyway"
+      - "`TS5108`, because naming a file is a removed option"
+    explain: "Naming a file on the command line while a `tsconfig.json` is present raises `TS5112`, because the config would be ignored. Run `tsc` with no arguments to use the config, or `tsc --ignoreConfig app.ts` to skip it on purpose."
+
   - id: e-tc-exclude
     question: "What does `exclude` do in a tsconfig?"
     options:
-      - text: "It removes patterns from what `include` already matched: it never adds files on its own"
+      - text: "It removes files from what `include` matched, because it can only subtract and never adds files"
         correct: true
-      - "It adds extra files to the program"
-      - "It lists files that must not emit output"
-      - "It overrides `files` with a higher priority"
-    explain: "`exclude` only subtracts from the set `include` gathered. A file that no `include` pattern covers is not in the program no matter what `exclude` says; `exclude` is for carving output or test folders back out of an `include`."
+      - "It adds files, because it extends the program beyond `include`"
+      - "It stops the emit, because the listed files are checked but not compiled"
+      - "It overrides `files`, because it has a higher priority"
+    explain: "`exclude` only subtracts from the set that `include` gathered. A file that no `include` pattern covers is not in the program, whatever `exclude` says, and a file named in `files` stays in. `exclude` is for cutting output or test folders back out of an `include`."
+
   - id: e-tc-target-downlevel
     question: "You compile a file using `?.` and `??` with `target: es2015`. What does the emitted JavaScript contain?"
     options:
-      - text: "Longhand equivalents: ternaries with a temporary and `void 0`, because ES2015 has neither operator"
+      - text: "Longer conditional code with a temporary and `void 0`, because ES2015 has neither operator"
         correct: true
-      - "The operators `?.` and `??` unchanged; `target` does not affect them"
-      - "A compile error; the operators are not allowed at `es2015`"
-      - "Nothing: the expressions are removed with the types"
-    explain: "`target` down-levels any syntax newer than the target. `?.` and `??` are post-ES2015, so at `es2015` they are rewritten into longhand with temporaries and `void 0`. Raise the target and they emit verbatim."
+      - "The operators unchanged, because `target` does not affect them"
+      - "Nothing, because the compiler refuses the operators at `es2015`"
+      - "No expressions, because they are removed with the types"
+    explain: "`target` down-levels any syntax newer than the target. `?.` and `??` came after ES2015, so at `es2015` they are rewritten into longer code with temporaries and `void 0`. Raise the target, and they are emitted unchanged."
+
   - id: e-tc-default-target
     question: "You set no `target` at all. What does TypeScript 7 emit for a file using class fields and `??`?"
     options:
-      - text: "Modern syntax unchanged: the default target is recent, so native class fields and `??` pass through without down-levelling"
+      - text: "Modern syntax unchanged, because the default target is recent enough to keep class fields and `??`"
         correct: true
-      - "ES5 output, the historical default"
-      - "An error demanding you set a `target`"
-      - "ES3 output for maximum compatibility"
-    explain: "TypeScript 7's default target is modern, so it emits current syntax without rewriting. You lower `target` only when you must support an older engine."
+      - "ES5 output, because that was the historical default"
+      - "An error, because a config must set a `target`"
+      - "ES3 output, because the default favors old engines"
+    explain: "The default target of TypeScript 7 is modern, so it emits current syntax without down-leveling it. You lower `target` only when you must support an older engine."
+
   - id: e-tc-ts5108
     question: "An inherited config sets `\"target\": \"es5\"`. What does TypeScript 7 do?"
     options:
-      - text: "`TS5108`: `ES5` has been removed as a target; remove the line and the modern default applies"
+      - text: "`TS5108`, because `ES5` was removed as a target, and the build exits with a failure status"
         correct: true
-      - "Compiles and emits ES5 as before"
-      - "Silently treats `es5` as `es2015`"
-      - "Warns but still emits ES5"
-    explain: "TypeScript 7 removed `ES5` as a target. The compiler raises `TS5108`, a configuration error, and refuses until you remove the option; the default already emits modern syntax."
+      - "It emits ES5, because the old targets still work"
+      - "A warning only, because removed options still compile with a success status"
+      - "Nothing, because options inherited from a base never raise errors"
+    explain: "TypeScript 7 removed `ES5` as a target. The compiler reports `TS5108`, a configuration error, and exits with a failure status. It still writes es2015-level output, but the build is broken until you delete the line, and the default target already emits modern syntax."
+
   - id: e-tc-target-vs-lib
     question: "How do `target` and `lib` differ in what they control?"
     options:
-      - text: "`target` sets the emitted JavaScript syntax level; `lib` sets which built-in types exist. Lowering `target` lowers the implied `lib` unless you set `lib` yourself"
+      - text: "Syntax versus types, because `target` sets the emitted syntax level and `lib` sets which built-in types exist"
         correct: true
-      - "They are aliases; setting one sets the other"
-      - "`target` controls types and `lib` controls emit"
-      - "`lib` sets the output syntax and `target` the type libraries"
-    explain: "`target` governs emitted syntax; `lib` governs which built-in type declarations are available. When `lib` is unset, `target` picks a matching default `lib`, but you can set them independently."
+      - "Nothing, because they are aliases and setting one sets the other"
+      - "The reverse, because `target` controls types and `lib` controls the emit"
+      - "Only defaults, because `lib` has no effect once `target` is set"
+    explain: "`target` governs the emitted syntax, and `lib` governs which built-in declarations are available. When `lib` is not set, `target` picks a matching default `lib`, so lowering `target` also lowers the built-in types. Set `lib` yourself, and the two are independent."
+
   - id: e-tc-strict-umbrella
-    question: "You flip `strict` from `false` to `true` and get both `TS7006` (implicit any) and `TS2322` (string | undefined not assignable to string). What does that show?"
+    question: "You change `strict` from `false` to `true` and get both `TS7006`, the implicit `any` error, and `TS2322`, where `string | undefined` is not assignable to `string`. What does that show?"
     options:
-      - text: "`strict` is an umbrella that enabled several checks at once (here `noImplicitAny` and `strictNullChecks`), each catching a different latent bug"
+      - text: "It is an umbrella, because it turned on several checks at once, here `noImplicitAny` and `strictNullChecks`"
         correct: true
-      - "`strict` is one check that fired twice"
-      - "The errors are unrelated to `strict`"
-      - "`strict` controls only `noImplicitAny`; the other error is a coincidence"
-    explain: "`strict` turns on a family of flags together. `noImplicitAny` caught the un-annotated parameter and `strictNullChecks` caught the unhandled `undefined`, different members, one switch."
+      - "It is one check, because it happened to fire twice"
+      - "Nothing, because the errors are unrelated to `strict`"
+      - "It controls only `noImplicitAny`, because the second error is a coincidence"
+    explain: "`strict` turns on a family of flags together. `noImplicitAny` caught the parameter with no annotation, and `strictNullChecks` caught the unhandled `undefined`. Different members raise different errors, all from one switch."
+
   - id: e-tc-ts7006
-    question: "Which `strict` family member raises `TS7006: Parameter 'x' implicitly has an 'any' type`?"
+    question: "Which member of the `strict` family raises `TS7006: Parameter 'x' implicitly has an 'any' type`?"
     options:
-      - text: "`noImplicitAny`"
+      - text: "`noImplicitAny`, because it forbids a type that implicitly defaults to `any`"
         correct: true
-      - "`strictNullChecks`"
-      - "`strictPropertyInitialization`"
-      - "`noUnusedParameters`"
-    explain: "`noImplicitAny` forbids a parameter (or other position) silently defaulting to `any`. An un-annotated parameter with no inferable context is `TS7006`."
+      - "`strictNullChecks`, because the parameter might be `undefined`"
+      - "`strictPropertyInitialization`, because the parameter is never assigned"
+      - "`noUnusedParameters`, because the parameter is never used"
+    explain: "`noImplicitAny` forbids a parameter, or any other position, that implicitly defaults to `any`. A parameter with no annotation and no context to infer from raises `TS7006`."
+
   - id: e-tc-ts2322-null
-    question: "Under `strict`, `const found = items.find(...)` then `return found` where the function returns `string` gives `TS2322: Type 'string | undefined' is not assignable to type 'string'`. Which member is responsible?"
+    question: "Under `strict`, a function that returns `string` does `const found = items.find(...)` and then `return found`. It gets `TS2322: Type 'string | undefined' is not assignable to type 'string'`. Which member is responsible?"
     options:
-      - text: "`strictNullChecks`: it makes `undefined` a real type, so `.find()`'s `string | undefined` cannot be returned as a plain `string`"
+      - text: "`strictNullChecks`, because it makes `undefined` a real type, so `string | undefined` cannot be returned as `string`"
         correct: true
-      - "`noImplicitAny`"
-      - "`noUncheckedIndexedAccess`"
-      - "`alwaysStrict`"
-    explain: "`.find()` returns `string | undefined`. With `strictNullChecks` on, `undefined` is tracked, so returning that union where a `string` is promised is `TS2322`. You must narrow or handle the `undefined`."
+      - "`noImplicitAny`, because `found` has no annotation"
+      - "`noUncheckedIndexedAccess`, because `.find()` reads an index"
+      - "`alwaysStrict`, because the file runs in strict mode"
+    explain: "`.find()` returns `string | undefined`. With `strictNullChecks` on, `undefined` is tracked, so returning that union where a `string` is promised raises `TS2322`. You must narrow the value or handle the `undefined`."
+
   - id: e-tc-ts2564
     question: "A class declares `name: string` but never initializes it, and under `strict` you get `TS2564`. What does the error mean?"
     options:
-      - text: "The field has no initializer and no constructor assigns it, so the compiler cannot promise it is a `string` when read: `strictPropertyInitialization` raised it"
+      - text: "The field is never assigned, because it has no initializer and no constructor sets it, which `strictPropertyInitialization` reports"
         correct: true
-      - "The field type `string` is invalid"
-      - "The class is missing a constructor entirely"
-      - "`name` is a reserved property name"
-    explain: "`strictPropertyInitialization` (part of `strict`) requires every declared field to be assigned. The fix is an initializer, a constructor assignment, or a definite-assignment `!` if you truly set it elsewhere."
+      - "The type is invalid, because `string` cannot be a field type"
+      - "The constructor is missing, because every class must declare one"
+      - "The name is reserved, because `name` is a built-in property"
+    explain: "`strictPropertyInitialization`, a member of `strict`, requires every declared field to be assigned. The fix is an initializer, an assignment in the constructor, or the definite assignment `!` if something else sets the field before anyone reads it."
+
   - id: e-tc-strict-day-one
     question: "Why does the course recommend `strict: true` from the start of a new project rather than enabling the members one by one later?"
     options:
-      - text: "Code written under weaker settings bakes in unchecked `null` and `any` assumptions that are expensive to unpick; the checks are cheapest to satisfy as you write"
+      - text: "Cost, because code written under weaker settings builds in `null` and `any` assumptions that are expensive to undo"
         correct: true
-      - "Enabling members individually is not supported"
-      - "`strict: true` compiles measurably faster"
-      - "The individual members produce weaker, different errors"
-    explain: "Members can be set individually, and gradual adoption is a migration tactic for old code. But new code written without the checks accumulates assumptions that cost more to fix later than to satisfy up front."
+      - "Support, because enabling members one by one is not possible"
+      - "Speed, because `strict: true` compiles faster"
+      - "Error quality, because the separate members produce weaker errors"
+    explain: "Members can be set one by one, and gradual adoption is a migration tactic for old code. But new code written without the checks collects assumptions that cost more to fix later than to satisfy up front."
+
   - id: e-tc-unchecked-index
     question: "With `noUncheckedIndexedAccess` on, what type does `names[10]` have when `names` is `string[]`?"
     options:
-      - text: "`string | undefined`: the flag adds `| undefined` to every index access so you handle a miss"
+      - text: "`string | undefined`, because the flag adds `| undefined` to every index access"
         correct: true
-      - "`string`: the flag does not change index access"
-      - "`undefined`, replacing the element type"
+      - "`string`, because the flag does not change index access"
+      - "`undefined`, because the flag replaces the element type"
       - "`any`, because the index is out of range"
-    explain: "`noUncheckedIndexedAccess` makes an index lookup return the element type plus `undefined`, since the index may be out of range or the key absent at runtime. `TS18048` stops you until you narrow."
+    explain: "`noUncheckedIndexedAccess` makes an index lookup return the element type plus `undefined`, since the index may be out of range or the key may be missing at runtime. `TS18048` stops you until you narrow."
+
   - id: e-tc-exact-optional
     question: "Under `exactOptionalPropertyTypes`, assigning `{ theme: undefined }` to `{ theme?: string }` fails with `TS2375`. Why?"
     options:
-      - text: "The flag makes optional mean 'absent or a string', not 'a string or undefined', so an explicit `undefined` is no longer accepted"
+      - text: "Optional means absent or a `string`, because the flag no longer reads `?` as allowing an explicit `undefined`"
         correct: true
-      - "`undefined` is never a valid value in TypeScript"
-      - "Optional properties cannot be strings"
-      - "The property must be marked `readonly`"
-    explain: "`exactOptionalPropertyTypes` honors the difference between a missing key and a key present with value `undefined`. To allow the explicit `undefined`, widen the type to `string | undefined`; to mean 'absent', omit the key."
+      - "`undefined` is banned, because it is never a valid value in TypeScript"
+      - "Strings are banned, because optional properties cannot be strings"
+      - "`readonly` is missing, because optional properties must be marked with it"
+    explain: "`exactOptionalPropertyTypes` respects the difference between a missing key and a key that is present with the value `undefined`. To allow the explicit `undefined`, widen the type to `string | undefined`. To mean absent, leave the key out."
+
   - id: e-tc-ts6133
     question: "A function has `const scratch = a * 2` that is never read, and the build reports `TS6133`. Which flag raised it?"
     options:
-      - text: "`noUnusedLocals`"
+      - text: "`noUnusedLocals`, because `scratch` is a local that is declared and never read"
         correct: true
-      - "`strictNullChecks`"
-      - "`noImplicitAny`"
-      - "`exactOptionalPropertyTypes`"
-    explain: "`noUnusedLocals` flags a declared-but-unused local binding as `TS6133`. Its sibling `noUnusedParameters` does the same for parameters; prefixing a parameter name with `_` tells it to allow an intentionally unused one."
+      - "`strictNullChecks`, because `scratch` might be `undefined`"
+      - "`noImplicitAny`, because `scratch` has no annotation"
+      - "`exactOptionalPropertyTypes`, because `scratch` is optional"
+    explain: "`noUnusedLocals` reports a local binding that is declared and never used as `TS6133`. Its sibling `noUnusedParameters` does the same for parameters, and it allows a parameter whose name starts with `_`."
+
   - id: e-tc-extras-not-strict
-    question: "Are `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, and `noUnusedLocals` enabled by `strict: true`?"
+    question: "Does `strict: true` enable `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noUnusedLocals`?"
     options:
-      - text: "No: they are stronger, opt-in flags you add on top of `strict`; `strict` does not include them"
+      - text: "No, because they are stronger opt-in flags that you add on top of `strict`"
         correct: true
-      - "Yes, all three are part of `strict`"
-      - "Only `noUncheckedIndexedAccess` is in `strict`"
-      - "They are enabled by `target`, not `strict`"
-    explain: "These three sit outside the `strict` family because they reject patterns many codebases use freely. You enable them individually when you want the extra checking."
+      - "Yes, because all three are part of `strict`"
+      - "Only `noUncheckedIndexedAccess`, because it is the one index check in the family"
+      - "No, because `target` enables them instead"
+    explain: "These three sit outside the `strict` family, because they reject patterns that many codebases use freely. You enable them one by one when you want the extra checking."
+
   - id: e-tc-isolated-modules
     question: "Why does `isolatedModules` reject `export { Account }` when `Account` is an imported interface?"
     options:
-      - text: "A single-file transpiler cannot see into the other file to learn `Account` is a type, so you must write `export type` to make the erasure decidable from this file alone"
+      - text: "A single-file transpiler cannot see the other file, because only there does it learn that `Account` is a type, so you write `export type`"
         correct: true
-      - "Re-exporting an interface is always illegal"
-      - "`isolatedModules` forbids all re-exports"
-      - "The interface would need to be a class"
-    explain: "`isolatedModules` guarantees each file transpiles in isolation. A re-exported name's type-ness cannot be known without the other file, so `TS1205` requires `export type` to state it locally."
+      - "Interfaces cannot be exported, because re-exporting one is always illegal"
+      - "Re-exports are banned, because `isolatedModules` forbids them all"
+      - "Only classes re-export, because an interface must become a class first"
+    explain: "`isolatedModules` guarantees that each file transpiles on its own. Whether a re-exported name is a type cannot be known without the other file, so `TS1205` requires `export type` to state it in this file."
+
   - id: e-tc-verbatim
     question: "Under `verbatimModuleSyntax`, `import { Account, makeId } from \"./model\"` where `Account` is a type gives `TS1484`. What is the fix?"
     options:
-      - text: "Mark the type with an inline modifier: `import { type Account, makeId } from \"./model\"`, so the type erases and the value stays a real import"
+      - text: "Mark the type inline, as in `import { type Account, makeId } from \"./model\"`, because then the type is erased and the value stays a real import"
         correct: true
-      - "Move `Account` to a separate file"
-      - "Remove `makeId` from the import"
-      - "Add `baseUrl` to the config"
-    explain: "`verbatimModuleSyntax` emits imports as written and will not silently strip the type. The inline `type` keyword on `Account` tells every tool to erase it while `makeId` remains a runtime import."
+      - "Move `Account` to a separate file, because one file cannot export both"
+      - "Drop `makeId` from the import, because a type import cannot carry values"
+      - "Add `baseUrl`, because the import path cannot be resolved"
+    explain: "`verbatimModuleSyntax` emits imports as written and will not strip the type. The inline `type` keyword on `Account` tells every tool to erase it, while `makeId` stays a runtime import."
+
   - id: e-tc-erasable
     question: "What does `erasableSyntaxOnly` forbid, and why?"
     options:
-      - text: "Features like `enum` and parameter properties that emit real runtime code, so that stripping type annotations is all any transpiler must do"
+      - text: "Features such as `enum` and parameter properties, because they emit real runtime code that a type stripper cannot produce"
         correct: true
-      - "All class syntax, which cannot be erased"
-      - "Type annotations, replaced with runtime checks"
-      - "Imports and exports unless type-only"
-    explain: "Most TypeScript is erasable. Remove the types and you have JavaScript. `enum`, parameter properties, and runtime namespaces are not; they generate code. The flag bans them (`TS1294`) so a single-file transpiler only ever erases types."
+      - "All class syntax, because classes cannot be erased"
+      - "Type annotations, because it replaces them with runtime checks"
+      - "Imports and exports, because they must all be type-only"
+    explain: "Most TypeScript is erasable, so removing the types leaves JavaScript. `enum`, parameter properties and runtime namespaces are not, because they generate code. The flag bans them with `TS1294`, so that a single-file transpiler only ever erases types."
+
   - id: e-tc-why-isolation
-    question: "What do `isolatedModules`, `verbatimModuleSyntax`, and `erasableSyntaxOnly` have in common?"
+    question: "What do `isolatedModules`, `verbatimModuleSyntax` and `erasableSyntaxOnly` have in common?"
     options:
-      - text: "They keep each file transpilable on its own, so fast single-file tools (esbuild, swc, the native transpile path) produce the same output `tsc` would"
+      - text: "Portability, because they keep each file transpilable on its own, so tools such as esbuild and swc produce the same output as `tsc`"
         correct: true
-      - "They all speed up the `tsc` type checker"
-      - "They are all enabled by `strict`"
-      - "They each change the emitted JavaScript for correct code"
+      - "Speed, because they all make the `tsc` type checker faster"
+      - "Strictness, because `strict` enables all three"
+      - "Output, because each one changes the emitted JavaScript for correct code"
     explain: "Single-file transpilers convert one file at a time with no view of the others. These flags forbid constructs whose correct output depends on another file, so your code stays portable across build tools."
+
   - id: e-tc-paths-alias
     question: "What does a `paths` entry like `\"@app/*\": [\"./src/*\"]` do?"
     options:
-      - text: "It defines a compile-time import alias: `@app/money` resolves to `./src/money` for the type checker"
+      - text: "It defines an import alias for the compiler, because `@app/money` then resolves to `./src/money` during type-checking"
         correct: true
-      - "It rewrites every matching import in the emitted JavaScript"
-      - "It installs a runtime module resolver"
-      - "It copies files from `src` into a package named `@app`"
-    explain: "`paths` is a resolution hint for the compiler: it tells the type checker where an aliased import points. It is purely for type-checking and does not change the output."
+      - "It rewrites the imports, because matching specifiers change in the emitted JavaScript"
+      - "It installs a resolver, because Node reads `paths` at runtime"
+      - "It copies files, because `src` becomes a package named `@app`"
+    explain: "`paths` is a resolution hint for the compiler. It tells the type checker where an aliased import points, and it does not change the output."
+
   - id: e-tc-ts5102
     question: "An old config has `\"baseUrl\": \"./src\"`. What does TypeScript 7 report?"
     options:
-      - text: "`TS5102`: `baseUrl` has been removed; fold the root into relative `paths` targets instead"
+      - text: "`TS5102`, because `baseUrl` was removed and the root folder now goes into relative `paths` targets"
         correct: true
-      - "Nothing; `baseUrl` is still recommended"
-      - "`TS5108`, the removed-target error"
-      - "A warning that resolves automatically"
-    explain: "TypeScript 7 removed `baseUrl` (`TS5102`). The compiler resolves aliases without a separate base now, so each `paths` target carries its own relative location."
+      - "Nothing, because `baseUrl` is still recommended"
+      - "`TS5108`, because it is the same error as a removed `target`"
+      - "A warning, because the compiler fixes the config itself"
+    explain: "TypeScript 7 removed `baseUrl`, which raises `TS5102`. The compiler resolves aliases without a separate base folder now, so each `paths` target carries its own relative location."
+
   - id: e-tc-ts5090
     question: "A config has `\"paths\": { \"@app/*\": [\"*\"] }` and fails with `TS5090`. What is wrong?"
     options:
-      - text: "The path target is non-relative; every `paths` target must start with `./`, as in `[\"./src/*\"]`"
+      - text: "The target is not relative, because every `paths` target must start with `./`, as in `[\"./src/*\"]`"
         correct: true
-      - "The alias `@app/*` is reserved"
-      - "`paths` must be an object, not an array value"
-      - "The target must be an absolute filesystem path"
-    explain: "TypeScript 7 requires `paths` targets to be relative. A bare `\"*\"` is `TS5090`: the message even asks whether you forgot the leading `./`."
+      - "The alias is reserved, because names that start with `@app` belong to npm"
+      - "The shape is wrong, because a `paths` value cannot be an array"
+      - "The path is not absolute, because targets must be full file system paths"
+    explain: "TypeScript 7 requires `paths` targets to be relative. A bare `\"*\"` raises `TS5090`, and the message asks whether you forgot the leading `./`."
+
   - id: e-tc-paths-no-rewrite
     question: "Your `paths` maps `@app/*` to `./src/*`, yet the emitted JS still contains `require(\"@app/money\")`. Why, and what do you need?"
     options:
-      - text: "`paths` only guides the compiler; it does not rewrite emitted imports. You need a runtime resolver (a bundler, Node's `imports` field, or a loader) for the alias to work when the code runs"
+      - text: "`paths` only guides how the compiler resolves imports, so you need a runtime resolver such as a bundler, the Node `imports` field or a loader"
         correct: true
-      - "It is a compiler bug; `tsc` should rewrite it"
-      - "The alias resolves at runtime automatically once `tsc` has seen it"
-      - "You must also set `baseUrl` to trigger the rewrite"
-    explain: "`paths` is a compile-time hint for type-checking only. The emitted import is verbatim, so Node cannot find `@app/money` without a bundler, Node subpath imports, or a loader resolving the alias at runtime."
+      - "A compiler bug, because `tsc` should rewrite the import"
+      - "Nothing, because the alias resolves at runtime once `tsc` has seen it"
+      - "A `baseUrl`, because setting it makes `tsc` rewrite the import"
+    explain: "`paths` is a hint for type-checking only. The emitted import is unchanged, so Node cannot find `@app/money` unless a bundler, Node subpath imports or a loader resolves the alias at runtime."
 practical:
   intro: |
-    Starting resets the sandbox and empties `~/lab`, so each task builds its files
-    from the setup it is given. The first task asks you to write a strict config
-    and fix the error it surfaces; the second hands you a config full of removed
-    options to modernize until it compiles. The grader checks that each program
-    type-checks and that your configuration says what it should.
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from the setup it is given. The first task asks you to write a
+    strict config and fix the error that it finds. The second gives you a
+    config full of removed options to modernize until it compiles. The grader
+    checks that each program type-checks and that your configuration says what
+    it should.
   tasks:
     - id: p-tc-strict-config
       title: Write a strict config and fix the error it finds
       goal: |
         Work in `~/lab/exam-tsconfig/strict`. A `session.ts` declares a class
         whose `token` field is never initialized. Write a `tsconfig.json` with
-        `"strict": true` and `"noEmit": true` that compiles `session.ts`, then fix
-        the class so it compiles clean: give `token` an initializer or assign it
-        in a constructor.
+        `"strict": true` and `"noEmit": true` that compiles `session.ts`. Then
+        fix the class so that it compiles cleanly, by giving `token` an
+        initializer or assigning it in a constructor.
 
-        A clean compile should print:
+        One check runs `tsc && echo clean`, which must print exactly:
 
         ```
         clean
         ```
+
+        Another looks for `"strict": true` in `tsconfig.json`.
       folder: /home/learner/lab/exam-tsconfig/strict
       setup: |
         mkdir -p /home/learner/lab/exam-tsconfig/strict
@@ -300,7 +329,7 @@ practical:
         EOF
       hints:
         - 'The config is `{ "compilerOptions": { "strict": true, "noEmit": true }, "files": ["session.ts"] }`.'
-        - 'Under `strict`, the uninitialized field is `TS2564`.'
+        - 'Under `strict`, the uninitialized field raises `TS2564`.'
         - 'The smallest fix is `token = ""` on the field.'
       checks:
         - name: The project compiles cleanly under strict
@@ -328,17 +357,22 @@ practical:
       title: Modernize a config full of removed options
       goal: |
         Work in `~/lab/exam-tsconfig/modern`. A `tsconfig.json` sets
-        `"target": "es5"`, a `"baseUrl"`, and a non-relative `paths` target, all
-        three of which TypeScript 7 rejects (`TS5108`, `TS5102`, `TS5090`).
-        Rewrite the config to the modern form so the project compiles: drop the
-        removed `target`, remove `baseUrl`, and make the `paths` target relative
-        (`./src/*`). Keep `strict`, `module`, and `noEmit`.
+        `"target": "es5"`, a `"baseUrl"` and a `paths` target that is not
+        relative. TypeScript 7 rejects all three, with `TS5108`, `TS5102` and
+        `TS5090`. Rewrite the config to the modern form so that the project
+        compiles. Drop the removed `target`, remove `baseUrl` and make the
+        `paths` target the relative `./src/*`. Keep `strict`, `module` and
+        `noEmit`.
 
-        A clean compile should print:
+        One check runs `tsc && echo clean`, which must print exactly:
 
         ```
         clean
         ```
+
+        Another makes sure that neither `es5` nor `baseUrl` appears in
+        `tsconfig.json`, in upper or lower case, and a third looks for
+        `./src/*` there.
       folder: /home/learner/lab/exam-tsconfig/modern
       setup: |
         mkdir -p /home/learner/lab/exam-tsconfig/modern/src
@@ -366,7 +400,7 @@ practical:
         }
         EOF
       hints:
-        - 'Delete the `target` line (the modern default is fine) and the `baseUrl` line.'
+        - 'Delete the `target` line and the `baseUrl` line, because the modern default target is fine.'
         - 'Change the `paths` target `["*"]` to `["./src/*"]`.'
         - 'Run `tsc` with no arguments to read the config.'
       checks:

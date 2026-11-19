@@ -1,30 +1,30 @@
 ---
 id: paths-and-baseurl
 title: "paths and baseUrl"
-summary: "`paths` lets you write an import as `@app/money` instead of `../../money`, and TypeScript 7 reshapes how it is configured: `baseUrl` is gone and every path target must be relative. This lesson triggers the two removal errors an old config now raises, writes the modern `paths` form that replaces it, and then exposes the gotcha that catches everyone: `tsc` resolves the alias for type-checking but emits it unchanged, so an alias needs a runtime resolver to actually run."
+summary: "`paths` lets you write an import as `@app/money` instead of `../../money`, and TypeScript 7 changes how it is configured. `baseUrl` is gone, and every path target must be relative. This lesson triggers the two errors that an old config now raises and writes the modern `paths` form that replaces it. Then it shows a common trap. `tsc` resolves the alias for type-checking but emits it unchanged, so an alias needs a runtime resolver before the program can run."
 minutes: 27
 objectives:
   - "Explain what a `paths` alias does for imports"
-  - "Recognize `TS5102`: `baseUrl` has been removed"
-  - "Recognize `TS5090`: non-relative path targets are not allowed"
+  - "Recognize `TS5102`, which says that `baseUrl` has been removed"
+  - "Recognize `TS5090`, which says that path targets must be relative"
   - "Write the modern `paths` form with relative targets"
   - "Know that `tsc` does not rewrite the alias in emitted JavaScript"
 sources:
-  - title: "TypeScript tsconfig reference: paths"
+  - title: "TSConfig Reference: paths"
     url: https://www.typescriptlang.org/tsconfig/#paths
-  - title: "TypeScript tsconfig reference: baseUrl"
+  - title: "TSConfig Reference: baseUrl"
     url: https://www.typescriptlang.org/tsconfig/#baseUrl
-  - title: "Node.js: subpath imports"
+  - title: "Node.js: Subpath imports"
     url: https://nodejs.org/api/packages.html#subpath-imports
 ---
 
 ## What paths buys you
 
-Deep import trees breed ugly specifiers: `import { format } from "../../../lib/money"`. The `paths` option lets you define an alias (a short prefix the compiler expands) so the same import reads `import { format } from "@app/money"`. It is purely a convenience for resolution: `paths` tells the *compiler* how to find the file a `@app/...` import refers to. Older projects paired `paths` with `baseUrl`, a root that non-relative imports resolved against. TypeScript 7 removed `baseUrl`, and that changes how the whole feature is configured.
+Deep folder trees lead to ugly specifiers, such as `import { format } from "../../../lib/money"`. The `paths` option lets you define an alias, a short prefix that the compiler expands, so that the same import reads `import { format } from "@app/money"`. It is only a convenience for resolution. `paths` tells the compiler how to find the file that a `@app/...` import refers to. Older projects paired `paths` with `baseUrl`, a root folder that non-relative imports were resolved against. TypeScript 7 removed `baseUrl`, and that changes how the whole feature is configured.
 
-## The old config now errors
+## The old config now fails
 
-Here is the way a `paths` config was written for years: a `baseUrl` of `./src` and bare (non-relative) path targets. Under TypeScript 7 it no longer compiles:
+For years, a `paths` config was written with a `baseUrl` of `./src` and a path target that does not start with `./`. Under TypeScript 7, that config no longer compiles:
 
 ```console runnable
 $ mkdir -p ~/lab/tsconfig-in-depth/paths/src
@@ -62,28 +62,28 @@ tsconfig.json(5,5): error TS5102: Option 'baseUrl' has been removed. Please remo
 tsconfig.json(6,27): error TS5090: Non-relative paths are not allowed. Did you forget a leading './'?
 ```
 
-Two configuration errors, both pointing at `tsconfig.json`:
+The commands before `tsc` print nothing. Both errors point at `tsconfig.json`, and `tsc` checks no code until the config is fixed:
 
-- **`TS5102`**: `baseUrl` is removed. The message even hands you the replacement shape: fold the root into the `paths` targets instead. The compiler resolves aliases without a separate base now.
-- **`TS5090`**: the path target `"*"` is non-relative. Every target must start with `./`. The flag is explicit about the fix ("Did you forget a leading `./`?").
+- `TS5102` at `(5,5)` points at the `baseUrl` key on line 5 and says that the option is removed. Its indented second line suggests a replacement, `"paths": {"*": ["./src/*"]}`. That maps every bare import to `./src`, the way `baseUrl` used to. An alias such as `@app/*` needs only its own entry with the root folded into the target.
+- `TS5090` at `(6,27)` points at the target `"*"` on line 6, which is not relative. Every target must start with `./`, and the message names that fix, "Did you forget a leading './'?".
 
-Together they say the same thing: a `paths` entry must now carry its own relative location, with no `baseUrl` doing half the work.
+Together they say the same thing. A `paths` entry must now carry its own relative location, with no `baseUrl` doing half the work.
 
 ```quiz
 id: paths-removed-baseurl
 question: "An old config has `\"baseUrl\": \"./src\"` and `\"paths\": { \"@app/*\": [\"*\"] }`. What does TypeScript 7 report?"
 options:
-  - text: "`TS5102` (`baseUrl` removed) and `TS5090` (non-relative path target): the modern form folds the root into relative `paths` targets"
+  - text: "`TS5102` and `TS5090`, because `baseUrl` is removed and the target `\"*\"` is not relative"
     correct: true
-  - "Nothing: this is still the recommended configuration"
-  - "Only a warning about `baseUrl`"
-  - "`TS5108`, the same error as a removed `target`"
-explain: "TypeScript 7 removed `baseUrl` (`TS5102`) and now requires `paths` targets to be relative (`TS5090`). The base is folded into each `paths` value, which must start with `./`."
+  - "Nothing, because this is still the recommended configuration"
+  - "Only a warning, because `baseUrl` is deprecated but still works"
+  - "`TS5108`, because it is the same error as a removed `target`"
+explain: "TypeScript 7 removed `baseUrl`, which raises `TS5102`, and now requires `paths` targets to be relative, which raises `TS5090`. The root folder moves into each `paths` value, which must start with `./`."
 ```
 
 ## The modern form
 
-Rewrite it the TypeScript 7 way: drop `baseUrl`, give the `paths` target a relative `./src/*`, and, because we will emit this time, set an explicit `rootDir` and `outDir`. Now it compiles clean:
+Rewrite it the TypeScript 7 way. Drop `baseUrl` and give the `paths` target the relative `./src/*`. This time the compiler should emit files, so set an explicit `rootDir` and `outDir` as well. Now it compiles cleanly:
 
 ```console runnable
 $ cat > tsconfig.json <<'EOF'
@@ -105,11 +105,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-`@app/money` now resolves through the single `paths` entry: the `*` captures `money`, and `./src/*` places it at `./src/money`, which the compiler finds. No `baseUrl` needed. This is the whole modern pattern: one `paths` map, every target relative, and `rootDir`/`outDir` describing the emit.
+`tsc` prints nothing, and `echo` prints `exit 0`. `@app/money` now resolves through the single `paths` entry. The `*` captures `money`, and `./src/*` turns it into `./src/money`, which the compiler finds without a `baseUrl`. This is the whole modern pattern, one `paths` map with every target relative, and `rootDir` and `outDir` to describe the emit. The build writes `dist/main.js` and `dist/money.js`.
 
-## The gotcha: tsc does not rewrite the alias
+## The trap: tsc does not rewrite the alias
 
-Here is what surprises everyone. `paths` is a *compile-time* resolution hint. It tells the type checker where `@app/money` lives so it can check your code, but it does **not** rewrite the import in the emitted JavaScript. Look at the output:
+`paths` is a resolution hint for compile time. It tells the type checker where `@app/money` lives so that it can check your code, but it does not rewrite the import in the emitted JavaScript. Look at the output:
 
 ```console runnable
 $ cat dist/main.js
@@ -119,27 +119,29 @@ const money_1 = require("@app/money");
 console.log((0, money_1.format)(2599));
 ```
 
-The emitted `require("@app/money")` is the alias verbatim, exactly what you wrote. At runtime Node has never heard of `@app`, so this file throws `Cannot find module '@app/money'` the moment it runs. `tsc` checked your types against the real file and then handed the alias straight through. An alias only works at runtime if something *else* resolves it: a bundler that rewrites imports, Node's own `imports` field in `package.json` (subpath imports, the `#app/*` form), or a runtime loader. `paths` by itself makes the type checker happy and the program broken.
+The lab `package.json` has no `"type"` field, so `module: "nodenext"` emits CommonJS. The first line is the strict mode directive. The second marks the file as compiled from an ES module, so that other compiled code can import it the same way. The third is the import, turned into `require`. The last line calls `format` as `(0, money_1.format)`, which calls the function without `money_1` as its `this`, the way the original import would.
 
-This is the single most common `paths` mistake, and [[modules]] covers how real resolution works at runtime. The rule to carry out of here: `paths` is for the compiler's eyes; give the alias a runtime resolver too, or use a relative import and skip the alias.
+The emitted `require("@app/money")` is the alias exactly as you wrote it. At runtime, Node has never heard of `@app`, so `node dist/main.js` fails at once with `Error: Cannot find module '@app/money'`. `tsc` checked your types against the real file and then passed the alias straight through. An alias works at runtime only if something else resolves it, such as a bundler that rewrites imports, the `imports` field in `package.json` for Node subpath imports with a `#app/*` name, or a runtime loader. `paths` on its own makes the type checker happy and leaves the program broken.
+
+This is the most common `paths` mistake, and [[modules]] covers how real resolution works at runtime. The rule to take away is that `paths` is for the compiler only. Give the alias a runtime resolver too, or use a relative import and skip the alias.
 
 ```quiz
 id: paths-no-rewrite
 question: "You compile a project whose `paths` maps `@app/*` to `./src/*`, and the emitted JS still contains `require(\"@app/money\")`. Why, and what do you need?"
 options:
-  - text: "`paths` only guides the compiler's resolution; it does not rewrite emitted imports. You need a runtime resolver (a bundler, Node's `imports` field, or a loader) for the alias to work when the code runs"
+  - text: "`paths` only guides how the compiler resolves imports, so you need a runtime resolver such as a bundler, the Node `imports` field or a loader"
     correct: true
-  - "It is a compiler bug; `tsc` should have rewritten the import"
-  - "The alias will resolve at runtime automatically because `tsc` registered it"
-  - "You must set `baseUrl` to make the rewrite happen"
-explain: "`paths` is a compile-time hint for type-checking only. The emitted import is verbatim, so Node cannot find `@app/money` unless a bundler, Node subpath imports, or a loader resolves the alias at runtime."
+  - "A compiler bug, because `tsc` should have rewritten the import"
+  - "Nothing, because the alias resolves at runtime once `tsc` has registered it"
+  - "A `baseUrl`, because setting it makes `tsc` rewrite the import"
+explain: "`paths` is a hint for type-checking only. The emitted import is unchanged, so Node cannot find `@app/money` unless a bundler, Node subpath imports or a loader resolves the alias at runtime."
 ```
 
 ```mistakes
-- **Carrying `baseUrl` forward.** TypeScript 7 removed it (`TS5102`). Fold the root into the relative `paths` targets.
-- **Writing a bare path target.** `"@app/*": ["*"]` is now `TS5090`. Every target must start with `./`, as in `["./src/*"]`.
-- **Expecting `paths` to make imports work at runtime.** It does not rewrite emit. The alias in the output is literal, and Node cannot resolve it without a bundler, Node's `imports` field, or a loader.
-- **Reaching for aliases in a small project.** A relative import needs no configuration and no runtime resolver. Use `paths` when the import depth genuinely hurts, and pair it with a runtime that understands the alias.
+- **Carrying `baseUrl` forward.** TypeScript 7 removed it, and it raises `TS5102`. Move the root folder into the relative `paths` targets.
+- **Writing a target that does not start with `./`.** `"@app/*": ["*"]` is now `TS5090`. Every target must start with `./`, as in `["./src/*"]`.
+- **Expecting `paths` to make imports work at runtime.** It does not rewrite the emitted code. The alias in the output is unchanged, and Node cannot resolve it without a bundler, the `imports` field or a loader.
+- **Reaching for aliases in a small project.** A relative import needs no configuration and no runtime resolver. Use `paths` when deep relative imports hurt, and pair it with a runtime that understands the alias.
 ```
 
 ## Practice
@@ -148,17 +150,20 @@ explain: "`paths` is a compile-time hint for type-checking only. The emitted imp
 id: paths-modernize
 title: Modernize a baseUrl config
 goal: |
-  Work in `~/lab/tsconfig-in-depth/paths-task`. A `tsconfig.json` uses the old
-  `baseUrl` form and fails with `TS5102` and `TS5090`. Rewrite it the TypeScript 7
-  way: remove `baseUrl`, and change the `paths` target to the relative `./src/*`,
-  keeping `strict`, `module`, and `noEmit`. The alias `@lib/*` should still resolve
-  files under `src`.
+  Work in `~/lab/tsconfig-in-depth/paths-task`. A `tsconfig.json` uses the
+  old `baseUrl` form and fails with `TS5102` and `TS5090`. Rewrite it the
+  TypeScript 7 way. Remove `baseUrl` and change the `paths` target to the
+  relative `./src/*`, keeping `strict`, `module` and `noEmit`. The alias
+  `@lib/*` should still resolve files under `src`.
 
-  After your fix, compiling should print:
+  One check runs `tsc && echo clean`, which must print exactly:
 
   ```
   clean
   ```
+
+  Another makes sure that `baseUrl` no longer appears in `tsconfig.json`, and
+  a third looks for `./src/*` there.
 folder: /home/learner/lab/tsconfig-in-depth/paths-task
 setup: |
   mkdir -p /home/learner/lab/tsconfig-in-depth/paths-task/src
@@ -185,7 +190,7 @@ setup: |
   }
   EOF
 hints:
-  - 'Delete the `baseUrl` line entirely.'
+  - 'Delete the whole `baseUrl` line.'
   - 'Change the target `["*"]` to the relative `["./src/*"]`.'
   - 'Run `tsc` with no arguments to read the config.'
 checks:
@@ -218,12 +223,13 @@ solution: |
 id: paths-emit-verbatim
 title: Prove the alias is not rewritten
 goal: |
-  Still in `~/lab/tsconfig-in-depth/paths-task`, a second config `emit.json`
-  compiles the project to `dist`. Build it, then confirm the emitted
-  `dist/main.js` still contains the alias `@lib/math` verbatim: `tsc` resolves
-  the alias for type-checking but does not rewrite it in the output.
+  Work in `~/lab/tsconfig-in-depth/paths-task`. A second config, `emit.json`,
+  compiles the project to `dist`. Build it, then confirm that the emitted
+  `dist/main.js` still contains the alias `@lib/math` unchanged. `tsc`
+  resolves the alias for type-checking but does not rewrite it in the output.
 
-  A check that greps the emitted JS for the alias should print:
+  One check runs `tsc -p emit.json` and searches `dist/main.js` for
+  `@lib/math`, and it must print exactly:
 
   ```
   verbatim

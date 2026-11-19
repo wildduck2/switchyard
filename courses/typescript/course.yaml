@@ -1289,19 +1289,19 @@ modules:
         objective: "Structure `tsconfig.json` with `compilerOptions`, `include` and `extends`."
       - id: target-and-lib
         title: "target and lib"
-        objective: "Choose `target` and `lib`, and what each enables and down-levels."
+        objective: "Choose `target` and `lib`, and know what each one controls."
       - id: the-strict-family
         title: "The strict family"
         objective: "Turn on `strict`, and understand each flag it bundles."
       - id: extra-safety-flags
         title: "Extra safety flags"
-        objective: "Add `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and friends."
+        objective: "Add `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the other checks beyond `strict`."
       - id: emit-and-isolation
         title: "Emit and isolation"
-        objective: "Control emit with `noEmit`, `isolatedModules` and `erasableSyntaxOnly`."
+        objective: "Keep each file safe for single-file tools with `isolatedModules`, `verbatimModuleSyntax` and `erasableSyntaxOnly`."
       - id: paths-and-baseurl
         title: "paths and baseUrl"
-        objective: "Map import paths with `paths`, and the trade-offs."
+        objective: "Map import paths with `paths`, and know why an alias needs a resolver at runtime."
   - id: module-resolution
     part: "Engineering a real project"
     title: "Module resolution"
