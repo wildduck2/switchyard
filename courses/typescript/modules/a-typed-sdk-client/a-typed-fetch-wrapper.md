@@ -1,13 +1,13 @@
 ---
 id: a-typed-fetch-wrapper
 title: "A typed fetch wrapper"
-summary: "Every method on the surface ends in the same four steps (build the URL, send the request, check the status, parse the JSON), so you write them once, in a single generic `request<T>` that the whole SDK calls. This lesson builds that wrapper around the global `fetch`, gives it a type parameter so the caller names the shape they expect, turns a non-2xx response into a thrown error instead of a silent bad value, and tests it against a mocked `fetch` so the lesson runs with no server at all."
+summary: "Every method on the surface ends in the same four steps. It builds the URL, sends the request, checks the status and parses the JSON. So you write those steps once, in a single generic `request<T>` that the whole SDK calls. This lesson builds that wrapper around the global `fetch` and gives it a type parameter, so that the caller names the shape that they expect. The wrapper turns a status outside the 2xx range into a thrown error instead of a silent bad value. A mocked `fetch` tests it, so the lesson runs with no server at all."
 minutes: 25
 objectives:
-  - "Wrap `fetch` in one `request<T>` that every SDK method delegates to"
-  - "Use a type parameter so the caller declares the response shape"
-  - "Set the base URL, default headers, and JSON body in one place"
-  - "Turn a non-2xx status into a thrown error, not a returned bad value"
+  - "Wrap `fetch` in one `request<T>` that every method of the SDK delegates to"
+  - "Use a type parameter so that the caller declares the shape of the response"
+  - "Set the base URL, the default headers and the JSON body in one place"
+  - "Turn a status outside 2xx into a thrown error instead of a returned bad value"
   - "Test the wrapper by replacing `globalThis.fetch` with a mock"
 sources:
   - title: "MDN: Response"
@@ -20,18 +20,18 @@ resources:
   - title: "MDN: Response.ok"
     url: https://developer.mozilla.org/en-US/docs/Web/API/Response/ok
     kind: reference
-    note: "`true` for a 2xx status, `false` otherwise. The one check that separates a good response from an error the wrapper must throw on."
+    note: "`true` for a 2xx status and `false` for any other. It is the one check that separates a good response from an error that the wrapper must throw."
   - title: "MDN: RequestInit"
     url: https://developer.mozilla.org/en-US/docs/Web/API/RequestInit
     kind: reference
-    note: "The second argument to `fetch` (method, headers, body, signal). The options the wrapper fills in and forwards."
+    note: "The second argument of `fetch`, with fields such as `method`, `headers`, `body` and `signal`. These are the options that the wrapper fills in and passes on."
 ---
 
 ## One function behind every method
 
-The surface from the last lesson has three methods, and a real SDK has thirty. Each one does the same four things: build a URL, call `fetch`, check whether the response succeeded, and parse the JSON body. Writing that out thirty times is thirty chances to forget the status check. So the SDK has exactly one function that talks to the network, `request<T>`, and every method is a thin call to it.
+The surface from the last lesson has three methods, and a real SDK has thirty. Each one does the same four things. It builds a URL, calls `fetch`, checks whether the response succeeded and parses the JSON body. Writing that out thirty times gives you thirty chances to forget the status check. So the SDK has exactly one function that talks to the network, `request<T>`, and every method is a thin call to it.
 
-The function needs to serve any method, which means it cannot know the response type in advance. That is what a **type parameter** is for: the caller supplies the shape, and the function returns it.
+The function has to serve every method, so it cannot know the type of the response in advance. That is what a *type parameter* is for. The caller supplies the shape, and the function returns a value of that type.
 
 ```console runnable
 $ mkdir -p ~/lab/a-typed-sdk-client/wrapper
@@ -61,21 +61,23 @@ export async function request<T>(
   return (await res.json()) as T
 }
 EOF
-```
 
-Read it top to bottom. `request<T>` takes the base URL, a path, and an options object that defaults to `{}`. It calls the global `fetch`: no import needed; `fetch`, `Response`, and `Headers` are part of the runtime and part of TypeScript's default library. The `method` defaults to `GET`. The headers always include `content-type: application/json` and spread any the caller added on top. The `body` is `JSON.stringify`-ed, unless there is none, in which case it stays `undefined` so a `GET` sends no body.
-
-Then the two lines that matter most. `if (!res.ok)` checks the status: `res.ok` is `true` only for a 2xx, so a 404 or 500 throws instead of returning. And the last line parses the JSON and asserts it is a `T`. That `as T` is a promise the wrapper is making, not keeping: at runtime the bytes could be anything; a later lesson makes the SDK keep it. For now, the type parameter is how the caller says what they expect.
-
-It type-checks on its own, with no server in sight:
-
-```console
 $ tsc --noEmit http.ts
 ```
 
+These commands print nothing, so `http.ts` type-checks on its own, with no server in sight. Read it from the top.
+
+- `request<T>` takes the base URL, a path and an options object that defaults to `{}`.
+- It calls the global `fetch` with no import. `fetch`, `Response` and `Headers` are part of the runtime, and their types are in the default library of TypeScript.
+- `method` defaults to `GET`.
+- The headers always include `content-type: application/json`, and any headers that the caller passes are spread on top.
+- The `body` goes through `JSON.stringify` when there is one. When there is none, it stays `undefined`, so a `GET` sends no body.
+
+Then come the two lines that matter most. `if (!res.ok)` checks the status. `res.ok` is `true` only for a 2xx status, so a 404 or a 500 throws instead of returning. The last line parses the JSON and asserts that it is a `T`. That `as T` is a promise that the wrapper makes but does not keep, because at runtime the bytes could be anything. A later lesson makes the SDK keep it. For now, the type parameter is how the caller says what they expect.
+
 ## Testing without a server
 
-To exercise the wrapper you need a `fetch` that answers. In a lesson, and in a real test suite, you do not stand up a server; you replace `globalThis.fetch` with a function that returns a `Response` you built by hand. `Response` is a constructor you can call directly, so a mock is a few lines:
+To exercise the wrapper you need a `fetch` that answers. In a lesson, and in a real test suite, you do not stand up a server. You replace `globalThis.fetch` with a function that returns a `Response` built by hand. `Response` is a constructor that you call with `new`, so a mock takes a few lines.
 
 ```console runnable
 $ cat > demo.ts <<'EOF'
@@ -106,21 +108,25 @@ async function main() {
 }
 main()
 EOF
-```
 
-The mock inspects the URL and method and returns a canned `Response`: a 200 with a JSON user for `/users/1`, a 404 for anything else. Assigning it to `globalThis.fetch` means the `fetch` inside `request` now calls the mock. Notice the mock's parameters `input` and `init` need no annotations: TypeScript reads their types from the `fetch` signature it is being assigned to. Run it:
+$ tsc --noEmit --allowImportingTsExtensions demo.ts
 
-```console
 $ tsx demo.ts
 name: Ada
 error: HTTP 404 for /users/999
 ```
 
-The first call parsed the user and read `.name`. The second hit the 404 branch, so `request` threw, and the `catch` printed the message. The status check turned a bad response into an exception at the call site, instead of a parse of `"not found"` that would have failed later.
+The mock reads the URL and the method and returns a canned `Response`, a 200 with a JSON user for `/users/1` and a 404 for anything else. Assigning it to `globalThis.fetch` means that the `fetch` inside `request` now calls the mock.
+
+- `tsc` prints nothing. The parameters of the mock, `input` and `init`, have no annotations, because TypeScript reads their types from the signature of `fetch`, which the mock is assigned to. `--allowImportingTsExtensions` lets `tsc` check a file that imports a value from `./http.ts` with its real extension. Without the flag, that import is TS5097. `tsx` runs the file with no flag.
+- `name: Ada` comes from the first call. It parsed the user and read `.name`.
+- `error: HTTP 404 for /users/999` comes from the second call. It hit the 404 branch, so `request` threw, and the `catch` printed the message.
+
+Without the status check, the second call would reach `res.json()` with the body `not found`. That throws `SyntaxError: Unexpected token 'o', "not found" is not valid JSON`, which hides the real cause, a 404. Worse, when an error body happens to be valid JSON, the parse succeeds and the wrong object comes back typed as a `User`. The check turns every bad status into one clear error at the call site.
 
 ## The type parameter is a real promise to the caller
 
-`request<User>(...)` returns a `Promise<User>`, so after the `await` the compiler treats the value as a `User` and checks every use of it:
+`request<User>(...)` returns a `Promise<User>`, so after the `await` the compiler treats the value as a `User` and checks every use of it.
 
 ```console runnable
 $ cat > err.ts <<'EOF'
@@ -132,57 +138,65 @@ async function main() {
 }
 main()
 EOF
-```
 
-```console
 $ tsc --noEmit --allowImportingTsExtensions err.ts
 err.ts(5,20): error TS2339: Property 'age' does not exist on type 'User'.
 ```
 
-`age` is not on `User`, so `TS2339`, the same compile-time catch the surface gives, now flowing through the wrapper. (The `--allowImportingTsExtensions` flag lets `tsc` type-check a file that imports a value from `./http.ts` by its real extension; `tsx` runs it without the flag.) The `as T` is the one place the wrapper trusts the network, and that is exactly the seam the validation lesson closes.
+`User` has no `age`, so line 5, column 20 is TS2339. That is the same catch at compile time that the surface gives, now flowing through the wrapper. The `as T` is the one place where the wrapper trusts the network, and that is exactly the gap that the validation lesson closes.
 
 ```quiz
 id: tfw-type-parameter
 question: "Why does `request` take a type parameter `<T>` instead of returning a fixed type?"
 options:
-  - text: "One wrapper serves every endpoint, each with a different response shape; the caller supplies `T` so the result is typed per call"
+  - text: "Each call names its own shape of response, because one wrapper serves every endpoint and cannot hard-code a single type"
     correct: true
-  - "A type parameter makes the network request faster"
-  - "`fetch` requires a type parameter to compile"
-  - "It lets the wrapper validate the response at runtime"
-explain: "The wrapper is shared by every method, so it cannot hard-code one response type. `<T>` lets each call name its own shape. (It does not validate anything. That is a separate, runtime step.)"
+  - "A type parameter makes the request faster, because the compiler optimizes generic functions"
+  - "`fetch` requires a type parameter, because its return type is generic"
+  - "It lets the wrapper validate the response at runtime, because `T` is checked against the JSON"
+explain: "The wrapper is shared by every method, so it cannot hard-code one type of response. `<T>` lets each call name its own shape. It validates nothing, because types are erased before the code runs, and checking the data is a separate step at runtime."
 ```
 
 ```quiz
 id: tfw-res-ok
 question: "What does `if (!res.ok) throw ...` accomplish in the wrapper?"
 options:
-  - text: "It turns a non-2xx response into a thrown error at the call site, instead of parsing an error body as if it were the expected type"
+  - text: "It turns a status outside 2xx into an error thrown at the call site, because otherwise the error body would be parsed as if it were the expected type"
     correct: true
-  - "It retries the request until it succeeds"
-  - "It checks that the response is valid JSON"
-  - "It is required for `res.json()` to work"
-explain: "`res.ok` is `true` only for a 2xx status. Without the check, a 404's body would be parsed and cast to `T`, producing a bad value that fails far from its cause. Throwing keeps the failure at the request."
+  - "It retries the request until it succeeds, because a failed status means a busy server"
+  - "It checks that the response is valid JSON, because `ok` is false for a body that does not parse"
+  - "It is required for `res.json()` to work, because `json()` reads `ok` first"
+explain: "`res.ok` is `true` only for a 2xx status. Without the check, the body of a 404 would be parsed and cast to `T`. A body that is not JSON throws a confusing parse error, and a body that is JSON becomes a bad value that fails far from its cause. Throwing keeps the failure at the request."
 ```
 
 ```mistakes
-- **Trusting `res.json()` without checking `res.ok`.** `fetch` does not reject on a 404 or 500: it resolves with a response whose `ok` is `false`. Skip the status check and you parse an error page as your success type.
-- **Reading `as T` as validation.** The cast tells the compiler what to assume; it runs no check. The bytes can be anything. Treat the wrapper's return as trusted only until the validation lesson, then stop.
-- **Setting a JSON `content-type` on a request with no body.** Harmless here, but be deliberate: a `GET` sends no body, so `JSON.stringify(undefined)` must not become the string `"undefined"`. The wrapper guards that by leaving `body` undefined.
-- **Mocking `fetch` by editing the SDK.** The wrapper calls the global `fetch`; a test replaces `globalThis.fetch`, not the SDK's code. If you have to change the code to test it, the seam is in the wrong place."
+- **Trusting `res.json()` without checking `res.ok`.** `fetch` does not reject on a 404 or a 500. It resolves with a response whose `ok` is `false`. Skip the status check, and you parse an error page as your success type.
+- **Reading `as T` as validation.** The cast tells the compiler what to assume, and it runs no check. The bytes can be anything. Trust the return value of the wrapper only until the validation lesson.
+- **Sending a JSON `content-type` on every request.** The wrapper sets `content-type: application/json` even on a `GET` with no body. Servers usually ignore it, but in a browser that header makes a cross-origin request send a CORS preflight first, an extra `OPTIONS` round trip. If the SDK runs in browsers, set the header only when there is a body.
+- **Mocking `fetch` by editing the SDK.** The wrapper calls the global `fetch`, so a test replaces `globalThis.fetch` and leaves the code of the SDK alone. If you have to change the code to test it, the seam is in the wrong place.
 ```
+
+## Practice
 
 ```task
 id: tfw-build-request
 title: Build the request wrapper
 goal: |
-  Work in `~/lab/a-typed-sdk-client/http`. Create `http.ts` exporting `async function request<T>(baseUrl: string, path: string): Promise<T>` that calls `fetch(baseUrl + path)`, throws `new Error("status " + res.status)` when `res.ok` is false, and otherwise returns `(await res.json()) as T`.
+  Work in `~/lab/a-typed-sdk-client/http`. Write `http.ts` that exports
+  `async function request<T>(baseUrl: string, path: string): Promise<T>`.
+  It calls `fetch(baseUrl + path)`, throws
+  `new Error("status " + res.status)` when `res.ok` is false, and
+  otherwise returns `(await res.json()) as T`.
 
-  Two probes replace `globalThis.fetch` with a mock: one returns a 200 with `{ "value": 42 }` and expects `request` to resolve and print `42`; one returns a 500 and expects `request` to throw, printing `threw`.
+  Each check writes a probe that replaces `globalThis.fetch` with a mock
+  and runs it with `tsx`. In the first, the mock returns a 200 with
+  `{ "value": 42 }`, and the probe expects `request` to resolve and print
+  `42`. In the second, the mock returns a 500, and the probe expects
+  `request` to throw and print `threw`.
 setup: |
   mkdir -p /home/learner/lab/a-typed-sdk-client/http
 hints:
-  - "`const res = await fetch(baseUrl + path)` then `if (!res.ok) throw new Error(\"status \" + res.status)`."
+  - "Write `const res = await fetch(baseUrl + path)`, and then `if (!res.ok) throw new Error(\"status \" + res.status)`."
   - "Return `(await res.json()) as T` on the success path."
   - "The mock builds a response with `new Response(JSON.stringify(data), { status: 200 })`."
 checks:

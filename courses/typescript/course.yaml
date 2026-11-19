@@ -1605,26 +1605,26 @@ modules:
   - id: a-typed-sdk-client
     part: "The hard builds"
     title: "A typed SDK client"
-    outcome: "Build a typed HTTP SDK (endpoints as types, runtime validation, ergonomic calls)."
+    outcome: "Build a typed HTTP SDK, with endpoints as types, validation at runtime and calls that are easy to use."
     lessons:
       - id: designing-the-surface
         title: "Designing the surface"
-        objective: "Design a typed client surface from an API's endpoints."
+        objective: "Design a typed client surface from the endpoints of an API."
       - id: a-typed-fetch-wrapper
         title: "A typed fetch wrapper"
-        objective: "Wrap `fetch` so method, path, body and response are typed."
+        objective: "Wrap `fetch` in one generic `request<T>` that types the response and throws on a failed status."
       - id: endpoints-as-types
         title: "Endpoints as types"
         objective: "Describe endpoints as types and derive the call signatures."
       - id: runtime-validation-of-responses
         title: "Runtime validation of responses"
-        objective: "Validate responses at runtime and narrow to the typed result."
+        objective: "Validate responses at runtime with a Zod schema, and infer the static type from it."
       - id: errors-auth-and-retries
         title: "Errors, auth and retries"
-        objective: "Model HTTP errors, auth and retries in the types."
+        objective: "Add a typed `ApiError`, auth set once and a bounded retry to the request function."
       - id: publishing-the-sdk
         title: "Publishing the SDK"
-        objective: "Package and publish the SDK with correct types."
+        objective: "Build the SDK with its declarations, wire up `package.json` and check the tarball with `npm pack --dry-run`."
   - id: codegen
     part: "The hard builds"
     title: "Code generation"
