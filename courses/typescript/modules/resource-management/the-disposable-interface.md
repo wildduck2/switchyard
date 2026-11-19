@@ -1,35 +1,35 @@
 ---
 id: the-disposable-interface
 title: "The Disposable interface"
-summary: "A resource that needs cleanup (a file, a socket, a timer, a lock) should say how to clean itself up, and the language now has a standard place to put that: a method under the well-known symbol `Symbol.dispose`. Any object with a `[Symbol.dispose]()` method is a `Disposable`, and that one method is the whole interface the rest of this module builds on. This lesson implements it by hand, calls it explicitly, and sorts out the one setup wrinkle: the `Disposable` type lives in a modern `lib`, so a bare compiler needs telling."
+summary: "A resource that needs cleanup, such as a file, a socket, a timer or a lock, should say how to clean itself up. The language now has a standard place for that, a method under the built-in symbol `Symbol.dispose`. Any object with a `[Symbol.dispose]()` method is a `Disposable`, and the rest of this module builds on that one method. This lesson implements it by hand and calls it directly. It also handles one setup step. The `Disposable` type lives in a newer `lib`, so a bare compile needs the `--lib` flag."
 minutes: 24
 objectives:
   - "Explain what makes an object a `Disposable`"
   - "Implement a `[Symbol.dispose]()` method on a class"
-  - "Call a disposer explicitly and see it run"
+  - "Call a disposer directly and see it run"
   - "Add `esnext` to `lib` so the compiler knows the `Disposable` type"
-  - "Recognise `TS2741` when a value is missing its disposer"
+  - "Recognize `TS2741` when a value is missing its disposer"
 sources:
-  - title: "TypeScript 5.2 release notes: using declarations and explicit resource management"
-    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html
+  - title: "TypeScript 5.2 Release Notes (Using Declarations and Explicit Resource Management)"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html#using-declarations-and-explicit-resource-management
   - title: "MDN: Symbol.dispose"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose
-  - title: "TC39: Explicit Resource Management proposal"
+  - title: "TC39: Explicit Resource Management Proposal"
     url: https://github.com/tc39/proposal-explicit-resource-management
 resources:
-  - title: "MDN: Symbol (well-known symbols)"
+  - title: "MDN: Symbol (Well-Known Symbols)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol#well-known_symbols
     kind: docs
-    note: "The family `Symbol.dispose` belongs to (static symbols the language reads off your objects). The module on symbols covers the rest; here only the dispose pair matters."
-  - title: "tsconfig reference: lib"
+    note: "The group of built-in symbols that `Symbol.dispose` belongs to. The language looks these symbols up on your objects, and this module needs only `Symbol.dispose` and `Symbol.asyncDispose`."
+  - title: "TSConfig Reference: lib"
     url: https://www.typescriptlang.org/tsconfig/#lib
     kind: reference
-    note: "Why `--lib esnext` is needed for the `Disposable` and `AsyncDisposable` types: they were added to the standard library definitions, and the default `lib` for a bare compile predates them."
+    note: "The `lib` option and the library files that it accepts. A bare compile uses a default `lib` without the `Disposable` and `AsyncDisposable` types, so this module adds `esnext`, which includes them."
 ---
 
 ## A standard method for cleanup
 
-Every non-trivial program holds resources that must be released: an open file handle, a network socket, a database connection, a timer, a mutex. Forget to release one and you leak it. JavaScript's answer, standardised in the explicit resource-management feature, is a single agreed-upon method name. An object is **disposable** if it has a method stored under the well-known symbol `Symbol.dispose`. That method does the cleanup, and it takes no arguments and returns nothing.
+Most programs hold resources that must be released, such as an open file handle, a network socket, a database connection, a timer or a lock. Forget to release one and it leaks. The explicit resource management feature of JavaScript gives cleanup one agreed method name. An object is *disposable* if it has a method stored under the built-in symbol `Symbol.dispose`. That method does the cleanup, takes no arguments and returns nothing.
 
 Put the method on a class and you have a resource that knows how to close itself:
 
@@ -61,23 +61,23 @@ working
 stop build
 ```
 
-Nothing magic has happened yet. `[Symbol.dispose]` is an ordinary method with an unusual key: a computed property name, exactly like the `[Symbol.iterator]` methods from the iterators module. We called it by hand, `t[Symbol.dispose]()`, and it ran. The payoff comes in the next lesson, where the `using` keyword calls this method *for* you at the end of a block. But the contract starts here: a disposer is just a `[Symbol.dispose]()` method, and any object that has one is a `Disposable`.
+So far `[Symbol.dispose]` is an ordinary method with an unusual key. It is a computed property name, like the `[Symbol.iterator]` methods that [[iterators-and-generators]] covers. The program called it by hand with `t[Symbol.dispose]()`, and it ran. In the using-declarations lesson, the `using` keyword calls this method for you at the end of a block. The contract starts here. A disposer is a `[Symbol.dispose]()` method, and any object that has one is a `Disposable`.
 
 ```quiz
 id: rm-disp-what
 question: "What makes an object a `Disposable`?"
 options:
-  - text: "It has a method stored under the `Symbol.dispose` key"
+  - text: "It has a method stored under the `Symbol.dispose` key, because `Disposable` is a structural type with that one method"
     correct: true
-  - "It is created with the `using` keyword"
-  - "It extends a built-in `Disposable` base class"
-  - "It has a method literally named `dispose`"
-explain: "`Disposable` is a structural contract: any object with a `[Symbol.dispose]()` method satisfies it. There is no base class to extend, and the method's key is the symbol `Symbol.dispose`, not the string `\"dispose\"`."
+  - "It is created with the `using` keyword, because `using` marks an object as disposable"
+  - "It extends a built-in `Disposable` base class, because the cleanup method is inherited from it"
+  - "It has a method named `dispose`, because the compiler matches the method by its name"
+explain: "`Disposable` is a structural contract, so any object with a `[Symbol.dispose]()` method satisfies it. There is no base class to extend, and the key of the method is the symbol `Symbol.dispose`, not the string `\"dispose\"`."
 ```
 
 ## The type lives in a modern lib
 
-There is one setup detail to clear before the compiler will play along. The `Disposable` type and the `Symbol.dispose` symbol were added to TypeScript's standard library definitions for the `esnext` target. A bare compile, with no `tsconfig.json` and no `--lib` flag, uses an older default library that predates them, so it does not know `Symbol.dispose` exists:
+The compiler needs one setup step first. The `Disposable` type and the `Symbol.dispose` symbol are declared in the `esnext` library definitions of TypeScript. A bare compile, with no `tsconfig.json` and no `--lib` flag, uses an older default library without them, so it does not know that `Symbol.dispose` exists:
 
 ```console runnable
 $ cat > bare.ts <<'EOF'
@@ -92,7 +92,7 @@ $ tsc --noEmit bare.ts
 bare.ts(2,11): error TS2550: Property 'dispose' does not exist on type 'SymbolConstructor'. Do you need to change your target library? Try changing the 'lib' compiler option to 'esnext' or later.
 ```
 
-`TS2550` is the compiler telling you exactly what to do: widen the `lib`. At the command line that is `--lib esnext`, and because our files also call `console.log`, we add `dom` to supply the `console` type (a `tsconfig.json` with `"lib": ["ESNext", "DOM"]` does the same thing permanently). With the flag, the same code type-checks, and the compiler confirms it understands the `Disposable` type by emitting it into a declaration file:
+The position `(2,11)` points at `dispose` in `Symbol.dispose`. `TS2550` says what to do, which is to change the `lib` option to include `esnext`. At the command line that is `--lib esnext`. The files in this module also call `console.log`, and `--lib esnext` alone does not declare `console`, so the flag adds `dom` as well. Without `dom`, each `console.log` gives `TS2584: Cannot find name 'console'`. A `tsconfig.json` with `"lib": ["ESNext", "DOM"]` sets the same thing for every compile. With the flag, the same code type-checks, and a declaration file shows that the compiler knows the `Disposable` type:
 
 ```console runnable
 $ cat > port.ts <<'EOF'
@@ -114,13 +114,13 @@ $ cat port.d.ts
 export declare const port: Disposable;
 ```
 
-Two things to notice. First, `openPort` returns a plain **object literal** with a `[Symbol.dispose]` method, no class needed. A `Disposable` is structural, so any shape with the right method qualifies. Second, the running code never printed, because `--emitDeclarationOnly` only writes types; we asked for the `.d.ts`, and it typed `port` as `Disposable`, proving the compiler recognised the contract.
+`openPort` returns a plain object literal with a `[Symbol.dispose]` method, and no class is needed. `Disposable` is a structural type, so any object with the right method matches it. `tsc` printed nothing and wrote only `port.d.ts`, because `--emitDeclarationOnly` writes declarations and no JavaScript. The declaration types `port` as `Disposable`, so the compiler knows the type.
 
-The `node` command does not need any of this. Node v22+ ships `Symbol.dispose` as a real runtime symbol, so the earlier `timer.ts` ran without a flag, stripping the types and executing the plain JavaScript underneath. The `--lib` flag is only for the *type* layer. From here on, type-checking commands in this module carry `--lib esnext,dom`; `node` commands never do.
+The `node` command does not need any of this. Node 24, which the lab runs, has `Symbol.dispose` as a real symbol at runtime, so the earlier `timer.ts` ran without a flag. Node removed the types and ran the JavaScript that remained. The `--lib` flag affects only type checking. From here on, the `tsc` commands in this module use `--lib esnext,dom`, and the `node` commands do not.
 
 ## When a value is not disposable
 
-Because `Disposable` is a structural type, the compiler can catch a value that is missing its disposer before you ever try to clean it up. Hand it an object with no `[Symbol.dispose]` and it refuses:
+Because `Disposable` is a structural type, the compiler can catch a value that is missing its disposer before you try to clean it up. Give it an object with no `[Symbol.dispose]` and it refuses:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -129,28 +129,28 @@ const d: Disposable = plain
 EOF
 
 $ tsc --lib esnext,dom --noEmit wrong.ts
-wrong.ts(2,13): error TS2741: Property '[Symbol.dispose]' is missing in type '{ name: string; }' but required in type 'Disposable'.
+wrong.ts(2,7): error TS2741: Property '[Symbol.dispose]' is missing in type '{ name: string; }' but required in type 'Disposable'.
 ```
 
-`TS2741` names the missing member precisely: `[Symbol.dispose]`. This is the same error you would get from any missing-property mismatch, and it is the compiler's half of the contract: it will not let you treat something as a managed resource unless it actually knows how to dispose itself. The runtime's half comes next: the `using` keyword, which calls `[Symbol.dispose]()` for you.
+The position `(2,7)` points at `d`, the variable that receives the value. `TS2741` names the missing member, `[Symbol.dispose]`. It is the same error that any missing property gives. The compiler does not let you treat a value as a resource unless the value can dispose of itself. The using-declarations lesson covers the runtime side, the `using` keyword, which calls `[Symbol.dispose]()` for you.
 
 ```quiz
 id: rm-disp-lib
-question: "A bare `tsc --noEmit` on a file using `Symbol.dispose` fails with `TS2550`. What is the fix?"
+question: "A bare `tsc --noEmit` on a file that uses `Symbol.dispose` fails with `TS2550`. What is the fix?"
 options:
-  - text: "Add a modern `lib`, e.g. `--lib esnext` (plus `dom` for `console`)"
+  - text: "Add `esnext` to the `lib` option, such as `--lib esnext,dom`, because the `esnext` library declares `Symbol.dispose`"
     correct: true
-  - "Install `@types/dispose` from npm"
-  - "Rename the method to a plain `dispose()`"
-  - "There is no fix; `Symbol.dispose` cannot be type-checked"
-explain: "`Symbol.dispose` and the `Disposable` type live in the `esnext` library definitions. A bare compile uses an older default `lib`; widening it with `--lib esnext` (or `\"lib\": [\"ESNext\"]` in tsconfig) makes the compiler aware of them. `node` runs the code regardless, because the flag only affects type-checking."
+  - "Install `@types/dispose` from npm, because the type comes from a separate package"
+  - "Rename the method to a plain `dispose()`, because the compiler cannot check symbol keys"
+  - "There is no fix, because `Symbol.dispose` cannot be type-checked"
+explain: "`Symbol.dispose` and the `Disposable` type live in the `esnext` library definitions. A bare compile uses an older default `lib`, and `--lib esnext`, or `\"lib\": [\"ESNext\"]` in a tsconfig, adds them. The files here also need `dom` for `console`. `node` runs the code either way, because the flag affects only type checking."
 ```
 
 ```mistakes
-- **Writing `dispose()` instead of `[Symbol.dispose]()`.** A plain method named `dispose` is not the interface; the `using` keyword looks for the symbol-keyed method. The key must be `[Symbol.dispose]`.
-- **Expecting a bare `tsc` to know `Disposable`.** Without `esnext` in `lib` you get `TS2550`/`TS2304`. Add `--lib esnext` (and `dom` for `console`), or set `lib` in `tsconfig.json`.
-- **Thinking you need a base class.** `Disposable` is structural. Any object, class instance or plain literal, with a `[Symbol.dispose]()` method is a `Disposable`.
-- **Assuming `node` needs the lib flag.** The runtime already has `Symbol.dispose`. `--lib` only affects the compiler's type layer, never execution.
+- **Writing `dispose()` instead of `[Symbol.dispose]()`.** A plain method named `dispose` does not satisfy the interface, because the `using` keyword looks for the method keyed by the symbol. The key must be `[Symbol.dispose]`.
+- **Expecting a bare `tsc` to know `Disposable`.** Without `esnext` in `lib`, `Symbol.dispose` gives `TS2550` and the name `Disposable` gives `TS2304: Cannot find name 'Disposable'`. Add `--lib esnext,dom`, or set `lib` in `tsconfig.json`.
+- **Thinking you need a base class.** `Disposable` is structural. Any object with a `[Symbol.dispose]()` method is a `Disposable`, whether it is a class instance or a plain literal.
+- **Assuming `node` needs the lib flag.** The runtime already has `Symbol.dispose`. `--lib` affects only type checking, never how the code runs.
 ```
 
 ## Practice
@@ -159,9 +159,14 @@ explain: "`Symbol.dispose` and the `Disposable` type live in the `esnext` librar
 id: rm-disp-build
 title: Implement a disposable resource
 goal: |
-  Work in `~/lab/resource-management/disposable`. Write `conn.ts` with a class `Connection` that takes an `id: number` in its constructor, prints `open <id>` when constructed, and has a `[Symbol.dispose]()` method that prints `close <id>`. Create a `Connection` with id `7`, print `querying`, then call its disposer explicitly.
+  Work in `~/lab/resource-management/disposable`. Write `conn.ts` with four parts, in this order:
 
-  The output must be exactly:
+  - A class `Connection` whose constructor takes an `id: number`, stores it and prints `open` and the id, with a `[Symbol.dispose]()` method that prints `close` and the id.
+  - A `Connection` with id `7`.
+  - A `console.log` that prints `querying`.
+  - A direct call to the disposer of that connection.
+
+  The output of `node conn.ts` must be exactly:
 
   ```
   open 7
@@ -171,7 +176,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/resource-management/disposable
 hints:
-  - 'The disposer method key is the computed name `[Symbol.dispose]`, not a plain `dispose`.'
+  - 'The key of the disposer is the computed name `[Symbol.dispose]`, not a plain `dispose`.'
   - 'Set `this.id = id` in the constructor and print `"open " + id`.'
   - 'Call it by hand with `c[Symbol.dispose]()`.'
 checks:
@@ -206,20 +211,20 @@ solution: |
 id: rm-disp-lib-fix
 title: Give the compiler the right lib
 goal: |
-  Still in `~/lab/resource-management/disposable`, write `guard.ts` that declares `const d: Disposable` assigned an object literal with a `[Symbol.dispose]()` method (the method can just `console.log("disposed")`). Type-check it with the right `lib` so it passes cleanly.
+  Work in `~/lab/resource-management/disposable`. Write `guard.ts` with one `const d: Disposable` that holds an object literal with a `[Symbol.dispose]()` method. The method prints `disposed` with `console.log`.
 
-  Running `tsc --lib esnext,dom --noEmit guard.ts` must produce no output and exit 0, proof the compiler recognises the `Disposable` type.
+  The check runs `tsc --lib esnext,dom --noEmit guard.ts`, which must report no errors, so the compiler knows the `Disposable` type. A second check looks for `Disposable` and `Symbol.dispose` in `guard.ts`.
 setup: |
   mkdir -p /home/learner/lab/resource-management/disposable
 hints:
   - 'The value needs a `[Symbol.dispose]()` method to satisfy `Disposable`.'
-  - 'A bare `tsc` fails with `TS2550`; add `--lib esnext,dom`.'
-  - 'A clean type-check prints nothing; add `&& echo ok` to see success.'
+  - 'A bare `tsc` fails with `TS2550`, so add `--lib esnext,dom`.'
+  - 'A type check with no errors prints nothing, so add `&& echo ok` to see that it passed.'
 checks:
-  - name: It type-checks cleanly with the esnext lib
+  - name: It type-checks with the esnext lib
     run: cd /home/learner/lab/resource-management/disposable && tsc --lib esnext,dom --noEmit guard.ts && echo ok
     expect: ok
-  - name: The value is typed Disposable with a symbol-keyed disposer
+  - name: The value has the type Disposable and a disposer keyed by the symbol
     run: cd /home/learner/lab/resource-management/disposable && grep -qE 'Disposable' guard.ts && grep -qE 'Symbol.dispose' guard.ts && echo ok
     expect: ok
 solution: |

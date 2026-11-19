@@ -980,26 +980,26 @@ modules:
   - id: resource-management
     part: "The runtime under the types"
     title: "Resource management"
-    outcome: "Manage resources deterministically with the explicit resource-management feature."
+    outcome: "Release resources at a known point with the explicit resource management feature."
     lessons:
       - id: the-disposable-interface
         title: "The Disposable interface"
-        objective: "Implement `Symbol.dispose` to clean up a resource."
+        objective: "Implement `[Symbol.dispose]` to clean up a resource."
       - id: using-declarations
         title: "using declarations"
-        objective: "Scope a resource to a block with `using`, disposed at block end."
+        objective: "Tie a resource to a block with `using`, so that it is disposed of when the block ends."
       - id: async-disposal
         title: "Async disposal"
         objective: "Clean up asynchronously with `await using` and `Symbol.asyncDispose`."
       - id: disposablestack
         title: "DisposableStack"
-        objective: "Group and move disposals with `DisposableStack` and `AsyncDisposableStack`."
+        objective: "Group disposers and move them with `DisposableStack` and `AsyncDisposableStack`."
       - id: ordering-and-errors
         title: "Ordering and errors"
         objective: "Reason about disposal order and `SuppressedError`."
       - id: when-to-reach-for-using
-        title: "When to reach for using"
-        objective: "Decide where `using` beats `try`/`finally`."
+        title: "When to use a using declaration"
+        objective: "Decide where `using` is a better fit than `try` and `finally`."
   # ------------------------------------------------- Part 5: TypeScript meets JavaScript
   - id: declaration-files
     part: "TypeScript meets JavaScript"
