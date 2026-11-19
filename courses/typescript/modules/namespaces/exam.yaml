@@ -1,260 +1,275 @@
 id: namespaces-exam
 title: "Exam: [[namespaces]]"
 intro: |
-  This exam covers namespaces end to end: what they are and how they emit,
-  declaring and nesting them, the `declare namespace` form you read in
-  declaration files, merging a namespace onto a class or function, converting
-  a namespace to ES modules, and the places namespaces still survive: UMD
-  globals and `declare global` augmentation.
+  Six lessons on namespaces, the way TypeScript grouped code before modules.
+  The first lesson shows that a namespace is a value. Its exported members
+  become properties of one object, an emitted function builds that object, and
+  `node file.ts` refuses a namespace with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`
+  because type stripping cannot write that function. Declaring and nesting
+  covers inner namespaces that must be exported, the dotted short form
+  `namespace A.B` and the `import X = A.B.C` alias that loads nothing.
+  Namespaces in declaration files covers the `declare namespace` form that
+  `tsc --declaration` writes and that typings use for globals, and the
+  `TS2304` that a missing `.d.ts` causes. Merging puts a namespace after a
+  class or a function, so that its exported members become properties of that
+  value. Migrating converts a namespace to ES modules that run on plain
+  `node`, with `allowImportingTsExtensions` for an import path that ends in
+  `.ts`. The last lesson shows where namespaces live on, in `@types` packages,
+  UMD globals declared with `export as namespace` and `declare global`
+  augmentation.
 
-  The written questions check that you can read a namespace on sight and know
-  what it promises at runtime. The practical asks you to build a merged
-  namespace and run it, then convert a namespace to modules and run that on
-  plain Node. Throughout, remember the one hard rule: a file containing a
-  `namespace` needs `tsx` or a `tsc` build; `node file.ts` strips types and
-  cannot emit the namespace's object.
+  The questions check that you can read a namespace on sight and know what it
+  does at runtime. The practical gives you a sandbox where you merge a
+  namespace onto a class and run it with `tsx`, and then convert a namespace
+  to modules and run them on plain Node. Remember that a file with a
+  `namespace` needs `tsx` or a `tsc` build, because `node file.ts` only strips
+  types and cannot build the namespace object.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-ns-internal-module
-    question: "TypeScript's own name for a namespace is an *internal module*. What does a namespace do?"
+    question: "The old TypeScript name for a namespace is an internal module. What does a namespace do?"
     options:
-      - text: "Groups declarations under one name, where the `export`ed members hang off a single runtime object"
+      - text: "It groups declarations under one name, and the exported members become properties of one runtime object"
         correct: true
-      - "Loads another file at runtime the way an ES module import does"
-      - "Declares a set of types that erase completely, leaving no runtime code"
-      - "Defines a class whose members are all static"
-    explain: "A namespace is an internal module: a named block whose exported members become properties of one object built at runtime. It predates ES modules and, unlike an interface, leaves real code behind."
+      - "It loads another file at runtime, because it works like an ES module import"
+      - "It declares types that are erased completely, because a namespace leaves no runtime code"
+      - "It defines a class whose members are all static, because namespaces compile to classes"
+    explain: "A namespace is an internal module, a named block whose exported members become properties of one object built at runtime. It is older than ES modules and, unlike an interface, leaves real code behind."
   - id: e-ns-value-not-type
     question: "How does a namespace differ from an interface at runtime?"
     options:
-      - text: "A namespace is a value with emitted code that builds its object; an interface is a type that erases"
+      - text: "A namespace is a value with emitted code that builds its object, and an interface is a type that is erased"
         correct: true
-      - "Both erase completely and emit nothing"
-      - "Both emit runtime objects"
-      - "An interface emits code; a namespace erases"
+      - "Both are erased completely, because both are TypeScript-only syntax"
+      - "Both emit runtime objects, because both declare names"
+      - "An interface emits code and a namespace is erased, because interfaces describe objects"
     explain: "An interface is erased at compile time. A namespace is a value, so the compiler emits a function that builds its object, which is why a namespace shows up in the output JavaScript and an interface does not."
   - id: e-ns-emit-shape
     question: "You compile `namespace Geo { export const pi = 3.14 }`. What does the emitted JavaScript look like?"
     options:
-      - text: "A `var Geo` followed by an immediately-invoked function that assigns `Geo.pi` and ends with `(Geo || (Geo = {}))`"
+      - text: "A `var Geo` and a function that runs immediately, assigns `Geo.pi` and receives `Geo || (Geo = {})`"
         correct: true
-      - "An `export const pi` at the top level of an ES module"
-      - "A `class Geo { static pi = 3.14 }`"
-      - "Nothing: the namespace erases like a type"
-    explain: "The compiler declares a `var`, runs a function that receives it (or a fresh object), and assigns each exported member onto it. The `(Geo || (Geo = {}))` tail is what lets the namespace be reopened."
+      - "An `export const pi` at the top level, because a namespace compiles to an ES module"
+      - "A `class Geo { static pi = 3.14 }`, because namespaces compile to classes"
+      - "Nothing, because the namespace is erased like a type"
+    explain: "The compiler declares a `var` and runs a function that receives it, or a new object, and assigns each exported member to it. The `Geo || (Geo = {})` part is what lets the namespace be reopened."
   - id: e-ns-unexported
-    question: "Inside `namespace N`, a `function helper()` is declared without `export`. Where is it reachable?"
+    question: "Inside `namespace N`, a `function helper()` is declared without `export`. Where can you reach it?"
     options:
-      - text: "Only inside the namespace block: it is not assigned to the `N` object, so nothing outside can reach it"
+      - text: "Only inside the namespace block, because it is never assigned to the `N` object"
         correct: true
-      - "On the `N` object as `N.helper`, like every other member"
-      - "As a global function `helper`"
-      - "Nowhere: unexported members are a compile error"
-    explain: "Only `export`ed members are assigned onto the namespace object. An unexported declaration is a local inside the emitted function, private to the block."
+      - "On the `N` object as `N.helper`, because every member of the block joins the object"
+      - "As a global function `helper`, because unexported members escape to the global scope"
+      - "Nowhere, because an unexported member is a compile error"
+    explain: "Only exported members are assigned to the namespace object. An unexported declaration is a local inside the emitted function and is private to the block."
   - id: e-ns-node-rejects
     question: "Why does `node greet.ts` fail with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` when the file contains a namespace?"
     options:
-      - text: "Node only strips type syntax and emits nothing, but a namespace needs real code emitted to build its object"
+      - text: "Node only strips type syntax, and a namespace needs emitted code to build its object"
         correct: true
-      - "Node cannot read `.ts` files at all"
-      - "The namespace is missing an `export`"
-      - "Namespaces were removed from the language"
-    explain: "Node's type-stripping deletes annotations and runs the rest, emitting nothing. A namespace compiles to a runtime object, which stripping cannot produce, so Node reports the unsupported-syntax error. Use `tsx`, or `tsc` then run the `.js`."
+      - "Node cannot read `.ts` files at all, because it runs only JavaScript"
+      - "The namespace is missing an `export`, because Node runs only exported namespaces"
+      - "Namespaces were removed from the language, because modules replaced them"
+    explain: "Type stripping in Node deletes annotations and runs the rest without emitting anything. A namespace compiles to a runtime object, which stripping cannot produce, so Node reports the error. Use `tsx`, or run `tsc` and then the `.js`."
   - id: e-ns-run-it
     question: "You have a file with a namespace. Which commands run it?"
     options:
-      - text: "`tsx file.ts`, or `tsc file.ts` followed by `node file.js`"
+      - text: "`tsx file.ts`, or `tsc file.ts` followed by `node file.js`, because both compile the namespace"
         correct: true
-      - "Only `node file.ts`"
-      - "Only `node --strip-namespaces file.ts`"
-      - "Any of `node`, `tsx`, or `deno` with no difference"
-    explain: "A namespace emits runtime code, so you need something that compiles: `tsx` compiles and runs in one step, or a `tsc` build produces a `.js` you run with `node`. Plain `node file.ts` strips types and rejects the namespace."
+      - "Only `node file.ts`, because Node runs TypeScript directly"
+      - "Only `node --strip-namespaces file.ts`, because Node needs a flag for namespaces"
+      - "Any of `node`, `tsx` or `deno`, because they all handle a `.ts` file the same way"
+    explain: "A namespace emits runtime code, so you need something that compiles. `tsx` compiles and runs in one step, and a `tsc` build writes a `.js` that you run with `node`. Plain `node file.ts` strips types and rejects the namespace."
   - id: e-ns-dotted
     question: "What does `namespace Shapes.TwoD { export function area() {} }` declare?"
     options:
-      - text: "A `Shapes` namespace containing an exported `TwoD` namespace that holds `area`: nested blocks written in one line"
+      - text: "A `Shapes` namespace with an exported `TwoD` namespace that holds `area`, because the dotted name is nesting in one line"
         correct: true
-      - "One namespace whose name literally contains a dot"
-      - "Two unrelated namespaces named `Shapes` and `TwoD`"
-      - "A module imported from the path `Shapes/TwoD`"
-    explain: "The dotted form is shorthand for nested namespaces: it creates `Shapes`, exports `TwoD` into it, and puts `area` inside `TwoD`. A second `Shapes.X` block reopens the same `Shapes`."
+      - "One namespace named `Shapes.TwoD`, because the dot is part of the name"
+      - "Two unrelated namespaces, `Shapes` and `TwoD`, because the dot separates two declarations"
+      - "A module imported from the path `Shapes/TwoD`, because the dot works like a path"
+    explain: "The dotted form is a short form of nested namespaces. It creates `Shapes`, exports `TwoD` into it and puts `area` inside `TwoD`. A second `Shapes.X` block reopens the same `Shapes`."
   - id: e-ns-nest-export
     question: "A nested `namespace Inner` inside `namespace Outer` is declared without `export`. What happens?"
     options:
-      - text: "`Outer.Inner` is not visible outside `Outer`: an inner namespace must be exported to escape its parent"
+      - text: "`Outer.Inner` is not visible outside `Outer`, because an inner namespace must be exported to leave its parent"
         correct: true
-      - "`Inner` is automatically global"
-      - "`Inner` is always visible; `export` does nothing on namespaces"
-      - "It is a syntax error to nest namespaces"
-    explain: "An inner namespace follows the same rule as any member: it must be `export`ed to be reachable from outside the parent. Without `export`, `Outer.Inner` does not exist externally."
+      - "`Inner` becomes global, because an unexported namespace escapes its parent"
+      - "`Inner` is always visible, because `export` does nothing on namespaces"
+      - "It is a syntax error, because namespaces cannot be nested"
+    explain: "An inner namespace follows the same rule as any member. It must be exported to be reachable from outside the parent, and without `export`, `Outer.Inner` does not exist outside."
   - id: e-ns-import-alias
     question: "What is `import Pay = App.Services.Payments`?"
     options:
-      - text: "A compile-time alias binding the local name `Pay` to that namespace: it loads no file"
+      - text: "An alias that binds the local name `Pay` to that namespace, because `import =` with a dotted path loads no file"
         correct: true
-      - "An ES-module import that fetches a file named `App/Services/Payments`"
-      - "A runtime copy of the namespace into a new object"
-      - "A type-only import that cannot be used as a value"
-    explain: "`import Name = Path` is namespace aliasing: a short local name for an existing namespace or member, resolved at compile time. Despite the keyword, it is unrelated to ES-module `import` and loads nothing."
+      - "An ES module import that fetches a file named `App/Services/Payments`, because the dots work like a path"
+      - "A runtime copy of the namespace into a new object, because `=` copies values"
+      - "A type-only import that cannot be used as a value, because aliases hold only types"
+    explain: "`import Name = Path` is a namespace alias, a short local name for an existing namespace or member. Despite the keyword, it is unrelated to an ES module `import` and loads nothing."
   - id: e-ns-reopen
     question: "Two separate `namespace Config { ... }` blocks appear in a file. What happens to them?"
     options:
-      - text: "They merge into one `Config` object, each block adding its members"
+      - text: "They merge into one `Config` object, and each block adds its members"
         correct: true
-      - "The second block overwrites and replaces the first"
-      - "It is a duplicate-identifier error"
-      - "They become two independent objects that shadow each other"
-    explain: "Namespaces are reopenable: multiple blocks with the same name contribute to one object. This is the merging the `(Config || (Config = {}))` emit enables. Collisions happen only if two blocks export the same member name."
+      - "The second block replaces the first, because a later declaration wins"
+      - "It is a duplicate identifier error, because a name can be declared only once"
+      - "They become two separate objects, because each block builds its own"
+    explain: "Namespaces can be reopened, so several blocks with the same name add to one object. The `Config || (Config = {})` in the emit is what makes this work. A clash happens only when two blocks export the same member name."
   - id: e-ns-declare-meaning
     question: "In a `.d.ts`, what does `declare namespace Money { function format(a: Amount): string; }` provide?"
     options:
-      - text: "A type-only description of a `Money` value and its members: signatures, no bodies, no runtime code"
+      - text: "A type-only description of a `Money` value and its members, because `declare` means that the code lives elsewhere"
         correct: true
-      - "A runnable namespace that builds a `Money` object when imported"
-      - "A class `Money` with a static `format`"
-      - "An instruction to download a `Money` package at runtime"
-    explain: "A declaration file carries types only. `declare` marks the namespace ambient, a description of something that exists elsewhere. The function has a signature and a semicolon but no body, and nothing is emitted."
+      - "A runnable namespace that builds a `Money` object when imported, because a namespace is a value"
+      - "A class `Money` with a static `format`, because namespaces compile to classes"
+      - "An instruction to download a `Money` package at runtime, because `declare` fetches missing code"
+    explain: "A declaration file carries only types. `declare` marks the namespace as ambient, a description of something that exists elsewhere. The function has a signature and a semicolon but no body, and nothing is emitted."
   - id: e-ns-generated-dts
     question: "You run `tsc --declaration --emitDeclarationOnly` on a file with `namespace Money`. What appears in the `.d.ts`?"
     options:
-      - text: "`declare namespace Money { ... }` with the members' signatures and no `export` keyword on them"
+      - text: "`declare namespace Money { ... }` with the signatures of the members and no `export` keyword on them"
         correct: true
-      - "An empty file, because namespaces are not declared in `.d.ts`"
-      - "An ES module with `export` statements"
-      - "A `class Money` declaration"
+      - "An empty file, because namespaces are not declared in a `.d.ts`"
+      - "An ES module with `export` statements, because declaration files are always modules"
+      - "A `class Money` declaration, because namespaces compile to classes"
     explain: "The compiler emits the ambient form `declare namespace Money`. Inside an ambient namespace, declared members are visible without the `export` keyword, so the generated form drops it."
   - id: e-ns-2304
     question: "`consumer.ts` uses a global `Legacy` typed by `legacy.d.ts`, but `tsc --noEmit consumer.ts` reports `TS2304: Cannot find name 'Legacy'`. Why?"
     options:
       - text: "The declaration file was not part of the compilation, so the ambient `Legacy` was never in scope"
         correct: true
-      - "Ambient namespaces cannot type globals"
-      - "`Legacy` needs an `import` statement to be used"
-      - "The `.d.ts` has a syntax error"
-    explain: "An ambient `declare namespace` resolves only when its `.d.ts` is in the compilation. Checking `consumer.ts` alone leaves `Legacy` undefined. A real project includes the declaration through its tsconfig."
+      - "Ambient namespaces cannot type globals, because they work only inside modules"
+      - "`Legacy` needs an `import`, because globals must be imported"
+      - "The `.d.ts` has a syntax error, because `declare namespace` is not valid there"
+    explain: "An ambient `declare namespace` resolves only when its `.d.ts` is in the compilation. Checking `consumer.ts` alone leaves `Legacy` undefined. A real project includes the declaration through its `tsconfig`."
   - id: e-ns-class-merge
-    question: "A `namespace Vector` is declared beside `class Vector`, exporting `zero` and `add`. Where do `zero` and `add` live?"
+    question: "A `namespace Vector` is declared after `class Vector` and exports `zero` and `add`. Where do `zero` and `add` live?"
     options:
-      - text: "On the class value as static-style members: `Vector.zero`, `Vector.add`"
+      - text: "On the class itself as `Vector.zero` and `Vector.add`, because the namespace merges onto the class value"
         correct: true
-      - "On every instance, as `v.zero` and `v.add`"
-      - "In a separate object that shadows the class"
-      - "Nowhere: a class and a namespace cannot share a name"
-    explain: "A namespace merges with a class of the same name; its exported members attach to the class value, like `static` members. Instances are unaffected, so `v.zero` does not exist."
+      - "On every instance as `v.zero` and `v.add`, because the namespace adds to the class body"
+      - "In a separate object that shadows the class, because a namespace always builds its own object"
+      - "Nowhere, because a class and a namespace cannot share a name"
+    explain: "A namespace merges with a class of the same name, and its exported members become properties of the class, like `static` members. Instances are unaffected, so `v.zero` is `TS2339`."
   - id: e-ns-function-merge
-    question: "A function `slug` is merged with `namespace slug { export const maxLength = 20 }`. How does `slug`'s body read `slug.maxLength`?"
+    question: "A function `slug` is merged with `namespace slug { export const maxLength = 20 }`. How does the body of `slug` read `slug.maxLength`?"
     options:
-      - text: "The merge attached `maxLength` to the `slug` value, and `slug` is in scope inside its own body, so `slug.maxLength` is a real property"
+      - text: "The merge put `maxLength` on the `slug` value, and `slug` is in scope inside its own body"
         correct: true
-      - "`maxLength` is passed as a parameter to each call"
-      - "A function cannot read its own properties; it is a compile error"
-      - "`maxLength` is a separate global variable"
-    explain: "Merging a namespace onto the function puts `maxLength` on the `slug` value. Because `slug` is in scope within its body, `slug.maxLength` reads that merged property directly."
+      - "`maxLength` is passed to each call, because merged members become parameters"
+      - "It cannot, because a function that reads its own properties is a compile error"
+      - "`maxLength` is a separate global variable, because a namespace declares its members globally"
+    explain: "Merging a namespace onto the function puts `maxLength` on the `slug` value. Because `slug` is in scope within its body, `slug.maxLength` reads that merged property."
   - id: e-ns-static-vs-merge
-    question: "You want to add three static helpers to a class. When is a namespace merge the better choice over `static` members?"
+    question: "You want to add three static helpers to a class. When is a namespace merge the better choice than `static` members?"
     options:
-      - text: "Rarely: for a few statics, `static` in the class body is plainer; a merge earns its place only when the extras are many or belong in a separate block"
+      - text: "Rarely, because `static` in the class body is plainer for a few helpers, and a merge pays off only for many extras or a separate block"
         correct: true
-      - "Always: a merge is the only way to add statics"
-      - "Never: namespace merges do not work on classes"
-      - "Whenever the class has instance methods"
-    explain: "A namespace merge and `static` members do the same job. For a handful of statics, `static` in the class body is simpler and clearer; the merge is worth it mainly when the statics are numerous or you deliberately keep them in their own block."
+      - "Always, because a merge is the only way to add statics"
+      - "Never, because namespace merges do not work on classes"
+      - "Whenever the class has instance methods, because methods block `static` members"
+    explain: "A namespace merge and `static` members do the same job. For a few statics, `static` in the class body is simpler. The merge is worth it mainly when there are many statics or when you keep them in their own block on purpose."
   - id: e-ns-why-modules
-    question: "Why did ES modules replace namespaces as the default way to organise code?"
+    question: "Why did ES modules replace namespaces as the default way to organize code?"
     options:
-      - text: "Modules are part of JavaScript, give each file its own scope, avoid a shared global object, and let bundlers tree-shake unused exports"
+      - text: "Modules are part of JavaScript, give each file its own scope, avoid a shared global object and let bundlers drop unused exports"
         correct: true
-      - "Modules run faster at the CPU level"
-      - "Namespaces were removed from TypeScript"
-      - "Modules allow shorter variable names"
-    explain: "Modules are a language feature with per-file scope and explicit imports, so there is no shared global to collide on and bundlers can drop unused exports. Namespaces are a TypeScript-only construct that a growing shared object defeats."
+      - "Modules run faster on the CPU, because the engine optimizes them"
+      - "Namespaces were removed from TypeScript, because modules replaced them"
+      - "Modules allow shorter variable names, because each file has its own names"
+    explain: "Modules are a language feature with a scope for each file and explicit imports, so there is no shared global to clash on, and bundlers can drop unused exports. Namespaces exist only in TypeScript, and one growing shared object defeats tree-shaking."
   - id: e-ns-convert-steps
     question: "You convert a namespace in your own source to modules. What is the core change?"
     options:
-      - text: "Drop the `namespace` wrapper, make each exported member a top-level `export`, remove the namespace prefix from internal references, and replace dotted access with `import`"
+      - text: "Drop the wrapper, make each exported member a top-level `export`, drop the prefix inside and replace dotted access with `import`"
         correct: true
-      - "Wrap the namespace in a second namespace and add `export`"
-      - "Rename the file to `.mjs` and change nothing else"
-      - "Add `declare` in front of the namespace"
-    explain: "The conversion lifts the body to the file's top level: exported members become top-level exports, internal references lose the prefix (they share the file scope), and consumers switch from dotted access to `import`."
+      - "Wrap the namespace in a second namespace and add `export`, because nesting turns it into a module"
+      - "Rename the file to `.mjs` and change nothing else, because the extension makes it a module"
+      - "Add `declare` in front of the namespace, because ambient namespaces are modules"
+    explain: "The conversion moves the body to the top level of the file. Exported members become top-level exports, references inside the file lose the prefix because they share the file scope, and callers switch from dotted access to `import`."
   - id: e-ns-module-runs-on-node
-    question: "After converting a namespace to a module, `node main.ts` runs it directly, no `tsx`. Why does that work now?"
+    question: "After converting a namespace to a module, `node main.ts` runs it directly with no `tsx`. Why does that work now?"
     options:
-      - text: "A module has no runtime object to build, so type-stripping alone can run it; a namespace emits an object stripping cannot produce"
+      - text: "A module needs no emitted code, so type stripping alone can run it, while a namespace needs code that stripping cannot produce"
         correct: true
-      - "`node` added namespace support"
-      - "The module is compiled to a namespace behind the scenes"
-      - "`main.ts` is shorter, so stripping succeeds"
-    explain: "`import`/`export` are module wiring the runtime already understands, not emitted runtime code like a namespace's object. Stripping removes the annotations and the module runs, which a namespace could not."
+      - "`node` added namespace support, because the conversion turned it on"
+      - "The module is compiled to a namespace first, because Node converts modules behind the scenes"
+      - "`main.ts` is shorter, because stripping fails only on long files"
+    explain: "`import` and `export` are JavaScript syntax that the runtime understands, not code that the compiler must emit, as it must for a namespace object. Stripping removes the annotations, and the module runs, which a namespace could not."
   - id: e-ns-ts5097
     question: "Running `.ts` files on Node needs `from \"./math.ts\"`, but `tsc --noEmit main.ts` then reports `TS5097`. What resolves it?"
     options:
-      - text: "Enable `allowImportingTsExtensions`, which tells the compiler to accept a `.ts` extension in an import path"
+      - text: "Enable `allowImportingTsExtensions`, because it tells the compiler to accept a `.ts` extension in an import path"
         correct: true
-      - "Remove the `.ts` extension: Node does not need it"
-      - "Rename the imported file to `.js`"
-      - "Switch the import back to a namespace"
-    explain: "Node needs the real `.ts` extension to resolve the file on disk, and the compiler rejects it by default. `allowImportingTsExtensions` opts in, so the import type-checks while staying runnable on Node."
+      - "Remove the `.ts` extension, because Node finds the file without it"
+      - "Rename the imported file to `.js`, because the compiler accepts only `.js` paths"
+      - "Switch the import back to a namespace, because namespaces need no import paths"
+    explain: "Node needs the real `.ts` extension to find the file on disk, and the compiler rejects it by default. `allowImportingTsExtensions` opts in, so the import type-checks and still runs on Node."
   - id: e-ns-umd-global
     question: "A `.d.ts` has `export as namespace confetti`, and a file calls `confetti(...)` with no import and type-checks. What makes the global available?"
     options:
-      - text: "The consuming file is a script (no top-level import or export) and UMD globals are accessible from script files"
+      - text: "The calling file is a script with no top-level `import` or `export`, and UMD globals are available in script files"
         correct: true
-      - "`export as namespace` injects the value into every file"
-      - "The `.d.ts` was imported implicitly by its name"
-      - "Globals are always available regardless of imports"
-    explain: "`export as namespace` exposes the library as a global for UMD/script consumers. A file with no top-level import or export is a script, so the global resolves. Add an import or export and the file becomes a module, where you import the library instead."
+      - "`export as namespace` adds the value to every file, because a UMD global ignores the file kind"
+      - "The `.d.ts` was imported by its name, because a matching name works as an import"
+      - "Globals are always available, because imports never change what is in scope"
+    explain: "`export as namespace` exposes the library as a global for script files. A file with no top-level `import` or `export` is a script, so the global resolves. In a module, the same call fails with `TS2686`, and you import the library instead."
   - id: e-ns-declare-global
     question: "A declaration file that augments a global starts with `export {}` before its `declare global` block. Why?"
     options:
-      - text: "`declare global` is only allowed inside a module, and `export {}` makes an otherwise-script file a module"
+      - text: "`declare global` is allowed only inside a module, and `export {}` turns the file into a module"
         correct: true
-      - "`export {}` exports the global types to other files"
-      - "It is a convention with no effect"
-      - "It stops the namespace from emitting runtime code"
-    explain: "Global augmentation must come from a module. An empty `export {}` turns a file with no other import or export into a module, so `declare global` is permitted. Without it, the compiler rejects the block."
+      - "`export {}` exports the global types to other files, because globals need an export"
+      - "It has no effect, because it is only a convention"
+      - "It stops the namespace from emitting runtime code, because exports turn emit off"
+    explain: "Global augmentation must come from a module. An empty `export {}` turns a file with no other `import` or `export` into a module, so `declare global` is allowed. Without it, the compiler rejects the block with `TS2669`."
   - id: e-ns-rule
-    question: "You meet a `declare namespace` in a dependency's `.d.ts`. What should you do?"
+    question: "You meet a `declare namespace` in the `.d.ts` of a dependency. What should you do?"
     options:
-      - text: "Read it: third-party typings are not yours to rewrite; convert only namespaces in your own source"
+      - text: "Read it, because typings from other packages are not yours to rewrite, and convert only namespaces in your own source"
         correct: true
-      - "Convert it to modules immediately"
-      - "Delete it because namespaces are legacy"
-      - "Wrap it in `declare global`"
-    explain: "The rule is read, augment, convert, in that order. A dependency's typings you read; a host global you augment; only a namespace in your own application code do you convert to modules."
+      - "Convert it to modules at once, because namespaces are legacy"
+      - "Delete it, because modern TypeScript ignores namespaces"
+      - "Wrap it in `declare global`, because dependency typings must be global"
+    explain: "The rule is to read, augment and then convert. You read the typings of a dependency, you augment a host global, and you convert to modules only a namespace in your own application code."
 practical:
   intro: |
-    Two tasks. First build a namespace merged onto a class and run it with
-    `tsx`. Then convert a namespace into ES modules and run the result on
-    plain Node, type-checking the `.ts`-extension import. Both prove the
-    core facts of the module: a namespace needs a compile step, and a module
-    does not.
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from its own setup. The first task merges a namespace onto a class
+    and runs it with `tsx`. The second converts a namespace into ES modules,
+    runs them on plain Node and type-checks the import that ends in `.ts`.
+    Together they show that a namespace needs a compile step and a module does
+    not.
   tasks:
     - id: p-ns-merge-and-run
       title: Merge a namespace onto a class
       goal: |
         Work in `~/lab/namespaces-exam/merge`. Write `shapes.ts` with a
-        `class Rect` that stores `width` and `height` (set in the constructor)
+        `class Rect` that stores `width` and `height`, set in the constructor,
         and has a method `area(): number`. Merge a `namespace Rect` that
         exports `const unit = new Rect(1, 1)` and
-        `function square(side: number): Rect` returning `new Rect(side, side)`.
-        Print `Rect.square(4).area()` and `Rect.unit.area()`:
+        `function square(side: number): Rect`, which returns
+        `new Rect(side, side)`. Print `Rect.square(4).area()` and then
+        `Rect.unit.area()`. Run it with `tsx`, because a namespace cannot run
+        under `node file.ts`.
+
+        One check looks for `class Rect` and `namespace Rect` in `shapes.ts`.
+        The output of `tsx shapes.ts` must be exactly:
 
         ```
         16
         1
         ```
-
-        Run it with `tsx` (a namespace cannot run under `node file.ts`).
       folder: /home/learner/lab/namespaces-exam/merge
       setup: |
         mkdir -p /home/learner/lab/namespaces-exam/merge
       hints:
-        - "Use explicit `this.width = width` and `this.height = height` in the constructor."
-        - "The namespace exports `unit` and `square`; both become `Rect.unit` and `Rect.square`."
-        - "Run with `tsx shapes.ts`."
+        - "Declare `width` and `height` in the class and assign `this.width = width` and `this.height = height` in the constructor."
+        - "The namespace exports `unit` and `square`, which become `Rect.unit` and `Rect.square`."
+        - "Run it with `tsx shapes.ts`."
       checks:
         - name: The merged class value builds and measures rectangles
           run: cd /home/learner/lab/namespaces-exam/merge && tsx shapes.ts
@@ -291,29 +306,36 @@ practical:
     - id: p-ns-to-modules
       title: Convert a namespace to ES modules
       goal: |
-        Work in `~/lab/namespaces-exam/modules`. Convert a namespace into two
-        ES-module files:
+        Work in `~/lab/namespaces-exam/modules`. Write the module form of a
+        `MathTools` namespace with two functions, as two files:
 
-        - `math.ts`: exports `function double(n: number): number` (returns
-          `n * 2`) and `function half(n: number): number` (returns `n / 2`),
-          each a top-level `export` with no `namespace` wrapper.
-        - `main.ts`: imports both from `"./math.ts"` (keep the `.ts`
-          extension) and prints `double(21)` then `half(10)`:
+        - `math.ts` exports `function double(n: number): number`, which
+          returns `n * 2`, and `function half(n: number): number`, which
+          returns `n / 2`, each as a top-level `export` with no `namespace`
+          wrapper.
+        - `main.ts` imports both from `"./math.ts"`, keeping the `.ts`
+          extension, and prints `double(21)` and then `half(10)`.
+
+        Run it with `node main.ts`, because modules need no emitted code. Then
+        type-check it with
+        `tsc --noEmit --allowImportingTsExtensions main.ts`.
+
+        One check looks for `export function double` in `math.ts` and makes
+        sure that the file has no `namespace`. Another runs
+        `tsc --noEmit --allowImportingTsExtensions main.ts`, which must report
+        no errors. The output of `node main.ts` must be exactly:
 
         ```
         42
         5
         ```
-
-        Run it with `node main.ts` (modules need no emitted object), then
-        type-check with `tsc --noEmit --allowImportingTsExtensions main.ts`.
       folder: /home/learner/lab/namespaces-exam/modules
       setup: |
         mkdir -p /home/learner/lab/namespaces-exam/modules
       hints:
-        - "In `math.ts`, both functions are top-level `export function`, no `namespace`."
+        - "In `math.ts`, both functions are top-level `export function` declarations with no `namespace`."
         - "In `main.ts`, write `import { double, half } from \"./math.ts\"` with the extension."
-        - "Run `node main.ts`, then type-check with `--allowImportingTsExtensions`."
+        - "Run `node main.ts`, and then type-check with `--allowImportingTsExtensions`."
       checks:
         - name: The converted modules run on plain node
           run: cd /home/learner/lab/namespaces-exam/modules && node main.ts

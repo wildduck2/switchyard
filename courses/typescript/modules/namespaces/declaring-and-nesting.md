@@ -1,18 +1,18 @@
 ---
 id: declaring-and-nesting
 title: "Declaring and nesting"
-summary: "Namespaces nest: a namespace can hold another, and you reach the inner members through the full dotted path, `App.Http.url`. You can write the nesting the long way with blocks inside blocks, or use the dotted shorthand `namespace Shapes.TwoD` that creates the chain in one line, and you can shorten a long path at the point of use with the `import X = A.B.C` alias, which is namespace aliasing and has nothing to do with loading a module. This lesson builds nested namespaces both ways and aliases a deep path."
+summary: "A namespace can hold another namespace, and you reach the inner members through the full dotted path, such as `App.Http.url`. You can write the nesting the long way with blocks inside blocks, or use the dotted short form `namespace Shapes.TwoD`, which creates the chain in one line. You can also shorten a long path where you use it with an `import X = A.B.C` alias, which names a namespace and has nothing to do with loading a module. This lesson builds nested namespaces both ways and aliases a deep path."
 minutes: 24
 objectives:
   - "Nest a namespace inside another and reach members through the full path"
-  - "Write a nested namespace with the dotted shorthand `namespace A.B`"
-  - "Reopen a namespace across declarations to add members to it"
+  - "Write a nested namespace with the dotted short form `namespace A.B`"
+  - "Reopen a namespace in another declaration to add members to it"
   - "Alias a deep namespace path with `import Short = A.B.C`"
-  - "Distinguish namespace-aliasing `import =` from module-loading `import`"
+  - "Tell an `import =` alias apart from an `import` that loads a module"
 sources:
   - title: "TypeScript Handbook: Namespaces"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html
-  - title: "TypeScript Handbook: Namespaces (Aliases)"
+  - title: "TypeScript Handbook: Namespaces, Aliases"
     url: https://www.typescriptlang.org/docs/handbook/namespaces.html#aliases
   - title: "TypeScript Handbook: Namespaces and Modules"
     url: https://www.typescriptlang.org/docs/handbook/namespaces-and-modules.html
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
-    note: "Reopening a namespace to add members is one case of declaration merging. The broader rules (which declarations merge with which) are in the declaration-merging-and-augmentation module."
-  - title: "TypeScript Handbook: Modules (Import)"
+    note: "Reopening a namespace to add members is one case of declaration merging. [[declaration-merging-and-augmentation]] covers which declarations merge with which."
+  - title: "TypeScript Handbook: Modules, Additional Import Syntax"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html#additional-import-syntax
     kind: reference
-    note: "Where the module `import` forms live. The `import X = A.B.C` in this lesson looks similar but is a namespace alias, resolved at compile time, that loads nothing."
+    note: "The `import` forms that load modules. The `import X = A.B.C` in this lesson looks similar, but it is a namespace alias that the compiler resolves and that loads nothing."
 ---
 
 ## Nesting the long way
 
-A namespace is a scope, and like any scope it can contain another. Nest one namespace inside another, `export` the inner one so it is visible from outside, and you reach its members through the full dotted path:
+A namespace is a scope, and like any scope it can contain another. Nest one namespace inside another, export the inner one so that it is visible from outside, and you reach its members through the full dotted path:
 
 ```console runnable
 $ mkdir -p ~/lab/namespaces/nesting
@@ -63,11 +63,11 @@ http://example.com:8080
 [app] ready
 ```
 
-`App` holds two inner namespaces, `Http` and `Log`, each `export`ed so they escape the outer block. You reach the leaf through every level: `App.Http.url`. Note the `export` on the inner namespaces: drop it and `App.Http` would not exist outside `App`, exactly as an unexported `const` would not. The `import Http = App.Http` line is an alias; the next section returns to it.
+`App` holds two inner namespaces, `Http` and `Log`, and each is exported so that it is visible outside the outer block. You reach the function through every level, as in `App.Http.url`. Note the `export` on the inner namespaces. Drop it, and `App.Http` would not exist outside `App`, in the same way that an unexported `const` would not. The `import Http = App.Http` line is an alias, so `Http.url("example.com")` calls the same function and prints the second line. A later section returns to aliases.
 
 ## The dotted shorthand
 
-Writing a block for every level is noisy. TypeScript lets you declare a nested namespace with a **dotted name**, which creates the whole chain at once. These two namespaces each sit two levels deep without a single nested block:
+Writing a block for every level is noisy. TypeScript lets you declare a nested namespace with a dotted name, which creates the whole chain at once. These two namespaces each sit two levels deep without a single nested block:
 
 ```console runnable
 $ cat > dotted.ts <<'EOF'
@@ -90,23 +90,23 @@ $ tsx dotted.ts
 24
 ```
 
-`namespace Shapes.TwoD` is shorthand for `namespace Shapes { export namespace TwoD { ... } }`. The outer `Shapes` is created and the inner one is exported into it automatically. Both blocks name `Shapes` as their first segment, so they contribute to the **same** `Shapes` object: this is a namespace being reopened. That is why one file can declare `Shapes.TwoD` and `Shapes.ThreeD` separately and both end up reachable from the one `Shapes`: each block adds to what the previous one built, the same merging you saw in the emitted `|| ( = {})` pattern.
+`namespace Shapes.TwoD` is a short form of `namespace Shapes { export namespace TwoD { ... } }`. The compiler creates the outer `Shapes` and exports the inner one into it. Both blocks name `Shapes` as their first part, so they add to the same `Shapes` object, which means that the second block reopens the namespace. That is why one file can declare `Shapes.TwoD` and `Shapes.ThreeD` separately, and both are reachable from the one `Shapes`. Each block adds to what the block before it built, through the `Shapes || (Shapes = {})` pattern from the last lesson. `area(2, 3)` prints `6`, and `volume(2, 3, 4)` prints `24`.
 
 ```quiz
 id: dn-dotted
 question: "What does `namespace Shapes.TwoD { export function area() {} }` create?"
 options:
-  - text: "A `Shapes` namespace containing an exported `TwoD` namespace that holds `area`: the nesting written in one line"
+  - text: "A `Shapes` namespace with an exported `TwoD` namespace that holds `area`, because the dotted name is nesting written in one line"
     correct: true
-  - "A single namespace literally named `Shapes.TwoD` with a dot in its name"
-  - "Two unrelated namespaces, `Shapes` and `TwoD`"
-  - "A module imported from a file called `Shapes/TwoD`"
-explain: "The dotted form is shorthand for nested blocks: it creates `Shapes`, exports a `TwoD` namespace into it, and puts `area` inside `TwoD`. A second `Shapes.ThreeD` block reopens the same `Shapes`."
+  - "One namespace named `Shapes.TwoD`, because the dot is part of the name"
+  - "Two unrelated namespaces, `Shapes` and `TwoD`, because the dot separates two declarations"
+  - "A module imported from a file called `Shapes/TwoD`, because the dot works like a path"
+explain: "The dotted form is a short form of nested blocks. It creates `Shapes`, exports a `TwoD` namespace into it and puts `area` inside `TwoD`. A second `Shapes.ThreeD` block reopens the same `Shapes`."
 ```
 
 ## Aliasing a deep path
 
-A path like `App.Services.Payments.Stripe.charge` is a lot to type and read. The `import Name = Path` form binds a short local name to any namespace or namespace member, so you can abbreviate the path at the point of use:
+A path such as `App.Services.Payments.Stripe.charge` is a lot to type and read. The `import Name = Path` form binds a short local name to any namespace or namespace member, so you can shorten the path where you use it:
 
 ```console runnable
 $ cat > alias.ts <<'EOF'
@@ -128,25 +128,25 @@ $ tsx alias.ts
 charged 500
 ```
 
-`import Pay = App.Services.Payments` makes `Pay` a local alias for that inner namespace, so `Pay.charge(500)` means `App.Services.Payments.charge(500)`. The alias is resolved entirely at compile time: it is a second name for something already in the program, not a request to load anything. Despite the `import` keyword, this has nothing to do with ES-module `import`: there is no file, no path string, no runtime fetch. It is the one place the `import =` form still earns its keep, aliasing a namespace path. (You met a different `import x = require()` in [[typing-an-untyped-library]]; that one is about CommonJS interop, and modern code avoids it.)
+`import Pay = App.Services.Payments` makes `Pay` a local alias for that inner namespace, so `Pay.charge(500)` means `App.Services.Payments.charge(500)`. The alias is a second name for something already in the program, not a request to load anything. When you use it as a value, the emitted JavaScript holds only `var Pay = App.Services.Payments`. Despite the `import` keyword, this has nothing to do with an ES module `import`. There is no file, no path string and no runtime fetch. Aliasing a namespace path is the one place where the `import =` form is still useful. [[typing-an-untyped-library]] showed a different form, `import x = require()`, which is about CommonJS and fails with `TS1202` under the default ES module format.
 
 ```quiz
 id: dn-alias
 question: "What is `import Pay = App.Services.Payments`?"
 options:
-  - text: "A compile-time alias binding the local name `Pay` to that namespace: it loads nothing"
+  - text: "An alias that binds the local name `Pay` to that namespace, because `import =` with a dotted path loads nothing"
     correct: true
-  - "An ES-module import that fetches a file named `App/Services/Payments`"
-  - "A runtime assignment copying the namespace into a new object"
-  - "A type-only import that is erased and unusable as a value"
-explain: "`import Name = Path` is namespace aliasing. It binds a short name to an existing namespace or member, resolved when the compiler runs. No module is loaded; despite the keyword, it is unrelated to ES-module `import`."
+  - "An ES module import that fetches a file named `App/Services/Payments`, because the dots work like a path"
+  - "A runtime copy of the namespace into a new object, because `=` copies values"
+  - "A type-only import that is erased and cannot be used as a value, because aliases hold only types"
+explain: "`import Name = Path` is a namespace alias. It binds a short name to an existing namespace or member. No module is loaded, and despite the keyword, it is unrelated to an ES module `import`."
 ```
 
 ```mistakes
-- **Forgetting `export` on an inner namespace.** An unexported nested namespace is private to its parent, so `App.Http` would not exist outside `App`. Export every level you need to reach from outside.
-- **Reading `namespace A.B` as one dotted name.** It is nested namespaces (`A` containing `B`), not a namespace whose name contains a dot. You reach `B` as `A.B`.
-- **Thinking `import X = A.B` loads something.** It is a compile-time alias for a path already in your program. It fetches no file and emits (at most) a trivial variable assignment.
-- **Expecting two `namespace Shapes` blocks to clash.** They merge into one `Shapes`. Reopening is deliberate; collisions only happen when two blocks export the *same member name*.
+- **Forgetting `export` on an inner namespace.** An unexported nested namespace is private to its parent, so `App.Http` would not exist outside `App`. Export every level that you need to reach from outside.
+- **Reading `namespace A.B` as one dotted name.** It is nested namespaces, `A` holding `B`, not a namespace whose name contains a dot. You reach `B` as `A.B`.
+- **Thinking that `import X = A.B` loads something.** It is an alias for a path already in your program. It fetches no file and emits at most a plain variable assignment.
+- **Expecting two `namespace Shapes` blocks to clash.** They merge into one `Shapes`. Reopening is deliberate, and a clash happens only when two blocks export the same member name.
 ```
 
 ## Practice
@@ -155,19 +155,19 @@ explain: "`import Name = Path` is namespace aliasing. It binds a short name to a
 id: dn-nest-and-reach
 title: Nest and reach a member
 goal: |
-  Work in `~/lab/namespaces/geo`. Write `geo.ts` with a namespace `Geo` that contains an exported inner namespace `Metric`, which exports `function km(meters: number): number` returning `meters / 1000`. Call it as `Geo.Metric.km(2500)` and print:
+  Work in `~/lab/namespaces/geo`. Write `geo.ts` with a namespace `Geo` that contains an exported inner namespace `Metric`, which exports `function km(meters: number): number` that returns `meters / 1000`. Print `Geo.Metric.km(2500)`.
+
+  One check looks for `namespace Geo` and `namespace Metric` in `geo.ts`. The output of `tsx geo.ts` must be exactly:
 
   ```
   2.5
   ```
-
-  Run it with `tsx`.
 setup: |
   mkdir -p /home/learner/lab/namespaces/geo
 hints:
   - 'Nest `export namespace Metric { ... }` inside `namespace Geo { ... }`.'
   - 'Export `km` inside `Metric`.'
-  - 'Print `Geo.Metric.km(2500)` and run with `tsx geo.ts`.'
+  - 'Print `Geo.Metric.km(2500)` and run it with `tsx geo.ts`.'
 checks:
   - name: The nested member computes through the full path
     run: cd /home/learner/lab/namespaces/geo && tsx geo.ts
@@ -194,19 +194,19 @@ solution: |
 id: dn-alias-a-path
 title: Shorten a path with an alias
 goal: |
-  Still in `~/lab/namespaces/geo`, write `alias.ts` with a namespace `Geo` holding an exported inner `Imperial` that exports `function miles(km: number): number` returning `km * 0.621`. Use `import Imp = Geo.Imperial` to alias the inner namespace, then call `Imp.miles(10)` and print:
+  Work in `~/lab/namespaces/geo`. Write `alias.ts` with a namespace `Geo` that holds an exported inner namespace `Imperial`, which exports `function miles(km: number): number` that returns `km * 0.621`. Use `import Imp = Geo.Imperial` to alias the inner namespace, and print `Imp.miles(10)`.
+
+  One check looks for `import Imp = Geo.Imperial` in `alias.ts`. The output of `tsx alias.ts` must be exactly:
 
   ```
   6.21
   ```
-
-  Use the alias: the file must contain `import Imp = Geo.Imperial`.
 setup: |
   mkdir -p /home/learner/lab/namespaces/geo
 hints:
   - 'Build `namespace Geo { export namespace Imperial { export function miles(km: number): number { return km * 0.621 } } }`.'
   - 'Alias with `import Imp = Geo.Imperial`.'
-  - 'Call `Imp.miles(10)` and run with `tsx alias.ts`.'
+  - 'Call `Imp.miles(10)` and run it with `tsx alias.ts`.'
 checks:
   - name: The alias reaches the nested function
     run: cd /home/learner/lab/namespaces/geo && tsx alias.ts

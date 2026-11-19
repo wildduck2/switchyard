@@ -1073,7 +1073,7 @@ modules:
   - id: namespaces
     part: "TypeScript meets JavaScript"
     title: "Namespaces"
-    outcome: "Read and, rarely, write the legacy namespace module system."
+    outcome: "Read the legacy namespace system, and write a namespace in the few places where it still fits."
     lessons:
       - id: what-namespaces-are
         title: "What namespaces are"
@@ -1083,16 +1083,16 @@ modules:
         objective: "Declare and nest namespaces, and alias with `import =`."
       - id: namespaces-in-dts
         title: "Namespaces in .d.ts"
-        objective: "Recognise namespaces in declaration files you must read."
+        objective: "Recognize namespaces in the declaration files that you read."
       - id: merging-with-namespaces
         title: "Merging with namespaces"
-        objective: "Merge a namespace onto a class or function for statics."
+        objective: "Merge a namespace onto a class or a function to add members to it."
       - id: migrating-off-namespaces
         title: "Migrating off namespaces"
         objective: "Convert a namespace to ES modules."
       - id: when-you-still-meet-them
         title: "When you still meet them"
-        objective: "Know the places namespaces survive and how to handle them."
+        objective: "Know where namespaces still appear and how to handle them."
   - id: migrating-js-to-ts
     part: "TypeScript meets JavaScript"
     title: "Migrating JavaScript to TypeScript"
