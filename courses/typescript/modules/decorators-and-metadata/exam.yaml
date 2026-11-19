@@ -1,28 +1,29 @@
 id: decorators-and-metadata-exam
 title: "Exam: [[decorators-and-metadata]]"
 intro: |
-  Six lessons on the standard ECMAScript decorators TypeScript has
-  implemented since 5.0. What a decorator is: a function attached with
-  `@name` that runs once, at class-definition time, with the `(value,
-  context)` signature, and why `node file.ts` cannot run decorated code
-  while `tsx` can. Class decorators: observing a class, or replacing it by
-  returning `class extends value { ... }`, typed with the generic
-  constructor bound. Method and field decorators: wrapping a method and
-  forwarding `this`, transforming a field's initial value, guarding a
-  setter, and reading the context's `kind`, `static` and `private`.
-  Decorator factories: a function that returns a decorator, applied as
-  `@factory(args)`, and the per-instance side of `addInitializer`. Decorator
-  metadata: writing to the shared `context.metadata`, reading it back
-  through `Symbol.metadata`, and the polyfill current runtimes still need.
-  And legacy versus standard: the older `experimentalDecorators` model, its
-  `(target, key, descriptor)` shape, parameter decorators, and the `TS1241`,
-  `TS1206` and `TS1238` errors a model mismatch raises.
+  Six lessons on the standard ECMAScript decorators that TypeScript has
+  implemented since 5.0. The first lesson shows that a decorator is a function
+  attached with `@name` that runs once, at class definition time, with the
+  `(value, context)` signature. It also shows why `node file.ts` stops with a
+  `SyntaxError` on decorated code while `tsx` runs it. Class decorators either
+  observe a class or replace it by returning `class extends value { ... }`,
+  typed with the generic constructor bound. Method and field decorators wrap a
+  method and pass `this` on, transform the initial value of a field, guard a
+  setter and read the `kind`, `static` and `private` fields of the context.
+  Decorator factories are functions that return a decorator, applied as
+  `@factory(args)`, and the same lesson covers `addInitializer` for each
+  instance. Decorator metadata covers writing to the shared
+  `context.metadata`, reading it back through `Symbol.metadata` and the
+  polyfill that current runtimes still need. The last lesson compares the
+  older `experimentalDecorators` model with the standard one, including its
+  `(target, key, descriptor)` shape, parameter decorators and the `TS1241`,
+  `TS1206` and `TS1238` errors that a model mismatch raises.
 
   The questions check that you can predict which signature a decorator must
-  have, what a return value does, when code runs, and which error a
-  mismatch produces. The practical gives you a sandbox: combine a field
-  decorator that records metadata, a method decorator that wraps a call, and
-  a read of the class's metadata.
+  have, what a return value does, when code runs and which error a mismatch
+  produces. The practical gives you a sandbox where you combine a field
+  decorator that records metadata, a method decorator that wraps a call and a
+  read of the metadata of the class.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -30,241 +31,240 @@ questions:
   - id: e-dm-when-runs
     question: "When does a class decorator run?"
     options:
-      - text: "Once, when the class is defined: before any instance is constructed"
+      - text: "Once, before any instance exists, because it is applied when the class is defined"
         correct: true
-      - "Every time an instance is constructed"
-      - "Every time a decorated method is called"
-      - "Only when you read a field off an instance"
-    explain: "A decorator is applied while the class is being built, as the module loads. That is why a decorator's log appears before any `new` call. Per-instance work happens inside an initializer the decorator registers, not in the decorator body."
+      - "Every time an instance is constructed, because it wraps the constructor"
+      - "Every time a decorated method is called, because decorators run on each call"
+      - "Only when you read a field from an instance, because decorators are lazy"
+    explain: "A decorator is applied while the class is being built, as the module loads. That is why the log of a decorator appears before any `new` call. Work for each instance happens inside an initializer that the decorator registers, not in the body of the decorator."
   - id: e-dm-node-fails
-    question: "Why does `node file.ts` run a file with plain type annotations but refuse one that uses a decorator?"
+    question: "Why does `node file.ts` run a file with plain type annotations but fail on one that uses a decorator?"
     options:
-      - text: "Node strips types but does not transform code; a decorator must be compiled into real wiring, which stripping cannot do"
+      - text: "Node only strips types, because it does not transform code, and its engine does not support decorator syntax yet"
         correct: true
-      - "A decorator is a type annotation node cannot parse"
-      - "`node` is an older version of `tsx`"
-      - "Decorators only run in files ending `.mts`"
-    explain: "Erasing `: number` leaves valid JavaScript, but a decorator stands for generated wiring that calls your function. It is not erasable. Use `tsx file.ts`, or compile with `tsc` and run the `.js`."
+      - "A decorator is a type annotation, because it describes the class to the checker"
+      - "`node` is an old version of `tsx`, because both run `.ts` files"
+      - "Decorators need an `.mts` file, because they work only in ES modules"
+    explain: "Erasing `: number` leaves valid JavaScript, but a decorator stands for code that calls your function, and the engine in Node 24 does not understand `@` yet. So the stripped file stops with a `SyntaxError` at the `@`. Use `tsx file.ts`, or compile with `tsc` and run the `.js`."
   - id: e-dm-signature
     question: "What two parameters does a standard decorator receive?"
     options:
-      - text: "The thing being decorated (`value`) and a `context` object describing it"
+      - text: "The thing being decorated and a `context`, because every standard decorator has the shape `(value, context)`"
         correct: true
-      - "`target`, `propertyKey` and `descriptor`"
-      - "Only the class it belongs to"
-      - "The decorator's own arguments"
-    explain: "Every standard decorator has the shape `(value, context)`. `value` is the class, method, field initializer slot or accessor; `context` carries `kind`, `name`, `static`, `private`, `addInitializer` and `metadata`."
+      - "`target`, `propertyKey` and `descriptor`, because every decorator changes a property descriptor"
+      - "Only the class that the member belongs to, because the runtime finds the member by itself"
+      - "The arguments written after the decorator name, because `@name` passes them through"
+    explain: "Every standard decorator has the shape `(value, context)`. `value` is the class, the method, the getter or setter, or `undefined` for a field. `context` carries `kind`, `name`, `static`, `private`, `addInitializer` and `metadata`."
   - id: e-dm-class-return
     question: "A class decorator returns `class extends value { tag = 1 }`. What happens?"
     options:
-      - text: "The class binding points at the returned subclass, so every instance has the extra `tag` field"
+      - text: "Every instance has the extra `tag` field, because the name of the class now points at the returned subclass"
         correct: true
-      - "The return value is ignored"
-      - "Both the original and the subclass exist under different names"
-      - "It is an error to return anything from a class decorator"
-    explain: "A class decorator's return value replaces the class. Returning a subclass is the standard way to graft members on; the decorated name then resolves to the subclass."
+      - "Nothing, because the return value of a class decorator is ignored"
+      - "Both classes exist under different names, because the subclass gets a new name"
+      - "It is a compile error, because a class decorator cannot return anything"
+    explain: "The return value of a class decorator replaces the class. Returning a subclass is the standard way to add members, and the decorated name then refers to the subclass."
   - id: e-dm-ctor-bound
     question: "Why does a class decorator that returns `class extends value` type its parameter as `T extends new (...args: any[]) => any` instead of `Function`?"
     options:
-      - text: "`Function` is not known to be constructable, so `class extends value` is rejected; the constructor bound tells the compiler `value` is a class"
+      - text: "The bound tells the compiler that `value` is a class, because `class extends value` fails with `TS2507` on a `Function`"
         correct: true
-      - "`Function` is deprecated in TypeScript 5"
-      - "The bound makes the decorator run faster"
-      - "`Function` can only be used for method decorators"
-    explain: "You can only `extend` something the checker knows is a constructor. The generic bound `new (...args: any[]) => any` pins `value` to the class passed in and keeps the return type related to it."
+      - "`Function` is deprecated, because TypeScript 5 removed it"
+      - "The bound makes the decorator faster, because typed code runs faster"
+      - "`Function` is only for method decorators, because methods are functions"
+    explain: "You can only extend something that the checker knows is a constructor. On a `Function`, `class extends value` fails with `TS2507: Type 'Function' is not a constructor function type.` The generic bound `new (...args: any[]) => any` ties `value` to the class passed in and keeps the return type related to it."
   - id: e-dm-class-init-once
-    question: "An `addInitializer` callback registered by a class decorator runs how often?"
+    question: "How often does an `addInitializer` callback registered by a class decorator run?"
     options:
-      - text: "Once, after the class is set up, with `this` bound to the class"
+      - text: "Once after the class is set up, because at the class level the hook runs a single time with `this` as the class"
         correct: true
-      - "Once per instance, with `this` bound to the instance"
-      - "Every time a method is called"
-      - "Never: class decorators have no `addInitializer`"
-    explain: "At the class level, `addInitializer` runs a single time after decoration, with `this` as the class, a place for registration. On method and field decorators the same hook runs per instance."
+      - "Once for each instance, because every initializer runs as an object is built"
+      - "Every time a method is called, because initializers wrap the methods"
+      - "Never, because class decorators have no `addInitializer`"
+    explain: "At the class level, `addInitializer` runs a single time after decoration, with `this` as the class, which makes it a place for registration. On decorators for instance methods and fields, the same hook runs once for each instance."
   - id: e-dm-method-apply
     question: "A method decorator returns `function (...args) { log(); return value.apply(this, args) }`. Why `value.apply(this, args)`?"
     options:
-      - text: "It forwards the instance as `this` and all arguments, so the wrapped method keeps the right receiver"
+      - text: "To keep the instance, because `apply(this, args)` passes it as `this` along with all arguments"
         correct: true
-      - "`value(...args)` does not exist in TypeScript"
-      - "`apply` makes the method run at definition time"
-      - "It is only a style choice"
-    explain: "The replacement must call the original with the `this` the method would have had. `value.apply(this, args)` passes the current instance and forwards every argument; a bare `value(...args)` loses `this`."
+      - "Because `value(...args)` does not exist in TypeScript"
+      - "Because `apply` makes the method run at definition time"
+      - "No reason, because both calls behave the same way"
+    explain: "The replacement must call the original with the `this` that the method would have had. `value.apply(this, args)` passes the current instance and every argument, while a bare `value(...args)` loses `this`."
   - id: e-dm-field-value
-    question: "Why is a field decorator's `value` parameter `undefined`, and what does the function it returns do?"
+    question: "Why is the `value` parameter of a field decorator `undefined`, and what does the function that it returns do?"
     options:
-      - text: "A field has no value at decoration time, so `value` is `undefined`; the returned initializer runs per instance and transforms the field's starting value"
+      - text: "`value` is `undefined` because a field has no value at decoration time, and the returned initializer transforms the starting value in each instance"
         correct: true
-      - "`value` is the field's type, and the returned function renames it"
-      - "`value` is `undefined` for every kind of decorator"
-      - "The returned function runs once and replaces the class"
-    explain: "A field has nothing to pass at definition time. The decorator returns an initializer the runtime calls for each instance with the field's initial value, returning the value to store."
+      - "`value` is the type of the field, because the returned function renames the field"
+      - "`value` is `undefined` for every decorator, because decorators receive no value"
+      - "The returned function replaces the whole class, because it runs once at definition time"
+    explain: "A field has nothing to pass at definition time. The decorator returns an initializer that the runtime calls for each instance with the initial value of the field, and the initializer returns the value to store."
   - id: e-dm-field-per-instance
-    question: "A field decorator returns an initializer that upper-cases the value. For a class with that decorator on one field, how often does the initializer run?"
+    question: "A field decorator returns an initializer that turns the value to uppercase. For a class with that decorator on one field, how often does the initializer run?"
     options:
-      - text: "Once per instance: every object built runs it on that field"
+      - text: "Once for each instance, because every object built runs it on that field"
         correct: true
-      - "Once, when the class is defined"
-      - "Once per program, cached after the first instance"
-      - "Only when the field is read"
-    explain: "A field initializer runs each time an instance is constructed, so every instance gets the transformed value. Keep it cheap, since it is on the construction path."
+      - "Once, because it runs when the class is defined"
+      - "Once for the program, because the result is cached after the first instance"
+      - "Only when the field is read, because initializers are lazy"
+    explain: "A field initializer runs each time an instance is constructed, so every instance gets the transformed value. Keep it cheap, because it runs every time an object is built."
   - id: e-dm-setter
-    question: "You put a decorator on a `set` accessor that returns a replacement setter clamping negatives to 0. When does the clamping happen?"
+    question: "You put a decorator on a `set` accessor, and it returns a replacement setter that raises negative values to 0. When does that happen?"
     options:
-      - text: "On every assignment to the property: the replacement setter runs each write"
+      - text: "On every assignment to the property, because the replacement setter runs on each write"
         correct: true
-      - "Once, when the class is defined"
-      - "Only on the first assignment"
-      - "Never; setter decorators cannot change behaviour"
-    explain: "An accessor decorator replaces the getter or setter. A setter runs on each assignment, so the replacement's validation applies to every write, wherever it comes from."
+      - "Once, because the decorator runs when the class is defined"
+      - "Only on the first assignment, because the setter replaces itself afterward"
+      - "Never, because setter decorators cannot change behavior"
+    explain: "A setter decorator replaces the setter. A setter runs on each assignment, so the validation in the replacement applies to every write, wherever it comes from."
   - id: e-dm-context-static
     question: "A decorator reads `context.static`. What does `true` mean?"
     options:
-      - text: "The decorated member is declared `static`: it lives on the class, not on instances"
+      - text: "The member lives on the class and not on instances, because it is declared `static`"
         correct: true
-      - "The member is read-only"
-      - "The member is a `#private` field"
-      - "The decorator itself is cached"
-    explain: "`context.static` is `true` for a member declared `static`. Together with `kind`, `name` and `private`, it lets one decorator tell exactly what it is attached to and adapt."
+      - "The member is read-only, because static members cannot change"
+      - "The member is a `#private` field, because private members are static"
+      - "The decorator is cached, because it runs only once"
+    explain: "`context.static` is `true` for a member declared `static`. Together with `kind`, `name` and `private`, it lets one decorator tell what it is attached to and adapt."
   - id: e-dm-factory-shape
     question: "What is the shape of a decorator factory?"
     options:
-      - text: "A function that takes configuration and returns a decorator, applied as `@factory(args)`"
+      - text: "A function that returns a decorator, because `@factory(args)` calls it and uses the result"
         correct: true
-      - "A decorator that takes extra arguments after `value` and `context`"
-      - "A class whose instances are decorators"
-      - "A decorator marked with a `factory` keyword"
-    explain: "The `@name` syntax calls a plain decorator with `(value, context)` and leaves no room for your own arguments. A factory is a function you call yourself (`@factory(args)`) that returns the real decorator, closing over `args`."
+      - "A decorator with extra parameters after `context`, because the runtime passes your arguments there"
+      - "A class whose instances are decorators, because `@` calls `new` on it"
+      - "A decorator marked with a `factory` keyword, because TypeScript needs to know which kind it is"
+    explain: "The `@name` syntax calls a plain decorator with `(value, context)` and leaves no room for your own arguments. A factory is a function that you call yourself, as in `@factory(args)`, and it returns the real decorator, which closes over `args`."
   - id: e-dm-parens
     question: "What is the difference between applying `@bound` and `@withTag(\"v1\")`?"
     options:
-      - text: "`@bound` is a plain decorator the runtime calls directly; `@withTag(\"v1\")` calls a factory first and uses its returned decorator"
+      - text: "`@withTag(\"v1\")` calls a factory first and uses the decorator that it returns, because of the parentheses, while the runtime calls `bound` directly"
         correct: true
-      - "They are identical; the parentheses are optional"
-      - "`@bound` is legacy and `@withTag(\"v1\")` is standard"
-      - "`@withTag(\"v1\")` runs at runtime, `@bound` at compile time"
-    explain: "A plain decorator is applied by name. A factory is called at the site, and its return value is the decorator. `@withTag` without parentheses would hand the factory itself to the runtime; `@bound()` would wrongly call a plain decorator as a factory."
+      - "There is no difference, because the parentheses are optional"
+      - "`@bound` is legacy and `@withTag(\"v1\")` is standard, because only standard decorators take arguments"
+      - "`@withTag(\"v1\")` runs at runtime and `@bound` at compile time, because arguments need a runtime"
+    explain: "A plain decorator is applied by name. A factory is called where you apply it, and its return value is the decorator. `@withTag` without parentheses hands the factory itself to the runtime, which is `TS1238`, and `@bound()` calls a plain decorator with no arguments, which is `TS2554`."
   - id: e-dm-bind-instance
     question: "A `@bound` method decorator uses `context.addInitializer` to set `this.m = this.m.bind(this)`. Why does the detached call `const f = obj.m; f()` then work?"
     options:
-      - text: "The initializer runs per instance and rebinds the method to the instance, so the detached reference keeps its `this`"
+      - text: "The initializer binds the method to each instance, because on a method decorator it runs as each object is built"
         correct: true
-      - "Methods are always auto-bound in TypeScript"
-      - "`addInitializer` binds the method at class-definition time"
-      - "`f()` reads `this` from the global scope"
-    explain: "On a method decorator, `addInitializer` runs for each instance. Rebinding `this.m` there pins the method to its object, so pulling it into a bare variable does not lose `this`."
+      - "Methods are bound automatically, because TypeScript binds every method"
+      - "`addInitializer` binds the method once, because it runs at class definition time"
+      - "`f()` reads `this` from the global scope, because detached calls use `globalThis`"
+    explain: "On a method decorator, `addInitializer` runs for each instance. Binding `this.m` there ties the method to its object, so moving it into a plain variable does not lose `this`. Without it, the detached call throws a `TypeError`, because class code is strict mode and `this` is `undefined`."
   - id: e-dm-symbol-undefined
-    question: "You read `Class[Symbol.metadata]` and get `undefined`, though a decorator wrote to `context.metadata`. The most likely cause?"
+    question: "You read `Class[Symbol.metadata]` and get `undefined`, although a decorator wrote to `context.metadata`. What is the most likely cause?"
     options:
-      - text: "The runtime does not define `Symbol.metadata`, so the subscript is `Class[undefined]`; add the polyfill `Symbol.metadata ??= Symbol(\"Symbol.metadata\")`"
+      - text: "The missing polyfill, because the runtime does not define `Symbol.metadata`, so the read is `Class[undefined]`"
         correct: true
-      - "Metadata can only be read inside a decorator"
-      - "`context.metadata` is read-only and the write was ignored"
-      - "You must call `Class.getMetadata()` instead"
-    explain: "Current Node does not ship `Symbol.metadata`, so the well-known symbol is `undefined` and the subscript indexes with `undefined`. The one-line polyfill gives the machinery a stable key and makes reads work."
+      - "Reading from the class, because metadata can only be read inside a decorator"
+      - "A read-only `context.metadata`, because the runtime ignored the write"
+      - "Using the symbol, because you must call `Class.getMetadata()` instead"
+    explain: "Current Node does not ship `Symbol.metadata`, so the well-known symbol is `undefined` and the read uses the key `undefined`. The one-line polyfill gives the runtime a stable key and makes reads work."
   - id: e-dm-shared-bag
     question: "Three field decorators on one class each write to `context.metadata`. How many metadata objects exist?"
     options:
-      - text: "One: `context.metadata` is the same shared object for every decorator on the class"
+      - text: "One, because `context.metadata` is the same object for every decorator on the class"
         correct: true
-      - "Three: each decorator gets its own"
-      - "One per field, merged at the end"
-      - "None until you call a merge function"
-    explain: "All decorators on a class share a single metadata object, reachable later as `Class[Symbol.metadata]`. That is what lets separate decorators cooperate: building one required-fields list, say."
+      - "Three, because each decorator gets its own private metadata object"
+      - "Three, because there is one for each field and they merge at the end"
+      - "None, because the object exists only after you call a merge function"
+    explain: "All decorators on a class share a single metadata object, which you can reach later as `Class[Symbol.metadata]`. That is what lets separate decorators work together, such as building one list of required fields."
   - id: e-dm-esnext-lib
-    question: "Code that uses `Symbol.metadata` and `context.metadata` gives `TS2550` under default settings but type-checks with `--target esnext`. Why?"
+    question: "Code that uses `Symbol.metadata` gives `TS2550` under default settings but type-checks with `--target esnext`. Why?"
     options:
-      - text: "The decorator-metadata types live in the esnext library; `--target esnext` brings them into scope"
+      - text: "The types for `Symbol.metadata` live in the esnext library, because the feature is not part of a finished ECMAScript edition yet"
         correct: true
-      - "`esnext` disables type checking for metadata"
-      - "Metadata requires `experimentalDecorators`, which `esnext` turns on"
-      - "`Symbol.metadata` only exists at the `esnext` target at runtime"
-    explain: "`Symbol.metadata` and the `DecoratorMetadata` type ship in the esnext lib. `--target esnext` (or a matching `lib`) pulls them in. The target does not change runtime availability. That still needs the polyfill."
+      - "`esnext` turns off type checking for metadata, because the feature is experimental"
+      - "`esnext` turns on `experimentalDecorators`, because metadata needs the legacy model"
+      - "`Symbol.metadata` exists at runtime only under `esnext`, because the target adds it to Node"
+    explain: "`Symbol.metadata` is declared in the `esnext.decorators` library. `--target esnext`, or a matching `lib`, brings it into scope. The target does not change what exists at runtime, so you still need the polyfill."
   - id: e-dm-null-proto
-    question: "Printing a class's metadata shows `[Object: null prototype] { tag: 'widget' }`. What does the prefix tell you?"
+    question: "Printing the metadata of a class shows `[Object: null prototype] { tag: 'widget' }`. What does the prefix tell you?"
     options:
-      - text: "The metadata bag was created with `Object.create(null)`, so it has no prototype and no inherited keys"
+      - text: "The object has no prototype, because the runtime made it with `Object.create(null)`"
         correct: true
-      - "The metadata is corrupted"
-      - "`tag` is a private field"
-      - "The object is frozen"
-    explain: "The metadata object has no prototype, which is why inspecting it shows `[Object: null prototype]`. Using `Object.create(null)` keeps inherited names like `toString` from colliding with your metadata keys."
+      - "The metadata is corrupted, because Node could not read its prototype"
+      - "`tag` is a private field, because private keys print with a prefix"
+      - "The object is frozen, because metadata cannot change after decoration"
+    explain: "The metadata object has no prototype, which is why Node prints `[Object: null prototype]`. Making it with `Object.create(null)` keeps inherited names such as `toString` from colliding with your metadata keys."
   - id: e-dm-ts1241
     question: "A method decorator written as `(target, propertyKey, descriptor)` gives `TS1241` in a default TypeScript 5 project. What does that mean?"
     options:
-      - text: "It is a legacy decorator in standard mode: the runtime passes 2 arguments but it expects 3; enable `experimentalDecorators` or rewrite it as `(value, context)`"
+      - text: "It is a legacy decorator in standard mode, because the runtime passes 2 arguments and it expects 3, so turn on `experimentalDecorators` or rewrite it as `(value, context)`"
         correct: true
-      - "The method is private"
-      - "`descriptor` must be typed `any`"
-      - "Standard decorators cannot wrap methods"
-    explain: "`TS1241` is a model mismatch: the three-parameter descriptor shape is the legacy design, but the project uses standard decorators, called with `(value, context)`. Turn on `experimentalDecorators`, or port the decorator."
+      - "The method is private, because decorators only see public methods"
+      - "`descriptor` has the wrong type, because the runtime passes `any`"
+      - "Standard decorators cannot wrap methods, because only classes can be replaced"
+    explain: "`TS1241` is a model mismatch. The three-parameter descriptor shape is the legacy design, but the project uses standard decorators, which are called with `(value, context)`. Turn on `experimentalDecorators`, or port the decorator."
   - id: e-dm-ts1206
-    question: "Decorating a method parameter (`run(@inject id: number)`) gives `TS1206` under default settings. Why?"
+    question: "Decorating a method parameter, as in `run(@inject id: number)`, gives `TS1206` under default settings. Why?"
     options:
-      - text: "Parameter decorators exist only in the legacy model; standard decorators have no such kind, so you must enable `experimentalDecorators`"
+      - text: "Standard decorators have no parameter kind, because parameter decorators exist only in the legacy model behind `experimentalDecorators`"
         correct: true
-      - "The parameter must be `readonly`"
-      - "`@inject` must be a factory"
-      - "Parameters cannot have types and decorators together"
-    explain: "`TS1206` (decorators are not valid there) is the standard model saying it has no parameter decorators. They are a legacy-only feature; frameworks that need them require `experimentalDecorators`."
+      - "The parameter must be `readonly`, because decorators cannot change parameters"
+      - "`@inject` must be a factory, because parameters need arguments"
+      - "A parameter cannot have a type and a decorator, because the two clash"
+    explain: "`TS1206: Decorators are not valid here.` is the standard model saying that it has no parameter decorators. They exist only in the legacy model, and frameworks that need them require `experimentalDecorators`."
   - id: e-dm-ts1238
-    question: "A standard `(value, context)` class decorator gives `TS1238` once you turn `experimentalDecorators` on. What is the lesson?"
+    question: "A standard `(value, context)` class decorator gives `TS1238` once you turn on `experimentalDecorators`. What does that tell you?"
     options:
-      - text: "The flag switches models, not adds to them; legacy mode calls with 1 argument, so standard decorators break under it: pick one model per project"
+      - text: "The flag switches models, because legacy mode calls a class decorator with 1 argument, so a project must pick one model"
         correct: true
-      - "`experimentalDecorators` is always safe to leave on"
-      - "The class needs a constructor"
-      - "Standard class decorators require a factory"
-    explain: "`TS1238` mirrors `TS1241`: legacy mode invokes a class decorator with one argument, but the standard decorator expects two. The flag changes which model is in force, so a project chooses one."
+      - "The flag is always safe to leave on, because it only adds features"
+      - "The class needs a constructor, because the decorator receives it"
+      - "Standard class decorators need a factory, because legacy mode passes arguments"
+    explain: "`TS1238` mirrors `TS1241`. Legacy mode calls a class decorator with one argument, but the standard decorator expects two. The flag changes which model is in force, so a project chooses one."
   - id: e-dm-which-model
-    question: "You start a new project with no framework mandating decorators. Which model should you use?"
+    question: "You start a new project with no framework that requires decorators. Which model should you use?"
     options:
-      - text: "The standard (Stage-3) decorators: the default, no flag, `(value, context)`"
+      - text: "The standard decorators with `(value, context)`, because they are the default and need no flag"
         correct: true
-      - "The legacy decorators, via `experimentalDecorators`"
-      - "Neither; decorators need a framework"
-      - "Both at once"
-    explain: "New code should use the standard decorators: they are the ECMAScript direction, on by default. Reach for legacy `experimentalDecorators` only when a framework such as Angular, NestJS or TypeORM requires it, and you cannot run both models at once."
+      - "The legacy decorators, because `experimentalDecorators` turns on more features"
+      - "Neither, because decorators only work inside a framework"
+      - "Both at once, because that keeps the code compatible with every library"
+    explain: "New code should use the standard decorators. They are where ECMAScript is going, and they are on by default. Turn on the legacy `experimentalDecorators` only when a framework such as NestJS or TypeORM requires it. You cannot run both models at once."
   - id: e-dm-emit-metadata
     question: "What is `emitDecoratorMetadata`, and which model is it part of?"
     options:
-      - text: "A legacy-only option that emits runtime type info for decorated members, read via `reflect-metadata`; the standard model has no equivalent"
+      - text: "A legacy option that emits runtime type information for decorated members, because dependency injection frameworks read it through `reflect-metadata`"
         correct: true
-      - "A standard-model option that enables `Symbol.metadata`"
-      - "A flag that speeds up decorator compilation in any model"
-      - "The option that turns on parameter decorators in standard mode"
-    explain: "`emitDecoratorMetadata` is a companion to `experimentalDecorators`, emitting design-type metadata that dependency-injection frameworks read through `reflect-metadata`. The standard model deliberately omits design-type metadata; use `Symbol.metadata` for your own notes."
+      - "A standard option that turns on `Symbol.metadata`, because metadata needs a flag"
+      - "A flag that speeds up decorator compilation, because it caches type information"
+      - "The option that turns on parameter decorators in standard mode, because they need metadata"
+    explain: "`emitDecoratorMetadata` is a companion to `experimentalDecorators`. It emits type metadata that dependency injection frameworks read through `reflect-metadata`. The standard model leaves this type metadata out on purpose, so use `Symbol.metadata` for your own notes."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will combine three of the module's tools in one
-    class: a field decorator that records metadata, a method decorator that
-    wraps a call, and a read of the class's metadata through
-    `Symbol.metadata`. The grader checks that it type-checks under
-    `--target esnext` and prints the expected lines when run with `tsx`.
+    file from nothing. You combine three tools from the module in one class: a
+    field decorator that records metadata, a method decorator that wraps a
+    call and a read of the metadata of the class through `Symbol.metadata`.
+    The grader checks that the file type-checks under `--target esnext` and
+    prints the expected lines when run with `tsx`.
   tasks:
     - id: p-dm-report
-      title: A tracked, wrapped, metadata-carrying class
+      title: A class with tracked fields, a wrapped method and metadata
       goal: |
         Work in `~/lab/exam-decorators`. Write `report.ts` that starts with
-        the `Symbol.metadata` polyfill, then defines:
+        the `Symbol.metadata` polyfill and then defines two decorators.
 
-        - `track`: a field decorator that pushes the field's name into a
-          shared `context.metadata.tracked` array (create it with `??= []`
-          the first time),
-        - `loud`: a method decorator (typed generic over the method and
-          cast `as T`) that wraps the method so each call prints `call `
-          followed by the method name before running the original.
+        - `track` is a field decorator that pushes the name of the field into
+          a shared `context.metadata.tracked` array. Create the array the
+          first time with `??= []`.
+        - `loud` is a method decorator, generic over the method and cast
+          `as T`. It wraps the method, so that each call prints `call `
+          followed by the method name before it runs the original.
 
-        Then a class `Report` with two `@track` fields: `title = "q1"` and
-        `owner = "ada"`, and a `@loud summary(): string` method returning
-        `this.title + "/" + this.owner`.
+        Then write a class `Report` with two `@track` fields, `title = "q1"`
+        and `owner = "ada"`, and a `@loud summary(): string` method that
+        returns `this.title + "/" + this.owner`. Construct a `new Report()`,
+        print `summary()` and then print `Report[Symbol.metadata]?.tracked`.
 
-        Construct a `new Report()`, print `summary()`, then print
-        `Report[Symbol.metadata]?.tracked`.
-
-        The file must type-check with `tsc --target esnext --noEmit
-        report.ts`, and running it with `tsx` must print exactly:
+        One check runs `tsc --target esnext --noEmit report.ts`, which must
+        report no errors. Another looks for the polyfill, `@track` and `@loud`
+        in `report.ts`. The output of `tsx report.ts` must be exactly:
 
         ```
         call summary
@@ -275,8 +275,8 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-decorators
       hints:
-        - 'First line: `(Symbol as { metadata: symbol }).metadata ??= Symbol("Symbol.metadata")`.'
-        - 'In `track`, do `const list = (context.metadata.tracked ??= []) as string[]` then `list.push(String(context.name))`.'
+        - 'The first line is `(Symbol as { metadata: symbol }).metadata ??= Symbol("Symbol.metadata")`.'
+        - 'In `track`, write `const list = (context.metadata.tracked ??= []) as string[]` and then `list.push(String(context.name))`.'
         - 'Type `loud` as `function loud<T extends (...args: any[]) => any>(value: T, context: ClassMethodDecoratorContext): T` and `return function (this: unknown, ...args: any[]) { ... } as T`.'
       checks:
         - name: The file type-checks under esnext
@@ -285,7 +285,7 @@ practical:
         - name: It includes the polyfill and both decorators
           run: cd /home/learner/lab/exam-decorators && grep -qE 'metadata \?\?= Symbol' report.ts && grep -qE '@track' report.ts && grep -qE '@loud' report.ts && echo ok
           expect: ok
-        - name: Running it wraps the call, prints the result, and reads the metadata
+        - name: Running it wraps the call, prints the result and reads the metadata
           run: cd /home/learner/lab/exam-decorators && tsx report.ts
           expect: |
             call summary

@@ -1119,11 +1119,11 @@ modules:
   - id: decorators-and-metadata
     part: "TypeScript meets JavaScript"
     title: "Decorators and metadata"
-    outcome: "Use the current ECMAScript decorators to wrap classes and members, with metadata."
+    outcome: "Use the standard ECMAScript decorators to wrap classes and members and to attach metadata."
     lessons:
       - id: what-decorators-are
         title: "What decorators are"
-        objective: "Explain the Stage-3 decorator model TypeScript 5 and later implement."
+        objective: "Explain the Stage 3 decorator model that TypeScript 5 and later implement."
       - id: class-decorators
         title: "Class decorators"
         objective: "Wrap or replace a class with a class decorator."
@@ -1132,13 +1132,13 @@ modules:
         objective: "Decorate methods, accessors and fields, and read the context."
       - id: decorator-factories
         title: "Decorator factories"
-        objective: "Parameterise a decorator with a factory."
+        objective: "Give a decorator parameters with a factory."
       - id: decorator-metadata
         title: "Decorator metadata"
         objective: "Attach and read metadata with `Symbol.metadata`."
       - id: legacy-vs-standard-decorators
         title: "Legacy versus standard decorators"
-        objective: "Tell experimental decorators from the standard ones, and migrate."
+        objective: "Tell the experimental decorators from the standard ones, and choose between them."
   # --------------------------------------------- Part 6: In the browser and frameworks
   - id: the-dom-types
     part: "In the browser and frameworks"
