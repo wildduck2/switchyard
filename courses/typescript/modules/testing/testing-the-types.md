@@ -213,8 +213,6 @@ Outside Vitest, the established tool for the same job is `tsd`. It checks `*.tes
 
 Keep the boundary clear. A type test runs at compile time and sees only types. It cannot check the runtime behavior of a value, so it never replaces the ordinary tests from the rest of this module, and it sits beside them. It costs a full `tsc` pass on every run. And `toEqualTypeOf` is strict in ways that sometimes surprise. An intersection such as `{ id: number } & { name: string }` and the same object type written in one piece compare unequal, and so do two types that differ only by a `readonly` modifier. The error for such a mismatch reads `Expected 1 arguments, but got 0.`, which says nothing about types. When a comparison fails and you are sure that the types are the same, check for exactly those differences. For an intersection, compare with `expectTypeOf<A>().branded.toEqualTypeOf<B>()`, which looks through it.
 
-## Mistakes
-
 ```mistakes
 - **Running type tests without `--typecheck`.** Plain `vitest run` does not collect `*.test-d.ts` files at all. With no other tests in the folder, it prints `No test files found, exiting with code 1`, and next to other tests, it skips them without a word. Either way, no type is checked. The flag is what makes the compiler the judge.
 - **No `tsconfig.json` in the project.** Type-testing mode drives a real `tsc` and needs its config. Without one, Vitest cannot start the checker and reports that it got help text instead of results. The summary still says `Type Errors  no errors`, so read the `Errors` line under it too.

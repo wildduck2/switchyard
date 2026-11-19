@@ -264,8 +264,6 @@ Each part has a job. `on` starts the workflow on a push to `main` and on every p
 
 The last step runs `vitest run`, the form that runs once and exits with a status. GitHub Actions sets the `CI` variable, and with `CI` set, even bare `vitest` runs once instead of watching, but `vitest run` says what you mean and does not depend on the variable. When the suite passes and coverage clears its threshold, the step exits `0` and the check turns green. A failed test or a missed threshold exits non-zero, and the pull request shows a failed check before anyone reviews it. The same pattern carries the type tests from this module, the linter and the build from [[building-and-bundling]]. Each is one more `run:` step, and the job is green only when all of them pass.
 
-## Mistakes
-
 ```mistakes
 - **Expecting `--coverage` to work with no setup.** Vitest ships without a provider. `@vitest/coverage-v8` is a separate install, and its version must match the Vitest version. A run without it stops with `MISSING DEPENDENCY`, and a pair with different versions warns `Running mixed versions is not supported` on every run.
 - **Reading 100% as well tested.** Coverage counts executed lines, not meaningful assertions. A test that asserts nothing still covers its lines. High coverage rules out untested code, but it does not prove the code correct.

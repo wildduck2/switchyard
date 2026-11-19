@@ -1404,19 +1404,19 @@ modules:
         objective: "Set up ESLint with `typescript-eslint`."
       - id: type-aware-rules
         title: "Type-aware rules"
-        objective: "Enable type-checked rules and pay their cost knowingly."
+        objective: "Enable type-checked rules and pay their cost on purpose."
       - id: recommended-rule-sets
         title: "Recommended rule sets"
         objective: "Adopt and tune the recommended configs."
       - id: formatting
         title: "Formatting"
-        objective: "Format with Prettier or Biome, and separate formatting from linting."
+        objective: "Format with Biome, and keep formatting apart from linting."
       - id: custom-rules-and-overrides
         title: "Custom rules and overrides"
         objective: "Override rules per path and write a simple custom rule."
       - id: editor-integration
         title: "Editor integration"
-        objective: "Wire lint and format into the editor and a pre-commit hook."
+        objective: "Run lint and format in the editor, a pre-commit hook and CI."
   - id: runtime-validation
     part: "Engineering a real project"
     title: "Runtime validation"
