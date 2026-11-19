@@ -1193,7 +1193,7 @@ modules:
     lessons:
       - id: function-components-and-props
         title: "Function components and props"
-        objective: "Type a component's props, and read why `FC` is often skipped."
+        objective: "Type the props of a component, and see why `FC` is often skipped."
       - id: children-and-composition
         title: "Children and composition"
         objective: "Type `children` and composition patterns."
@@ -1202,13 +1202,13 @@ modules:
         objective: "Type `useState`, `useRef`, `useEffect` and `useReducer`."
       - id: custom-and-context-hooks
         title: "Custom and context hooks"
-        objective: "Type a custom hook and a typed `useContext`."
+        objective: "Type a custom hook, and read a context through a typed `useContext`."
       - id: generic-components
         title: "Generic components"
-        objective: "Write a component generic over its data, like a typed list."
+        objective: "Write a component that is generic over its data, such as a typed list."
       - id: events-and-forms-in-react
         title: "Events and forms in React"
-        objective: "Type React's synthetic events and form handlers."
+        objective: "Type the synthetic events that React passes to change, submit and click handlers."
   - id: typed-forms-and-events
     part: "In the browser and frameworks"
     title: "Typed forms and events"
