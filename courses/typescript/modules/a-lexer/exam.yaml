@@ -2,260 +2,250 @@ id: a-lexer-exam
 title: "Exam: [[a-lexer]]"
 intro: |
   Six lessons on turning source text into a stream of typed tokens by hand.
-  What a lexer does: the first stage of a language pipeline, where raw
-  characters become tokens the parser can read, and why a naive
-  `split(/\s+/)` throws away exactly the structure you need. Designing the
-  token types: modelling a token as a discriminated union of kinds plus a
-  `Token` interface carrying text and position, so the compiler can check an
-  exhaustive switch with a `never` default. Scanning characters: walking the
-  input with a cursor that peeks and advances, and tracking line and column as
-  it goes. Recognising tokens: maximal munch so `<=` beats `<`, keywords that
-  match case-insensitively but keep their original text, and single-quoted
-  strings where `''` is an escaped quote. Positions and errors: one-based line
-  and column, a `LexError` that carries where it failed, and narrowing an
-  `unknown` catch with `instanceof`. And testing: a pure tokeniser checked
-  with `toEqual` on the token stream and `toThrow` on the bad input.
 
-  The questions check that you can predict what the scanner produces and why it
-  is built the way it is. The practical gives you a sandbox: hand-write the
-  tokeniser and prove its token stream, then prove it tracks positions and
-  throws a `LexError` on an unterminated string.
+  The first lesson places the lexer at the start of a language pipeline, where raw characters become tokens that the parser can read, and shows why `split(/\s+/)` throws away exactly the structure that you need. The second models a token as a discriminated union of kinds and a `Token` interface that carries the text and the position, so that the compiler can check an exhaustive switch with a `never` default. The third walks the input with a cursor that peeks and advances and tracks the line and column as it goes.
+
+  The fourth lesson recognizes tokens. Maximal munch makes `<=` beat `<` and reads `!=` as one token. Keywords match without regard to case through a `Map` and keep their original text, and a doubled `''` inside a string is an escaped quote. The fifth adds positions counted from 1, a `LexError` that carries where the scan failed and narrowing of an `unknown` catch with `instanceof`. The last tests the pure tokenizer with `toEqual` on the token stream and `toThrow` on bad input.
+
+  The questions check that you can predict what the scanner produces and say why it is built the way it is. The practical gives you a sandbox. You write the tokenizer by hand and prove its token stream, then prove that it tracks positions and throws a `LexError` on an unterminated string.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: al-q-what-tokenize
-    question: "What is the job of a lexer (tokeniser)?"
+    question: "What is the job of a lexer, also called a tokenizer?"
     options:
-      - text: "To turn a flat string of source characters into a sequence of tokens (labelled chunks like a keyword, an identifier or an operator) that a later stage can read"
+      - text: "To turn a flat string of source characters into a sequence of tokens, because a later stage reads labeled pieces such as a keyword, an identifier or an operator"
         correct: true
-      - "To check that the program is type-correct"
-      - "To execute the program and produce its result"
-      - "To format the source code with consistent whitespace"
-    explain: "Lexing is the first stage: it groups raw characters into meaningful units (tokens) and labels each one. It does no type-checking and no evaluation: it only classifies, so the parser can work with words instead of characters."
+      - "To check that the program is correct in its types, because the lexer sees every name"
+      - "To run the program and produce its result, because the lexer is the last stage"
+      - "To format the source with consistent whitespace, because the lexer reads every space"
+    explain: "Lexing is the first stage. It groups raw characters into units that mean something, the tokens, and labels each one. It does no type checking and no evaluation. It only classifies, so that the parser can work with words instead of characters."
   - id: al-q-pipeline
     question: "How does the lexer relate to the parser in a language pipeline?"
     options:
-      - text: "The lexer produces the token stream that the parser consumes: the parser reads tokens, never the raw characters"
+      - text: "The lexer produces the token stream that the parser consumes, because the parser reads tokens and never the raw characters"
         correct: true
-      - "The parser runs first and hands text to the lexer"
-      - "They are the same pass with two names"
-      - "The parser reads characters directly and the lexer checks them afterwards"
-    explain: "Tokenising first lets the parser reason about a short sequence of typed tokens rather than a stream of characters. The lexer is upstream: characters in, tokens out; the parser takes those tokens and builds a tree."
+      - "The parser runs first and hands text to the lexer, because the parser decides where statements begin"
+      - "They are the same pass with two names, because both read the source"
+      - "The parser reads characters directly and the lexer checks them afterwards, because checking comes last"
+    explain: "Tokenizing first lets the parser reason about a short sequence of typed tokens instead of a stream of characters. The lexer comes first, with characters in and tokens out, and the parser takes those tokens and builds a tree."
   - id: al-q-naive-split
-    question: "Why does `source.split(/\\s+/)` fail as a tokeniser for `age>=18`?"
+    question: "Why does `source.split(/\\s+/)` fail as a tokenizer for `age>=18`?"
     options:
-      - text: "Splitting on whitespace keeps `age>=18` as one glued chunk and never separates the operator, and it records no position for any piece"
+      - text: "Splitting on whitespace keeps `age>=18` as one glued piece and records no position, because there is no space between the name, the operator and the number"
         correct: true
-      - "It throws a runtime error on the `>=` characters"
-      - "It uppercases the keywords"
-      - "It is too slow to run on real input"
-    explain: "Whitespace is not where tokens begin and end. `age>=18` has no spaces, so a whitespace split returns it whole, fusing an identifier, an operator and a number, and it loses the line and column each token came from. A real scanner splits on token boundaries, not spaces."
+      - "It throws a runtime error on the `>=` characters, because `split` rejects symbols"
+      - "It changes the keywords to capitals, because `split` normalizes case"
+      - "It is too slow to run on real input, because a regular expression copies the string"
+    explain: "Whitespace is not where tokens begin and end. `age>=18` has no spaces, so a split on whitespace returns it whole, fusing an identifier, an operator and a number, and it loses the line and column that each piece came from. A real scanner splits on the boundaries between tokens, not on spaces."
   - id: al-q-token-shape
     question: "In `interface Token { type; text; start; line; column }`, what is the `type` field for?"
     options:
-      - text: "It is the token's kind (a value from a fixed set like `Select`, `Ident` or `Number`) that later stages switch on"
+      - text: "It is the kind of the token, such as `Select`, `Ident` or `Number`, because later stages switch on it"
         correct: true
-      - "It is the TypeScript type of the token object"
-      - "It is the length of the token's text"
-      - "It is a unique id generated per token"
-    explain: "`type` is the discriminant: it says what kind of token this is, drawn from a closed union of names. `text` is the matched characters, and `start`/`line`/`column` are where it was found. The parser dispatches on `type`."
+      - "It is the TypeScript type of the token object, because every object records its type"
+      - "It is the length of the text of the token, because the lexer measures every piece"
+      - "It is a unique id for each token, because the parser needs to tell tokens apart"
+    explain: "`type` is the discriminant. It says what kind of token this is, drawn from a closed union of names. `text` is the matched characters, and `start`, `line` and `column` are where the token was found. The parser dispatches on `type`."
   - id: al-q-union
-    question: "Why model the token kind as a string-literal union `\"Select\" | \"Ident\" | ...` rather than a plain `string`?"
+    question: "Why model the kind of a token as a union of string literals, `\"Select\" | \"Ident\" | ...`, instead of a plain `string`?"
     options:
-      - text: "The compiler then knows the full closed set, so it catches a misspelled kind and can prove a switch handled every case"
+      - text: "The compiler then knows the whole closed set, because a union lists every value, so it catches a misspelled kind and can prove that a switch handles every case"
         correct: true
-      - "A union is faster to compare at runtime than a string"
-      - "A plain `string` cannot be stored in an object field"
-      - "The union turns into an enum in the emitted JavaScript"
-    explain: "A literal union is a closed set the compiler understands. Writing `\"Slect\"` is then a compile error, and an exhaustive switch can be checked for completeness. A plain `string` is open: any typo compiles and no completeness check is possible."
+      - "A union is faster to compare at runtime than a string, because it compiles to numbers"
+      - "A plain `string` cannot be stored in an object field, because fields need literal types"
+      - "The union turns into an enum in the emitted JavaScript, because unions emit code"
+    explain: "A union of literals is a closed set that the compiler understands. Writing `\"Slect\"` is then a compile error, and an exhaustive switch can be checked for completeness. A plain `string` is open, so any typo compiles and no check for completeness is possible."
   - id: al-q-never-check
     question: "A `switch (tok.type)` ends with `default: { const _exhaustive: never = tok.type }`. What does this give you?"
     options:
-      - text: "If every kind is handled, `tok.type` is `never` in the default and the assignment compiles; add a new kind without a case and it stops compiling, naming the one you forgot"
+      - text: "A compile error that names a forgotten kind, because a missing case leaves that kind in the default, where it cannot be assigned to `never`"
         correct: true
-      - "It throws a runtime error for any unknown token kind"
-      - "It makes the switch run faster"
-      - "It silently ignores token kinds you did not handle"
-    explain: "`never` has no values. When the switch covers the whole union, control can't reach the default and the leftover type is `never`, so the assignment is fine. A newly added kind flows into the default, is not assignable to `never`, and fails the build, a compile-time reminder that points at the gap."
+      - "A runtime error for any unknown kind of token, because `never` values throw"
+      - "A faster switch, because the compiler drops the default branch"
+      - "A switch that quietly ignores the kinds that you did not handle, because `never` matches nothing"
+    explain: "`never` has no values. When the switch covers the whole union, control cannot reach the default, the leftover type is `never` and the assignment is fine. A newly added kind flows into the default, cannot be assigned to `never` and fails the build. The error points at the gap."
   - id: al-q-peek-advance
     question: "In a cursor, what is the difference between `peek()` and `advance()`?"
     options:
-      - text: "`peek()` returns the current character without moving; `advance()` returns it and moves the position forward by one"
+      - text: "`peek()` returns the current character without moving, and `advance()` returns it and moves the position forward by one, because only consuming should change the position"
         correct: true
-      - "`peek()` moves forward and `advance()` moves backward"
-      - "They are identical; one is an alias for the other"
-      - "`peek()` reads the next line and `advance()` reads the next character"
-    explain: "`peek` is a look without consuming. It lets the scanner decide what to do based on the character ahead. `advance` consumes: it hands back the character and steps the cursor on. The pair is what lets you look before you commit."
+      - "`peek()` moves forward and `advance()` moves backward, because they walk in opposite directions"
+      - "They are identical, because one is an alias for the other"
+      - "`peek()` reads the next line and `advance()` reads the next character, because they work at different sizes"
+    explain: "`peek` is a look that consumes nothing. It lets the scanner decide what to do from the character ahead. `advance` consumes. It hands back the character and steps the cursor on. The pair is what lets you look before you commit."
   - id: al-q-isatend
     question: "What should `peek()` return when the cursor is already at the end of the input?"
     options:
-      - text: "An empty string (or a sentinel that matches none of the real branches), so the scanning loop simply stops without reading past the end"
+      - text: "An empty string, because it matches none of the real branches, so the scanning loop stops without reading past the end"
         correct: true
-      - "The last character again, forever"
-      - "`undefined`, which must be caught with a try/catch"
-      - "The first character, wrapping around"
-    explain: "Reading past the end must be safe and must not match any token start. Returning `\"\"` (an empty string) does both: no branch fires on it, and the `while (pos < src.length)` guard ends the loop cleanly. The alternative is a bounds check before every read."
+      - "The last character again, forever, because the cursor cannot move further"
+      - "`undefined`, which must be caught with `try` and `catch`, because reading past the end throws"
+      - "The first character, because the cursor wraps around to the start"
+    explain: "Reading past the end must be safe and must not look like the start of a token. Returning `\"\"`, the empty string, does both. No branch fires on it, and the guard `while (pos < src.length)` ends the loop cleanly. The alternative is a check of the bounds before every read."
   - id: al-q-column-newline
     question: "The scanner tracks `line` and `column`. What happens to them when `advance()` consumes a newline?"
     options:
-      - text: "`line` increases by one and `column` resets to 1; any other character just increases `column`"
+      - text: "`line` goes up by one and `column` goes back to 1, because the next character starts a new line, and any other character only moves `column` up by one"
         correct: true
-      - "Both `line` and `column` increase by one"
-      - "`column` keeps counting and only `line` changes"
-      - "Nothing changes until the next non-space character"
-    explain: "A newline ends the current line, so the next character starts a new line at column 1. Every other consumed character advances the column by one. Centralising this in `advance` means every token picks up correct positions for free."
+      - "Both `line` and `column` go up by one, because a newline is a character like any other"
+      - "`column` keeps counting and only `line` changes, because columns run across the whole file"
+      - "Nothing changes until the next character that is not a space, because whitespace is skipped"
+    explain: "A newline ends the current line, so the next character starts a new line at column 1. Every other consumed character moves the column on by one. Keeping this in `advance` means that every token picks up the correct position for free."
   - id: al-q-maximal-munch
-    question: "Scanning `<=`, why must the lexer check for `=` after `<` before emitting a `Lt` token?"
+    question: "Scanning `<=`, why must the lexer check for `=` after `<` before it emits a `Lt` token?"
     options:
-      - text: "Maximal munch: an operator should be the longest valid match, so `<=` must be taken as one `LtEq` token rather than `Lt` then `Eq`"
+      - text: "Maximal munch, because an operator should be the longest valid match, so `<=` is one `LtEq` token and not `Lt` followed by `Eq`"
         correct: true
-      - "Because `<` is not a valid token on its own"
-      - "Because `=` must always come before `<` in the stream"
-      - "To make the token's text uppercase"
-    explain: "A scanner takes the longest token it can at each point. If it emitted `Lt` the moment it saw `<`, it could never produce `<=`. So on `<` it peeks: a following `=` means one `LtEq`; otherwise it falls back to `Lt`."
+      - "`<` is not a valid token on its own, because every comparison has two characters"
+      - "`=` must always come before `<` in the stream, because the parser expects that order"
+      - "It makes the text of the token uppercase, because operators are normalized"
+    explain: "A scanner takes the longest token that it can at each point. If it emitted `Lt` the moment that it saw `<`, it could never produce `<=`. So on `<`, it peeks. A following `=` means one `LtEq`, and otherwise it falls back to `Lt`."
+  - id: al-q-not-equal
+    question: "The lexer reads `a != 1`. What does it emit for the `!=`, and what happens to a `!` with no `=` after it?"
+    options:
+      - text: "One `NotEq` token with the text `!=`, and a lone `!` throws a `LexError`, because `!` starts no token of one character in this dialect"
+        correct: true
+      - "A `Not` token followed by an `Eq` token, because each symbol is its own token"
+      - "One `Eq` token, because the `!` is skipped as whitespace"
+      - "One `NotEq` token, and a lone `!` is also a `NotEq`, because the `=` is optional"
+    explain: "The `!` reader consumes the `!`, then peeks. An `=` after it makes the single token `NotEq`. Without the `=`, the `!` is not a token of this dialect, so the finished lexer throws `Unexpected character '!'` at its position. A lexer that quietly skipped the `!` would turn `!=` into `=` and invert the meaning of the query."
   - id: al-q-keyword-canonical
-    question: "Lexing the word `select`, the token comes out with type `Select` but text `select`. Why keep both?"
+    question: "Lexing the word `select` gives a token with the type `Select` but the text `select`. Why keep both?"
     options:
-      - text: "Keywords match case-insensitively, so the *type* is canonical (`Select`) for later stages to switch on, while the *text* preserves exactly what the source wrote"
+      - text: "Keywords match without regard to case, so the type is the canonical `Select` that later stages switch on, and the text keeps exactly what the source wrote, because error messages repeat it"
         correct: true
-      - "The text is a bug; it should be uppercased to match the type"
-      - "The type and text must always be identical strings"
-      - "`text` holds the keyword's position, not its characters"
-    explain: "You want `SELECT`, `select` and `Select` to be the same keyword to the parser, so the type is canonical. But error messages and tooling want the original spelling, so `text` keeps the source verbatim. Classify by a lowercased lookup; store the raw slice."
+      - "The text is a bug, because it should be uppercased to match the type"
+      - "The type and the text must always be identical strings, because they describe the same token"
+      - "`text` holds the position of the keyword, because its characters are already in `type`"
+    explain: "You want `SELECT`, `select` and `Select` to be the same keyword to the parser, so the type is canonical. Error messages and tools want the original spelling, so `text` keeps the source as written. Classify with a lowercased lookup, and store the raw slice."
+  - id: al-q-keyword-map
+    question: "Why is the table of keywords a `Map` with `get`, and not a plain object typed `Record<string, TokenType>`?"
+    options:
+      - text: "A plain object inherits keys such as `constructor` from `Object.prototype`, because every object has a prototype, so a column named `constructor` would get a function as its type, and the type checker cannot see it"
+        correct: true
+      - "A `Record` cannot hold string values, because its values must be numbers"
+      - "A `Map` sorts its keys, because lookups need the keywords in order"
+      - "A plain object is slower to read, because each lookup copies the object"
+    explain: "`KEYWORDS[\"constructor\"]` on a plain object returns the `Object` function that every object inherits, and `tsc` accepts it, because the `Record` type promises a value for any string key. A `Map` knows only the keys that you `set`, so `get(\"constructor\")` returns `undefined`, and `?? \"Ident\"` makes the word an identifier, as it should be."
   - id: al-q-ident-rule
-    question: "What is the usual rule for an identifier like a column name?"
+    question: "What is the usual rule for an identifier, such as the name of a column?"
     options:
-      - text: "It starts with a letter or underscore, then continues with letters, digits or underscores"
+      - text: "It starts with a letter or an underscore and continues with letters, digits or underscores, because a leading digit starts a number"
         correct: true
-      - "It may start with a digit as long as a letter follows"
-      - "It can contain any character except whitespace"
-      - "It must be one of the reserved keywords"
-    explain: "The first character and the rest follow different rules: a leading digit would be the start of a number, so identifiers begin with a letter or `_` and then allow digits in the tail. The scanner reads the first character, then consumes alphanumerics while they last."
+      - "It may start with a digit as long as a letter follows, because the lexer reads ahead"
+      - "It can contain any character except whitespace, because spaces end it"
+      - "It must be one of the reserved keywords, because only keywords are names"
+    explain: "The first character and the rest follow different rules. A leading digit would start a number, so identifiers begin with a letter or `_` and allow digits after that. The scanner reads the first character, then consumes letters, digits and underscores while they last."
   - id: al-q-number-text
     question: "A `Number` token is scanned from `18`. What is in its `text` field?"
     options:
-      - text: "The raw characters `18`: the lexer records the digits as written and leaves converting to an actual number to a later stage"
+      - text: "The raw characters `18`, because the lexer records the digits as written and leaves the conversion to a number to a later stage"
         correct: true
-      - "The JavaScript number `18`"
-      - "The string `\"Number\"`"
-      - "The length of the digit run"
-    explain: "A token carries the source text, not a parsed value. The lexer's job is to find and label the run of digits; whether `18` becomes a number, a bigint or stays a string is a decision for the parser or evaluator, which still has the exact characters to work from."
+      - "The JavaScript number `18`, because the lexer parses every number"
+      - "The string `\"Number\"`, because the text repeats the type"
+      - "The length of the run of digits, because the lexer measures numbers"
+    explain: "A token carries the source text, not a parsed value. The job of the lexer is to find and label the run of digits. Whether `18` becomes a number, a bigint or stays a string is a decision for the parser or the evaluator, which still has the exact characters to work from."
   - id: al-q-string-escape
-    question: "Inside a single-quoted string, the source is `'O''Brien'`. What `text` does the `String` token carry?"
+    question: "Inside a string in single quotes, the source is `'O''Brien'`. What `text` does the `String` token carry?"
     options:
-      - text: "`O'Brien`: a doubled `''` inside the string is an escaped single quote, collapsed to one, and the surrounding quotes are dropped"
+      - text: "`O'Brien`, because a doubled `''` inside the string is an escaped single quote that collapses to one, and the outer quotes are dropped"
         correct: true
-      - "`O''Brien`: the doubled quote is kept as written"
-      - "`'O''Brien'`: the whole literal including the outer quotes"
-      - "`O`: scanning stops at the first inner quote"
-    explain: "The outer quotes delimit the literal and are not part of its value. A `''` inside is the SQL escape for one literal quote, so it collapses to a single `'`. The token's text is the decoded content: `O'Brien`."
+      - "`O''Brien`, because the doubled quote is kept as written"
+      - "`'O''Brien'`, because the whole literal is kept, outer quotes included"
+      - "`O`, because scanning stops at the first inner quote"
+    explain: "The outer quotes mark where the literal starts and ends and are not part of its value. A `''` inside is the escape in SQL for one quote, so it collapses to a single `'`. The text of the token is the decoded content, `O'Brien`."
   - id: al-q-string-unquoted
-    question: "For the literal `'users'`, why does the `String` token's `text` hold `users` and not `'users'`?"
+    question: "For the literal `'users'`, why does the `text` of the `String` token hold `users` and not `'users'`?"
     options:
-      - text: "The surrounding quotes are delimiters that mark where the string starts and ends; the value is the characters between them"
+      - text: "The quotes mark where the string starts and ends, because they are syntax, and the value is the characters between them"
         correct: true
-      - "Single quotes are illegal in token text and are stripped as an error"
-      - "The quotes are moved into the `start` field instead"
-      - "It is a bug: the quotes should be kept"
-    explain: "Delimiters are syntax, not content. The scanner consumes the opening quote to enter string mode and the closing quote to leave it, and records only what lay between. Keeping the quotes would push the delimiter noise onto every later stage."
+      - "Single quotes are illegal in the text of a token, because they are stripped as an error"
+      - "The quotes are moved into the `start` field, because positions record them"
+      - "It is a bug, because the quotes should be kept"
+    explain: "Delimiters are syntax, not content. The scanner consumes the opening quote to enter the string and the closing quote to leave it, and records only what lay between. Keeping the quotes would push that noise onto every later stage."
   - id: al-q-positions-1based
-    question: "The lexer reports positions as one-based line and column. What does that mean for the first character of the input?"
+    question: "The lexer reports a line and a column that both count from 1. What does that mean for the first character of the input?"
     options:
-      - text: "It is at line 1, column 1: positions count from one so they line up with what an editor shows a human"
+      - text: "It is at line 1, column 1, because positions count from one to match what an editor shows a person"
         correct: true
-      - "It is at line 0, column 0, matching the array index"
-      - "It has no position until the first newline"
-      - "Its column is 1 but its line is 0"
-    explain: "One-based line and column match how editors and compilers address source to people, so an error at \"line 1, column 1\" points at the very first character. (The separate `start` offset is still the zero-based index into the string.)"
+      - "It is at line 0, column 0, because positions match the index into the array"
+      - "It has no position until the first newline, because lines are counted at their end"
+      - "Its column is 1 but its line is 0, because only columns count from one"
+    explain: "A line and a column that count from 1 match how editors and compilers point at source for people, so an error at line 1, column 1 points at the very first character. The separate `start` offset is still the index into the string, which counts from 0."
   - id: al-q-lexerror-class
-    question: "Why define a `class LexError extends Error` with `line` and `column` fields rather than throwing a plain `Error`?"
+    question: "Why define a `class LexError extends Error` with `line` and `column` fields instead of throwing a plain `Error`?"
     options:
-      - text: "It carries where lexing failed as structured data, so a caller can show the position and can recognise a lexing failure with `instanceof`"
+      - text: "It carries where the scan failed as structured data, because a caller can then show the position and recognize a failure of the lexer with `instanceof`"
         correct: true
-      - "A plain `Error` cannot be thrown from a function"
-      - "Extending `Error` makes the message print faster"
-      - "It converts the error into a token in the stream"
-    explain: "A custom error type lets the failure travel with its context (the line and column) and lets a handler tell a lexing error apart from any other with `instanceof LexError`. A plain `Error` would carry only a string, losing the structured position."
+      - "A plain `Error` cannot be thrown from a function, because only subclasses can be thrown"
+      - "Extending `Error` makes the message print faster, because subclasses are cached"
+      - "It converts the error into a token in the stream, because `LexError` is a kind of token"
+    explain: "A custom error type lets the failure travel with its context, the line and the column, and lets a handler tell a failure of the lexer apart from any other with `instanceof LexError`. A plain `Error` would carry only a string and lose the structured position."
   - id: al-q-throw-vs-token
-    question: "On hitting a character it cannot start any token with, what does the lexer do here?"
+    question: "When the lexer of this module meets a character that starts no token, what does it do?"
     options:
-      - text: "It throws a `LexError` at that position, stopping the scan: the input is not well-formed, so there is no token to emit"
+      - text: "It throws a `LexError` at that position and stops the scan, because the input is malformed and there is no token to emit"
         correct: true
-      - "It emits a special `Error` token and keeps scanning"
-      - "It skips the character silently and continues"
-      - "It returns the tokens found so far with no indication of a problem"
-    explain: "An unrecognised character means the input is malformed, and continuing would invent tokens that are not there. Throwing a positioned `LexError` reports the exact failure and stops, which is clearer than smuggling the problem downstream as a fake token."
+      - "It emits a special `Error` token and keeps scanning, because the parser reports errors"
+      - "It skips the character and continues, because unknown characters are noise"
+      - "It returns the tokens that it found so far with no sign of a problem, because a partial result is still useful"
+    explain: "An unrecognized character means that the input is malformed, and continuing would invent tokens that are not there. Throwing a `LexError` with a position reports the exact failure and stops, which is clearer than smuggling the problem downstream as a fake token."
   - id: al-q-instanceof
-    question: "A `catch (e)` binds `e` as `unknown`. How do you safely read `e.line`?"
+    question: "A `catch (e)` binds `e` as `unknown`. How do you read `e.line` safely?"
     options:
-      - text: "Narrow first with `if (e instanceof LexError)`, inside which `e` is known to have `line` and `column`"
+      - text: "Narrow first with `if (e instanceof LexError)`, because inside that branch `e` is known to have `line` and `column`"
         correct: true
-      - "Read `e.line` directly; `unknown` allows property access"
-      - "Cast with `e as any` because there is no safer option"
-      - "Wrap the access in a second try/catch"
-    explain: "`unknown` forbids property access until you prove the shape. `instanceof LexError` is a type guard: inside the branch the compiler narrows `e` to `LexError`, so `e.line` and `e.column` are available and type-checked. Anything else caught falls through untouched."
+      - "Read `e.line` directly, because `unknown` allows access to properties"
+      - "Cast with `e as any`, because there is no safer option"
+      - "Wrap the access in a second `try` and `catch`, because a missing property throws"
+    explain: "`unknown` forbids access to properties until you prove the shape. `instanceof LexError` is a type guard. Inside the branch, the compiler narrows `e` to `LexError`, so `e.line` and `e.column` are available and checked. Anything else that was caught falls through untouched."
   - id: al-q-eof
-    question: "Why does the tokeniser append an `EOF` token at the end of the stream?"
+    question: "Why does the tokenizer append an `EOF` token at the end of the stream?"
     options:
-      - text: "It gives the parser an explicit end marker to stop on, so it never has to special-case running off the end of the array"
+      - text: "It gives the parser an explicit marker to stop on, because then the parser never has to handle running off the end of the array as a special case"
         correct: true
-      - "It stores the total length of the input"
-      - "It is required for the array to be type-checked"
-      - "It marks where the first error would occur"
-    explain: "A dedicated end-of-file token lets the next stage treat \"no more input\" as just another token to match, rather than guarding every read against the array's length. It is the token that means there are no more tokens."
+      - "It stores the total length of the input, because the parser needs the length"
+      - "The array needs it to type-check, because a token array must end with `EOF`"
+      - "It marks where the first error would occur, because errors happen at the end"
+    explain: "A dedicated token for the end of the input lets the next stage treat \"no more input\" as one more token to match, instead of guarding every read against the length of the array. It is the token that means there are no more tokens."
   - id: al-q-toequal-vs-tobe
-    question: "In a test, why compare the token-type array with `toEqual([...])` instead of `toBe([...])`?"
+    question: "In a test, why compare the array of token types with `toEqual([...])` instead of `toBe([...])`?"
     options:
-      - text: "`toEqual` compares arrays deeply, by value; `toBe` is reference identity, which two separate arrays never share even when their contents match"
+      - text: "`toEqual` compares arrays deeply, by value, and `toBe` checks whether two values are the same object, because two separate arrays are never the same object, even with the same contents"
         correct: true
-      - "`toBe` cannot compare strings"
-      - "`toEqual` ignores the order of elements"
-      - "They are interchangeable for arrays"
-    explain: "`toBe` asks whether two references are the same object; a freshly built expected array is a different reference, so it would fail. `toEqual` walks the structure and compares element by element, which is what you want for the token stream."
+      - "`toBe` cannot compare strings, because it only works on numbers"
+      - "`toEqual` ignores the order of the elements, because it sorts both arrays"
+      - "They are interchangeable for arrays, because both compare contents"
+    explain: "`toBe` asks whether two references point at the same object. A freshly built expected array is a different object, so it fails. `toEqual` walks the structure and compares element by element, which is what you want for the token stream."
   - id: al-q-tothrow-closure
-    question: "Why is the bad input written `expect(() => tokenize(\"'oops\")).toThrow(LexError)` rather than `expect(tokenize(\"'oops\")).toThrow(LexError)`?"
+    question: "Why is the bad input written `expect(() => tokenize(\"'oops\")).toThrow(LexError)` instead of `expect(tokenize(\"'oops\")).toThrow(LexError)`?"
     options:
-      - text: "`toThrow` needs a function it can invoke inside a try/catch; passing the call directly would throw while evaluating the argument, before `expect` ever runs"
+      - text: "`toThrow` needs a function that it can call inside a `try` and `catch`, because passing the call directly throws while the argument is evaluated, before `expect` runs"
         correct: true
-      - "The arrow function makes the assertion run faster"
-      - "`toThrow` only accepts arrow functions as a syntax rule"
-      - "`tokenize` cannot be called with a string literal"
-    explain: "To observe a throw, the matcher must control when the call happens, so you hand it a zero-argument function wrapping the call. Writing the call bare evaluates it immediately: it throws during argument evaluation and the assertion is never entered."
+      - "The arrow function makes the assertion run faster, because Vitest caches it"
+      - "`toThrow` only accepts arrow functions, because of a rule of the syntax"
+      - "`tokenize` cannot be called with a string literal, because it expects a variable"
+    explain: "To observe a throw, the matcher must control when the call happens, so you hand it a function with no arguments that wraps the call. Writing the call bare runs it at once. It throws while the argument is evaluated, and the assertion is never entered."
 practical:
   intro: |
-    Starting resets the sandbox and empties `~/lab`, so each task builds its
-    files from nothing. You will hand-write the tokeniser twice: once to prove
-    it produces the right token-type stream for a query, and once to prove it
-    tracks line and column and throws a `LexError` on an unterminated string.
-    `tsc` and `tsx` are on your `PATH`, and a file run by `tsx` runs its
-    top-level code, so you can log results from the bottom of the same file.
+    Starting resets the sandbox and empties `~/lab`, so each task builds its files from nothing. You write the tokenizer twice, once to prove the stream of token types that it produces for a query, and once to prove that it tracks the line and column and throws a `LexError` on an unterminated string. `tsc` and `tsx` are on your `PATH`, and `tsx` runs the code at the top level of a file, so you can log results from the bottom of the same file.
   tasks:
     - id: p-token-stream
-      title: Tokenise a query and assert its token stream
+      title: Tokenize a query and check its token stream
       goal: |
-        Work in `~/lab/a-lexer/tokens`. In `lexer.ts`, write a
-        `tokenize(src: string): Token[]` that scans the small SQL subset:
-        the keywords `select`, `from`, `where` (case-insensitive, canonicalised
-        to the `Select`/`From`/`Where` kinds but keeping their original text),
-        identifiers, numbers, `*`, and the comparison operators including the
-        two-character `>=` as a single `GtEq` token. End the stream with an
-        `EOF` token.
+        Work in `~/lab/a-lexer/tokens`. In `lexer.ts`, write a `tokenize(src: string): Token[]` that scans the small subset of SQL. It reads the keywords `select`, `from` and `where` without regard to case, as the kinds `Select`, `From` and `Where`, and keeps their original text. It also reads identifiers, numbers, `*` and the comparison operators, with the `>=` of two characters as a single `GtEq` token, and it ends the stream with an `EOF` token.
 
-        At the bottom of the file, log the space-joined token-type stream of
-        `SELECT * FROM users WHERE id >= 10`, then on a second line log the
-        `type` of the single token produced by `select`.
+        At the bottom of the file, log the token types of `SELECT * FROM users WHERE id >= 10`, joined by spaces. On a second line, log the `type` of the first token that `select` produces.
 
-        `lexer.ts` must type-check clean and print exactly:
-
-            Select Star From Ident Where Ident GtEq Number EOF
-            Select
+        The first check runs `tsc --noEmit lexer.ts` and prints `clean` when it reports no errors. The second runs `tsx lexer.ts` and expects exactly two lines, `Select Star From Ident Where Ident GtEq Number EOF` and then `Select`. The third prints `ok` when `lexer.ts` defines a `tokenize` function.
       folder: /home/learner/lab/a-lexer/tokens
       setup: |
         mkdir -p /home/learner/lab/a-lexer/tokens
       hints:
-        - "On `>` peek for a following `=`: that is one `GtEq`, otherwise a plain `Gt`. The same maximal-munch rule covers `<=`."
-        - "Classify a word by looking it up lowercased in a keyword table; store the raw slice as the token's `text` and the table's value (or `Ident`) as its `type`."
+        - "On `>`, peek at the next character. An `=` makes one `GtEq`, and anything else makes a plain `Gt`. The same rule of maximal munch covers `<=`."
+        - "Classify a word by looking it up, lowercased, in a `Map` of keywords. Store the raw slice as the `text` of the token, and the value from the map, or `Ident`, as its `type`."
         - 'Build the stream with `tokenize(src).map((t) => t.type).join(" ")`, and read the first token of `select` with `tokenize("select")[0].type`.'
       checks:
         - name: lexer.ts type-checks clean
@@ -288,9 +278,9 @@ practical:
           column: number
         }
 
-        const KEYWORDS: Record<string, TokenType> = {
-          select: "Select", from: "From", where: "Where", and: "And", or: "Or",
-        }
+        const KEYWORDS = new Map<string, TokenType>([
+          ["select", "Select"], ["from", "From"], ["where", "Where"], ["and", "And"], ["or", "Or"],
+        ])
         const isDigit = (c: string): boolean => c >= "0" && c <= "9"
         const isAlpha = (c: string): boolean =>
           (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_"
@@ -343,7 +333,7 @@ practical:
             if (isAlpha(c)) {
               while (isAlphaNumeric(peek())) advance()
               const text = src.slice(start, pos)
-              push(KEYWORDS[text.toLowerCase()] ?? "Ident", text); continue
+              push(KEYWORDS.get(text.toLowerCase()) ?? "Ident", text); continue
             }
             throw new Error("Unexpected character '" + c + "'")
           }
@@ -360,28 +350,18 @@ practical:
     - id: p-positions-and-errors
       title: Track positions and throw a LexError
       goal: |
-        Work in `~/lab/a-lexer/positions`. In `lexer.ts`, write a `tokenize`
-        that tracks one-based `line` and `column` on every token and defines a
-        `class LexError extends Error` carrying `line` and `column`. A
-        single-quoted string that reaches the end of the input without a closing
-        quote must throw a `LexError` at the position where the string opened.
+        Work in `~/lab/a-lexer/positions`. In `lexer.ts`, write a `tokenize` that tracks a `line` and a `column` on every token, both counted from 1, and define a `class LexError extends Error` that carries `line` and `column`. A string in single quotes that reaches the end of the input without a closing quote must throw a `LexError` at the position where the string opened.
 
-        At the bottom of the file, find the `From` token in
-        `SELECT *\nFROM t` and log it as `` `From@${from.line}:${from.column}` ``.
-        Then `tokenize("name = 'oops")` inside a `try`/`catch`; in the catch,
-        narrow with `instanceof LexError` and log `` `caught ${e.line}:${e.column}` ``.
+        At the bottom of the file, find the `From` token in `SELECT *\nFROM t` and log it as `` `From@${from.line}:${from.column}` ``. Then call `tokenize("name = 'oops")` inside a `try` and `catch`. In the `catch`, narrow with `instanceof LexError` and log `` `caught ${e.line}:${e.column}` ``.
 
-        `lexer.ts` must type-check clean and print exactly:
-
-            From@2:1
-            caught 1:8
+        The first check runs `tsc --noEmit lexer.ts` and prints `clean` when it reports no errors. The second runs `tsx lexer.ts` and expects exactly two lines, `From@2:1` and then `caught 1:8`. The third prints `ok` when `lexer.ts` declares `class LexError`.
       folder: /home/learner/lab/a-lexer/positions
       setup: |
         mkdir -p /home/learner/lab/a-lexer/positions
       hints:
-        - "Do the line/column bookkeeping in `advance()`: a `\\n` does `line++; column = 1`, anything else does `column++`. Capture the token's `line`/`column` before you consume its characters."
+        - "Keep the line and column in `advance()`. A `\\n` runs `line++` and `column = 1`, and any other character runs `column++`. Capture the line and column of a token before you consume its characters."
         - "Throw `new LexError(\"Unterminated string literal\", tokLine, tokColumn)` when the string loop runs out of input, using the position captured at the opening quote."
-        - "In the catch, `e` is `unknown`; write `if (e instanceof LexError)` to narrow before reading `e.line` and `e.column`."
+        - "In the `catch`, `e` is `unknown`, so write `if (e instanceof LexError)` to narrow it before you read `e.line` and `e.column`."
       checks:
         - name: lexer.ts type-checks clean
           run: 'cd /home/learner/lab/a-lexer/positions && tsc --noEmit lexer.ts 2>&1 | grep -qE "error TS" && echo errors || echo clean'
@@ -424,9 +404,9 @@ practical:
           }
         }
 
-        const KEYWORDS: Record<string, TokenType> = {
-          select: "Select", from: "From", where: "Where", and: "And", or: "Or",
-        }
+        const KEYWORDS = new Map<string, TokenType>([
+          ["select", "Select"], ["from", "From"], ["where", "Where"], ["and", "And"], ["or", "Or"],
+        ])
         const isDigit = (c: string): boolean => c >= "0" && c <= "9"
         const isAlpha = (c: string): boolean =>
           (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_"
@@ -483,7 +463,7 @@ practical:
             if (isAlpha(c)) {
               while (isAlphaNumeric(peek())) advance()
               const text = src.slice(start, pos)
-              push(KEYWORDS[text.toLowerCase()] ?? "Ident", text); continue
+              push(KEYWORDS.get(text.toLowerCase()) ?? "Ident", text); continue
             }
             throw new LexError("Unexpected character '" + c + "'", tokLine, tokColumn)
           }

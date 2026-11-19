@@ -1517,22 +1517,22 @@ modules:
     lessons:
       - id: what-a-lexer-does
         title: "What a lexer does"
-        objective: "Explain tokenisation and where it sits in a language pipeline."
+        objective: "Explain what a lexer produces and where it sits in a language pipeline."
       - id: designing-the-token-types
         title: "Designing the token types"
         objective: "Model tokens as a discriminated union."
       - id: scanning-characters
         title: "Scanning characters"
-        objective: "Walk the input with a cursor, peeking and consuming."
+        objective: "Walk the input with a cursor that peeks and consumes."
       - id: recognising-tokens
-        title: "Recognising tokens"
-        objective: "Match numbers, identifiers, strings, operators and whitespace."
+        title: "Recognizing tokens"
+        objective: "Read keywords, identifiers, numbers, strings and operators, and skip whitespace."
       - id: positions-and-errors
         title: "Positions and errors"
-        objective: "Track line and column, and report a lexing error."
+        objective: "Track the line and column, and report where the scan failed."
       - id: testing-the-lexer
         title: "Testing the lexer"
-        objective: "Test the tokeniser against known inputs."
+        objective: "Test the tokenizer against known inputs."
   - id: a-parser
     part: "The hard builds"
     title: "A parser"

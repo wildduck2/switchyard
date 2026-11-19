@@ -1,16 +1,16 @@
 ---
 id: scanning-characters
 title: "Scanning characters"
-summary: "Every lexer is built on one small, boring engine: a cursor that walks the source one character at a time, can look at the current character without consuming it, consume it to move on, and keep a running line and column as it goes. This lesson builds that cursor (`peek`, `advance`, an end check, and whitespace skipping) and proves the position tracking by printing where each non-blank character sits, because once the walk is right, recognising tokens is just deciding what to do at each step."
+summary: "Every lexer is built on one small, plain engine, a cursor that walks the source one character at a time. It can look at the current character without consuming it, consume it to move on and keep a running line and column as it goes. This lesson builds that cursor, with `peek`, `advance`, a check for the end and the skipping of whitespace, and proves the position tracking by printing where each character that is not blank sits. Once the walk is right, recognizing tokens is only a matter of deciding what to do at each step."
 minutes: 23
 objectives:
-  - "Hold scanner state: the source, an index, a line, and a column"
-  - "Implement `peek` to inspect without consuming and `advance` to consume"
-  - "Advance line and column correctly, resetting column on a newline"
-  - "Skip whitespace between tokens without emitting anything"
-  - "Confirm position tracking against a known multi-line input"
+  - "Hold the state of a scanner, which is the source, an index, a line and a column"
+  - "Implement `peek` to look without consuming and `advance` to consume"
+  - "Move the line and column correctly, and reset the column after a newline"
+  - "Skip the whitespace between tokens without emitting anything"
+  - "Confirm the position tracking against a known input of two lines"
 sources:
-  - title: "Crafting Interpreters: Scanning (the scanner loop)"
+  - title: "Crafting Interpreters: The scanner class"
     url: https://craftinginterpreters.com/scanning.html#the-scanner-class
   - title: "MDN: String length"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length
@@ -20,20 +20,28 @@ resources:
   - title: "MDN: String.prototype.slice"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/slice
     kind: reference
-    note: "How the scanner will later cut a token's text out of the source once it knows the start and end offsets, with `src.slice(start, pos)`."
+    note: "How the scanner later cuts the text of a token out of the source with `src.slice(start, pos)`, once it knows where the token starts and ends."
   - title: "Crafting Interpreters: lookahead"
     url: https://craftinginterpreters.com/scanning.html#reserved-words-and-identifiers
     kind: reference
-    note: "Why one character of lookahead (`peek`) is enough for most lexers and when a second (`peekNext`) earns its place."
+    note: "Why one character of lookahead, which is `peek`, is enough for most lexers, and when a second one, `peekNext`, earns its place."
 ---
 
 ## The engine under every lexer
 
-Strip a lexer of its rules and what remains is a cursor over a string: a position that starts at the beginning, a way to look at the character sitting there, and a way to step past it. The rules ("a digit starts a number", "a quote starts a string") are decisions made *at* the cursor; the cursor itself is dumb and never changes. Build it well once and the rest of the module is deciding what to do at each stop.
+Strip a lexer of its rules, and what remains is a cursor over a string. It has a position that starts at the beginning, a way to look at the character there and a way to step past it. The rules, such as "a digit starts a number" or "a quote starts a string", are decisions made at the cursor. The cursor itself is simple and never changes. Build it well once, and the rest of the module is deciding what to do at each stop.
 
-The state is four values. The **source** string never changes. An **index** (`pos`) is how far in we are, starting at `0`. A **line** and a **column** track the same spot in human terms, both starting at `1`, so that when something goes wrong a later lesson can say "line 2, column 7" instead of "character 19". Here is the cursor as a set of closures over that state:
+The state is four values.
+
+- The source string, `src`, which never changes
+- An index, `pos`, which is how far in the cursor is, starting at `0`
+- A `line` and a `column`, which track the same spot in human terms, both starting at `1`
+
+The line and column are there so that a later lesson can say "line 2, column 7" when something goes wrong, instead of "character 19". This is the cursor, as a set of closures over that state.
 
 ```console runnable
+$ mkdir -p ~/lab/a-lexer/scan
+
 $ cd ~/lab/a-lexer/scan
 
 $ cat > cursor.ts <<'EOF'
@@ -64,19 +72,25 @@ $ tsc --noEmit cursor.ts && echo "type-checks"
 type-checks
 ```
 
-Three operations carry the whole lexer. **`peek`** returns the character at the cursor *without moving*: it answers "what is here?" so a rule can decide before committing. When the index is past the end it returns `""`, the empty string, which no real character equals, so callers can test for end-of-input by comparing against it. **`advance`** consumes: it reads the current character, steps the index forward by one, and returns what it read. **`isAtEnd`** is the loop's stop condition.
+Three operations carry the whole lexer.
+
+- `peek` returns the character at the cursor without moving. It answers "what is here?", so that a rule can decide before it commits. When the index is past the end, it returns `""`, the empty string, which no real character equals, so a caller can test for the end of the input by comparing against it.
+- `advance` consumes. It reads the current character, moves the index forward by one and returns what it read.
+- `isAtEnd` is the condition that stops the loop.
+
+`at` returns the current line and column as an object, so that code outside the closure can read them.
 
 ## Why advance owns the position
 
-The one subtle part is that `advance`, and only `advance`, updates `line` and `column`, because the position changes exactly when a character is consumed, never when it is merely peeked. The rule inside is short: if the character we just consumed was a newline, we have moved to the start of a new line, so `line` goes up by one and `column` resets to `1`; otherwise we have moved one column to the right on the same line. Keeping this in `advance` means no caller ever has to remember to bump the column: step the cursor and the bookkeeping follows.
+The one subtle part is that `advance`, and only `advance`, updates `line` and `column`, because the position changes exactly when a character is consumed, never when it is only looked at. The rule inside is short. If the character just consumed was a newline, the cursor has moved to the start of a new line, so `line` goes up by one and `column` goes back to `1`. Otherwise, the cursor has moved one column to the right on the same line. Keeping this in `advance` means that no caller ever has to remember to move the column. Step the cursor, and the bookkeeping follows.
 
-`peek` must never touch the position. The moment a "look" quietly consumes is the moment two-character operators and multi-digit numbers break, because the code that decided "this is the start of a number" has already lost the first digit. Looks are free; only `advance` costs a character.
+`peek` must never touch the position. The moment that a look quietly consumes is the moment that operators of two characters and numbers of several digits break, because the code that decided "a number starts here" has already lost the first digit. Looks are free, and only `advance` costs a character.
 
 ## Skipping the gaps
 
-Between tokens there is usually whitespace (spaces, tabs, carriage returns, newlines) and the lexer emits nothing for it; it just steps past. Skipping is a loop of `peek` and `advance`: while the current character is whitespace, consume it. Because `advance` keeps the position current, skipping a newline correctly moves the line counter even though no token comes out of it.
+Between tokens, there is usually whitespace, such as spaces, tabs, carriage returns and newlines, and the lexer emits nothing for it. It only steps past. Skipping is a loop of `peek` and `advance`, which consumes the current character while it is whitespace. Because `advance` keeps the position current, skipping a newline moves the line counter correctly, even though no token comes out of it.
 
-Prove the walk and the counting with a run. This scanner steps through a two-line input, skips the blanks, and prints every non-blank character with the line and column it sits at:
+Prove the walk and the counting with a run. This scanner steps through an input of two lines, skips the blanks and prints every character that is not blank, with the line and column where it sits.
 
 ```console runnable
 $ cat > scan-demo.ts <<'EOF'
@@ -118,39 +132,47 @@ $ tsx scan-demo.ts
 'c' at line 2, column 2
 ```
 
-Trace it against the input `ab\n c`. `a` is the first character of line 1, column 1. `b` is column 2. Then the newline is whitespace: it is consumed, `line` becomes 2 and `column` resets to 1, but nothing prints, because a newline is not a token. The space on the second line is consumed too, moving column to 2. Then `c` prints at line 2, column 2, not column 1, because the space ahead of it counts. The counter survived a newline and a leading space without a single token being emitted, which is exactly what the recogniser in the next lesson relies on.
+Trace it against the input `ab\n c`.
+
+1. `a` is the first character, at line 1, column 1.
+2. `b` is at column 2.
+3. The newline is whitespace. It is consumed, `line` becomes 2 and `column` goes back to 1, but nothing prints, because a newline is not a token.
+4. The space at the start of the second line is consumed too, which moves the column to 2.
+5. `c` prints at line 2, column 2, not column 1, because the space before it counts.
+
+The counter survived a newline and a leading space without a single token, which is exactly what the recognizer in the next lesson relies on.
 
 ```quiz
 id: sc-peek-vs-advance
 question: "What is the difference between `peek` and `advance`?"
 options:
-  - text: "`peek` returns the current character without moving the cursor; `advance` returns it and steps the cursor (and position) forward"
+  - text: "`peek` returns the current character without moving the cursor, and `advance` returns it and moves the cursor forward, because only consuming a character changes the position"
     correct: true
-  - "`peek` moves forward by one; `advance` moves forward by two"
-  - "`peek` reads from the end of the string; `advance` reads from the start"
-  - "They are the same; `advance` is just an alias"
-explain: "`peek` is a non-consuming look used to decide what to do; `advance` consumes, returning the character and moving the index (and, with it, the line/column). Keeping looks free is what lets two-character operators and multi-digit numbers work."
+  - "`peek` moves forward by one and `advance` by two, because `advance` skips the character after"
+  - "`peek` reads from the end of the string and `advance` from the start, because they walk in opposite directions"
+  - "They are the same function under two names, because both return the current character"
+explain: "`peek` is a look that consumes nothing, used to decide what to do. `advance` consumes. It returns the character and moves the index, and with it the line and column. Keeping looks free is what lets operators of two characters and numbers of several digits work."
 ```
 
 ```quiz
 id: sc-newline-column
 question: "When `advance` consumes a `\\n`, what happens to `line` and `column`?"
 options:
-  - text: "`line` increases by one and `column` resets to 1"
+  - text: "`line` goes up by one and `column` goes back to 1, because the next character starts a new line"
     correct: true
-  - "Both `line` and `column` increase by one"
-  - "`column` increases by one; `line` is unchanged"
-  - "Nothing; newlines are ignored entirely"
-explain: "A newline ends the current line, so the next character begins a fresh line at column 1. `advance` encodes exactly that: on `\\n`, `line++` and `column = 1`; on anything else, `column++`."
+  - "Both `line` and `column` go up by one, because a newline is a character like any other"
+  - "`column` goes up by one and `line` stays the same, because lines are counted elsewhere"
+  - "Nothing changes, because newlines are ignored"
+explain: "A newline ends the current line, so the next character begins a new line at column 1. `advance` encodes exactly that, with `line++` and `column = 1` on `\\n` and `column++` on anything else."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Letting `peek` change the position.** If looking consumes, the rule that decided "a number starts here" has already eaten the first digit by the time it starts reading digits. Only `advance` moves the cursor; `peek` is read-only.
-- **Bumping the column inside the token recognisers instead of in `advance`.** Spread the position update across callers and one of them will forget, and your error messages drift by a character. Centralise it: every consumed character goes through `advance`, and `advance` alone updates line and column.
-- **Resetting `column` to 0 on a newline.** Columns here are 1-based, like an editor's: the first character of a line is column 1. Resetting to 0 puts every column off by one in every error message.
-- **Indexing past the end without a guard.** `src[pos]` past the end is `undefined` at runtime even though its type is `string`; compare `peek()` against `""` (or check `isAtEnd`) before acting on it, or a stray `undefined` slips into a token's text.
+- **Letting `peek` change the position.** If looking consumes, the rule that decided "a number starts here" has already eaten the first digit by the time that it reads the digits. Only `advance` moves the cursor, and `peek` only reads.
+- **Moving the column inside the token readers instead of in `advance`.** Spread the update across callers, and one of them will forget, so your error messages drift by a character. Keep it in one place. Every consumed character goes through `advance`, and `advance` alone updates the line and column.
+- **Resetting `column` to 0 after a newline.** Columns here count from 1, like those of an editor, so the first character of a line is column 1. Resetting to 0 puts every column in every error message off by one.
+- **Indexing past the end without a guard.** `src[pos]` past the end is `undefined` at runtime, even though its type is `string`. Compare `peek()` against `""`, or check `isAtEnd`, before you act on it, or a stray `undefined` slips into the text of a token.
 ```
 
 ## Practice
@@ -159,21 +181,15 @@ explain: "A newline ends the current line, so the next character begins a fresh 
 id: sc-line-col-at
 title: Compute a line and column from an offset
 goal: |
-  Work in `~/lab/a-lexer/scan`. Write `linecol.ts` exporting nothing but
-  running a demo: define `lineColAt(src: string, index: number): string` that
-  walks `src` from the start up to (not including) `index`, counting a newline
-  as "move to the next line, column back to 1" and any other character as
-  "one column right", both 1-based, and returns `"line:column"`. Finish with
-  `console.log(lineColAt("ab\ncd", 3))`.
+  Work in `~/lab/a-lexer/scan`. Write `linecol.ts`, which exports nothing and runs a demo. Define `lineColAt(src: string, index: number): string`, which walks `src` from the start up to `index`, not including it. A newline moves to the next line with the column back at 1, and any other character moves one column to the right. Both count from 1. Return `"line:column"`, and end the file with `console.log(lineColAt("ab\ncd", 3))`.
 
-  Offset 3 in `"ab\ncd"` is the `c`, the first character of the second line,
-  so the program must print `2:1`.
+  Offset 3 in `"ab\ncd"` is the `c`, the first character of the second line. The check runs `tsx linecol.ts` and prints `ok` when the output is exactly `2:1`.
 setup: |
   mkdir -p /home/learner/lab/a-lexer/scan
 hints:
-  - "Start `line` and `column` at 1 and loop `for (let i = 0; i < index; i++)`."
-  - 'On `src[i] === "\n"` do `line++; column = 1`, otherwise `column++`.'
-  - 'Return a template string: `` return `${line}:${column}` ``.'
+  - "Start `line` and `column` at 1, and loop with `for (let i = 0; i < index; i++)`."
+  - 'When `src[i] === "\n"`, run `line++` and `column = 1`, and otherwise run `column++`.'
+  - 'Return a template string, `` return `${line}:${column}` ``.'
 checks:
   - name: Offset 3 lands at line 2, column 1
     run: 'cd /home/learner/lab/a-lexer/scan && tsx linecol.ts | grep -qx "2:1" && echo ok'

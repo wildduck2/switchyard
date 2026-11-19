@@ -1,16 +1,16 @@
 ---
 id: recognising-tokens
-title: "Recognising tokens"
-summary: "With a cursor in hand, a lexer becomes a loop that looks at the current character and dispatches: a letter starts an identifier or keyword, a digit starts a number, a quote starts a string, and a symbol starts an operator that might be one or two characters long. This lesson writes the `tokenize` function at the centre of the module (the keyword table, the identifier, number, and single-quoted string readers, the maximal-munch rule that reads `<=` before `<`, and the appended `EOF`) and runs it on real queries."
+title: "Recognizing tokens"
+summary: "With a cursor in hand, a lexer becomes a loop that looks at the current character and dispatches. A letter starts an identifier or a keyword, a digit starts a number, a quote starts a string, and a symbol starts an operator of one or two characters. This lesson writes the `tokenize` function at the center of the module, with the table of keywords, the readers for identifiers, numbers and strings in single quotes, the maximal munch rule that reads `<=` before `<` and the `EOF` at the end, and runs it on real queries."
 minutes: 27
 objectives:
   - "Dispatch on the current character to the right token reader"
-  - "Separate keywords from identifiers with a case-insensitive lookup"
-  - "Read multi-digit numbers and single-quoted strings with a doubled-quote escape"
-  - "Apply maximal munch so `<=` beats `<`"
-  - "Return the token array terminated by a single `EOF`"
+  - "Tell keywords from identifiers with a lookup that ignores case"
+  - "Read numbers of several digits, and strings in single quotes with a doubled quote as the escape"
+  - "Apply maximal munch, so that `<=` beats `<` and `!=` is one token"
+  - "Return the array of tokens, ended by a single `EOF`"
 sources:
-  - title: "Crafting Interpreters: Scanning (recognising lexemes)"
+  - title: "Crafting Interpreters: Recognizing lexemes"
     url: https://craftinginterpreters.com/scanning.html#recognizing-lexemes
   - title: "Wikipedia: Maximal munch"
     url: https://en.wikipedia.org/wiki/Maximal_munch
@@ -20,20 +20,36 @@ resources:
   - title: "Crafting Interpreters: Reserved words and identifiers"
     url: https://craftinginterpreters.com/scanning.html#reserved-words-and-identifiers
     kind: reference
-    note: "The read-the-whole-word-then-look-it-up technique this lesson uses to tell a keyword from an identifier, rather than trying to match keywords character by character."
+    note: "The technique that this lesson uses to tell a keyword from an identifier, which reads the whole word and then looks it up, instead of matching keywords one character at a time."
   - title: "PostgreSQL: String Constants and the doubled-quote escape"
     url: https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-STRINGS
     kind: reference
-    note: "Where the `''`-means-one-quote rule for single-quoted strings comes from in real SQL, which this lexer mirrors."
+    note: "Where the rule that `''` means one quote inside a string comes from in real SQL. This lexer follows it."
+  - title: "MDN: Map"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map
+    kind: reference
+    note: "The collection that holds the keywords. `get` returns `undefined` for any key that you did not `set`, with nothing inherited."
+  - title: "MDN: Objects and the prototype chain"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Inheritance_and_the_prototype_chain
+    kind: reference
+    note: "Why a plain object finds keys such as `constructor` that you never put in it, which is the reason that the table of keywords is a `Map`."
 ---
 
 ## The dispatch loop
 
-The cursor from the last lesson gives you `peek`, `advance`, and a running position. Recognising tokens is the loop that sits on top: while there is input left, look at the current character and decide what kind of token is starting. Whitespace is skipped; a letter or underscore starts an identifier (which might turn out to be a keyword); a digit starts a number; a single quote starts a string; a symbol starts an operator. When the input runs out, append one `EOF` token so the parser has a definite end.
+The cursor from the last lesson gives you `peek`, `advance` and a running position. Recognizing tokens is the loop on top of it. While there is input left, it looks at the current character and decides what kind of token is starting.
 
-Here is the whole `tokenize` function. It is long, but it is only the dispatch described above with one reader per kind. Write it, then we will walk the readers one at a time:
+- Whitespace is skipped.
+- A letter or an underscore starts an identifier, which might turn out to be a keyword.
+- A digit starts a number.
+- A single quote starts a string.
+- A symbol starts an operator or a piece of punctuation.
+
+When the input runs out, the loop appends one `EOF` token, so that the parser has a definite end. This is the whole `tokenize` function. It is long, but it is only that dispatch, with one reader for each kind. Write it, and the sections below walk through the readers one at a time.
 
 ```console runnable
+$ mkdir -p ~/lab/a-lexer/recognise
+
 $ cd ~/lab/a-lexer/recognise
 
 $ cat > lexer.ts <<'EOF'
@@ -52,25 +68,18 @@ export interface Token {
   column: number
 }
 
-const KEYWORDS: Record<string, TokenType> = {
-  select: "Select",
-  from: "From",
-  where: "Where",
-  and: "And",
-  or: "Or",
-}
+const KEYWORDS = new Map<string, TokenType>([
+  ["select", "Select"],
+  ["from", "From"],
+  ["where", "Where"],
+  ["and", "And"],
+  ["or", "Or"],
+])
 
-function isDigit(c: string): boolean {
-  return c >= "0" && c <= "9"
-}
-
-function isAlpha(c: string): boolean {
-  return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_"
-}
-
-function isAlphaNumeric(c: string): boolean {
-  return isAlpha(c) || isDigit(c)
-}
+const isDigit = (c: string): boolean => c >= "0" && c <= "9"
+const isAlpha = (c: string): boolean =>
+  (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_"
+const isAlphaNumeric = (c: string): boolean => isAlpha(c) || isDigit(c)
 
 export function tokenize(src: string): Token[] {
   const tokens: Token[] = []
@@ -102,22 +111,32 @@ export function tokenize(src: string): Token[] {
     const start = pos
     const tokLine = line
     const tokColumn = column
+    const push = (type: TokenType, text: string): void => {
+      tokens.push({ type, text, start, line: tokLine, column: tokColumn })
+    }
 
-    if (c === "*") { advance(); tokens.push({ type: "Star", text: "*", start, line: tokLine, column: tokColumn }); continue }
-    if (c === ",") { advance(); tokens.push({ type: "Comma", text: ",", start, line: tokLine, column: tokColumn }); continue }
-    if (c === "(") { advance(); tokens.push({ type: "LParen", text: "(", start, line: tokLine, column: tokColumn }); continue }
-    if (c === ")") { advance(); tokens.push({ type: "RParen", text: ")", start, line: tokLine, column: tokColumn }); continue }
-    if (c === "=") { advance(); tokens.push({ type: "Eq", text: "=", start, line: tokLine, column: tokColumn }); continue }
+    if (c === "*") { advance(); push("Star", "*"); continue }
+    if (c === ",") { advance(); push("Comma", ","); continue }
+    if (c === "(") { advance(); push("LParen", "("); continue }
+    if (c === ")") { advance(); push("RParen", ")"); continue }
+    if (c === "=") { advance(); push("Eq", "="); continue }
 
+    if (c === "!") {
+      advance()
+      if (peek() === "=") { advance(); push("NotEq", "!="); continue }
+      continue
+    }
     if (c === "<") {
       advance()
-      if (peek() === "=") { advance(); tokens.push({ type: "LtEq", text: "<=", start, line: tokLine, column: tokColumn }); continue }
-      tokens.push({ type: "Lt", text: "<", start, line: tokLine, column: tokColumn }); continue
+      if (peek() === "=") { advance(); push("LtEq", "<="); continue }
+      push("Lt", "<")
+      continue
     }
     if (c === ">") {
       advance()
-      if (peek() === "=") { advance(); tokens.push({ type: "GtEq", text: ">=", start, line: tokLine, column: tokColumn }); continue }
-      tokens.push({ type: "Gt", text: ">", start, line: tokLine, column: tokColumn }); continue
+      if (peek() === "=") { advance(); push("GtEq", ">="); continue }
+      push("Gt", ">")
+      continue
     }
 
     if (c === "'") {
@@ -131,21 +150,20 @@ export function tokenize(src: string): Token[] {
         }
         value += ch
       }
-      tokens.push({ type: "String", text: value, start, line: tokLine, column: tokColumn })
+      push("String", value)
       continue
     }
 
     if (isDigit(c)) {
       while (isDigit(peek())) advance()
-      tokens.push({ type: "Number", text: src.slice(start, pos), start, line: tokLine, column: tokColumn })
+      push("Number", src.slice(start, pos))
       continue
     }
 
     if (isAlpha(c)) {
       while (isAlphaNumeric(peek())) advance()
       const text = src.slice(start, pos)
-      const kw = KEYWORDS[text.toLowerCase()]
-      tokens.push({ type: kw ?? "Ident", text, start, line: tokLine, column: tokColumn })
+      push(KEYWORDS.get(text.toLowerCase()) ?? "Ident", text)
       continue
     }
 
@@ -179,60 +197,104 @@ Number  "18"
 EOF     ""
 ```
 
-(This version skips an unexpected character with a bare `advance()` at the bottom of the loop so the demo always runs; the next lesson replaces that line with a real error.)
+`demo.ts` prints one line for each token, with its type padded to seven characters and its text as JSON, so that the empty text of `EOF` shows as `""`.
+
+Look at the shape of the loop before the readers. At the top of each pass, it skips whitespace. Then it records `start`, `tokLine` and `tokColumn`, the position where the token begins, and defines `push`, which builds a token from a type and a text and stamps that position on it. Every reader ends with `push` and `continue`, which starts the next pass. The helpers `isDigit` and `isAlpha` compare strings of one character with `>=` and `<=`, which JavaScript does by character code, so `c >= "0" && c <= "9"` is true for exactly the ten digits. A character that no reader claims falls through to the bare `advance()` at the bottom of the loop, which skips it, so that this version always runs. The next lesson replaces that line with a real error.
 
 ## Identifiers and keywords: read, then look up
 
-The neat trick for keywords is *not* to match them letter by letter. Instead, read the whole word as if it were an identifier (a letter or underscore followed by any run of letters, digits, and underscores) and then look the finished word up in a table. If it is there, it is that keyword; if not, it is a plain identifier.
+The neat trick for keywords is not to match them letter by letter. Instead, read the whole word as if it were an identifier, which is a letter or an underscore followed by any run of letters, digits and underscores. Then look the finished word up in a table. If it is there, it is that keyword. If not, it is a plain identifier.
 
-```console
+```ts
     if (isAlpha(c)) {
       while (isAlphaNumeric(peek())) advance()
       const text = src.slice(start, pos)
-      const kw = KEYWORDS[text.toLowerCase()]
-      tokens.push({ type: kw ?? "Ident", text, start, line: tokLine, column: tokColumn })
+      push(KEYWORDS.get(text.toLowerCase()) ?? "Ident", text)
       continue
     }
 ```
 
-Two details matter. The lookup is on `text.toLowerCase()`, so `SELECT`, `select`, and `Select` all find the same `"Select"` keyword. SQL keywords are case-insensitive. But the token's `text` keeps the **original** casing, because that is what the user wrote and what an error message should echo. And `kw ?? "Ident"` is the keyword-or-not decision: if the lowercased word is a key in the table, `kw` is its token type; if not, the lookup is `undefined` and `??` falls back to `"Ident"`. An identifier is anything spelled like a name that is not a reserved word.
+Two details matter.
+
+- The lookup uses `text.toLowerCase()`, so `SELECT`, `select` and `Select` all find the same `"Select"`, because SQL keywords ignore case. The `text` of the token keeps the original casing, because that is what the user wrote and what an error message should repeat.
+- `KEYWORDS.get(...) ?? "Ident"` is the decision between a keyword and a name. If the lowercased word is a key in the table, `get` returns its token type. If not, `get` returns `undefined`, and `??` falls back to `"Ident"`. An identifier is anything spelled like a name that is not a reserved word.
+
+The table is a `Map`, not a plain object, and the difference is a real bug. A plain object inherits keys from `Object.prototype`, so it answers for words that you never put in it. See it with a small table.
+
+```console runnable
+$ cat > record.ts <<'EOF'
+const KEYWORDS: Record<string, string> = { select: "Select", from: "From" }
+
+console.log(KEYWORDS["select"])
+console.log(KEYWORDS["users"])
+console.log(KEYWORDS["constructor"])
+EOF
+
+$ tsc --noEmit record.ts && echo "type-checks"
+type-checks
+
+$ tsx record.ts
+Select
+undefined
+[Function: Object]
+```
+
+`tsc` accepts the file, because the type `Record<string, string>` promises a string for any key. At runtime, `"select"` finds `Select`, and `"users"` finds nothing, so it prints `undefined`. But `"constructor"` finds the `Object` function that every plain object inherits, which Node prints as `[Function: Object]`. In a lexer built on such a table, a column named `constructor` gets a function as its token type, and the first `t.type.padEnd(7)` throws a `TypeError`. A `Map` only knows the keys that you put in it, so `get("constructor")` returns `undefined`, and the word is an identifier, as it should be.
 
 ## Numbers and strings
 
-A number is the simplest reader: while the next character is a digit, consume it, then cut the run out of the source with `src.slice(start, pos)`. This lexer keeps numbers to integers, a run of digits, which is all the SQL subset needs.
+A number is the simplest reader. While the next character is a digit, it consumes it, then cuts the run out of the source with `src.slice(start, pos)`. This lexer keeps numbers to integers, a run of digits, which is all that the subset of SQL needs.
 
-A string is the one reader that suspends the normal rules. A single quote opens it, and from there every character is literal (spaces included, which is why `split` failed back in the first lesson) until the closing quote. The wrinkle is the escape: in SQL a doubled single quote `''` inside a string means one literal quote, so `'O''Brien'` is the seven characters `O'Brien`. The reader handles it by looking one character ahead when it hits a quote: if the next character is also a quote, it consumes both and appends a single `'` to the value; otherwise the quote closes the string.
+A string is the one reader that suspends the normal rules. A single quote opens it, and from there every character is taken as it is, spaces included, until the closing quote. That is the case that defeated `split` in the first lesson. The wrinkle is the escape. In SQL, a doubled single quote `''` inside a string means one quote, so `'O''Brien'` is the seven characters `O'Brien`.
 
-```console
+```ts
     if (c === "'") {
-      advance()                       // consume the opening quote
+      advance()
       let value = ""
       while (pos < src.length) {
         const ch = advance()
         if (ch === "'") {
-          if (peek() === "'") { advance(); value += "'"; continue }  // '' -> '
-          break                        // lone quote closes the string
+          if (peek() === "'") { advance(); value += "'"; continue }
+          break
         }
         value += ch
       }
-      tokens.push({ type: "String", text: value, start, line: tokLine, column: tokColumn })
+      push("String", value)
       continue
     }
 ```
 
-Notice the token's `text` is the *unquoted, unescaped* value: `O'Brien`, not `'O''Brien'`. The lexer does the un-escaping once, here, so no later stage has to know the quoting rules.
+The first `advance()` consumes the opening quote. The loop then consumes one character at a time. When it meets a quote, it peeks at the next character. If that is also a quote, it consumes it and appends one `'` to the value. Otherwise, the quote closes the string, and `break` leaves the loop. Every other character is appended as it is.
 
-## Maximal munch: longest match wins
+The `text` of the token is the value without its quotes and with the escape undone, `O'Brien`, not `'O''Brien'`. The lexer undoes the escape once, here, so that no later stage has to know the rules for quoting.
 
-The operators `<`, `>`, and `!` each begin a token that might be one character or two: `<` or `<=`, `>` or `>=`, `!=`. The rule every lexer follows is **maximal munch**: take the longest token that matches. So when the cursor is on `<`, consume it, then peek: if the next character is `=`, consume that too and emit `LtEq`; otherwise emit `Lt`. Checking the two-character form first is what makes `age<=18` three tokens (`Ident`, `LtEq`, `Number`) rather than four (`Ident`, `Lt`, `Eq`, `Number`).
+## Maximal munch: the longest match wins
 
-Run the lexer on a query that exercises the string escape and a two-character operator:
+The operators `<`, `>` and `!` each begin a token that might be one character or two, `<` or `<=`, `>` or `>=`, and `!=`. The rule that every lexer follows is *maximal munch*, which takes the longest token that matches.
+
+```ts
+    if (c === "!") {
+      advance()
+      if (peek() === "=") { advance(); push("NotEq", "!="); continue }
+      continue
+    }
+    if (c === "<") {
+      advance()
+      if (peek() === "=") { advance(); push("LtEq", "<="); continue }
+      push("Lt", "<")
+      continue
+    }
+```
+
+When the cursor is on `<`, the reader consumes it, then peeks. If the next character is `=`, it consumes that too and emits `LtEq`. Otherwise, it emits `Lt`. Checking for the form of two characters first is what makes `age<=18` three tokens, `Ident`, `LtEq` and `Number`, instead of four, `Ident`, `Lt`, `Eq` and `Number`. `!` has no form of one character in this dialect, so a `!` without `=` after it is skipped for now, like any other character that starts no token. The next lesson turns it into an error.
+
+Run the lexer on a query with the string escape, both comparisons of two characters and `OR`.
 
 ```console runnable
 $ cat > recognise-demo.ts <<'EOF'
 import { tokenize } from "./lexer.ts"
 
-const sql = "SELECT * FROM t WHERE name = 'O''Brien' AND age <= 30"
+const sql = "SELECT * FROM t WHERE name = 'O''Brien' AND age <= 30 OR id != 7"
 for (const t of tokenize(sql)) {
   console.log(t.type.padEnd(7) + " " + JSON.stringify(t.text))
 }
@@ -251,68 +313,65 @@ And     "AND"
 Ident   "age"
 LtEq    "<="
 Number  "30"
+Or      "OR"
+Ident   "id"
+NotEq   "!="
+Number  "7"
 EOF     ""
 ```
 
-The `*` is its own `Star` token; the string came out as `O'Brien` with the doubled quote collapsed to one; `<=` is a single `LtEq`. Every token also carries a `start`, `line`, and `column` you cannot see in this view. The next lesson puts them to work.
+The `*` is its own `Star` token. The string came out as `O'Brien`, with the doubled quote collapsed to one. `<=` is a single `LtEq`, and `!=` is a single `NotEq`. Every token also carries a `start`, a `line` and a `column` that this view does not print. The next lesson puts them to work.
 
 ```quiz
 id: rt-keyword-lookup
 question: "How does the lexer decide that `select` is a keyword but `users` is an identifier?"
 options:
-  - text: "It reads the whole word, then looks it up (lowercased) in a keyword table; a hit is that keyword, a miss is `Ident`"
+  - text: "It reads the whole word, then looks it up lowercased in a table of keywords, because a hit is that keyword and a miss is `Ident`"
     correct: true
-  - "It matches each keyword's letters one at a time as it scans"
-  - "Keywords must be uppercase; lowercase words are always identifiers"
-  - "It asks the parser whether the word is a keyword"
-explain: "The reader consumes a full identifier-shaped word and then consults `KEYWORDS[text.toLowerCase()]`. `select`/`SELECT`/`Select` all resolve to the `Select` keyword; `users` is absent from the table, so `?? \"Ident\"` makes it an identifier. The original casing is kept in `text`."
+  - "It matches the letters of each keyword one at a time while it scans, because keywords are fixed strings"
+  - "Keywords must be in capitals, because a word in lowercase is always an identifier"
+  - "It asks the parser whether the word is a keyword, because only the parser knows the grammar"
+explain: "The reader consumes a whole word shaped like an identifier and then calls `KEYWORDS.get(text.toLowerCase())`. `select`, `SELECT` and `Select` all resolve to the `Select` keyword. `users` is missing from the table, so `?? \"Ident\"` makes it an identifier. The original casing stays in `text`."
 ```
 
 ```quiz
 id: rt-maximal-munch
-question: "On the input `>=`, why does the lexer emit one `GtEq` token rather than a `Gt` followed by an `Eq`?"
+question: "On the input `>=`, why does the lexer emit one `GtEq` token instead of a `Gt` followed by an `Eq`?"
 options:
-  - text: "Maximal munch: after consuming `>` it peeks, sees `=`, and takes the longer two-character operator"
+  - text: "Maximal munch, because after consuming `>` it peeks, sees `=` and takes the longer operator of two characters"
     correct: true
-  - "`>` and `=` are the same token type internally"
-  - "The parser later merges adjacent `Gt` and `Eq` tokens"
-  - "It emits `Gt` and `Eq`; `GtEq` does not exist"
-explain: "The recogniser checks the two-character form first: having consumed `>`, it peeks for `=` and, finding it, consumes it and emits `GtEq`. Taking the longest valid token at each point is the maximal-munch rule."
+  - "`>` and `=` are the same token type inside the lexer, because both are comparisons"
+  - "The parser later merges a `Gt` and an `Eq` that sit next to each other, because the lexer emits them separately"
+  - "It emits `Gt` and `Eq`, because `GtEq` does not exist"
+explain: "The reader checks for the form of two characters first. Having consumed `>`, it peeks for `=`, and finding it, consumes it and emits `GtEq`. Taking the longest valid token at each point is the maximal munch rule."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Checking the one-character operator before the two-character one.** Emit `Lt` the instant you see `<` and you can never form `<=`. Always peek for the longer form first, then fall back to the short one.
-- **Lower-casing the token's `text` to match a keyword.** Match case-insensitively, yes, but on a *copy* (`text.toLowerCase()`), and store the original `text`. Overwriting `text` with the lowercased form loses what the user actually wrote, which error messages and round-tripping need.
-- **Treating `''` inside a string as the end.** A doubled quote is an escaped single quote, not a close-then-reopen. Peek after a quote: another quote means "append one `'` and keep going"; anything else means the string is done.
-- **Forgetting to append `EOF`.** Return the tokens without it and the parser has no end marker; the first thing the next module does is read `EOF`, so a lexer that omits it breaks the stage downstream, not itself.
-- **Letting `isAlpha` include digits so identifiers can start with a number.** An identifier starts with a letter or underscore; digits are allowed only after the first character (`isAlphaNumeric`). Start the number reader on a leading digit instead, or `1name` becomes a strange identifier.
+- **Checking the operator of one character before the one of two.** Emit `Lt` the instant that you see `<`, and you can never form `<=`. Always peek for the longer form first, then fall back to the short one.
+- **Lowercasing the `text` of the token to match a keyword.** Match without regard to case, yes, but on a copy, `text.toLowerCase()`, and store the original `text`. Overwriting `text` with the lowercased form loses what the user actually wrote, which error messages need.
+- **Keeping the keywords in a plain object typed `Record<string, TokenType>`.** The object inherits `constructor` and `__proto__` from `Object.prototype`, so those words come back as a function and an object instead of `undefined`, and the type checker cannot see it. Use a `Map` and `get`.
+- **Treating `''` inside a string as the end.** A doubled quote is an escaped quote, not a close followed by an open. Peek after a quote. Another quote means "append one `'` and keep going", and anything else means that the string is done.
+- **Forgetting to append `EOF`.** Return the tokens without it, and the parser has no end marker. The parser of the next module reads `EOF` to know when to stop, so a lexer that leaves it out breaks the next stage, not itself.
+- **Letting an identifier start with a digit.** An identifier starts with a letter or an underscore, and digits are allowed only after the first character, through `isAlphaNumeric`. A leading digit starts the number reader instead, so `1name` lexes as the number `1` followed by the identifier `name`.
 ```
 
 ## Practice
 
 ```task
 id: rt-tokenise-a-query
-title: Tokenise a query and collapse a quoted escape
+title: Tokenize a query and collapse a quoted escape
 goal: |
-  Work in `~/lab/a-lexer/recognise`. Create `lexer.ts` with the full `tokenize`
-  from this lesson (the `TokenType` union, the `Token` interface, the keyword
-  table, and the readers), then write `probe.ts` that imports `tokenize` and
-  prints two lines: first, the token *types* for
-  `SELECT * FROM t WHERE a <= 1` joined by spaces; second, the literal string
-  `escape-ok` if tokenising `'O''Brien'` yields a single `String` token whose
-  text is `O'Brien`, or `escape-bad` otherwise.
+  Work in `~/lab/a-lexer/recognise`. Create `lexer.ts` with the full `tokenize` from this lesson, with the `TokenType` union, the `Token` interface, the table of keywords and the readers. Then write `probe.ts`, which imports `tokenize` and prints two lines. The first line is the token types of `SELECT * FROM t WHERE a <= 1`, joined by spaces. The second line is `escape-ok` when tokenizing `'O''Brien'` gives a first token of type `String` whose text is `O'Brien`, and `escape-bad` otherwise.
 
-  The first line must read
-  `Select Star From Ident Where Ident LtEq Number EOF` and the second must read
-  `escape-ok`.
+  Both checks run `tsx probe.ts`. One prints `ok` when a line is exactly `Select Star From Ident Where Ident LtEq Number EOF`. The other prints `ok` when a line is exactly `escape-ok`.
 setup: |
   mkdir -p /home/learner/lab/a-lexer/recognise
 hints:
   - "The type stream is `tokenize(sql).map((t) => t.type).join(\" \")`."
-  - "Maximal munch gives `a <= 1` the single `LtEq`, so the stream has nine entries including `EOF`."
-  - 'Check the escape with `tok.type === "String" && tok.text === "O\x27Brien"` on the first token.'
+  - "Maximal munch turns the `<=` of `a <= 1` into a single `LtEq`, so the stream has nine entries, counting `EOF`."
+  - 'Check the escape on the first token with `tok.type === "String" && tok.text === "O''Brien"`.'
 checks:
   - name: The token-type stream is exact
     run: 'cd /home/learner/lab/a-lexer/recognise && tsx probe.ts | grep -qx "Select Star From Ident Where Ident LtEq Number EOF" && echo ok'
@@ -338,9 +397,9 @@ solution: |
     column: number
   }
 
-  const KEYWORDS: Record<string, TokenType> = {
-    select: "Select", from: "From", where: "Where", and: "And", or: "Or",
-  }
+  const KEYWORDS = new Map<string, TokenType>([
+    ["select", "Select"], ["from", "From"], ["where", "Where"], ["and", "And"], ["or", "Or"],
+  ])
 
   const isDigit = (c: string): boolean => c >= "0" && c <= "9"
   const isAlpha = (c: string): boolean =>
@@ -377,6 +436,11 @@ solution: |
       if (c === "(") { advance(); push("LParen", "("); continue }
       if (c === ")") { advance(); push("RParen", ")"); continue }
       if (c === "=") { advance(); push("Eq", "="); continue }
+      if (c === "!") {
+        advance()
+        if (peek() === "=") { advance(); push("NotEq", "!="); continue }
+        continue
+      }
       if (c === "<") {
         advance()
         if (peek() === "=") { advance(); push("LtEq", "<="); continue }
@@ -407,7 +471,7 @@ solution: |
       if (isAlpha(c)) {
         while (isAlphaNumeric(peek())) advance()
         const text = src.slice(start, pos)
-        push(KEYWORDS[text.toLowerCase()] ?? "Ident", text); continue
+        push(KEYWORDS.get(text.toLowerCase()) ?? "Ident", text); continue
       }
       advance()
     }
