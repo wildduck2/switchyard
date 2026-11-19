@@ -1,37 +1,40 @@
 ---
 id: extensions-and-specifiers
 title: "Extensions and specifiers"
-summary: "A module specifier under Node's ESM rules must carry a file extension, and the surprising part is which one: you import a `.ts` source with a `.js` extension, because the specifier names the file that will exist at runtime, not the one on disk. This lesson writes specifiers that satisfy the resolver, meets the `TS2835` and `TS5097` errors that police them, and turns on `allowImportingTsExtensions` to write the real `.ts` extension, the mode the native Node runtime now understands."
+summary: "A module specifier under the Node ESM rules must carry a file extension, and the surprising part is which one. You import a `.ts` source with a `.js` extension, because the specifier names the file that will exist at runtime, not the one on disk. This lesson writes specifiers that satisfy the resolver and meets the `TS2835` and `TS5097` errors that police them. Then it turns on `allowImportingTsExtensions` to write the real `.ts` extension, which Node can now run directly."
 minutes: 26
 objectives:
   - "Write a relative ESM import with the `.js` extension that resolves to a `.ts` source"
   - "Explain why the specifier names the output file, not the source file"
   - "Recognize `TS2835` for a missing extension and fix it"
   - "Recognize `TS5097` for a `.ts` extension, and enable `allowImportingTsExtensions`"
-  - "Run a `.ts` file that imports a `.ts` specifier with the native Node runtime"
+  - "Know that `rewriteRelativeImportExtensions` lets an emitting build use `.ts` specifiers"
+  - "Run a `.ts` file that imports a `.ts` specifier with Node directly"
 sources:
-  - title: "TypeScript Handbook: Modules reference (file extensions)"
+  - title: "TypeScript Handbook: File extension substitution"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html#file-extension-substitution
-  - title: "TypeScript: allowImportingTsExtensions"
+  - title: "TSConfig Reference: allowImportingTsExtensions"
     url: https://www.typescriptlang.org/tsconfig/#allowImportingTsExtensions
-  - title: "Node.js: ESM (mandatory file extensions)"
+  - title: "TSConfig Reference: rewriteRelativeImportExtensions"
+    url: https://www.typescriptlang.org/tsconfig/#rewriteRelativeImportExtensions
+  - title: "Node.js: Mandatory file extensions"
     url: https://nodejs.org/api/esm.html#mandatory-file-extensions
 resources:
-  - title: "TypeScript 5.0 release notes"
+  - title: "TypeScript 5.0 Release Notes"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-0.html
     kind: reference
-    note: "Where `allowImportingTsExtensions` arrived, alongside the other bundler-era resolution flags. The reference for writing the real extension."
-  - title: "Node.js: TypeScript support"
+    note: "The release that added `allowImportingTsExtensions`, together with the other resolution flags from the bundler era. It is the reference for writing the real extension."
+  - title: "Node.js: TypeScript"
     url: https://nodejs.org/api/typescript.html
     kind: docs
-    note: "How the native Node runtime runs a `.ts` file by stripping types, and what it accepts in a specifier, the runtime side of the last section."
+    note: "How Node runs a `.ts` file by stripping its types, and what it accepts in a specifier. It is the runtime side of the section on the real `.ts` extension."
 ---
 
 ## The extension names the output, not the source
 
-The last lesson ended on a jarring suggestion: for a source file `util.ts`, Node ESM resolution wants you to import `"./util.js"`. Writing `.js` to reach a `.ts` file looks like a mistake, but it is the rule, and the reason is clean once you see it.
+The last lesson ended on a strange suggestion. For a source file `util.ts`, Node ESM resolution wants you to import `"./util.js"`. Writing `.js` to reach a `.ts` file looks like a mistake, but it is the rule, and the reason is clear once you see it.
 
-A module specifier is a runtime instruction. When your program finally runs, the file beside it will be `util.js`, the JavaScript the compiler emitted. The specifier has to name *that* file, the one that exists when the code executes. TypeScript does not rewrite your import strings during emit (it deliberately leaves them alone), so the string you write is the string Node sees. Therefore you write the output name, `./util.js`, and the compiler performs **extension substitution**: it looks for the `.ts` source that will produce that `.js`, and type-checks against it.
+A module specifier is a runtime instruction. When your program runs, the file beside it will be `util.js`, the JavaScript that the compiler emitted. The specifier has to name that file, the one that exists when the code executes. By default, TypeScript leaves your import strings alone during emit, so the string that you write is the string that Node sees. So you write the output name, `./util.js`, and the compiler performs *extension substitution*. It looks for the `.ts` source that will produce that `.js` and type-checks against it.
 
 Watch it resolve. The `.js` specifier type-checks against the `.ts` source and the program runs:
 
@@ -72,23 +75,23 @@ $ tsx main.ts
 1
 ```
 
-The compiler is silent (it found `util.ts` behind the `./util.js` specifier) and `tsx` runs the program, printing `1`. The `.js` you wrote is the name the emitted module would carry; the `.ts` on disk is what gets type-checked. Leave the extension off entirely and you are back to the previous lesson's `TS2835`, which spells the fix out for you: *Did you mean './util.js'?*
+The commands before `tsc` print nothing. `tsc` is silent too, because it found `util.ts` behind the `./util.js` specifier, and `echo` prints `exit 0`. `tsx` runs the program, which prints `1`, the value of `n`. The `.js` that you wrote is the name that the emitted module would carry, and the `.ts` on disk is what gets type-checked. Leave the extension off, and you are back to `TS2835` from the last lesson, which spells out the fix, `Did you mean './util.js'?`.
 
 ```quiz
 id: es-why-js
 question: "Your source is `util.ts`. Under Node ESM resolution, which specifier imports it?"
 options:
-  - text: "`\"./util.js\"`: the specifier names the emitted file, which is what runs"
+  - text: "`\"./util.js\"`, because the specifier names the emitted file, which is what runs"
     correct: true
-  - "`\"./util\"`: extensions are always optional"
-  - "`\"./util.ts\"`: always use the real source extension"
-  - "`\"./util.mjs\"`: ESM requires `.mjs`"
-explain: "TypeScript does not rewrite import strings on emit, so a specifier must name the runtime file, the emitted `./util.js`. The compiler substitutes the extension to find and type-check the `./util.ts` source behind it."
+  - "`\"./util\"`, because extensions are always optional"
+  - "`\"./util.ts\"`, because you always use the real source extension"
+  - "`\"./util.mjs\"`, because ESM requires `.mjs`"
+explain: "By default, TypeScript does not rewrite import strings on emit, so a specifier must name the runtime file, the emitted `./util.js`. The compiler substitutes the extension to find and type-check the `./util.ts` source behind it."
 ```
 
-## Writing the real extension: allowImportingTsExtensions
+## Writing the real extension with allowImportingTsExtensions
 
-Naming the output file is correct for a build-and-run pipeline, but it reads oddly, and in a project that is only ever type-checked (never emitted), or run by a tool that understands TypeScript directly, you might prefer to write the honest extension, `"./util.ts"`. Try it with no extra configuration and the compiler stops you:
+Naming the output file is correct for a pipeline that builds and then runs, but it reads oddly. In a project that is only type-checked and never emitted, or run by a tool that understands TypeScript directly, you might prefer to write the honest extension, `"./util.ts"`. Try it with no extra configuration, and the compiler stops you:
 
 ```console runnable
 $ cd ~/lab/module-resolution/ext
@@ -102,7 +105,7 @@ $ tsc
 main.ts(1,19): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.
 ```
 
-`TS5097` guards the `.ts` extension because, by default, emitting a `./util.ts` import would produce broken JavaScript. There is no `util.ts` at runtime. The flag that lifts the guard is `allowImportingTsExtensions`, and TypeScript only lets you turn it on when you are **not** emitting, so the broken output can never be produced. Add it alongside `noEmit`:
+The `cat` command prints nothing. The position `(1,19)` points at the string `"./util.ts"`. `TS5097` guards the `.ts` extension, because by default, emitting a `./util.ts` import would produce broken JavaScript, since there is no `util.ts` at runtime. The flag that lifts the guard is `allowImportingTsExtensions`. TypeScript lets you turn it on only when the emit cannot produce that broken output, which means that `noEmit` or `emitDeclarationOnly` is set, or that `rewriteRelativeImportExtensions` rewrites the imports. Without one of those, the config fails with `TS5096`. Add the flag alongside `noEmit`:
 
 ```console runnable
 $ cat > tsconfig.json <<'EOF'
@@ -125,31 +128,59 @@ $ node main.ts
 1
 ```
 
-Now the `.ts` specifier type-checks, and, the payoff, plain `node main.ts` runs it. Recent Node runs a `.ts` file by stripping its types and executing the JavaScript underneath, and it resolves a `./util.ts` specifier natively. So the once-odd-looking `.ts` import is exactly what a type-check-only project checked by `tsc` and run by Node's own TypeScript support wants. Two correct answers, then, for the same import: `.js` when you emit and ship JavaScript, `.ts` when nothing is emitted and a TypeScript-aware runtime runs the source.
+`tsc` prints nothing, and `echo` prints `exit 0`. Now the `.ts` specifier type-checks, and plain `node main.ts` runs it and prints `1`. Node 24 runs a `.ts` file by stripping its types and executing the JavaScript underneath, and it resolves a `./util.ts` specifier natively. So the `.ts` import that looked odd is what a project wants when `tsc` only checks it and Node runs the source with its own TypeScript support.
+
+A project that writes `.ts` specifiers can still emit JavaScript. `rewriteRelativeImportExtensions` tells the compiler to rewrite a relative `./util.ts` into `./util.js` in the output, and it permits the `.ts` specifiers on its own, without `allowImportingTsExtensions`:
+
+```console runnable
+$ cat > tsconfig.json <<'EOF'
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "dist"
+  }
+}
+EOF
+
+$ tsc
+
+$ cat dist/main.js
+import { n } from "./util.js";
+console.log(n);
+
+$ node dist/main.js
+1
+```
+
+`tsc` prints nothing and writes `dist/main.js` and `dist/util.js`. The emitted import names `./util.js`, the file that now sits beside it, so `node dist/main.js` prints `1`. The source still says `./util.ts`. The rewrite applies only to relative specifiers, so a package name or an alias from `paths` is left as written.
+
+That gives three correct ways to write the same import. Write `.js` when you emit and ship JavaScript. Write `.ts` with `allowImportingTsExtensions` when nothing is emitted and Node runs the source. Write `.ts` with `rewriteRelativeImportExtensions` when you want the source extension and still emit JavaScript.
 
 ```quiz
 id: es-allow-ts
-question: "Why does `allowImportingTsExtensions` require `noEmit` (or `emitDeclarationOnly`)?"
+question: "Why does `allowImportingTsExtensions` require `noEmit`, `emitDeclarationOnly` or `rewriteRelativeImportExtensions`?"
 options:
-  - text: "A `.ts` specifier would emit to broken JavaScript, so it is only allowed when nothing is emitted"
+  - text: "A `.ts` specifier left in emitted JavaScript would point at a file that does not exist, because only `.js` files ship"
     correct: true
-  - "It makes type-checking faster"
-  - "`.ts` imports are only valid in declaration files"
-  - "Node cannot run `.ts` files under any circumstances"
-explain: "Emitting a `./util.ts` import would leave a reference to a file that does not exist at runtime. The flag is gated behind no-emit so that the invalid output can never be produced; a TypeScript-aware runtime then resolves the `.ts` specifier."
+  - "Speed, because the flag makes type-checking faster"
+  - "Declaration files, because `.ts` imports are valid only in a `.d.ts`"
+  - "Node, because it cannot run `.ts` files at all"
+explain: "Emitting a `./util.ts` import unchanged would leave a reference to a file that does not exist at runtime. So the flag needs a setting under which that output never appears. Either nothing is emitted, only declarations are emitted, or the compiler rewrites the extension to `.js`. Without one of them, the compiler reports `TS5096`."
 ```
 
-## Directory and index resolution
+## Folder and index resolution
 
-Specifiers also resolve folders. Under the Node modes, importing a directory does **not** automatically find its `index.js` the way the old CommonJS algorithm did. An ESM import of a folder needs the folder's `package.json` to point at an entry, or you name the file directly. Under `bundler` (and classic CommonJS), a bare folder import still falls back to `index`. This is one more way the Node modes are stricter: they ask you to be explicit where a bundler guesses.
+Specifiers can also name folders. Under the Node modes, an ESM import of a folder does not find its `index.js` the way the old CommonJS algorithm did. Node refuses folder imports in ES modules with `ERR_UNSUPPORTED_DIR_IMPORT`, even when the folder has a `package.json` with a `main` field, and the compiler matches it. With a `lib/index.ts` beside it, `import { k } from "./lib"` fails with `TS2834: Relative import paths need explicit file extensions in ECMAScript imports when '--moduleResolution' is 'node16' or 'nodenext'. Consider adding an extension to the import path.` Unlike `TS2835`, this error suggests no file. Name the file yourself, as `./lib/index.js`. Under `bundler`, and in CommonJS files, a bare folder import still falls back to `index`. This is one more way that the Node modes are stricter. They ask you to be explicit where a bundler guesses.
 
-The rule to carry out of this lesson is a single sentence: a module specifier is written for the runtime, so under Node's ESM rules it is explicit, a real extension, `.js` for emitted output or `.ts` for a TypeScript-aware runtime, and a named file rather than a bare directory. [[modules]] covers the import and export syntax these specifiers carry.
+The rule to take from this lesson is that a module specifier is written for the runtime. Under the Node ESM rules, it is explicit. It carries a real extension, `.js` for emitted output or `.ts` for Node running the source, and it names a file rather than a bare folder. [[modules]] covers the import and export syntax that these specifiers carry.
 
 ```mistakes
-- **Writing `./util` and expecting it to resolve under Node ESM.** It raises `TS2835`. Add the extension the runtime needs.
-- **Writing `./util.ts` without `allowImportingTsExtensions`.** `TS5097`. Either switch to `./util.js`, or enable the flag (with `noEmit`).
-- **Turning on `allowImportingTsExtensions` in an emitting build.** The compiler refuses it unless emit is off, because the `.ts` specifier would survive into broken output.
-- **Assuming a folder import finds `index.ts`.** Under the Node modes it does not; name the file or declare the entry in the folder's `package.json`.
+- **Writing `./util` and expecting it to resolve under Node ESM.** It raises `TS2835`. Add the extension that the runtime needs.
+- **Writing `./util.ts` without `allowImportingTsExtensions`.** It raises `TS5097`. Switch to `./util.js`, enable the flag together with `noEmit`, or set `rewriteRelativeImportExtensions`.
+- **Turning on `allowImportingTsExtensions` in a build that emits.** The compiler refuses it with `TS5096`, because the `.ts` specifier would survive into broken output. Turn emit off, emit only declarations, or let `rewriteRelativeImportExtensions` fix the specifiers.
+- **Assuming that a folder import finds `index.ts`.** Under the Node modes, an ES module cannot import a folder, even one with its own `package.json`. Name the file, as in `./lib/index.js`.
 ```
 
 ## Practice
@@ -158,9 +189,9 @@ The rule to carry out of this lesson is a single sentence: a module specifier is
 id: es-js-specifier
 title: Import a .ts source with a .js specifier
 goal: |
-  Work in `~/lab/module-resolution/spec`. Make an ESM project (`package.json` with `"type": "module"`, a `nodenext` `tsconfig.json`). Create `math.ts` exporting `function double(x: number): number` returning `x * 2`, and `main.ts` that imports it with the `.js` specifier `import { double } from "./math.js"` and prints `double(21)`.
+  Work in `~/lab/module-resolution/spec`. Make an ESM project, with a `package.json` that has `"type": "module"` and a `tsconfig.json` that uses `nodenext`. Create a `math.ts` that exports `function double(x: number): number`, which returns `x * 2`. Then create a `main.ts` that imports it with the `.js` specifier, as `import { double } from "./math.js"`, and prints `double(21)`.
 
-  It must type-check and print:
+  One check runs `tsc && echo clean`, which must print `clean`. Another runs `tsx main.ts`, which must print exactly:
 
   ```
   42
@@ -170,7 +201,7 @@ setup: |
 hints:
   - 'The specifier is `"./math.js"` even though the file is `math.ts`.'
   - 'Run it with `tsx main.ts`.'
-  - 'Keep `moduleResolution` and `module` both `nodenext`.'
+  - 'Set both `module` and `moduleResolution` to `nodenext`.'
 checks:
   - name: It type-checks cleanly
     run: 'cd /home/learner/lab/module-resolution/spec && tsc && echo clean'
@@ -208,13 +239,21 @@ solution: |
 id: es-ts-extension
 title: Enable the real .ts extension
 goal: |
-  Still in `~/lab/module-resolution/spec`, prove the two states of the `.ts` extension. First, change `main.ts` to import `"./math.ts"` and confirm `tsc` reports `TS5097`. Then add `"allowImportingTsExtensions": true` to the `tsconfig.json` (it already has `noEmit`) and confirm `tsc` is clean.
+  Work in `~/lab/module-resolution/spec`, which still holds the project from the last task. Prove the two states of the `.ts` extension. First, change `main.ts` to import `"./math.ts"`, and confirm that `tsc` reports `TS5097`. Then add `"allowImportingTsExtensions": true` to the `tsconfig.json`, which already has `noEmit`, and confirm that `tsc` is clean.
+
+  One check runs `tsc && echo clean`, which must print exactly:
+
+  ```
+  clean
+  ```
+
+  Another looks for `allowImportingTsExtensions` in `tsconfig.json`.
 setup: |
   mkdir -p /home/learner/lab/module-resolution/spec
 hints:
-  - 'Without the flag, a `.ts` specifier is `TS5097`.'
-  - '`allowImportingTsExtensions` is only allowed with `noEmit` (or `emitDeclarationOnly`).'
-  - 'Grep the first run for `TS5097`, then re-run after adding the flag.'
+  - 'Without the flag, a `.ts` specifier raises `TS5097`.'
+  - '`allowImportingTsExtensions` needs `noEmit`, `emitDeclarationOnly` or `rewriteRelativeImportExtensions`, and this config already has `noEmit`.'
+  - 'Search the first run for `TS5097` with `grep`, then run `tsc` again after adding the flag.'
 checks:
   - name: With the flag enabled the .ts specifier type-checks
     run: 'cd /home/learner/lab/module-resolution/spec && tsc && echo clean'

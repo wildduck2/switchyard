@@ -1305,11 +1305,11 @@ modules:
   - id: module-resolution
     part: "Engineering a real project"
     title: "Module resolution"
-    outcome: "Understand how TypeScript and the runtime find modules, and configure it right."
+    outcome: "Understand how TypeScript and the runtime find modules, and configure resolution correctly."
     lessons:
       - id: resolution-strategies
         title: "Resolution strategies"
-        objective: "Compare `node16`, `nodenext`, `bundler` and classic resolution."
+        objective: "Compare `nodenext`, `node16` and `bundler` resolution, and know that `classic` is removed."
       - id: extensions-and-specifiers
         title: "Extensions and specifiers"
         objective: "Write import specifiers that satisfy ESM and the resolver."
@@ -1318,10 +1318,10 @@ modules:
         objective: "Resolve through `exports` conditions like `import`, `require` and `types`."
       - id: esm-and-commonjs-interop
         title: "ESM and CommonJS interop"
-        objective: "Bridge ESM and CommonJS, and what `esModuleInterop` does."
+        objective: "Bridge ESM and CommonJS, and know what `esModuleInterop` does."
       - id: paths-vs-real-resolution
         title: "paths versus real resolution"
-        objective: "Know why `paths` needs a bundler or runtime loader to match."
+        objective: "Know why `paths` needs a bundler or a runtime loader to match it."
       - id: debugging-resolution
         title: "Debugging resolution"
         objective: "Diagnose a resolution failure with `--traceResolution`."
