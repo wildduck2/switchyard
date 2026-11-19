@@ -1473,10 +1473,10 @@ modules:
         objective: "Set `files`, `exports`, `types` and the entry points for release."
       - id: shipping-types-correctly
         title: "Shipping types correctly"
-        objective: "Ship types that resolve under every consumer's configuration."
+        objective: "Ship types that resolve under the configuration of every consumer."
       - id: versioning-and-semver
         title: "Versioning and semver"
-        objective: "Version with semver, and what a types change means for it."
+        objective: "Version with semver, and know when a change to the types breaks consumers."
       - id: publishing-and-provenance
         title: "Publishing and provenance"
         objective: "Publish with `npm publish`, `--provenance` and 2FA."

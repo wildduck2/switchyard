@@ -1,14 +1,14 @@
 ---
 id: shipping-types-correctly
 title: "Shipping types correctly"
-summary: "A consumer who installs your package chooses their own `moduleResolution`, and your package has to hand each one a `.d.ts` it can find, or they get `any` and a red squiggle through no fault of their own. This lesson type-checks a real consumer against a local package under `nodenext`, `node16` and `bundler`, shows the error you get when the types are not reachable (`TS7016`), notes that TypeScript 7 removed the old `node10` resolution, and runs `@arethetypeswrong/cli` to audit the published tarball across every consumer at once."
+summary: "A consumer who installs your package chooses their own `moduleResolution`, and your package has to hand each one a `.d.ts` that it can find. Otherwise they get `any` and a red squiggle through no fault of their own. This lesson type-checks a real consumer against a local package under `nodenext`, `node16` and `bundler`, and shows `TS7016`, the error you get when the types are not reachable. It notes that TypeScript 7 removed the old `node10` resolution, and runs `@arethetypeswrong/cli` to audit the published tarball for every kind of consumer at once."
 minutes: 28
 objectives:
-  - "Explain why your package's types must resolve under several `moduleResolution` modes"
+  - "Explain why the types of your package must resolve under several `moduleResolution` modes"
   - "Type-check a consumer against a local package under `nodenext`, `node16` and `bundler`"
-  - "Recognise `TS7016` as 'the compiler could not find your declarations' and fix it"
+  - "Recognize `TS7016` as the compiler failing to find your declarations, and fix it"
   - "Know that TypeScript 7 removed the legacy `node10` resolution"
-  - "Audit a tarball's type resolution with `@arethetypeswrong/cli`"
+  - "Audit how the types in a tarball resolve with `@arethetypeswrong/cli`"
 sources:
   - title: "TypeScript Handbook: Modules (Theory and resolution)"
     url: https://www.typescriptlang.org/docs/handbook/modules/theory.html
@@ -20,22 +20,22 @@ resources:
   - title: "TypeScript Handbook: Choosing compiler options (for libraries)"
     url: https://www.typescriptlang.org/docs/handbook/modules/guides/choosing-compiler-options.html
     kind: docs
-    note: "The official guidance on which module/resolution settings a published library should build with so its types reach the widest set of consumers."
+    note: "The official guidance on which module and resolution settings a published library should build with, so that its types reach the widest set of consumers."
   - title: "TypeScript Handbook: declaration files"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/introduction.html
     kind: reference
-    note: "Background on the `.d.ts` files a consumer resolves through, the output your `types` pointer and `exports` `types` condition must lead to."
+    note: "Background on the `.d.ts` files that a consumer resolves, which are the output that your `types` pointer and the `types` condition in `exports` must lead to."
 ---
 
-## Your types are resolved on someone else's machine
+## Your types resolve on another machine
 
-When you compile your own package, you control every compiler option. When a consumer installs it, they control theirs, and the setting that decides whether they see your types is `moduleResolution`. A modern app uses `nodenext` or `bundler`; a library might use `node16`; an older project might use something else entirely. Each one walks your `package.json` differently to find the `.d.ts` for an import.
+When you compile your own package, you control every compiler option. When a consumer installs it, they control theirs, and the setting that decides whether they see your types is `moduleResolution`. A modern app uses `nodenext` or `bundler`, a library might use `node16` and an older project might use something else entirely. Each one walks your `package.json` differently to find the `.d.ts` for an import.
 
-Shipping types correctly means your package serves a declaration file to **all** of those resolvers. Get it right and the import is fully typed everywhere. Get it wrong and some consumers (but maybe not you, testing with your own config) get `any`, or a hard error, on `import { thing } from "your-package"`. This lesson builds a package once and type-checks a consumer against it under three different resolution modes. ([[module-resolution]] covered how a single project resolves imports; here the same machinery decides whether an *installed* package's types are reachable.)
+Shipping types correctly means that your package serves a declaration file to all of those resolvers. Get it right, and the import is fully typed everywhere. Get it wrong, and some consumers get `any`, or a hard error, on `import { thing } from "your-package"`, even though your own tests with your own config pass. This lesson builds a package once and type-checks a consumer against it under three different resolution modes. [[module-resolution]] covered how a single project resolves imports, and here the same machinery decides whether the types of an installed package are reachable.
 
 ## The resolution matrix
 
-Build the package, make a consumer that imports it, link the two, and type-check the consumer. First the setup and the modern default, `nodenext`:
+Build the package, make a consumer that imports it, link the two and type-check the consumer. Start with the setup and the modern default, `nodenext`.
 
 ```console runnable
 $ mkdir -p ~/lab/publishing-a-package/kit/src ~/lab/publishing-a-package/app/src
@@ -120,7 +120,16 @@ $ tsc -p . && echo resolves
 resolves
 ```
 
-`tsc` printed nothing but `resolves`: no errors, so the consumer found `joinPath` and its `string` return type through the package's `exports` `types` condition. The consumer's own `package.json` says `"type": "module"`, which matters for the next step: under `node16`, an ESM-only package can only be imported by a consumer that is itself ESM. Change only the resolver to `node16` and check again:
+The symbolic link stands in for `npm install`. It puts the package folder at `node_modules/@acme/kit`, where the resolver looks for it. The only output is `resolves`, from the `echo`, which runs only when `tsc` succeeds. So the consumer found `joinPath` and its `string` return type through the `types` condition in the `exports` map of the package.
+
+The `package.json` of the consumer says `"type": "module"`, and that matters for the next step. Under `node16`, a package that ships only ESM can be imported only by a consumer that is itself ESM. Take the `"type"` field out, and `tsc` rejects the import.
+
+```text
+src/app.ts(1,26): error TS1479: The current file is a CommonJS module whose imports will produce 'require' calls; however, the referenced file is an ECMAScript module and cannot be imported with 'require'. Consider writing a dynamic 'import("@acme/kit")' call instead.
+  To convert this file to an ECMAScript module, change its file extension to '.mts', or add the field `"type": "module"` to '/home/learner/lab/publishing-a-package/app/package.json'.
+```
+
+TS1479 points at the module name on line 1. Without `"type": "module"`, `app.ts` is CommonJS, so its import would compile to `require`, and `require` cannot load an ES module. The indented line gives the two fixes. With the field in place, as in the setup above, change only the resolver to `node16`, and check again.
 
 ```console runnable
 $ cd ~/lab/publishing-a-package/app
@@ -142,7 +151,7 @@ $ tsc -p . && echo resolves
 resolves
 ```
 
-And once more with `bundler` resolution (the mode Vite, esbuild and friends emulate), which pairs with `module: esnext`:
+Run it once more with `bundler` resolution, the mode that Vite, esbuild and other bundlers follow, which pairs with `module: esnext`.
 
 ```console runnable
 $ cd ~/lab/publishing-a-package/app
@@ -164,26 +173,25 @@ $ tsc -p . && echo resolves
 resolves
 ```
 
-Three resolvers, three clean type-checks. A package whose `exports` carries a `types` condition pointing at a real `.d.ts` satisfies every modern consumer. That is the target.
+Three resolvers give three clean type-checks. A package whose `exports` carries a `types` condition pointing at a real `.d.ts` satisfies every modern consumer, and that is the target.
 
 ```quiz
 id: stc-why-matrix
-question: "Why test a package's types under more than one `moduleResolution`?"
+question: "Why test the types of a package under more than one `moduleResolution`?"
 options:
-  - text: "A consumer picks their own resolver, and each one walks `package.json` differently to find the `.d.ts`: a package can serve types to one and fail another"
+  - text: "A package can serve types to one resolver and fail another, because each consumer picks their own resolver, and each one walks `package.json` differently to find the `.d.ts`"
     correct: true
-  - "Different resolvers produce different runtime behaviour"
-  - "TypeScript requires every package to declare which resolver it supports"
-  - "It is the only way to measure the package's install size"
-explain: "Resolution happens on the consumer's machine with the consumer's settings. `nodenext`, `node16` and `bundler` each read `exports`, `types` and the file layout differently, so a package that resolves under your config can still fail under theirs. Testing the matrix is how you catch that before they do."
+  - "Different resolvers produce different runtime behavior, because they compile the package again"
+  - "TypeScript requires every package to declare which resolver it supports, because of the `exports` field"
+  - "It is the only way to measure the install size of the package, because resolution reads every file"
+explain: "Resolution happens on the machine of the consumer, with the settings of the consumer. `nodenext`, `node16` and `bundler` each read `exports`, `types` and the file layout differently, so a package that resolves under your config can still fail under theirs. Testing the matrix is how you catch that before they do."
 ```
 
 ## node10 is gone in TypeScript 7
 
-Older setups used `moduleResolution: node` (later renamed `node10`), the classic Node CommonJS algorithm that predates the `exports` field. TypeScript 7 **removed** it. A consumer still carrying it in their config gets a hard error, and a package can no longer rely on that algorithm being available:
+Older setups used `moduleResolution: node`, later renamed `node10`, which is the classic Node algorithm for CommonJS from before the `exports` field existed. TypeScript 7 removed it. Take a consumer that still carries it in this `tsconfig.json`.
 
-```console
-$ cat tsconfig.json
+```json
 {
   "compilerOptions": {
     "module": "commonjs",
@@ -191,31 +199,52 @@ $ cat tsconfig.json
     "noEmit": true
   }
 }
-
-$ tsc -p .
-tsconfig.json(1,66): error TS5108: Option 'moduleResolution=node10' has been removed. Please remove it from your configuration.
 ```
 
-The practical consequence for you as a publisher: target `node16`/`nodenext` and `bundler`, which all understand `exports`. The legacy algorithm that ignored `exports` is no longer something modern TypeScript consumers run.
-
-## When the compiler cannot find your declarations: TS7016
-
-The failure you are guarding against has a specific code. Suppose a package emits its declarations into a separate `types/` folder, ships them, but its `exports` map points only at the runtime JavaScript with no `types` condition and no `.d.ts` beside the `.js`. The compiler resolves the import to a `.js` file, finds no declaration for it, and falls back to `any`. Under `strict` that is an error:
+That consumer gets a hard error.
 
 ```console
 $ tsc -p .
-src/app.ts(1,23): error TS7016: Could not find a declaration file for module '@acme/kitbroken'. 'kitbroken/dist/index.js' implicitly has an 'any' type.
-  Try `npm i --save-dev @types/acme__kitbroken` if it exists or add a new declaration (.d.ts) file containing `declare module '@acme/kitbroken';`
+tsconfig.json(4,25): error TS5108: Option 'moduleResolution=node10' has been removed. Please remove it from your configuration.
 ```
 
-`TS7016` from a package you *know* ships types means one thing: nothing points the compiler at them. The fix is on the publisher's side: add a `types` condition to the `exports` entry (listed first, before `import`/`require`), set the top-level `types` field, or place the `.d.ts` as a sibling of the `.js` with the same base name so the convention finds it. [[the-project-layout]] covers those pointers; the rule here is to verify they actually resolve, which is exactly what the matrix above does.
+Line 4, column 25 is the value `"node10"` in the config, and TS5108 says that the option no longer exists. The old spelling, `"node"`, gives the same message, still naming `node10`, and `"classic"` is removed too, with the same code.
+
+The practical result for you as a publisher is to target `node16`, `nodenext` and `bundler`, which all understand `exports`. Consumers who build with TypeScript 7 no longer run the legacy algorithm that ignored `exports`. Consumers still on TypeScript 5 can, which is why the audit tool later in this lesson still reports a `node10` row.
+
+## When the compiler cannot find your declarations
+
+The failure that you are guarding against has its own code, TS7016. Suppose that a package emits its declarations into a separate `types/` folder and ships them, but its `exports` map points only at the runtime JavaScript. There is no `types` condition, and no `.d.ts` sits beside the `.js`. The compiler resolves the import to a `.js` file, finds no declaration for it and falls back to `any`. Under `strict`, that is an error. The second practice task below sets up exactly this package, `@lib/broken`, and its consumer reports this.
+
+```console
+$ tsc -p .
+src/app.ts(1,21): error TS7016: Could not find a declaration file for module '@lib/broken'. '/home/learner/lab/publishing-a-package/stc-fix/kit/dist/index.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/lib__broken` if it exists or add a new declaration (.d.ts) file containing `declare module '@lib/broken';`
+```
+
+The first line points at the module name in the import and gives the full path of the `.js` file that the import resolved to. That file was found, so the runtime would work, but nothing typed it. The indented line suggests two ways out for a consumer. One is a separate types package from DefinitelyTyped, named with the `@types/scope__name` convention, and the other is a declaration file of their own.
+
+TS7016 from a package that you know ships types means that nothing points the compiler at them. The fix belongs to the publisher, and a package with `exports` has two ways to do it.
+
+- Add a `types` condition to the `exports` entry, listed first, before `import` and `require`.
+- Place the `.d.ts` beside the `.js`, with the same base name, so that the compiler finds it next to the file that `exports` names.
+
+A top-level `types` field is not enough on its own. Once a package has `exports`, `node16`, `nodenext` and `bundler` read only `exports`, and they skip that field. Add `"types": "./types/index.d.ts"` to the top level of `@lib/broken`, and the consumer still gets TS7016, with a different second line.
+
+```text
+  There are types at '/home/learner/lab/publishing-a-package/stc-fix/kit/types/index.d.ts', but this result could not be resolved when respecting package.json "exports". The '@lib/broken' library may need to update its package.json or typings.
+```
+
+The compiler did find the declarations through the top-level field, but `exports` overrides it, so they do not count. The top-level field still helps a consumer on the legacy resolver, which ignores `exports`. [[the-project-layout]] covers those pointers. The rule here is to check that they resolve, which is exactly what the matrix above does.
 
 ## Audit the tarball with are-the-types-wrong
 
-Running `tsc` by hand under three configs is the manual version of a tool built for exactly this: `@arethetypeswrong/cli` (`attw`). It unpacks your tarball and reports how your types resolve from every consumer environment at once. Point it at a packed `.tgz`:
+Running `tsc` by hand under three configs is the manual version of a tool built for this job, `@arethetypeswrong/cli`, whose command is `attw`. It unpacks your tarball and reports how your types resolve for every kind of consumer at once. Pack the kit, then point the tool at the `.tgz`.
 
 ```console
-$ npm pack
+$ cd ~/lab/publishing-a-package/kit
+
+$ npm pack --silent
 acme-kit-1.3.0.tgz
 
 $ npx @arethetypeswrong/cli acme-kit-1.3.0.tgz
@@ -238,16 +267,64 @@ $ npx @arethetypeswrong/cli acme-kit-1.3.0.tgz
 ├───────────────────┼──────────────────────────────┤
 │ bundler           │ 🟢                           │
 └───────────────────┴──────────────────────────────┘
+
+$ echo $?
+1
 ```
 
-Read it honestly. `@acme/kit` is an **ESM-only** package (`type: module`, a single `import` condition). `attw` confirms it is 🟢 for modern ESM consumers and bundlers, and flags the real limits of that choice: a legacy `node10` resolver fails outright, and a CommonJS caller cannot `require()` it (they would need a dynamic `import()`). Those are not bugs in the types; they are the cost of shipping ESM-only, surfaced so you can decide knowingly. If you need CommonJS consumers too, you ship a dual package: add a `require` condition pointing at a CommonJS build with its own `.d.cts`, and `attw` turns those rows green. (`attw` bundles its own TypeScript to analyse the tarball, so its version is independent of the compiler you build with.)
+`npm pack --silent` writes the tarball and prints only its filename, without the report. `npx` downloads the tool the first time, after asking whether to install it. This output is from version 0.18.5, and the version moves.
+
+The tool prints the package name and version, then one paragraph for each kind of problem, each with a link to a page that explains it. The table has one row for each kind of consumer and one column for each entry point, here only `"@acme/kit"`.
+
+- `node10` is a consumer on the legacy resolver. It fails outright, because that algorithm ignores `exports`, and this package has no `main` or top-level `types` to fall back on.
+- `node16 (from CJS)` is a CommonJS file under `node16`. It finds the package, but only through a dynamic `import()`, because `require` cannot load ESM.
+- `node16 (from ESM)` is an ES module under `node16`. It is green, and it gets ESM.
+- `bundler` is a consumer that a bundler resolves for. It is green.
+
+`attw` exits with `1` whenever it reports a problem, which lets it fail a CI job.
+
+Read it honestly. `@acme/kit` ships only ESM, with `type: module` and a single `import` condition. `attw` confirms that it is green for modern ESM consumers and bundlers, and it flags the real limits of that choice, which are the two red and yellow rows. Those are not bugs in the types. They are the cost of shipping only ESM, shown so that you can decide knowingly. If you need CommonJS consumers too, ship a dual package. Add a `require` condition pointing at a CommonJS build with its own `.d.cts`, and those rows turn green.
+
+If shipping only ESM is the plan, say so with `--profile esm-only`.
+
+```console
+$ npx @arethetypeswrong/cli --profile esm-only acme-kit-1.3.0.tgz
+
+@acme/kit v1.3.0
+
+ (ignoring resolutions: 'node10', 'node16-cjs')
+
+(ignored per resolution) 💀 Import failed to resolve to type declarations or JavaScript files. https://github.com/arethetypeswrong/arethetypeswrong.github.io/blob/main/docs/problems/NoResolution.md
+
+(ignored per resolution) ⚠️ A require call resolved to an ESM JavaScript file, which is an error in Node and some bundlers. CommonJS consumers will need to use a dynamic import. https://github.com/arethetypeswrong/arethetypeswrong.github.io/blob/main/docs/problems/CJSResolvesToESM.md
+
+
+┌───────────────────┬────────────────────────────────────────┐
+│                   │ "@acme/kit"                            │
+├───────────────────┼────────────────────────────────────────┤
+│ node16 (from ESM) │ 🟢 (ESM)                               │
+├───────────────────┼────────────────────────────────────────┤
+│ bundler           │ 🟢                                     │
+├───────────────────┼────────────────────────────────────────┤
+│ node10            │ (ignored) 💀 Resolution failed         │
+├───────────────────┼────────────────────────────────────────┤
+│ node16 (from CJS) │ (ignored) ⚠️ ESM (dynamic import only) │
+└───────────────────┴────────────────────────────────────────┘
+
+$ echo $?
+0
+```
+
+The profile names the two kinds of consumer that it ignores, marks their problems and rows as `(ignored)` and moves those rows to the bottom. The exit status is now `0`, so a CI job passes for a package that is meant to ship only ESM, and still fails if a modern consumer breaks. The `--pack .` flag runs `npm pack` for you and deletes the tarball afterwards.
+
+`attw` bundles its own TypeScript to analyze the tarball, which is version 5.6.1-rc in 0.18.5, so its results do not depend on the compiler that you build with. That bundled TypeScript 5 is also why it can still test `node10`.
 
 ```mistakes
-- **Testing types only with your own config.** You might use `bundler`; a consumer uses `node16`. Check the matrix, or run `attw`, instead of assuming your one config speaks for all.
-- **An `exports` map with no `types` condition.** The runtime resolves but the declarations may not. Put a `types` condition first in each `exports` entry.
-- **Carrying `moduleResolution: node10` (or `node`) into TypeScript 7.** It was removed: `TS5108`. Use `node16`, `nodenext`, or `bundler`.
-- **Reading an ESM-only package's `attw` warnings as failures.** 💀 on `node10` and ⚠️ on CommonJS `require` are the expected, honest limits of ESM-only. Ship a dual package only if you actually need those consumers.
-- **Shipping `.d.ts` into a folder nothing maps to.** Declarations the manifest never points at are invisible: the consumer gets `TS7016`.
+- **Testing types only with your own config.** You might use `bundler` while a consumer uses `node16`. Check the matrix, or run `attw`, instead of assuming that your one config speaks for everyone.
+- **An `exports` map with no `types` condition.** The runtime resolves, but the declarations may not. Put a `types` condition first in each `exports` entry.
+- **Carrying `moduleResolution: node10` or `node` into TypeScript 7.** It was removed, and the config fails with `TS5108`. Use `node16`, `nodenext` or `bundler`.
+- **Reading the `attw` warnings for a package that ships only ESM as failures.** A red `node10` row and a yellow CommonJS row are the expected limits of shipping only ESM. Use `--profile esm-only` to say so, and ship a dual package only if you need those consumers.
+- **Shipping `.d.ts` files into a folder that nothing maps to.** Declarations that the manifest never points at are invisible, and the consumer gets `TS7016`.
 ```
 
 ## Practice
@@ -256,16 +333,21 @@ Read it honestly. `@acme/kit` is an **ESM-only** package (`type: module`, a sing
 id: stc-resolve-two-ways
 title: Types that resolve under node16 and bundler
 goal: |
-  Work under `~/lab/publishing-a-package/stc`. Build a package `@lib/greet` in `kit/` whose `src/index.ts` exports `greet(name: string): string`, compiled to `dist` with declarations, and whose `package.json` is `type: module` with an `exports` map carrying a `types` condition. Then make a consumer in `app/` that imports `greet` and links the package into `node_modules/@lib/greet`, and type-check it clean under **both** `node16` and `bundler` resolution.
+  Work under `~/lab/publishing-a-package/stc`.
 
-  The consumer's `package.json` (`"type": "module"`) is already in place: an ESM-only package can only be imported under `node16` by an ESM consumer. The checks run the consumer's `tsc --noEmit` under each resolver; both must pass.
+  - In `kit/`, build a package, `@lib/greet`, whose `src/index.ts` exports `greet(name: string): string`, compiled to `dist` with declarations. Its `package.json` sets `"type": "module"` and has an `exports` map with a `types` condition.
+  - In `app/`, make a consumer whose `src/app.ts` imports `greet`, and link the package into `node_modules/@lib/greet`.
+
+  The `package.json` of the consumer, with `"type": "module"`, is already in place, because under `node16` a package that ships only ESM can be imported only by an ESM consumer.
+
+  One check runs `tsc -p .` in `kit/`, confirms that `dist/index.d.ts` exists, and prints `built`. The other two each write a `tsconfig.json` for the consumer, one with `node16` resolution and one with `bundler` resolution, run `tsc -p .` in `app/` and print `ok` when it finds no errors.
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/stc/kit/src /home/learner/lab/publishing-a-package/stc/app/src
   printf '{\n  "name": "app",\n  "private": true,\n  "type": "module"\n}\n' > /home/learner/lab/publishing-a-package/stc/app/package.json
 hints:
-  - 'Build the kit first so `dist/index.d.ts` exists for the consumer to resolve.'
-  - 'Link it with `ln -sfn` into the consumer''s `node_modules/@lib/greet`.'
-  - 'For bundler resolution the consumer needs `"module": "esnext"` with `"moduleResolution": "bundler"`; for node16, pair `module` and `moduleResolution` as `node16`.'
+  - 'Build the kit first, so that `dist/index.d.ts` exists for the consumer to resolve.'
+  - 'Link it with `ln -sfn` into `node_modules/@lib/greet` inside `app/`.'
+  - 'For bundler resolution, the consumer needs `"module": "esnext"` with `"moduleResolution": "bundler"`. For node16, set both `module` and `moduleResolution` to `node16`.'
 checks:
   - name: The kit builds its declaration
     run: cd /home/learner/lab/publishing-a-package/stc/kit && tsc -p . && test -f dist/index.d.ts && echo built
@@ -317,9 +399,11 @@ solution: |
 id: stc-fix-ts7016
 title: Fix a TS7016 by pointing at the declarations
 goal: |
-  In `~/lab/publishing-a-package/stc-fix`, a package `@lib/broken` is already built. Its declarations are emitted into a separate `types/` folder (via `declarationDir`), it ships them, but its `exports` map names only the `import` condition, so there is no `.d.ts` beside the `.js` and no `types` condition, and the consumer in `app/` gets `TS7016`. Fix the **package** so the consumer resolves the types: add a `types` condition (listed first) to the `exports` entry, pointing at `./types/index.d.ts`. Do not touch the consumer.
+  In `~/lab/publishing-a-package/stc-fix`, a package, `@lib/broken`, is already built in `kit/`. Its `declarationDir` puts its declarations in a separate `types/` folder, and it ships them. But its `exports` map names only the `import` condition, so there is no `.d.ts` beside the `.js` and no `types` condition, and the consumer in `app/` gets `TS7016`.
 
-  The check runs the consumer's `tsc --noEmit`; after your fix it must pass.
+  Fix the package and leave the consumer as it is. Add a `types` condition to the `exports` entry, listed first, pointing at `./types/index.d.ts`.
+
+  One check reads the `exports` entry of the package, and prints `true` when its first key is `types` and its value ends in `.d.ts`. The other runs `tsc -p .` in `app/`, and prints `ok` when it finds no errors.
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/stc-fix/kit/src /home/learner/lab/publishing-a-package/stc-fix/app/src
   cd /home/learner/lab/publishing-a-package/stc-fix/kit
@@ -343,9 +427,9 @@ setup: |
   printf 'import { add } from "@lib/broken"\nconst n: number = add(2, 3)\nconsole.log(n)\n' > src/app.ts
   printf '{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext","noEmit":true,"strict":true,"skipLibCheck":true},"include":["src"]}\n' > tsconfig.json
 hints:
-  - 'The declaration is at `types/index.d.ts`, not beside the `.js`, so the convention cannot find it, only a `types` condition can.'
+  - 'The declaration is at `types/index.d.ts`, not beside the `.js`, so the convention cannot find it. Only a `types` condition can.'
   - 'Add `"types": "./types/index.d.ts"` as the first key of the `exports` `.` entry, before `import`.'
-  - 'Re-run the consumer''s `tsc -p .` to confirm the fix.'
+  - 'Run `tsc -p .` in `app/` again to confirm the fix.'
 checks:
   - name: The exports entry lists a types condition first
     run: cd /home/learner/lab/publishing-a-package/stc-fix/kit && node -e "const e=require('./package.json').exports['.'];const k=Object.keys(e);console.log(k[0]==='types' && e.types.endsWith('.d.ts'))"
