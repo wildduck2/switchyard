@@ -347,5 +347,5 @@ solution: |
   cd ~/lab/publishing-a-package/shipit
   printf 'const k = "scratch"\n' > secret.ts
   npm pack --dry-run
-  # dist/* is listed; secret.ts is not, because files allow-lists only dist
+  # dist/* is listed and secret.ts is not, because files allow-lists only dist
 ```

@@ -402,7 +402,7 @@ practical:
         cat > illegal.ts <<'EOF'
         import { go } from "./door.ts"
 
-        // @ts-expect-error a locked door cannot be opened directly — unlock it first
+        // @ts-expect-error a locked door cannot be opened directly, so unlock it first
         go("locked", "open")
         EOF
         tsx door.ts

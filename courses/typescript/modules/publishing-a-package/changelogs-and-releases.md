@@ -195,7 +195,20 @@ goal: |
   The check reads the frontmatter and the body of the file, and prints `ok` when the frontmatter has `"@acme/widget": minor` and the note is longer than 10 characters.
 setup: |
   mkdir -p /home/learner/lab/publishing-a-package/changes/.changeset
-  printf '{\n  "$schema": "https://unpkg.com/@changesets/config/schema.json",\n  "changelog": "@changesets/cli/changelog",\n  "commit": false,\n  "access": "restricted",\n  "baseBranch": "main"\n}\n' > /home/learner/lab/publishing-a-package/changes/.changeset/config.json
+  cat > /home/learner/lab/publishing-a-package/changes/.changeset/config.json <<'EOF'
+  {
+    "$schema": "https://unpkg.com/@changesets/config@4.0.1/schema.json",
+    "baseBranch": "main",
+    "access": "restricted",
+    "format": "auto",
+    "changelog": "@changesets/cli/changelog",
+    "commit": false,
+    "ignore": [],
+    "fixed": [],
+    "linked": [],
+    "updateInternalDependencies": "patch"
+  }
+  EOF
 hints:
   - 'The file is Markdown, with a frontmatter block between two `---` lines, then the note.'
   - 'The frontmatter line is `"@acme/widget": minor`, with the package name in quotes.'

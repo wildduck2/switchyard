@@ -21,8 +21,8 @@ resources:
     url: https://zod.dev/
     kind: reference
     note: "The library that this lesson validates with. `z.object`, `z.string` and `z.number` are the building blocks, and `.parse` and `.safeParse` run the check."
-  - title: "Zod: parse walkthrough"
-    url: https://zod.dev/?id=parse
+  - title: "Zod: parsing data"
+    url: https://zod.dev/basics#parsing-data
     kind: docs
     note: "How `parse` returns a typed copy on success and throws a `ZodError` on failure, and how inferred types follow from the schema."
 ---
