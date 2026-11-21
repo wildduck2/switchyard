@@ -1,11 +1,11 @@
 ---
 id: deadlocks
 title: Deadlocks
-summary: "Reproduce a deadlock by taking two locks in opposite orders on two threads, watch it hang under a bounded timeout, and prevent it for good by always locking in one fixed order."
+summary: "Reproduce a deadlock by taking two locks in opposite orders on two threads, catch the hang with a bounded timeout, read the cycle from gdb, and prevent it for good by always locking in one fixed order."
 minutes: 18
 objectives:
   - Reproduce a deadlock from two threads taking two locks in opposite orders
-  - Recognize the hang, and bound it with a timeout instead of waiting forever
+  - Bound the hang with a timeout, and read the cycle from a debugger attached to the stuck process
   - Prevent it by imposing a single global lock order on all threads
 sources:
   - title: "man 3 pthread_mutex_lock"
@@ -22,20 +22,23 @@ resources:
 ---
 
 A transfer between two accounts has to hold both their locks at once, so no one sees money
-leave one account before it lands in the other. One thread moves money from account A to B;
-another moves it from B to A. The first locks A then B; the second, following the same
+leave one account before it lands in the other. One thread moves money from account A to B,
+and another moves it from B to A. The first locks A then B, and the second, following the same
 "lock the source, then the destination" rule, locks B then A. Now picture both getting their
-first lock and reaching for the second. Thread one holds A and waits for B; thread two holds
-B and waits for A. Neither will ever let go. That is a **deadlock**: a cycle of threads each
-waiting for a lock another holds, and it is the second great hazard of locking, after the
-data race.
+first lock and reaching for the second. Thread one holds A and waits for B, and thread two
+holds B and waits for A. Neither will ever let go. That is a *deadlock*, a cycle of threads
+each waiting for a lock another holds, and it is the second great hazard of locking, after
+the data race.
 
 ## Reproduce it
 
-Here are the two threads, each running many transfers in opposite directions, locking
+In `deadlock.c`, two threads each run many transfers in opposite directions, locking
 whichever account is the source first:
 
 ```c
+#include <pthread.h>
+#include <stdio.h>
+
 struct account { pthread_mutex_t m; long balance; };
 static struct account a = { PTHREAD_MUTEX_INITIALIZER, 1000 };
 static struct account b = { PTHREAD_MUTEX_INITIALIZER, 1000 };
@@ -59,11 +62,21 @@ static void *b_to_a(void *arg) {
     for (int i = 0; i < 100000; i++) transfer(&b, &a, 1);   /* locks b, then a */
     return NULL;
 }
+
+int main(void) {
+    pthread_t t1, t2;
+    pthread_create(&t1, NULL, a_to_b, NULL);
+    pthread_create(&t2, NULL, b_to_a, NULL);
+    pthread_join(t1, NULL);
+    pthread_join(t2, NULL);
+    printf("done: a=%ld b=%ld\n", a.balance, b.balance);
+    return 0;
+}
 ```
 
-With `main` starting both and joining them, the program does not finish. We never wait
-forever to find that out: `timeout` kills it after a few seconds, and an exit status of 124
-is "the timeout fired", the signature of a hang:
+The program never reaches its `printf`. There is no need to wait forever to find that out.
+`timeout` kills it after a few seconds, and an exit status of 124 means the timeout fired, the
+signature of a hang:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra deadlock.c -o deadlock -lpthread
@@ -75,23 +88,90 @@ $ echo "exit $?"
 exit 124
 ```
 
-It does not deadlock on the first transfer, but it does not need to: across a hundred
-thousand rounds, the two threads eventually interleave so that each grabs its first lock
-before the other grabs its second, and then they are stuck. A deadlock that happens one time
-in ten thousand is still a deadlock, and in production it is the 3 a.m. hang that a restart
-"fixes" until the next time. (You cannot attach a debugger to inspect it here: the sandbox
-blocks `ptrace` attach, which is why we reproduce the hang under a bounded `timeout` rather
-than poking at a stuck process.)
+It does not deadlock on the first transfer, and it does not need to. Across a hundred thousand
+rounds, the two threads eventually interleave so that each grabs its first lock before the
+other grabs its second, and then they are stuck. A deadlock that happens one time in ten
+thousand is still a deadlock, and in production it is the 3 a.m. hang that a restart "fixes"
+until the next time. Timing decides everything. `taskset -c 0` pins the program to one CPU,
+and `-c 0` names CPU 0:
+
+```console
+$ taskset -c 0 ./deadlock
+done: a=1000 b=1000
+```
+
+On one CPU the two threads take turns, and each usually runs its whole loop inside its time
+slice, so their transfers rarely overlap. Pinned, the program finished 20 runs out of 20, and
+on all four CPUs it hung 30 runs out of 30. The bug is the same in both. A run that finishes
+proves nothing about a lock order.
+
+A hung process is still alive, so you can attach a debugger and ask each thread where it is
+waiting. Build with `-g` so the frames carry line numbers, start the program in the
+background, and give gdb its process ID with `-p`. `thread apply all bt` prints every
+thread's stack, and `-batch` makes gdb detach and exit afterwards:
+
+```console
+$ gcc -std=c23 -g -Wall -Wextra deadlock.c -o deadlock -lpthread
+$ ./deadlock & sleep 1; gdb -q -batch -p $! -ex 'thread apply all bt'
+[New LWP 54272]
+[New LWP 54271]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+__syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/aarch64/syscall_cancel.S:50
+
+warning: 50	../sysdeps/unix/sysv/linux/aarch64/syscall_cancel.S: No such file or directory
+
+Thread 3 (Thread 0xffffbc9ff1a0 (LWP 54271) "deadlock"):
+#0  futex_wait (futex_word=0xaaaaaf8d0048 <b>, expected=2, private=0) at ../sysdeps/nptl/futex-internal.h:126
+#1  __GI___lll_lock_wait (futex=futex@entry=0xaaaaaf8d0048 <b>, private=private@entry=0) at ./nptl/lowlevellock.c:49
+#2  0x0000ffffbca8f7d8 [PAC] in lll_mutex_lock_optimized (mutex=0xaaaaaf8d0048 <b>) at ./nptl/pthread_mutex_lock.c:48
+#3  ___pthread_mutex_lock (mutex=0xaaaaaf8d0048 <b>) at ./nptl/pthread_mutex_lock.c:87
+#4  0x0000aaaaaf8b09cc [PAC] in transfer (first=0xaaaaaf8d0010 <a>, second=0xaaaaaf8d0048 <b>, amount=1) at deadlock.c:10
+#5  0x0000aaaaaf8b0a44 in a_to_b (arg=0x0) at deadlock.c:19
+…
+
+Thread 2 (Thread 0xffffbc1ef1a0 (LWP 54272) "deadlock"):
+#0  futex_wait (futex_word=0xaaaaaf8d0010 <a>, expected=2, private=0) at ../sysdeps/nptl/futex-internal.h:126
+#1  __GI___lll_lock_wait (futex=futex@entry=0xaaaaaf8d0010 <a>, private=private@entry=0) at ./nptl/lowlevellock.c:49
+#2  0x0000ffffbca8f7d8 [PAC] in lll_mutex_lock_optimized (mutex=0xaaaaaf8d0010 <a>) at ./nptl/pthread_mutex_lock.c:48
+#3  ___pthread_mutex_lock (mutex=0xaaaaaf8d0010 <a>) at ./nptl/pthread_mutex_lock.c:87
+#4  0x0000aaaaaf8b09cc [PAC] in transfer (first=0xaaaaaf8d0048 <b>, second=0xaaaaaf8d0010 <a>, amount=1) at deadlock.c:10
+#5  0x0000aaaaaf8b0a9c in b_to_a (arg=0x0) at deadlock.c:24
+…
+
+Thread 1 (Thread 0xffffbcc0df40 (LWP 54269) "deadlock"):
+#0  __syscall_cancel_arch () at ../sysdeps/unix/sysv/linux/aarch64/syscall_cancel.S:50
+…
+#6  0x0000aaaaaf8b0b2c [PAC] in main () at deadlock.c:32
+[Inferior 1 (process 54269) detached]
+$ kill $!
+```
+
+The cut lines are the two thread start frames under each worker and the five futex frames
+inside `pthread_join` under `main`. Read the two workers side by side. Thread 3 is in
+`a_to_b`, inside `transfer(first=<a>, second=<b>)`, stuck at line 10, the lock of `second`,
+waiting on the mutex at `<b>`. Thread 2 is in `b_to_a`, inside `transfer(first=<b>,
+second=<a>)`, stuck at the same line, waiting on `<a>`. Each holds the lock the other wants,
+which is the cycle, named in the debugger's own words. `main` is at line 32, waiting in
+`pthread_join` for a thread that will never end. `futex_wait` is the kernel call a blocked
+glibc mutex sleeps in. The addresses change on every run, and `[PAC]` marks a return address
+signed by Arm's pointer authentication, which this Arm machine uses and an x86-64 one does
+not.
 
 ## Prevent it with a lock order
 
-The cycle needs two threads to take the same two locks in opposite orders. Remove that and
-the cycle cannot form. The fix is a rule every thread obeys: **always acquire locks in one
-fixed global order**, regardless of what the operation is doing. Order the accounts by a
-stable key (here an `id`), and always lock the lower id first:
+The cycle needs two threads to take the same two locks in opposite orders. Remove that, and
+the cycle cannot form. The fix is a rule every thread obeys, to always acquire locks in one
+fixed global order, regardless of what the operation is doing. Order the accounts by a stable
+key, here an `id`, and always lock the lower ID first, as `ordered.c` does:
 
 ```c
+#include <pthread.h>
+#include <stdio.h>
+
 struct account { int id; pthread_mutex_t m; long balance; };
+static struct account a = { 0, PTHREAD_MUTEX_INITIALIZER, 1000 };
+static struct account b = { 1, PTHREAD_MUTEX_INITIALIZER, 1000 };
 
 static void transfer(struct account *from, struct account *to, long amount) {
     struct account *first  = from->id < to->id ? from : to;   /* lower id first, always */
@@ -102,6 +182,27 @@ static void transfer(struct account *from, struct account *to, long amount) {
     to->balance   += amount;
     pthread_mutex_unlock(&second->m);
     pthread_mutex_unlock(&first->m);
+}
+
+static void *a_to_b(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 100000; i++) transfer(&a, &b, 1);
+    return NULL;
+}
+static void *b_to_a(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 100000; i++) transfer(&b, &a, 1);
+    return NULL;
+}
+
+int main(void) {
+    pthread_t t1, t2;
+    pthread_create(&t1, NULL, a_to_b, NULL);
+    pthread_create(&t2, NULL, b_to_a, NULL);
+    pthread_join(t1, NULL);
+    pthread_join(t2, NULL);
+    printf("done: a=%ld b=%ld\n", a.balance, b.balance);
+    return 0;
 }
 ```
 
@@ -114,16 +215,16 @@ exit 0
 ```
 
 Now both directions lock account 0 before account 1, so two threads can never hold one and
-reach for the other in a cycle: whichever thread gets account 0 first will get account 1 too,
+reach for the other in a cycle. Whichever thread gets account 0 first will get account 1 too,
 and the other waits for account 0 at the very start, holding nothing. The program finishes
-every time, and the two balances still sum to 2000, because the transfer is still atomic
-under the two locks. The direction of the transfer and the order the locks are taken are now
-two separate things, which is the whole trick.
+every time, and both balances end at 1000, because each thread moved 100000 units the other
+moved back, and the transfer is still atomic under the two locks. The direction of the
+transfer and the order the locks are taken are now two separate things, and that separation
+is the fix.
 
-When a single order is genuinely impossible, the fallback is
-`pthread_mutex_trylock`: take the first lock, *try* the second, and if the try fails, drop
-the first and start over. A fixed order is simpler and has no retry loop, so prefer it
-whenever the locks can be ranked.
+When no single order is possible, the fallback is `pthread_mutex_trylock`. Take the first
+lock, try the second, and if the try fails, drop the first and start over. A fixed order is
+simpler and has no retry loop, so prefer it whenever the locks can be ranked.
 
 ```quiz
 id: deadlock-cycle
@@ -131,13 +232,13 @@ question: What combination is required for this two-lock deadlock to occur?
 options:
   - text: Two threads take the same two locks in opposite orders, so each ends up holding one and waiting for the other.
     correct: true
-    why: That circular wait is the deadlock; break the opposite ordering and the cycle cannot form.
-  - text: One thread forgets to unlock a mutex.
-    why: That is a different bug; here every lock is released, but two threads wait on each other first.
+    why: That circular wait is the deadlock. Break the opposite ordering and the cycle cannot form.
+  - text: One thread never releases a mutex it took.
+    why: That is a different bug. Here every lock is released, but two threads wait on each other first.
   - text: Too many threads contend for a single mutex.
-    why: Heavy contention on one lock is slow, not a deadlock; a deadlock needs a cycle over at least two locks.
+    why: Heavy contention on one lock is slow, not a deadlock, and a deadlock needs a cycle over at least two locks.
   - text: A mutex is locked twice by the same thread.
-    why: That is self-deadlock with a non-recursive mutex, a separate case; here two threads and two locks form the cycle.
+    why: That is self-deadlock with a non-recursive mutex, a separate case. Here two threads and two locks form the cycle.
 explain: "A circular wait over two locks taken in opposite orders is the deadlock. A single global lock order removes the opposite ordering and so the cycle."
 ```
 
@@ -145,16 +246,16 @@ explain: "A circular wait over two locks taken in opposite orders is the deadloc
 id: timeout-124
 question: "A program that may hang is run as `timeout 3 ./prog`, and `echo $?` prints 124. What does that mean?"
 options:
-  - text: The program did not finish within 3 seconds, so timeout killed it; 124 is timeout's "the limit fired" status.
+  - text: The program did not finish within 3 seconds, so timeout killed it, and 124 is the status timeout uses for that.
     correct: true
     why: timeout returns 124 when it has to terminate the command for exceeding the limit.
   - text: The program exited normally with status 124.
-    why: 124 is timeout's own signal that it killed the command, not the program's chosen exit code.
+    why: timeout passes a finished program's own status through, but a program that may hang and shows 124 almost always ran out of time. 124 is the status timeout reserves for its own kill.
   - text: The program crashed with a segmentation fault.
-    why: A fatal signal shows as 128+signal (139 for SIGSEGV); 124 specifically means the timeout fired.
+    why: timeout passes a crash through as 128 plus the signal, 139 for SIGSEGV, and 124 means the timeout fired.
   - text: The compile failed.
-    why: Compilation already succeeded; 124 is a run-time timeout, used here to bound a suspected hang.
-explain: "Bounding a possible hang with timeout turns 'waits forever' into a clear failure (exit 124) a check can detect."
+    why: Compilation already succeeded, and 124 is a run-time timeout, used here to bound a suspected hang.
+explain: "Bounding a possible hang with timeout turns 'waits forever' into a clear failure, exit 124, that a check can detect."
 ```
 
 ## Build it yourself
@@ -165,15 +266,15 @@ title: Stop the transfer from deadlocking
 goal: |
   In `~/lab/threads-and-synchronization/bank`, fix `transfer()` in `bank.c`. `bank_stress`
   sets two accounts to 1000 each and runs many 1-unit transfers from account 0 to 1 on one
-  thread and from 1 to 0 on another, at the same time, then returns the total balance (which
-  must be 2000). The starter locks the source account first and the destination second, so
-  the two directions take the locks in opposite orders and the program deadlocks: the check
-  hangs instead of finishing. Make every transfer take the two locks in the same fixed order,
-  so it can never deadlock and always returns 2000.
+  thread and from 1 to 0 on another, at the same time, then returns the total balance, which
+  must be 2000. The starter locks the source account first and the destination second, so
+  the two directions take the locks in opposite orders and the program deadlocks, and the
+  check hangs instead of finishing. Make every transfer take the two locks in the same fixed
+  order, so it can never deadlock and always returns 2000.
 hints:
-  - "Order the accounts by their `id` and always lock the lower id first, whichever way the money is moving."
+  - "Order the accounts by their `id` and always lock the lower ID first, whichever way the money is moving."
   - "Pick `first` and `second` with `from->id < to->id ? ... : ...`, lock `first` then `second`, and keep the balance updates on `from` and `to` as they are."
-  - "The transfer direction and the lock order are independent: do not tie the lock order to which account is the source."
+  - "The transfer direction and the lock order are independent, so do not tie the lock order to which account is the source."
 folder: /home/learner/lab/threads-and-synchronization/bank
 setup: |
   mkdir -p /home/learner/lab/threads-and-synchronization/bank
@@ -291,7 +392,7 @@ solution: |
 ```
 
 ````mistakes
-A tempting "fix" is to shrink the window by unlocking the first lock before taking the
+A tempting "fix" is to shrink the window by releasing the first lock before taking the
 second:
 
 ```c
@@ -303,9 +404,9 @@ second->balance += amount;
 pthread_mutex_unlock(&second->m);
 ```
 
-It cannot deadlock, but it is wrong: between the two critical sections the money has left one
+It cannot deadlock, but it is wrong. Between the two critical sections the money has left one
 account and not yet reached the other, so another thread can observe a total that is short by
-`amount`. The operation needs both locks held *at once* to stay atomic. The real fix keeps
-both locks but imposes one global order on them, so the transfer is both atomic and
+`amount`. The operation needs both locks held at once to stay atomic. The real fix keeps both
+locks but imposes one global order on them, so the transfer is both atomic and
 deadlock-free.
 ````

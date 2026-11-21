@@ -21,20 +21,21 @@ resources:
     note: The C11 <threads.h> equivalent of pthread_once, for contrast.
 ---
 
-Two threads reach a lazily-built lookup table at the same moment and both decide to build it.
-A plain `if (!ready) { build(); ready = 1; }` races: both can see `ready` as false, and the
-table is built twice, or read while half-built. And sometimes you want the opposite of
-sharing: a variable each thread owns privately, like a per-thread error code or scratch
-buffer, with no lock because no one else can touch it. pthreads has a primitive for each.
-**`pthread_once`** runs an initializer exactly once across all threads, and **`thread_local`**
-gives every thread its own independent copy of a variable.
+Two threads reach a lazily built lookup table at the same moment, and both decide to build it.
+A plain `if (!ready) { build(); ready = 1; }` races, because both can see `ready` as false, and
+the table is built twice, or read while half-built. And sometimes you want the opposite of
+sharing, a variable each thread owns privately, like a per-thread error code or scratch
+buffer, with no lock because no one else can touch it. There is a primitive for each.
+`pthread_once` runs an initializer exactly once across all threads, and `thread_local` gives
+every thread its own independent copy of a variable.
 
 ## pthread_once: run it exactly once
 
 Declare a `pthread_once_t` initialized to `PTHREAD_ONCE_INIT`, and call
 `pthread_once(&flag, init_fn)` from any thread that needs the initialization done. The first
-thread to arrive runs `init_fn`; every other thread blocks until that run finishes, then
-returns without running it again. After any call returns, the initialization is complete.
+thread to arrive runs `init_fn`, and every other thread blocks until that run finishes, then
+returns without running it again. After any call returns, the initialization is complete. This
+is `once.c`:
 
 ```c
 #include <stdio.h>
@@ -74,33 +75,46 @@ $ ./once
 builds = 1, table[16] = 256
 ```
 
-Eight threads call `pthread_once`, and `builds` is `1`: the initializer ran exactly once.
-Because `pthread_once` guarantees a single run with no concurrent callers inside `init_fn`,
-the `builds++` line needs no lock, and neither does the table fill. This is the right tool
-for lazy, thread-safe, one-time setup, and it is clearer and safer than a hand-rolled flag.
-The C11 `<threads.h>` spelling is `call_once` with a `once_flag`; same idea, different names.
+Eight threads call `pthread_once`, and `builds` is `1`, so the initializer ran exactly once.
+Because `pthread_once` guarantees a single run with no concurrent callers inside `init_fn`, the
+`builds++` line needs no lock, and neither does the table fill. This is the right tool for
+lazy, thread-safe, one-time setup, and it is clearer and safer than a hand-rolled flag. The C11
+`<threads.h>` spelling is `call_once` with a `once_flag`, the same idea with different names.
 
 ## thread_local: a private copy per thread
 
-Mark a variable **`thread_local`** (the C23 keyword, from `<threads.h>`; the older spelling
-is `_Thread_local`) and each thread gets its own independent instance, created when the
-thread starts and destroyed when it ends. No two threads share it, so no lock is ever needed
-to touch it.
+Mark a variable `thread_local`, and each thread gets its own independent instance, created
+when the thread starts and gone when it ends. In C23 `thread_local` is a keyword and needs no
+header. C11 spelled it `_Thread_local`, with `thread_local` as a macro from `<threads.h>`, so
+under `-std=c17` this file fails to compile until you include that header. No two threads
+share the variable, so no lock is ever needed to touch it. `tls.c` gives each thread a
+different amount of work:
 
 ```c
 #include <stdio.h>
 #include <pthread.h>
-#include <threads.h>      /* C23 spelling: thread_local */
 
 #define NT 4
 
-static thread_local long calls = 0;    /* one independent copy per thread */
+static thread_local long calls = 0;    /* one independent copy per thread, a C23 keyword */
 
 static void *worker(void *arg) {
     int id = *(int *)arg;
     for (int i = 0; i < 1000 + id; i++) calls++;   /* only this thread's copy moves */
     printf("thread %d saw calls = %ld\n", id, calls);
     return NULL;
+}
+
+int main(void) {
+    pthread_t th[NT];
+    int ids[NT];
+    for (int t = 0; t < NT; t++) {
+        ids[t] = t;
+        pthread_create(&th[t], NULL, worker, &ids[t]);
+    }
+    for (int t = 0; t < NT; t++) pthread_join(th[t], NULL);
+    printf("main's own copy: calls = %ld\n", calls);
+    return 0;
 }
 ```
 
@@ -109,40 +123,42 @@ $ gcc -std=c23 -Wall -Wextra tls.c -o tls -lpthread
 $ ./tls
 thread 0 saw calls = 1000
 thread 3 saw calls = 1003
-thread 1 saw calls = 1001
 thread 2 saw calls = 1002
+thread 1 saw calls = 1001
+main's own copy: calls = 0
 ```
 
-Each thread incremented `calls` a different number of times, and each saw only its own copy:
-thread 2 ends at 1002 whatever the others did. (The lines print in whatever order the threads
-reach the `printf`, so the order varies between runs; the values do not.) A shared
-`static long calls` here would be a data race needing a mutex; `thread_local` sidesteps the
-sharing entirely. Use it for state that is naturally per-thread: a cached errno-like code, a
-reusable buffer, a random-number-generator seed.
+Each thread incremented `calls` a different number of times, and each saw only its own copy,
+so thread 2 ends at 1002 whatever the others did, and `main`, which never touched its copy,
+still sees 0. The lines print in whatever order the threads reach the `printf`, so the order
+varies between runs, but the values do not. A shared `static long calls` here would be a data
+race needing a mutex, and `thread_local` sidesteps the sharing entirely. Use it for state that
+is naturally per-thread, such as an error code like `errno`, which glibc itself keeps per
+thread, a reusable buffer, or a random-number-generator seed.
 
 ```note When thread_local is not enough
-`thread_local` wants a type known at compile time and runs no cleanup you control. When you
-need per-thread storage created at run time, or a **destructor** to run on each thread's own
-value when that thread exits (to free a buffer, close a handle), use a **key**:
-`pthread_key_create(&key, destructor)` once, then `pthread_setspecific(key, ptr)` and
-`pthread_getspecific(key)` per thread. The destructor runs for every thread that set a
-non-null value, as the thread ends.
+A `thread_local` variable has a fixed type and a constant initializer, and C runs no cleanup
+you control when the thread ends. When you need per-thread storage created at run time, or a
+*destructor* to run on each thread's own value when that thread exits, to free a buffer or
+close a handle, use a *key*. Call `pthread_key_create(&key, destructor)` once, then
+`pthread_setspecific(key, ptr)` and `pthread_getspecific(key)` per thread. The destructor runs
+for every thread that set a non-null value, as the thread ends.
 ```
 
 ```quiz
 id: once-runs-once
 question: Eight threads each call `pthread_once(&flag, init)` on the same flag. How many times does `init` run?
 options:
-  - text: Exactly once; the first thread runs it while the others wait, and after that every call returns without running it.
+  - text: Exactly once. The first thread runs it while the others wait, and after that every call returns without running it.
     correct: true
-    why: "That is pthread_once's contract: one run, no concurrent callers inside init, all later calls skip it."
+    why: That is pthread_once's contract, one run, no concurrent callers inside init, and all later calls skip it.
   - text: Eight times, once per thread.
-    why: The whole point of pthread_once is that init runs a single time regardless of how many threads call it.
+    why: pthread_once exists so that init runs a single time regardless of how many threads call it.
   - text: Once per thread that wins a race, so usually one or two times.
-    why: There is no race; pthread_once serializes the callers and guarantees exactly one run.
+    why: There is no race. pthread_once serializes the callers and guarantees exactly one run.
   - text: Zero times unless you also lock a mutex around it.
-    why: pthread_once needs no external lock; it does the synchronization itself.
-explain: "pthread_once is the correct tool for one-time lazy init: a single run, safely, without a hand-written flag that can race."
+    why: pthread_once needs no external lock, because it does the synchronization itself.
+explain: "pthread_once is the correct tool for one-time lazy init, a single run, done safely, without a hand-written flag that can race."
 ```
 
 ```quiz
@@ -151,13 +167,13 @@ question: A variable is declared `static thread_local long calls = 0;` and four 
 options:
   - text: Each thread has its own copy, so the increments never race and need no lock.
     correct: true
-    why: thread_local gives every thread an independent instance; no sharing means no data race.
+    why: thread_local gives every thread an independent instance, and no sharing means no data race.
   - text: All four threads share one `calls`, so the increments race unless locked.
-    why: That describes a plain static; thread_local gives each thread a separate copy.
-  - text: Only the main thread gets a copy; the others see 0.
+    why: That describes a plain static, and thread_local gives each thread a separate copy.
+  - text: Only the main thread gets a copy, and the others see 0.
     why: Every thread, including ones created later, gets its own initialized copy.
   - text: The copies are shared but the compiler inserts a lock automatically.
-    why: There is no shared object and no inserted lock; the copies are genuinely separate.
+    why: There is no shared object and no inserted lock. The copies are separate.
 explain: "thread_local turns a would-be shared variable into one-per-thread storage, which removes the race instead of guarding it."
 ```
 
@@ -175,7 +191,7 @@ goal: |
 hints:
   - "Declare a `static pthread_once_t once = PTHREAD_ONCE_INIT;` and call `pthread_once(&once, build_table)` at the top of `square_of`, in place of the direct `build_table()` call."
   - "`pthread_once` runs the initializer for the first caller and makes every other caller wait and then skip it, so `builds++` runs once with no lock."
-  - "Do not add a mutex; pthread_once already does the synchronization."
+  - "Do not add a mutex, because pthread_once already does the synchronization."
 folder: /home/learner/lab/threads-and-synchronization/once
 setup: |
   mkdir -p /home/learner/lab/threads-and-synchronization/once
@@ -275,7 +291,7 @@ int square_of(int i) {
 
 Two threads can both read `ready` as `0` before either sets it, so the table is built twice,
 or one thread reads it while the other is still filling it. Adding a mutex around the whole
-check would fix it but costs a lock on every call forever. `pthread_once` is exactly this
-pattern done right, with the fast path lock-free after the first run. Reach for it instead of
-writing the flag yourself.
+check would fix it, but it costs a lock on every call forever. `pthread_once` is exactly this
+pattern done right, and in glibc the fast path after the first run is a single atomic check
+with no lock. Reach for it instead of writing the flag yourself.
 ````
