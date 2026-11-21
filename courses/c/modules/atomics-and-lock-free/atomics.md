@@ -25,13 +25,13 @@ Four worker threads each count the packets they classify and add them to one sha
 [[threads-and-synchronization]] fixed that with a mutex: correct, but every increment takes a
 lock, and a thread that holds the lock and gets descheduled stops all the others. For a single
 number there is something cheaper. The processor can add to memory as one indivisible step, and
-C11 gives you a way to ask for it: **atomics**. This module is about what atomics guarantee, what
+C11 gives you a way to ask for it, *atomics*. This module is about what atomics guarantee, what
 they cost, and the data structures you can build when you trust them.
 
 ## The race, once more
 
-Here is the failure first, so the fix has something to fix. Four threads each add 1 to one `long`
-a million times.
+Here is the failure first, so the fix has something to fix. In `race.c`, four threads each add 1
+to one `long` a million times.
 
 ```c
 #include <stdio.h>
@@ -68,19 +68,19 @@ hits = 1736774 (expected 4000000)
 ```
 
 More than half the increments vanished, and the answer changes every run. `hits++` is three
-steps (load, add, store) and two threads can both load the same value, both add one, and both
-store the same result: one increment is lost. In C this is also **undefined behavior**: two
-threads touching one object, at least one writing, with no synchronization is a **data race**,
-and the standard gives a program with a data race no meaning at all.
+steps, a load, an add and a store, and two threads can both load the same value, both add one,
+and both store the same result, so one increment is lost. In C this is also undefined behavior.
+Two threads touching one object, at least one writing, with no synchronization is a *data
+race*, and the standard gives a program with a data race no meaning at all.
 
 ## An atomic type
 
-An **atomic object** is one whose reads and writes happen as indivisible operations: no other
+An *atomic object* is one whose reads and writes happen as indivisible operations. No other
 thread can observe it half-written or slip between the steps of an update. `<stdatomic.h>` gives
 a typedef for each integer type, such as `atomic_int`, `atomic_long` and `atomic_bool`, and the
 `_Atomic(T)` qualifier for any type. You operate on them through functions that take a pointer.
-The one that fixes the counter is **`atomic_fetch_add`**: it adds to the object and returns the
-value it held before, as a single step.
+The one that fixes the counter is `atomic_fetch_add`. It adds to the object and returns the
+value it held before, as a single step. `atom.c` is `race.c` with the counter made atomic:
 
 ```c
 #include <stdio.h>
@@ -118,18 +118,18 @@ hits = 4000000 (expected 4000000)
 ```
 
 Exactly 4,000,000, every run, with no lock anywhere. The family has one function per kind of
-update, all returning the old value: `atomic_fetch_add`, `atomic_fetch_sub`, `atomic_fetch_or`,
-`atomic_fetch_and`, `atomic_fetch_xor`. Alongside them are `atomic_load`, `atomic_store`,
-`atomic_exchange` (store a new value, return the old one) and
+update, all returning the old value, `atomic_fetch_add`, `atomic_fetch_sub`, `atomic_fetch_or`,
+`atomic_fetch_and` and `atomic_fetch_xor`. Alongside them are `atomic_load`, `atomic_store`,
+`atomic_exchange`, which stores a new value and returns the old one, and
 `atomic_compare_exchange_strong`, which the lock-free stack lesson builds on. For a type that
-is not an integer there is **`atomic_flag`**, a single boolean the standard guarantees is
-always lock free, which the spinlock lesson uses.
+is not an integer there is `atomic_flag`, a single boolean the standard guarantees is always
+lock free, which the spinlock lesson uses.
 
 ## What the hardware does
 
-An atomic operation is not magic; it is an instruction. `cy-asm` compiles a file and prints the
-x86-64 assembly (in Intel syntax, as [[c-and-assembly]] showed), so you can compare a plain
-increment with an atomic one:
+An atomic operation is an instruction. `cy-asm` compiles a file and prints
+the x86-64 assembly, in Intel syntax as [[c-and-assembly]] showed, so you can compare a plain
+increment with an atomic one in `add.c`:
 
 ```c
 #include <stdatomic.h>
@@ -155,25 +155,65 @@ atomic_inc:                             # @atomic_inc
 	ret
 ```
 
-`plain_bump` is the three steps spelled out: a `mov` to load, a `lea` to add, a `mov` to store.
-`atomic_bump` is one instruction, `xadd` (exchange and add), with a **`lock` prefix**: the
+`plain_bump` is the three steps spelled out, a `mov` to load, a `lea` to add and a `mov` to
+store. `atomic_bump` is one instruction, `xadd`, exchange and add, with a `lock` prefix. The
 prefix tells the core to hold the cache line exclusively for the whole read-modify-write, so no
 other core can touch it in between. When you throw the return value away the compiler picks the
-shorter `lock inc`. That is the whole trick: the hardware does the indivisible part, and C
-exposes it as a function. The instruction is not free (it waits for the line and for earlier
-stores to drain), which is why a counter that every thread hammers is still a bottleneck, just a
-cheaper one than a mutex.
+shorter `lock inc`. The hardware does the indivisible part, and C
+exposes it as a function. The instruction is not free, since it waits for the line and for
+earlier stores to drain, which is why a counter that every thread hammers is still a
+bottleneck, just a cheaper one than a mutex.
+
+GCC building for Arm on an Ubuntu host takes one more step. It does not inline an instruction
+at all:
+
+```console
+$ gcc -std=c23 -O2 -c add.c -o add.o && objdump -d --no-show-raw-insn add.o | sed -n '/<atomic_bump>:/,/^$/p'
+0000000000000020 <atomic_bump>:
+  20:	stp	x29, x30, [sp, #-16]!
+  24:	mov	x1, x0
+  28:	mov	x0, #0x1                   	// #1
+  2c:	mov	x29, sp
+  30:	bl	0 <__aarch64_ldadd8_acq_rel>
+  34:	ldp	x29, x30, [sp], #16
+  38:	ret
+  3c:	nop
+```
+
+`__aarch64_ldadd8_acq_rel` is a small helper from GCC's support library. The first Arm cores
+had no single atomic add, only a pair of load-exclusive and store-exclusive instructions that a
+loop retries until no other core touched the line in between. Later cores added the LSE
+atomics, which `/proc/cpuinfo` lists as `atomics`, with one `ldadd` instruction. The helper
+checks once which kind of core it runs on and uses the single instruction when it can, so one
+binary runs on both.
 
 ## Atomic does not mean lock free
 
 Whether an atomic type is a single instruction depends on its size. The macros
-`ATOMIC_LONG_LOCK_FREE` and friends say so at compile time (`2` means always), and
-`atomic_is_lock_free` asks at run time:
+`ATOMIC_LONG_LOCK_FREE` and friends say so at compile time, where `2` means always, and
+`atomic_is_lock_free` asks at run time. `info.c` asks about a `long` and a 32-byte struct:
+
+```c
+#include <stdio.h>
+#include <stdatomic.h>
+
+struct big { long a, b, c, d; };        /* 32 bytes */
+
+int main(void) {
+    atomic_long n;
+    _Atomic struct big b;
+    printf("ATOMIC_LONG_LOCK_FREE   = %d\n", ATOMIC_LONG_LOCK_FREE);
+    printf("ATOMIC_POINTER_LOCK_FREE = %d\n", ATOMIC_POINTER_LOCK_FREE);
+    printf("atomic_long lock free:   %d\n", atomic_is_lock_free(&n));
+    printf("32-byte struct lock free: %d\n", atomic_is_lock_free(&b));
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra info.c -o info
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccAwWyvQ.o: in function `main':
-info.c:(.text+0x73): undefined reference to `__atomic_is_lock_free'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/ccCgE6tZ.o: in function `main':
+info.c:(.text+0x5c): undefined reference to `__atomic_is_lock_free'
 collect2: error: ld returned 1 exit status
 $ gcc -std=c23 -Wall -Wextra info.c -o info -latomic
 $ ./info
@@ -183,33 +223,37 @@ atomic_long lock free:   1
 32-byte struct lock free: 0
 ```
 
-An 8-byte `atomic_long` is one instruction. An `_Atomic` 32-byte struct is still correct, but no
-instruction can do it, so the compiler calls into **libatomic**, which guards it with a hidden
-lock: the link error is the compiler telling you it needed that library. Atomic gives you
-correctness for any type; **lock free** gives you the speed, and only for sizes the hardware
-supports, typically up to 8 bytes, or 16 with a wide instruction.
+The capture comes from an Arm host, and x86-64 prints the same four lines and the same link
+error with its own linker's name. An 8-byte `atomic_long` is one instruction. An `_Atomic`
+32-byte struct is still correct, but no instruction can do it, so the compiler calls into
+*libatomic*, which guards it with a hidden lock. The link error is the compiler telling you it
+needed that library. Atomic gives you correctness for any type, and lock free gives you the
+speed, but only for sizes the hardware supports, typically up to 8 bytes, or 16 with a wide
+instruction.
 
 ## Two atomic operations are not one
 
-The most common atomics mistake is not forgetting them; it is using them in pairs. This loop
-does the increment as a separate load and store, both atomic:
+The most common atomics mistake is not forgetting them. It is using them in pairs. `split.c`
+is `atom.c` with one line changed, the loop in `count`, which now does the increment as a
+separate load and store, both atomic:
 
 ```c
 for (int i = 0; i < PER; i++) atomic_store(&hits, atomic_load(&hits) + 1);
 ```
 
 ```console
+$ gcc -std=c23 -Wall -Wextra split.c -o split -lpthread
 $ ./split
-hits = 2153353 (expected 4000000)
+hits = 1903727 (expected 4000000)
 $ ./split
-hits = 2526138 (expected 4000000)
+hits = 2044630 (expected 4000000)
 ```
 
 There is no data race here and no undefined behavior, yet the total is wrong. Each call is
-atomic, but nothing keeps another thread from running *between* the load and the store, so both
+atomic, but nothing keeps another thread from running between the load and the store, so both
 threads read the same value and write the same result. The race moved from the memory access to
-the logic. The rule: a read-modify-write has to be one atomic operation, and the library has one
-for each common update. When none fits, `atomic_compare_exchange_strong` builds any update out
+the logic. The rule is that a read-modify-write has to be one atomic operation, and the library
+has one for each common update. When none fits, `atomic_compare_exchange_strong` builds any update out
 of a retry loop, which is exactly what two lessons from now does.
 
 ```quiz
@@ -222,9 +266,9 @@ options:
   - text: "Exactly the expected sum, because every access is atomic."
     why: "Atomic accesses prevent torn values, not a gap between two separate operations."
   - text: "Undefined behavior, because the object is accessed from several threads."
-    why: "Atomic accesses are exempt from the data-race rule; the bug is in the logic."
+    why: "Atomic accesses are exempt from the data-race rule. The bug is in the logic."
   - text: "A compile error, because the load and the store may not appear together."
-    why: "It compiles cleanly; the compiler cannot know it is a lost-update pattern."
+    why: "It compiles cleanly. The compiler cannot know it is a lost-update pattern."
 explain: "Atomic operations are indivisible one at a time. A read-modify-write must be a single operation such as atomic_fetch_add, or a compare-exchange loop."
 ```
 
@@ -236,9 +280,9 @@ options:
     correct: true
     why: "That exclusive ownership is what turns three steps into one indivisible one."
   - text: "It takes a mutex from the operating system around the instruction."
-    why: "There is no kernel involvement; the lock is in the hardware."
+    why: "There is no kernel involvement. The lock is in the hardware."
   - text: "It disables interrupts for every core until the instruction finishes."
-    why: "Only the one cache line is held; other cores keep running."
+    why: "Only the one cache line is held, and other cores keep running."
   - text: "It marks the memory read-only for the other threads."
     why: "Other cores are not blocked from the whole page, only briefly from that line."
 explain: "The prefix is hardware ownership of the cache line for one instruction. It is the atomicity, with no operating-system lock involved."
@@ -250,11 +294,11 @@ question: "`atomic_int n = 5; int a = atomic_fetch_add(&n, 3); int b = atomic_lo
 options:
   - text: "a is 5 and b is 8."
     correct: true
-    why: "The fetch functions return the value held before the update; the load then sees the new 8."
+    why: "The fetch functions return the value held before the update, and the load then sees the new 8."
   - text: "a is 8 and b is 8."
     why: "fetch_add returns the old value, not the new one."
   - text: "a is 5 and b is 5."
-    why: "The add took effect; the later load sees 8."
+    why: "The add took effect, so the later load sees 8."
   - text: "It is undefined, because n is read twice."
     why: "Two atomic operations on one object are well defined."
 explain: "atomic_fetch_add returns what the object held before. A single thread sees 5 then 8."
@@ -369,22 +413,23 @@ ThreadSanitizer finds it without waiting for a lost update. Build the racy progr
 $ gcc -std=c23 -g -O1 -fsanitize=thread race.c -o race_t -lpthread
 $ ./race_t 2>&1 | head -14 | sed "s/ (BuildId: [0-9a-f]*)//"
 ==================
-WARNING: ThreadSanitizer: data race (pid=79735)
-  Write of size 8 at 0x555b42d37018 by thread T1:
-    #0 count /home/learner/cap/a/race.c:11 (race_t+0x1297)
+WARNING: ThreadSanitizer: data race (pid=122673)
+  Write of size 8 at 0xaaaad55e0018 by thread T1:
+    #0 count /home/learner/atomics/race.c:11 (race_t+0xb34)
 
-  Previous read of size 8 at 0x555b42d37018 by thread T2:
-    #0 count /home/learner/cap/a/race.c:11 (race_t+0x126a)
+  Previous read of size 8 at 0xaaaad55e0018 by thread T2:
+    #0 count /home/learner/atomics/race.c:11 (race_t+0xb08)
 
-  Location is global 'hits' of size 8 at 0x555b42d37018 (race_t+0x4018)
+  Location is global 'hits' of size 8 at 0xaaaad55e0018 (race_t+0x20018)
 
-  Thread T1 (tid=79739, running) created by main thread at:
-    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5cb02)
-    #1 main /home/learner/cap/a/race.c:17 (race_t+0x12f9)
+  Thread T1 (tid=122677, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5e83c)
+    #1 main /home/learner/atomics/race.c:17 (race_t+0xba8)
 ```
 
-It names the object (`hits`), the two conflicting accesses (a write and a read on one line) and
-the threads. Change `hits` to `atomic_long` and use `atomic_fetch_add`, and the same run prints
-`hits = 4000000` and no warning. The sanitizer is why you can use it on real code: a race that
+`head -14` keeps the first report and cuts the rest, and the `sed` drops the build ids from the
+library lines. The report names the object, `hits`, the two conflicting accesses, a write and a
+read on one line, and the threads. Change `hits` to `atomic_long` and use `atomic_fetch_add`, and the same run prints
+`hits = 4000000` and no warning. The sanitizer is why you can use it on real code. A race that
 loses an update one run in a thousand is reported on the first.
 ````

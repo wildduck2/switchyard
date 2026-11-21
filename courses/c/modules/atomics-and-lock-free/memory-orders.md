@@ -31,31 +31,30 @@ That looks safe, and on a single thread it is. Across two threads it is only saf
 guarantees the worker cannot see the flag raised while the header is still stale. The last
 lesson made one variable atomic. This one is about *ordering*: when a write to one variable
 becomes visible relative to a write to another. Every atomic operation takes an optional
-**memory order** that says how much ordering it carries, and picking it is the central skill of
+*memory order* that says how much ordering it carries, and picking it is the central skill of
 lock-free code.
 
 ## Why order is a question at all
 
 Three things reorder your code. The compiler moves loads and stores that do not depend on each
 other. The processor executes and retires them out of order, and keeps recent stores in a
-**store buffer** before they reach the cache. And each core sees the other cores' stores at its
+*store buffer* before they reach the cache. And each core sees the other cores' stores at its
 own pace. None of this is visible to one thread, which always sees its own writes in program
 order. It is visible the moment a second thread watches.
 
-C11 describes the rules in terms of **happens-before**. If operation A happens-before operation
+C11 describes the rules in terms of *happens-before*. If operation A happens-before operation
 B, then everything A did is visible to B, including plain writes. With no happens-before between
 a write and a read of the same ordinary variable, the program has a data race and no defined
-behavior. Within one thread, program order gives it. Between threads, you build it with atomics:
-a store that **synchronizes with** a load that reads its value creates the edge.
+behavior. Within one thread, program order gives it. Between threads, you build it with atomics.
+A store that *synchronizes with* a load that reads its value creates the edge.
 
 ## Release and acquire
 
-The pair that does this is a **release store** and an **acquire load** of the same atomic
-variable. Everything the thread wrote *before* the release store is visible to a thread that
-performs an *acquire load* which reads that stored value, and sees the flag set. Release means
-"publish what I did so far"; acquire means "now I may look at it". Here is a producer and a
-consumer handing 100,000 messages through one slot of plain, non-atomic data, using two flags
-as a hand-off:
+The pair that does this is a *release store* and an *acquire load* of the same atomic
+variable. Everything the thread wrote before the release store is visible to a thread whose
+acquire load reads that stored value and sees the flag set. Release means "publish what I did
+so far", and acquire means "now I may look at it". `mp.c` is a producer and a consumer handing
+100,000 messages through one slot of plain, non-atomic data, using two flags as a hand-off:
 
 ```c
 #include <stdio.h>
@@ -111,10 +110,10 @@ $ ./mp
 rounds=100000 torn=0
 ```
 
-The producer writes `slot` and *then* does `atomic_store_explicit(&ready, r, memory_order_release)`.
-The consumer spins on `atomic_load_explicit(&ready, memory_order_acquire)`; when it reads the
+The producer writes `slot` and then does `atomic_store_explicit(&ready, r, memory_order_release)`.
+The consumer spins on `atomic_load_explicit(&ready, memory_order_acquire)`. When it reads the
 value `r` it has synchronized with that store, so the writes to `slot` happen-before its read of
-`slot`, and `torn` counts zero. The `taken` flag runs the same pairing backwards: the consumer's
+`slot`, and `torn` counts zero. The `taken` flag runs the same pairing backwards. The consumer's
 release tells the producer it has finished reading, so the producer may overwrite the slot. Two
 release/acquire edges, one in each direction, make the plain `slot` safe to share. The spin
 loops are bounded by the other thread making progress, and both threads are joined.
@@ -123,26 +122,27 @@ loops are bounded by the other thread making progress, and both threads are join
 
 C11 has five, in increasing strength:
 
-- **`memory_order_relaxed`**: the operation is atomic and nothing else. No ordering with other
-  variables. Right for a statistics counter whose value nobody uses to decide anything.
-- **`memory_order_acquire`**: on a load. Later reads and writes in this thread cannot move
+- `memory_order_relaxed` makes the operation atomic and nothing else, with no ordering
+  against other variables. It is right for a statistics counter whose value nobody uses to
+  decide anything.
+- `memory_order_acquire` goes on a load. Later reads and writes in this thread cannot move
   before it.
-- **`memory_order_release`**: on a store. Earlier reads and writes cannot move after it.
-- **`memory_order_acq_rel`**: both, for a read-modify-write such as `atomic_exchange`.
-- **`memory_order_seq_cst`**: acquire/release plus one global order that every thread agrees
-  on for all seq_cst operations. This is the **default**: `atomic_store(&x, 1)` with no
+- `memory_order_release` goes on a store. Earlier reads and writes cannot move after it.
+- `memory_order_acq_rel` is both, for a read-modify-write such as `atomic_exchange`.
+- `memory_order_seq_cst` is acquire and release plus one global order that every thread
+  agrees on for all seq_cst operations. This is the default, so `atomic_store(&x, 1)` with no
   `_explicit` is seq_cst.
 
-`memory_order_consume` exists in the standard but compilers treat it as acquire; do not use it.
-The `_explicit` functions take the order as the last argument (a compare-exchange takes two: one
-for success, one for failure). The standalone `atomic_thread_fence(order)` applies an order
+`memory_order_consume` exists in the standard but compilers treat it as acquire, so do not use
+it. The `_explicit` functions take the order as the last argument, and a compare-exchange takes
+two, one for success and one for failure. The standalone `atomic_thread_fence(order)` applies an order
 without an operation, for code that wants to order a batch of plain accesses.
 
 ## What each order costs, in instructions
 
-On x86-64 the hardware already orders most accesses (loads are not reordered with loads, stores
-not with stores), so release and acquire are free and only seq_cst costs. See it in the
-assembly:
+On x86-64 the hardware already orders most accesses, since loads are not reordered with loads
+and stores not with stores, so release and acquire are free and only seq_cst costs. See it in
+the assembly of `ord.c`:
 
 ```c
 #include <stdatomic.h>
@@ -178,19 +178,41 @@ The release store is a plain `mov`. The seq_cst store is an `xchg`, which carrie
 `lock` and drains the store buffer, so it is the expensive one. Both loads are a plain `mov`. And
 even the relaxed `fetch_add` is a `lock inc`, because atomicity is not optional on any order.
 
-Do not read "free on x86" as "the order does not matter". The same source compiled for ARM or
-RISC-V emits real barrier instructions for acquire and release, and the compiler is allowed to
-reorder around anything you did not order. The program is correct against the C11 rules, not
-against the CPU you happen to test on. This is why you pick the weakest order that is *proven*
-correct for the pairing you built, and why you check it with a tool, not by running it.
+Do not read "free on x86" as "the order does not matter". Arm keeps far fewer accesses in
+order, so the order shows up in the instructions. Here is the same file built by GCC on an Arm
+host:
+
+```console
+$ gcc -std=c23 -O2 -c ord.c -o ord.o && objdump -d --no-show-raw-insn ord.o | grep -E '>:|stlr|ldar|ldadd'
+0000000000000000 <pub_seq>:
+   4:	stlr	w1, [x0]
+000000000000000c <pub_rel>:
+  10:	stlr	w1, [x0]
+0000000000000020 <see_acq>:
+  20:	ldar	w0, [x0]
+0000000000000028 <see_seq>:
+  28:	ldar	w0, [x0]
+0000000000000030 <bump_rlx>:
+  40:	bl	0 <__aarch64_ldadd4_relax>
+```
+
+`stlr` is a store-release and `ldar` a load-acquire, instructions that carry the ordering
+themselves. A relaxed store or load would be a plain `str` or `ldr`, which the core may reorder
+with the accesses around it. On Arm the seq_cst forms cost nothing over release and acquire,
+because `stlr` and `ldar` are already kept in order with each other, and the relaxed add goes
+through the same support-library helper as in the last lesson, in its `_relax` form. Each
+target pays for the order in a different place, and the compiler may reorder around anything
+you did not order on every target. The program is correct against the C11 rules, not against
+the CPU you happen to test on. This is why you pick the weakest order that is proven correct
+for the pairing you built, and why you check it with a tool, not by running it.
 
 ## When you need seq_cst
 
-Release and acquire order a store and the load that reads it: a pairwise edge. They say nothing
-about how two *independent* flags written by two threads are seen by a third. Dekker-style
-mutual exclusion is the classic case: each thread stores its own flag then loads the other's,
-and correctness needs the stores to be globally ordered before the loads, which only seq_cst
-gives (it is the one that emits the `xchg` above). Use seq_cst when you reason about several
+Release and acquire order a store and the load that reads it, a pairwise edge. They say
+nothing about how two independent flags written by two threads are seen by a third.
+Dekker-style mutual exclusion is the classic case. Each thread stores its own flag then loads
+the other's, and correctness needs the stores to be globally ordered before the loads, which
+only seq_cst gives. On x86-64 it is the one that emits the `xchg` above. Use seq_cst when you reason about several
 atomic variables together and cannot name a single release/acquire pair. Use the default until
 you can prove a weaker order and need the speed.
 
@@ -202,9 +224,9 @@ options:
     correct: true
     why: "The release store synchronizes with the acquire load that read it, giving happens-before."
   - text: "Nothing about the plain fields, only that `ready` is 1."
-    why: "That is the relaxed guarantee; release and acquire extend it to everything before the release."
+    why: "That is the relaxed guarantee. Release and acquire extend it to everything before the release."
   - text: "The consumer sees the fields only if they are declared atomic too."
-    why: "The flag carries the ordering for plain data; the fields need not be atomic."
+    why: "The flag carries the ordering for plain data, so the fields need not be atomic."
   - text: "The consumer is guaranteed to run after the producer finishes the whole loop."
     why: "It orders one store and one load, not the lifetimes of the threads."
 explain: "A release store and an acquire load that reads its value create a happens-before edge, so plain writes before the store are visible after the load."
@@ -216,9 +238,9 @@ question: "Which use of `memory_order_relaxed` is correct?"
 options:
   - text: "Counting processed packets in an `atomic_long` that is only read after every thread has been joined."
     correct: true
-    why: "No decision depends on its order; join provides the happens-before for the final read."
+    why: "No decision depends on its order, and join provides the happens-before for the final read."
   - text: "Setting a `ready` flag after filling a plain buffer, so another thread can read the buffer."
-    why: "Relaxed orders nothing else; the buffer write may be invisible when the flag is seen."
+    why: "Relaxed orders nothing else, so the buffer write may be invisible when the flag is seen."
   - text: "Releasing a spinlock so the next owner sees the protected data."
     why: "The unlock must be a release so the critical section's writes publish to the next acquirer."
   - text: "Reading a pointer to a node and then dereferencing it."
@@ -230,16 +252,16 @@ explain: "Relaxed is atomic with no ordering. Use it only where no other data is
 id: trace-orders-x86
 question: "A program publishes data through a relaxed flag and passes every test on an x86 laptop. Is it correct?"
 options:
-  - text: "Not necessarily: it has a data race under the C11 rules, and the compiler or an ARM core may reorder what x86 happened to keep in order."
+  - text: "Not necessarily. It has a data race under the C11 rules, and the compiler or an Arm core may reorder what x86 happened to keep in order."
     correct: true
-    why: "Passing on one CPU is evidence, not proof; the standard's rules are what is portable."
+    why: "Passing on one CPU is evidence, not proof. The standard's rules are what is portable."
   - text: "Yes, because x86 runs the exact order written."
     why: "x86 orders loads and stores more strongly, but the compiler is free to reorder before the CPU sees anything."
   - text: "Yes, because relaxed means the strongest order on x86."
     why: "Relaxed is the weakest order on every machine."
   - text: "No, it cannot run at all because relaxed stores are rejected."
-    why: "It compiles and runs; the bug is the missing happens-before."
-explain: "Correctness is against the language's memory model. A sanitizer, or an argument from the happens-before edges, is the proof; a passing run is not."
+    why: "It compiles and runs. The bug is the missing happens-before."
+explain: "Correctness is against the language's memory model. A sanitizer, or an argument from the happens-before edges, is the proof, and a passing run is not."
 ```
 
 ## Build it yourself
@@ -252,13 +274,13 @@ id: mailbox
 title: Publish a payload with release and acquire
 goal: |
   In `~/lab/atomics-and-lock-free/mailbox`, `mailbox.c` implements `mb_send` and `mb_recv`
-  over a one-slot mailbox: the payload is four plain `long`s, and the atomic `full` flag says
+  over a one-slot mailbox. The payload is four plain `long`s, and the atomic `full` flag says
   whether it holds a message. Every flag operation is `memory_order_relaxed`, which publishes
-  nothing. Give each operation the order that makes the payload safe to read: a release store
+  nothing. Give each operation the order that makes the payload safe to read, a release store
   where the data is handed over, an acquire load where it is taken, and no relaxed order left.
 hints:
-  - "The sender spins until `full` is 0, writes the payload, then stores 1: that store is the release."
-  - "The receiver spins until `full` is 1, copies the payload, then stores 0: the load that sees 1 is the acquire, and the final store is a release so the sender may reuse the slot."
+  - "The sender spins until `full` is 0, writes the payload, then stores 1. That store is the release."
+  - "The receiver spins until `full` is 1, copies the payload, then stores 0. The load that sees 1 is the acquire, and the final store is a release so the sender may reuse the slot."
   - "`atomic_load_explicit(&m->full, memory_order_acquire)` and `atomic_store_explicit(&m->full, 1, memory_order_release)`."
 folder: /home/learner/lab/atomics-and-lock-free/mailbox
 setup: |
@@ -357,31 +379,39 @@ solution: |
 
 ````mistakes
 The relaxed flag is the mistake this lesson exists to prevent, and it is the hardest to see
-because it usually works. Take the producer and consumer above and change every
-`memory_order_release` and `memory_order_acquire` to `memory_order_relaxed`. On an x86 machine
-it still prints `torn=0`. ThreadSanitizer, which reasons about happens-before and not about
-what the CPU did this time, reports the race anyway:
+because it usually works. Make `mp_relaxed.c` from the producer and consumer above by
+changing every `memory_order_release` and `memory_order_acquire` to `memory_order_relaxed`:
+
+```console
+$ sed 's/memory_order_release/memory_order_relaxed/g; s/memory_order_acquire/memory_order_relaxed/g' mp.c > mp_relaxed.c
+$ gcc -std=c23 -Wall -Wextra mp_relaxed.c -o mpr -lpthread
+$ ./mpr
+rounds=100000 torn=0
+```
+
+It still prints `torn=0`, on the Arm host here and on an x86-64 machine. ThreadSanitizer, which
+reasons about happens-before and not about what the CPU did this time, reports the race anyway:
 
 ```console
 $ gcc -std=c23 -g -O1 -fsanitize=thread mp_relaxed.c -o mpr_t -lpthread
 $ ./mpr_t 2>&1 | head -12 | sed "s/ (BuildId: [0-9a-f]*)//"
 ==================
-WARNING: ThreadSanitizer: data race (pid=80008)
-  Read of size 8 at 0x55ebc05ae030 by thread T2:
-    #0 consumer /home/learner/cap/c/mp_relaxed.c:28 (mpr_t+0x131c)
+WARNING: ThreadSanitizer: data race (pid=123358)
+  Read of size 8 at 0xaaaab66e0020 by thread T2:
+    #0 consumer /home/learner/memory-orders/mp_relaxed.c:28 (mpr_t+0xc44)
 
-  Previous write of size 8 at 0x55ebc05ae030 by thread T1:
-    #0 producer /home/learner/cap/c/mp_relaxed.c:17 (mpr_t+0x13ae)
+  Previous write of size 8 at 0xaaaab66e0020 by thread T1:
+    #0 producer /home/learner/memory-orders/mp_relaxed.c:17 (mpr_t+0xcf0)
 
-  Location is global 'slot' of size 16 at 0x55ebc05ae030 (mpr_t+0x4030)
+  Location is global 'slot' of size 16 at 0xaaaab66e0020 (mpr_t+0x20020)
 
-  Thread T2 (tid=80013, running) created by main thread at:
-    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5cb02)
+  Thread T2 (tid=123363, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5e83c)
 ```
 
-The race is on `slot`, the plain data, not on the flag: the flag operations are atomic and
-fine, but with relaxed ordering they create no happens-before edge, so the write to `slot` (line
-17) and the read of it (line 28) are unordered. Restore release on the store and acquire on the
-load and the report disappears. Run the sanitizer on every lock-free program you write; it is
-the only tool that sees this class of bug on a machine that hides it.
+The race is on `slot`, the plain data, not on the flag. The flag operations are atomic and
+fine, but with relaxed ordering they create no happens-before edge, so the write to `slot` on
+line 17 and the read of it on line 28 are unordered. Restore release on the store and acquire
+on the load and the report disappears. Run the sanitizer on every lock-free program you write.
+It is the only tool that sees this class of bug on a machine that hides it.
 ````
