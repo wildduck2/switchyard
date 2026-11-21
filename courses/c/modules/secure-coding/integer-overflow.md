@@ -1,7 +1,7 @@
 ---
 id: integer-overflow
 title: "Overflow in size computations"
-summary: "A multiplication that sizes an allocation wraps silently when an attacker picks the count, so malloc returns a small block that the loop then overflows; check the product with ckd_mul or let calloc and reallocarray do it."
+summary: "A multiplication that sizes an allocation wraps silently when an attacker picks the count, so malloc returns a small block that the loop then overflows. Check the product with ckd_mul or let calloc and reallocarray do it."
 minutes: 20
 objectives:
   - "Show how malloc(count * size) wraps and turns into a heap overflow"
@@ -34,9 +34,9 @@ count into a byte size can wrap, the sender picks a count whose wrapped size is 
 `malloc` hands back a small block, and your loop writes the real number of records into
 it. The allocator did nothing wrong. The size you asked for was a lie.
 
-You met the arithmetic in [[types-and-arithmetic]]: unsigned multiplication is defined
+You met the arithmetic in [[types-and-arithmetic]]. Unsigned multiplication is defined
 to wrap modulo 2^64 for a 64-bit `size_t`. That is exactly what makes it dangerous as
-an input to `malloc`: the wrap is legal, silent, and the program carries on with the
+an input to `malloc`. The wrap is legal and silent, and the program carries on with the
 wrong number.
 
 ## How a product wraps
@@ -53,7 +53,8 @@ stored product = 0x00000000000000010     = 16 bytes
 ```
 
 The request is for 16 bytes, one record's worth, while the loop that follows thinks it
-has room for 1152921504606846977 of them. Here is the whole bug in a small program:
+has room for 1152921504606846977 of them. Here is the whole bug in a small `main.c`, in a
+folder called `~/overflow`:
 
 ```c
 #include <stdint.h>
@@ -87,36 +88,51 @@ int main(void) {
 ```
 
 The loop writes only two records so the program is small, but two records is already one
-too many for a 16-byte block. Built plainly, the compiler says nothing, and the run
-does not even print:
+too many for a 16-byte block. Built plainly, the compiler says nothing, and the program
+even reports success before it dies:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o plain; ./plain; echo "exit=$?"
+count * sizeof(struct entry) = 16
+allocated
 Fatal glibc error: malloc.c:2371 (sysmalloc): assertion failed: (old_top == initial_top (av) && old_size == 0) || ((unsigned long) (old_size) >= MINSIZE && prev_inuse (old_top) && ((unsigned long) old_end & (pagesize - 1)) == 0)
-Aborted (core dumped)
+[1]    129233 abort      ./plain
 exit=134
 ```
 
-The write past the block landed on the allocator's own bookkeeping, and the next
-allocation, inside `printf`, tripped over it. The crash is far from the bug, and the
-line that printed the wrapped product never reached the screen, because the output was
-still buffered when the process died. A crash like this is the kind you get when you are
-lucky. Under AddressSanitizer the bug is named at the line that wrote:
+The write past the block landed on the allocator's own bookkeeping, the record of the free
+space after the last block. Nothing noticed until `free(t)`. The first `free` in a program
+sets up a per-thread cache with an allocation of its own, and that allocation tripped over
+the damage. A debugger's backtrace shows `sysmalloc` called from `tcache_init` inside the
+`free` on line 26. The crash is far from the bug. The `abort` line is zsh reporting that the
+process died by `SIGABRT`, and `exit=134` is 128 plus 6, that signal's number. Pipe the
+output through `cat` and even the two printed lines vanish, because stdout to a pipe is
+fully buffered and the buffer dies with the process:
+
+```console
+$ gcc -std=c23 -Wall -Wextra main.c -o plain && ./plain | cat
+Fatal glibc error: malloc.c:2371 (sysmalloc): assertion failed: (old_top == initial_top (av) && old_size == 0) || ((unsigned long) (old_size) >= MINSIZE && prev_inuse (old_top) && ((unsigned long) old_end & (pagesize - 1)) == 0)
+[1]    129279 abort      ./plain |
+       129280 done       cat
+```
+
+A crash like this is the kind you get when you are lucky. Under AddressSanitizer the bug is
+named at the line that wrote:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -g -fsanitize=address main.c -o prog && ./prog 2>&1 | head -12
 =================================================================
-==79018==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b56d51e0020 at pc 0x556f84e992ba bp 0x7ffc044e6120 sp 0x7ffc044e6110
-WRITE of size 8 at 0x7b56d51e0020 thread T0
-    #0 0x556f84e992b9 in table_new /home/learner/cap/ovf/main.c:15
-    #1 0x556f84e9935e in main /home/learner/cap/ovf/main.c:24
-    #2 0x7f36d5f22600 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
-    #3 0x7f36d5f22717 in __libc_start_main_impl ../csu/libc-start.c:360
-    #4 0x556f84e99184 in _start (/home/learner/cap/ovf/prog+0x1184) (BuildId: aad48a51e54219d6253140afc57b6bd35f535ce6)
+==129256==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1fa4fe0020 at pc 0xaaaabe610c10 bp 0xffffdff4bfa0 sp 0xffffdff4bf90
+WRITE of size 8 at 0xfc1fa4fe0020 thread T0
+    #0 0xaaaabe610c0c in table_new /home/learner/overflow/main.c:15
+    #1 0xaaaabe610cc0 in main /home/learner/overflow/main.c:24
+    #2 0xffffa5d12f18 in __libc_start_call_main ../sysdeps/nptl/libc_start_call_main.h:59
+    #3 0xffffa5d13058 in __libc_start_main_impl ../csu/libc-start.c:360
+    #4 0xaaaabe610aac in _start (/home/learner/overflow/prog+0xaac) (BuildId: 7d96745741f5a6b6c18c3b2212c2ba4d7e9f4c64)
 
-0x7b56d51e0020 is located 0 bytes after 16-byte region [0x7b56d51e0010,0x7b56d51e0020)
+0xfc1fa4fe0020 is located 0 bytes after 16-byte region [0xfc1fa4fe0010,0xfc1fa4fe0020)
 allocated by thread T0 here:
-    #0 0x7f36d624460f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #0 0xffffa5fb7354 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
 ```
 
 The report says "0 bytes after 16-byte region": the 16 bytes are the wrapped product,
@@ -133,8 +149,9 @@ SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior main.c:23:58
 main.c:12:36: runtime error: unsigned integer overflow: 1152921504606846977 * 16 cannot be represented in type 'unsigned long'
 ```
 
-That is the cause, named with both operands. Use it in test builds; it is too noisy for
-code that wraps on purpose, such as hash functions.
+That is the cause, named with both operands, first in the `printf` on line 23 and then in
+`table_new` on line 12. Use it in test builds. It is too noisy for code that wraps on
+purpose, such as hash functions.
 
 ## The fix: check the product before you use it
 
@@ -204,16 +221,17 @@ calloc: refused, reallocarray: refused
 `ckd_mul(&bytes, count, sizeof(struct entry))` stores the product in `bytes` and
 returns `true` when it did not fit, so the early `return nullptr` is the refusal. The
 caller gets NULL, the same answer as running out of memory, and has to handle it. This
-is the shape to remember: **check, then allocate, then use**. Three notes on the rest:
+is the shape to remember, check, then allocate, then use. Three notes on the rest:
 
-- **`calloc(n, size)`** takes the two factors separately precisely so the library can
+- `calloc(n, size)` takes the two factors separately precisely so the library can
   multiply them safely, and it returns NULL when the product overflows. It also zeroes
   the block, which costs time you may not need.
-- **`reallocarray(ptr, n, size)`** is `realloc` with the same check. It is POSIX and
-  needs `_GNU_SOURCE` (or `_DEFAULT_SOURCE`) before the includes under `-std=c23`, as
-  the first line shows. With a null first argument it is a safe `malloc(n * size)`.
-- `volatile` on `hostile` only keeps the compiler from folding the constant and
-  warning at compile time; it is not part of the pattern.
+- `reallocarray(ptr, n, size)` is `realloc` with the same check. It is POSIX and needs
+  `_GNU_SOURCE`, or `_DEFAULT_SOURCE`, before the includes under `-std=c23`, as the
+  first line shows. With a null first argument it is a safe `malloc(n * size)`.
+- `volatile` on `hostile` only keeps the compiler from seeing the constant. Without it
+  GCC warns at compile time that the products in the `calloc` and `reallocarray` calls
+  exceed `SIZE_MAX`. It is not part of the pattern.
 
 Plain `malloc(n * size)` is correct only when you can prove the product cannot wrap,
 which means a range check on `n` you can point to. Anywhere the count is read from
@@ -247,7 +265,7 @@ plain add: total = 464
 checked add: 65000 + 1000 does not fit in 16 bits
 ```
 
-`65000 + 1000` is `66000`, which does not fit in a `uint16_t`; the plain version stores
+`65000 + 1000` is `66000`, which does not fit in a `uint16_t`. The plain version stores
 `66000 - 65536 = 464` and carries on, and a frame claiming to be 464 bytes long is read
 as 464 bytes. `ckd_add` writes the result type's own wrapped value into `total` and
 returns `true`, so you test its return and never use `total` in that case.
@@ -262,11 +280,11 @@ options:
     correct: true
     why: "The true product is 2^64, one more than SIZE_MAX, so the 64-bit result is 0."
   - text: "2^64, a request too large to satisfy, so malloc returns NULL."
-    why: "size_t cannot hold 2^64; the multiplication wrapped before malloc was called."
+    why: "size_t cannot hold 2^64, so the multiplication wrapped before malloc was called."
   - text: "The call is undefined behavior, so nothing is guaranteed."
-    why: "Unsigned multiplication is defined to wrap; the result is exactly 0."
+    why: "Unsigned multiplication is defined to wrap, and the result is exactly 0."
   - text: "8, since the high bits are ignored."
-    why: "The factor of 8 is multiplied in; the wrap leaves 0, not 8."
+    why: "The factor of 8 is multiplied in, and the wrap leaves 0, not 8."
 explain: "`2^61 * 8 = 2^64`, which is 0 modulo 2^64. `malloc(0)` returns a tiny or NULL block, and the loop then writes `count` records into it."
 ```
 
@@ -278,12 +296,12 @@ options:
     correct: true
     why: "ckd_mul reports that the true product did not fit, so the allocation is refused before it is made."
   - text: "`if (count * sizeof(struct entry) < count) return nullptr;`"
-    why: "A check done on the wrapped product is not reliable; for some values the wrap lands above count and passes."
+    why: "A check done on the wrapped product is not reliable. For some values the wrap lands above count and passes."
   - text: "Compile with -fsanitize=address and keep the same code."
-    why: "ASan finds the overflow in a test run; it does not make the shipped program refuse a hostile count."
+    why: "ASan finds the overflow in a test run. It does not make the shipped program refuse a hostile count."
   - text: "Declare the count as `volatile`."
-    why: "volatile only forbids optimizations on the variable; the multiplication still wraps."
-explain: "The check has to happen on the arithmetic, before the allocation. `ckd_mul`, `calloc` and `reallocarray` all do it correctly; a hand-written `a * b < a` test does not."
+    why: "volatile only forbids optimizations on the variable, and the multiplication still wraps."
+explain: "The check has to happen on the arithmetic, before the allocation. `ckd_mul`, `calloc` and `reallocarray` all do it correctly, and a hand-written `a * b < a` test does not."
 ```
 
 ```quiz
@@ -292,11 +310,11 @@ question: "`uint8_t r; bool o = ckd_add(&r, (uint8_t)200, (uint8_t)100);` What a
 options:
   - text: "`o` is true and `r` is 44."
     correct: true
-    why: "200 + 100 is 300, which does not fit in 8 bits; ckd_add reports true and stores 300 mod 256, which is 44."
+    why: "200 + 100 is 300, which does not fit in 8 bits, so ckd_add reports true and stores 300 mod 256, which is 44."
   - text: "`o` is false and `r` is 44."
     why: "The sum does not fit in a uint8_t, so the return value is true."
   - text: "`o` is true and `r` is 300."
-    why: "A uint8_t cannot hold 300; r gets the wrapped value 44."
+    why: "A uint8_t cannot hold 300, so r gets the wrapped value 44."
   - text: "It is undefined behavior."
     why: "The ckd macros define their behavior: they store the wrapped result and report the overflow."
 explain: "`ckd_add` returns `true` when the mathematical sum did not fit in the result type, and stores it wrapped (here 44). Never use `r` when it returned `true`."
@@ -309,7 +327,7 @@ id: safe-sizes
 title: Refuse a size that does not fit
 goal: |
   In `~/lab/secure-coding/sizes`, `table_alloc()` and `frame_size()` in `table.c` both do
-  their arithmetic without checking. Fix them with the `<stdckdint.h>` macros:
+  their arithmetic without checking. Fix them with the `<stdckdint.h>` macros.
 
   - `table_alloc(count)` returns a block for `count` entries, or `nullptr` when
     `count * sizeof(struct entry)` does not fit in a `size_t`.
@@ -318,7 +336,7 @@ goal: |
 hints:
   - "`size_t bytes; if (ckd_mul(&bytes, count, sizeof(struct entry))) return nullptr;` then `malloc(bytes)`."
   - "`ckd_add` returns `true` on overflow, so `frame_size` returns `!ckd_add(total, header, payload)`."
-  - "Include `<stdckdint.h>`; the result argument is the address of the variable, `total` is already one."
+  - "Include `<stdckdint.h>`. The result argument is the address of the variable, and `total` is already one."
 folder: /home/learner/lab/secure-coding/sizes
 setup: |
   mkdir -p /home/learner/lab/secure-coding/sizes
@@ -425,8 +443,22 @@ solution: |
 
 ````mistakes
 Passing the result variable by value instead of its address. The macro writes through
-its first argument, so it has to be a pointer. GCC reports it against the builtin
-the macro expands to, with the argument numbered from the other end:
+its first argument, so it has to be a pointer. Here is that mistake in a `main.c` of its
+own:
+
+```c
+#include <stdckdint.h>
+#include <stddef.h>
+
+int sized(size_t count) {
+    size_t bytes;
+    if (ckd_mul(bytes, count, 16)) return -1;
+    return 0;
+}
+```
+
+GCC reports it against the builtin the macro expands to, with the argument numbered from
+the other end:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -c main.c -o /dev/null
@@ -449,6 +481,7 @@ main.c:6:9: error: result argument to checked integer operation must be a pointe
 1 error generated.
 ```
 
-Both are the missing `&`: write `ckd_mul(&bytes, count, 16)`. The same message appears if
-the result type is `bool`, `char` or an enum, because those have no clear overflow.
+Both are the missing `&`, so write `ckd_mul(&bytes, count, 16)`. Clang's message also lists
+the result types it refuses even through a pointer, plain `char`, `bool`, bit-precise
+integers and enums, because those have no clear overflow.
 ````

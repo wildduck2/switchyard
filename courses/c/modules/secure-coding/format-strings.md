@@ -1,7 +1,7 @@
 ---
 id: format-strings
 title: "Format-string bugs"
-summary: "printf(user) lets whoever controls the text read the stack with %x, crash the process with %s and write memory with %n; pass the text as an argument to a literal format, and turn on -Wformat-security so the compiler refuses the call."
+summary: "printf(user) lets whoever controls the text read the stack with %x, crash the process with %s and write memory with %n. Pass the text as an argument to a literal format, and turn on -Wformat-security so the compiler refuses the call."
 minutes: 20
 objectives:
   - "Show how printf(user) reads values the caller never passed"
@@ -36,27 +36,27 @@ written in the format language, and you just let the client write it.
 ## The format string is a program
 
 `printf("%d items\n", n)` reads its first argument left to right. Plain characters are
-copied; each `%` conversion consumes the *next argument* and formats it. The function
-has no way to know how many arguments you actually passed: in C, a variadic callee
-just takes what the calling convention puts where the next argument would be. On
-x86-64 Linux, that is first the registers `rsi, rdx, rcx, r8, r9`, then the caller's
-stack:
+copied, and each `%` conversion consumes the next argument and formats it. The function
+has no way to know how many arguments you actually passed. In C, a variadic callee just
+takes what the calling convention puts where the next argument would be. On 64-bit Arm
+Linux that is first the registers `x1` to `x7`, then the caller's stack. On x86-64 Linux
+it is `rsi`, `rdx`, `rcx`, `r8` and `r9`, then the stack. On Arm:
 
 ```text
 printf(user_agent);                 the call passes only the format
-  rdi = user_agent                  the format string itself
-  rsi, rdx, rcx, r8, r9             not set by the call: whatever was left in them
+  x0 = user_agent                   the format string itself
+  x1 ... x7                         not set by the call, whatever was left in them
   then the stack, 8 bytes at a time:
     ... the caller's locals, saved registers, return addresses ...
-%p  consumes rsi                    one conversion, one slot
-%p  consumes rdx
+%p  consumes x1                     one conversion, one slot
+%p  consumes x2
 ...
-%9$lx                               the 9th slot directly, by number
+%11$lx                              the 11th slot directly, by number
 ```
 
 So each `%x` or `%p` in attacker text prints one more value from memory the attacker
 never had access to. Here is a log function with a secret in a local variable, built
-the usual way:
+the usual way, as `main.c` in a folder called `~/fmt`:
 
 ```c
 #include <stdio.h>
@@ -94,46 +94,52 @@ $ ./prog
 curl/8.5
 $ ./prog "Mozilla/5.0"
 Mozilla/5.0
-$ ./prog "%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p"
-0x7ffcea8a0318.0x7ffcea8a0330.0x5580ddd33db0.0x7fc363786680.0x7fc363787fa0.0xc000.0x7ffcea8a0f06.0x440000001a.0x696c2d6b73000000.0x613966342d6576.0xc0be02f4ec67c00.0x7ffcea8a01e0
+$ ./prog "%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p.%p"
+0x613966342d6576.0x2d6576696c2d6b73.0xaaaabbb30928.0xe11082d4a7a2434f.0xffffbe381d30.0xffffbe381d30.0xffffbe380588.(nil).0xffffe785f657.(nil).0x2d6576696c2d6b73.0x61396634.0xde921595b27b7700.0xffffe785eed0
 ```
 
-Twelve `%p` conversions printed twelve 8-byte values from the stack. Several are
-addresses, and addresses are exactly what an attacker needs to defeat address
-randomization. Look at the ninth and tenth: `0x696c2d6b73000000` and
-`0x613966342d6576`. Those are not addresses, they are ASCII. You can ask for exactly
-those two with a direct selector, `%9$lx`:
+Fourteen `%p` conversions printed fourteen 8-byte values, seven from registers and seven
+from the stack. These captures come from an Arm host. Several values are addresses, and
+addresses are exactly what an attacker needs to defeat address randomization. Look at the
+11th and 12th, `0x2d6576696c2d6b73` and `0x61396634`. Those are not addresses, they are
+ASCII. You can ask for exactly those two with direct selectors, `%11$lx` and `%12$lx`:
 
 ```console
-$ ./prog "%9\$lx.%10\$lx"
-696c2d6b73000000.613966342d6576
+$ ./prog "%11\$lx.%12\$lx"
+2d6576696c2d6b73.61396634
 ```
 
-x86-64 stores the low byte of a number first, so read each value from its right end.
-`0x696c2d6b73000000` is the bytes `00 00 00 73 6b 2d 6c 69` and
-`0x613966342d6576` is `76 65 2d 34 66 39 61`. In ASCII those are `sk-li` and `ve-4f9a`:
-the first twelve characters of the local `api_key`. One request header has just read a
-secret out of a caller's stack frame.
+Arm and x86-64 both store the low byte of a number first, so read each value from its
+right end. `0x2d6576696c2d6b73` is the bytes `73 6b 2d 6c 69 76 65 2d` and `0x61396634` is
+`34 66 39 61`. In ASCII those are `sk-live-` and `4f9a`, the twelve characters of the local
+`api_key`, read out of a caller's stack frame by one request header. The first two values
+leak it as well. GCC copied the 13-byte string into the array with two overlapping 8-byte
+loads through `x2` and `x1`, and those registers still held `sk-live-` and `ve-4f9a` when
+`printf` read them. The positions depend on the target and the compiler, and an x86-64
+build of the same file puts the key in the 9th and 10th values.
 
 Reading is one of three powers the format language gives:
 
 ```console
 $ ./prog "%s%s%s%s%s%s"
-Segmentation fault (core dumped)
+[1]    130759 segmentation fault  ./prog "%s%s%s%s%s%s"
 $ ./prog "AAAA%n"
-AAAA
+[1]    130776 segmentation fault  ./prog "AAAA%n"
 $ echo "exit=$?"
-exit=0
+exit=139
 ```
 
-`%s` treats each stack slot as a pointer to text and follows it; a slot that does not
-hold a valid pointer crashes the process, so any client can take the logger down.
-`%n` does the opposite of printing: it **writes** the number of characters output so
-far into the address in the next slot. `AAAA%n` printed four characters, and then
-stored `4` into whatever the next slot pointed at, with no complaint and a clean exit
-code. That is a write primitive, which is why this bug class is rated a code-execution
-bug and not an information leak. This lesson only prevents it; the exploitation module
-later explains how writes become control.
+`%s` treats each slot as a pointer to text and follows it. The first slot here is `x1`,
+which holds key bytes and not an address, so the process crashes, and any client can take
+the logger down that way. `%n` does the opposite of printing. It writes the number of
+characters output so far into the address in the next slot. `AAAA%n` tried to store `4`
+through `x1` and faulted the same way, before the buffered `AAAA` reached the screen, and
+139 is 128 plus 11, `SIGSEGV`. On x86-64 the first slot, `rsi`, happened to point into the
+stack, so the same run printed `AAAA`, stored `4` there, and exited 0. Either way the
+attacker chose to write, and an attacker who also controls the address has a write
+primitive, which is why this bug class is rated a code-execution bug and not an
+information leak. This lesson only prevents it, and the exploitation module later explains
+how writes become control.
 
 ## The fix: the text is an argument, never the format
 
@@ -147,14 +153,15 @@ fputs(user_agent, stdout);  /* or skip format processing entirely */
 
 With `"%s"` the format has exactly one conversion, which consumes exactly the one
 argument you passed, and `%p.%p.%p` in the header comes out as those characters. Do
-this for every function in the `printf` family: `printf`, `fprintf`, `snprintf`,
-`sprintf`, `syslog`, and the `err`/`warn` functions. The rule has no exceptions for
+this for every function in the `printf` family, `printf`, `fprintf`, `snprintf`,
+`sprintf`, `syslog`, and the `err` and `warn` functions. The rule has no exceptions for
 "internal" strings, because internal strings get copied from external ones.
 
 ## Make the compiler refuse
 
 `-Wformat-security` warns when the format argument is not a string literal and nothing
-follows it. Clang words it a little differently and offers the fix:
+follows it. Clang, building the same `main.c`, words it a little differently and offers
+the fix:
 
 ```console
 $ clang -std=c23 -Wall -Wextra -Wformat-security main.c -o c
@@ -164,7 +171,7 @@ main.c:7:12: warning: format string is not a string literal (potentially insecur
 main.c:7:12: note: treat the string as an argument to avoid this
     7 |     printf(user_agent);
       |            ^
-      |            "%s", 
+      |            "%s",
 1 warning generated.
 ```
 
@@ -183,7 +190,7 @@ cc1: some warnings being treated as errors
 
 The check knows only about functions it has been told take a format. The standard
 library's are known. Your own logging function is not, so a bug inside a call to it
-slips through:
+slips through. Here is that case as `main.c` in `~/fmtlog`:
 
 ```c
 #include <stdarg.h>
@@ -207,13 +214,13 @@ int main(int argc, char **argv) {
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wformat-security main.c -o prog
 $ ./prog "%p %p"
-0x7fffc4336da8 0x7fffc4336dc0
+0xfffff67b22d8 0xfffff67b22f0
 ```
 
-Not a word from the compiler, and the stack comes out. One line fixes that: tell the
+Not a word from the compiler, and two stack addresses come out. One line fixes that: tell the
 compiler that argument 1 is a `printf` format and that the variadic arguments start at
 argument 2. C23 spells the attribute `[[gnu::format(printf, 1, 2)]]`, and both GCC and
-Clang accept it:
+Clang accept it. Put it on the line before `log_line` in the same file:
 
 ```c
 [[gnu::format(printf, 1, 2)]]
@@ -242,36 +249,38 @@ main.c:15:14: warning: format string is not a string literal (potentially insecu
 main.c:15:14: note: treat the string as an argument to avoid this
    15 |     log_line(user_agent);
       |              ^
-      |              "%s", 
+      |              "%s",
 1 warning generated.
 ```
 
-Now every call to `log_line` is checked like a call to `printf`: wrong argument
-counts, wrong types, and a non-literal format. Put the attribute on every logging and
+Now every call to `log_line` is checked like a call to `printf`, for wrong argument
+counts, wrong types and a non-literal format. Put the attribute on every logging and
 error-reporting function you write that takes a format.
 
 ## A last net at run time
 
 The compiler cannot see a format that arrives from a file or a socket through three
 layers of calls. Glibc's fortified `printf` adds two run-time checks when the program
-is built with `_FORTIFY_SOURCE` and optimization (the next lesson turns it on
-properly). A `%n` in a format string that lives in writable memory is refused, and a
-`%N$` selector that skips arguments is refused:
+is built with `_FORTIFY_SOURCE` and optimization, which the next lesson turns on
+properly. A `%n` in a format string that lives in writable memory is refused, and a
+`%N$` selector that skips arguments is refused. Back in `~/fmt`, with the `log_request`
+program:
 
 ```console
 $ gcc -std=c23 -O2 -D_FORTIFY_SOURCE=2 -Wno-format-security main.c -o fort
 $ ./fort "AAAA%n"
 *** %n in writable segments detected ***
-Aborted (core dumped)
-$ ./fort "%9\$lx"
+[1]    131004 abort      ./fort "AAAA%n"
+$ ./fort "%11\$lx"
 *** invalid %N$ use detected ***
-Aborted (core dumped)
+[1]    131022 abort      ./fort "%11\$lx"
 $ ./fort Mozilla/5.0
 Mozilla/5.0
 ```
 
-A plain `%x` still reads the stack, so this is a net and not a fix: the program is
-killed instead of corrupted for the two worst cases, and everything else is still
+The format comes from `argv`, which is writable, so `%n` is refused and the process
+aborted. A plain `%x` still reads the stack, so this is a net and not a fix. The program
+is killed instead of corrupted for the two worst cases, and everything else is still
 yours to prevent with the literal format.
 
 ## Check yourself
@@ -284,11 +293,11 @@ options:
     correct: true
     why: "The format is a literal with one conversion, and the user's text is passed as the data it consumes."
   - text: "`printf(user);`"
-    why: "The user's text is the format; any % conversion in it consumes stack slots the call never passed."
+    why: "The user's text is the format. Any % conversion in it consumes stack slots the call never passed."
   - text: "`printf(user, \"\");`"
     why: "Adding an argument does not help: the format is still attacker text and its conversions still run."
   - text: "`printf((const char *)user);`"
-    why: "A cast changes nothing about what printf does with the string; it only silences some warnings."
+    why: "A cast changes nothing about what printf does with the string. It only silences some warnings."
 explain: "A format must be a literal you wrote, and untrusted text must be an argument. `fputs(user, stdout)` is the other safe way."
 ```
 
@@ -300,12 +309,12 @@ options:
     correct: true
     why: "%n stores the count of characters output so far into the int its argument points at."
   - text: "0, because %n prints nothing."
-    why: "%n does not print; it stores the running count, here 4, through the pointer."
+    why: "%n does not print. It stores the running count, here 4, through the pointer."
   - text: "It is undefined behavior, since printf cannot write to its arguments."
     why: "%n is defined: the argument must be a pointer to int, which &count is."
   - text: "1, the number of conversions."
     why: "It stores the number of characters written so far, which is 4."
-explain: "`%n` stores the characters output so far. With a pointer you supplied that is a legitimate feature; with a format an attacker supplies, it is a write to memory they chose."
+explain: "`%n` stores the characters output so far. With a pointer you supplied that is a legitimate feature. With a format an attacker supplies, it is a write to memory they chose."
 ```
 
 ```quiz
@@ -316,9 +325,9 @@ options:
     correct: true
     why: "It makes this one diagnostic an error without changing any other warning."
   - text: "`-Wformat-security` alone"
-    why: "That enables the warning; the build still succeeds, so it is easy to miss."
+    why: "That enables the warning, but the build still succeeds, so it is easy to miss."
   - text: "`-fsanitize=format`"
-    why: "There is no such sanitizer; the compile-time flag is the tool for this."
+    why: "There is no such sanitizer. The compile-time flag is the tool for this."
   - text: "`-Wno-format-security`"
     why: "That turns the warning off, the opposite of what you want."
 explain: "`-Werror=<name>` promotes one warning to an error. For this bug class it is `-Werror=format-security`."
@@ -410,7 +419,7 @@ a compiler that says nothing:
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wformat-security main.c -o prog
 $ ./prog "%p %p"
-0x7fffc4336da8 0x7fffc4336dc0
+0xfffff67b22d8 0xfffff67b22f0
 ```
 
 No warning, and the stack printed. The silence is the signal: the wrapper has no

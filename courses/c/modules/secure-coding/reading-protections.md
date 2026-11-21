@@ -28,8 +28,8 @@ resources:
 ---
 
 You turned the protections on in the last lesson. The question this lesson answers is
-the one a release engineer, a security reviewer or you on a Monday morning needs: *did
-the binary I am about to ship actually get them?* A flag in a Makefile is a claim. The
+the one a release engineer, a security reviewer or you on a Monday morning needs. Did
+the binary I am about to ship actually get them? A flag in a Makefile is a claim. The
 ELF file is the evidence. A build system can drop a flag silently, a second compile step
 can override it, and a binary from a vendor arrives with no Makefile at all.
 
@@ -48,11 +48,12 @@ Every defence from the last lesson is visible in a different part of the ELF fil
 | Stack canary | the symbol table | an undefined `__stack_chk_fail` |
 | NX (non-executable stack) | `readelf -l`, the `GNU_STACK` line | flags `RW`, not `RWE` |
 | Fortify | the symbol table | `__strcpy_chk`, `__printf_chk` and other `_chk` functions |
-| CET (IBT and shadow stack) | `readelf -n` | `x86 feature: IBT, SHSTK` |
+| Branch protection, CET on x86-64 or BTI and PAC on Arm | `readelf -n` | `x86 feature: IBT, SHSTK` or `AArch64 feature: BTI, PAC` |
 
-The binaries below are the greeter from the last lesson, built three ways: `hardened`
-is Ubuntu's defaults at `-O2`, `bare` has everything off including a stack marked
-executable, and `mid` is a typical half-hardened legacy build:
+The binaries below are the greeter from the last lesson, built three ways in a folder
+holding its `main.c`. `hardened` is Ubuntu's defaults at `-O2`, `bare` has everything off
+including a stack marked executable, and `mid` is a typical half-hardened legacy build.
+These captures come from an Arm host:
 
 ```console
 $ gcc -std=c23 -O2 main.c -o hardened
@@ -76,32 +77,34 @@ $ readelf -hW bare | grep Type
 
 ```console
 $ file hardened | sed "s/, BuildID.*//"
-hardened: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2
+hardened: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1
 $ file bare | sed "s/, BuildID.*//"
-bare: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2
+bare: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1
 ```
 
-A shared library is also `DYN`, so this one line alone does not tell you a file is a
-PIE *program*; for a binary you built to run, it does.
+On x86-64 the same lines say `x86-64` and name `/lib64/ld-linux-x86-64.so.2` as the
+interpreter. A shared library is also `DYN`, so this one line alone does not tell you a
+file is a PIE program, but for a binary you built to run, it does.
 
 ## RELRO: a segment and a flag
 
 RELRO has two marks, and you need both to call it full. The segment says which pages
-the loader freezes; `BIND_NOW` says whether the function table is inside them:
+the loader freezes, and `BIND_NOW` says whether the function table is inside them:
 
 ```console
 $ readelf -lW hardened | grep GNU_RELRO | cut -c1-90
-  GNU_RELRO      0x002da8 0x0000000000003da8 0x0000000000003da8 0x000258 0x000258 R   0x1
+  GNU_RELRO      0x00fd68 0x000000000001fd68 0x000000000001fd68 0x000298 0x000298 R   0x1
 $ readelf -dW hardened | grep -E "BIND_NOW|FLAGS "
  0x000000000000001e (FLAGS)              BIND_NOW
 $ readelf -lW mid | grep GNU_RELRO | cut -c1-90
-  GNU_RELRO      0x002df8 0x0000000000403df8 0x0000000000403df8 0x000208 0x000208 R   0x1
+  GNU_RELRO      0x00fde8 0x000000000041fde8 0x000000000041fde8 0x000218 0x000218 R   0x1
 $ readelf -dW mid | grep -E "BIND_NOW|FLAGS "
 $ readelf -lW bare | grep GNU_RELRO
 ```
 
-`hardened` has both marks: **full** RELRO. `mid` has the segment and no flag: **partial**
-RELRO, so the function pointers are still writable. `bare` has neither: none. The three
+`hardened` has both marks, so its RELRO is full. `mid` has the segment and no flag, so
+its RELRO is partial and the function pointers are still writable. `bare` has neither,
+so it has none. The three
 readings are three different answers from the same two commands.
 
 ## The canary and fortify: symbols
@@ -114,20 +117,24 @@ stripped binary, because the loader needs those names:
 
 ```console
 $ nm -D hardened | grep -E "stack_chk|_chk@"
-                 U __printf_chk@GLIBC_2.3.4
-                 U __stack_chk_fail@GLIBC_2.4
-                 U __strcpy_chk@GLIBC_2.3.4
+                 U __printf_chk@GLIBC_2.17
+                 U __stack_chk_fail@GLIBC_2.17
+                 U __stack_chk_guard@GLIBC_2.17
+                 U __strcpy_chk@GLIBC_2.17
 $ nm -D bare | grep -E "stack_chk|_chk@"
 $ strip -o stripped hardened
 $ nm stripped
 nm: stripped: no symbols
 $ nm -D stripped | grep -c chk
-3
+4
 ```
 
 `hardened` imports `__strcpy_chk` and `__printf_chk`, the fortified versions of the two
-calls in the program, and `__stack_chk_fail`. `bare` imports none. Plain `nm` on the
-stripped copy finds nothing, but `nm -D` still finds all three. `readelf -sW` lists the
+calls in the program, and `__stack_chk_fail`. On Arm it also imports `__stack_chk_guard`,
+the global the canary value is read from, where x86-64 reads it from a thread-local slot
+and imports no such symbol. The version tags differ too, `GLIBC_2.17` being the first
+glibc for 64-bit Arm. `bare` imports none of them. Plain `nm` on the stripped copy finds
+nothing, but `nm -D` still finds all four. `readelf -sW` lists the
 same dynamic entries and is the one to use in a script, since it needs no option to
 reach them.
 
@@ -135,14 +142,14 @@ Be careful about what the absence of a symbol proves. `-fstack-protector-strong`
 guards functions that hold arrays or take a local's address, so a program of small
 functions can be built with the flag and still import no `__stack_chk_fail`. And a program
 that makes no fortifiable call imports no `_chk` function whatever flags built it. A
-missing symbol means "no evidence" and you must read it against what the program does; a
+missing symbol means "no evidence", and you must read it against what the program does. A
 present symbol is solid.
 
 ## NX: the GNU_STACK line
 
-**NX** (no-execute) marks memory that holds data as not executable, so injected bytes
+*NX*, no-execute, marks memory that holds data as not executable, so injected bytes
 cannot be run as code. For the stack, the file says it in the `GNU_STACK` program
-header: the flags column holds `RW` when the stack is not executable, and `RWE` when the
+header. The flags column holds `RW` when the stack is not executable, and `RWE` when the
 program asked for an executable stack, which is what `-z execstack` does:
 
 ```console
@@ -154,27 +161,42 @@ $ readelf -lW bare | grep GNU_STACK
 
 An executable stack is rare in modern builds and a serious finding when you see it: it
 means data on the stack can run as code. Hand-written assembly files and nested
-functions are the two usual accidental causes; the linker marks the whole binary
+functions are the two usual accidental causes, and the linker marks the whole binary
 executable-stack if any one object file asks for it.
 
-## CET: the property note
+## Branch protection: the property note
 
 On CPUs with Intel's control-flow enforcement, the compiler marks a binary as willing to
-use the **IBT** (indirect branch tracking) and **SHSTK** (shadow stack) features, and
-the marker lives in a note section:
+use *IBT*, indirect branch tracking, and *SHSTK*, the shadow stack, and the marker lives
+in a note section. Ubuntu's GCC for x86-64 sets it by default. The Arm host has the
+x86-64 cross compiler, and `readelf` reads either target's files, so you can see the note
+from here:
 
 ```console
-$ readelf -n hardened | grep -E "IBT|SHSTK"
+$ x86_64-linux-gnu-gcc -std=c23 -O2 main.c -o hardened-x86
+$ readelf -n hardened-x86 | grep -E "IBT|SHSTK"
       Properties: x86 feature: IBT, SHSTK
-$ readelf -n bare | grep -E "IBT|SHSTK"
 ```
 
-The note says the binary *can* use the features. Whether the kernel enforces them is a
+Arm's counterparts are *BTI*, branch target identification, *PAC*, pointer
+authentication of return addresses, and *GCS*, Arm's guarded control stack. Ubuntu's GCC
+for Arm does not turn them on, so the default build has no note, and on an Arm host you
+ask for them with `-mbranch-protection=standard`:
+
+```console
+$ readelf -n hardened | grep -E "feature"
+$ gcc -std=c23 -O2 -mbranch-protection=standard main.c -o hardened-bti
+$ readelf -n hardened-bti | grep -E "feature"
+      Properties: AArch64 feature: BTI, PAC, GCS
+```
+
+The note says the binary can use the features. Whether the kernel enforces them is a
 property of the machine and the kernel, and the later mitigations lesson covers it.
 
 ## Put the readings in a script
 
-Each readout is a one-line test. Combined, they are the `checksec` you do not have:
+Each readout is a one-line test. Combined, they are the `checksec` you do not have.
+Save this as `prot.sh` beside the binaries:
 
 ```sh
 #!/bin/sh
@@ -203,14 +225,19 @@ mid      pie=no relro=partial canary=no nx=yes fortify=no
 bare     pie=no relro=none canary=no nx=no fortify=no
 $ sh prot.sh stripped
 pie=yes relro=full canary=yes nx=yes fortify=yes
+$ sh prot.sh hardened-x86
+pie=yes relro=full canary=yes nx=yes fortify=yes
 ```
+
+The script reads only the ELF file, so it gives the same answers for the x86-64 build,
+and the stripped copy keeps every mark.
 
 A reviewer can run this over every binary in a release. A `no` is a finding; whether it
 is a defect depends on the program, which is why the fortify and canary lines need the
 caution from the symbols section. The script also does not tell you whether the binary
-has *bugs*. A fully protected binary with an unchecked length is still exploitable;
-these flags only raise the cost of using the bug, which is why the first half of this
-module is about not writing it.
+has bugs. A fully protected binary with an unchecked length is still exploitable. These
+flags only raise the cost of using the bug, which is why the first half of this module is
+about not writing it.
 
 ## Check yourself
 
@@ -218,29 +245,29 @@ module is about not writing it.
 id: read-relro
 question: "`readelf -lW prog` shows a `GNU_RELRO` line, and `readelf -dW prog | grep BIND_NOW` prints nothing. What do you report?"
 options:
-  - text: "Partial RELRO: the segment is there, but lazy binding keeps the function table writable."
+  - text: "Partial RELRO. The segment is there, but lazy binding keeps the function table writable."
     correct: true
     why: "Full RELRO needs BIND_NOW so every function is resolved at startup and the whole table can be frozen."
   - text: "Full RELRO, since GNU_RELRO is present."
-    why: "The segment alone is partial; BIND_NOW is what makes it full."
+    why: "The segment alone is partial. BIND_NOW is what makes it full."
   - text: "No RELRO, because BIND_NOW is missing."
     why: "The GNU_RELRO segment shows some relocation data is made read-only, so it is partial, not none."
   - text: "The binary is not a PIE."
-    why: "RELRO and PIE are independent; this reading says nothing about the ELF type."
-explain: "`GNU_RELRO` plus `BIND_NOW` is full RELRO; `GNU_RELRO` alone is partial; neither is none."
+    why: "RELRO and PIE are independent. This reading says nothing about the ELF type."
+explain: "`GNU_RELRO` plus `BIND_NOW` is full RELRO. `GNU_RELRO` alone is partial, and neither means none."
 ```
 
 ```quiz
 id: read-stack
 question: "`readelf -lW prog | grep GNU_STACK` ends with `RWE 0x10`. What does that say?"
 options:
-  - text: "The program asked for an executable stack: NX is off for the stack, which is a finding."
+  - text: "The program asked for an executable stack, so NX is off for the stack, which is a finding."
     correct: true
-    why: "The E flag in the GNU_STACK header means the stack may be executed; a protected binary shows RW."
+    why: "The E flag in the GNU_STACK header means the stack may be executed, and a protected binary shows RW."
   - text: "The stack is read, write and encrypted."
     why: "E in the flags column stands for execute, as in R, W and E."
-  - text: "The stack is fine; every binary shows RWE."
-    why: "Modern builds show RW; RWE appears only when an object file or -z execstack asked for it."
+  - text: "The stack is fine, because every binary shows RWE."
+    why: "Modern builds show RW. RWE appears only when an object file or -z execstack asked for it."
   - text: "It means the binary is a position-independent executable."
     why: "PIE is read from the ELF type in the header, not from GNU_STACK."
 explain: "`RW` is a non-executable stack, which is what you want. `RWE` means executable, from `-z execstack` or an object file lacking the note."
@@ -254,7 +281,7 @@ options:
     correct: true
     why: "The strong variant protects only functions with such locals, so a program without any imports no __stack_chk_fail."
   - text: "The flag is silently ignored by GCC."
-    why: "GCC honors it; the symbol appears whenever at least one function is protected."
+    why: "GCC honors it, and the symbol appears whenever at least one function is protected."
   - text: "nm -D cannot read symbols from a PIE."
     why: "nm -D reads the dynamic symbol table of any dynamically linked ELF, PIE or not."
   - text: "The binary was stripped, which removes dynamic symbols."
@@ -281,7 +308,7 @@ goal: |
   question marks. Setup builds four binaries into `bins/`, one of them stripped; run
   `sh prot.sh bins/mid` to test one.
 hints:
-  - "`readelf -hW \"$f\" | grep -q 'Type:.*DYN' && pie=yes` sets the first field; use `readelf -lW` and `readelf -dW` for RELRO."
+  - "`readelf -hW \"$f\" | grep -q 'Type:.*DYN' && pie=yes` sets the first field. Use `readelf -lW` and `readelf -dW` for RELRO."
   - "Use `readelf -sW`, not plain `nm`, for the symbols: it still works on the stripped binary."
   - "Match `_chk@` for fortify, since `__stack_chk_fail` has no `@` right after `_chk`."
 folder: /home/learner/lab/secure-coding/prot
