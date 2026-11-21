@@ -21,21 +21,20 @@ resources:
     note: The Program Execution chapter covers arguments and the environment together.
 ---
 
-Alongside its arguments, every process is handed a second, larger set of strings: the
-**environment**, a list of `NAME=value` pairs the process inherits from whoever
-started it. `PATH`, `HOME`, `LANG`: these are environment variables, and they are how
-a program is configured without touching its command line. A service reads `PORT`
-from the environment; a build tool reads `CC`. This lesson is the four ways C touches
-that list, and the one fact that ties this module together: a child inherits the
-environment, so changing it before you `exec` is how you configure the program you are
-about to run.
+Alongside its arguments, every process is handed a second, larger set of strings, the
+*environment*, a list of `NAME=value` pairs the process inherits from whoever started it.
+`PATH`, `HOME` and `LANG` are environment variables, and they are how a program is configured
+without touching its command line. A service reads `PORT` from the environment, and a build
+tool reads `CC`. This lesson covers the four ways C touches that list, and the one fact that
+ties this module together. A child inherits the environment, so changing it before you
+`exec` is how you configure the program you are about to run.
 
 ## Reading a variable with getenv
 
-**`getenv(name)`** looks up one variable and returns a pointer to its value, or a null
-pointer if it is not set. It is standard C, in `<stdlib.h>`, so it needs no feature
-macro. The null case is not an error to handle with `errno`; it simply means the
-variable is absent, and a well-written program has a fallback ready.
+`getenv(name)` looks up one variable and returns a pointer to its value, or a null pointer if
+it is not set. It is standard C, in `<stdlib.h>`, so it needs no feature macro. The null case
+is not an error to handle with `errno`. It means the variable is absent, and a well-written
+program has a fallback ready:
 
 ```c
 #include <stdio.h>
@@ -58,18 +57,18 @@ NO_SUCH_VAR=(unset)
 ```
 
 `HOME` was set by the shell, so `getenv` returned its value. `NO_SUCH_VAR` was not, so
-`getenv` returned null and the `home ? home : "(unset)"` guard caught it. Never pass
-`getenv`'s result straight to `printf("%s", ...)` without that check: a null pointer
-there is undefined behaviour, and the variable being unset is the normal case, not a
-rare one. The pointer `getenv` hands back also belongs to the environment, not to you;
-read it, but do not free it or hold it across a `setenv` that might move it.
+`getenv` returned null and the `missing ? missing : "(unset)"` guard caught it. Never pass
+`getenv`'s result straight to `printf("%s", ...)` without that check. A null pointer there is
+undefined behaviour, and the variable being unset is the normal case, not a rare one. The
+pointer `getenv` hands back also belongs to the environment, not to you. Read it, but do not
+free it or hold it across a `setenv` that might move it.
 
 ## Changing the environment
 
-Reading is standard C; changing is POSIX. **`setenv(name, value, overwrite)`** adds or
-updates a variable, and **`unsetenv(name)`** removes one. Because they are POSIX and
-not ISO C, strict `-std=c23` hides their declarations unless you ask for the POSIX
-definitions with a **feature-test macro**: define `_POSIX_C_SOURCE` before any include.
+Reading is standard C, and changing is POSIX. `setenv(name, value, overwrite)` adds or
+updates a variable, and `unsetenv(name)` removes one. Because they are POSIX and not ISO C,
+strict `-std=c23` hides their declarations unless you ask for the POSIX definitions with a
+*feature-test macro*, by defining `_POSIX_C_SOURCE` before any include:
 
 ```c
 #define _POSIX_C_SOURCE 200809L
@@ -96,19 +95,18 @@ SERVICE=(unset)
 ```
 
 The first `setenv` with `overwrite` of 1 set `SERVICE` to `cache`. The second, with
-`overwrite` of 0, found `SERVICE` already set and left it alone, which is why the
-second line is still `cache`, not `db`: the overwrite flag is exactly that choice,
-replace or keep. Then `unsetenv` removed it, so the last `getenv` returned null. The
-`_POSIX_C_SOURCE` line is not decoration. Leave it off and the compiler rejects the
-program, because under the C standard these functions do not exist; you are asking for
-the POSIX layer on top.
+`overwrite` of 0, found `SERVICE` already set and left it alone, which is why the second line
+is still `cache`, not `db`. The overwrite flag is exactly that choice, replace or keep. Then
+`unsetenv` removed it, so the last `getenv` returned null. The `_POSIX_C_SOURCE` line is not
+decoration. Leave it off, and the compiler rejects the program, because under the C standard
+these functions do not exist. You are asking for the POSIX layer on top.
 
 ## environ: the whole list
 
-The environment is stored as a null-terminated array of `char *` strings, and you can
-reach the array itself through the global **`environ`**, declared `extern char
-**environ;`. Each entry is one `"NAME=value"` string, and the array ends with a null
-pointer, the same shape as `argv`:
+The environment is stored as a null-terminated array of `char *` strings, and you can reach
+the array itself through the global `environ`, declared `extern char **environ;`. Each entry
+is one `"NAME=value"` string, and the array ends with a null pointer, the same shape as
+`argv`:
 
 ```c
 #include <stdio.h>
@@ -133,17 +131,17 @@ HOME=/home/learner
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ```
 
-Walking `environ` is how a program lists or copies the whole environment, for example
-to pass a filtered version to a child. The loop stops at the null terminator just as a
-string loop stops at `'\0'`; `environ` is an array of strings terminated by a null
-pointer.
+Your first three will differ, because the order and the values come from whatever started
+the shell. Walking `environ` is how a program lists or copies the whole environment, for
+example to pass a filtered version to a child. The loop stops at the null pointer that ends
+the array, just as a string loop stops at `'\0'`.
 
 ## A child inherits the environment
 
-Here is the payoff. When you `fork`, the child gets a copy of the environment, and
-when you `exec`, the new program keeps whatever environment the process had (the plain
-`exec` forms pass the current `environ` through). So setting a variable in the parent
-*before* exec configures the child:
+This is the payoff. When you `fork`, the child gets a copy of the environment, and when you
+`exec`, the new program keeps whatever environment the process had, because the `exec` forms
+without an `e` pass the current `environ` through. So setting a variable in the parent before
+exec configures the child:
 
 ```c
 #define _POSIX_C_SOURCE 200809L
@@ -174,25 +172,25 @@ $ ./prog
 hello-from-parent
 ```
 
-The parent set `GREETING`, then forked and exec'd `printenv`, a program the parent did
-not write. `printenv` read `GREETING` from its own environment and printed it, because
-it inherited the variable the parent set. That inheritance is the model: a process
-configures its children through the environment it hands them, and `setenv` before
-`exec` is how it writes that configuration.
+The parent set `GREETING`, then forked and exec'd `printenv`, a program the parent did not
+write. `printenv` read `GREETING` from its own environment and printed it, because it
+inherited the variable the parent set. That inheritance is the model. A process configures
+its children through the environment it hands them, and `setenv` before `exec` is how it
+writes that configuration.
 
 ```quiz
 id: getenv-null
 question: "`getenv(\"PORT\")` is called when `PORT` is not set. What does it return, and what must you do?"
 options:
-  - text: A null pointer; you must check for null before using it, typically with a fallback value.
+  - text: A null pointer, so you must check for null before using it, typically with a fallback value.
     correct: true
-    why: An unset variable is the normal case; getenv returns null and you supply a default rather than dereference it.
+    why: An unset variable is the normal case. getenv returns null, and you supply a default instead of dereferencing it.
   - text: An empty string, which is safe to print directly.
-    why: It returns a null pointer, not an empty string; printing it with %s is undefined.
+    why: It returns a null pointer, not an empty string, and printing that with %s is undefined.
   - text: It sets errno to ENOENT and returns null.
-    why: getenv does not use errno; a null return just means the variable is unset.
+    why: getenv does not report through errno. A null return means the variable is unset.
   - text: It aborts the program if the variable is missing.
-    why: It returns null quietly; handling the absence is the caller's job.
+    why: It returns null quietly, and handling the absence is the caller's job.
 explain: "`getenv` returns null for an unset variable. That is the expected case, so check the result and fall back rather than passing null to `printf`."
 ```
 
@@ -202,14 +200,14 @@ question: "Under `gcc -std=c23`, a program calls `setenv` but gets `implicit dec
 options:
   - text: A feature-test macro such as `#define _POSIX_C_SOURCE 200809L` before the includes.
     correct: true
-    why: setenv is POSIX, not ISO C; strict -std=c23 hides it until you request the POSIX definitions.
+    why: setenv is POSIX, not ISO C, and strict -std=c23 hides it until you request the POSIX definitions.
   - text: "`#include <string.h>`, where setenv is declared."
     why: setenv is declared in `<stdlib.h>`, but only when the POSIX feature macro is defined.
   - text: The `-lenv` linker flag.
-    why: There is no such library; the symbol is in the C library. The declaration is what is hidden.
-  - text: Nothing; setenv does not exist in C23.
-    why: It exists as a POSIX function; you enable its declaration with a feature-test macro.
-explain: "`setenv`/`unsetenv` are POSIX. Strict `-std=c23` defines `__STRICT_ANSI__`, which hides them until you define `_POSIX_C_SOURCE` before the headers."
+    why: There is no such library, and the symbol is in the C library. The declaration is what is hidden.
+  - text: Nothing, because setenv does not exist in C23.
+    why: It exists as a POSIX function, and you enable its declaration with a feature-test macro.
+explain: "`setenv` and `unsetenv` are POSIX. Strict `-std=c23` defines `__STRICT_ANSI__`, which hides them until you define `_POSIX_C_SOURCE` before the headers."
 ```
 
 ## Read config with a fallback
@@ -219,13 +217,13 @@ id: config-or
 title: Write config_or, a getenv with a default
 goal: |
   In `~/lab/processes/config`, implement `const char *config_or(const char *name,
-  const char *fallback)` in `config.c` (declared in `config.h`). It returns the value
+  const char *fallback)` in `config.c`, declared in `config.h`. It returns the value
   of the environment variable `name` if it is set, and `fallback` otherwise. Use
   `getenv` and return the fallback when it yields null.
 hints:
   - "`const char *v = getenv(name); return v ? v : fallback;`"
   - "`getenv` is standard C, so this file needs no feature-test macro."
-  - Return the pointer straight from getenv; do not copy or free it.
+  - Return the pointer straight from getenv, and do not copy or free it.
 folder: /home/learner/lab/processes/config
 setup: |
   mkdir -p /home/learner/lab/processes/config
@@ -287,20 +285,33 @@ solution: |
 ```
 
 ````mistakes
-The `const` on `getenv`'s return is a promise you must keep. The value points into the
-environment's own storage, and writing through it is undefined. Trying to edit it in
-place:
+The `const` on the variable that holds `getenv`'s result is a promise worth keeping. The value
+points into the environment's own storage, and the C standard says a program shall not modify
+the string `getenv` returns. `readonly.c` tries to edit it in place:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    const char *home = getenv("HOME");
+    home[0] = 'x';                /* try to edit the value in place */
+    printf("%s\n", home);
+    return 0;
+}
+```
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-main.c: In function 'main':
-main.c:6:13: error: assignment of read-only location '*home'
-    6 |     home[0] = 'x';
+$ gcc -std=c23 -Wall -Wextra readonly.c -o readonly
+readonly.c: In function 'main':
+readonly.c:6:13: error: assignment of read-only location '*home'
+    6 |     home[0] = 'x';                /* try to edit the value in place */
       |             ^
 ```
 
-`getenv` returns `char *` in C (not `const`), but the string it points at is not yours
-to modify; to change a variable you call `setenv` with a new value, which manages that
-storage for you. Treat `getenv`'s result as read-only, as this `const char *` makes
-explicit.
+`getenv` returns a plain `char *` in C, not a `const` one, so without the `const` on `home` the
+compiler would let the write through. The string is still not yours to modify. To change a
+variable you call `setenv` with a new value, which manages that storage for you. Store
+`getenv`'s result in a `const char *`, as this program does, and the compiler holds you to
+it.
 ````
