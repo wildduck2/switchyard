@@ -22,42 +22,54 @@ resources:
 ---
 
 The last two lessons debugged a program while it ran under GDB. But a program usually
-crashes where you cannot watch it: on a server at 3am, inside a test run, on someone
-else's machine. A **core dump** is the answer: a file holding the program's entire memory
-and register state at the instant it died. Open it later and GDB shows you the crash as
-if you had been stopped there, the backtrace, the arguments, every variable, frozen. This
-is **post-mortem debugging**, and a core is the body.
+crashes where you cannot watch it, such as on a server at 3am, inside a test run or on
+someone else's machine. A *core dump* is the answer, a file holding the program's memory
+and register state at the moment it died. Open it later, and GDB shows you the crash as if
+you had been stopped there, with the backtrace, the arguments and every variable frozen.
+This is *post-mortem debugging*.
 
 ## Where a crash's core goes
 
-When a process dies from a signal like `SIGSEGV`, the kernel can write a core dump. Where
-it writes is set system-wide by `/proc/sys/kernel/core_pattern`. On this sandbox that
-pattern hands the core to systemd rather than dropping a file next to your program:
+When a process dies from a signal like `SIGSEGV`, the kernel can write a core dump. Where it
+writes is set by `/proc/sys/kernel/core_pattern`, a setting of the kernel, not of the
+container, so the sandbox sees whatever the machine running it uses. Under Docker Desktop on
+a Mac it is a plain file name, which means a file called `core` in the crashing program's
+directory:
+
+```console
+$ cat /proc/sys/kernel/core_pattern
+core
+```
+
+On a Linux machine with systemd it usually pipes the core to systemd-coredump instead:
 
 ```console
 $ cat /proc/sys/kernel/core_pattern
 |/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F %I
 ```
 
-The leading `|` means "pipe the core to this program." So when you crash a program
-yourself, you see the shell note a core was made, but no `core` file appears in your
-directory:
+The leading `|` means pipe the core to this program, which stores it on the host, out of
+the container's reach. Either way, a crash in the sandbox writes no core at all at
+first, because the shell's limit on core file size is 0:
 
 ```console
+$ ulimit -c
+0
 $ ./prog
-Segmentation fault (core dumped)
-$ ls core
-ls: cannot access 'core': No such file or directory
+zsh: segmentation fault  ./prog
 ```
 
-Because that pattern is shared and not yours to change, this course does not fish cores
-out of systemd. Instead you make the core yourself, exactly where you want it, with GDB.
+`ulimit -c unlimited` raises the limit for your shell, and zsh then says
+`segmentation fault (core dumped)`, but where the core goes still depends on the machine's
+pattern, which the sandbox does not control. So this course makes the core itself, exactly
+where you want it, with GDB.
 
 ## Make a core with GDB
 
-Run the program under GDB with the launch model from the first lesson. When it stops at
-the crash, `generate-core-file` writes a core from that frozen state to a file you name.
-This program dereferences a header that was never parsed, and crashes two calls deep:
+Run the program under GDB, as in the first lesson. When it stops at the crash,
+`generate-core-file` writes a core from that frozen state to a file you name. This program
+dereferences a header that was never parsed, and crashes two calls deep. GDB's start-up
+lines are left out of the runs below:
 
 ```c
 #include <stdio.h>
@@ -90,16 +102,16 @@ $ file core
 core: ELF 64-bit LSB core file, x86-64, version 1 (SYSV), SVR4-style, from '/home/learner/cap/cd/prog'
 ```
 
-`generate-core-file` (you can also write `gcore` inside GDB) saved `core` in the current
-directory. `file` confirms it is an ELF core file and even remembers which program made
-it. Build with `-g`, as always, so the core carries the names and line numbers GDB will
-need to read it.
+`generate-core-file`, which you can also write as `gcore` inside GDB, saved `core` in the
+current directory. `file` confirms it is an ELF core file and even remembers which program
+made it, and it goes on to list the user ids the program ran with. Build with `-g`, as
+always, so that GDB has the names and line numbers it needs to read the core.
 
 ## Open the core and read the crash
 
-Now load the program and its core together: `gdb program core`. GDB places you at the
-dying instant, and every command from the earlier lessons works, except you cannot run or
-step, because the program is not running, it is a photograph:
+Now load the program and its core together, with `gdb program core`. GDB places you at the
+moment of the crash, and every command from the earlier lessons works, except that you
+cannot run or step, because the program is not running. The core is only a snapshot:
 
 ```console
 $ gdb -batch -ex "bt" -ex "frame 1" -ex "print *h" -ex "frame 0" -ex "print h" ./prog core
@@ -120,11 +132,11 @@ $1 = (const struct header *) 0x0
 
 The backtrace tells the whole story without a single `printf`. The crash is in
 `body_length` at line 6, called by `total_size` at line 10, called by `main` at line 15.
-Every frame shows `h=0x0`: the null pointer rode all the way down from `main`. `frame 1`
-selects `total_size`'s frame and `print *h` tries to read what `h` points at, which fails
-with `Cannot access memory at address 0x0`, the same null that killed the program. Back
-in frame 0, `print h` confirms it is `0x0`. You now know the bug (a header that was never
-allocated) from a file written after the program was already dead.
+Every frame shows `h=0x0`, so the null pointer came all the way down from `main`. `frame 1`
+selects `total_size`'s frame, and `print *h` tries to read what `h` points at, which fails
+with `Cannot access memory at address 0x0`, the same null that killed the program. Back in
+frame 0, `print h` confirms it is `0x0`. You now know the bug, a header that was never
+allocated, from a file written after the program was already dead.
 
 ## Check yourself
 
@@ -134,46 +146,46 @@ question: What does a core dump contain?
 options:
   - text: A snapshot of the crashed process's memory and registers at the moment it died.
     correct: true
-    why: GDB reconstructs the frozen state (stack, variables, registers) from exactly that snapshot.
+    why: GDB rebuilds the frozen state, the stack, variables and registers, from exactly that snapshot.
   - text: A log of every line the program executed before it crashed.
-    why: A core is a state snapshot, not an execution trace; it holds the final moment, not the history.
+    why: A core is a snapshot of state, not an execution trace, so it holds the final moment, not the history.
   - text: The source code of the program that crashed.
-    why: It holds memory and registers; the source comes from your files and the `-g` debug info.
+    why: It holds memory and registers, and the source comes from your files and the `-g` debug info.
   - text: A list of the signals the program received.
-    why: It records the final state and the fatal signal, not a signal log.
+    why: It records the final state and the fatal signal, not a log of signals.
 explain: "A core dump is the process's memory image and register state at death. With the matching executable and its `-g` info, GDB turns that image back into a readable backtrace and variables."
 ```
 
 ```quiz
 id: why-no-core-file
-question: You crash a program and the shell prints `Segmentation fault (core dumped)`, but there is no `core` file in your directory. Why?
+question: On a Linux machine, you crash a program and the shell reports `segmentation fault (core dumped)`, but there is no `core` file in your directory. What is the likely reason?
 options:
   - text: "`core_pattern` pipes the core to systemd-coredump instead of writing a file in the current directory."
     correct: true
     why: A leading `|` in the pattern sends the core to a handler program, not to a local file.
-  - text: The program did not really crash; the message is cosmetic.
-    why: It did crash and a core was made; it just went to the systemd handler, not your folder.
+  - text: The program did not really crash, and the message is only for show.
+    why: It did crash and a core was made, but it went to the systemd handler, not your folder.
   - text: Core dumps are disabled, so nothing was written anywhere.
-    why: The message says one was dumped; the pattern decided where.
+    why: The message says one was dumped, and the pattern decided where.
   - text: GDB deleted the core after reading it.
-    why: GDB was not involved in that run; the kernel followed `core_pattern`.
-explain: "The kernel writes cores where `/proc/sys/kernel/core_pattern` says. Here it starts with `|`, piping the core to systemd-coredump, so no file lands beside your program. Make your own with GDB's generate-core-file."
+    why: GDB was not involved in that run, and the kernel followed `core_pattern`.
+explain: "The kernel writes cores where `/proc/sys/kernel/core_pattern` says. On a systemd machine it starts with `|`, piping the core to systemd-coredump, so no file lands beside your program. Make your own with GDB's generate-core-file."
 ```
 
 ```quiz
 id: core-cannot-run
 question: You open a core with `gdb ./prog core` and type `continue`. What happens?
 options:
-  - text: "Nothing to continue: the program is not running, so run, step and continue do not apply."
+  - text: GDB says the program is not being run, because run, step and continue need a live process.
     correct: true
-    why: A core is a static snapshot; you can inspect state but not resume execution.
+    why: A core is a static snapshot, so you can inspect state but not resume execution.
   - text: The program resumes from the crash and may recover.
-    why: There is no live process to resume; the core is a frozen image.
-  - text: GDB re-runs the program from the start.
-    why: Loading a core does not start a process; you would need `run` on the executable for that.
+    why: There is no live process to resume, and the core is a frozen image.
+  - text: GDB runs the program again from the start.
+    why: Loading a core does not start a process, and you would need `run` on the executable for that.
   - text: The core is modified to the next instruction.
-    why: A core is read-only state; GDB does not execute from it.
-explain: "A core is post-mortem: you read the backtrace, frames and variables, but there is no live process, so execution commands have nothing to act on."
+    why: A core is read-only state, and GDB does not execute from it.
+explain: "A core is post-mortem. You read the backtrace, frames and variables, but there is no live process, so execution commands have nothing to act on."
 ```
 
 ## Build it yourself
@@ -182,7 +194,7 @@ explain: "A core is post-mortem: you read the backtrace, frames and variables, b
 id: make-and-read-a-core
 title: Make a core and name the crash
 goal: |
-  `~/lab/debugging/header` has the null-header program above; it crashes with a
+  `~/lab/debugging/header` has the null-header program above, which crashes with a
   segmentation fault. Build it with `-g`, run it under GDB, and use
   `generate-core-file core` to save a core named `core` in the folder. The checks open
   your core and confirm it captured the crash in `body_length`.
@@ -229,8 +241,8 @@ solution: |
 
 ````mistakes
 If you build without `-g`, the core still saves, but opening it gives a backtrace with no
-line numbers and no arguments, just names and addresses, the same blindness as a live
-session without symbols:
+line numbers and no arguments, only names and addresses, just like a live session without
+symbols:
 
 ```console
 $ gcc -std=c23 main.c -o prog        # no -g
@@ -247,6 +259,6 @@ Program terminated with signal SIGSEGV, Segmentation fault.
 ```
 
 You can still see the chain of calls, which is often enough to locate the crash, but
-`h=0x0` and the source lines are gone. Rebuild with `-g` and make a fresh core: a core
-only carries what the executable's debug info can explain.
+`h=0x0` and the source lines are gone. Rebuild with `-g` and make a fresh core, because GDB
+can show only what the executable's debug info can explain.
 ````
