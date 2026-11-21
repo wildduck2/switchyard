@@ -1,0 +1,10 @@
+#!/bin/sh
+# cy-x86 program [args...]: runs an x86-64 Linux program the same way on every host. On an x86-64
+# machine it runs natively, and anywhere else, an arm64 Mac for one, through QEMU's user-mode
+# emulator with the x86-64 C library the add-on installs. Lessons that need x86-64 code to run, such
+# as inline x86 assembly, build with x86_64-linux-gnu-gcc and run the result with this.
+[ $# -gt 0 ] || { echo "usage: cy-x86 program [args...]"; exit 2; }
+case $(uname -m) in
+  x86_64) exec "$@" ;;
+  *) exec qemu-x86_64 -L /usr/x86_64-linux-gnu "$@" ;;
+esac

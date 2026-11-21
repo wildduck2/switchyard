@@ -14,11 +14,11 @@ questions:
         correct: true
         why: 'The integer argument order is rdi, rsi, rdx, rcx, r8, r9.'
       - text: 'rax, rbx, rcx'
-        why: 'rax is the return register and rbx is callee-saved; neither is an argument register.'
+        why: 'rax is the return register and rbx is callee-saved. Neither is an argument register.'
       - text: 'r8, r9, r10'
         why: 'r8 and r9 are the fifth and sixth argument registers, not the first three.'
       - text: 'rsp, rbp, rsi'
-        why: 'rsp and rbp manage the stack frame; they are not used to pass the first arguments.'
+        why: 'rsp and rbp manage the stack frame. They are not used to pass the first arguments.'
     explain: 'System V passes the first six integer or pointer arguments in rdi, rsi, rdx, rcx, r8, r9, so the first three are rdi, rsi, rdx.'
 
   - id: e-return-register
@@ -26,11 +26,11 @@ questions:
     options:
       - text: 'eax (the low half of rax)'
         correct: true
-        why: 'Integer return values come back in rax; a 32-bit int uses its low half, eax.'
+        why: 'Integer return values come back in rax. A 32-bit int uses its low half, eax.'
       - text: 'rdi'
         why: 'rdi is the first argument register, not the return register.'
       - text: 'rsp'
-        why: 'rsp is the stack pointer; the return value is in rax.'
+        why: 'rsp is the stack pointer. The return value is in rax.'
       - text: 'r9'
         why: 'r9 is the sixth argument register, not where a result is returned.'
     explain: 'The return value of an integer-typed function is in rax, and an int uses eax, its low 32 bits.'
@@ -44,7 +44,7 @@ questions:
       - text: 'They keep their previous value.'
         why: 'That holds for 8-bit and 16-bit writes, not for a 32-bit write.'
       - text: 'They are sign-extended from bit 31.'
-        why: 'Sign extension needs an explicit instruction such as movsxd; a plain 32-bit write zero-fills.'
+        why: 'Sign extension needs an explicit instruction such as movsxd. A plain 32-bit write zero-fills.'
       - text: 'The result is undefined.'
         why: 'It is defined: the top half becomes zero.'
     explain: 'Writing a 32-bit view like eax always zeroes the top 32 bits of rax, which is why int work uses the e-registers freely.'
@@ -54,13 +54,13 @@ questions:
     options:
       - text: 'Puts 41 in eax without reading memory.'
         correct: true
-        why: 'lea computes the address expression 8*5 + 1 = 41 and stores the number; it dereferences nothing.'
+        why: 'lea computes the address expression 8*5 + 1 = 41 and stores the number. It dereferences nothing.'
       - text: 'Reads the int at address 41 into eax.'
-        why: 'lea computes an address but never reads memory; that is why it is used for arithmetic.'
+        why: 'lea computes an address but never reads memory, which is why it is used for arithmetic.'
       - text: 'Copies rdi into eax.'
         why: 'It evaluates the whole expression 8*rdi + 1, not just the base.'
       - text: 'Multiplies rdi by 8 and stores the result at address 1.'
-        why: 'Nothing is stored to memory; the computed number lands in eax.'
+        why: 'Nothing is stored to memory. The computed number lands in eax.'
     explain: 'lea evaluates the bracketed address expression and keeps the number, so it is the compiler way to do a cheap multiply-and-add with no memory access.'
 
   - id: e-cmp-sets-flags
@@ -68,14 +68,14 @@ questions:
     options:
       - text: 'It subtracts, sets the flags from the result, and stores nothing.'
         correct: true
-        why: 'cmp performs a subtraction only to set the condition flags; the difference is discarded.'
+        why: 'cmp performs a subtraction only to set the condition flags. The difference is discarded.'
       - text: 'It stores edi - edi (zero) back into edi.'
-        why: 'cmp never writes a destination; it only updates flags.'
+        why: 'cmp never writes a destination. It only updates flags.'
       - text: 'It compares and jumps if equal.'
-        why: 'cmp sets flags; a following conditional jump acts on them. cmp itself does not jump.'
+        why: 'cmp sets flags, and a following conditional jump acts on them. cmp itself does not jump.'
       - text: 'It copies edi to the flags register as a value.'
         why: 'It sets individual condition bits from a subtraction, not a copy of the operand.'
-    explain: 'cmp (like test) subtracts to set the flags and discards the result; the next conditional jump or cmov reads those flags.'
+    explain: 'cmp, like test, subtracts to set the flags and discards the result. The next conditional jump or cmov reads those flags.'
 
   - id: e-cmov-why
     question: "An if that chooses between two cheap values compiled to cmovg with no jump. Why would the optimizer prefer that?"
@@ -84,11 +84,11 @@ questions:
         correct: true
         why: 'cmov trades a possible misprediction stall for one always-executed instruction.'
       - text: 'cmov is mandatory for any if returning an int.'
-        why: 'Nothing requires cmov; the optimizer chooses it when it judges branchless to be faster.'
+        why: 'Nothing requires cmov. The optimizer chooses it when it judges branchless to be faster.'
       - text: 'x86-64 has no conditional jumps.'
-        why: 'It has je, jge, ja and the rest; the optimizer simply preferred cmov here.'
+        why: 'It has je, jge, ja and the rest. The optimizer simply preferred cmov here.'
       - text: 'cmov is smaller than every branch.'
-        why: 'Size is not the reason; avoiding a mispredictable branch is.'
+        why: 'Size is not the reason. Avoiding a mispredictable branch is.'
     explain: 'When both results are cheap, a conditional move removes a branch that could be mispredicted, which is often faster than the jump it replaces.'
 
   - id: e-loop-shape
@@ -98,11 +98,11 @@ questions:
         correct: true
         why: 'The loop repeats by jumping back up to its header label each iteration.'
       - text: 'A call instruction.'
-        why: 'call enters a function; a loop repeats with a backward jump, not a call.'
+        why: 'call enters a function. A loop repeats with a backward jump, not a call.'
       - text: 'A ret at the end.'
-        why: 'ret ends the function; the loop is the backward jump within it.'
+        why: 'ret ends the function. The loop is the backward jump within it.'
       - text: 'An lea instruction.'
-        why: 'lea is address arithmetic and appears anywhere; it does not mark a loop.'
+        why: 'lea is address arithmetic and appears anywhere. It does not mark a loop.'
     explain: 'A loop is a backward branch: the body ends by jumping up to the header label, repeating until a conditional jump exits.'
 
   - id: e-switch-table
@@ -112,11 +112,11 @@ questions:
         correct: true
         why: 'A dense switch becomes a bounds check plus one indexed read from a table, regardless of case count.'
       - text: 'A chain of compares.'
-        why: 'That is what a sparse switch or a run of ifs produces; the dense case uses a table instead.'
+        why: 'That is what a sparse switch or a run of ifs produces. The dense case uses a table instead.'
       - text: 'Tail-call elimination.'
-        why: 'That is unrelated; it concerns turning a call-then-return into a jump.'
+        why: 'That is unrelated. It concerns turning a call-then-return into a jump.'
       - text: 'Loop unrolling.'
-        why: 'Unrolling duplicates a loop body; it has nothing to do with a switch.'
+        why: 'Unrolling duplicates a loop body. It has nothing to do with a switch.'
     explain: 'A dense switch compiles to a bounds check and a single indexed load from a table in .rodata, so its cost does not grow with the number of cases.'
 
   - id: e-ja-unsigned
@@ -126,11 +126,11 @@ questions:
         correct: true
         why: 'A negative value read as unsigned is huge, so it is above 5, catching both ends with one test.'
       - text: 'ja is faster than jg.'
-        why: 'They cost the same; the reason is the unsigned trick, not speed.'
+        why: 'They cost the same. The reason is the unsigned trick, not speed.'
       - text: 'The cases are unsigned, so the compare must be too.'
-        why: 'The case labels are plain ints; the unsigned compare is a deliberate range trick.'
+        why: 'The case labels are plain ints. The unsigned compare is a deliberate range trick.'
       - text: 'jg cannot follow cmp.'
-        why: 'jg follows cmp fine; ja is chosen for the single-comparison range check.'
+        why: 'jg follows cmp fine, and ja is chosen for the single-comparison range check.'
     explain: 'Treating the value as unsigned turns a negative index into a very large number, so one ja rejects both below-zero and above-5 inputs.'
 
   - id: e-struct-offset
@@ -142,7 +142,7 @@ questions:
       - text: 'The tenth field of the struct.'
         why: '10 is a byte offset, not a field index.'
       - text: 'Ten bytes starting at rdi.'
-        why: 'byte ptr reads a single byte; 10 is the offset, not a length.'
+        why: 'byte ptr reads a single byte. 10 is the offset, not a length.'
       - text: 'The address rdi + 10.'
         why: 'The brackets mean a memory read at that address, not the address itself.'
     explain: 'byte ptr [rdi + 10] reads the one byte ten bytes into the struct, and movzx zero-extends it into eax.'
@@ -154,11 +154,11 @@ questions:
         correct: true
         why: 'The scale 4 and the dword load mean 4-byte elements, so a + i*4 is a[i] for an int array.'
       - text: 'An 8-byte type such as long.'
-        why: 'A long array scales by 8 and loads a qword; this scales by 4.'
+        why: 'A long array scales by 8 and loads a qword. This scales by 4.'
       - text: 'A 1-byte type such as char.'
         why: 'A char array has no scale factor (or scale 1) and uses a byte load.'
       - text: 'A 2-byte type such as short.'
-        why: 'A short scales by 2 and loads a word; this scales by 4.'
+        why: 'A short scales by 2 and loads a word. This scales by 4.'
     explain: 'The addressing mode base + index*scale takes its scale from the element size. A scale of 4 with a dword load means 4-byte elements, that is, int.'
 
   - id: e-padding
@@ -170,9 +170,9 @@ questions:
       - text: 'Every struct is rounded up to a multiple of 4 by the standard.'
         why: 'The rounding is to the struct alignment (here 4, from the int), not a fixed rule of 4 bytes.'
       - text: 'The char is stored as 2 bytes.'
-        why: 'The char is one byte; the extra byte is trailing padding, not a wider char.'
+        why: 'The char is one byte. The extra byte is trailing padding, not a wider char.'
       - text: 'The compiler reserved a byte for a hidden field.'
-        why: 'There is no hidden field; the extra byte is alignment padding.'
+        why: 'There is no hidden field. The extra byte is alignment padding.'
     explain: 'The widest member (int) makes the struct 4-byte aligned, so one trailing pad byte rounds 11 up to 12 and keeps array elements aligned.'
 
   - id: e-vectorized
@@ -182,11 +182,11 @@ questions:
         correct: true
         why: 'An xmm register holds four 32-bit ints, and paddd adds all four lanes at once.'
       - text: 'One, like a scalar add.'
-        why: 'paddd is the packed form; the scalar forms are add and addss.'
+        why: 'paddd is the packed form. The scalar forms are add and addss.'
       - text: 'Eight.'
-        why: 'One xmm holds four 32-bit ints; eight per pass needs two paddd on two registers.'
+        why: 'One xmm holds four 32-bit ints. Eight per pass needs two paddd on two registers.'
       - text: 'Sixteen.'
-        why: 'Sixteen 32-bit ints would need a 512-bit register; an xmm holds four.'
+        why: 'Sixteen 32-bit ints would need a 512-bit register. An xmm holds four.'
     explain: 'A 128-bit xmm register holds four 32-bit integers, so paddd adds four elements in one instruction. That packed add is the sign of a vectorized loop.'
 
   - id: e-float-novec
@@ -196,26 +196,26 @@ questions:
         correct: true
         why: 'Vectorizing reorders the additions, which can change the result, so it is forbidden without -ffast-math.'
       - text: 'The compiler never vectorizes floating-point.'
-        why: 'It does, once you allow reordering with -ffast-math; the default is simply conservative.'
+        why: 'It does, once you allow reordering with -ffast-math. The default is simply conservative.'
       - text: 'xmm registers cannot hold floats.'
-        why: 'xmm registers hold floats; the scalar addss already uses one.'
+        why: 'xmm registers hold floats. The scalar addss already uses one.'
       - text: 'The loop is too short to vectorize.'
-        why: 'Length is not the issue here; the associativity rule is what blocks it.'
+        why: 'Length is not the issue here. The associativity rule is what blocks it.'
     explain: 'Reordering float additions can change the last bit, so the compiler keeps the loop scalar unless -ffast-math permits the reordering that vectorization needs.'
 
   - id: e-clobber
-    question: "An extended asm statement runs addq but omits the \"cc\" clobber. What can go wrong?"
+    question: "On x86-64, GCC and Clang treat every asm statement as changing the flags. Why list the \"cc\" clobber anyway for an addq?"
     options:
-      - text: 'The compiler may rely on a stale condition flag, since it does not know addq changed the flags.'
+      - text: 'It states what the instruction does, and on targets such as Arm the compiler assumes nothing, so a missing cc there lets it reuse a stale comparison.'
         correct: true
-        why: 'addq updates the flags; without the cc clobber the compiler may trust their old value.'
-      - text: 'The code will not compile.'
-        why: 'It compiles; the bug is a silent wrong result, not a compile error.'
-      - text: 'The addition produces the wrong sum.'
-        why: 'The sum in the named register is right; the hazard is the flags.'
-      - text: 'Nothing, because cc is always implied.'
-        why: 'cc is not implied for extended asm; you must list it when the flags change.'
-    explain: 'Without "cc" the compiler may assume the flags survived the asm and act on a stale comparison, so any flag-setting instruction needs that clobber.'
+        why: 'The implicit flags clobber is a property of x86. The habit keeps the same statement correct on every target.'
+      - text: 'The code will not compile without it.'
+        why: 'It compiles on every target. A missing cc is a silent wrong result where the compiler trusts the flags.'
+      - text: 'The addition produces the wrong sum without it.'
+        why: 'The sum in the named register is right either way. The clobber is about what the compiler believes about the flags.'
+      - text: 'It makes the asm statement faster.'
+        why: 'A clobber only takes away assumptions the compiler might make, so it never speeds anything up.'
+    explain: 'On x86-64 the compiler already treats the flags as clobbered, so "cc" changes nothing there. On Arm it treats them as preserved unless told, and a missing "cc" lets it act on a stale comparison.'
 
   - id: e-matching-constraint
     question: "In __asm__ (\"addq %2, %1\" : \"=r\"(r) : \"0\"(a), \"r\"(b) : \"cc\"), what does \"0\"(a) mean?"
@@ -226,7 +226,7 @@ questions:
       - text: 'Pass the literal value 0 in place of a.'
         why: 'The 0 names operand 0, not the number zero.'
       - text: 'Mark a as the zeroth clobbered register.'
-        why: 'Clobbers go in the fourth section; this is a matching constraint in the input list.'
+        why: 'Clobbers go in the fourth section. This is a matching constraint in the input list.'
       - text: 'It is a syntax error.'
         why: 'A digit matching constraint is valid and common.'
     explain: 'A digit constraint ties the operand to the one with that number. Here a is forced into the same register as r, so r begins equal to a before addq adds b.'
@@ -234,16 +234,16 @@ questions:
   - id: e-att-vs-intel
     question: "cy-asm prints mov rbp, rsp. Reading the same object with plain objdump shows mov %rsp,%rbp. Why do the operands look reversed?"
     options:
-      - text: 'cy-asm uses Intel syntax (dest first); objdump defaults to AT&T syntax (source first).'
+      - text: 'cy-asm uses Intel syntax, destination first, and objdump defaults to AT&T syntax, source first.'
         correct: true
-        why: 'The two notations order operands oppositely; the bytes and effect are identical.'
+        why: 'The two notations order operands oppositely. The bytes and effect are identical.'
       - text: 'objdump disassembled a different function.'
         why: 'It is the same instruction and bytes, shown in the other syntax.'
       - text: 'The compiler emitted two different instructions.'
-        why: 'One instruction, two notations; nothing changed but the display.'
+        why: 'One instruction, two notations. Nothing changed but the display.'
       - text: 'AT&T reverses only register names, not order.'
-        why: 'AT&T reverses the operand order (source then destination); that is the whole difference here.'
-    explain: 'Intel syntax writes the destination first and AT&T writes the source first. Pass -M intel to objdump to match cy-asm; the instruction is the same either way.'
+        why: 'AT&T reverses the operand order, source then destination, and that is the whole difference here.'
+    explain: 'Intel syntax writes the destination first and AT&T writes the source first. Pass -M intel to objdump to match cy-asm. The instruction is the same either way.'
 
   - id: e-aarch64-args
     question: "On AArch64, where does the first integer argument arrive and where is the result returned?"
@@ -252,7 +252,7 @@ questions:
         correct: true
         why: 'AAPCS64 passes the first eight integer arguments in x0-x7 and returns in x0.'
       - text: 'The argument in rdi, the result in rax.'
-        why: 'Those are the x86-64 System V registers; AArch64 uses x0-x7 and returns in x0.'
+        why: 'Those are the x86-64 System V registers. AArch64 uses x0-x7 and returns in x0.'
       - text: 'The argument in x8, the result in x8.'
         why: 'x8 holds an indirect result address in some cases, not the first argument.'
       - text: 'Both on the stack.'
@@ -266,11 +266,11 @@ questions:
         correct: true
         why: 'In a load/store design, memory access is separated from computation into dedicated instructions.'
       - text: 'AArch64 has no way to address memory.'
-        why: 'It addresses memory through ldr and str; it just keeps that separate from arithmetic.'
+        why: 'It addresses memory through ldr and str. It just keeps that separate from arithmetic.'
       - text: 'x86-64 cannot read memory in an instruction.'
-        why: 'x86-64 can, which is exactly the contrast; AArch64 cannot fold a load into add.'
+        why: 'x86-64 can, which is exactly the contrast. AArch64 cannot fold a load into add.'
       - text: 'ldr and str are faster than a combined instruction.'
-        why: 'Speed is not the reason; the separation is a design choice of the architecture.'
+        why: 'Speed is not the reason. The separation is a design choice of the architecture.'
     explain: 'AArch64 is a load/store architecture, so computation happens only in registers and memory is reached only through ldr and str.'
 
   - id: e-cmd-asm
@@ -295,8 +295,9 @@ questions:
     accept:
       - gcc -std=c23 -c scale.c -o scale.o
       - clang -std=c23 -c scale.c -o scale.o
-    pattern: '^(gcc|clang|cc) -std=c23 -c scale\.c -o scale\.o$'
-    explain: 'The -c flag compiles to an object file and stops before linking; -o names the output scale.o.'
+      - x86_64-linux-gnu-gcc -std=c23 -c scale.c -o scale.o
+    pattern: '^(gcc|clang|cc|x86_64-linux-gnu-gcc) -std=c23 -c scale\.c -o scale\.o$'
+    explain: 'The -c flag compiles to an object file and stops before linking. -o names the output scale.o.'
 
   - id: e-cmd-objdump
     kind: command
@@ -304,7 +305,8 @@ questions:
     accept:
       - objdump -d -M intel scale.o
       - objdump -d -Mintel scale.o
-    pattern: '^objdump -d -M ?intel scale\.o$'
+      - x86_64-linux-gnu-objdump -d -M intel scale.o
+    pattern: '^(x86_64-linux-gnu-)?objdump -d -M ?intel scale\.o$'
     explain: 'objdump -d disassembles the .text section, and -M intel asks for Intel syntax to match cy-asm.'
 
   - id: e-cmd-aarch64
@@ -330,7 +332,7 @@ questions:
       - cy-build .
       - cy-build
     pattern: '^cy-build( \.)?$'
-    explain: 'cy-build compiles the folder .c files with -std=c23 -Wall -Wextra and prints ok only on a clean build.'
+    explain: 'cy-build compiles the .c files in the folder with -std=c23 -Wall -Wextra for the host and prints ok only on a clean build.'
 
 practical:
   intro: |
@@ -347,7 +349,7 @@ practical:
         appears (and the multiply does not), which the stub lacks.
       hints:
         - 'The body is a single `return` of `x * 16`.'
-        - 'Run `cy-asm times.c` and look for `shl` or `lea`; there should be no `imul`.'
+        - 'Run `cy-asm times.c` and look for `shl` or `lea`. There should be no `imul`.'
       folder: /home/learner/lab/c-and-assembly/exam/shift
       setup: |
         mkdir -p /home/learner/lab/c-and-assembly/exam/shift
@@ -429,10 +431,12 @@ practical:
         `0`. Implement it with extended inline assembly that uses the `popcntq`
         instruction to count the set bits in `x`.
 
-        The check runs the function, so correct operand constraints are the task.
+        `popcntq` is an x86-64 instruction, so the check builds the function with
+        `x86_64-linux-gnu-gcc` and runs it with `cy-x86`, natively on an x86-64 host
+        and through QEMU on an Arm one. Correct operand constraints are the task.
       hints:
-        - 'The template is `popcntq %1, %0`; output `"=r"`, input `"r"`, and clobber `"cc"`.'
-        - 'Inline asm is AT&T syntax: `popcntq src, dst`.'
+        - 'The template is `popcntq %1, %0`, with output `"=r"`, input `"r"`, and clobber `"cc"`.'
+        - 'Inline asm is AT&T syntax, so the source comes first, `popcntq src, dst`.'
       folder: /home/learner/lab/c-and-assembly/exam/bits
       setup: |
         mkdir -p /home/learner/lab/c-and-assembly/exam/bits
@@ -443,12 +447,16 @@ practical:
       checks:
         - name: popcount counts set bits
           run: |
-            cy-test /home/learner/lab/c-and-assembly/exam/bits <<'C'
-            #include <cy/assert.h>
+            cd /home/learner/lab/c-and-assembly/exam/bits
+            t=$(mktemp -d)
+            cat > "$t/t.c" <<'C'
+            #include <stdio.h>
             #include "bits.h"
-            CY_TEST(bits){ CY_ASSERT_EQ(popcount(0xFF), 8); CY_ASSERT_EQ(popcount(0), 0); CY_ASSERT_EQ(popcount(0x101), 2); }
+            int main(void) { printf("%d %d %d\n", popcount(0xFF), popcount(0), popcount(0x101)); }
             C
-          expect: ok
+            x86_64-linux-gnu-gcc -std=c23 -Wall -Wextra -I. "$t/t.c" bits.c -o "$t/t" 2>&1 && cy-x86 "$t/t"
+            rm -rf "$t"
+          expect: 8 0 2
       solution: |
         cd /home/learner/lab/c-and-assembly/exam/bits
         cat > bits.c <<'C'
@@ -463,4 +471,4 @@ practical:
             return (int)r;
         }
         C
-        gcc -std=c23 -Wall -Wextra main.c bits.c -o prog && ./prog
+        x86_64-linux-gnu-gcc -std=c23 -Wall -Wextra main.c bits.c -o prog && cy-x86 ./prog

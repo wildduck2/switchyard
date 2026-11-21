@@ -398,7 +398,7 @@ modules:
     lessons:
       - { id: registers-and-instructions, title: "Registers and instructions", objective: "Read x86-64 registers and the common instructions in compiler output." }
       - { id: calling-convention, title: "The calling convention", objective: "Follow the System V argument and return registers and the stack across a call." }
-      - { id: compiling-control-flow, title: "How control flow compiles", objective: "See how if, loops and switch become compares, jumps and jump tables." }
+      - { id: compiling-control-flow, title: "How control flow compiles", objective: "See how if, loops and switch become compares, jumps and lookup tables." }
       - { id: compiling-data, title: "How data compiles", objective: "See how struct access and array indexing become address arithmetic." }
       - { id: optimization-levels, title: "-O0 against -O2", objective: "Compare unoptimized and optimized output for the same function." }
       - { id: inline-asm, title: "Inline assembly", objective: "Write a small inline asm block with inputs, outputs and clobbers." }
