@@ -21,17 +21,17 @@ resources:
     note: The seek-to-end then tell trick for sizing a file before reading it.
 ---
 
-So far the editor draws tildes. Now it gets something to draw: text. This lesson introduces the
-part of the project the rest of the course tests against, the **buffer**, the editor's model
-of the text, and wires it to the screen so opening a file shows the file, scrolls as the
-cursor moves, and reports what it is looking at in a status bar.
+So far the editor draws tildes. Now it gets something to draw, text. This lesson introduces the
+part of the project the rest of the module tests against, the *buffer*, the editor's model of the
+text, and wires it to the screen so opening a file shows the file, scrolls as the cursor moves,
+and reports what it is looking at in a status bar.
 
 ## The text as an array of rows
 
-There are clever buffer representations (a gap buffer, a piece table), but the one that is easy
-to test and fast enough for an editor is an **array of rows**. Each row is one line of text with
-its newline stripped, and the buffer is a growable array of them. Two structs in `editor.h` say
-so:
+There are clever buffer representations, such as a gap buffer or a piece table, but the one that
+is easy to test and fast enough for an editor is an *array of rows*. Each row is one line of text
+with its newline stripped, and the buffer is a growable array of them. Two structs in `editor.h`
+say so:
 
 ```c
 typedef struct {
@@ -49,17 +49,17 @@ typedef struct {
 } buffer;
 ```
 
-`chars` is the literal text; `render` is what you draw, because a tab in `chars` is one byte
-but spans several columns on screen. Keeping them apart is the whole reason an editor can put
-the cursor in the right place on a line full of tabs. The header also declares the two
-functions this lesson fills in: `buf_load`, which turns a file's bytes into rows, and
-`row_render`, which turns a row's `chars` into its `render`.
+`chars` is the literal text, and `render` is what you draw, because a tab in `chars` is one byte
+but spans several columns on screen. Keeping them apart is how an editor puts the cursor in the
+right place on a line full of tabs. The header also declares the two functions this lesson fills
+in, `buf_load`, which turns a file's bytes into rows, and `row_render`, which turns a row's
+`chars` into its `render`.
 
 ## Loading a file into rows
 
 `buf_load` walks the bytes and cuts a new row at every `\n`, dropping a `\r` before it so a file
 with Windows line endings still loads cleanly. A file that ends in a newline does not get a
-phantom empty row at the end:
+phantom empty row at the end. The finished `buffer.c` has:
 
 ```c
 void buf_load(buffer *b, const char *data, size_t len) {
@@ -82,8 +82,8 @@ void buf_load(buffer *b, const char *data, size_t len) {
 ```
 
 `buf_insert_row` copies the bytes into a fresh, NUL-terminated `chars` and calls `row_render`.
-Rendering expands each tab to spaces up to the next multiple of eight (the tab stop), so a byte
-count and a column count stay distinct:
+Rendering expands each tab to spaces up to the next multiple of eight, the tab stop, so a byte
+count and a column count stay distinct. The finished `row.c` has:
 
 ```c
 void row_render(erow *r) {
@@ -107,12 +107,15 @@ void row_render(erow *r) {
 }
 ```
 
-`main.c` reads the file with `fread`, hands the bytes to `buf_load`, and draws the rows that
-fit on screen, scrolling when the cursor moves past an edge. A status bar on the second-to-last
-line names the file and its line count. Opening a short C file looks like this:
+`main.c` reads the file with `fread`, hands the bytes to `buf_load`, and draws the rows that fit
+on screen, scrolling when the cursor moves past an edge. A status bar on the second-to-last line
+names the file and its line count. With the task below finished and the folder built with
+`cy-build`, keep a 17-line C file, `sample.c`, somewhere outside the project folder, because
+`cy-build` compiles every `.c` file in the folder and a second `main` would break the link. From
+the directory that holds it, run the editor on it in an 80x24 terminal:
 
 ```console
-$ ./editor sample.c
+$ ~/lab/project-editor/editor/prog sample.c
 #include <stdio.h>
 
 /* count the vowels in a word */
@@ -132,27 +135,28 @@ int main(void) {
 }
 ~
 ~
-sample.c - 17 lines                                                          1/17
+~
+~
+~
+sample.c - 17 lines                                                         1/17
 HELP: Ctrl-S save | Ctrl-Q quit | Ctrl-F find | Ctrl-Z undo
 ```
 
-The rows past the end of the file are still tildes, the status bar shows the name and `1/17`
-(the cursor is on line 1 of 17), and a longer file scrolls under the window as you move down.
+The 17 lines fill rows 1 to 17, the rows past the end of the file are still tildes, and the
+status bar on row 23 shows the name and `1/17`, the cursor on line 1 of 17. A longer file scrolls
+under the window as you move down. Ctrl-Q quits.
 
 ## Testing the load, not the screen
 
-The screen is driven by hand; the loading is tested. The hidden test includes `editor.h`, builds
-a buffer from a block of bytes, and checks the rows and the tab expansion exactly, under the
-sanitizers:
-
-```console
-$ cy-test .
-ok
-```
+The screen is driven by hand, and the loading is tested. The task's second check runs `cy-test`
+on the folder with a test of its own on standard input. The test includes `editor.h`, builds a
+buffer from a block of bytes, and checks the rows and the tab expansion exactly, under the
+sanitizers, and `cy-test` prints `ok` when it passes.
 
 That `ok` means `buf_load` split `"first\nsecond\nthird\n"` into exactly three rows and no
 trailing empty one, and `row_render` turned `"a\tb"` into `"a       b"`, nine columns wide. The
-drawing in `main.c` is excluded from the test; the logic worth checking lives behind the header.
+drawing in `main.c` is left out of the test, because the logic worth checking lives behind the
+header.
 
 ```quiz
 id: chars-vs-render
@@ -160,13 +164,13 @@ question: Why does each row keep both `chars` and a separate `render`?
 options:
   - text: A tab is one byte in `chars` but several columns on screen, so `render` holds the expanded form the display draws and positions the cursor against.
     correct: true
-    why: Keeping the literal bytes and the drawn columns apart lets the editor place the cursor correctly on lines with tabs.
+    why: With the literal bytes and the drawn columns kept apart, the editor can place the cursor correctly on lines with tabs.
   - text: '`render` is a backup copy in case `chars` is freed.'
-    why: They hold different content (expanded vs literal); it is not a backup.
+    why: They hold different content, expanded against literal, so it is not a backup.
   - text: '`chars` is for reading the file and `render` is for writing it back.'
-    why: Saving writes `chars`; `render` exists only for display.
-  - text: The two let the editor store the file twice for speed.
-    why: It is not duplication for speed; `render` is the tab-expanded view, a different string.
+    why: Saving writes `chars`, and `render` exists only for display.
+  - text: The two store the file twice for speed.
+    why: It is not duplication for speed. `render` is the tab-expanded view, a different string.
 explain: A tab occupies one byte but advances the cursor to the next tab stop. `render` is the row with tabs expanded to spaces, so screen columns and byte offsets do not have to be the same number.
 ```
 
@@ -176,14 +180,14 @@ question: After `buf_load` on the bytes `"one\ntwo\n"`, how many rows does the b
 options:
   - text: Two.
     correct: true
-    why: Each newline ends a row; the trailing newline does not start an empty third row.
+    why: Each newline ends a row, and the trailing newline does not start an empty third row.
   - text: Three, the third being empty.
-    why: '`buf_load` only adds a final row for leftover bytes after the last newline; here there are none.'
+    why: '`buf_load` only adds a final row for leftover bytes after the last newline, and here there are none.'
   - text: One, the whole string.
     why: The loader cuts a new row at every newline, giving two rows here.
   - text: Four.
-    why: There are two lines of text; the loader produces two rows.
-explain: '`buf_load` ends a row at each `\n`. A file ending in a newline has no bytes after the last one, so it produces no phantom empty final row, `"one\ntwo\n"` loads as exactly two rows.'
+    why: There are two lines of text, so the loader produces two rows.
+explain: '`buf_load` ends a row at each `\n`. A file ending in a newline has no bytes after the last one, so it produces no phantom empty final row, and `"one\ntwo\n"` loads as exactly two rows.'
 ```
 
 ## Load a file into the buffer
@@ -192,14 +196,14 @@ explain: '`buf_load` ends a row at each `\n`. A file ending in a newline has no 
 id: load-and-render
 title: Split bytes into rows and render tabs
 goal: |
-  In the project, `buf_load` and `row_render` are stubs: `buf_load` empties the buffer without
+  In the project, `buf_load` and `row_render` are stubs. `buf_load` empties the buffer without
   reading the bytes, and `row_render` leaves `render` empty. Implement both. `buf_load` must
-  split `data` at each `\n` (dropping a trailing `\r`) and `buf_insert_row` each line, with no
+  split `data` at each `\n`, dropping a trailing `\r`, and `buf_insert_row` each line, with no
   empty final row when the file ends in a newline. `row_render` must expand each tab to spaces
   up to the next multiple of 8, set `rlen`, and give `hl` one byte per rendered byte.
 hints:
-  - "`buf_load`: track the start of the current line and, at each `\\n`, insert bytes `[start, i)` minus a trailing `\\r`."
-  - "`row_render`: count the tabs first, then `malloc(len + tabs * (TAB_STOP - 1) + 1)` so there is room for the NUL."
+  - "In `buf_load`, track the start of the current line and, at each `\\n`, insert bytes `[start, i)` minus a trailing `\\r`."
+  - "In `row_render`, count the tabs first, then `malloc(len + tabs * (TAB_STOP - 1) + 1)` so there is room for the NUL."
   - "After the last byte, add a final row only if `start < len`."
 folder: /home/learner/lab/project-editor/editor
 setup: |
@@ -414,18 +418,20 @@ solution: |
 
 ````mistakes
 The `+ 1` in `row_render`'s `malloc` is the NUL terminator's room, and it is the easiest byte to
-forget. Size the buffer to the rendered length alone and then write the terminating `'\0'`, and
-you write one byte past the allocation. The sanitizer catches it the moment the test runs:
+forget. Size the buffer to the rendered length alone, as line 15 of the finished `row.c` does
+with `malloc(r->len + tabs * (TAB_STOP - 1))`, and the terminating `'\0'` lands one byte past the
+allocation. Press Check, and the task's second check stops with this from `cy-test`, which
+prints only the sanitizer's first and last lines:
 
 ```console
-$ cy-test .
-==47913==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b89959e0039 ...
+==75076==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1f8dde0035 at pc 0xaaaad779a558 bp 0xffffe005ce10 sp 0xffffe005ce00
 SUMMARY: AddressSanitizer: heap-buffer-overflow row.c:25 in row_render
 ```
 
-Line 25 is `r->render[k] = '\0';`. A C string is its bytes *plus* a trailing `'\0'`, so any
-buffer that will hold a string of `n` visible bytes must be `n + 1` bytes long. The fix is the
-`+ 1` in `malloc(r->len + tabs * (TAB_STOP - 1) + 1)`. The overflow hides until a tab lands
-right at a tab stop, when the rendered length reaches the bound the formula computes and the
-terminating `'\0'` falls one byte past the end, a single leading tab is enough to trip it.
+Line 25 is `r->render[k] = '\0';`. A C string is its bytes plus a trailing `'\0'`, so any buffer
+that will hold a string of `n` visible bytes must be `n + 1` bytes long. The fix is the `+ 1` in
+`malloc(r->len + tabs * (TAB_STOP - 1) + 1)`. The formula is the longest the rendered row can be,
+and a row reaches it whenever every tab starts on a tab stop, which includes every row with no
+tabs at all. So the very first plain line, `first`, trips the overflow. Only a row whose tabs all
+start between tab stops renders shorter than the bound and would hide the missing byte.
 ````

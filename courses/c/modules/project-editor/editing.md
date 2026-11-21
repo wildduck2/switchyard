@@ -21,18 +21,19 @@ resources:
     note: Why the editor writes with the raw open/write, not buffered stdio, while drawing.
 ---
 
-The buffer knows how to change; the keyboard knows how to type. This lesson connects them. Each
-editing key becomes one call into the buffer, through a thin layer in `main.c` that also moves
-the cursor and marks the text modified. Then the editor earns its name: it writes the buffer
-back to a file. The edits themselves were tested last lesson; what is new here is the wiring and
-the save, so this lesson is driven as a whole editor and graded by what lands on disk.
+The buffer knows how to change, and the keyboard knows how to type. This lesson connects them.
+Each editing key becomes one call into the buffer, through a thin layer in `main.c` that also
+moves the cursor and marks the text modified. Then the editor earns its name. It writes the
+buffer back to a file. The edits themselves were tested last lesson, and what is new here is the
+wiring and the save, so this lesson is driven as a whole editor and graded by what lands on
+disk.
 
 ## Keystrokes become edits
 
 The editor keeps a cursor as a row `cy` and a column `cx`. Three small functions in `main.c` turn
-keys into buffer edits at the cursor. They route through an `undo_*` layer that, for now, simply
-performs the edit; the undo lesson gives that layer its memory. Typing a printable byte inserts
-it and steps the cursor right:
+keys into buffer edits at the cursor. They route through an `undo_*` layer that, for now, only
+performs the edit, and the undo lesson gives that layer its memory. Typing a printable byte
+inserts it and steps the cursor right. In the finished `main.c`:
 
 ```c
 static void insert_char(int c) {
@@ -43,9 +44,9 @@ static void insert_char(int c) {
 }
 ```
 
-Enter splits the row at the cursor and drops to the start of the new line; Backspace either
+Enter splits the row at the cursor and drops to the start of the new line. Backspace either
 deletes the byte to the left of the cursor or, at the start of a line, joins this line onto the
-one above (the cursor lands where the join happened):
+one above, and the cursor lands where the join happened:
 
 ```c
 static void del_char(void) {
@@ -62,8 +63,8 @@ static void del_char(void) {
 }
 ```
 
-Each sets `E.dirty = 1`, the **dirty flag**: a single int that says the buffer has changes not
-yet saved. The status bar shows it and, later, the quit path respects it.
+Each sets `E.dirty = 1`, the *dirty flag*, a single int that says the buffer has changes not yet
+saved. The status bar shows it and, later, the quit path respects it.
 
 ## Saving the buffer
 
@@ -88,21 +89,35 @@ no filename yet, the editor prompts for one on the message line first.
 
 ## Driven as a whole editor
 
-Typing and saving are not pure functions, so the check drives the real editor: it types `hello`,
-Enter, `world`, then Ctrl-S, a filename, Enter, and Ctrl-Q, and reads the file back.
+Typing and saving change the terminal and the disk, so the check drives the real editor. With the
+task below finished, `cy-tty` types `hello`, Enter, `world`, then Ctrl-S, a filename, Enter, and
+Ctrl-Q, one key or word per line of its second argument, and the file is read back:
 
 ```console
-$ printf 'hello\nEnter\nworld\nC-s\nout.txt\nEnter\nC-q\n' | cy-tty . "$(cat)"
-...
+$ cy-tty . "hello
+Enter
+world
+C-s
+out.txt
+Enter
+C-q"
+hello
+world
+~
+…
 out.txt - 2 lines                                                            2/2
-2 bytes written to disk
+12 bytes written to disk
 $ cat out.txt
 hello
 world
 ```
 
-Two lines typed, one file written, every byte accounted for: `hello\nworld\n` is twelve bytes,
-and the status line said so before the editor quit.
+The cut lines are the tildes on rows 4 to 22. Two lines typed, one file written, every byte
+accounted for. `hello\nworld\n` is twelve bytes, and the status line said so before the editor
+quit. Write the keys as one quoted argument, as here. The task's check builds the same argument
+with `printf ... | cy-tty . "$(cat)"`, which works because the checks run under `sh`. In the
+sandbox's zsh the last stage of a pipeline runs in the shell itself, `$(cat)` never sees the
+pipe, and `cy-tty` would type nothing.
 
 ```quiz
 id: why-o-trunc
@@ -112,9 +127,9 @@ options:
     correct: true
     why: Without truncation the write only overwrites a prefix, and any older bytes past the new end remain.
   - text: '`O_TRUNC` is required whenever `O_CREAT` is used.'
-    why: The two are independent; `O_CREAT` makes the file if absent, `O_TRUNC` empties an existing one.
+    why: The two are independent. `O_CREAT` makes the file if absent, and `O_TRUNC` empties an existing one.
   - text: It makes `write` append instead of overwrite.
-    why: Appending is `O_APPEND`; `O_TRUNC` empties the file before writing.
+    why: Appending is `O_APPEND`, and `O_TRUNC` empties the file before writing.
   - text: It flushes the operating system's write cache.
     why: Truncation is about the file's length, not cache flushing.
 explain: 'Without `O_TRUNC`, writing a shorter buffer overwrites only the first bytes and leaves the old tail in place. `O_TRUNC` empties the file first, so what is on disk is exactly what was written.'
@@ -126,11 +141,11 @@ question: What does the editor's `dirty` flag track?
 options:
   - text: Whether the buffer has been changed since it was last loaded or saved.
     correct: true
-    why: Every edit sets it; a successful save clears it, so it marks unsaved changes.
+    why: Every edit sets it and a successful save clears it, so it marks unsaved changes.
   - text: Whether the file on disk is corrupt.
     why: It is about unsaved in-memory edits, not file integrity.
   - text: Whether the screen needs redrawing.
-    why: The screen is redrawn every loop; dirty is about unsaved edits, not drawing.
+    why: The screen is redrawn every loop, and dirty is about unsaved edits, not drawing.
   - text: Whether the cursor has moved.
     why: Moving the cursor is not an edit and does not set dirty.
 explain: 'The dirty flag is set by every edit and cleared by a successful save, so a non-zero value means the buffer holds changes not yet written to disk. The status bar and the quit path both read it.'
@@ -146,11 +161,11 @@ goal: |
   stubs, so typing does nothing and Ctrl-S cannot write a file. Implement them against the
   buffer edits from last lesson: insert a byte and step right, split the row on Enter, delete or
   join on Backspace, and save by serializing the buffer with `buf_to_text` and writing it to the
-  file. Each edit sets `E.dirty`; a successful save clears it.
+  file. Each edit sets `E.dirty`, and a successful save clears it.
 hints:
-  - "`insert_char`: if `E.cy` is the phantom line past the end, add a row first, then insert and step the cursor right."
-  - "`del_char`: when `E.cx > 0` delete the byte to the left; at column 0 join onto the row above and move up."
-  - "`editor_save`: `buf_to_text` gives the bytes and length; `open(..., O_RDWR|O_CREAT|O_TRUNC, 0644)` then `write`."
+  - "In `insert_char`, if `E.cy` is the phantom line past the end, add a row first, then insert and step the cursor right."
+  - "In `del_char`, when `E.cx > 0` delete the byte to the left, and at column 0 join onto the row above and move up."
+  - "In `editor_save`, `buf_to_text` gives the bytes and length, then `open(..., O_RDWR|O_CREAT|O_TRUNC, 0644)` and `write`."
 folder: /home/learner/lab/project-editor/editor
 setup: |
   @include shared/editing.sh
@@ -527,7 +542,7 @@ solution: |
           E.cx = m.col;
           last_row = m.row;
           last_col = m.col;
-          E.rowoff = buf_nrows(&E.buf);   /* let scroll() centre it */
+          E.rowoff = buf_nrows(&E.buf);   /* scroll() then puts the match on the top row */
       }
   }
 
@@ -634,17 +649,36 @@ solution: |
 
 ````mistakes
 Open the save file without `O_TRUNC` and a save that makes the file shorter leaves the old tail
-behind. Save `hi\n` over a file that held `a long first version\n`:
+behind. `notrunc.c` saves `hi\n` the way `editor_save` would, minus the flag:
+
+```c
+#include <fcntl.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("doc.txt", O_RDWR | O_CREAT, 0644);   /* no O_TRUNC */
+    write(fd, "hi\n", 3);
+    close(fd);
+    return 0;
+}
+```
+
+Run it over a file that held `a long first version\n`:
 
 ```console
+$ gcc -std=c23 -Wall -Wextra notrunc.c -o notrunc
+$ printf 'a long first version\n' > doc.txt
+$ ./notrunc
 $ cat doc.txt
 hi
 ong first version
+$ wc -c doc.txt
+21 doc.txt
 ```
 
-The `write` replaced only the first three bytes; everything past them is the previous version,
-now stitched onto the new one. The file looks corrupt and the editor looks buggy, but the
-mistake is one missing flag. `O_TRUNC` empties the file before the write, so its length becomes
+The `write` replaced only the first three bytes, `a l`, and everything past them is the previous
+version, now stitched onto the new one, so the file is still 21 bytes long. The file looks
+corrupt and the editor looks buggy, but the mistake is one missing flag. `O_TRUNC` empties the file before the write, so its length becomes
 exactly what you wrote. The same care applies to the dirty flag: forget to clear it on a
 successful save and the editor will keep warning about unsaved changes it has already written.
 ````

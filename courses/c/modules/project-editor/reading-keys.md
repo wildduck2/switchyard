@@ -21,30 +21,30 @@ resources:
     note: What each key actually sends, including the CSI and SS3 forms.
 ---
 
-With the screen drawing itself, the editor needs to feel keystrokes. A plain letter is one
-byte, and in raw mode `read` hands it over the instant it is pressed. The arrow keys are the
-surprise: pressing the up arrow does not send one byte, it sends three. This lesson is about
-reading a key, recognising those multi-byte sequences, and turning them into cursor movement.
+With the screen drawing itself, the editor needs to feel keystrokes. A plain letter is one byte,
+and in raw mode `read` hands it over the instant it is pressed. The arrow keys are the surprise.
+Pressing the up arrow does not send one byte, it sends three. This lesson is about reading a key,
+recognising those multi-byte sequences, and turning them into cursor movement.
 
 ## A key is not always a byte
 
 Press the letter `k` and the terminal sends one byte, `0x6b`. Press the up arrow and it sends
-the three bytes `0x1b`, `[`, `A`: an **escape sequence**, the same `\x1b[` family that drew the
+the three bytes `0x1b`, `[`, `A`, an *escape sequence*, the same `\x1b[` family that drew the
 screen last lesson, now arriving as input. The right, left and down arrows send `\x1b[C`,
-`\x1b[D`, `\x1b[B`; Home and End send `\x1b[H` and `\x1b[F` (and some terminals send a longer
-form like `\x1b[1~`). So reading a key means: read one byte, and if it is escape, read the
-next two and decode what they mean.
+`\x1b[D` and `\x1b[B`, and Home and End send `\x1b[H` and `\x1b[F`, though some terminals send
+a longer form like `\x1b[1~`. So reading a key means reading one byte, and if it is escape,
+reading the next two and decoding what they mean.
 
 Because a lone press of the Escape key also sends a single `0x1b` with nothing after it, the
 reader cannot block forever waiting for the rest. Raw mode is set with `VMIN = 0` and
 `VTIME = 1`, so a `read` returns after a tenth of a second even with no byte. A real arrow's
-follow-up bytes are already in the buffer and arrive at once; a bare Escape's do not, and the
+follow-up bytes are already in the buffer and arrive at once. A bare Escape has none, and the
 reader falls back to returning Escape itself.
 
 ## Decoding the sequence
 
 `read_key` returns an `int`, not a `char`, so it can report values that no byte has. The
-navigation keys get names well above 255:
+navigation keys in `main.c` get names well above 255:
 
 ```c
 enum key {
@@ -52,8 +52,9 @@ enum key {
 };
 ```
 
-The reader gets the first byte, returns it directly unless it is escape, and otherwise reads
-the two bytes of the sequence and maps the final letter to the right name:
+The reader gets the first byte, returns it directly unless it is escape, and otherwise reads the
+two bytes of the sequence and maps the final letter to the right name. The finished function
+reads:
 
 ```c
 static int read_key(void) {
@@ -78,17 +79,19 @@ static int read_key(void) {
 }
 ```
 
-The `(unsigned char)c` matters: `char` may be signed, and a byte like `0x80` would otherwise
-come back as a negative `int` and never match a key. Casting through `unsigned char` keeps
-every byte in the range 0 to 255.
+The `(unsigned char)c` matters. `char` may be signed, as it is on x86-64, and a byte like `0x80`
+would then come back as a negative `int` and never match a key. On this Arm machine `char` is
+unsigned, so the bug would hide here and show up on x86-64. Casting through `unsigned char`
+keeps every byte in the range 0 to 255 on both.
 
 ## Moving the cursor
 
-The main loop reads a key and, for the arrows, moves a cursor the editor keeps as a row and
-a column. Movement is clamped so the cursor never leaves the text: it cannot go above the first
+The main loop reads a key and, for the arrows, moves a cursor the editor keeps as a row and a
+column. Movement is clamped so the cursor never leaves the text. It cannot go above the first
 row, below the last, or past the end of the current row. The demo in this lesson holds three
-lines and shows the cursor's position in the status line. Driven with Down, Down, Right, Right,
-Right, the cursor walks to the third line and three columns in:
+lines and shows the cursor's position in the status line. With the task below finished, drive it
+with Down, Down, Right, Right and Right, one key name per line of `cy-tty`'s second argument, and
+the cursor walks to the third line and three columns in:
 
 ```console
 $ cy-tty . "Down
@@ -101,13 +104,14 @@ first
 second line
 third
 ~
-...
+…
 cursor at L3 C4
 ```
 
-Each arrow arrived as `\x1b[` and a letter, was decoded to a `KEY_*` value, and moved the
-cursor one step, clamped to the demo text. Before the sequences were decoded, those same key
-presses came back as bare Escape and the cursor never left `L1 C1`.
+The cut lines are the tildes on rows 5 to 23 of the 24-row screen. Each arrow arrived as `\x1b[`
+and a letter, was decoded to a `KEY_*` value, and moved the cursor one step, clamped to the demo
+text. Before the sequences were decoded, those same key presses came back as bare Escape and the
+cursor never left `L1 C1`.
 
 ```quiz
 id: arrow-bytes
@@ -115,19 +119,19 @@ question: In raw mode, pressing the Up arrow once makes `read` deliver which byt
 options:
   - text: Three bytes, `\x1b`, `[`, `A`, that the reader must decode together.
     correct: true
-    why: The arrow keys send a CSI escape sequence; the editor reads the escape, then the two following bytes.
+    why: The arrow keys send a CSI escape sequence, so the editor reads the escape, then the two following bytes.
   - text: One byte with a special value above 255.
-    why: No byte exceeds 255; the key is a three-byte sequence, and the editor maps it to a large int itself.
+    why: No byte exceeds 255. The key is a three-byte sequence, and the editor maps it to a large int itself.
   - text: The single byte `A`.
-    why: '`A` is only the final byte of the sequence `\x1b[A`; on its own it is the letter A.'
+    why: '`A` is only the final byte of the sequence `\x1b[A`, and on its own it is the letter A.'
   - text: Nothing until Enter is pressed.
-    why: That is canonical mode; raw mode delivers each byte as it arrives.
+    why: That is canonical mode, and raw mode delivers each byte as it arrives.
 explain: An arrow key sends the escape sequence `\x1b[` followed by a letter. The reader recognises the escape and decodes the next two bytes into a navigation key.
 ```
 
 ```quiz
 id: unsigned-char-key
-question: Why does `read_key` return the first byte as `(unsigned char)c` rather than `c`?
+question: Why does `read_key` return the first byte as `(unsigned char)c` instead of `c`?
 options:
   - text: '`char` may be signed, so a byte above 0x7f would become a negative int and never match a key value.'
     correct: true
@@ -135,9 +139,9 @@ options:
   - text: It converts the byte to its uppercase form.
     why: The cast changes signedness, not case.
   - text: '`read` returns an `unsigned char`, so the cast is required to compile.'
-    why: '`read` fills a `char`; the cast is a deliberate choice about signedness, not a compile requirement.'
+    why: '`read` fills a `char`, and the cast is a deliberate choice about signedness that the compiler does not demand.'
   - text: It makes the Escape key compare equal to zero.
-    why: Escape is 0x1b regardless of signedness; the cast is about high bytes, not Escape.
+    why: Escape is 0x1b regardless of signedness, and the cast is about high bytes, not Escape.
 explain: On platforms where `char` is signed, a high byte read into a `char` sign-extends to a negative int. Casting through `unsigned char` keeps it in 0..255 so it compares and indexes correctly.
 ```
 
@@ -150,11 +154,11 @@ goal: |
   The project's `main.c` reads plain bytes but does not yet decode escape sequences, so the
   arrow keys do nothing and the cursor stays at `L1 C1`. Finish `read_key` so that after an
   escape byte it reads the next two bytes and returns `KEY_UP`, `KEY_DOWN`, `KEY_LEFT`,
-  `KEY_RIGHT` (and `KEY_HOME` / `KEY_END`) for the sequences `\x1b[A` through `\x1b[F`. Driven
+  `KEY_RIGHT`, `KEY_HOME` and `KEY_END` for the sequences `\x1b[A` through `\x1b[F`. Driven
   with Down, Down, Right, Right, Right, the status line must read `cursor at L3 C4`.
 hints:
-  - "After reading `\\x1b`, read two more bytes into a small array; return `\\x1b` if either read does not arrive."
-  - "When the first is `[`, switch on the second: `A`,`B`,`C`,`D` are up, down, right, left."
+  - "After reading `\\x1b`, read two more bytes into a small array, and return `\\x1b` if either read does not arrive."
+  - "When the first is `[`, switch on the second, where `A`, `B`, `C` and `D` are up, down, right and left."
   - "`move_cursor` already clamps the cursor to the demo text, so you only need to return the right key."
 folder: /home/learner/lab/project-editor/editor
 setup: |
@@ -319,22 +323,40 @@ solution: |
 
 ````mistakes
 The follow-up bytes of a sequence need somewhere to go, and the array has to be big enough for
-what you read into it. Declare a two-byte buffer and then read a third byte into `seq[2]` and
-the compiler sees the overflow at compile time:
+what you read into it. Declare a two-byte buffer and then read a third byte into `seq[2]`, as
+`seq.c` does, and the compiler sees the overflow at compile time:
+
+```c
+#include <unistd.h>
+
+int main(void) {
+    char seq[2];
+    read(STDIN_FILENO, &seq[0], 1);
+    read(STDIN_FILENO, &seq[1], 1);
+    read(STDIN_FILENO, &seq[2], 1);   /* a third byte, one past the end */
+    return seq[0];
+}
+```
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-main.c:6:5: warning: 'read' writing 1 byte into a region of size 0 overflows the destination [-Wstringop-overflow=]
-    6 |     read(STDIN_FILENO, &seq[2], 1);
+$ gcc -std=c23 -Wall -Wextra seq.c -o prog
+seq.c: In function 'main':
+seq.c:7:5: warning: 'read' writing 1 byte into a region of size 0 overflows the destination [-Wstringop-overflow=]
+    7 |     read(STDIN_FILENO, &seq[2], 1);   /* a third byte, one past the end */
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-main.c:3:10: note: at offset 2 into destination object 'seq' of size 2
-    3 |     char seq[2];
+seq.c:4:10: note: at offset 2 into destination object 'seq' of size 2
+    4 |     char seq[2];
       |          ^~~
+In file included from seq.c:1:
+/usr/include/unistd.h:371:16: note: in a call to function 'read' declared with attribute 'access (write_only, 2, 3)'
+  371 | extern ssize_t read (int __fd, void *__buf, size_t __nbytes) __wur
+      |                ^~~~
 ```
 
 `seq[2]` is the third element of a two-element array, one past the end, and writing there is
-undefined behaviour. The grader treats a warning as a failed build, so this never slips
-through. The reader in this lesson needs only two follow-up bytes (`[` and the letter); a
-longer sequence like `\x1b[1~` needs a three-byte buffer and one more `read`, which the later
-lessons add.
+undefined behaviour. GCC knows how much `read` writes because glibc declares it with an `access`
+attribute naming the buffer and its size argument, which the last note shows. The grader treats
+a warning as a failed build, so this never slips through. The reader in this lesson needs only
+two follow-up bytes, `[` and the letter, and a longer sequence like `\x1b[1~` needs a three-byte
+buffer and one more `read`, which the later lessons add.
 ````

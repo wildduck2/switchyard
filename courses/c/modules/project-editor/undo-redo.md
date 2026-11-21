@@ -21,16 +21,16 @@ resources:
     note: The idea behind recording each edit as an object that can undo itself.
 ---
 
-This is where the editor goes past the model it is named for: undo and redo. The buffer already
-has exactly four edits, and each one has an obvious inverse. If every edit records which of the
-four happened and where, undo is replaying the inverses in reverse order, and redo is replaying
-the originals. The whole thing is two stacks and a handful of cases, and because it is pure, it
-is tested by returning the buffer to earlier states exactly.
+This is where the editor goes past the kilo model it started from, with undo and redo. The
+buffer already has exactly four edits, and each one has an obvious inverse. If every edit records
+which of the four happened and where, undo is replaying the inverses in reverse order, and redo
+is replaying the originals. The whole thing is two stacks and a handful of cases, and because it
+depends only on the buffer, it is tested by returning the buffer to earlier states exactly.
 
 ## An edit as a reversible fact
 
-Each edit is stored as a tiny record: which operation, where, and (for a deleted byte) what byte.
-The inverses are the symmetry you already built:
+Each edit is stored as a tiny record of which operation, where, and for a deleted byte, what
+byte. The inverses are the symmetry you already built:
 
 ```text
 insert c at (row,col)   undo: delete the byte at (row,col)
@@ -39,8 +39,8 @@ split row at (row,col)   undo: join row back onto row
 join row at row          undo: split at the old boundary (the length before the join)
 ```
 
-The undo module keeps that behind an **opaque type**, callers hold an `undo *` and never see
-its fields:
+The undo module keeps that behind an *opaque type*. Callers hold an `undo *` and never see its
+fields. `editor.h` declares:
 
 ```c
 typedef struct undo undo;   /* defined in undo.c; callers never look inside */
@@ -56,14 +56,14 @@ bool undo_redo(undo *u, buffer *b);
 
 Each wrapper performs the edit on the buffer and pushes its record onto a "done" stack. Those are
 the same wrappers `main.c` has been calling since the editing lesson, when the module was a
-pass-through; now they remember.
+pass-through, and now they remember.
 
 ## Two stacks
 
 `undo_undo` pops the last record from the done stack, applies its inverse to the buffer, and
 pushes it onto a "redo" stack. `undo_redo` does the reverse, replaying the record and moving it
-back. One rule keeps the two honest: a *new* edit clears the redo stack, because once you type
-something after undoing, there is nothing left to redo:
+back. One rule keeps the two honest. A new edit clears the redo stack, because once you type
+something after undoing, there is nothing left to redo. In the finished `undo.c`:
 
 ```c
 static void record(undo *u, op o) {
@@ -80,24 +80,18 @@ bool undo_undo(undo *u, buffer *b) {
 }
 ```
 
-Capturing the byte a delete removed is why `undo_delete_char` reads it *before* deleting: the
-inverse needs it to put it back. Capturing the join boundary (the length of the row before the
-join) is why `undo_join_row` records a column to split at later.
+Capturing the byte a delete removed is why `undo_delete_char` reads it before deleting, because
+the inverse needs it to put it back. Capturing the join boundary, the length of the row before the
+join, is why `undo_join_row` records a column to split at later.
 
 ## Returning to earlier states exactly
 
-Undo and redo are pure functions of the buffer and the recorded edits, so the test does a run of
-edits, undoes them all, and checks the buffer is byte-for-byte what it started as, then redoes
-them all and checks the final state:
-
-```console
-$ cy-test .
-ok
-```
-
-Behind that `ok`: starting from `cat`, the test inserts `s`, splits into `ca`/`ts`, and deletes
-to `a`/`ts`; undoing every step returns the single row `cat`; redoing every step returns `a` and
-`ts`. Exactly there, exactly back.
+Undo and redo depend only on the buffer and the recorded edits, so the task's second check does a
+run of edits, undoes them all, and checks the buffer is byte-for-byte what it started as, then
+redoes them all and checks the final state. It feeds its test to `cy-test`, which prints `ok`
+when it passes. Behind that `ok`, starting from `cat`, the test inserts `s`, splits into `ca` and
+`ts`, and deletes to `a` and `ts`. Undoing every step returns the single row `cat`, and redoing
+every step returns `a` and `ts`. Exactly there, exactly back.
 
 ```quiz
 id: redo-cleared
@@ -105,13 +99,13 @@ question: Why does recording a new edit clear the redo stack?
 options:
   - text: After you undo and then make a different edit, the undone edits can no longer be meaningfully replayed, so keeping them would redo the wrong thing.
     correct: true
-    why: A new edit creates a new history branch; the old redo entries belonged to a future that no longer exists.
+    why: A new edit creates a new history branch, and the old redo entries belonged to a future that no longer exists.
   - text: To free memory as quickly as possible.
-    why: Memory is incidental; the reason is correctness, redoing a stale branch would corrupt the text.
+    why: Memory is incidental. The reason is correctness, because redoing a stale branch would corrupt the text.
   - text: Because the redo stack can only hold one entry.
-    why: It can hold many; it is cleared on a new edit for correctness, not capacity.
+    why: It can hold many, and it is cleared on a new edit for correctness, not capacity.
   - text: So that undo stops working after an edit.
-    why: Undo still works on the new edit; only the stale redo entries are discarded.
+    why: Undo still works on the new edit, and only the stale redo entries are discarded.
 explain: 'Undoing moves edits to the redo stack so they can be replayed. A fresh edit starts a new branch of history, and the previously undone edits no longer lead anywhere valid, so they are discarded.'
 ```
 
@@ -125,9 +119,9 @@ options:
   - text: To check the byte is not a NUL terminator.
     why: The reason is to store it for the inverse, not to validate it.
   - text: Because `buf_delete_char` needs the byte passed to it.
-    why: '`buf_delete_char` takes only a position; the byte is read for the undo record, not for the delete.'
+    why: '`buf_delete_char` takes only a position, so the byte is read for the undo record, not for the delete.'
   - text: To move the cursor to the right place.
-    why: The cursor is handled in `main.c`; the read is so undo can reinsert the byte.
+    why: The cursor is handled in `main.c`, and the read is so undo can insert the byte again.
 explain: 'Undoing a deletion means putting the deleted byte back, so the record has to hold it. `undo_delete_char` reads the byte at the position before calling `buf_delete_char`, then stores it for the inverse.'
 ```
 
@@ -138,14 +132,14 @@ id: undo-module
 title: Record edits and walk them back
 goal: |
   In the project's `undo.c`, the wrappers perform edits but record nothing, so `undo_undo` and
-  `undo_redo` do nothing. Implement the recording: each wrapper pushes a record of its edit onto
-  a done stack (a fresh edit clears the redo stack); `undo_undo` pops a record, applies its
-  inverse, and pushes it to the redo stack; `undo_redo` replays a record and moves it back. The
+  `undo_redo` do nothing. Implement the recording. Each wrapper pushes a record of its edit onto
+  a done stack, and a fresh edit clears the redo stack. `undo_undo` pops a record, applies its
+  inverse, and pushes it to the redo stack, and `undo_redo` replays a record and moves it back. The
   test undoes a run of edits back to the start and redoes it to the end.
 hints:
-  - "Store `{kind, row, col, ch}` per edit; `undo_delete_char` must read the byte before deleting, and `undo_join_row` the row length before joining."
-  - "Inverses: insert<->delete at the same spot, split<->join; apply the inverse on undo, the original on redo."
-  - "Grow each stack with `realloc` when it is full; a fresh edit via `record` resets the redo count to 0."
+  - "Store `{kind, row, col, ch}` per edit. `undo_delete_char` must read the byte before deleting, and `undo_join_row` the row length before joining."
+  - "Insert and delete at the same spot undo each other, and so do split and join. Apply the inverse on undo and the original on redo."
+  - "Grow each stack with `realloc` when it is full, and a fresh edit through `record` resets the redo count to 0."
 folder: /home/learner/lab/project-editor/editor
 setup: |
   @include shared/undo-redo.sh
@@ -287,18 +281,24 @@ solution: |
 ```
 
 ````mistakes
-Each stack is a growable array, and the growth is easy to leave out. Forget to grow it (or write
-a condition that never fires) and the first push stores through a pointer that was never
-allocated:
+Each stack is a growable array, and the growth is easy to get wrong. Change line 22 of the
+finished `undo.c`, the growth test in `push`, to a condition that never fires:
+
+```c
+    if (*n > *cap) {        /* wrong: never true */
+```
+
+The count only ever reaches the capacity, so the block inside never runs, and the first push
+stores through a pointer that was never allocated. The task's second check stops on it:
 
 ```console
-$ cy-test .
 undo.c:26:20: runtime error: store to null pointer of type 'struct op'
 ```
 
 Line 26 is `(*arr)[(*n)++] = o;`. With the capacity stuck at zero, `realloc` was never called, so
-the array pointer is still null and the store has nowhere to go. The fix is the growth check the
-push is built around: when the count reaches the capacity, `realloc` to a larger block (doubling
-from a small start) *before* writing. UBSan reports the null store the moment it happens, which is
+the array pointer is still null and the store has nowhere to go. Leave the growth out altogether
+and the same error comes from the same store, four lines higher. The fix is the growth check the
+push is built around. When the count reaches the capacity, `realloc` to a larger block, doubling
+from a small start, before writing. UBSan reports the null store the moment it happens, which is
 why the undefined-behaviour sanitizer runs on every test, not just the ones that crash.
 ````
