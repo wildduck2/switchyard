@@ -23,16 +23,16 @@ resources:
 
 The parsing module built a tree and then walked it. This compiler skips the tree. As each
 token goes by, it immediately writes the bytecode for it, so when the last token is consumed
-the program is already compiled. That is a **single-pass compiler**, and it works because the
+the program is already compiled. That is a *single-pass compiler*, and it works because the
 machine that will run the bytecode is a stack machine: it wants the operands of `1 + 2`
 before the operator, and the order tokens are finished in a recursive descent parse is
 exactly that order.
 
 ## Bytecode in a chunk
 
-The output of the compiler is a **chunk**: a growing array of bytes (`code`), a parallel array
-of line numbers (so a runtime error can name a line), and a **constant pool** of values.
-An instruction is one byte, the **opcode**, sometimes followed by operand bytes. A number
+The output of the compiler is a *chunk*: a growing array of bytes (`code`), a parallel array
+of line numbers (so a runtime error can name a line), and a *constant pool* of values.
+An instruction is one byte, the *opcode*, sometimes followed by operand bytes. A number
 literal does not fit in an opcode, so the number goes in the constant pool and the
 instruction names its index.
 
@@ -64,10 +64,10 @@ precedence, and no tree is needed to get it, only the right order of recursive c
 
 ## A table of parse rules
 
-You met **Pratt parsing** in the parsing module: every token type gets a row saying what to do
-when it appears at the **start** of an expression (its **prefix** rule), what to do when it
-appears **after** an operand (its **infix** rule), and how tightly it binds (its
-**precedence**). One function, `parse_precedence`, runs every expression.
+You met *Pratt parsing* in the parsing module: every token type gets a row saying what to do
+when it appears at the *start* of an expression (its *prefix* rule), what to do when it
+appears *after* an operand (its *infix* rule), and how tightly it binds (its
+*precedence*). One function, `parse_precedence`, runs every expression.
 
 ```c
 typedef void (*ParseFn)(bool can_assign);
@@ -88,7 +88,7 @@ static ParseRule rules[TOK_EOF + 1] = {
 };
 ```
 
-The `[TOK_MINUS] =` syntax is a C **designated initializer**: it puts the row at the index
+The `[TOK_MINUS] =` syntax is a C *designated initializer*: it puts the row at the index
 that is the token's enum value, so the table is indexed by token type and rows can be written
 in any order. The array is sized `TOK_EOF + 1` so every token type has a row: a token you never
 listed is zeroed, which means no prefix rule, no infix rule and `PREC_NONE`. Note `-` has both a prefix function (negation) and an infix one (subtraction).
@@ -112,7 +112,7 @@ static void parse_precedence(Precedence precedence) {
 
 Read it as: consume a token, run its prefix rule (which compiles the left operand), then keep
 folding in infix operators as long as they bind at least as tightly as the level we were
-asked for. `binary` makes the right operand by calling `parse_precedence` one level **higher**
+asked for. `binary` makes the right operand by calling `parse_precedence` one level *higher*
 than its own operator, which is what makes `1 - 2 - 3` group to the left:
 
 ```c
@@ -140,7 +140,7 @@ A statement leaves the stack as it found it. `print expr;` compiles the expressi
 expression pushed a value nobody wants. The program ends with `OP_RETURN`.
 
 When the compiler finds a syntax error it prints `[line N] Error at 'x': message` to standard
-error, sets `had_error`, and enters **panic mode**, in which it stays silent until it reaches a
+error, sets `had_error`, and enters *panic mode*, in which it stays silent until it reaches a
 statement boundary. Reporting one error per mistake, not a cascade, is what the `panic_mode`
 flag is for. `compile` returns whether it succeeded, so the caller never runs bad bytecode.
 
@@ -182,7 +182,7 @@ options:
   - text: "The single number 4"
     why: "That would be (5 - 2) - 1 or similar. Here SUBTRACT only sees the top two values, 2 and 1."
   - text: "The numbers 3 and 1"
-    why: "OP_MULTIPLY consumes two values; the stack does not keep both operands."
+    why: "OP_MULTIPLY consumes two values, and the stack does not keep both operands."
   - text: "The single number 10"
     why: "10 is 5 * 2. The multiplication takes the result of the subtraction, not the 2."
 explain: "Stack: 5, then 5 2, then 5 2 1. OP_SUBTRACT pops two and pushes 1, leaving 5 1. OP_MULTIPLY pops two and pushes 5. This is `5 * (2 - 1)`."
@@ -200,7 +200,7 @@ options:
   - text: "`OP_GREATER` then `OP_NOT`"
     why: "That would be `a <= b`. Not-greater means less-or-equal."
   - text: "`OP_EQUAL` then `OP_GREATER`"
-    why: "Equality and ordering are separate; they are not combined like this."
+    why: "Equality and ordering are separate. They are not combined like this."
 explain: "The compiler turns `a >= b` into `OP_LESS` followed by `OP_NOT`, so the VM needs only three comparison instructions."
 ```
 
@@ -221,7 +221,7 @@ goal: |
 
   `main.c --dis` prints your chunk.
 hints:
-  - "Build the rule table first, then `parse_precedence`; `binary` parses its right side one level higher than its own precedence."
+  - "Build the rule table first, then `parse_precedence`. `binary` parses its right side one level higher than its own precedence."
   - "Every byte you emit takes `parser.previous.line`, so errors at runtime can name a line."
   - "After `declaration`, if `parser.panic_mode` is set, skip tokens until just after a `;` or a statement keyword."
 folder: /home/learner/lab/project-vm/vm

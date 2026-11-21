@@ -21,8 +21,8 @@ resources:
 
 Last lesson read a program into one NUL-terminated buffer. The scanner is the first thing that
 looks at it. In the parsing module you turned a string into a list of tokens before parsing
-began. This scanner is lazier and cheaper: the compiler will ask for **one token at a time**,
-and each token will be a small struct that **points into the source buffer** instead of
+began. This scanner is lazier and cheaper: the compiler will ask for *one token at a time*,
+and each token will be a small struct that *points into the source buffer* instead of
 copying the text. The whole program is never turned into a list at all.
 
 ## A token is a view, not a copy
@@ -39,9 +39,9 @@ typedef struct {
 ```
 
 There is no `char *text` the token owns, because there is nothing to free. `start` and `length`
-describe a **slice** of the source: `print` is `start` plus five bytes. C strings end at a NUL,
+describe a *slice* of the source: `print` is `start` plus five bytes. C strings end at a NUL,
 and a slice does not, so a token's text is printed with `%.*s`, which takes the length as an
-argument (`printf("'%.*s'", t.length, t.start)`). The price is a **lifetime rule** the compiler
+argument (`printf("'%.*s'", t.length, t.start)`). The price is a *lifetime rule* the compiler
 must obey: the source buffer must stay alive for as long as any token from it is in use. That
 is easy here, because `main` frees the source only after everything is done.
 
@@ -56,7 +56,7 @@ typedef struct {
 } Scanner;
 ```
 
-Token types come from an **X-macro**, a list written once and expanded twice: `TOKEN_LIST(X)`
+Token types come from an *X-macro*, a list written once and expanded twice: `TOKEN_LIST(X)`
 produces the enum names, and again produces the name strings that `--tokens` prints. Adding a
 token later is one edit in one place. You will meet the same trick in the opcode list.
 
@@ -114,7 +114,7 @@ commits to a comment. It is the only place the scanner needs two characters of l
 
 ## Numbers, strings and keywords
 
-A number is digits, then optionally a `.` followed by **at least one** digit; the scanner looks
+A number is digits, then optionally a `.` followed by *at least one* digit; the scanner looks
 past the dot with `peek_next` so that `7.` is the number `7` and then a stray dot. A string runs
 to the next `"`, and a newline inside it still counts as a line. If the source ends first, the
 result is not a crash but a token:
@@ -131,7 +131,7 @@ static Token string(Scanner *s) {
 }
 ```
 
-An **error token** has type `TOK_ERROR` and its `start` points at a string literal in the
+An *error token* has type `TOK_ERROR` and its `start` points at a string literal in the
 program's read-only data, not into the source. Its `length` is that message's length. The
 compiler will print it as an error and carry on, so one typo does not stop the whole scan.
 
@@ -221,7 +221,7 @@ goal: |
   Tokens must point into the source, not copy it.
 hints:
   - "Scan the whole identifier first, then compare its length and bytes against a keyword table."
-  - "`match(s, '=')` consumes the next character only when it is `=`; use it for `!`, `=`, `<` and `>`."
+  - "`match(s, '=')` consumes the next character only when it is `=`, and use it for `!`, `=`, `<` and `>`."
   - "After the loop in `string`, check `at_end` before consuming the closing quote."
 folder: /home/learner/lab/project-vm/vm
 setup: |

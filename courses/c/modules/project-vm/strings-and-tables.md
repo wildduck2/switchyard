@@ -23,16 +23,16 @@ resources:
 
 Locals are stack slots because the compiler can count them. Global variables cannot be counted
 that way: a global can be defined by code that runs far away from the code that uses it, in
-any order, so the VM has to find it **by name at run time**. That is a lookup from a string to
-a value, which is the job of a **hash table**. This lesson writes one, uses it for globals, and
+any order, so the VM has to find it *by name at run time*. That is a lookup from a string to
+a value, which is the job of a *hash table*. This lesson writes one, uses it for globals, and
 uses it a second time to make strings cheap to compare.
 
 ## Open addressing
 
-A hash table keeps an array of **entries**. To store a key, hash it to a number, reduce that
+A hash table keeps an array of *entries*. To store a key, hash it to a number, reduce that
 number to an index into the array, and put the entry there. Two keys can land on the same index, a
-**collision**, and the table needs a rule for what to do. **Open addressing** says: look at the
-next slot, and the next, until you find a free one. That is **linear probing**.
+*collision*, and the table needs a rule for what to do. *Open addressing* says: look at the
+next slot, and the next, until you find a free one. That is *linear probing*.
 
 ```c
 typedef struct {
@@ -68,10 +68,10 @@ static Entry *find_entry(Entry *entries, int capacity, ObjString *key) {
 }
 ```
 
-The comparison `e->key == key` is a **pointer** compare. That is correct only because every key
-is an **interned** string, which comes below. Because the loop only ends at an empty slot, the
+The comparison `e->key == key` is a *pointer* compare. That is correct only because every key
+is an *interned* string, which comes below. Because the loop only ends at an empty slot, the
 table must never be completely full. It grows when it is three-quarters full: that fraction is the
-**load factor**, 0.75. Growing allocates a bigger array and **re-inserts** every live entry, because
+*load factor*, 0.75. Growing allocates a bigger array and *re-inserts* every live entry, because
 each entry's index depends on the capacity.
 
 ```console
@@ -96,7 +96,7 @@ The seventh key arrives when `count + 1 = 7` exceeds `8 * 0.75 = 6`, so the tabl
 Deleting an entry by emptying its slot would break lookups. Suppose `a` and `b` collide, and `b`
 was placed one slot after `a`. Remove `a`, and a search for `b` starts at `a`'s slot, finds it
 empty, and concludes `b` is absent, although it is one step further on. So a deleted slot is not
-emptied: it becomes a **tombstone**, a marker that says "something was here, keep probing".
+emptied: it becomes a *tombstone*, a marker that says "something was here, keep probing".
 This table marks one by setting `key` to `nullptr` and `value` to `true`; a real empty slot has
 a `nil` value. `find_entry` returns the first tombstone it passed if the key is absent, so an
 insert reuses dead slots. Tombstones count toward the load factor, which is why the count in the
@@ -106,10 +106,10 @@ rebuilds the table without them.
 ## Interning
 
 Strings are compared constantly: globals are looked up by name, and `==` can compare two. Comparing
-bytes each time is slow. **Interning** makes the comparison free: the VM keeps one table of
-**every string it has ever made**, and `string_copy` consults it first. If the string already
+bytes each time is slow. *Interning* makes the comparison free: the VM keeps one table of
+*every string it has ever made*, and `string_copy` consults it first. If the string already
 exists, it returns that object; if not, it creates one and records it. Afterward two strings with
-the same characters are **the same object**, so equality is a pointer compare and a table key is
+the same characters are *the same object*, so equality is a pointer compare and a table key is
 just a pointer.
 
 ```c
@@ -129,7 +129,7 @@ ObjString *table_find_string(Table *t, const char *chars, int length, uint32_t h
 }
 ```
 
-This is the one lookup that compares **bytes**, because it runs before the string exists as an
+This is the one lookup that compares *bytes*, because it runs before the string exists as an
 object. It checks length and hash first so `memcmp` rarely runs. The intern table is a `Table`
 used as a set: the keys are the strings and the values are `nil`. `string_copy` now looks the
 text up, and `values_equal` for two objects becomes `AS_OBJ(a) == AS_OBJ(b)`.
@@ -137,7 +137,7 @@ text up, and `values_equal` for two objects becomes `AS_OBJ(a) == AS_OBJ(b)`.
 ## Globals
 
 The VM owns a second table, `vm.globals`, from names to values. The compiler turns a top-level
-`var x = 1;` into a constant holding the **interned name** `"x"` and `OP_DEFINE_GLOBAL`; a read
+`var x = 1;` into a constant holding the *interned name* `"x"` and `OP_DEFINE_GLOBAL`; a read
 is `OP_GET_GLOBAL`; an assignment is `OP_SET_GLOBAL`. A top-level `var` is no longer an error.
 Assignment is the subtle one. `table_set` returns true when the key is new, and assigning to a
 global that was never defined must be an error, so `OP_SET_GLOBAL` deletes the accidental entry
@@ -166,7 +166,7 @@ options:
   - text: "The 8th, when the table is full"
     why: "A full table has no empty slot, and the probe loop would never end. The load factor keeps it from getting there."
   - text: "The 6th: 6 equals 6"
-    why: "The condition is strictly greater: `count + 1 > capacity * 0.75`. Six entries fit; the seventh does not."
+    why: "The condition is strictly greater: `count + 1 > capacity * 0.75`. Six entries fit, and the seventh does not."
   - text: "It never grows, entries chain in a list"
     why: "That describes separate chaining. This table uses open addressing in one array and must grow."
 explain: "Before inserting, the table asks whether `count + 1` would exceed `capacity * 0.75`. For capacity 8 that limit is 6, so the 7th insert triggers a doubling."
@@ -174,17 +174,17 @@ explain: "Before inserting, the table asks whether `count + 1` would exceed `cap
 
 ```quiz
 id: table-tombstone
-question: "Keys `a` and `b` hash to the same slot; `b` sits one slot after `a`. If `table_delete` simply emptied `a`'s slot, what would go wrong?"
+question: "Keys `a` and `b` hash to the same slot. `b` sits one slot after `a`. If `table_delete` simply emptied `a`'s slot, what would go wrong?"
 options:
   - text: "A lookup of `b` would start at `a`'s slot, see it empty, and wrongly report `b` as missing"
     correct: true
-    why: "Probing stops at the first empty slot. A tombstone says keep going; an empty slot says stop."
+    why: "Probing stops at the first empty slot. A tombstone says keep going, and an empty slot says stop."
   - text: "The table would crash because the slot has a null key"
-    why: "A null key is the normal state of an empty slot; nothing crashes. The problem is a wrong answer."
+    why: "A null key is the normal state of an empty slot. Nothing crashes. The problem is a wrong answer."
   - text: "`a` could never be inserted again"
     why: "It could: the slot would be free. The harm is to `b`, which is stuck behind it."
   - text: "The load factor would be miscounted"
-    why: "That is a bookkeeping detail; the correctness bug is the broken probe chain."
+    why: "That is a bookkeeping detail, and the correctness bug is the broken probe chain."
 explain: "Open addressing relies on the invariant that every key's probe path has no empty slot before it. Emptying a slot would break the path of any key that was placed after it. A tombstone keeps the path intact."
 ```
 
@@ -204,8 +204,8 @@ goal: |
   The checks drive the table directly with a thousand keys, deletes and re-inserts, test that equal
   strings are one object, and run global variables.
 hints:
-  - "Index with `hash & (capacity - 1)`; with a power-of-two capacity that is the same as a modulo."
-  - "A tombstone is `key == nullptr` with a non-nil value; only a nil value is truly empty."
+  - "Index with `hash & (capacity - 1)`, and with a power-of-two capacity that is the same as a modulo."
+  - "A tombstone is `key == nullptr` with a non-nil value, and only a nil value is truly empty."
   - "In `table_set`, only a slot that was truly empty (not a tombstone) adds to `count`."
 folder: /home/learner/lab/project-vm/vm
 setup: |
@@ -327,7 +327,7 @@ READ of size 8 at 0x7c8af1be0100 thread T0
 ```
 
 The mask works only because the capacity is a power of two: `capacity - 1` is all ones in the
-low bits. That is a **precondition** the table relies on silently, so `GROW_CAPACITY` doubles
+low bits. That is a *precondition* the table relies on silently, so `GROW_CAPACITY` doubles
 from 8 and nothing ever sets the capacity to another value. The report also shows the chain: the
 bug is in `find_entry`, reached from `table_set`, reached by `string_copy` interning the name
 `a`, before the program has done anything with it.

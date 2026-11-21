@@ -21,12 +21,12 @@ resources:
     note: "The book this module follows. Part III builds the same machine in more words."
 ---
 
-For ten lessons you will build one program: a **bytecode virtual machine** for a small
+For ten lessons you will build one program: a *bytecode virtual machine* for a small
 language, written from scratch in C. By the end it will have functions, closures, strings
 and a garbage collector, and it will run a recursive Fibonacci faster than a tree-walking
 interpreter could. The parsing module taught you to turn text into a tree. This project
 takes a different road: the compiler never builds a tree. It walks the tokens once and
-writes **bytecode**, a compact list of instructions, and a small machine executes it.
+writes *bytecode*, a compact list of instructions, and a small machine executes it.
 This first lesson fixes what the language is and starts the project with its smallest
 piece, reading a program into memory.
 
@@ -64,12 +64,12 @@ runtime
 
 Notice what is not here: no type declarations, no classes, no `for` (the exercises add one
 later), and no way to read input. `counter` returns a function that remembers `n` after
-`counter` has returned. That one feature, a **closure**, is the hardest thing in the
+`counter` has returned. That one feature, a *closure*, is the hardest thing in the
 project and gets its own lesson.
 
 ## The grammar
 
-A **grammar** says exactly which token sequences are programs. The notation below is the
+A *grammar* says exactly which token sequences are programs. The notation below is the
 one the parsing module used: `*` repeats, `|` chooses, quotes are literal tokens. Each
 rule is a promise about a function the compiler will have.
 
@@ -99,9 +99,9 @@ call        = primary ( "(" arguments? ")" )*
 primary     = NUMBER | STRING | "true" | "false" | "nil" | IDENT | "(" expression ")"
 ```
 
-Read the expression rules from the bottom up and you read **precedence**: `*` binds
+Read the expression rules from the bottom up and you read *precedence*: `*` binds
 tighter than `+`, which binds tighter than `<`, which binds tighter than `==`. The loops
-(`( "+" factor )*`) make `+` and `-` **left associative**, so `1 - 2 - 3` is `(1 - 2) - 3`.
+(`( "+" factor )*`) make `+` and `-` *left associative*, so `1 - 2 - 3` is `(1 - 2) - 3`.
 Assignment is the one right-associative rule, so `a = b = 3` works.
 
 ```quiz
@@ -122,7 +122,7 @@ explain: "`term = factor ( ( \"+\" | \"-\" ) factor )*` groups left to right, so
 
 ## The shape of the project
 
-The program is a **library plus a thin `main.c`**. Every piece you write is a `.c` file with a
+The program is a *library plus a thin `main.c`*. Every piece you write is a `.c` file with a
 header, and `main.c` only wires them together. That split is not tidiness for its own sake:
 the graders in this module link every `.c` except `main.c` against a test, so a piece that
 hides its logic inside `main` could not be tested. By the end of the module the folder holds a
@@ -152,7 +152,7 @@ overwrites it.
 
 The first file is the humblest. A program arrives as a stream of bytes, from a file or from
 standard input, and nothing says how long it is. You cannot size a buffer in advance, so you
-**grow** one: start small, read, and when it is nearly full, double it with `realloc`. The
+*grow* one: start small, read, and when it is nearly full, double it with `realloc`. The
 scanner in the next lesson walks the buffer with a pointer and stops at a NUL byte, so the
 buffer must end with `'\0'`, and that terminator needs room too.
 
@@ -220,7 +220,7 @@ options:
   - text: "The program writes past the end of the buffer."
     why: "The `- 1` in the `fread` count and the `n + 1 >= cap` check exist exactly to prevent that."
   - text: "`realloc` fails because the buffer is full."
-    why: "realloc grows a block; a full block is the reason to call it."
+    why: "realloc grows a block, and a full block is the reason to call it."
 explain: "The loop keeps one byte in reserve for the NUL. When `n + 1 >= cap` there is no reserve left, so it doubles the buffer before reading more."
 ```
 

@@ -23,22 +23,22 @@ resources:
 
 The machine allocates heap objects constantly: every string concatenation, every function call that
 creates a closure. Until now it freed all of them at the very end, in `vm_free`. A program
-that runs for a long time needs the memory back **while it runs**, and the program never says "I
-am done with this string". The VM has to work that out itself. That is **garbage collection**, and
-the simplest correct way to do it is **mark and sweep**.
+that runs for a long time needs the memory back *while it runs*, and the program never says "I
+am done with this string". The VM has to work that out itself. That is *garbage collection*, and
+the simplest correct way to do it is *mark and sweep*.
 
 ## Reachability
 
-An object is **garbage** if the program can never use it again. The collector cannot see the future,
-so it uses a safe stand-in: an object is **live** if it is **reachable**, meaning you can get to it
-starting from a **root** by following references. Everything unreachable is garbage. A root is a
+An object is *garbage* if the program can never use it again. The collector cannot see the future,
+so it uses a safe stand-in: an object is *live* if it is *reachable*, meaning you can get to it
+starting from a *root* by following references. Everything unreachable is garbage. A root is a
 reference the VM itself holds:
 
-- every value on the **stack** (locals, temporaries, arguments);
-- every **global variable**;
-- the **closure of every call frame** (the code that is running);
-- every **open upvalue**;
-- the functions the **compiler** is currently building, because compilation allocates too.
+- every value on the *stack* (locals, temporaries, arguments);
+- every *global variable*;
+- the *closure of every call frame* (the code that is running);
+- every *open upvalue*;
+- the functions the *compiler* is currently building, because compilation allocates too.
 
 From those, the references fan out: a closure refers to its function and its upvalues, a function
 to its name and the objects in its constant pool, an upvalue to its closed value. Strings and
@@ -55,12 +55,12 @@ roots:  stack ─────────┐
 
 ## Three colors, one pass
 
-Marking uses a convention from the literature: every object is **white** (not yet reached),
-**gray** (reached, but its own references not yet followed) or **black** (reached, and everything it
+Marking uses a convention from the literature: every object is *white* (not yet reached),
+*gray* (reached, but its own references not yet followed) or *black* (reached, and everything it
 points at is gray or black). The collector starts all white, marks the roots gray, and repeatedly
-takes a gray object and **blackens** it: marks everything it points at gray, then calls it black.
+takes a gray object and *blackens* it: marks everything it points at gray, then calls it black.
 When no gray objects remain, white means unreachable. The header's `is_marked` flag is "not white"; the
-**gray stack** is a separate worklist of objects waiting to be blackened.
+*gray stack* is a separate worklist of objects waiting to be blackened.
 
 ```c
 void gc_mark_object(Obj *o) {
@@ -107,7 +107,7 @@ static void blacken(Obj *o) {
 ## Sweeping, and the weak string table
 
 After marking, every unmarked object is on the VM's list of all objects, which `allocate_object`
-has been building since lesson 5. **Sweeping** walks that list. A marked object is kept and its mark
+has been building since lesson 5. *Sweeping* walks that list. A marked object is kept and its mark
 cleared for next time; an unmarked one is unlinked and freed with `object_free`:
 
 ```c
@@ -130,18 +130,18 @@ static void sweep(void) {
 }
 ```
 
-There is one special case. The **string intern table** from lesson 6 refers to every string ever
+There is one special case. The *string intern table* from lesson 6 refers to every string ever
 made. If it counted as a root, no string would ever be freed. If it did not count and nothing cleaned
 it, it would keep a pointer to a freed string, and the next `string_copy` of that text would
-find the dangling pointer and return it. So the table is a **weak reference**: it is not a
-root, and **after marking and before sweeping** the collector walks it and deletes every entry
+find the dangling pointer and return it. So the table is a *weak reference*: it is not a
+root, and *after marking and before sweeping* the collector walks it and deletes every entry
 whose string is still white (`table_remove_white`, already written). Reversing that order, or skipping
 it, is the bug the sanitizer finds at the end of this lesson.
 
 `collect_garbage` is the sequence: mark the roots, trace until the gray stack is empty, drop
 the dead interned strings, sweep, and set the next threshold. The collector is triggered from
 `reallocate`, which now counts bytes: when `bytes_allocated` passes `next_gc`, the next allocation
-collects first. After a collection the threshold becomes **twice what survived**, so the cost of
+collects first. After a collection the threshold becomes *twice what survived*, so the cost of
 collecting stays proportional to the live data.
 
 ```c
@@ -157,15 +157,15 @@ void collect_garbage(void) {
 
 ## The rule that causes the bugs
 
-The collector can run at **any allocation**. An object that exists only in a C local variable is
+The collector can run at *any allocation*. An object that exists only in a C local variable is
 invisible to it, so if the code then allocates something else, the first object is swept out from under
-it. The VM handles this with one habit: **push the object on the stack while you allocate again**.
+it. The VM handles this with one habit: *push the object on the stack while you allocate again*.
 `string_copy` pushes the new string while the intern table might grow; `chunk_add_constant` pushes the
 constant while the array might grow; `define_native` pushes the name and the native while it fills the
 globals table. Those are already written. Every time you add an allocation, ask: which objects
 am I holding only in locals?
 
-The VM has a **stress mode** that finds these: `--gc-stress` collects on *every* allocation, so an
+The VM has a *stress mode* that finds these: `--gc-stress` collects on *every* allocation, so an
 unprotected object dies the first time anything allocates after it. Run the same program normally,
 then in stress mode under a sanitizer or valgrind, and compare:
 
@@ -194,11 +194,11 @@ options:
     correct: true
     why: "The roots are what the VM tells the collector about. A pointer in a C local is not among them."
   - text: "C locals are cleared when a function calls another function"
-    why: "They are not cleared; the problem is that the collector never looks at them."
+    why: "They are not cleared, and the problem is that the collector never looks at them."
   - text: "The collector only frees objects larger than a threshold"
     why: "It frees every unmarked object regardless of size."
   - text: "Closures can never be freed once created"
-    why: "They can and are, when unreachable; this one is wrongly considered unreachable."
+    why: "They can and are, when unreachable. This one is wrongly considered unreachable."
 explain: "Reachability starts from specific roots. The fix is to keep the object reachable, usually by pushing it on the VM stack while the next allocation happens, then popping it."
 ```
 
@@ -206,7 +206,7 @@ explain: "Reachability starts from specific roots. The fix is to keep the object
 id: gc-weak
 question: "Why does `collect_garbage` call `table_remove_white(&vm.strings)` before `sweep`?"
 options:
-  - text: "The intern table is not a root, so it may hold unmarked strings; removing them first avoids leaving dangling pointers to strings the sweep is about to free"
+  - text: "The intern table is not a root, so it may hold unmarked strings. Removing them first avoids leaving dangling pointers to strings the sweep is about to free"
     correct: true
     why: "After sweep those keys would be freed memory, and a later lookup would find them."
   - text: "To mark every string so none is freed"
@@ -234,7 +234,7 @@ goal: |
   - `collect_garbage`: roots, trace, `table_remove_white(&vm.strings)`, sweep, then
     `vm.next_gc = vm.bytes_allocated * 2` and `vm.collections++`.
 hints:
-  - "Mark a closure's function and each of its upvalues; mark a function's name and its constants."
+  - "Mark a closure's function and each of its upvalues. Mark a function's name and its constants."
   - "The roots are `vm.stack` up to `vm.stack_top`, `vm.frames[i].closure`, the `vm.open_upvalues` list, `table_mark(&vm.globals)` and `compiler_mark_roots()`."
   - "In the sweep, keep a `prev` pointer so you can unlink a dead object from the middle of the list."
 folder: /home/learner/lab/project-vm/vm

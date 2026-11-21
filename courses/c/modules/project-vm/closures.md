@@ -37,22 +37,22 @@ print b();   // 1
 print a();   // 3
 ```
 
-`count` uses `i`, which is a local of `makeCounter`, so `i` lives in a **stack slot**. But
+`count` uses `i`, which is a local of `makeCounter`, so `i` lives in a *stack slot*. But
 `makeCounter` has returned by the time `count` runs, and `frame_return` has cut the stack back
 past that slot. The variable should still exist, and `a` and `b` should each have their own. A function
-that carries variables from its surrounding scope is a **closure**, and the variables it carries are
-**upvalues**.
+that carries variables from its surrounding scope is a *closure*, and the variables it carries are
+*upvalues*.
 
 ## Why a pointer to the stack is not enough
 
 The obvious design is for the closure to hold a pointer to `i`'s stack slot. While `makeCounter`
 runs, that works: the slot is real and both functions see the same variable. The moment
-`makeCounter` returns, the slot is reused by the next call and the pointer **dangles**: it points
+`makeCounter` returns, the slot is reused by the next call and the pointer *dangles*: it points
 at memory that now holds something else. C readers know this bug well: it is the one that returns
 the address of a local variable.
 
-The fix has two states. An upvalue starts **open**, pointing at the live stack slot. Just before
-the slot is about to disappear, the VM **closes** the upvalue: it copies the variable's value
+The fix has two states. An upvalue starts *open*, pointing at the live stack slot. Just before
+the slot is about to disappear, the VM *closes* the upvalue: it copies the variable's value
 into the upvalue object itself, on the heap, and repoints the upvalue at that copy.
 
 ```c
@@ -87,15 +87,15 @@ typedef struct {
 } ObjClosure;
 ```
 
-From this lesson on, **every** function value at run time is a closure, even one that captures
+From this lesson on, *every* function value at run time is a closure, even one that captures
 nothing, and a call frame holds an `ObjClosure *` instead of an `ObjFunction *`. The compiler
 still emits one `ObjFunction` per declaration, as a constant; the new `OP_CLOSURE` instruction
 wraps it in a closure at the moment the declaration is executed.
 
 ## Capturing
 
-For each variable a function uses from outside itself, the compiler records an **upvalue
-descriptor**: a pair of (is it a local of the immediately enclosing function, which slot or which
+For each variable a function uses from outside itself, the compiler records an *upvalue
+descriptor*, a pair of (is it a local of the immediately enclosing function, which slot or which
 upvalue). It writes the pairs as bytes after `OP_CLOSURE`, and `resolve_upvalue` can chain through
 several levels of nesting, so an inner-inner function can capture a variable two functions out
 by having the middle one capture it too. The disassembler shows the descriptor under the instruction:
@@ -133,9 +133,9 @@ capture of the enclosing closure's own upvalue, by copying a pointer.
 
 The two functions you write are the whole mechanism. `capture_upvalue(local)` returns the upvalue
 for a stack slot, creating one only if none exists. That last part matters: two closures that
-capture the same variable must get **the same** upvalue, or one's assignment would not be
-visible to the other. The VM keeps its open upvalues in a linked list, **sorted by stack address
-from the top of the stack down**, which makes both the search and the closing cheap.
+capture the same variable must get *the same* upvalue, or one's assignment would not be
+visible to the other. The VM keeps its open upvalues in a linked list, *sorted by stack address
+from the top of the stack down*, which makes both the search and the closing cheap.
 
 ```c
 ObjUpvalue *capture_upvalue(Value *local) {
@@ -203,9 +203,9 @@ options:
   - text: "To save memory, since upvalues are large"
     why: "Saving memory is a side effect. The reason is correctness: a variable is one variable."
   - text: "Because the open list may not contain duplicates, the compiler rejects them"
-    why: "The list is the VM's own; nothing rejects duplicates. The code must avoid creating them."
+    why: "The list is the VM's own. Nothing rejects duplicates. The code must avoid creating them."
   - text: "Because a new upvalue would be closed at the wrong time"
-    why: "Timing is not the issue; two upvalues for one slot would simply hold separate values after closing."
+    why: "Timing is not the issue. Two upvalues for one slot would simply hold separate values after closing."
 explain: "A captured variable is one variable. Looking up the open list by stack address returns the same upvalue to every closure that captures it, so reads and writes are shared, before and after closing."
 ```
 

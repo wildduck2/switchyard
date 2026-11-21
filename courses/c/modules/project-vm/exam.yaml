@@ -94,7 +94,7 @@ questions:
         correct: true
       - text: 'Popping would make the jump distance wrong'
       - text: 'The stack is cleaned up automatically at the end of the statement'
-      - text: 'It does pop; the compiler adds a push after it'
+      - text: 'It does pop, and the compiler adds a push after it'
     explain: 'Leaving the value lets `a and b` yield `a` when `a` is falsey, with no extra instruction. For an `if` the compiler emits `OP_POP` at the start of both branches.'
 
   - id: e-locals
@@ -223,7 +223,7 @@ questions:
     accept:
       - gcc -std=c23 -Wall -Wextra -g -fsanitize=address,undefined *.c -o prog
     pattern: '^(gcc|cc|clang) (-std=c23 |-Wall |-Wextra |-g |-fsanitize=address,undefined |-fsanitize=undefined,address ){5,6}\*\.c -o prog$'
-    explain: '`-fsanitize=address,undefined` turns on both sanitizers at once; `-g` makes their reports name source lines.'
+    explain: '`-fsanitize=address,undefined` turns on both sanitizers at once. `-g` makes their reports name source lines.'
 
   - id: e-dis-flag
     kind: command
@@ -274,16 +274,16 @@ questions:
     explain: '`cy-count DIR args` builds with `-O2` and reports cachegrind''s executed-instruction total for one run.'
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished VM with one extension point left open; the other two points are left as stubs and are not part of that task. A `ldflags` file already links the math library.
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished VM with one extension point left open, and the other two points are left as stubs and are not part of that task. A `ldflags` file already links the math library.
   tasks:
     - id: p-native-sqrt
       title: Add a native function sqrt
       goal: |
         In `~/lab/project-vm/exam/sqrt`, `vm_init` calls `extra_init()` at the end, and `extra.c` defines it as empty. Make `sqrt(x)` available to Quill programs: define a native function named `sqrt` there with `define_native`, returning the square root of its one number argument. A call with any other number of arguments, or with a non-number, is a runtime error with the message `sqrt expects one number.` (use `runtime_error`, and return false).
       hints:
-        - "A native has the type `bool (*)(int argc, Value *args, Value *result)`; store the answer in `*result` and return true."
+        - "A native has the type `bool (*)(int argc, Value *args, Value *result)`, and store the answer in `*result` and return true."
         - "`define_native(\"sqrt\", sqrt_native);` goes in `extra_init`."
-        - "Include `<math.h>`; the folder's `ldflags` already links `-lm`."
+        - "Include `<math.h>`, and the folder's `ldflags` already links `-lm`."
       folder: /home/learner/lab/project-vm/exam/sqrt
       setup: |
         @include shared/exam.sh
@@ -337,7 +337,7 @@ practical:
       hints:
         - "Copy the shape of `BINARY_OP`: check `IS_NUMBER(peek(0))` and `IS_NUMBER(peek(1))` first."
         - "The right operand was pushed last, so pop it first: `double b = AS_NUMBER(pop());`."
-        - "`modulo.inc` is pasted inside a block in `run.c`, so declare `a` and `b` there; `math.h` is already included."
+        - "`modulo.inc` is pasted inside a block in `run.c`, so declare `a` and `b` there. `math.h` is already included."
       folder: /home/learner/lab/project-vm/exam/modulo
       setup: |
         @include shared/exam.sh
@@ -386,7 +386,7 @@ practical:
         In `~/lab/project-vm/exam/for`, the scanner reads `for`, and `statement` calls `for_statement()`, which `for_stmt.inc` defines as an error. Replace it with a real compiler for `for ( init ; condition ; increment ) body`. The init is a `var` declaration, an expression statement or empty; the condition and the increment may each be missing. A variable declared in the init is scoped to the loop. Compile it the way the `while` statement is compiled, with the increment placed after the body in the bytecode but run after it.
       hints:
         - "Wrap the whole statement in `begin_scope()` and `end_scope()` so the init variable is a local that disappears after the loop."
-        - "When there is an increment, emit an `OP_JUMP` over it first, remember where it starts, and `emit_loop` back to the condition after it; then the body loops to the increment."
+        - "When there is an increment, emit an `OP_JUMP` over it first, remember where it starts, and `emit_loop` back to the condition after it, and then the body loops to the increment."
         - "Pop the condition value on both paths, as `while_statement` does."
       folder: /home/learner/lab/project-vm/exam/for
       setup: |

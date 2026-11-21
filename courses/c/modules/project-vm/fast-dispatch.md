@@ -24,7 +24,7 @@ resources:
 The machine works. It runs closures and collects its own garbage. The last lesson makes the
 dispatch loop faster, with one of the few C tricks that is not standard C. Nothing about what the
 VM computes changes: the same bytecode produces the same output, and the only question is how many
-instructions the **host CPU** spends getting from one bytecode instruction to the next.
+instructions the *host CPU* spends getting from one bytecode instruction to the next.
 
 ## What a switch costs
 
@@ -40,19 +40,19 @@ for (;;) {
 }
 ```
 
-Every handler ends in `break`, which jumps back to the **top**, where the same code runs for every
+Every handler ends in `break`, which jumps back to the *top*, where the same code runs for every
 opcode: fetch the byte, check it is no larger than the biggest case (the `default`), and do one
-**indirect jump** through a table to the handler. That is two problems. There is a range check the
-VM does not need, because the compiler only emits valid opcodes. And there is **one** indirect jump
-instruction that every bytecode instruction passes through. A CPU's **branch predictor** guesses
+*indirect jump* through a table to the handler. That is two problems. There is a range check the
+VM does not need, because the compiler only emits valid opcodes. And there is *one* indirect jump
+instruction that every bytecode instruction passes through. A CPU's *branch predictor* guesses
 where an indirect jump will go from its history; one jump that goes everywhere is hard to predict,
 while many jump sites, each with its own habits (after `OP_GET_LOCAL` usually comes `OP_CONSTANT`),
 are easier.
 
 ## Threaded code
 
-**Threaded dispatch** gives every handler its own copy of the jump. GCC and Clang provide it as an
-extension called **labels as values**: `&&label` is the address of a label, of type `void *`, and
+*Threaded dispatch* gives every handler its own copy of the jump. GCC and Clang provide it as an
+extension called *labels as values*: `&&label` is the address of a label, of type `void *`, and
 `goto *ptr` jumps to an address held in a pointer. Build a table with one label address per
 opcode, in opcode order, and each handler finishes by fetching the next byte and jumping straight
 through the table:
@@ -92,14 +92,14 @@ be out of order with the enum:
 #define NEXT goto *dispatch_table[READ_BYTE()]
 ```
 
-`L_##name` is the preprocessor's **token pasting**: for `OP_NIL` it makes the label name `L_OP_NIL`.
+`L_##name` is the preprocessor's *token pasting*: for `OP_NIL` it makes the label name `L_OP_NIL`.
 `OPCODE_LIST(LABEL_ADDR)` calls `LABEL_ADDR` once per opcode, so the table has one entry per label,
 and if a handler's `CASE` is missing, the compiler stops with "label used but not defined". The
 table is `static const`, built once by the compiler, not at run time.
 
 ## Not standard C
 
-Labels as values are a **GNU extension**, not part of C23. GCC and Clang both accept it in
+Labels as values are a *GNU extension*, not part of C23. GCC and Clang both accept it in
 `-std=c23` mode, and both say so if you ask for strict conformance:
 
 ```console
@@ -120,11 +120,12 @@ the two that support it. Clang spells the warning `-Wgnu-label-as-value`.
 ## Measuring it honestly
 
 Wall-clock time is a poor judge here: it depends on the CPU's predictor, the load on the machine,
-and the frequency it happened to run at. What the change guarantees is **fewer instructions
-executed**, and that can be counted exactly. `cy-count` builds at `-O2` and reports how many
+and the frequency it happened to run at. What the change guarantees is *fewer instructions
+executed*, and that can be counted exactly. `cy-count` builds at `-O2` and reports how many
 instructions the program executed under valgrind's cachegrind, a number that is the same every
-time. Compare the two builds on a dispatch-heavy program (a hot loop of locals and arithmetic) and
-express the result as a **ratio**:
+time. These captures come from the sandbox's own machine, with `t10s` the switch build and `t10`
+the computed-goto build, the before and after of this lesson. Compare them on a dispatch-heavy
+program, a hot loop of locals and arithmetic, and express the result as a *ratio*:
 
 ```console
 $ cat bench2.ql
@@ -138,21 +139,25 @@ $ cat bench2.ql
   print sum;
 }
 $ a=$(cd ../t10s && cy-count . ../bench2.ql); b=$(cy-count . ../bench2.ql); echo switch=$a goto=$b
-switch=34062212 goto=31362527
+switch=33985140 goto=30205313
 $ awk -v a=$a -v b=$b 'BEGIN{printf "ratio %.3f\n", b/a}'
-ratio 0.921
+ratio 0.889
 ```
 
-About 8% fewer instructions for the identical output. The branch-prediction benefit, which this
+About 11% fewer instructions for the identical output. The branch-prediction benefit, which this
 count does not capture, is separate and depends on the processor. Counting indirect jumps in the
-generated assembly shows the structure change: the switch build (`t10s`) has one (`jmp *(%rbx,%rax,8)`), the
-goto build (`t10`) has seven, because GCC merges some handlers' tails but keeps most of the replicated jumps.
+generated assembly shows the structure change. On this Arm host the indirect jump is `br`, and the
+switch build (`t10s`) has one of them while the goto build (`t10`) has ten, one per handler the
+compiler did not merge, each jumping straight to the next opcode:
 
 ```console
-$ for d in t10s t10; do printf "%s: " $d; gcc -std=c23 -O2 -S $d/run.c -I$d -o - | grep -cE "jmp[[:space:]]+\*|notrack jmp"; done
+$ for d in t10s t10; do printf "%s: " $d; gcc -std=c23 -O2 -S $d/run.c -I$d -o - | grep -cE '^\s*br\s+x'; done
 t10s: 1
-t10: 7
+t10: 10
 ```
+
+An x86-64 build, with `x86_64-linux-gnu-gcc`, shows the same shape with its own `jmp *` indirect
+jump, one in the switch build and seven in the goto build.
 
 ```quiz
 id: dispatch-cost
@@ -166,7 +171,7 @@ options:
   - text: "It lets the compiler skip bytecode instructions"
     why: "Every instruction still runs. The VM's output and instruction stream are unchanged."
   - text: "It replaces the bytecode with machine code"
-    why: "That would be a JIT. This is still an interpreter; only its loop is restructured."
+    why: "That would be a JIT. This is still an interpreter. Only its loop is restructured."
 explain: "A switch funnels every instruction through one range check and one indirect jump. Threaded dispatch replicates the jump at the end of every handler, which is fewer instructions and a friendlier shape for the branch predictor."
 ```
 
@@ -178,7 +183,7 @@ options:
     correct: true
     why: "The same binary on the same input executes the same number of instructions every run, so the comparison cannot flake."
   - text: "Time cannot be measured on Linux"
-    why: "It can; it is simply too noisy to assert on."
+    why: "It can, and it is simply too noisy to assert on."
   - text: "A ratio is faster to compute than a difference"
     why: "Both are one subtraction or division. The point is determinism."
   - text: "Cachegrind measures cache misses, not instructions"
@@ -203,7 +208,7 @@ goal: |
   instruction count against the switch build on a hot loop: it must be at least 5% lower.
 hints:
   - "`#define LABEL_ADDR(name, kind) &&L_##name,` then `OPCODE_LIST(LABEL_ADDR)` inside the braces of the table."
-  - "`NEXT` can be `goto *dispatch_table[READ_BYTE()]`; `VM_BEGIN` ends with `NEXT;`."
+  - "`NEXT` can be `goto *dispatch_table[READ_BYTE()]`. `VM_BEGIN` ends with `NEXT;`."
   - "`VM_END` is empty in the goto version: there is no loop to close."
 folder: /home/learner/lab/project-vm/vm
 setup: |
