@@ -21,19 +21,18 @@ resources:
     note: The exact meaning of every conversion specifier, flag, and length modifier, straight from the standard.
 ---
 
-The last lesson moved bytes. This one moves *values*: **`printf`** takes an `int`, a
-`double`, a `size_t` and turns each into text according to a **conversion specifier**
-(the `%d`, `%f`, `%zu` in the format string), and **`scanf`** does the reverse, reading
-text and filling variables. `printf` is well behaved. `scanf` is where beginners lose a
-day, because it fails quietly: it tells you how it did through a return value most people
-ignore, and it leaves input behind for the next read to choke on. We take the safe half
-first.
+The last lesson was about buffers. This one moves values. `printf` takes an `int`, a
+`double` or a `size_t` and turns each into text according to a *conversion specifier*, the
+`%d`, `%f` or `%zu` in the format string, and `scanf` does the reverse, reading text and
+filling variables. `printf` is well behaved. `scanf` is where beginners lose a day, because
+it fails quietly. It reports how it did through a return value most people ignore, and it
+leaves input behind for the next read to trip over. The safe half comes first.
 
 ## printf: specifier, width, precision, length
 
 A conversion specifier is `%`, optional flags, an optional width and precision, an
-optional length modifier, and the conversion letter. A packed IP address and a transfer
-rate show the common ones:
+optional length modifier and the conversion letter. In `printf.c`, a packed IP address and a
+transfer rate show the common ones:
 
 ```c
 #include <stdio.h>
@@ -65,11 +64,21 @@ left:      |1500    |
 plus sign: +7
 ```
 
-`%08x` prints hex padded to eight digits with zeros; `%.2f` rounds to two decimals;
-`%8zu` right-aligns in a field of eight, and `%-8zu` left-aligns. The `z` in `%zu` is a
-**length modifier**: it says the argument is a `size_t`, not an `int`. Matching the
-length to the type is not decoration. `%d` for a `size_t` is undefined behaviour, and
-the compiler says so:
+`%08x` prints hex padded to eight digits with zeros, `%.2f` rounds to two decimals, `%8zu`
+right-aligns in a field of eight, and `%-8zu` left-aligns. The `z` in `%zu` is a *length
+modifier*, which says the argument is a `size_t`, not an `int`. Matching the length to the
+type matters. `%d` for a `size_t` is undefined behaviour, and the compiler says so, here for
+`zufmt.c`:
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    size_t len = sizeof "GET /index.html";
+    printf("length is %d\n", len);   /* %d for a size_t */
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra zufmt.c -o zufmt
@@ -79,17 +88,20 @@ zufmt.c:5:24: warning: format '%d' expects argument of type 'int', but argument 
       |                       ~^     ~~~
       |                        |     |
       |                        int   size_t {aka long unsigned int}
+      |                       %ld
 ```
 
-Use `%zu` for `size_t`, `%ld` for `long`, `%u` for `unsigned`, and leave `-Wformat`
-(part of `-Wall`) on so a mismatch is a warning and not a mystery at run time.
+The last line is GCC's suggested fix. It offers `%ld` because `size_t` is `unsigned long`
+on 64-bit Linux, but `%zu` is the portable choice. Use `%zu` for `size_t`, `%ld` for `long`
+and `%u` for `unsigned`, and leave `-Wformat`, part of `-Wall`, on, so that a mismatch is a
+warning and not a mystery at run time.
 
 ## scanf: the return value is a count
 
-**`scanf`** returns the number of input items it successfully converted and stored, or
-`EOF` if input ended first. It does *not* return the value, and it does not return a
-boolean. A program that reads a port must compare that count against the number of
-fields it asked for:
+`scanf` returns the number of input items it converted and stored, or `EOF` if input ended
+first. It does not return the value, and it does not return a boolean. A program that reads
+a port must compare that count against the number of fields it asked for, as `count.c`
+does:
 
 ```c
 #include <stdio.h>
@@ -105,8 +117,8 @@ int main(void) {
 }
 ```
 
-Feed it a number and the count is 1; feed it a word and `%d` matches nothing, the count
-is 0, and `port` is never assigned:
+Feed it a number and the count is 1. Feed it a word, and `%d` matches nothing, the count is
+0, and `port` is never assigned:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra count.c -o count
@@ -116,13 +128,12 @@ $ printf 'https\n' | ./count
 scanf returned 0: not a number
 ```
 
-That `0` is the whole game. Had the code printed `port` without checking, it would have
-printed an uninitialized variable: reading an indeterminate value is undefined
-behaviour, not a harmless zero. **Always check `scanf`'s return against the field
-count.**
+That `0` is what matters. Had the code printed `port` without checking, it would have
+printed an uninitialized variable, and reading an indeterminate value is undefined behaviour,
+not a harmless zero. Always check `scanf`'s return against the field count.
 
-A literal character in the format must match the input exactly. `%dx%d` reads two
-integers separated by a literal `x`, and the count tells you how far it got:
+A literal character in the format must match the input exactly. `%dx%d` reads two integers
+separated by a literal `x`, and the count tells you how far it got, as in `robust.c`:
 
 ```c
 #include <stdio.h>
@@ -140,6 +151,7 @@ int main(void) {
 ```
 
 ```console
+$ gcc -std=c23 -Wall -Wextra robust.c -o robust
 $ printf '1920x1080\n' | ./robust
 1920 by 1080 = 2073600 pixels
 $ printf '1920 by 1080\n' | ./robust
@@ -151,9 +163,9 @@ at one field and the rest of the line was left unread.
 
 ## The leftover newline
 
-Most `scanf` conversions skip leading whitespace, but `%d` stops as soon as the number
-ends and leaves everything after it, including the newline you typed, in the stream. The
-next read picks that newline up. Here a count is read with `scanf`, then a label is read
+Most `scanf` conversions skip leading whitespace, but `%d` stops as soon as the number ends
+and leaves everything after it, including the newline you typed, in the stream. The next read
+picks that newline up. In `leftover.c`, a count is read with `scanf`, then a label is read
 with `fgets`:
 
 ```c
@@ -171,36 +183,46 @@ int main(void) {
 ```
 
 ```console
+$ gcc -std=c23 -Wall -Wextra leftover.c -o leftover
 $ printf '3\nGET\n' | ./leftover
 enter a count, then a label
 count=3 label=[
 ]
 ```
 
-The label came out empty with a stray newline, because `fgets` read the `\n` that `%d`
-left behind and stopped. The fix is to make the next conversion skip leading whitespace.
-A space in a `scanf` format matches any run of whitespace, so `" %63s"` jumps over the
-leftover newline before reading:
+The label came out empty with a stray newline, because `fgets` read the `\n` that `%d` left
+behind and stopped. The fix is to make the next conversion skip leading whitespace. A space
+in a `scanf` format matches any run of whitespace, so `" %63s"` jumps over the leftover
+newline before reading, as in `fixed.c`:
 
 ```c
+#include <stdio.h>
+
+int main(void) {
+    int count;
+    char label[64];
     scanf("%d", &count);
     scanf(" %63s", label);               /* leading space skips the leftover newline */
+    printf("count=%d label=[%s]\n", count, label);
+    return 0;
+}
 ```
 
 ```console
+$ gcc -std=c23 -Wall -Wextra fixed.c -o fixed
 $ printf '3\nGET\n' | ./fixed
 count=3 label=[GET]
 ```
 
-Note the `63` in `%63s`: without a width, `%s` will write past the end of a fixed
-buffer, the same overflow you met with `strcpy` in [[arrays-and-strings]]. A bare `%s`
-in `scanf` is never safe.
+Note the `63` in `%63s`, which leaves room for the terminating `\0` in a 64-byte buffer.
+Without a width, `%s` will write past the end of a fixed buffer, the same overflow you met
+with `strcpy` in [[arrays-and-strings]]. A bare `%s` in `scanf` is never safe.
 
 ```tip
-When input is line-oriented, skip `scanf` and read a whole line with `fgets`, then parse
-it with `sscanf` or the `strtol` family. `sscanf` has the same conversions as `scanf`
-but reads from a string you already hold, so a bad line cannot derail the next read: you
-simply discard the line and move on.
+When input comes in lines, skip `scanf` and read a whole line with `fgets`, then parse it
+with `sscanf` or the `strtol` family. `sscanf` has the same conversions as `scanf` but reads
+from a string you already hold, so a bad line cannot derail the next read. You discard the
+line and move on.
 ```
 
 ## Check yourself
@@ -209,15 +231,15 @@ simply discard the line and move on.
 id: scanf-return
 question: "`int n = scanf(\"%d %d\", &a, &b);` is given the input `42 hello`. What is `n`, and which variables are set?"
 options:
-  - text: "`n` is 1; `a` is 42 and `b` is untouched."
+  - text: "`n` is 1, `a` is 42 and `b` is untouched."
     correct: true
     why: scanf converts 42 into a, then %d fails on 'hello', so it stops having stored one item and returns 1.
-  - text: "`n` is 2; `a` is 42 and `b` is 0."
+  - text: "`n` is 2, `a` is 42 and `b` is 0."
     why: The second conversion never succeeds, so b is not stored and the count is 1, not 2.
-  - text: "`n` is 0; neither is set."
+  - text: "`n` is 0, and neither is set."
     why: The first %d does match 42 and stores it, so the count is at least 1.
   - text: "`n` is `EOF`, because the input is malformed."
-    why: EOF is returned only when input ends before any conversion; here one conversion succeeded, so n is 1.
+    why: EOF is returned only when input ends before any conversion, and here one conversion succeeded, so n is 1.
 explain: "`scanf` returns the count of items stored. It stores 42 into `a`, fails to convert `hello` as an integer, and returns 1, leaving `b` unset."
 ```
 
@@ -229,12 +251,12 @@ options:
     correct: true
     why: The z length modifier matches size_t, and u prints it as an unsigned decimal.
   - text: "`printf(\"%d\\n\", len);`"
-    why: "`%d` expects an int; passing a size_t is a -Wformat warning and undefined behaviour."
+    why: "`%d` expects an int, and passing a size_t is a -Wformat warning and undefined behaviour."
   - text: "`printf(\"%lu\\n\", len);`"
-    why: That happens to work where size_t is unsigned long, but it is not guaranteed; %zu is the portable specifier.
+    why: That happens to work where size_t is unsigned long, but it is not guaranteed, and %zu is the portable specifier.
   - text: "`printf(\"%s\\n\", len);`"
     why: "`%s` expects a char pointer and would treat the number as an address, reading wild memory."
-explain: "`size_t` has its own length modifier, `z`. `%zu` is correct on every platform; `%lu` only coincides with it where the types happen to match."
+explain: "`size_t` has its own length modifier, `z`. `%zu` is correct on every platform, and `%lu` only coincides with it where the types happen to match."
 ```
 
 ## Build it yourself
@@ -244,7 +266,7 @@ id: parse-dims
 title: Parse a dimensions line robustly
 goal: |
   In `~/lab/io-and-errors/dims`, write `main.c` that reads one line like `1920x1080`
-  from standard input and prints the pixel count (`width * height`) on its own line. If
+  from standard input and prints the pixel count, `width * height`, on its own line. If
   the line is not two numbers separated by `x`, print exactly `bad input` instead. Use
   the return value of a `scanf`-family call to decide. The two checks pipe a good line
   and a bad line in:
@@ -254,7 +276,7 @@ goal: |
   1920*1080  ->  bad input
   ```
 hints:
-  - "`scanf(\"%d x %d\", &w, &h)` returns the number of fields it converted; require 2."
+  - "`scanf(\"%d x %d\", &w, &h)` returns the number of fields it converted, so require 2."
   - "The product of two values up to a few thousand fits in a plain `int`."
   - "Print `bad input` when the count is not 2, and return from main either way."
 folder: /home/learner/lab/io-and-errors/dims
@@ -299,9 +321,19 @@ solution: |
 ```
 
 ````mistakes
-The single most common `scanf` bug is forgetting the `&`. A conversion stores *through*
-a pointer, so `scanf("%d", port)` passes the value of `port` where its address was
-needed, and the library writes to whatever address that value happens to be:
+The single most common `scanf` bug is forgetting the `&`. A conversion stores through a
+pointer, so `scanf("%d", port)` passes the value of `port` where its address was needed, and
+the library writes to whatever address that value happens to be. Here is `noamp.c`:
+
+```c
+#include <stdio.h>
+int main(void) {
+    int port;
+    scanf("%d", port);     /* should be &port */
+    printf("%d\n", port);
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra noamp.c -o noamp
@@ -313,11 +345,16 @@ noamp.c:4:13: warning: format '%d' expects argument of type 'int *', but argumen
       |             |   int
       |             int *
 noamp.c:4:5: warning: 'port' is used uninitialized [-Wuninitialized]
+    4 |     scanf("%d", port);     /* should be &port */
+      |     ^~~~~~~~~~~~~~~~~
+noamp.c:3:9: note: 'port' was declared here
+    3 |     int port;
+      |         ^~~~
 ```
 
-Two warnings name the whole bug: the `%d` wanted an `int *` and got an `int`, and
-`port` was read (to produce that bogus address) before it was ever set. Build with
-`-Wall` and this never reaches run time, where it would be a crash or silent corruption.
-The character types are the exception worth remembering: an array name like `label` in
-`scanf("%s", label)` already *is* an address, so it takes no `&`.
+Two warnings name the whole bug. The `%d` wanted an `int *` and got an `int`, and `port` was
+read, to produce that bogus address, before it was ever set. Build with `-Wall` and this
+never reaches run time, where it would be a crash or silent corruption. Arrays are the
+exception worth remembering. An array name like `label` in `scanf("%63s", label)` already
+converts to an address, so it takes no `&`.
 ````

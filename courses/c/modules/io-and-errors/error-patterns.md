@@ -1,7 +1,7 @@
 ---
 id: error-patterns
 title: Error-handling patterns
-summary: "C has no exceptions, so a function reports failure in its signature; the four common shapes are a status return, an out-parameter, a goto-cleanup unwind, and a richer error struct, each with a job it fits."
+summary: "C has no exceptions, so a function reports failure in its signature. The three common shapes are a status return with an out-parameter, a goto-cleanup unwind and a richer error struct, each with a job it fits."
 minutes: 17
 objectives:
   - Separate the result from the status with an out-parameter and a status return
@@ -21,18 +21,18 @@ resources:
     note: Why the goto-cleanup pattern is the recommended way to release resources on an error path.
 ---
 
-C has no exceptions. A function cannot throw past its caller; it must *say* it failed in
-a way the caller can see, and the caller must check. That makes error handling a design
-choice you make per function, and there are four shapes worth knowing by name. None is
-best everywhere; each fits a different situation, and good C mixes them deliberately.
+C has no exceptions. A function cannot throw past its caller. It must say it failed in a way
+the caller can see, and the caller must check. That makes error handling a design choice you
+make per function, and there are three shapes worth knowing by name. None is best everywhere,
+each fits a different situation, and good C mixes them deliberately.
 
 ## Status return, result through an out-parameter
 
-The problem with returning a result directly is that the failure has to hide somewhere
-in the result's range. `atoi` returns `0` for both `"0"` and `"oops"`, which is useless.
-The fix is to split them: **return a status** that says success or failure, and write the
-result through an **out-parameter**, a pointer the caller gives you to fill in. The
-caller checks the status before touching the result:
+The problem with returning a result directly is that the failure has to hide somewhere in
+the result's range. `atoi` returns `0` for both `"0"` and `"oops"`, which is useless. The fix
+is to split them. Return a *status* that says success or failure, and write the result
+through an *out-parameter*, a pointer the caller gives you to fill in. The caller checks the
+status before touching the result, as in `status.c`:
 
 ```c
 #include <stdio.h>
@@ -73,16 +73,17 @@ $ ./status
 ```
 
 Every value in `uint16_t`'s range is now a legal port, and the `-1` return carries the
-failure with no value left to confuse it. This is the workhorse pattern, and it is how
-most of the standard library's newer functions behave.
+failure with no value left to confuse it. This is the workhorse pattern. POSIX interfaces
+such as `pthread_create` and `posix_memalign` work the same way, returning an error code and
+filling the result through a pointer.
 
 ## goto cleanup: unwind in reverse
 
-A function that acquires several resources, a file, then a buffer, then another file,
-has a harder job when step three fails: it must release steps two and one, in reverse,
-and *only* the ones it actually acquired. Repeating the cleanup at every `return` is how
-leaks and double-frees creep in. The idiom is a single cleanup section reached by
-**`goto`**, with one label per resource so each failure jumps to exactly the right point:
+A function that acquires several resources, a file, then a buffer, then another file, has a
+harder job when step three fails. It must release steps two and one, in reverse, and only the
+ones it acquired. Repeating the cleanup at every `return` is how leaks and double frees creep
+in. The idiom is a single cleanup section reached by `goto`, with one label per resource, so
+that each failure jumps to exactly the right point. Here it is in `slurp.c`:
 
 ```c
 #include <stdio.h>
@@ -121,49 +122,109 @@ done:
 }
 ```
 
-A `main` that calls it on a real file and a missing one:
+`main.c` calls it on a real file and on a missing one, with a prototype for `slurp` at the
+top:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+char *slurp(const char *path, int *err);
+
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    int err;
+    char *text = slurp(argv[1], &err);
+    if (text == nullptr) {
+        fprintf(stderr, "slurp(%s) failed: %s\n", argv[1], strerror(err));
+        return 1;
+    }
+    printf("read %zu bytes from %s\n", strlen(text), argv[1]);
+    free(text);
+    return 0;
+}
+```
 
 ```console
-$ gcc -std=c23 -Wall -Wextra cleanup.c -o cleanup
+$ printf 'port=8080\nhost=0.0.0.0\nlog=on\n' > server.conf
+$ gcc -std=c23 -Wall -Wextra slurp.c main.c -o cleanup
 $ ./cleanup server.conf
 read 30 bytes from server.conf
 $ ./cleanup missing.conf
 slurp(missing.conf) failed: No such file or directory
 ```
 
-The labels are ordered so that a failure jumps *into* the cleanup at the step matching
-what it had done so far. A failed `fopen` jumps to `done`, past the `fclose`, because
-there is no file to close. Everything after a successful `fopen` jumps to `close`, which
-closes the file and falls through to `done`. The cleanup is written once, runs in
-reverse acquisition order, and each path releases exactly what it holds. This is why the
-Linux kernel and most careful C use `goto` for cleanup even though `goto` is otherwise
-avoided.
+The three lines of `server.conf` are 30 bytes with their newlines. The labels are ordered so
+that a failure jumps into the cleanup at the step matching what it had done so far. A failed
+`fopen` jumps to `done`, past the `fclose`, because there is no file to close. Everything
+after a successful `fopen` jumps to `close`, which closes the file and falls through to
+`done`. The cleanup is written once, runs in reverse acquisition order, and each path releases
+exactly what it holds. This is why the Linux kernel and most careful C code use `goto` for
+cleanup, even though `goto` is otherwise avoided.
 
 ## An error struct: more than a code
 
-When a single integer cannot say enough, a function can return an **error struct** that
-carries a code plus context, a message, a column, a field name. A line parser that wants
-to point at *where* the input went wrong is the natural case:
+When a single integer cannot say enough, a function can return an *error struct* that
+carries a code plus context, such as a message, a column or a field name. A parser that wants
+to point at where the input went wrong is the natural case, as in `errstruct.c`:
 
 ```c
+#include <stdio.h>
+#include <ctype.h>
+
 typedef struct {
     int  code;          /* 0 means success */
     int  column;        /* where in the input it went wrong */
     char what[64];      /* a ready-to-print explanation */
 } Error;
+
+static Error parse_dims(const char *s, int *w, int *h) {
+    int i = 0, width = 0, height = 0;
+    if (!isdigit((unsigned char)s[i]))
+        return (Error){ 1, i, "width is not a number" };
+    while (isdigit((unsigned char)s[i])) width = width * 10 + (s[i++] - '0');
+    if (s[i] != 'x')
+        return (Error){ 2, i, "expected 'x' between width and height" };
+    i++;
+    if (!isdigit((unsigned char)s[i]))
+        return (Error){ 3, i, "height is not a number" };
+    while (isdigit((unsigned char)s[i])) height = height * 10 + (s[i++] - '0');
+    *w = width;
+    *h = height;
+    return (Error){ 0 };
+}
+
+int main(void) {
+    const char *inputs[] = { "1920x1080", "1920:1080", "x720" };
+    for (int k = 0; k < 3; k++) {
+        int w, h;
+        Error e = parse_dims(inputs[k], &w, &h);
+        if (e.code == 0)
+            printf("\"%s\" -> %d by %d\n", inputs[k], w, h);
+        else
+            printf("\"%s\" -> error %d at column %d: %s\n", inputs[k], e.code, e.column, e.what);
+    }
+    return 0;
+}
 ```
 
+Each failure builds its `Error` with a compound literal, and `(Error){ 0 }` sets every field
+to zero, which means success:
+
 ```console
+$ gcc -std=c23 -Wall -Wextra errstruct.c -o errstruct
 $ ./errstruct
 "1920x1080" -> 1920 by 1080
 "1920:1080" -> error 2 at column 4: expected 'x' between width and height
 "x720" -> error 1 at column 0: width is not a number
 ```
 
-The caller gets the code to branch on *and* the column and message to show a human, in
-one return. The cost is that the struct is copied by value (or passed by pointer), so
-this pattern earns its keep at API boundaries, where a good diagnostic matters, rather
-than in a hot inner loop.
+In `"1920:1080"` the digits stop at column 4, where the `:` sits, so that is the column the
+error names. The caller gets the code to branch on and the column and message to show a
+person, in one return. The cost is that the struct, here 72 bytes, is copied on every return,
+so this pattern earns its keep at API boundaries, where a good diagnostic matters, more than
+in a hot inner loop.
 
 ## Picking one
 
@@ -173,11 +234,11 @@ several resources acquired   -> goto cleanup, released in reverse
 a human reads the failure    -> error struct (code + message + context)
 ```
 
-A rule of thumb: a function with one result and a simple pass/fail wants a **status
-return with an out-parameter**. A function that acquires resources wants **goto
-cleanup**. A function whose failures a human will read wants an **error struct**. Keep
-one convention across an API so callers learn it once: do not have `parse_port` return
-`-1` while its neighbour sets a global and its other neighbour returns a struct.
+As a rule of thumb, a function with one result and a simple pass or fail wants a status
+return with an out-parameter. A function that acquires resources wants goto cleanup. A
+function whose failures a person will read wants an error struct. Keep one convention across
+an API so that callers learn it once. Do not have `parse_port` return `-1` while its neighbour
+sets a global and its other neighbour returns a struct.
 
 ## Check yourself
 
@@ -189,27 +250,27 @@ options:
     correct: true
     why: Splitting status from result frees the whole result range for real values, the way a -1 return and a uint16_t out-parameter make every port legal.
   - text: Because C functions cannot return a value and take arguments at once.
-    why: They can; the reason to split is that otherwise some result value must be stolen to mean failure.
+    why: They can. The reason to split is that otherwise some result value must be taken to mean failure.
   - text: Because out-parameters are faster than return values.
-    why: Performance is not the point; correctness is. A single return often cannot distinguish a valid result from an error.
+    why: Performance is not the point, correctness is. A single return often cannot distinguish a valid result from an error.
   - text: Because the compiler requires a pointer argument for error handling.
-    why: Nothing in the language requires it; it is a design pattern, chosen to keep the result space unambiguous.
-explain: "When failure must hide inside the result's range (0 for both \"0\" and \"bad\"), the caller cannot tell them apart. A separate status return keeps every result value meaningful."
+    why: Nothing in the language requires it. It is a design pattern, chosen to keep the result space unambiguous.
+explain: "When failure must hide inside the result's range, as 0 does for both \"0\" and \"bad\", the caller cannot tell them apart. A separate status return keeps every result value meaningful."
 ```
 
 ```quiz
 id: goto-order
-question: "In the `slurp` goto chain, a failed `fopen` does `goto done` while a failed `malloc` (after fopen) does `goto close`. Why the different labels?"
+question: "In the `slurp` goto chain, a failed `fopen` does `goto done` while a failed `malloc`, after the fopen, does `goto close`. Why the different labels?"
 options:
-  - text: "A failed `fopen` holds no open file, so it must skip `fclose`; after a successful `fopen`, every failure must close the file."
+  - text: "A failed `fopen` holds no open file, so it must skip `fclose`, and after a successful `fopen`, every failure must close the file."
     correct: true
-    why: Each failure jumps to the point that releases exactly what it has acquired; jumping to close after a failed fopen would fclose a NULL.
+    why: Each failure jumps to the point that releases exactly what it has acquired. Jumping to close after a failed fopen would fclose a NULL.
   - text: "`goto` can only jump forward, so the labels must differ."
-    why: Both are forward jumps; the labels differ to release the right set of resources, not because of a direction rule.
-  - text: "`done` and `close` do the same thing; the two labels are interchangeable."
-    why: "They differ: close runs fclose then falls through to done, while done skips fclose, which matters when no file was opened."
+    why: Both are forward jumps. The labels differ to release the right set of resources, not because of a direction rule.
+  - text: "`done` and `close` do the same thing, so the two labels are interchangeable."
+    why: They differ. close runs fclose and then falls through to done, while done skips fclose, which matters when no file was opened.
   - text: Because `malloc` failures cannot reach `done`.
-    why: They reach done by falling through close; the point is that a failed fopen must not run fclose on a file it never opened.
+    why: They reach done by falling through close. The point is that a failed fopen must not run fclose on a file it never opened.
 explain: "The labels are ordered by acquisition. A failure jumps to the label that releases only what it already holds, so a failed `fopen` skips `fclose` by going straight to `done`."
 ```
 
@@ -221,11 +282,11 @@ options:
     correct: true
     why: Multiple resources acquired in sequence are exactly what the goto chain handles, releasing only what was obtained before the failure.
   - text: A single status return with no cleanup.
-    why: That leaks the socket and buffer when a later step fails; acquired resources must be released on the error path.
+    why: That leaks the socket and buffer when a later step fails. Acquired resources must be released on the error path.
   - text: An error struct returned by value from each helper.
-    why: A struct can carry the reason, but it does not solve releasing three resources in reverse; the cleanup chain does.
+    why: A struct can carry the reason, but it does not release three resources in reverse. The cleanup chain does.
   - text: Set a global flag and let the caller clean up.
-    why: The caller cannot release resources it never received handles to; the function that acquired them must unwind them.
+    why: The caller cannot release resources it never received handles to. The function that acquired them must unwind them.
 explain: "Several resources acquired in order, any of which can fail, is the textbook case for a goto-cleanup chain that unwinds in reverse."
 ```
 
@@ -236,8 +297,8 @@ id: parse-kv
 title: Parse a key and value with a status return
 goal: |
   In `~/lab/io-and-errors/kv`, implement `int parse_kv(const char *s, char *key, size_t
-  keycap, long *value)` in `kv.c` (declared in `kv.h`). The input is `key=number`, such
-  as `port=8080`. On success, copy the key (without the `=`) into `key` without
+  keycap, long *value)` in `kv.c`, declared in `kv.h`. The input is `key=number`, such
+  as `port=8080`. On success, copy the key, without the `=`, into `key` without
   overflowing `keycap`, store the parsed number in `*value`, and return 0. Return -1 for
   any malformed input: no `=`, an empty key, a key that does not fit, or a value that is
   not a run of digits. Leave `*value` and `key` untouched when you return -1.
@@ -245,9 +306,9 @@ goal: |
   The hidden test checks `port=8080`, a missing `=`, an over-long key, and a non-numeric
   value.
 hints:
-  - "Find the `=` with `strchr`; return -1 if it is absent or at the very start (empty key)."
-  - "The key length is the bytes before `=`; return -1 if it is `>= keycap`, then copy and NUL-terminate."
-  - "Walk the characters after `=`: all must be digits, and there must be at least one; build the value as you go."
+  - "Find the `=` with `strchr`, and return -1 if it is absent or at the very start, which means an empty key."
+  - "The key length is the number of bytes before `=`. Return -1 if it is `>= keycap`, then copy and NUL-terminate."
+  - "Walk the characters after `=`. All must be digits, there must be at least one, and you build the value as you go."
 folder: /home/learner/lab/io-and-errors/kv
 setup: |
   mkdir -p /home/learner/lab/io-and-errors/kv
@@ -338,45 +399,72 @@ solution: |
 ```
 
 ````mistakes
-The classic `goto`-cleanup bug is a cleanup label that touches a resource the failing
-path never acquired. Here `f` is declared but not initialized, and an early `goto
-cleanup` jumps to a `fclose(f)` on an uninitialized file pointer:
+The classic goto-cleanup bug is a cleanup label that touches a resource the failing path
+never acquired. In `uninit.c`, `f` is declared but not initialized, and an early
+`goto cleanup` jumps to an `fclose(f)` on an uninitialized file pointer:
 
 ```c
-FILE *f;                         /* not yet opened */
-char *buf = nullptr;
-if (path == nullptr)
-    goto cleanup;                /* jumps past the fopen, with f uninitialized */
-f = fopen(path, "rb");
-/* ... */
+#include <stdio.h>
+#include <stdlib.h>
+
+char *slurp(const char *path) {
+    FILE *f;                         /* not yet opened */
+    char *buf = nullptr;
+    if (path == nullptr)
+        goto cleanup;                /* jumps past the fopen, with f uninitialized */
+    f = fopen(path, "rb");
+    if (f == nullptr)
+        goto cleanup;
+    buf = malloc(64);
 cleanup:
-    if (f) fclose(f);            /* reads f even when we never opened it */
+    if (f)                           /* reads f even when we never opened it */
+        fclose(f);
+    return buf;
+}
 ```
 
-Clang catches this at `-Wall`, naming the exact condition that reaches the uninitialized
-use:
+The file has no `main`, so `-c` compiles it without linking. Clang catches the bug at
+`-Wall`, naming the exact condition that reaches the uninitialized use:
 
 ```console
-$ clang -std=c23 -Wall -Wextra uninit.c -o uninit
+$ clang -std=c23 -Wall -Wextra -c uninit.c
 uninit.c:7:9: warning: variable 'f' is used uninitialized whenever 'if' condition is true [-Wsometimes-uninitialized]
     7 |     if (path == nullptr)
       |         ^~~~~~~~~~~~~~~
 uninit.c:14:9: note: uninitialized use occurs here
    14 |     if (f)                           /* reads f even when we never opened it */
+      |         ^
+uninit.c:7:5: note: remove the 'if' if its condition is always false
+    7 |     if (path == nullptr)
+      |     ^~~~~~~~~~~~~~~~~~~~
+    8 |         goto cleanup;                /* jumps past the fopen, with f uninitialized */
+      |         ~~~~~~~~~~~~
+uninit.c:5:12: note: initialize the variable 'f' to silence this warning
+    5 |     FILE *f;                         /* not yet opened */
+      |            ^
+      |             = NULL
+1 warning generated.
 ```
 
-GCC does not warn here at `-Wall -Wextra`; it needs optimization on to see across the
-jump, and then reports it as `-Wmaybe-uninitialized`:
+The first note is Clang's generic advice for this warning and does not fit here, because the
+`if` is the whole point. The second is the real fix, and its last line shows the text to
+insert. GCC does not warn at `-Wall -Wextra` without optimization. It needs `-O2` to follow
+the jump, and then reports the bug as `-Wmaybe-uninitialized`:
 
 ```console
-$ gcc -std=c23 -Wall -Wextra -O2 uninit.c -o uninit
+$ gcc -std=c23 -Wall -Wextra -c uninit.c
+$ gcc -std=c23 -Wall -Wextra -O2 -c uninit.c
 uninit.c: In function 'slurp':
 uninit.c:15:9: warning: 'f' may be used uninitialized [-Wmaybe-uninitialized]
    15 |         fclose(f);
       |         ^~~~~~~~~
+uninit.c:5:11: note: 'f' was declared here
+    5 |     FILE *f;                         /* not yet opened */
+      |           ^
 ```
 
 The fix is to initialize every resource to a safe "not acquired" value before the first
-`goto` that can skip its acquisition: `FILE *f = nullptr;` and `char *buf = nullptr;`.
-Then the cleanup's `if (f)` and `free(buf)` (which accepts `nullptr`) are always safe.
+`goto` that can skip its acquisition, with `FILE *f = nullptr;` and `char *buf = nullptr;`.
+Then the cleanup's `if (f)` and a `free(buf)` are always safe, since `free` accepts
+`nullptr`.
 ````
