@@ -25,20 +25,23 @@ resources:
     note: The function that reads the sticky FE_ flags, with the full list of exceptions.
 ---
 
-Integer division by zero crashes a program; floating-point division by zero does not. The
-floating-point functions in **`<math.h>`** are built to keep going past the points where
-the maths runs out: `sqrt` of a negative, `log` of zero, `exp` of a huge argument. Each
-has a defined answer, a special value or a saturated one, and each leaves a record that
-it happened. There are two records, and a careful program reads at least one of them:
-`errno`, and the floating-point exception flags. This lesson triggers the failures on
-purpose and reads both.
+Integer division by zero is undefined behaviour. On x86-64 it kills the program with
+`SIGFPE`, and on Arm64 the instruction quietly gives 0. Floating-point division by zero is
+different. GCC and Clang on Linux follow IEEE 754 arithmetic, where it gives an infinity and
+the program keeps going. The functions in `<math.h>` are built the same way, to keep going
+past the points where the maths runs out, such as `sqrt` of a negative, `log` of zero or
+`exp` of a huge argument. Each has a defined answer, a special value or a saturated one, and
+each leaves a record that it happened. There are two records, `errno` and the floating-point
+exception flags, and a careful program reads at least one of them. This lesson triggers the
+failures on purpose and reads both.
 
 ## Domain and range errors
 
-A **domain error** is an argument the function has no answer for: `sqrt(-1.0)` has no
-real root. The function returns a **NaN** ("not a number") and sets `errno` to **`EDOM`**.
-A **range error** is an answer too large or too small to represent: `exp(1000.0)`
-overflows, so the function returns infinity and sets `errno` to **`ERANGE`**.
+A *domain error* is an argument the function has no answer for, as `sqrt(-1.0)` has no real
+root. The function returns a *NaN*, "not a number", and sets `errno` to `EDOM`. A *range
+error* is an answer too large or too small to represent. `exp(1000.0)` overflows, so the
+function returns infinity and sets `errno` to `ERANGE`. `dom.c` triggers both, plus the pole
+at `log(0)`:
 
 ```c
 #include <stdio.h>
@@ -73,22 +76,37 @@ log(0) = -inf, errno=34 (Numerical result out of range)
 isnan(sqrt(-1)) = 1, isinf(exp(1000)) = 1
 ```
 
-`errno` 33 is `EDOM` and 34 is `ERANGE` on this platform; never hard-code the numbers,
-compare against the named macros. Note that `<math.h>` lives in a separate library on
-Linux, so the link line needs **`-lm`**; leave it off and the linker cannot find `sqrt`.
+`errno` 33 is `EDOM` and 34 is `ERANGE` on Linux, but never hard-code the numbers. Compare
+against the named macros. The `-nan` is how glibc prints a NaN whose sign bit is set, which is
+the NaN an x86-64 processor produces. On Arm64 the same line reads `nan`. Either way it is a
+NaN, and the sign means nothing.
+
+The math functions live in a separate library on Linux, `libm`, so the link line needs `-lm`.
+Leave it off, and the linker cannot find them:
+
+```console
+$ gcc -std=c23 -Wall -Wextra dom.c -o dom
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/cclbSXPX.o: in function `main':
+dom.c:(.text+0x18): undefined reference to `sqrt'
+/usr/bin/aarch64-linux-gnu-ld.bfd: dom.c:(.text+0x60): undefined reference to `exp'
+/usr/bin/aarch64-linux-gnu-ld.bfd: dom.c:(.text+0xa0): undefined reference to `log'
+collect2: error: ld returned 1 exit status
+```
+
+That run is from an Arm64 machine, which is why the linker is `aarch64-linux-gnu-ld.bfd`.
 Two more points. You cannot test a NaN with `==`, because a NaN compares unequal to
-everything including itself, so the library gives you **`isnan`** and **`isinf`** to ask
-directly. And as with `strtol`, you must set `errno = 0` before the call, because a
-successful call does not clear it.
+everything, itself included, so the library gives you `isnan` and `isinf` to ask directly.
+And as with `strtol`, you must set `errno = 0` before the call, because a successful call
+does not clear it.
 
 ## The floating-point environment
 
-`errno` is one record; the hardware keeps another. Every floating-point operation can
-raise a sticky **exception flag** in the **floating-point environment** (`<fenv.h>`), and
-the flag stays set until you clear it. `FE_INVALID` marks an operation like `sqrt(-1)`,
-`FE_DIVBYZERO` a pole, `FE_OVERFLOW` and `FE_UNDERFLOW` a range problem, and `FE_INEXACT`
-any result that had to be rounded. You clear them with `feclearexcept` and test them with
-`fetestexcept`.
+`errno` is one record, and the hardware keeps another. Every floating-point operation can
+raise a sticky *exception flag* in the *floating-point environment* from `<fenv.h>`, and the
+flag stays set until you clear it. `FE_INVALID` marks an operation like `sqrt(-1)`,
+`FE_DIVBYZERO` a pole, `FE_OVERFLOW` and `FE_UNDERFLOW` a range problem, and `FE_INEXACT` any
+result that had to be rounded. You clear them with `feclearexcept` and test them with
+`fetestexcept`, as `fenv2.c` does:
 
 ```c
 #include <stdio.h>
@@ -116,36 +134,58 @@ FE_INEXACT raised
 FE_INVALID raised
 ```
 
-`1.0 / 3.0` cannot be stored exactly, so it raised `FE_INEXACT`; `sqrt(-1.0)` raised
-`FE_INVALID`. The `volatile` qualifiers matter: without them the compiler would compute
-these constants while compiling, and no flag would be raised at run time because nothing
-floating-point runs. The exception flags see only operations the program actually
-performs.
+`1.0 / 3.0` cannot be stored exactly, so it raised `FE_INEXACT`, and `sqrt(-1.0)` raised
+`FE_INVALID`. The `volatile` qualifiers matter. Without them the compiler could compute these
+constants while compiling, and no flag would be raised at run time, because no floating-point
+work would run. The exception flags see only operations the program performs.
 
 ## Where GCC and Clang differ
 
 The standard says a program that reads the exception flags should first announce it with
-`#pragma STDC FENV_ACCESS ON`, so the optimizer does not reorder floating-point work
-across the reads. The two compilers treat that pragma differently:
+`#pragma STDC FENV_ACCESS ON`, so that the optimizer does not move floating-point work across
+the reads. Adding that pragma after the includes of `fenv2.c` gives `fenv.c`:
+
+```c
+#include <stdio.h>
+#include <math.h>
+#include <fenv.h>
+
+#pragma STDC FENV_ACCESS ON
+
+int main(void) {
+    volatile double x = -1.0, third = 3.0;   /* volatile: force the work to run, not fold */
+    feclearexcept(FE_ALL_EXCEPT);
+    volatile double r = 1.0 / third;
+    volatile double o = sqrt(x);
+    (void)r; (void)o;
+
+    if (fetestexcept(FE_INEXACT))   puts("FE_INEXACT raised");
+    if (fetestexcept(FE_INVALID))   puts("FE_INVALID raised");
+    if (fetestexcept(FE_DIVBYZERO)) puts("FE_DIVBYZERO raised");
+    return 0;
+}
+```
+
+The two compilers treat the pragma differently:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra fenv.c -o fenv -lm
 fenv.c:5: warning: ignoring '#pragma STDC FENV_ACCESS' [-Wunknown-pragmas]
     5 | #pragma STDC FENV_ACCESS ON
-      |
 ```
 
-GCC does not implement the pragma and warns that it is ignoring it. Clang accepts it
-silently:
+GCC does not implement the pragma and warns that it is ignoring it. Clang implements it and
+says nothing:
 
 ```console
 $ clang -std=c23 -Wall -Wextra fenv.c -o fenvc -lm
 $
 ```
 
-Neither is wrong; the pragma is an optional feature. The practical lesson is that on GCC
-you keep the optimizer honest with `volatile` (as above) rather than relying on the
-pragma, and you do not treat its warning as a sign your code is broken.
+Both programs print the same two flags. GCC's manual says it behaves as if the pragma were
+off, unless you build with `-frounding-math`. The practical lesson is that on GCC you keep the
+optimizer honest with `volatile`, as above, instead of relying on the pragma, and you do not
+treat its warning as a sign that your code is broken.
 
 ## Check yourself
 
@@ -157,12 +197,12 @@ options:
     correct: true
     why: A negative argument to sqrt has no real root, a domain error, so it returns NaN and sets EDOM.
   - text: "r is 0.0 and errno is 0."
-    why: sqrt does not return 0 for a negative input; it signals a domain error.
+    why: sqrt does not return 0 for a negative input. It signals a domain error.
   - text: "r is infinity and errno is ERANGE."
-    why: Infinity and ERANGE are the range-error outcome, as from exp(1000); a negative sqrt is a domain error.
+    why: Infinity and ERANGE are the range-error outcome, as from exp(1000). A negative sqrt is a domain error.
   - text: The program traps and exits.
-    why: Floating-point domain errors do not trap by default; they return NaN and set errno.
-explain: "No real answer means a domain error: NaN plus EDOM. A representable-range problem is the other case: infinity plus ERANGE."
+    why: Floating-point domain errors do not trap by default. They return NaN and set errno.
+explain: "No real answer means a domain error, NaN plus EDOM. A result outside the representable range is the other case, infinity plus ERANGE."
 ```
 
 ```quiz
@@ -171,14 +211,14 @@ question: "After `double r = sqrt(-1.0);`, what do `r == r` and `isnan(r)` evalu
 options:
   - text: "0 and 1."
     correct: true
-    why: r is a NaN, which compares unequal to everything including itself, so r == r is 0; isnan(r) is 1.
+    why: r is a NaN, which compares unequal to everything including itself, so r == r is 0, and isnan(r) is 1.
   - text: "1 and 1."
     why: A NaN is never equal to itself, so r == r is 0, not 1.
   - text: "1 and 0."
-    why: "Both are wrong: r == r is 0 for a NaN and isnan(r) is 1."
+    why: Both are wrong. r == r is 0 for a NaN, and isnan(r) is 1.
   - text: "0 and 0."
-    why: isnan(r) is 1 for a NaN; it is the reliable test, since == cannot detect one.
-explain: "A NaN is unequal to everything, so `r == r` is false. That is why `isnan` exists: never test for NaN with `==`."
+    why: isnan(r) is 1 for a NaN. It is the reliable test, since == cannot detect one.
+explain: "A NaN is unequal to everything, so `r == r` is false. That is why `isnan` exists, and why you never test for NaN with `==`."
 ```
 
 ## Build it yourself
@@ -193,7 +233,7 @@ goal: |
   leaves `*out` untouched. The starter calls `sqrt` blindly and reports no error.
 hints:
   - "Set `errno = 0` before `sqrt(x)`, then check `errno == EDOM`, or just test `x < 0` first."
-  - "`<math.h>` declares `sqrt`; the project's `ldflags` file already links `-lm` for you."
+  - "`<math.h>` declares `sqrt`, and the project's `ldflags` file already links `-lm` for you."
   - "On the error path, return -1 without writing through `out`."
 folder: /home/learner/lab/the-standard-library/root
 setup: |
@@ -267,8 +307,8 @@ if (r == NAN) return -1;   /* never true: NaN is unequal to everything, NAN incl
 return 0;
 ```
 
-`r == NAN` is always false, because a NaN never compares equal to anything, so this lets
-the bad value straight through. The reliable tests are `isnan(r)` after the call, or, as
-in the solution, checking `x < 0.0` before the call so the domain error never happens. Use
+`r == NAN` is always false, because a NaN never compares equal to anything, so the bad value
+goes straight through. The reliable tests are `isnan(r)` after the call or, as in the
+solution, checking `x < 0.0` before the call so that the domain error never happens. Use
 `isnan`, never `== NAN`.
 ````

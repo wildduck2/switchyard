@@ -25,19 +25,19 @@ resources:
     note: The rule that spells out why strtol and not atoi, with compliant and noncompliant examples.
 ---
 
-A port number arrives as the text `"8080"`, a config file holds `"timeout = 30"`, a
-header says `"Content-Length: 4096"`. Each must become an integer, and each can be
-wrong: empty, misspelled, or larger than any `int` can hold. The function most people
-reach for, `atoi`, cannot tell you any of that happened. The standard library has a
-function that can, **`strtol`** (string to long, from `<stdlib.h>`), and learning to
-read what it reports is the difference between a parser and a security hole.
+A port number arrives as the text `"8080"`, a config file holds `"timeout = 30"`, and a
+header says `"Content-Length: 4096"`. Each must become an integer, and each can be wrong,
+because it is empty, misspelled or larger than any `int` can hold. The function most people
+reach for, `atoi`, cannot tell you any of that happened. The standard library has a function
+that can, `strtol`, string to long, from `<stdlib.h>`, and learning to read what it reports
+is the difference between a parser and a security hole.
 
 ## strtol reports where it stopped
 
-`strtol` takes the string, the address of a `char *`, and a base. It converts as many
-leading characters as form a number, and through that second argument it tells you
-exactly where it stopped reading. That pointer is called the **end pointer**, and it is
-the key to every check.
+`strtol` takes the string, the address of a `char *` and a base. It converts as many leading
+characters as form a number, and through that second argument it tells you exactly where it
+stopped reading. That pointer is called the *end pointer*, and it is the key to every check.
+`parse.c` runs four inputs through the checks:
 
 ```c
 #include <stdio.h>
@@ -76,26 +76,25 @@ ten          -> no digits
 LONG_MAX = 9223372036854775807
 ```
 
-Read the four cases against the checks in order, because that order is the contract:
+Read the four cases against the checks in order, because that order is the contract.
 
-- **No digits.** For `"ten"`, `strtol` converted nothing and set `end` equal to the
-  start, `s`. That is the test for "this was not a number at all": `end == s`.
-- **Trailing characters.** For `"  -17kg"`, `strtol` skipped leading whitespace, read
-  `-17`, and left `end` pointing at `"kg"`. If `*end` is not `'\0'`, there was junk after
-  the number. Whether that is an error is your call: a bare integer field should reject
-  it, a `"30s"` duration field should read the unit.
-- **Out of range.** For the twenty-digit number, the value does not fit in a `long`, so
-  `strtol` returned `LONG_MAX` and set `errno` to **`ERANGE`**. This is the only way to
-  know the saturation happened, which is why `errno = 0` is set *before* the call and
-  checked after.
-- **Clean.** For `"42"`, there were digits, no range error, and `end` points at the
-  terminating `'\0'`, so the whole string was one valid number.
+- No digits. For `"ten"`, `strtol` converted nothing and set `end` equal to the start, `s`.
+  That is the test for "this was not a number at all", `end == s`.
+- Trailing characters. For `"  -17kg"`, `strtol` skipped the leading whitespace, read `-17`,
+  and left `end` pointing at `"kg"`. If `*end` is not `'\0'`, there was junk after the
+  number. Whether that is an error is your call. A bare integer field should reject it, and
+  a `"30s"` duration field should read the unit.
+- Out of range. For the twenty-digit number, the value does not fit in a `long`, so `strtol`
+  returned `LONG_MAX` and set `errno` to `ERANGE`. This is the only way to know the
+  saturation happened, which is why `errno = 0` is set before the call and checked after.
+- Clean. For `"42"`, there were digits, no range error, and `end` points at the terminating
+  `'\0'`, so the whole string was one valid number.
 
 ## Why atoi cannot be used
 
-`atoi` is `strtol` with every one of those signals thrown away. It returns an `int`, has
-no end pointer, and sets no `errno`, so three different inputs collapse into the same
-answer:
+`atoi` is `strtol` with every one of those signals thrown away. It returns an `int`, has no
+end pointer and sets no `errno`. In `atoi.c`, garbage and a real zero collapse into the same
+answer, and trailing junk disappears:
 
 ```c
 #include <stdio.h>
@@ -106,7 +105,6 @@ int main(void) {
     printf("atoi(\"0\")     = %d\n", atoi("0"));
     printf("atoi(\"5bad\")  = %d\n", atoi("5bad"));       /* 5, trailing junk ignored */
 
-    errno = 0;
     char *end;
     double d = strtod("3.14xyz", &end);
     printf("strtod -> %g, stopped at \"%s\"\n", d, end);
@@ -123,13 +121,13 @@ atoi("5bad")  = 5
 strtod -> 3.14, stopped at "xyz"
 ```
 
-`atoi("ten")` and `atoi("0")` both give `0`: a failed parse and a real zero are the same
-value, so a program cannot tell a user who typed garbage from one who typed zero. And
-`atoi` on an out-of-range number is undefined behaviour, not a saturated value. The last
-line shows the floating-point member, **`strtod`**, which follows the identical pattern:
-it set `end` to `"xyz"` after reading `3.14`, and it would set `ERANGE` for a value too
-large. Everything you learn about `strtol` transfers to `strtod`, `strtoul` and the rest
-of the family.
+`atoi("ten")` and `atoi("0")` both give `0`, so a failed parse and a real zero are the same
+value, and a program cannot tell a user who typed garbage from one who typed zero.
+`atoi("5bad")` gives `5` with no sign that anything followed. And `atoi` on an out-of-range
+number is undefined behaviour, where `strtol` would saturate and report it. The last line
+shows the floating-point member, `strtod`, which follows the same pattern. It set `end` to
+`"xyz"` after reading `3.14`, and it would set `ERANGE` for a value too large. Everything you
+learn about `strtol` carries over to `strtod`, `strtoul` and the rest of the family.
 
 ## Check yourself
 
@@ -137,15 +135,15 @@ of the family.
 id: endptr-no-digits
 question: After `long v = strtol(s, &end, 10);`, how do you know the string had no number at all?
 options:
-  - text: "`end == s`: strtol converted nothing, so it left the end pointer at the start."
+  - text: "`end == s`, because strtol converted nothing and left the end pointer at the start."
     correct: true
     why: When no conversion happens, the standard says the end pointer is set to the original string.
   - text: "`v == 0`."
-    why: A real "0" also gives v == 0; the value cannot distinguish a failed parse from a zero.
+    why: A real "0" also gives v == 0, so the value cannot distinguish a failed parse from a zero.
   - text: "`errno != 0`."
-    why: No digits does not set errno; only an out-of-range value sets ERANGE.
+    why: No digits does not set errno. Only an out-of-range value sets ERANGE.
   - text: "`end == nullptr`."
-    why: The end pointer is set into the string, never to null; it equals s when nothing converted.
+    why: The end pointer is set into the string, never to null, and it equals s when nothing converted.
 explain: "A failed conversion leaves the end pointer at the start, so `end == s` is the no-digits test, independent of the value."
 ```
 
@@ -157,12 +155,12 @@ options:
     correct: true
     why: The value exceeds LONG_MAX, so strtol saturates to LONG_MAX and sets errno to ERANGE.
   - text: "v is the number read modulo 2^64, errno is 0."
-    why: strtol does not wrap; it clamps to LONG_MAX or LONG_MIN and reports ERANGE.
+    why: strtol does not wrap. It clamps to LONG_MAX or LONG_MIN and reports ERANGE.
   - text: "v is 0 and errno is EINVAL."
-    why: There are digits, so this is a range error, not an invalid one; v saturates, not zero.
+    why: There are digits, so this is a range error, not an invalid one, and v saturates instead of becoming zero.
   - text: "It is undefined behaviour."
-    why: "strtol is defined for this: it returns the limit and sets ERANGE. atoi would be undefined here."
-explain: "On overflow strtol returns LONG_MAX (or LONG_MIN) and sets ERANGE. Set errno to 0 first, because strtol does not clear it on success."
+    why: strtol is defined for this. It returns the limit and sets ERANGE. atoi would be undefined here.
+explain: "On overflow strtol returns LONG_MAX, or LONG_MIN for a negative value, and sets ERANGE. Set errno to 0 first, because strtol does not clear it on success."
 ```
 
 ## Build it yourself
@@ -174,7 +172,7 @@ goal: |
   In `~/lab/the-standard-library/port`, finish `parse_port()` in `port.c`. It takes a
   string and an `int *out`, and returns 0 only when the whole string is a valid integer
   in the range 1 to 65535, writing it through `out`. For anything else, no digits,
-  trailing characters, or a value out of that range, it returns -1 and does not touch
+  trailing characters or a value out of that range, it returns -1 and does not touch
   `*out`. The starter uses `atoi` and cannot reject bad input.
 hints:
   - "Set `errno = 0`, call `strtol(s, &end, 10)`, then check `end == s`, `*end`, `errno == ERANGE`."
@@ -258,14 +256,16 @@ It is tempting to check the value and forget the end pointer, like this:
 
 ```c
 long v = strtol(s, nullptr, 10);
-if (v < 1 || v > 65535) return -1;   /* misses "80x" and "ten" entirely */
+if (v < 1 || v > 65535) return -1;   /* accepts "80x" as port 80 */
 return (*out = (int)v, 0);
 ```
 
 Passing `nullptr` as the second argument is legal, but it throws away the one piece of
-information that catches `"80x"` (which parses as `80` with `"x"` left over) and `"ten"`
-(which parses as `0`). Always keep the end pointer, and treat a non-empty `*end` as a
-failure unless the field is meant to carry a unit after the number. The same discipline
-applies to `scanf("%d", ...)`, which also cannot tell a trailing-junk parse from a clean
-one; for untrusted input, read a line and run `strtol` over it.
+information that catches `"80x"`, which parses as `80` with `"x"` left over. `"ten"` is
+rejected here only by luck, because it parses as `0` and the range check refuses 0. In a field
+where 0 is a legal value, `"ten"` would pass as a real zero. Always keep the end pointer, and
+treat a non-empty `*end` as a failure unless the field is meant to carry a unit after the
+number. The same discipline applies to `scanf("%d", ...)`, which also cannot tell a
+trailing-junk parse from a clean one. For untrusted input, read a line and run `strtol` over
+it.
 ````

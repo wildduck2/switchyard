@@ -13,41 +13,41 @@ questions:
     options:
       - text: Any negative int.
         correct: true
-        why: Negative means the first argument sorts before the second; only the sign is read.
+        why: Negative means the first argument sorts before the second. Only the sign is read.
       - text: "-1 exactly."
-        why: Any negative value works; qsort reads the sign, not the magnitude.
+        why: Any negative value works, because qsort reads only the sign.
       - text: Any positive int.
         why: Positive means the first sorts after the second, the wrong way round.
       - text: "0."
         why: Zero means equal, leaving the order between them unspecified.
-    explain: "qsort and bsearch read only the sign of the return value: negative, zero or positive."
+    explain: "qsort and bsearch read only the sign of the return value, negative, zero or positive."
 
   - id: e-cmp-overflow
     question: "A comparator does `return *(const int*)a - *(const int*)b;`, called with `2000000000` and `-2000000000`. What is defined to happen?"
     options:
-      - text: Nothing; the signed subtraction overflows, which is undefined behaviour.
+      - text: Nothing, because the signed subtraction overflows, which is undefined behaviour.
         correct: true
         why: 2000000000 - (-2000000000) is 4000000000, past INT_MAX, and signed overflow is undefined.
       - text: It returns a large positive int, so the order is right.
         why: The overflowed result's sign cannot be relied on, and here it comes out wrong.
       - text: It returns 0, so they are treated as equal.
-        why: No rule makes an overflow zero; the behaviour is simply undefined.
+        why: No rule makes an overflow zero, and the behaviour is undefined.
       - text: The compiler rejects it.
         why: The values are known only at run time, so neither compiler diagnoses it while compiling.
-    explain: "Compare, do not subtract: `(x > y) - (x < y)` never overflows."
+    explain: "Compare, do not subtract. `(x > y) - (x < y)` never overflows."
 
   - id: e-qsort-stable
     question: "An array has two elements that compare equal. After `qsort`, what is guaranteed about their relative order?"
     options:
-      - text: Nothing; qsort is not required to be stable.
+      - text: Nothing, because qsort is not required to be stable.
         correct: true
         why: The standard does not require qsort to preserve the order of elements that compare equal.
       - text: They keep their original order.
         why: That is a stable sort, which qsort is not guaranteed to be.
       - text: They are reversed.
-        why: Their order is simply unspecified, not reversed.
+        why: Their order is unspecified, not reversed.
       - text: The one with the lower address comes first.
-        why: No such rule exists; equal elements may end up in either order.
+        why: No such rule exists. Equal elements may end up in either order.
     explain: "qsort is not a stable sort. If you need stable order, add a tiebreaker to the comparator."
 
   - id: e-strtol-nodigits
@@ -57,11 +57,11 @@ questions:
         correct: true
         why: When nothing converts, strtol sets the end pointer to the original string.
       - text: "`v == 0`."
-        why: A real \"0\" also gives v == 0; the value cannot tell a failure from a zero.
+        why: A real \"0\" also gives v == 0, so the value cannot tell a failure from a zero.
       - text: "`errno != 0`."
-        why: No digits does not set errno; only an out-of-range value sets ERANGE.
+        why: No digits does not set errno. Only an out-of-range value sets ERANGE.
       - text: "`end == nullptr`."
-        why: The end pointer is set into the string, never to null; it equals s when nothing converts.
+        why: The end pointer is set into the string, never to null, and it equals s when nothing converts.
     explain: "A failed conversion leaves `end == s`, which is the no-digits test, independent of the value."
 
   - id: e-strtol-range
@@ -71,11 +71,11 @@ questions:
         correct: true
         why: The value exceeds LONG_MAX, so strtol saturates and sets ERANGE.
       - text: "`v` wraps around modulo 2^64, `errno` is 0."
-        why: strtol clamps to LONG_MAX or LONG_MIN; it does not wrap.
+        why: strtol clamps to LONG_MAX or LONG_MIN and does not wrap.
       - text: "`v` is 0 and `errno` is EINVAL."
-        why: There are digits, so it is a range error, not an invalid one; v saturates.
+        why: There are digits, so it is a range error, not an invalid one, and v saturates.
       - text: It is undefined behaviour.
-        why: "strtol defines this case: it returns the limit and sets ERANGE."
+        why: "strtol defines this case. It returns the limit and sets ERANGE."
     explain: "On overflow strtol returns the limit and sets ERANGE. Clear errno before the call."
 
   - id: e-atoi-fail
@@ -85,11 +85,11 @@ questions:
         correct: true
         why: atoi has no end pointer and sets no errno, so a failed parse and a real zero are the same value.
       - text: It is slower than strtol.
-        why: Speed is not the issue; atoi cannot report whether the parse succeeded.
+        why: Speed is not the issue. atoi cannot report whether the parse succeeded.
       - text: It cannot parse negative numbers.
-        why: atoi parses a leading minus; the real flaw is that it cannot signal failure.
+        why: atoi parses a leading minus. The real flaw is that it cannot signal failure.
       - text: It rejects leading whitespace.
-        why: atoi skips leading whitespace; the flaw is the silent failure, not whitespace.
+        why: atoi skips leading whitespace. The flaw is the silent failure.
     explain: "atoi throws away every error signal. Use strtol and check the end pointer and errno."
 
   - id: e-clock-duration
@@ -100,14 +100,14 @@ questions:
         why: A monotonic clock is immune to system time adjustments, so the difference is a valid duration.
       - text: "`TIME_UTC`, the wall clock."
         why: The wall clock can be stepped during the handler, giving a wrong or negative duration.
-      - text: Either; both measure elapsed time identically.
+      - text: Either, because both measure elapsed time identically.
         why: Only the monotonic clock is guaranteed not to jump.
-      - text: Neither; subtract two `gmtime_r` results.
+      - text: Neither. Subtract two `gmtime_r` results.
         why: gmtime_r formats wall time, which has the same jump problem and loses sub-second resolution.
     explain: "Durations need a clock that never moves backward. Wall time is for the calendar, not stopwatches."
 
   - id: e-strftime
-    question: "`time_t t = 1700000000;` broken down with `gmtime_r`, then `strftime(buf, sizeof buf, \"%Y-%m-%d\", &utc)`. What is in `buf`?"
+    question: "`time_t t = 1700000000;` broken down with `gmtime_r`, then `strftime(buf, sizeof buf, \"%Y-%m-%d\", &utc)` with `char buf[64]`. What is in `buf`?"
     options:
       - text: "2023-11-14"
         correct: true
@@ -117,7 +117,7 @@ questions:
       - text: The local date, depending on the machine's zone.
         why: gmtime_r breaks the time down in UTC, so it is the same everywhere.
       - text: An empty string, because 64 bytes is too small.
-        why: The output is 10 characters; 64 bytes is ample.
+        why: The output is 10 characters, and 64 bytes is ample.
     explain: "gmtime_r gives UTC fields and strftime formats them, independent of the local zone."
 
   - id: e-sqrt-edom
@@ -127,12 +127,12 @@ questions:
         correct: true
         why: A negative sqrt has no real root, a domain error, so it returns NaN and sets EDOM.
       - text: "`r` is 0.0 and `errno` is 0."
-        why: sqrt signals a domain error for a negative input; it does not return 0.
+        why: sqrt signals a domain error for a negative input. It does not return 0.
       - text: "`r` is infinity and `errno` is `ERANGE`."
         why: Infinity and ERANGE are the range-error case, as from exp(1000), not a domain error.
       - text: The program traps and exits.
-        why: Domain errors return NaN and set errno; they do not trap by default.
-    explain: "No real answer is a domain error: NaN plus EDOM. A too-large answer is ERANGE plus infinity."
+        why: Domain errors return NaN and set errno. They do not trap by default.
+    explain: "No real answer is a domain error, NaN plus EDOM. A too-large answer is a range error, infinity plus ERANGE."
 
   - id: e-nan-compare
     question: "After `double r = sqrt(-1.0);`, what are `r == r` and `isnan(r)`?"
@@ -143,9 +143,9 @@ questions:
       - text: "1 and 1."
         why: A NaN is never equal to itself, so r == r is 0.
       - text: "1 and 0."
-        why: "Both wrong: r == r is 0 and isnan(r) is 1."
+        why: "Both wrong. r == r is 0 and isnan(r) is 1."
       - text: "0 and 0."
-        why: isnan(r) is 1 for a NaN; that is the reliable test.
+        why: isnan(r) is 1 for a NaN, and that is the reliable test.
     explain: "A NaN is unequal to everything, so test for it with isnan, never with == NAN."
 
   - id: e-math-link
@@ -155,25 +155,25 @@ questions:
         correct: true
         why: On Linux the math functions live in libm, which the linker includes only when you pass -lm.
       - text: "`#include <math.h>` at the top of the file."
-        why: A missing include gives a compile warning, not an undefined-reference link error.
+        why: A missing include is a compile error in GCC 14 and later, so the build stops before the linker runs.
       - text: The `-std=c23` flag.
         why: The standard version does not affect whether libm is linked.
       - text: A call to `feclearexcept` first.
         why: The exception functions are unrelated to linking sqrt.
-    explain: "<math.h> declares the functions; `-lm` links the library that defines them."
+    explain: "<math.h> declares the functions, and `-lm` links the library that defines them."
 
   - id: e-ctype-cast
     question: "Why write `isalpha((unsigned char)*p)` rather than `isalpha(*p)`?"
     options:
       - text: A plain `char` can be negative, and a negative value other than EOF is undefined for isalpha.
         correct: true
-        why: char is signed here, so a byte over 127 sign-extends to a negative int, which isalpha does not accept.
+        why: char is signed on x86-64 Linux, so a byte over 127 sign-extends to a negative int, which isalpha does not accept.
       - text: The cast changes isalpha's return type.
-        why: isalpha returns an int; the cast is about the argument's value.
+        why: isalpha returns an int, and the cast is about the argument's value.
       - text: The cast makes isalpha ignore the locale.
-        why: The cast avoids a negative argument; it does not change locale behaviour.
+        why: The cast avoids a negative argument, and it does not change locale behaviour.
       - text: Without the cast it does not compile.
-        why: It compiles; the bug is undefined behaviour at run time for high bytes.
+        why: It compiles. The bug is undefined behaviour at run time for high bytes.
     explain: "The ctype functions want a value that fits an unsigned char or is EOF, so cast through unsigned char."
 
   - id: e-strlen-bytes
@@ -185,37 +185,37 @@ questions:
       - text: "4 bytes, 4 code points."
         why: é is two bytes, so the byte count is 5, not 4.
       - text: "4 bytes, 5 code points."
-        why: There are 4 code points; the byte count is the larger number.
+        why: There are 4 code points, and the byte count is the larger number.
       - text: "5 bytes, 5 code points."
-        why: There are only 4 characters; é is one code point in two bytes.
+        why: There are only 4 characters, and é is one code point in two bytes.
     explain: "strlen is a byte count. Count code points by walking non-continuation bytes or with mbrtoc32."
 
   - id: e-setjmp-twice
-    question: "`int rc = setjmp(env);` runs, then `longjmp(env, 7)` fires from deeper down. What values does that one `setjmp` yield?"
+    question: "`switch (setjmp(env))` runs, then `longjmp(env, 7)` fires from deeper down. What values does that one `setjmp` yield?"
     options:
       - text: "0 the first time, then 7 when the longjmp lands."
         correct: true
         why: setjmp returns 0 when first called and the longjmp value when a jump restores its context.
       - text: "7 both times."
-        why: The first return is always 0; only the jumped-back return carries the value.
+        why: The first return is always 0. Only the jumped-back return carries the value.
       - text: "0 both times."
         why: The jump makes setjmp return the longjmp value, not 0.
       - text: It returns once, with 7.
-        why: "setjmp returns twice: from the call, and from the longjmp back to it."
-    explain: "setjmp returns 0 on the first call and the longjmp value afterward, so an if/else on it picks the two paths."
+        why: "setjmp returns twice, from the call and from the longjmp back to it."
+    explain: "setjmp returns 0 on the first call and the longjmp value afterward, so a switch on it tells the two paths apart."
 
   - id: e-clobbered
     question: "A non-volatile `int n` is set to 5 after `setjmp`, then a `longjmp` jumps back. At `-O2`, what is `n`?"
     options:
-      - text: Indeterminate; a register that held it may have been restored.
+      - text: Indeterminate, because a register may have been restored or the store dropped.
         correct: true
         why: A non-volatile local modified between setjmp and longjmp has an indeterminate value after the jump.
       - text: "Always 5."
-        why: The assignment may have gone to a register that longjmp restored, undoing it.
+        why: The assignment may have gone to a register that longjmp restored, or the optimizer may have dropped it.
       - text: "Always 0."
-        why: longjmp restores saved registers; it does not zero locals.
+        why: longjmp restores saved registers and does not zero locals.
       - text: It is a compile error.
-        why: It compiles; the problem is the indeterminate value, not a diagnostic.
+        why: It compiles. The problem is the indeterminate value at run time.
     explain: "Mark such a local `volatile` so it lives in memory and survives the jump."
 
   - id: e-atexit-order
@@ -225,12 +225,12 @@ questions:
         correct: true
         why: atexit handlers run last-registered-first, so c runs first and a last.
       - text: "a, then b, then c."
-        why: That is registration order; atexit runs them in reverse.
+        why: That is registration order, and atexit runs them in reverse.
       - text: Only c.
         why: All registered handlers run, not just the last.
       - text: The order is unspecified.
         why: The order is specified as reverse of registration.
-    explain: "atexit is a stack: last registered, first to run, matching how nested resources unwind."
+    explain: "atexit is a stack, last registered, first to run, matching how nested resources unwind."
 
   - id: e-race
     question: "Two threads each run `for (i=0;i<1000000;i++) counter++;` with no lock, then main joins both and prints `counter`. What is printed?"
@@ -241,24 +241,24 @@ questions:
       - text: Exactly 2000000 every time.
         why: counter++ is not atomic, so increments are lost without a lock.
       - text: Exactly 1000000 every time.
-        why: The loss is not fixed; it varies and is not generally half.
+        why: The loss is not fixed. It varies from run to run.
       - text: It fails to compile.
-        why: It compiles and runs; the bug is a run-time data race.
-    explain: "counter++ is load-add-store; two threads interleave and lose increments. A mutex makes it the deterministic 2000000."
+        why: It compiles and runs. The bug is a data race at run time.
+    explain: "counter++ is a load, an add and a store, and two threads interleave them and lose increments. A mutex makes it the deterministic 2000000."
 
   - id: e-exit-flush
     question: "A program does `printf(\"bye\")` with no newline, then calls `_Exit(0)`. What happens to the text?"
     options:
-      - text: It is lost, because `_Exit` does not flush stdio buffers.
+      - text: It is lost, because on glibc `_Exit` does not flush stdio buffers.
         correct: true
         why: _Exit ends immediately without flushing streams, so buffered output never leaves.
       - text: It is printed, because exit always flushes.
-        why: _Exit is the variant that does not flush; only exit flushes and closes streams.
+        why: _Exit is the variant that does not flush. Only exit flushes and closes streams.
       - text: It is printed, because printf writes directly.
-        why: printf to a pipe or file is buffered; without a flush or newline it waits in the buffer.
+        why: printf output is buffered, and without a flush or a newline it waits in the buffer.
       - text: The program does not compile.
-        why: It compiles; the lost output is a run-time consequence of _Exit.
-    explain: "exit flushes and runs atexit handlers; _Exit does neither. Use exit for a tidy shutdown."
+        why: It compiles. The lost output is a run-time consequence of _Exit.
+    explain: "exit flushes and runs atexit handlers, and _Exit does neither. Use exit for a tidy shutdown."
 
   - id: e-annexk
     question: "Why does calling `strcpy_s` fail to build on this toolchain?"
@@ -267,9 +267,9 @@ questions:
         correct: true
         why: The bounds-checked Annex K functions exist only where __STDC_LIB_EXT1__ is defined, which glibc does not.
       - text: "`strcpy_s` needs `-lm` to link."
-        why: It is not a math function; it is simply not provided at all here.
+        why: It is not a math function, and it is not provided at all here.
       - text: It is spelled `strlcpy_s`.
-        why: The Annex K name is strcpy_s; the issue is that Annex K is absent, not a typo.
+        why: The Annex K name is strcpy_s. The issue is that Annex K is absent.
       - text: It requires C23 and the code used C17.
         why: Annex K is C11 and later, but no C standard version makes glibc provide it.
     explain: "Annex K is a dead end outside Windows. Write bounds-checked code with memcpy and a length, or snprintf."
@@ -299,7 +299,7 @@ questions:
       - gcc -g -fsanitize=address main.c -o prog
       - gcc -fsanitize=address -g main.c -o prog
     pattern: '^gcc (-g -fsanitize=address|-fsanitize=address -g) main\.c -o prog$'
-    explain: "AddressSanitizer catches heap and stack memory errors at run time; `-g` gives the report line numbers."
+    explain: "AddressSanitizer catches heap and stack memory errors at run time, and `-g` gives the report line numbers."
 
   - id: e-cmd-threads
     kind: command
@@ -325,7 +325,7 @@ questions:
     accept:
       - man 3 strtol
     pattern: '^man 3 strtol$'
-    explain: "Section 3 is library functions; the number picks it over any same-named entry in another section."
+    explain: "Section 3 is library functions, and the number picks it over any same-named entry in another section."
 
   - id: e-cmd-run
     kind: command
@@ -425,9 +425,9 @@ practical:
         else, no digits, the wrong unit, trailing junk, or out of range, returns -1 and
         leaves `*out` untouched. The starter uses `atoi` and accepts everything.
       hints:
-        - "Set `errno = 0`, call `strtol(s, &end, 10)`, and reject `end == s` (no digits)."
+        - "Set `errno = 0`, call `strtol(s, &end, 10)`, and reject `end == s`, which means no digits."
         - "After the number, require `end[0] == 's'` and `end[1] == '\\0'`, then check the 1..3600 range."
-        - "`<errno.h>` declares `errno` and `ERANGE`; check it before trusting the value."
+        - "`<errno.h>` declares `errno` and `ERANGE`, so check it before trusting the value."
       folder: /home/learner/lab/the-standard-library/exam/timeout
       setup: |
         mkdir -p /home/learner/lab/the-standard-library/exam/timeout
