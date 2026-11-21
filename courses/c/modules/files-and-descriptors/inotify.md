@@ -1,7 +1,7 @@
 ---
 id: inotify
 title: File locks and inotify
-summary: "A file lock keeps cooperating processes from writing over each other; fcntl locks a byte range. inotify turns changes to files and directories into events your program can read."
+summary: "A file lock keeps cooperating processes from writing over each other, and fcntl locks a byte range. inotify turns changes to files and directories into events your program can read."
 minutes: 18
 objectives:
   - Lock a byte range of a file with fcntl and see a second process be refused
@@ -21,20 +21,19 @@ resources:
     note: The simpler whole-file lock, and how its semantics differ from fcntl's byte-range locks.
 ---
 
-Two topics share this lesson because both are about coordination through the filesystem.
-A **file lock** lets cooperating processes take turns writing a shared file instead of
-corrupting it by writing at once. And **inotify** lets a process be told when a file or
-directory changes, rather than polling it in a loop. Both work through descriptors you
-already know how to open, and both come up the moment more than one program touches the
-same files.
+Two topics share this lesson because both are about coordination through the filesystem. A
+*file lock* lets cooperating processes take turns writing a shared file instead of corrupting
+it by writing at once. And *inotify* tells a process when a file or directory changes, instead
+of the process polling it in a loop. Both work through descriptors you already know how to
+open, and both come up the moment more than one program touches the same files.
 
 ## Locking a byte range with fcntl
 
-**`fcntl(fd, F_SETLK, &lock)`** places a lock described by a `struct flock`. The fields
-pick a byte range (`l_whence`, `l_start`, `l_len`) and a type: `F_WRLCK` for an exclusive
-write lock, `F_RDLCK` for a shared read lock, `F_UNLCK` to release. `F_SETLK` is the
-non-blocking form: if the range is already locked by another process, it fails at once
-rather than waiting (its blocking cousin is `F_SETLKW`). Here the parent locks the first
+`fcntl(fd, F_SETLK, &lock)` places a lock described by a `struct flock`. The fields pick a
+byte range, with `l_whence`, `l_start` and `l_len`, and a type, `F_WRLCK` for an exclusive
+write lock, `F_RDLCK` for a shared read lock and `F_UNLCK` to release. `F_SETLK` is the
+non-blocking form. If the range is already locked by another process, it fails at once instead
+of waiting, and its blocking cousin is `F_SETLKW`. In this `main.c` the parent locks the first
 16 bytes, then a child tries for the same range and is refused:
 
 ```c
@@ -84,30 +83,30 @@ child: bytes 0..15 are already locked
 parent released the lock
 ```
 
-The child's `F_SETLK` returned `-1` because the parent held the range, and because it is
-the non-blocking form, it failed instead of waiting. Had the child used `perror` on that
-failure, it would have printed `Resource temporarily unavailable`, the text for `EAGAIN`,
-the error that means "locked by someone else, try later". The `fflush` before the `fork`
-is the buffer discipline from the processes module, and the extra `fflush` in the child is
+The child's `F_SETLK` returned `-1` because the parent held the range, and because it is the
+non-blocking form, it failed instead of waiting. A child does not inherit its parent's `fcntl`
+locks, so it is refused even though it shares the descriptor. Had the child called `perror` on
+that failure, it would have printed `Resource temporarily unavailable`, the text for `EAGAIN`,
+which Linux uses to mean "locked by someone else, try later". The `fflush` before the `fork` is
+the buffer discipline from the processes module, and the extra `fflush` in the child is there
 because `_exit` does not flush stdio.
 
-The critical thing to understand is that these locks are **advisory**. The lock does not
-stop another process from opening the file and writing byte 0 with `write`; it only stops
-another process that *also* calls `fcntl` to lock the range. Advisory locks are a
-convention that works when everyone follows it, like a sign-up sheet. A process that
-ignores the sheet writes anyway. So locks protect a file only among programs that agree to
-check them.
+The critical thing to understand is that these locks are *advisory*. The lock does not stop
+another process from opening the file and writing byte 0 with `write`. It only stops another
+process that also calls `fcntl` to lock the range. Advisory locks are a convention that works
+when everyone follows it, like a sign-up sheet, and a process that ignores the sheet writes
+anyway. So locks protect a file only among programs that agree to check them.
 
 ## Watching for changes with inotify
 
-Polling a file to see whether it changed, statting it over and over, is wasteful and
-slow to react. `inotify` replaces the poll with events. **`inotify_init`** returns a
-descriptor; **`inotify_add_watch(fd, path, mask)`** registers interest in a file or
-directory, where the mask names the events you care about (`IN_CREATE` for a new entry,
-`IN_CLOSE_WRITE` for a file closed after being written, `IN_DELETE`, and more). You then
-`read` the descriptor, and each read delivers one or more `struct inotify_event` records
-describing what happened. The watch must be in place before the change, so you set it up,
-then cause the change; here a child writes and closes a file in a watched directory:
+Polling a file to see whether it changed, statting it over and over, is wasteful and slow to
+react. `inotify` replaces the poll with events. `inotify_init` returns a descriptor, and
+`inotify_add_watch(fd, path, mask)` registers interest in a file or directory, where the mask
+names the events you care about, such as `IN_CREATE` for a new entry, `IN_CLOSE_WRITE` for a
+file closed after being written, and `IN_DELETE`. You then `read` the descriptor, and each read
+delivers one or more `struct inotify_event` records describing what happened. The watch must be
+in place before the change, so you set it up, then cause the change. In this `main.c` a child
+writes and closes a file in a watched directory:
 
 ```c
 #include <stdio.h>
@@ -118,7 +117,7 @@ then cause the change; here a child writes and closes a file in a watched direct
 int main(void) {
     int in = inotify_init();
     if (in < 0) { perror("inotify_init"); return 1; }
-    inotify_add_watch(in, "watched", IN_CLOSE_WRITE);
+    if (inotify_add_watch(in, "watched", IN_CLOSE_WRITE) < 0) { perror("inotify_add_watch"); return 1; }
 
     pid_t pid = fork();
     if (pid == 0) {
@@ -144,32 +143,34 @@ int main(void) {
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
+$ mkdir watched
 $ ./prog
 file written and closed: new.txt
 ```
 
-The `read` blocked until the child closed the file, then returned one event. The loop over
-the buffer is the part people get wrong: a single `read` can deliver several events packed
-back to back, each a fixed `struct inotify_event` followed by a variable-length name of
-`ev->len` bytes, so you advance by `sizeof(struct inotify_event) + ev->len` to reach the
-next one. The blocking `read` is bounded here because the child is guaranteed to cause the
-event; a program watching for a change that might never come needs a way to stop waiting,
-which the event-loop module provides.
+The `read` blocked until the child closed the file, then returned one event. Without the
+`mkdir`, `inotify_add_watch` fails with `ENOENT`, which is why its return is checked, since a
+read with no watch at all would block forever. The loop over the buffer is the part people get
+wrong. A single `read` can deliver several events packed back to back, each a fixed
+`struct inotify_event` followed by a variable-length name of `ev->len` bytes, so you advance by
+`sizeof(struct inotify_event) + ev->len` to reach the next one. The blocking `read` is bounded
+here because the child is guaranteed to cause the event. A program watching for a change that
+might never come needs a way to stop waiting, which the event-loop module provides.
 
 ```quiz
 id: advisory-locks
 question: "Process A holds an `fcntl` write lock on a file. Process B does not call `fcntl` at all and just `write`s to the file. What stops B?"
 options:
-  - text: Nothing; fcntl locks are advisory, so they hold back only processes that also lock the range.
+  - text: Nothing, because fcntl locks are advisory and hold back only processes that also lock the range.
     correct: true
-    why: An advisory lock is a convention; a process that never calls fcntl is not checked and writes freely.
+    why: An advisory lock is a convention, and a process that never calls fcntl is not checked and writes freely.
   - text: The kernel blocks B's write until A releases the lock.
-    why: That would be a mandatory lock; fcntl locks are advisory by default and do not stop a process that ignores them.
+    why: That would be a mandatory lock, which Linux no longer supports. fcntl locks do not stop a process that ignores them.
   - text: "B's write fails with `EAGAIN`."
-    why: EAGAIN is what B would get from its own fcntl F_SETLK; a plain write is not checked against the lock at all.
+    why: EAGAIN is what B would get from its own fcntl F_SETLK, and a plain write is not checked against the lock at all.
   - text: B's open fails.
-    why: The lock does not affect opening the file; only another fcntl lock attempt on the range is refused.
-explain: fcntl locks are advisory. They coordinate only among processes that all use fcntl; a process that writes without locking is not stopped.
+    why: The lock does not affect opening the file. Only another fcntl lock attempt on the range is refused.
+explain: fcntl locks are advisory. They coordinate only among processes that all use fcntl, and a process that writes without locking is not stopped.
 ```
 
 ```quiz
@@ -178,13 +179,13 @@ question: "A program wants an `IN_CREATE` event for a file a child will make. It
 options:
   - text: The child may create the file before the watch exists, so the event is missed and the parent's read blocks.
     correct: true
-    why: inotify only reports events after the watch is added; a change that happens before the watch is never delivered.
-  - text: None; inotify remembers changes from before the watch was added.
-    why: inotify does not replay past events; only changes after add_watch are reported, so order matters.
+    why: inotify only reports events after the watch is added, and a change that happens before the watch is never delivered.
+  - text: None, because inotify remembers changes from before the watch was added.
+    why: inotify does not replay past events. Only changes after add_watch are reported, so order matters.
   - text: The watch will report the event twice.
-    why: The event is not duplicated; the real danger is missing it entirely if it happens before the watch.
+    why: The event is not duplicated. The real danger is missing it entirely if it happens before the watch.
   - text: "`inotify_add_watch` will fail because a child exists."
-    why: Having a child does not affect add_watch; the problem is purely the timing of the watch against the change.
+    why: Having a child does not affect add_watch. The problem is the timing of the watch against the change.
 explain: Add the watch before the change happens. inotify reports only events after the watch is in place, so set up the watch, then cause the change.
 ```
 
@@ -207,7 +208,7 @@ goal: |
 hints:
   - "`inotify_init()` then `inotify_add_watch(in, \"spool\", IN_CREATE)` before the fork."
   - "The child does `open(\"spool/job.txt\", O_WRONLY | O_CREAT | O_TRUNC, 0644)` then closes it and `_exit(0)`."
-  - "Walk the read buffer: each event is `struct inotify_event` then `ev->len` name bytes; print `ev->name` when `ev->mask & IN_CREATE`."
+  - "Walk the read buffer, where each event is a `struct inotify_event` and then `ev->len` name bytes, and print `ev->name` when `ev->mask & IN_CREATE`."
 folder: /home/learner/lab/files-and-descriptors/watch
 setup: |
   mkdir -p /home/learner/lab/files-and-descriptors/watch/spool
@@ -265,26 +266,40 @@ solution: |
 ```
 
 ````mistakes
-The `read` on an inotify descriptor has a rule the byte files do not: the buffer must be
-large enough to hold at least one whole event, name included, or the read fails outright.
-A one-byte buffer cannot, and the error is not a short read but `EINVAL`:
+The `read` on an inotify descriptor has a rule the byte files do not. The buffer must be large
+enough to hold at least one whole event, name included, or the read fails outright. A one-byte
+buffer cannot, and the error is not a short read but `EINVAL`. `tinybuf.c` causes one event
+itself and then reads it into one byte:
 
 ```c
-int in = inotify_init();
-inotify_add_watch(in, ".", IN_CREATE);
-char buf[1];                      /* too small for one event */
-ssize_t n = read(in, buf, sizeof buf);
-if (n < 0) perror("read");
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/inotify.h>
+#include <unistd.h>
+
+int main(void) {
+    int in = inotify_init();
+    if (in < 0) { perror("inotify_init"); return 1; }
+    if (inotify_add_watch(in, ".", IN_CREATE) < 0) { perror("inotify_add_watch"); return 1; }
+    close(open("made.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644));   /* cause one event */
+    char buf[1];                      /* too small for one event */
+    ssize_t n = read(in, buf, sizeof buf);
+    if (n < 0) perror("read");
+    close(in);
+    return 0;
+}
 ```
 
 ```console
-$ ./prog
+$ gcc -std=c23 -Wall -Wextra tinybuf.c -o tinybuf
+$ ./tinybuf
 read: Invalid argument
 ```
 
-`Invalid argument` is `EINVAL`: the buffer is smaller than the next event needs. Because a
-name can be long, give the read a generous buffer, a few kilobytes at least, sized so that
-`sizeof(struct inotify_event) + NAME_MAX + 1` fits several times over. This is the opposite
-of the byte files, where any buffer size is legal and a short read is routine; an inotify
-read is all-or-nothing per event.
+`Invalid argument` is `EINVAL`, because the buffer is smaller than the next event needs. With
+no event pending, the same `read` would simply block, and the failure comes only when there is
+an event to deliver. Because a name can be long, give the read a generous buffer, a few
+kilobytes at least, sized so that `sizeof(struct inotify_event) + NAME_MAX + 1` fits several
+times over. This is the opposite of the byte files, where any buffer size is legal and a short
+read is routine. An inotify read is all or nothing per event.
 ````
