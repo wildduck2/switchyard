@@ -1,7 +1,7 @@
 ---
 id: declarations-and-definitions
 title: Declarations and definitions
-summary: "A declaration promises a name exists; a definition provides it. C lets any number of declarations but demands exactly one definition, and the linker enforces that rule with two errors worth recognising."
+summary: "A declaration promises that a name exists, and a definition provides it. C lets any number of declarations but demands exactly one definition, and the linker enforces that rule with two errors worth recognising."
 minutes: 15
 objectives:
   - Tell a declaration from a definition for both functions and variables
@@ -22,55 +22,74 @@ resources:
 ---
 
 The last lesson showed a `U` symbol matched to a `T`. Those two letters are the linker's
-view of a distinction C makes everywhere: a **declaration** says a name exists and gives
-its type, and a **definition** is the declaration that also brings the thing into being,
-a function's body or a variable's storage. You can declare a name as many times as you
-like, in as many units as you like. You may define it exactly once in the whole program.
-That is the **one-definition rule**, and the two ways to break it are among the most
-common link errors in C.
+view of a distinction C makes everywhere. A *declaration* says a name exists and gives its
+type, and a *definition* is the declaration that also brings the thing into being, a
+function's body or a variable's storage. You can declare a name as many times as you like,
+in as many units as you like. You may define it exactly once in the whole program. That is
+the *one-definition rule*, and the two ways to break it are among the most common link
+errors in C.
 
 ## Declaration or definition
 
-For a function, the difference is a body. A **prototype** ending in a semicolon is a
-declaration; the same thing with `{ ... }` is a definition:
+For a function, the difference is a body. A *prototype* ending in a semicolon is a
+declaration, and the same thing with `{ ... }` is a definition:
 
 ```c
 int max_retries(void);                 // declaration: a promise
 int max_retries(void) { return 5; }    // definition: the body exists here
 ```
 
-For a variable at file scope, the plain form both declares and defines (it reserves
-storage), and the keyword **extern** turns it into a declaration only, a reference to
-storage that lives somewhere else:
+For a variable at file scope, the plain form both declares and defines, because it
+reserves storage, and the keyword `extern` turns it into a declaration only, a reference
+to storage that lives somewhere else:
 
 ```c
 int g_verbosity = 2;      // definition: reserves and initialises storage
 extern int g_verbosity;   // declaration: storage is defined in some other unit
 ```
 
-A header is included into many units, so a header should hold *declarations*: prototypes
-and `extern` variable declarations. The moment a header holds a definition, every unit
-that includes it gets its own copy, and the one-definition rule is broken the instant two
-of them are linked. This lesson shows both failures, because reading them is how you
+A header is included into many units, so a header should hold declarations, meaning
+prototypes and `extern` variable declarations. As soon as a header holds a definition,
+every unit that includes it gets its own copy, and the one-definition rule is broken when
+two of them are linked. This lesson shows both failures, because reading them is how you
 diagnose them.
 
 ## Breaking the rule: two definitions
 
-Suppose two units each define the same function. A config unit and a retry unit both
-decide they own `max_retries`:
+Suppose two units each define the same function. The header `retries.h` declares it:
 
 ```c
-// config.c
-#include "limits.h"
-int max_retries(void) { return 5; }
+int max_retries(void);
+```
 
-// retry.c
-#include "limits.h"
+A config unit and a retry unit both decide they own it. This is `config.c`:
+
+```c
+#include "retries.h"
+int max_retries(void) { return 5; }
+```
+
+And this is `retry.c`:
+
+```c
+#include "retries.h"
 int max_retries(void) { return 3; }
 ```
 
-Each compiles cleanly on its own, because each is a complete, valid unit. The rule is
-about the *program*, so the error waits for the linker:
+The program's `main.c` calls it:
+
+```c
+#include <stdio.h>
+#include "retries.h"
+
+int main(void) {
+    printf("retries %d\n", max_retries());
+    return 0;
+}
+```
+
+Each unit compiles cleanly on its own, because each is a complete, valid unit. The rule is
+about the program, so the error waits for the linker:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c config.c retry.c -o app
@@ -80,9 +99,10 @@ collect2: error: ld returned 1 exit status
 ```
 
 `multiple definition` is the linker telling you two units both supplied `max_retries`,
-and it names both: the one it tripped over (`retry.c`) and the one it had already
-(`config.c`). Clang reaches the same linker, so the message is the same but for the
-driver's last line:
+and it names both, the one it found second, in `retry.c`, and the one it had already, in
+`config.c`. The `/tmp/cc....o` names are the temporary object files `gcc` made for each
+unit, and they change on every run. Clang reaches the same linker, so the message is the
+same except for the driver's last line:
 
 ```console
 $ clang -std=c23 -Wall -Wextra main.c config.c retry.c -o app
@@ -93,19 +113,32 @@ clang: error: linker command failed with exit code 1 (use -v to see invocation)
 
 ## The quiet version: a definition in a header
 
-You rarely write the same function twice on purpose. The real way the rule gets broken
+You rarely write the same function twice on purpose. The usual way the rule gets broken
 is a header with a definition in it, included by two units. Put a bare `int g_verbosity;`
-in a header, because it looks like a declaration:
+in a header, `bad.h`, because it looks like a declaration:
 
 ```c
-// bad.h, included by a.c and b.c
 int g_verbosity;
 ```
 
-At file scope, `int g_verbosity;` with no `extern` and no initialiser is a **tentative
-definition**: if nothing else defines the variable, this becomes its definition. Two
-units each include the header, so two units each define it, and under the default linking
-rules that collides:
+Then include it from two units. This is `a.c`:
+
+```c
+#include "bad.h"
+int main(void) { return g_verbosity; }
+```
+
+And this is `b.c`:
+
+```c
+#include "bad.h"
+void set_quiet(void) { g_verbosity = 0; }
+```
+
+At file scope, `int g_verbosity;` with no `extern` and no initializer is a *tentative
+definition*. If nothing else in the unit defines the variable, this becomes its
+definition. Two units each include the header, so two units each define it, and under
+the default linking rules that collides:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra a.c b.c -o bad
@@ -113,23 +146,24 @@ $ gcc -std=c23 -Wall -Wextra a.c b.c -o bad
 collect2: error: ld returned 1 exit status
 ```
 
-Same error, same cause: two definitions of one name. The header should have declared the
-variable with `extern` and left the single definition to one `.c` file.
+It is the same error with the same cause, two definitions of one name, this time in the
+`.bss` section where zeroed variables live. GCC 10 and Clang 11 made this an error by
+default. Older compilers merged such definitions silently, a behaviour `-fcommon` still
+turns back on. The header should have declared the variable with `extern` and left the
+single definition to one `.c` file.
 
 ## Sharing a variable the right way
 
-Here is the shape that obeys the rule. The header *declares* with `extern`:
+This is the shape that obeys the rule. The header, `config.h`, declares with `extern`:
 
 ```c
-// config.h
 extern int g_verbosity;   /* declaration: no storage here */
 void log_line(const char *msg);
 ```
 
-Exactly one unit *defines* the variable, reserving its storage:
+Exactly one unit, `config.c`, defines the variable, reserving its storage:
 
 ```c
-// config.c
 #include <stdio.h>
 #include "config.h"
 
@@ -141,10 +175,9 @@ void log_line(const char *msg) {
 ```
 
 Any other unit includes the header, sees the `extern` declaration, and uses the shared
-variable:
+variable, as `main.c` does:
 
 ```c
-// main.c
 #include "config.h"
 
 int main(void) {
@@ -160,17 +193,19 @@ $ ./app
 [log] starting up
 ```
 
-`nm` shows the two halves: `config.o` defines the data (`D`), and `main.o` leaves it
-undefined (`U`) for the linker to fill in, exactly as a function would be:
+Compile the units to object files and `nm` shows the two halves. `config.o` defines the
+data, marked `D` for the data section, and `main.o` leaves it undefined, `U`, for the
+linker to fill in, exactly as it would a function:
 
 ```console
+$ gcc -std=c23 -Wall -Wextra -c main.c config.c
 $ nm config.o | grep verbos
 0000000000000000 D g_verbosity
 $ nm main.o | grep verbos
                  U g_verbosity
 ```
 
-One definition, many declarations. The `D` is the definition; every `U` is a unit
+One definition, many declarations. The `D` is the definition, and every `U` is a unit
 borrowing it.
 
 ```quiz
@@ -181,27 +216,27 @@ options:
     correct: true
     why: A file-scope variable with an initialiser reserves storage, so it is a definition.
   - text: "`extern int frame_count;`"
-    why: "`extern` with no initialiser is a pure declaration: it names storage defined elsewhere."
+    why: "`extern` with no initializer is only a declaration, naming storage defined elsewhere."
   - text: "`int parse_frame(const char *buf);`"
-    why: A prototype ending in a semicolon declares a function; it has no body, so it is not a definition.
+    why: A prototype ending in a semicolon declares a function. It has no body, so it is not a definition.
   - text: "`void reset_frames(void);`"
-    why: "Another prototype: a promise that the function exists, defined in some unit."
-explain: "A definition brings the thing into being: a variable's storage or a function's body. `int frame_count = 0;` reserves storage; the others only promise a name."
+    why: Another prototype, a promise that the function exists and is defined in some unit.
+explain: "A definition brings the thing into being, a variable's storage or a function's body. `int frame_count = 0;` reserves storage, and the others only promise a name."
 ```
 
 ```quiz
 id: header-definition-trace
-question: "A header contains `int shared;` (no `extern`) and is included by two `.c` files that are then linked together. What happens?"
+question: "A header contains `int shared;`, with no `extern`, and is included by two `.c` files that are then linked together. What happens?"
 options:
-  - text: "A linker error: `multiple definition of 'shared'`, because each unit tentatively defines it."
+  - text: "A linker error, `multiple definition of 'shared'`, because each unit tentatively defines it."
     correct: true
-    why: "`int shared;` at file scope is a tentative definition; two units including it give two definitions, which collide at link time."
+    why: "`int shared;` at file scope is a tentative definition, and two units including it give two definitions, which collide at link time."
   - text: It compiles and links fine, sharing one variable, because they include the same header.
-    why: Including the same text in two units makes two separate definitions, not one shared object; the right form is `extern` in the header.
+    why: Including the same text in two units makes two separate definitions, not one shared object. The right form is `extern` in the header.
   - text: A compile error in each `.c` file, on the include line.
-    why: Each unit compiles cleanly; the rule is about the whole program, so the error is at the linker.
-  - text: Only a warning; the linker keeps the first definition.
-    why: Under the default (`-fno-common`) linking this is a hard error, not a warning.
+    why: Each unit compiles cleanly. The rule is about the whole program, so the error comes from the linker.
+  - text: Only a warning, and the linker keeps the first definition.
+    why: Under the default linking, `-fno-common`, this is a hard error, not a warning.
 explain: "A bare `int shared;` in a header is a tentative definition copied into every unit. Declare it `extern` in the header and define it once in a single `.c`."
 ```
 
@@ -212,9 +247,9 @@ id: extern-global
 title: Share one counter across two units
 goal: |
   In `~/lab/program-structure-and-linkage/budget`, a `budget` module tracks a spending
-  limit in a global `g_budget`, but it does not build: the header `budget.h` *defines*
-  the variable instead of declaring it, so `main.c` and `budget.c` each get a copy and
-  the link fails with `multiple definition`.
+  limit in a global `g_budget`, but it does not build. The header `budget.h` defines the
+  variable instead of declaring it, so `main.c` and `budget.c` each get a copy and the
+  link fails with `multiple definition`.
 
   Fix the structure so there is one declaration and one definition:
 
@@ -231,7 +266,7 @@ goal: |
 
   Build with `gcc main.c budget.c -o budget`.
 hints:
-  - "A header shared by many units holds declarations. `extern int g_budget;` declares; `int g_budget = 0;` in the `.c` defines."
+  - "A header shared by many units holds declarations. `extern int g_budget;` declares, and `int g_budget = 0;` in the `.c` defines."
   - "`spend` should update the shared `g_budget` and return it, so repeated calls keep subtracting."
 folder: /home/learner/lab/program-structure-and-linkage/budget
 setup: |
@@ -299,19 +334,25 @@ solution: |
 ```
 
 ````mistakes
-There is a sibling of the two-definition error: declaring a name and never defining it.
-Declare `spend` in the header, call it from `main.c`, and forget to compile `budget.c`:
+The two-definition error has a sibling, declaring a name and never defining it. Take the
+fixed budget project, with `extern int g_budget;` in the header, and forget to compile
+`budget.c`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o budget
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccVSuUo6.o: in function `main':
-main.c:(.text+0xe): undefined reference to `spend'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/ccxCmWYB.o: in function `main':
+main.c:(.text+0x8): undefined reference to `g_budget'
+/usr/bin/aarch64-linux-gnu-ld.bfd: main.c:(.text+0xc): undefined reference to `g_budget'
+/usr/bin/aarch64-linux-gnu-ld.bfd: main.c:(.text+0x1c): undefined reference to `spend'
+/usr/bin/aarch64-linux-gnu-ld.bfd: main.c:(.text+0x24): undefined reference to `spend'
 collect2: error: ld returned 1 exit status
 ```
 
-`undefined reference` is the opposite complaint from `multiple definition`: zero
-definitions instead of two. The compiler was satisfied, because the prototype is a valid
-declaration; the linker then found no `T` to match the `U`. The two errors bracket the
-one-definition rule. Too many definitions gives `multiple definition`; too few gives
-`undefined reference`; exactly one links.
+The linker reports every place `main` uses a missing name, two for the variable and two
+for the function, each at its offset in `main`'s code. `undefined reference` is the
+opposite complaint from `multiple definition`, zero definitions instead of two. The
+compiler was satisfied, because the declarations are valid, and the linker then found no
+definition to match each `U`. The two errors bracket the one-definition rule. Too many
+definitions gives `multiple definition`, too few gives `undefined reference`, and exactly
+one links.
 ````

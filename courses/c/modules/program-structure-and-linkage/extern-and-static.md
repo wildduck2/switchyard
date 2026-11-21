@@ -21,25 +21,30 @@ resources:
     note: The two unrelated jobs the one keyword does, file-local linkage and persistent storage.
 ---
 
-A name defined at file scope has a property the last lesson only hinted at: its
-**linkage**, which decides whether other translation units can see it. A function or
-global you want to share has **external linkage**: one definition, visible program-wide,
-the `T` and `D` symbols you have been reading. A helper that is nobody's business outside
-its own file has **internal linkage**, and the keyword `static` is how you ask for it.
-The same keyword does a second, unrelated job on a local variable, and this lesson covers
-both, because the single word `static` is a frequent source of confusion.
+A name defined at file scope has a property the last lesson only hinted at, its
+*linkage*, which decides whether other translation units can see it. A function or global
+you want to share has *external linkage*, with one definition visible to the whole
+program, the `T` and `D` symbols you have been reading. A helper that is nobody's business
+outside its own file has *internal linkage*, and the keyword `static` is how you ask for
+it. The same keyword does a second, unrelated job on a local variable, and this lesson
+covers both, because the single word `static` often causes confusion.
 
 ## External and internal linkage
 
-By default, a function or a variable defined at file scope has external linkage: it joins
+By default, a function or a variable defined at file scope has external linkage. It joins
 the one shared namespace the linker builds, where every unit can reach it and where
-defining it twice is the `multiple definition` error. Mark it `static` and it has
-internal linkage instead: it exists only inside its own unit, invisible to the linker's
-shared namespace, and another unit may define a completely separate name spelled the
-same way with no conflict.
+defining it twice is the `multiple definition` error. Mark it `static`, and it has internal
+linkage instead. It exists only inside its own unit, invisible in the linker's shared
+namespace, and another unit may define a completely separate name spelled the same way
+with no conflict.
 
-An id generator makes the point. `ids.c` offers one public function and keeps a private
-helper to itself:
+An id generator makes the point. Its header, `ids.h`, declares one public function:
+
+```c
+unsigned next_id(void);
+```
+
+`ids.c` defines it and keeps a private helper to itself:
 
 ```c
 #include "ids.h"
@@ -81,15 +86,15 @@ local wrap: 11
 ```
 
 Because each `wrap` is `static`, neither reaches the shared namespace, so they never
-collide. Drop the `static` from both and you are back to two external definitions of
-`wrap` and the `multiple definition` error from the last lesson. Internal linkage is how
-a unit keeps its private machinery from leaking into the program and clashing with
-someone else's.
+collide. Drop the `static` from both, and you are back to two external definitions of
+`wrap` and the `multiple definition` error from the last lesson. Internal linkage is how a
+unit keeps its private machinery from leaking into the program and clashing with someone
+else's.
 
 ## Reading linkage with nm
 
-`nm` shows linkage in the *case* of the type letter: an uppercase letter is an external
-symbol, a lowercase letter is a local (internal) one. Compile `ids.c` and look:
+`nm` shows linkage in the case of the type letter. An uppercase letter is an external
+symbol, and a lowercase letter is a local, internal one. Compile `ids.c` and look:
 
 ```console
 $ gcc -c ids.c
@@ -99,40 +104,41 @@ $ nm ids.o
 0000000000000000 t wrap
 ```
 
-`T next_id` is uppercase: external, the one name this unit offers the program. `t wrap`
-is lowercase: internal, private to this unit, which is why `main.c`'s own `wrap` cannot
-clash with it. And `b counter.0` is the static local variable from inside `next_id`,
-sitting in the BSS (zero-initialised data), lowercase because it too is local. A unit's
-public surface is exactly its uppercase symbols; everything lowercase is implementation
-detail the linker will never show another unit.
+`T next_id` is uppercase, so it is external, the one name this unit offers the program.
+`t wrap` is lowercase, so it is internal and private to this unit, which is why `main.c`'s
+own `wrap` cannot clash with it. And `b counter.0` is the static local variable from inside
+`next_id`, sitting in the BSS, the section for zero-initialized data. It is lowercase
+because it is local too, and GCC added the `.0` to keep it apart from any other local
+named `counter`. A unit's public surface is exactly its uppercase symbols. Everything
+lowercase is implementation detail that the linker never shows another unit.
 
 ## static on a local: storage that outlives the call
 
 The `counter` in `next_id` used `static` for its second, separate meaning. A normal
 local variable is created each time the function runs and destroyed when it returns. A
-**static local variable** is created once, before the program starts, and keeps its value
+*static local variable* is created once, before the program starts, and keeps its value
 between calls, while still being visible only inside that function. That is why the three
-calls to `next_id` returned 1, 2, 3 and not 1, 1, 1: the single `counter` survived from
-one call to the next.
+calls to `next_id` returned 1, 2, 3 and not 1, 1, 1. The single `counter` survived from one
+call to the next.
 
-The two uses of `static` are unrelated. On a file-scope name it controls *linkage*
-(internal instead of external). On a local variable it controls *storage duration* (the
-whole program run instead of one call). The keyword is overloaded; the context tells you
-which job it is doing.
+The two uses of `static` are unrelated. On a file-scope name it controls linkage, making
+it internal instead of external. On a local variable it controls storage duration, making
+it last the whole program run instead of one call. The keyword has two meanings, and the
+context tells you which job it is doing.
 
 ```quiz
 id: two-static-helpers
 question: "Two `.c` files in one program each define `static int helper(int);`, with different bodies, and are linked together. What happens?"
 options:
-  - text: "Both link cleanly: each `helper` has internal linkage, so neither is visible to the other."
+  - text: "Both link cleanly, because each `helper` has internal linkage, so neither is visible to the other."
     correct: true
     why: "`static` at file scope gives internal linkage, keeping each `helper` private to its own unit."
   - text: "A `multiple definition` error, because two definitions share the name `helper`."
     why: "That is the external case. `static` removes them from the shared namespace, so they do not collide."
   - text: "Only the first `helper` is kept and both units call it."
-    why: Each unit calls its own `helper`; internal linkage keeps them entirely separate.
+    why: Each unit calls its own `helper`, and internal linkage keeps them entirely separate.
   - text: "A compile error, because a name may be defined only once in a program."
-    why: The one-definition rule applies to external names; internal ones are per-unit and compile and link fine.
+    why: The one-definition rule applies to external names. Internal ones belong to one unit each and compile and link fine.
 explain: "`static` at file scope means internal linkage. Two same-named static functions are two private names, one per unit, and never reach the linker's shared namespace."
 ```
 
@@ -142,13 +148,13 @@ question: "`int tick(void) { static int n = 0; n++; return n; }`. The program ca
 options:
   - text: "3, because the static local `n` is created once and keeps its value between calls."
     correct: true
-    why: A static local has program-long storage; it is not reset on each call, so it counts 1, 2, 3.
+    why: A static local has storage for the whole program run. It is not reset on each call, so it counts 1, 2, 3.
   - text: "1, because `n` is set to 0 again every time `tick` runs."
     why: That is a plain local. `static` makes the initialisation happen once, not on every call.
   - text: "An indeterminate value, because `n` is never reinitialised."
-    why: A static local is zero-initialised once before the program starts; its value is well defined.
+    why: A static local is initialized once before the program starts, so its value is well defined.
   - text: "3, but only because `n` has external linkage and is shared."
-    why: A static local is not shared; it is private to `tick`. Its persistence is storage duration, not linkage.
+    why: A static local is not shared. It is private to `tick`, and it lasts because of its storage duration, not its linkage.
 explain: "A static local is initialised once and keeps its value across calls, so successive calls to `tick` return 1, 2, 3. It is still visible only inside `tick`."
 ```
 
@@ -159,8 +165,8 @@ id: ticket-counter
 title: Hand out increasing ticket numbers
 goal: |
   In `~/lab/program-structure-and-linkage/tickets`, a `tickets` module should hand out
-  increasing numbers, but it is broken: `next_ticket` uses a plain local counter, so it
-  returns 1 every time. Fix it.
+  increasing numbers, but it is broken. `next_ticket` uses a plain local counter, so it
+  returns 1 every time. Fix it as follows.
 
   - `tickets.h` declares `unsigned next_ticket(void);`
   - `tickets.c` defines `next_ticket` so that successive calls return 1, 2, 3, ... Use a
@@ -238,9 +244,20 @@ solution: |
 ```
 
 ````mistakes
-A `static` helper is invisible to other units, so trying to borrow one is an
-`undefined reference`, not a visibility warning. Declare another unit's static `wrap` and
-call it:
+A `static` helper is invisible to other units, so trying to borrow one gives an
+`undefined reference` and no warning about visibility. This `bad.c` declares `ids.c`'s
+static `wrap` and calls it:
+
+```c
+#include <stdio.h>
+
+unsigned wrap(unsigned n);   /* ids.c has a wrap, but it is static */
+
+int main(void) {
+    printf("%u\n", wrap(1500));
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra bad.c ids.c -o bad
@@ -249,9 +266,9 @@ bad.c:(.text+0xe): undefined reference to `wrap'
 collect2: error: ld returned 1 exit status
 ```
 
-The compiler believed your prototype, so `bad.c` compiled; the linker then searched the
+The compiler believed your prototype, so `bad.c` compiled. The linker then searched the
 shared namespace for `wrap` and did not find it, because `ids.c` kept its `wrap` internal.
 From outside the unit, a `static` function might as well not exist. If you need it
-elsewhere, it should not be `static`; if it is `static` on purpose, reach for it only
-from within its own file.
+elsewhere, it should not be `static`, and if it is `static` on purpose, call it only from
+within its own file.
 ````
