@@ -22,18 +22,18 @@ resources:
 ---
 
 A pointer is an object, and like any object it has an address, so you can point at it.
-A **pointer to a pointer**, `int **`, holds the address of an `int *`. The reason this
-matters is concrete and shows up constantly: a function receives a copy of its
-arguments, so if you want a function to change *which object your pointer points at*, a
-plain `int *` is not enough, it can only change the pointed-to `int`. You have to hand it
-the address of your pointer, an `int **`, so it can write a new address into the pointer
-itself. This lesson is that one move, and how to read the extra `*` without getting lost.
+A *pointer to a pointer*, `int **`, holds the address of an `int *`. This matters
+because a function receives copies of its arguments. If you want a function to change
+which object your pointer points at, a plain `int *` is not enough, because the function
+can only change the pointed-to `int`. You have to hand it the address of your pointer,
+an `int **`, so that it can write a new address into the pointer itself. This lesson
+covers that one move, and how to read the extra `*` without getting lost.
 
 ## One more level of the same idea
 
 Everything you know about `&` and `*` repeats at the next level. If `p` is an `int *`,
-then `&p` is an `int **`: the address of the pointer. Dereferencing it once, `*pp`, gives
-back the `int *`; dereferencing twice, `**pp`, gives the `int`.
+then `&p` is an `int **`, the address of the pointer. Dereferencing it once, `*pp`,
+gives back the `int *`, and dereferencing it twice, `**pp`, gives the `int`:
 
 ```text
    int value = 200;
@@ -77,14 +77,15 @@ current -> 200
 
 `aim_at` takes an `int **`. Inside it, `*slot` is the caller's pointer `current`, and
 `*slot = target` writes `backup`'s address into `current`. That is why the second print
-shows `200`: the function changed which object `current` points at, not the value of any
-`int`. The call passes `&current`, the address of the pointer, which is the whole trick.
-Every level is just another 8-byte address; the only new skill is counting the stars.
+shows `200`. The function changed which object `current` points at, not the value of any
+`int`, and it could do so because the call passes `&current`, the address of the
+pointer. Every level is another 8-byte address, and the only new skill is counting the
+stars.
 
 ## Why a plain pointer cannot do it
 
 It is tempting to pass the pointer itself and assign to it inside the function. That
-compiles, but it changes nothing the caller can see, because the function got a *copy* of
+compiles, but it changes nothing the caller can see, because the function got a copy of
 the pointer:
 
 ```c
@@ -109,23 +110,25 @@ main.c: In function 'aim_at':
 main.c:3:18: warning: parameter 'slot' set but not used [-Wunused-but-set-parameter]
     3 | void aim_at(int *slot, int *target) {
       |             ~~~~~^~~~
+$ ./prog
 current -> 100
 ```
 
-`current` is still `100`: `aim_at` reassigned its own local `slot`, which vanished when
-the function returned. The compiler even hints at the waste, "parameter set but not
-used", because the write to `slot` has no effect anyone can observe. To change the
-caller's pointer you must pass its address, `int **`, and assign through `*slot`. This is
-the same reason a function that wants to change an `int` takes `int *`: to change an
-`X`, take a pointer to `X`. To change an `int *`, take a pointer to `int *`.
+`current` is still `100`, because `aim_at` reassigned its own local `slot`, which
+disappeared when the function returned. The compiler even points at the waste with
+"parameter 'slot' set but not used", because nobody can observe the write to `slot`. To
+change the caller's pointer you must pass its address, an `int **`, and assign through
+`*slot`. It is the same reason that a function that changes an `int` takes an `int *`.
+To change an `X`, take a pointer to `X`, so to change an `int *`, take a pointer to
+`int *`.
 
 ## Arrays of pointers, in one line
 
 The other common `int **` is an array of pointers. A row of `int *` values sits in
 memory like any array, and its name decays to the address of its first element, an
 `int **`. You will meet this properly with arrays and with the argument vector
-`char **argv`; for now it is enough to recognize the type. A quick look, with a minimal
-local array (arrays are [[arrays-and-strings]]):
+`char **argv`, and for now it is enough to recognize the type. Here is a quick look,
+with a small local array, since arrays come in [[arrays-and-strings]]:
 
 ```c
 int a = 1, b = 2, c = 3;
@@ -134,7 +137,7 @@ int **pp = row;                 // row decays to int **
 // *pp is &a, **pp is 1; *(pp + 1) is &b, **(pp + 1) is 2
 ```
 
-Both uses are the same type for the same reason: an `int **` is the address of an
+Both uses are the same type for the same reason. An `int **` is the address of an
 `int *`, whether that `int *` is a single variable or the first of several.
 
 ## Check yourself
@@ -147,12 +150,12 @@ options:
     correct: true
     why: "`*pp` is `p`, and `*p` is `value`, so `**pp` is `9`."
   - text: "The address of `value`."
-    why: That is `*pp` (which equals `p`), after one dereference, not two.
+    why: That is `*pp`, which equals `p`, after one dereference, not two.
   - text: "The address of `p`."
     why: That is `pp` itself, before any dereference.
-  - text: It is undefined; you cannot chain dereferences.
-    why: 'Chaining is defined: each `*` follows one level.'
-explain: "`pp` -> `p` -> `value`. `*pp` is `p`; `**pp` is `value`, which is `9`."
+  - text: It is undefined, because you cannot chain dereferences.
+    why: 'Chaining is defined, and each `*` follows one level.'
+explain: "`pp` points at `p`, which points at `value`. `*pp` is `p`, and `**pp` is `value`, which is `9`."
 ```
 
 ```quiz
@@ -161,11 +164,11 @@ question: "A function `void set(int **s, int *t){ *s = t; }` is called as `set(&
 options:
   - text: "`y`, because `*s` is `q` and the function wrote `&y` into it."
     correct: true
-    why: Passing `&q` lets the function assign through `*s`, changing `q` to point at `y`.
+    why: Because the call passes `&q`, the function can assign through `*s`, changing `q` to point at `y`.
   - text: "Still `x`, because functions cannot change the caller's pointer."
-    why: They can, when handed the pointer's address; that is what `int **` is for.
+    why: They can, when handed the pointer's address, which is what `int **` is for.
   - text: "`y`'s value copied into `x`."
-    why: No `int` is written; only which object `q` points at changes.
+    why: No `int` is written. Only the object `q` points at changes.
   - text: It is undefined behaviour.
     why: Assigning through a valid `int **` is well defined.
 explain: "`set` receives `&q`, so `*s` names `q`. `*s = t` makes `q` point at `y`."
@@ -175,14 +178,14 @@ explain: "`set` receives `&q`, so `*s` names `q`. `*s = t` makes `q` point at `y
 id: why-double-star
 question: Why must a function take `int **` to change which object the caller's `int *` points at?
 options:
-  - text: Arguments are passed by value, so only the pointer's address lets the function reach the caller's pointer.
+  - text: Arguments are passed by value, so the function can reach the caller's pointer only through its address.
     correct: true
-    why: A copy of the pointer cannot be reassigned in a way the caller sees; its address can.
+    why: Reassigning a copy of the pointer changes nothing the caller sees, but writing through its address does.
   - text: Because `int *` cannot be a parameter type.
-    why: It can; it just cannot let the function re-point the caller's pointer.
+    why: It can, but it does not give the function a way to change the caller's pointer.
   - text: Because `**` is faster than `*`.
-    why: Speed is irrelevant; the issue is reaching the caller's pointer object.
-  - text: It does not; assigning to an `int *` parameter changes the caller's pointer.
+    why: Speed is beside the point. The issue is reaching the caller's pointer object.
+  - text: It does not, because assigning to an `int *` parameter changes the caller's pointer.
     why: That assigns only the local copy, which the caller never sees.
 explain: C passes copies. To modify the caller's pointer, pass its address as `int **` and assign through it.
 ```
@@ -195,16 +198,16 @@ title: Re-point a caller's pointer
 goal: |
   In `~/lab/pointers/retarget`, write `main.c` with a function
   `void retarget(int **slot, int *target)` that makes the caller's pointer point at
-  `target`. In `main`, set `int *current = &primary;` (with `primary = 1`, `backup = 2`),
-  print the value, call `retarget` to aim `current` at `backup`, and print again. Output
-  exactly:
+  `target`. In `main`, with `primary` set to 1 and `backup` set to 2, set
+  `int *current = &primary;`, print the value, call `retarget` to aim `current` at
+  `backup`, and print again. Print exactly:
 
   ```
   before = 1
   after = 2
   ```
 hints:
-  - "The parameter is `int **slot`; inside, `*slot = target;` changes the caller's pointer."
+  - "The parameter is `int **slot`, and inside the function `*slot = target;` changes the caller's pointer."
   - "Call it as `retarget(&current, &backup);`, passing the address of the pointer."
 folder: /home/learner/lab/pointers/retarget
 setup: |
@@ -253,8 +256,9 @@ solution: |
 ```
 
 ````mistakes
-The easiest `int **` bug is losing count of the stars: passing a pointer where an
-address of a pointer is wanted, so the function gets an `int *` instead of an `int **`.
+The easiest `int **` bug is losing count of the stars, by passing a pointer where the
+address of a pointer is wanted, so that the function gets an `int *` instead of an
+`int **`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -269,9 +273,9 @@ main.c:3:28: note: expected 'int **' but argument is of type 'int *'
       |                      ~~~~~~^~~~
 ```
 
-The error names exactly what went wrong: the function `expected 'int **'` but got
-`int *`, because the call passed `current` rather than `&current`. The fix is the
-ampersand: `retarget(&current, &backup)`. When a level of indirection goes missing, the
-compiler usually tells you both the type it wanted and the type it got, so read those two
-lines and count the stars.
+The error names what went wrong. The function `expected 'int **'` but got `int *`,
+because the call passed `current` instead of `&current`. The fix is the ampersand, as in
+`retarget(&current, &backup)`. When a level of indirection goes missing, the compiler
+usually tells you both the type it wanted and the type it got, so read those two lines
+and count the stars.
 ````

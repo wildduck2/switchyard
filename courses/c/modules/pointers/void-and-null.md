@@ -21,21 +21,21 @@ resources:
     note: Chapter 2 on objects and pointers, including the role of the null pointer.
 ---
 
-Two special pointer values round out the model. The first is a pointer with no type
-attached to its target, **`void *`**, the address of *something* whose kind the compiler
-is not told. It is how C writes code that works on any object: a generic copy routine, a
-callback's opaque argument, the return of an allocator. The second is a pointer that
-points at nothing at all, the **null pointer**, which C23 spells **`nullptr`**. Every
-pointer you hold is eventually one of three things: a valid address, a one-past-the-end
-marker, or null, and telling the valid ones from null before you dereference is a daily
-habit. This lesson is both.
+Two special pointers complete the model. The first is a pointer with no type attached
+to its target, `void *`, the address of something whose kind the compiler is not told.
+It is how C writes code that works on any object, such as a generic copy routine, a
+callback's opaque argument or the return value of an allocator. The second is a pointer
+that points at nothing at all, the *null pointer*, which C23 spells `nullptr`. Every
+pointer you hold is one of three things, a valid address, a one-past-the-end marker or
+null, and checking for null before you dereference is a daily habit. This lesson covers
+both.
 
 ## void * holds any address, and forgets the type
 
 Any object pointer converts to `void *` and back with no cast, because a `void *` is
-just "an address, type unknown". That is what makes it the generic currency of C
-interfaces: a function can take a `void *` and hand it back later without ever knowing
-what it points at.
+an address whose type is unknown. That makes it the generic currency of C interfaces,
+since a function can take a `void *` and hand it back later without ever knowing what it
+points at:
 
 ```c
 #include <stdio.h>
@@ -65,17 +65,17 @@ void* is 8 bytes
 ```
 
 `generic` took the address of an `int` with no cast, and `back` recovered it as an
-`int *`, also with no cast. The conversion in both directions is implicit and lossless:
-the address is unchanged, only the *type* travels with it or is set aside. The
-responsibility that comes with that freedom is yours: a `void *` does not remember it
-once pointed at an `int`, so if you convert it back to the wrong type and dereference, C
-will not warn you, it will misread the bytes.
+`int *`, also with no cast. The conversion is implicit and lossless in both directions.
+The address is unchanged, and only the type travels with it or is set aside. With that
+freedom comes responsibility. A `void *` does not remember that it once pointed at an
+`int`, so if you convert it back to the wrong type and dereference, C does not warn you,
+and the program misreads the bytes.
 
 ## Why you cannot dereference a void *
 
-Because a `void *` has no target type, `*` on it has no idea how many bytes to read or
+Because a `void *` has no target type, `*` on it cannot know how many bytes to read or
 how to interpret them, so the language forbids it. You must first convert to a concrete
-pointer type.
+pointer type:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -97,17 +97,18 @@ main.c:5:20: error: argument type 'void' is incomplete
 1 warning and 1 error generated.
 ```
 
-The fix is to say what is there: `*(int *)p` converts the `void *` to an `int *` and then
-dereferences. The cast is you supplying the type the `void *` lost. Get that type wrong
-and the cast is a silent lie; this is why generic code pairs a `void *` with some other
-record of what it really points at, a length, a tag, a known convention.
+The fix is to say what is there. `*(int *)p` converts the `void *` to an `int *` and then
+dereferences, and the cast supplies the type the `void *` lost. Get that type wrong and
+the cast is a lie the compiler cannot catch, which is why generic code pairs a `void *`
+with some other record of what it points at, such as a length, a tag or a known
+convention.
 
 ## null is "no object", and dereferencing it is a crash
 
 `nullptr` is the value a pointer holds when it points at no object. It is distinct from
-every valid address, so it is the natural "empty", "not found" or "end of list" marker.
-What it is not is dereferenceable: reading or writing through a null pointer is undefined
-behaviour, and on this system it ends the program at once.
+every valid address, so it is the natural marker for "empty", "not found" or "end of
+list". It cannot be dereferenced. Reading or writing through a null pointer is undefined
+behaviour, and on Linux it ends the program at once:
 
 ```c
 #include <stdio.h>
@@ -122,52 +123,54 @@ int main(void) {
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
 $ ./prog
-Segmentation fault (core dumped)
+Segmentation fault
 ```
 
-The **segmentation fault** is the hardware and kernel refusing a read of address zero,
-which no object occupies. That is the *lucky* outcome: the program dies loudly at the
-mistake. The habit it teaches is to check before you follow a pointer that might be
-null, `if (p != nullptr) { ... *p ... }`, especially for any pointer handed back by a
-function that reports failure by returning null.
+The *segmentation fault* is the hardware and the kernel refusing a read of address
+zero, which no object occupies. This is the message `sh` prints, and the sandbox's zsh
+terminal says `zsh: segmentation fault  ./prog` instead. A crash like this is the lucky
+outcome, because the program dies loudly at the mistake. The habit to learn is to check
+before you follow a pointer that might be null, with `if (p != nullptr) { ... *p ... }`,
+especially for a pointer handed back by a function that reports failure by returning
+null.
 
-Before C23 this value was written `NULL` (a macro from several headers) or the bare
+Before C23 this value was written `NULL`, a macro from several headers, or the bare
 constant `0`. Those still work, and you will read a lot of code that uses them. `nullptr`
-is better because it has a pointer type of its own, `nullptr_t`, so it cannot be mistaken
-for the integer `0` in a place where that difference matters, such as a variadic call.
+is better because it has a type of its own, `nullptr_t`, so it cannot be mistaken for
+the integer `0` where the difference matters, such as in a variadic call.
 
 ## Check yourself
 
 ```quiz
 id: void-roundtrip
-question: Which conversion involving `void *` needs an explicit cast in C?
+question: Which use of a `void *` needs an explicit cast in C?
 options:
-  - text: "Converting a `void *` back to `int *` before dereferencing it."
+  - text: "Reading the `int` it points at in one expression, as in `*(int *)p`."
     correct: true
-    why: Reading through the pointer needs a concrete type, so you cast `void *` to `int *` first.
+    why: "`*p` on a `void *` does not compile, so to read through it in one expression you cast it to `int *` first. Assigning it to an `int *` variable needs no cast."
   - text: "Assigning an `int *` to a `void *`."
-    why: An object pointer converts to `void *` implicitly; no cast is needed.
+    why: An object pointer converts to `void *` implicitly, so no cast is needed.
   - text: "Comparing a `void *` with `nullptr`."
     why: That comparison is fine without a cast.
   - text: "Passing an `int *` to a function taking `void *`."
     why: That conversion is implicit, like any object pointer to `void *`.
-explain: An object pointer becomes `void *` implicitly, but going back to a typed pointer to dereference needs a cast.
+explain: Object pointers convert to and from `void *` implicitly. Only reading through a `void *` directly needs a cast to a typed pointer first.
 ```
 
 ```quiz
 id: trace-null-deref
 question: "`int *p = nullptr; int x = *p;`. What happens when the program runs?"
 options:
-  - text: Undefined behaviour; on this system it is a segmentation fault.
+  - text: Undefined behaviour, and on Linux it is a segmentation fault.
     correct: true
-    why: Dereferencing a null pointer is undefined; the kernel traps the access to address zero.
+    why: Dereferencing a null pointer is undefined, and the kernel traps the access to address zero.
   - text: "`x` becomes 0, since null is address zero."
-    why: The address being zero does not make the read defined; it is undefined behaviour.
+    why: The address being zero does not make the read defined. It is undefined behaviour.
   - text: The compiler rejects it.
-    why: It compiles cleanly; the fault happens at run time.
+    why: It compiles cleanly, and the fault happens at run time.
   - text: "`x` becomes an unspecified garbage value, but the program continues."
-    why: The access faults rather than returning garbage on this system.
-explain: Reading through `nullptr` is undefined. Here it faults; guard with `if (p != nullptr)` first.
+    why: On Linux the access faults instead of returning garbage.
+explain: Reading through `nullptr` is undefined, and here it faults. Guard with `if (p != nullptr)` first.
 ```
 
 ```quiz
@@ -178,11 +181,11 @@ options:
     correct: true
     why: Dereferencing needs a concrete type to size and interpret the bytes.
   - text: "Because `void *` is always null."
-    why: A `void *` can hold any valid address; being null is unrelated.
+    why: A `void *` can hold any valid address, and being null is unrelated.
   - text: "Because `void *` is smaller than other pointers."
-    why: It is the same width; the issue is the missing target type.
-  - text: "It does compile; `*p` yields a `void` value."
-    why: 'It is rejected: there is no object of type `void` to produce.'
+    why: It is the same width. The issue is the missing target type.
+  - text: "It does compile, and `*p` yields a `void` value."
+    why: 'It is rejected, because there is no object of type `void` to produce.'
 explain: With no target type, `*` has no size or interpretation to use. Cast to a concrete pointer first.
 ```
 
@@ -201,8 +204,8 @@ goal: |
   empty is null: 1
   ```
 hints:
-  - "`void *slot = &payload;` needs no cast; `int *typed = slot;` recovers it."
-  - "`empty == nullptr` is `1` when `empty` is null; print it with `%d`."
+  - "`void *slot = &payload;` needs no cast, and `int *typed = slot;` recovers it."
+  - "`empty == nullptr` is `1` when `empty` is null, so print it with `%d`."
 folder: /home/learner/lab/pointers/generic
 setup: |
   mkdir -p /home/learner/lab/pointers/generic
@@ -246,10 +249,10 @@ solution: |
 ```
 
 ````mistakes
-A `void *` is generic, but C still stops you from mixing incompatible *typed* pointers
-without a cast. Assign an `int *` straight into a `double *` and the two disagree about
-how to read the bytes. The compilers part ways on how hard they stop you: GCC makes it a
-hard error outright,
+A `void *` is generic, but C still stops you from mixing incompatible typed pointers
+without a cast. Assign an `int *` straight into a `double *`, and the two disagree about
+how to read the bytes. The compilers differ in how firmly they stop you. GCC has made it
+an error since version 14:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -259,7 +262,7 @@ main.c:4:17: error: initialization of 'double *' from incompatible pointer type 
       |                 ^
 ```
 
-while Clang reports the same mismatch as a warning and builds anyway:
+Clang reports the same mismatch as a warning and builds anyway:
 
 ```console
 $ clang -std=c23 -Wall -Wextra main.c -o prog
@@ -269,8 +272,8 @@ main.c:4:13: warning: incompatible pointer types initializing 'double *' with an
 1 warning generated.
 ```
 
-The lesson is that `void *` is the *only* pointer you may convert to and from freely.
-Going directly between two unrelated typed pointers is a type error, and routing through
-a `void *` on purpose does not make it safe, it just silences the warning, so only do it
-when you truly know what the address points at.
+`void *` is the only pointer you may convert to and from freely. Going directly between
+two unrelated typed pointers is a type error, and routing the address through a
+`void *` on purpose does not make it safe. It only silences the warning, so do it only
+when you know what the address points at.
 ````

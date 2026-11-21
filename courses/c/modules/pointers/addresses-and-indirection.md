@@ -22,19 +22,18 @@ resources:
 ---
 
 In the languages you already know, a variable is a name and the runtime decides where
-it lives. C puts that decision in the open: every object sits at a numbered **address**
+it lives. C puts that decision in the open. Every object sits at a numbered *address*
 in memory, and you are allowed to hold that number, pass it around, and reach back
-through it to the object. That is what a **pointer** is, a value that holds an address.
-Pointers are the reason C can hand a function something to modify, share one buffer
-between callers, and build linked structures, and they are the reason a C bug can
-scribble over memory that was never yours. This lesson is the address model and the two
-operators that work it.
+through it to the object. A *pointer* is a value that holds an address. Pointers are how
+C hands a function something to modify, shares one buffer between callers and builds
+linked structures, and they are also how a C bug writes over memory that was never
+yours. This lesson covers the address model and the two operators that use it.
 
 ## Every object has an address
 
 Think of memory as one long row of byte-sized cells, each with a number. When you
 declare `int ttl = 64;`, the compiler reserves four adjacent cells for it and remembers
-the address of the first one. The **address-of operator** `&` hands you that number.
+the address of the first one. The *address-of operator* `&` gives you that number:
 
 ```text
 address:  ...  0x7ffc...26c  0x7ffc...26d  0x7ffc...26e  0x7ffc...26f  ...
@@ -46,9 +45,9 @@ ttl (int):  |      64      |       |      |      |       |      |      |
 ```
 
 A pointer variable holds such an address. You declare one by writing `*` in front of the
-name: `int *p` reads as "`p` is a pointer to `int`". The **indirection operator** `*`,
+name, so `int *p` reads as "`p` is a pointer to `int`". The *indirection operator* `*`,
 used on an existing pointer, goes to the address it holds and gives you the object
-there, to read or to assign.
+there, to read or to assign:
 
 ```c
 #include <stdio.h>
@@ -78,31 +77,33 @@ p    = 0x7ffc7b39e26c
 ttl is now 32
 ```
 
-Line by line: `&ttl` is the address of `ttl`, printed with the `%p` format for a
+Read it line by line. `&ttl` is the address of `ttl`, printed with the `%p` format for a
 pointer. `p` holds that same address, so the two lines match. `*p` follows the address
-and finds the `64`. The last step, `*p = 32`, writes *through* the pointer: it does not
-change `p`, it changes the object `p` points at, which is `ttl` itself. That is the
-whole power of a pointer in one line, reaching another object by its address.
+and finds the `64`. The last step, `*p = 32`, writes through the pointer. It does not
+change `p`. It changes the object `p` points at, which is `ttl` itself, and that is what
+a pointer gives you, a way to reach another object by its address.
 
-Two notes on the printing. You cast the address to `void*` for `%p` because that is the
-format's declared type; the next lessons return to `void*`. And the exact hex digits are
-not meaningful and will differ every time you run the program, because the operating
-system loads it at a fresh base address each time:
+Two notes on the printing. The address is cast to `void*` for `%p`, because that is the
+type the format expects, and the next lessons return to `void*`. The exact hex digits
+mean nothing, and they differ every time you run the program, because Linux places the
+stack at a random address on each run. On an Arm machine they look different again,
+starting with `0xffff`. Here is a second run, filtered to the one line:
 
 ```console
-$ ./prog
+$ ./prog | grep '&ttl'
 &ttl = 0x7fff53e495ac
 ```
 
-Same program, a different address. Never write a test, or a lesson, that depends on a
-particular address. What is stable is the *relationship*: `p == &ttl`, and `*p == ttl`.
+It is the same program with a different address. Never write a test, or a lesson, that
+depends on a particular address. What stays the same is the relationship, `p == &ttl`
+and `*p == ttl`.
 
 ## A pointer has a type, and the type is half the information
 
-A pointer is not just an address. `int *` and `char *` both hold an address of the same
-width, but they mean different things, because the type tells `*` how many bytes to read
-and how to interpret them. Dereferencing an `int *` reads four bytes as an integer;
-dereferencing a `char *` reads one byte as a character.
+A pointer is more than an address. `int *` and `char *` both hold an address of the
+same width, but they mean different things, because the type tells `*` how many bytes to
+read and how to interpret them. Dereferencing an `int *` reads four bytes as an integer,
+and dereferencing a `char *` reads one byte as a character:
 
 ```c
 #include <stdio.h>
@@ -126,21 +127,20 @@ int*  is 8 bytes, points at 7
 char* is 8 bytes, points at Y
 ```
 
-Both pointers are 8 bytes on this machine, because an address is an address regardless
-of what it points at (on x86-64 that is a 64-bit number). But `*pc` yields an `int` and
-`*pf` yields a `char`, decided entirely by the pointer's type, not by the bytes in
-memory. This is why a pointer's type is load-bearing: it is the instruction for reading
-what is there. Give a pointer the wrong type and `*` will misread the bytes, which is a
-whole family of bugs you will meet later.
+Both pointers are 8 bytes, because an address is the same width whatever it points at,
+and on 64-bit Linux an address is a 64-bit number. But `*pc` yields an `int` and `*pf`
+yields a `char`, decided by the pointer's type, not by the bytes in memory. A pointer's
+type is the instruction for reading what is there. Give a pointer the wrong type and `*`
+misreads the bytes, which is a whole family of bugs you will meet later.
 
 ## Reading and writing are the same operator
 
-`*p` is an expression that stands for the object itself. On the right of an assignment it
-reads that object; on the left it writes it. `int x = *p;` copies the pointed-to value
-into `x`; `*p = 10;` stores `10` where `p` points. There is no separate "set through
-pointer" operator: the same `*p` is a readable and writable name for the target. Keep
-that in mind when you pass `&something` to a function, because the function can now write
-your variable, not just read it.
+`*p` is an expression that stands for the object itself. On the right of an assignment
+it reads that object, and on the left it writes it. `int x = *p;` copies the pointed-to
+value into `x`, and `*p = 10;` stores `10` where `p` points. C has no separate operator
+for setting through a pointer, because the same `*p` is a readable and writable name for
+the target. Keep that in mind when you pass `&something` to a function, because the
+function can then write your variable, not only read it.
 
 ## Check yourself
 
@@ -150,14 +150,14 @@ question: What does the value of an `int *` hold?
 options:
   - text: The address in memory where an `int` lives.
     correct: true
-    why: A pointer is a value that holds an address; its type says what sort of object is there.
+    why: A pointer is a value that holds an address, and its type says what sort of object is there.
   - text: A copy of the `int`'s value.
     why: That is what dereferencing gives you. The pointer itself holds the address, not the value.
   - text: The name of the variable, as text.
-    why: There are no variable names at run time; a pointer is a numeric address.
+    why: There are no variable names at run time, and a pointer is a numeric address.
   - text: An index into a table the runtime keeps.
     why: C has no such table. The pointer is the machine address itself.
-explain: A pointer holds an address. `*` follows that address to the object; the pointer's type says how to read it.
+explain: A pointer holds an address. `*` follows that address to the object, and the pointer's type says how to read it.
 ```
 
 ```quiz
@@ -170,15 +170,15 @@ options:
   - text: "5"
     why: Writing through `p` changes `a`, because `p` holds `a`'s address.
   - text: "3"
-    why: "`*p + 3` is 8, not 3; the old value is read before the write."
-  - text: "It is undefined: you cannot change a variable through a pointer."
+    why: "`*p + 3` is 8, not 3, because the old value is read before the write."
+  - text: "It is undefined, because you cannot change a variable through a pointer."
     why: "This is exactly what pointers are for, and it is fully defined here."
-explain: "`*p` is a writable name for `a`. The statement reads `a` (5), adds 3, and stores 8 in `a`."
+explain: "`*p` is a writable name for `a`. The statement reads `a`, which is 5, adds 3, and stores 8 in `a`."
 ```
 
 ```quiz
 id: pointer-size
-question: On this x86-64 machine, what is `sizeof(char *)` compared with `sizeof(int *)`?
+question: On 64-bit Linux, what is `sizeof(char *)` compared with `sizeof(int *)`?
 options:
   - text: Equal, because both hold an address, which is 8 bytes here.
     correct: true
@@ -189,7 +189,7 @@ options:
     why: A pointer holds one address of fixed width regardless of what is there.
   - text: "`int *` is larger because an `int` is larger."
     why: The pointed-to type sets how `*` reads memory, not how wide the address is.
-explain: Every object pointer on this machine is an 8-byte address. The type governs dereferencing, not the pointer's own size.
+explain: Every object pointer on 64-bit Linux is an 8-byte address. The type decides how dereferencing reads memory, and it does not change the pointer's own size.
 ```
 
 ## Build it yourself
@@ -199,8 +199,8 @@ id: write-through-pointer
 title: Change a value through a pointer
 goal: |
   In `~/lab/pointers/indirect`, write `main.c` that declares `int ttl = 64;`, takes a
-  pointer to it, decrements the value by one *through the pointer* (not by touching
-  `ttl` directly), and prints exactly:
+  pointer to it, decrements the value by one through the pointer, without touching
+  `ttl` directly, and prints exactly:
 
   ```
   ttl via pointer = 63
@@ -245,8 +245,8 @@ solution: |
 ```
 
 ````mistakes
-The commonest beginner slip is to confuse the address with the value: printing a
-pointer where you meant to print what it points at.
+The most common beginner slip is to confuse the address with the value, by printing a
+pointer where you meant to print what it points at:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -259,8 +259,10 @@ main.c:6:20: warning: format '%d' expects argument of type 'int', but argument 2
       |                   %ls
 ```
 
-`-Wformat` (part of `-Wall`) caught that `p` is an `int *`, not an `int`: you wanted
-`*p`. Clang words the same warning its own way and still names both types:
+`-Wformat`, part of `-Wall`, caught that `p` is an `int *`, not an `int`, and you
+wanted `*p`. GCC's suggested fix, `%ls`, is the conversion for printing a wide string,
+and it is not what you want here. Clang words the same warning its own way and names
+both types:
 
 ```console
 $ clang -std=c23 -Wall -Wextra main.c -o prog
@@ -270,7 +272,7 @@ main.c:6:26: warning: format specifies type 'int' but the argument has type 'int
 1 warning generated.
 ```
 
-The fix is `*p` to print the pointed-to `int`, or `%p` with `(void*)p` if you really did
-want the address. Reaching for `*` when you mean the value, and `&` when you mean the
-address, is the habit this module builds.
+The fix is `*p`, to print the pointed-to `int`, or `%p` with `(void*)p` if you wanted
+the address. Writing `*` when you mean the value, and `&` when you mean the address, is
+the habit this module builds.
 ````
