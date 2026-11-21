@@ -21,20 +21,20 @@ resources:
     note: What the dependency-generation flags write, and why -MP guards against a deleted header.
 ---
 
-The last lesson's Makefile had a rule for every object, and each one repeated the same shape:
-compile this `.c`, with these flags, into that `.o`. Twenty files means twenty
-near-identical rules, and the header prerequisites were typed by hand, so a forgotten one
+The last lesson's Makefile had a rule for every object, and each one repeated the same
+shape, compiling this `.c`, with these flags, into that `.o`. Twenty files means twenty
+nearly identical rules, and the header prerequisites were typed by hand, so a forgotten one
 leaves stale objects linked into your program. This lesson removes both chores. One rule
-compiles any object, the compiler writes the header dependencies itself, and a flag lets
-independent compiles run at the same time.
+compiles any object, the compiler writes the header dependencies itself, and a flag runs
+independent compiles at the same time.
 
 ## One pattern rule for every object
 
-A **pattern rule** has a `%` in its target and prerequisites, a wildcard that stands for the
-same stem in both. The rule `%.o: %.c` says "to build any `.o`, start from the `.c` with the
-same name." Inside the recipe you cannot write the filenames, because the rule does not know
-them until it fires, so you use **automatic variables**: short names Make sets for each use
-of a rule. The three that matter:
+A *pattern rule* has a `%` in its target and prerequisites, a wildcard that stands for the
+same stem in both. The rule `%.o: %.c` says that to build any `.o`, Make starts from the
+`.c` with the same name. Inside the recipe you cannot write the filenames, because the rule
+does not know them until it fires, so you use *automatic variables*, short names Make sets
+for each use of a rule. These three are the ones that matter:
 
 ```text
 $@   the target being built        (metrics.o)
@@ -49,7 +49,7 @@ With those, the whole compile step is one rule:
 	$(CC) $(CFLAGS) -c $< -o $@
 ```
 
-`$<` is the source to compile, `$@` is the object to write. The same two lines build
+`$<` is the source to compile, and `$@` is the object to write. The same two lines build
 `main.o` from `main.c` and `metrics.o` from `metrics.c`. The link rule uses `$^` to pass
 every object without naming them:
 
@@ -60,10 +60,11 @@ app: main.o metrics.o
 
 ## Let the compiler write the header dependencies
 
-A pattern rule `%.o: %.c` lists only the source, not the headers. So how does Make know to
+A pattern rule `%.o: %.c` lists only the source and no headers. So how does Make know to
 rebuild `main.o` when `metrics.h` changes? You could add the headers back by hand, but the
-compiler already knows exactly which headers a file included. The flag **-MMD** tells GCC to
-write them, during the normal compile, into a `.d` file next to the object:
+compiler already knows exactly which headers a file included. The flag `-MMD` tells GCC to
+write them, during the normal compile, into a `.d` file next to the object. It leaves out
+system headers such as `<stdio.h>`, which `-MD` would include:
 
 ```makefile
 CFLAGS = -std=c23 -Wall -Wextra -MMD -MP
@@ -77,22 +78,22 @@ main.o: main.c metrics.h
 metrics.h:
 ```
 
-That first line is exactly the prerequisite list you wrote by hand last lesson, except the
-compiler found it. The second line, an empty rule for `metrics.h`, comes from **-MP**: it
-lets the build survive a header you delete, instead of failing with "no rule to make target
-`metrics.h`." To make Make read these files, include them:
+That first line is exactly the prerequisite list you wrote by hand last lesson, except that
+the compiler found it. The second line, an empty rule for `metrics.h`, comes from `-MP`. It
+keeps the build working after you delete a header, instead of failing with "No rule to make
+target 'metrics.h'". To make Make read these files, include them:
 
 ```makefile
 -include $(OBJ:.o=.d)
 ```
 
-`$(OBJ:.o=.d)` is a **substitution reference**: it takes the object list and swaps each
-`.o` for `.d`, giving the dependency files. The leading `-` on `-include` means "include
-these if they exist, and say nothing if they do not," which is right on the first build,
-before any `.d` has been written.
+`$(OBJ:.o=.d)` is a *substitution reference*. It takes the object list and swaps each `.o`
+for `.d`, giving the dependency files. The leading `-` on `-include` means include these if
+they exist and say nothing if they do not, which is right on the first build, before any
+`.d` has been written.
 
-Here is the whole Makefile, shorter than the per-file version and with no header
-prerequisites typed by hand:
+Here is the whole `Makefile`, shorter than the version with a rule per file and with no
+header prerequisites typed by hand:
 
 ```makefile
 CC = gcc
@@ -126,15 +127,16 @@ gcc -std=c23 -Wall -Wextra -MMD -MP -c metrics.c -o metrics.o
 gcc main.o metrics.o -o app
 ```
 
-The header dependency is live, and you never wrote it. This is the standard way a C Makefile
-tracks headers: the compiler is the only thing that truly knows what a file includes, so you
-let it tell Make.
+The header dependency works, and you never wrote it. This is the standard way a C Makefile
+tracks headers. The compiler is the one thing that really knows what a file includes, so
+you let it tell Make.
 
 ## Build in parallel
 
-Compiling `main.c` and `metrics.c` are independent: neither needs the other's output, so they
-can run at the same time. The flag **-jN** lets Make run up to `N` recipes at once, as long
-as their dependencies allow it. Clean out the objects and build four-wide:
+Compiling `main.c` and compiling `metrics.c` are independent, because neither needs the
+other's output, so they can run at the same time. The flag `-jN` lets Make run up to `N`
+recipes at once, as long as their dependencies allow it. Clean out the objects and build
+four at a time:
 
 ```console
 $ make clean
@@ -145,27 +147,28 @@ gcc -std=c23 -Wall -Wextra -MMD -MP -c metrics.c -o metrics.o
 gcc main.o metrics.o -o app
 ```
 
-The two compiles ran together, then the link waited for both, because `app` depends on both
-objects. Make still obeys the prerequisite graph; `-j` only lets it work on independent parts
-at once. On a project with many sources and a multi-core machine, `make -j$(nproc)` is often
-several times faster than a serial build, for free, because the dependency graph already says
-what may overlap. The one rule is that a correct parallel build needs correct prerequisites:
-if two recipes secretly share a file you did not declare, `-j` can run them in the wrong order
-and the bug appears only sometimes.
+The two compiles ran together, and their lines can print in either order. Then the link
+waited for both, because `app` depends on both objects. Make still obeys the graph of
+prerequisites, and `-j` only lets it work on independent parts at once. On a project with
+many sources and a machine with several cores, `make -j$(nproc)` is often several times
+faster than a serial build, with no change to the Makefile, because the dependency graph
+already says what may overlap. The one rule is that a correct parallel build needs correct
+prerequisites. If two recipes share a file you did not declare, `-j` can run them in the
+wrong order, and the bug appears only sometimes.
 
 ```quiz
 id: automatic-vars
 question: "In the rule `%.o: %.c` with recipe `$(CC) $(CFLAGS) -c $< -o $@`, building `metrics.o`, what are `$<` and `$@`?"
 options:
-  - text: "`$<` is `metrics.c` (the first prerequisite) and `$@` is `metrics.o` (the target)."
+  - text: "`$<` is `metrics.c`, the first prerequisite, and `$@` is `metrics.o`, the target."
     correct: true
     why: "`$<` is the first prerequisite and `$@` is the target of the rule being fired."
   - text: "`$<` is `metrics.o` and `$@` is `metrics.c`."
-    why: "It is the other way round: `$@` is the target, `$<` the first prerequisite."
+    why: "It is the other way round. `$@` is the target, and `$<` is the first prerequisite."
   - text: "`$<` is every prerequisite and `$@` is the first one."
-    why: "`$^` is every prerequisite; `$<` is only the first."
+    why: "`$^` is every prerequisite, and `$<` is only the first."
   - text: "Both expand to the stem `metrics`, without an extension."
-    why: "The stem is `$*`; `$<` and `$@` are full filenames with extensions."
+    why: "The stem is `$*`, and `$<` and `$@` are full filenames with extensions."
 explain: "`$@` names the target to write and `$<` names the source to compile, so one rule serves every object."
 ```
 
@@ -182,7 +185,7 @@ options:
     why: "-MP writes an empty rule for each header exactly so a changed or deleted header does not break the build."
   - text: "Only `metrics.c` is recompiled, never `main.c`."
     why: "Both files include `metrics.h`, so both `.d` files list it and both objects rebuild."
-explain: "The compiler records each file's headers in a `.d`; including those files gives Make the header dependencies automatically."
+explain: "The compiler records each file's headers in a `.d`, and including those files gives Make the header dependencies automatically."
 ```
 
 ## Write the short Makefile
@@ -192,10 +195,10 @@ id: pattern-makefile
 title: A pattern rule with generated header dependencies
 goal: |
   In `~/lab/build-systems/make-in-depth`, the three source files are written. Write a
-  Makefile that builds `app` with:
+  Makefile that builds `app` with the following.
 
-  - one pattern rule `%.o: %.c` using the automatic variables `$<` and `$@`,
-  - `-MMD -MP` in `CFLAGS` and an `-include` of the generated `.d` files, so editing a
+  - One pattern rule `%.o: %.c` using the automatic variables `$<` and `$@`.
+  - `-MMD -MP` in `CFLAGS` and an `-include` of the generated `.d` files, so that editing a
     header rebuilds the objects that include it.
 
   Running `make` then `./app` must print exactly:
@@ -205,10 +208,11 @@ goal: |
   max 45
   ```
 
-  One check builds and runs the program; the other edits `metrics.h` and confirms both
-  objects recompile, which only works if the header dependencies are generated and included.
+  One check builds and runs the program, and the other edits `metrics.h` and confirms that
+  both objects recompile, which works only if the header dependencies are generated and
+  included.
 hints:
-  - "Put `-MMD -MP` in `CFLAGS`; the compiler then writes a `.d` beside each `.o`."
+  - "Put `-MMD -MP` in `CFLAGS`, and the compiler then writes a `.d` beside each `.o`."
   - "Read the dependency files back with `-include $(OBJ:.o=.d)` on its own line."
   - "The pattern recipe is `$(CC) $(CFLAGS) -c $< -o $@`, with a leading tab."
 folder: /home/learner/lab/build-systems/make-in-depth
@@ -265,9 +269,9 @@ $ make
 make: 'app' is up to date.
 ```
 
-The build is "up to date" and wrong: `app` still holds objects compiled against the old
+The build is up to date and wrong. `app` still holds objects compiled against the old
 header, and the next run may crash or print garbage. Nothing warns you, because from Make's
-view every prerequisite is current. This is exactly the hole `-MMD` closes, and why
-generated dependencies, not hand-typed ones, are the norm. If a build ever behaves as though
-an edit did not take, suspect a missing dependency before you suspect your code.
+point of view every prerequisite is current. This is exactly the gap `-MMD` closes, and why
+generated dependencies, not typed ones, are the norm. If a build ever behaves as though an
+edit did not take effect, suspect a missing dependency before you suspect your code.
 ````
