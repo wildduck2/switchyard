@@ -435,7 +435,7 @@ modules:
       - { id: data-layout, title: "Data layout for caches", objective: "Compare array-of-structs and struct-of-arrays by cache behavior and counts." }
       - { id: branches-and-inlining, title: "Branches and inlining", objective: "See the cost of a mispredicted branch and the effect of inlining." }
       - { id: lto-and-pgo, title: "LTO and PGO", objective: "Build with link-time optimization and profile-guided optimization and measure the change." }
-      - { id: vectorization, title: "Autovectorization and SIMD", objective: "Get the compiler to vectorize a loop, and write intrinsics when it will not." }
+      - { id: vectorization, title: "Autovectorization and SIMD", objective: "Get the compiler to vectorize a loop, and write the lanes yourself when it will not." }
       - { id: profiling, title: "Profiling", objective: "Profile a program with callgrind, and see where perf fits (shown in the Linux VM)." }
   - id: atomics-and-lock-free
     part: The machine underneath
