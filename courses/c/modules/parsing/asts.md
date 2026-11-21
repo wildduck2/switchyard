@@ -25,7 +25,7 @@ The calculators so far computed the answer while they parsed, and threw the stru
 works for arithmetic and fails the moment you want to do anything else with the input: print it
 back, check it before running it, run it twice with different values, optimise it. For those you
 keep the structure, as a tree. `2 + 3 * 4` becomes a `+` node whose children are `2` and a `*`
-node. That tree is the **abstract syntax tree**, the **AST**: abstract because it drops what
+node. That tree is the *abstract syntax tree*, the *AST*: abstract because it drops what
 does not matter (spaces, parentheses, the exact spelling) and keeps what does.
 
 ```text
@@ -44,7 +44,7 @@ links the two. What is new is what a node is, where it lives, and how you walk i
 
 An expression is one of a few shapes: a number, a unary operation, a binary operation. Each
 shape holds different data, but a tree needs one node type so a child pointer can point at any
-of them. C's answer is a **tagged union**: a struct that holds a **tag** (an enum saying which
+of them. C's answer is a *tagged union*: a struct that holds a *tag* (an enum saying which
 shape this is) and a `union` of the per-shape data. A union overlays its members in the same
 bytes, so the node is as large as its biggest member, not the sum.
 
@@ -65,7 +65,7 @@ struct node {
 ```
 
 The union has no name, so its members are reached directly: `n->num`, `n->binary.lhs`. That is
-an **anonymous union**, standard since C11. The tag is what makes the union safe. C will let you
+an *anonymous union*, standard since C11. The tag is what makes the union safe. C will let you
 read any member at any time, and what you get is the bytes reinterpreted, so the discipline is
 yours: only read the member the tag says is live. Every node also keeps the `line` and `col` of
 its token, so a later check can say where an error is.
@@ -99,11 +99,11 @@ The macro expands to `arena_alloc(&a, sizeof(node), alignof(node))`, so the type
 and the size and alignment cannot disagree with it. Three properties follow, and each removes a
 whole class of work.
 
-- **Building a node costs a pointer bump**, not a `malloc`. A parse that makes ten thousand
+- *Building a node costs a pointer bump*, not a `malloc`. A parse that makes ten thousand
   nodes makes ten thousand bumps and, at most, a couple of real allocations.
-- **Nothing is freed node by node.** There is no recursive `free_tree`, no order to get right,
+- *Nothing is freed node by node.* There is no recursive `free_tree`, no order to get right,
   no double free. `arena_free(&a)` releases the lot.
-- **A syntax error needs no cleanup.** When the parser finds an error halfway through a tree it
+- *A syntax error needs no cleanup.* When the parser finds an error halfway through a tree it
   just returns `nullptr` and lets the caller drop the arena. With individual `malloc`s every
   half-built subtree would need its own cleanup path.
 
@@ -153,7 +153,7 @@ double ast_eval(const node *n) {
 }
 ```
 
-Printing as an **s-expression** (an operator followed by its operands, in parentheses) shows
+Printing as an *s-expression* (an operator followed by its operands, in parentheses) shows
 the tree's shape unambiguously, which makes it the standard way to test a parser:
 
 ```c
@@ -208,9 +208,9 @@ options:
   - text: "Walk the partial tree and `free` each node."
     why: "The nodes were never allocated with malloc, so calling free on them is undefined behaviour."
   - text: "Nothing: nodes are freed when the parse function returns."
-    why: "Arena memory lives until `arena_free`, not until a function returns; skipping it leaks the blocks."
+    why: "Arena memory lives until `arena_free`, not until a function returns. Skipping it leaks the blocks."
   - text: "Call `free` on the arena's `head` pointer only."
-    why: "That frees one block and leaks the rest of the chain; `arena_free` walks them all."
+    why: "That frees one block and leaks the rest of the chain. `arena_free` walks them all."
 explain: "The arena owns the memory, not the nodes. One `arena_free` returns every block, whether the tree was finished or abandoned halfway."
 ```
 
@@ -222,9 +222,9 @@ options:
     correct: true
     why: "Reading a union member the tag does not say is live gives the stored bytes read as that type, with no check."
   - text: "It prints 2, the value of the first number in the expression."
-    why: "Nothing in a union links the members; `num` overlays the start of the binary node's fields, not its first operand."
+    why: "Nothing in a union links the members. `num` overlays the start of the binary node's fields, not its first operand."
   - text: "It is a compile error: `num` is not a member of a `NODE_BINARY`."
-    why: "The union has all three members, and the compiler cannot know the tag's value; it compiles."
+    why: "The union has all three members, and the compiler cannot know the tag's value, and it compiles."
   - text: "It prints 0, because the arena zeroes memory."
     why: "The node's fields were set after the arena zeroed it, so those bytes hold an operator and a pointer."
 explain: "A union overlays its members. The tag is a convention the program keeps, not something C checks, so reading the wrong member reads real bytes as the wrong type."
@@ -377,7 +377,7 @@ solution: |
 ```
 
 ````mistakes
-**Using the tree after the arena is gone.** Every node is a slice of the arena's blocks, so
+Using the tree after the arena is gone. Every node is a slice of the arena's blocks, so
 `arena_free` invalidates the root and everything under it. Evaluating after the free is a
 use-after-free, and the sanitizer names the block:
 
@@ -395,7 +395,7 @@ READ of size 4 at 0x7d970ffe01b8 thread T0
 so anything computed from the tree and wanted later (a number, a printed string) must be copied
 out before the free.
 
-**Reading the wrong union member.** Nothing stops `root->num` on a binary node. It compiles
+Reading the wrong union member. Nothing stops `root->num` on a binary node. It compiles
 without a warning and prints bytes of a pointer as if they were a double:
 
 ```console

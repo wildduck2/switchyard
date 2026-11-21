@@ -26,7 +26,7 @@ where. That is fine for a calculator and unusable for anything a person writes a
 GCC on a file with five mistakes and it tells you about all five, each with a file, a line and a
 column; a parser that stops at the first one makes you fix, recompile, and discover the next.
 Producing that behaviour takes two things: an error that carries a position and a reason, and a
-way to **recover**, to put the parser back into a state where it can read on and find the next
+way to *recover*, to put the parser back into a state where it can read on and find the next
 real mistake rather than inventing false ones.
 
 ## What an error says
@@ -110,9 +110,9 @@ one. That matters for the next step, which needs to know exactly where the parse
 
 After a failure the parser is lost. It is in the middle of some rule with some token it did not
 expect, and starting over from the current token would very likely produce another error that is
-only a consequence of the first. Those are **cascading errors**, and they bury the real mistake.
+only a consequence of the first. Those are *cascading errors*, and they bury the real mistake.
 
-The simplest cure is **panic mode**: skip tokens until you reach a point where a new statement
+The simplest cure is *panic mode*: skip tokens until you reach a point where a new statement
 can begin, and resume there. In this language every statement ends in `;`, so the safe place is
 just after the next one:
 
@@ -194,14 +194,14 @@ parser that hangs on bad input is worse than one that stops.
 id: cascade-cause
 question: "After a syntax error in the middle of a statement, the parser reports two more errors on the same statement that are not real mistakes. What is this called, and what prevents it?"
 options:
-  - text: "Cascading errors; skipping tokens to a synchronization point such as the next `;` before parsing again"
+  - text: "Cascading errors. Skipping tokens to a synchronization point such as the next `;` before parsing again"
     correct: true
-    why: "The later errors are consequences of the parser being lost mid-rule; resuming at a statement boundary removes them."
-  - text: "Stack unwinding; calling `longjmp` to the top of the program"
+    why: "The later errors are consequences of the parser being lost mid-rule. Resuming at a statement boundary removes them."
+  - text: "Stack unwinding. Calling `longjmp` to the top of the program"
     why: "Unwinding is a way to leave the rule, but the parser still has to skip to a clean position."
-  - text: "Backtracking; restarting the rule from its first token"
+  - text: "Backtracking. Restarting the rule from its first token"
     why: "Restarting at the same token would fail the same way, and in this parser would loop."
-  - text: "Memory corruption; the sanitizer would flag it"
+  - text: "Memory corruption, and the sanitizer would flag it"
     why: "These are logic errors in the parser's position, not memory errors."
 explain: "A lost parser invents errors that are only consequences of the first. Panic mode skips to a point where a new statement can start, which is just after the next `;` here."
 ```
@@ -473,7 +473,7 @@ solution: |
 ```
 
 ````mistakes
-**Recording errors with no limit.** The diagnostic list is a fixed array. A parser that appends
+Recording errors with no limit. The diagnostic list is a fixed array. A parser that appends
 a diagnostic for every error without checking the count writes past the end of the array on the
 seventeenth. Remove the `if (p->diags->count == MAX_DIAGS) return;` line, feed it twenty broken
 statements, and the AddressSanitizer reports it:
@@ -493,7 +493,7 @@ The array lives on the caller's stack, so this is a `stack-buffer-overflow`, the
 led to it. Bad input is exactly the input a parser exists for, so every fixed-size buffer in it
 needs its bound checked where it is filled.
 
-**Reporting at every level.** If `parse_atom` reports an error and then `parse_expr`, which
+Reporting at every level. If `parse_atom` reports an error and then `parse_expr`, which
 called it, reports "expected an expression" again because it got `nullptr` back, one mistake
 becomes several lines. The convention that fixes it is the one above: report where the problem
 is found, and pass `nullptr` up silently.

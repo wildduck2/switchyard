@@ -21,16 +21,16 @@ resources:
     note: The technique's history and the left-recursion limitation, with a short worked example.
 ---
 
-A lexer gives you tokens; a **parser** gives them structure. `2 + 3 * 4` is five tokens in a
+A lexer gives you tokens; a *parser* gives them structure. `2 + 3 * 4` is five tokens in a
 row, but it means `2 + (3 * 4)`, and the grammar of the language is what says so. The oldest
 way to turn a grammar into a program, and still the way many real compilers and config readers
-are written, is **recursive descent**: one function per grammar rule, each function calling the
+are written, is *recursive descent*: one function per grammar rule, each function calling the
 functions for the rules it contains. There is no table and no generator, just C functions that
 look like the grammar. This lesson builds a calculator on the lexer from the last one.
 
 ## A grammar is a set of rules
 
-A grammar says what a valid input looks like. Each **rule** names a piece of the language and
+A grammar says what a valid input looks like. Each *rule* names a piece of the language and
 says what it is made of. Here is arithmetic, written in a notation where `{ ... }` means "zero
 or more times" and `|` means "or":
 
@@ -49,8 +49,8 @@ thing from the top, because `atom` calls `expr`.
 
 ## One function per rule
 
-Each rule becomes a function that **consumes** the tokens of its rule and returns the value.
-The parser keeps one token of **lookahead**: the token it is looking at but has not consumed.
+Each rule becomes a function that *consumes* the tokens of its rule and returns the value.
+The parser keeps one token of *lookahead*: the token it is looking at but has not consumed.
 Looking at that one token is enough to choose between alternatives.
 
 ```c
@@ -129,7 +129,7 @@ static double parse_term(parser *p) {
 ```
 
 The accumulator `v` is folded left to right: after each operator the running result becomes the
-left operand of the next. That makes the operators **left-associative**, which is what you
+left operand of the next. That makes the operators *left-associative*, which is what you
 expect: `10 - 4 - 3` is `(10 - 4) - 3`, which is 3, not `10 - (4 - 3)`, which is 9. `expr` is
 the same function with `+` and `-` and `parse_term` as its operand. The entry point parses one
 expression and then insists the input is finished, so `1 2` is an error and not `1`:
@@ -180,7 +180,7 @@ expr = expr "+" term | term
 
 "An expression is an expression, a plus, and a term." As a function, the first thing `parse_expr`
 has to do is parse an `expr`, so its first action is to call itself with no input consumed in
-between. That is **left recursion**, and it never terminates:
+between. That is *left recursion*, and it never terminates:
 
 ```c
 static double parse_expr(parser *p) {
@@ -210,7 +210,7 @@ options:
   - text: "It never terminates, because it is left recursive"
     why: The recursion is on the right, after a token has been consumed, so it terminates.
   - text: "A syntax error, because `-` appears twice"
-    why: The grammar allows any number of operators; the parse succeeds with the wrong grouping.
+    why: The grammar allows any number of operators, and the parse succeeds with the wrong grouping.
 explain: "Recursing on the right-hand side after the operator makes the operators right-associative: `4 - 3` is evaluated first. Folding in a `while` loop is what gives 10 - 4 - 3 = 3."
 ```
 
@@ -222,11 +222,11 @@ options:
     correct: true
     why: The first statement calls the function again, so no path returns before recursing.
   - text: "-Wreturn-type: control reaches the end of a non-void function"
-    why: The function does return a value on its last line; the problem is that it is never reached.
+    why: The function does return a value on its last line, and the problem is that it is never reached.
   - text: "-Wunused-variable: `v` is never used"
-    why: "`v` is used and returned; the warning is about the recursion."
+    why: "`v` is used and returned, and the warning is about the recursion."
   - text: "-Wuninitialized: `v` is used before it is set"
-    why: "`v` is set from the call; the call just never finishes."
+    why: "`v` is set from the call, and the call just never finishes."
 explain: "-Winfinite-recursion is in -Wall for both compilers. It spots a function whose every path calls itself, which is what a left-recursive rule becomes."
 ```
 
@@ -403,7 +403,7 @@ solution: |
 ```
 
 ````mistakes
-**Writing the rule with recursion on the left.** The grammar `expr = expr "+" term` translates
+Writing the rule with recursion on the left. The grammar `expr = expr "+" term` translates
 to a function that calls itself first. Compiled with the AddressSanitizer, running it does not
 hang: it runs out of stack, and the sanitizer says so.
 

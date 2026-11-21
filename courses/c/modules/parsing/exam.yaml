@@ -25,7 +25,7 @@ questions:
       - text: '1:5'
       - text: '2:3'
       - text: '1:4'
-    explain: 'The newline moves to line 2 and resets the column to 1; the space moves it to 2, where the `c` starts. Columns are 1-based and count bytes.'
+    explain: 'The newline moves to line 2 and resets the column to 1, and the space moves it to 2, where the `c` starts. Columns are 1-based and count bytes.'
 
   - id: e-ctype-char
     question: 'Why does the lexer in this module compare `c >= ''0'' && c <= ''9''` instead of calling `isdigit(c)` on a plain `char`?'
@@ -35,7 +35,7 @@ questions:
       - text: '`isdigit` is not part of the C standard library'
       - text: '`isdigit` allocates memory for its result'
       - text: 'The comparison is faster on every compiler'
-    explain: 'The `<ctype.h>` functions are only defined for `EOF` and values of `unsigned char`. A plain `char` holding a byte above 127 may be negative, so passing it is undefined; two comparisons have no such trap.'
+    explain: 'The `<ctype.h>` functions are only defined for `EOF` and values of `unsigned char`. A plain `char` holding a byte above 127 may be negative, so passing it is undefined. Two comparisons have no such trap.'
 
   - id: e-error-token
     question: 'The lexer returns a `TOK_ERROR` token for `@` and carries on instead of stopping. What does that allow?'
@@ -100,7 +100,7 @@ questions:
   - id: e-union-member
     question: 'A `node` tagged `NODE_BINARY` is read as `n->num`, the member for `NODE_NUM`. What happens?'
     options:
-      - text: 'It compiles and runs; the bytes of the binary node are read as a `double`, giving a meaningless value'
+      - text: 'It compiles and runs, and the bytes of the binary node are read as a `double`, giving a meaningless value'
         correct: true
       - text: 'The compiler rejects it'
       - text: 'The program aborts with a runtime error'
@@ -160,10 +160,10 @@ questions:
   - id: e-json-depth
     question: 'A JSON parser recurses once per `[`. What does it do with an input of a million `[` if it has no depth limit, and what is the fix?'
     options:
-      - text: 'It overflows the stack and crashes; count the nesting and fail past a limit such as 256'
+      - text: 'It overflows the stack and crashes. Count the nesting and fail past a limit such as 256'
         correct: true
-      - text: 'It runs out of heap memory; call `realloc` less often'
-      - text: 'It returns an empty array; nothing needs to change'
+      - text: 'It runs out of heap memory. Call `realloc` less often'
+      - text: 'It returns an empty array. Nothing needs to change'
       - text: 'It reports a syntax error automatically'
     explain: 'Each open bracket costs stack frames, and a few hundred kilobytes of input can exhaust the stack. A depth counter turns the crash into an ordinary "nesting too deep" error.'
 
@@ -221,7 +221,7 @@ questions:
     question: 'Compile `lexer.c parser.c main.c` into `prog` as C23 with `-Wall -Wextra`.'
     accept: ['gcc -std=c23 -Wall -Wextra lexer.c parser.c main.c -o prog', 'clang -std=c23 -Wall -Wextra lexer.c parser.c main.c -o prog']
     pattern: '^(gcc|cc|clang)(?=.* -std=c23)(?=.* -Wall)(?=.* -Wextra)(?=.* -o prog)(?=.* lexer\.c)(?=.* parser\.c)(?=.* main\.c)( \S+)+$'
-    explain: 'Either compiler takes the same flags; `-o prog` names the output.'
+    explain: 'Either compiler takes the same flags. `-o prog` names the output.'
 
 practical:
   tasks:
@@ -237,7 +237,7 @@ practical:
         `./prog "1 # note"`.
       hints:
         - "Comments are skipped the same way whitespace is, so the change belongs in `skip_space`."
-        - "Loop until the next byte is neither whitespace nor the start of a comment; consume comment bytes with `advance` so the position stays right."
+        - "Loop until the next byte is neither whitespace nor the start of a comment, and consume comment bytes with `advance` so the position stays right."
         - "Stop at `'\\n'` or `'\\0'`, not past them."
       folder: /home/learner/lab/parsing/exam/lexer-comments
       setup: |
@@ -440,7 +440,7 @@ practical:
 
         Build with `gcc -std=c23 -Wall -Wextra arena.c json.c json_string.c json_dump.c json_util.c main.c -lm -o prog`.
       hints:
-        - "`json_get` already finds a member by name; check its `kind` before reading `number`."
+        - "`json_get` already finds a member by name. Check its `kind` before reading `number`."
         - "`json_depth` recurses over `v->first` and each `->next`, keeping the largest child depth."
       folder: /home/learner/lab/parsing/exam/json-util
       setup: |
