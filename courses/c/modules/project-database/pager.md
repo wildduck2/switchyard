@@ -25,7 +25,7 @@ resources:
     note: "Why SQLite's default page size is 4096 and what the choice costs and buys."
 ---
 
-Lesson 1 left the database with a table in an array, and every row gone when the process exits. This lesson puts the rows in a file, and it does so the way every disk-based database does: by never thinking about the file as bytes. The **pager** is the layer that presents the file as an array of **pages**, fixed-size blocks numbered from 0, and everything above it (the tree, the log, the VM) reads and writes pages and nothing else.
+Lesson 1 left the database with a table in an array, and every row gone when the process exits. This lesson puts the rows in a file, and it does so the way every disk-based database does: by never thinking about the file as bytes. The *pager* is the layer that presents the file as an array of *pages*, fixed-size blocks numbered from 0, and everything above it (the tree, the log, the VM) reads and writes pages and nothing else.
 
 ## Why pages
 
@@ -81,9 +81,9 @@ int pager_close(pager *p);
 #endif
 ```
 
-`pager_get` hands you a pointer to the page's 512 bytes **in memory**. The first request for page `n` reads it from the file; later requests return the same pointer, which is the cache. This pager never evicts, so a pointer to a page stays valid until `pager_close`. That rule is deliberate and the tree code relies on it: a function can hold a pointer to a parent page while it allocates a child, and nothing moves. Real caches evict, and then every pointer comes with a pin and an unpin; the simplification costs memory, not correctness.
+`pager_get` hands you a pointer to the page's 512 bytes *in memory*. The first request for page `n` reads it from the file; later requests return the same pointer, which is the cache. This pager never evicts, so a pointer to a page stays valid until `pager_close`. That rule is deliberate and the tree code relies on it: a function can hold a pointer to a parent page while it allocates a child, and nothing moves. Real caches evict, and then every pointer comes with a pin and an unpin; the simplification costs memory, not correctness.
 
-`pager_get_w` is the same pointer, but it also records that the caller is about to change the page: the **dirty** flag. Closing writes only dirty pages. The split between reading and writing exists so that a `select` over a thousand pages never writes one byte back.
+`pager_get_w` is the same pointer, but it also records that the caller is about to change the page: the *dirty* flag. Closing writes only dirty pages. The split between reading and writing exists so that a `select` over a thousand pages never writes one byte back.
 
 `pager_alloc` extends the file by one page and returns its number. The new page is zeroed, in the cache, and dirty. It reaches the file only when the pager writes it, so allocating a hundred pages costs no I/O until close.
 
@@ -174,14 +174,14 @@ int pager_close(pager *p) {
 
 The decisions worth reading twice:
 
-- **`pread` and `pwrite`** take the offset as an argument. `lseek` followed by `read` moves a shared position in the descriptor, so two steps depend on nothing else running between them. A positional call is one step with no hidden state, which is why a database uses it.
-- **The size check in `pager_open`.** A file that is not a whole number of pages cannot have been written by this program, and reading it would produce a short page at the end. Refusing it at open is cheaper than finding out later.
-- **`calloc` for a new page.** A page is written to the file as it stands in memory, and an allocation that is not zeroed would write whatever the heap held into the database. The mistakes section below shows valgrind catching exactly that.
-- **`pager_close` returns an error.** `pwrite` and `fsync` can fail (disk full, I/O error), and a database that cannot tell its caller that the data did not reach the disk is lying. Every return value is checked; `rc` remembers a failure and the loop still frees everything.
+- *`pread` and `pwrite`* take the offset as an argument. `lseek` followed by `read` moves a shared position in the descriptor, so two steps depend on nothing else running between them. A positional call is one step with no hidden state, which is why a database uses it.
+- *The size check in `pager_open`.* A file that is not a whole number of pages cannot have been written by this program, and reading it would produce a short page at the end. Refusing it at open is cheaper than finding out later.
+- *`calloc` for a new page.* A page is written to the file as it stands in memory, and an allocation that is not zeroed would write whatever the heap held into the database. The mistakes section below shows valgrind catching exactly that.
+- *`pager_close` returns an error.* `pwrite` and `fsync` can fail (disk full, I/O error), and a database that cannot tell its caller that the data did not reach the disk is lying. Every return value is checked; `rc` remembers a failure and the loop still frees everything.
 
 ## The table on top of it
 
-The store from lesson 1 changes its insides now, not its interface. Page 0 becomes a **header page**: 8 bytes of magic text so the program can recognise its own file, the page size, and the number of rows. The rows follow from page 1, 12 to a page (`512 / 40` is 12, with 32 bytes left over), packed one after another in arrival order:
+The store from lesson 1 changes its insides now, not its interface. Page 0 becomes a *header page*: 8 bytes of magic text so the program can recognise its own file, the page size, and the number of rows. The rows follow from page 1, 12 to a page (`512 / 40` is 12, with 32 bytes left over), packed one after another in arrival order:
 
 ```text
 page 0   "tinydb00" | page size 512 | row count | ...unused...
@@ -280,7 +280,7 @@ options:
     why: "Rewriting an unchanged page wastes I/O and widens the window in which a crash can damage the file."
   - text: "Page 0 only, to update the header"
     why: "The header changes only when a row is inserted, and a select inserts nothing."
-explain: "The cache holds what was read; the dirty flags record what was changed. A select over thousands of pages writes nothing."
+explain: "The cache holds what was read. The dirty flags record what was changed. A select over thousands of pages writes nothing."
 ```
 
 ```quiz
@@ -310,7 +310,7 @@ goal: |
   full), and in `pager_close` write only the dirty pages with `pwrite`, `fsync`, close and free.
   The row store on top of it is already written.
 hints:
-  - "`pread(fd, buf, PAGE_SIZE, (off_t)n * PAGE_SIZE)` returns the bytes read; anything but `PAGE_SIZE` is a failed read."
+  - "`pread(fd, buf, PAGE_SIZE, (off_t)n * PAGE_SIZE)` returns the bytes read. Anything but `PAGE_SIZE` is a failed read."
   - "`pager_get` returns `nullptr` when `n >= p->npages`: a page that does not exist is not loaded, and `pager_alloc` is how pages come to exist."
   - "Free every cached page in `pager_close` even if a `pwrite` failed, and remember the failure in the return value."
 folder: /home/learner/lab/project-database/db

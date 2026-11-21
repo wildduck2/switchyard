@@ -62,7 +62,7 @@ $ od -A d -t x1z -N 112 real.db
 
 ## The header
 
-The first 100 bytes are the **database header**, and the first 16 of them are a magic string, `SQLite format 3` and a NUL. That is the first thing to check, because a program that opens any file it is given needs to know whether this is one of its own. Then fixed fields at documented offsets, of which this lesson reads six:
+The first 100 bytes are the *database header*, and the first 16 of them are a magic string, `SQLite format 3` and a NUL. That is the first thing to check, because a program that opens any file it is given needs to know whether this is one of its own. Then fixed fields at documented offsets, of which this lesson reads six:
 
 ```text
 offset  size  field
@@ -74,7 +74,7 @@ offset  size  field
     60     4  user version                                          00 00 00 00
 ```
 
-Look at the page size: `10 00`. Your own pages store 512 as `00 02 00 00`, least significant byte first. SQLite's integers are **big-endian**: the most significant byte first, so `10 00` is `0x1000`, 4096, and the same two bytes read the other way would be 16. Neither order is better. What matters is that the file format fixes one, and that the reader says which. C itself has no opinion about byte order, which is why the code reads one byte at a time and combines them with shifts:
+Look at the page size: `10 00`. Your own pages store 512 as `00 02 00 00`, least significant byte first. SQLite's integers are *big-endian*: the most significant byte first, so `10 00` is `0x1000`, 4096, and the same two bytes read the other way would be 16. Neither order is better. What matters is that the file format fixes one, and that the reader says which. C itself has no opinion about byte order, which is why the code reads one byte at a time and combines them with shifts:
 
 ```c
 static uint32_t be16(const uint8_t *p) { return (uint32_t)p[0] << 8 | p[1]; }
@@ -84,7 +84,7 @@ The page size is two bytes because it was chosen in 2004, and 65536 does not fit
 
 ## Page 1
 
-A SQLite database is a collection of **b-trees** in pages, and page 1 holds the first of them. Page 1 is special: its first 100 bytes are the database header, so its own page header starts at byte 100. It begins with a type byte, and the tree it describes is the one that lists everything in the database:
+A SQLite database is a collection of *b-trees* in pages, and page 1 holds the first of them. Page 1 is special: its first 100 bytes are the database header, so its own page header starts at byte 100. It begins with a type byte, and the tree it describes is the one that lists everything in the database:
 
 ```text
 offset 100   0d            page type: 0x0d table leaf, 0x05 table interior, 0x0a index leaf, 0x02 index interior
@@ -95,13 +95,13 @@ offset 100   0d            page type: 0x0d table leaf, 0x05 table interior, 0x0a
        108   0f a4  0f 4c  0f 02    the cell pointer array: one 2-byte offset per cell, in key order
 ```
 
-This is the tree your own pages build, in a different arrangement. Where your leaf has a header and then cells of fixed size packed from the front, a SQLite leaf has a header, an **array of pointers**, and cells of any length packed from the **back** of the page toward the front. Cells vary in size (a row can be a few bytes or a few kilobytes), so they cannot be found by multiplying an index, and the pointer array is the index. The free space is the gap between the end of the array and the start of the cells. The first pointer, `0fa4`, is a cell near the end of the page, because it was written first.
+This is the tree your own pages build, in a different arrangement. Where your leaf has a header and then cells of fixed size packed from the front, a SQLite leaf has a header, an *array of pointers*, and cells of any length packed from the *back* of the page toward the front. Cells vary in size (a row can be a few bytes or a few kilobytes), so they cannot be found by multiplying an index, and the pointer array is the index. The free space is the gap between the end of the array and the start of the cells. The first pointer, `0fa4`, is a cell near the end of the page, because it was written first.
 
-The tree on page 1 is a table called **`sqlite_master`**, with one row for every table, index and view in the file. Its columns are type, name, tbl_name, rootpage and sql. That is the catalog your project does without: SQLite stores its schema as a table inside the file, in the same format as the data, and the `rootpage` column is how it finds each tree. The `rootpage` of `users` is page 2. Reading `sqlite_master` is how you list a file's tables with nothing but pread.
+The tree on page 1 is a table called *`sqlite_master`*, with one row for every table, index and view in the file. Its columns are type, name, tbl_name, rootpage and sql. That is the catalog your project does without: SQLite stores its schema as a table inside the file, in the same format as the data, and the `rootpage` column is how it finds each tree. The `rootpage` of `users` is page 2. Reading `sqlite_master` is how you list a file's tables with nothing but pread.
 
 ## Varints and records
 
-A cell in a table leaf is three things in a row: the length of its payload, the row's key (called the `rowid`), and the payload, which is the row. The first two are **varints**, SQLite's variable-length integers: 1 to 9 bytes, big-endian, seven bits per byte, with the high bit of every byte but the last set to mean "more follow". Small numbers, which are most numbers, cost one byte:
+A cell in a table leaf is three things in a row: the length of its payload, the row's key (called the `rowid`), and the payload, which is the row. The first two are *varints*, SQLite's variable-length integers: 1 to 9 bytes, big-endian, seven bits per byte, with the high bit of every byte but the last set to mean "more follow". Small numbers, which are most numbers, cost one byte:
 
 ```text
 05              -> 5                      one byte, high bit clear
@@ -110,7 +110,7 @@ A cell in a table leaf is three things in a row: the length of its payload, the 
 ff ... (9 bytes) -> the ninth byte carries all 8 of its bits
 ```
 
-The payload is a **record**: a header and a body. The header begins with its own length (a varint), then one varint per column called a **serial type**, which says what kind of value the column holds and how many bytes it takes in the body:
+The payload is a *record*: a header and a body. The header begins with its own length (a varint), then one varint per column called a *serial type*, which says what kind of value the column holds and how many bytes it takes in the body:
 
 ```text
 serial type        meaning                    body bytes
@@ -335,10 +335,10 @@ error: cannot open missing.db
 
 Put the two files side by side and the same design shows up twice, as you would expect: pages as the unit, a B-tree of pages, a header page with the root, a catalog. The differences are all consequences of problems this project sidestepped by being small:
 
-- **Cell layout.** Fixed 40-byte rows pack from the front. Variable rows need the pointer array and the back-to-front content area, and with them come free blocks, fragmentation and defragmentation.
-- **Byte order and integers.** Little-endian fixed-width here, big-endian varints there: SQLite picked varints because most keys and lengths are small.
-- **Schema.** One hard-wired table here, a catalog table there.
-- **The log.** SQLite's WAL is the design of lessons 9 and 10: a header, frames of one page each with a commit mark in the last frame of a transaction, and a checkpoint. It adds a random salt to the header, so that frames from an earlier life of the log can never validate, which closes the hole the mistakes section of lesson 9 pointed at, and a shared index in memory so that readers can see committed frames before a checkpoint.
+- *Cell layout.* Fixed 40-byte rows pack from the front. Variable rows need the pointer array and the back-to-front content area, and with them come free blocks, fragmentation and defragmentation.
+- *Byte order and integers.* Little-endian fixed-width here, big-endian varints there: SQLite picked varints because most keys and lengths are small.
+- *Schema.* One hard-wired table here, a catalog table there.
+- *The log.* SQLite's WAL is the design of lessons 9 and 10: a header, frames of one page each with a commit mark in the last frame of a transaction, and a checkpoint. It adds a random salt to the header, so that frames from an earlier life of the log can never validate, which closes the hole the mistakes section of lesson 9 pointed at, and a shared index in memory so that readers can see committed frames before a checkpoint.
 
 None of this is magic, and all of it is bytes. You can now read the file that holds most of the world's local data.
 
@@ -403,9 +403,9 @@ goal: |
   `page 1: <kind>, <n> cells`, and for a table leaf prints one line per `sqlite_master` row:
   `<type> <name>: root page <n>`.
 hints:
-  - "A varint: `v = (v << 7) | (byte & 0x7f)` for each byte until one has the high bit clear; if eight bytes all have it set, the ninth contributes all 8 bits."
-  - "The page's b-tree header starts at byte 100 of page 1; for a leaf, the cell pointer array starts 8 bytes after it, and each pointer is a big-endian u16 offset from the start of the page."
-  - "In the record, the header size varint counts itself, so the body begins at `record start + header size`; the column sizes come from the serial types, in order."
+  - "A varint: `v = (v << 7) | (byte & 0x7f)` for each byte until one has the high bit clear. If eight bytes all have it set, the ninth contributes all 8 bits."
+  - "The page's b-tree header starts at byte 100 of page 1, and for a leaf, the cell pointer array starts 8 bytes after it, and each pointer is a big-endian u16 offset from the start of the page."
+  - "In the record, the header size varint counts itself, so the body begins at `record start + header size`, and the column sizes come from the serial types, in order."
 folder: /home/learner/lab/project-database/db
 setup: |
   @include shared/reading-sqlite.sh

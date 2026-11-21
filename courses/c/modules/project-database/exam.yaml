@@ -225,7 +225,7 @@ questions:
     explain: 'PRAGMA page_size reports the value stored at offset 16 of the file header.'
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished database with one dot-command left for you to write in `extra.c`; `db_meta` already hands every command it does not know to `extra_meta`.
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished database with one dot-command left for you to write in `extra.c`. `db_meta` already hands every command it does not know to `extra_meta`.
   tasks:
     - id: p-count
       title: Add .count
@@ -322,8 +322,8 @@ practical:
       goal: |
         In `~/lab/project-database/exam/header`, `extra.c` answers every command with an error. Implement `.header`: read page 0 of the database file with `pread`, bypassing the pager, and print four lines: `magic: ` and the 8 magic bytes, `page size: ` and the little-endian u32 at offset 8, `root page: ` and the u32 at offset 12, and `pages: ` and the file size divided by `PAGE_SIZE`. The file's path is in the global `db_path`. If the page cannot be read, print `error: cannot read the header page`.
       hints:
-        - "`extern const char *db_path;` names the file; `open`, `fstat` and `pread(fd, h, PAGE_SIZE, 0)` read it without touching the pager's cache."
-        - "`get_u32(h + 8)` and `get_u32(h + 12)` from `bytes.h` read the little-endian fields; `%.8s` prints the 8 magic bytes, which are not NUL-terminated."
+        - "`extern const char *db_path;` names the file. `open`, `fstat` and `pread(fd, h, PAGE_SIZE, 0)` read it without touching the pager's cache."
+        - "`get_u32(h + 8)` and `get_u32(h + 12)` from `bytes.h` read the little-endian fields. `%.8s` prints the 8 magic bytes, which are not NUL-terminated."
         - "Changes reach the file only when the database closes or checkpoints, so the file is whole after a clean `.exit`."
       folder: /home/learner/lab/project-database/exam/header
       setup: |

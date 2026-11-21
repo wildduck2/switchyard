@@ -25,7 +25,7 @@ resources:
 
 Lesson 4 left the tree able to grow only until its root held three keys. Past 30 sequential rows the store said `table full`, not because the file was full but because the root, an internal node, had no way to split. This lesson writes that: an internal node that splits, hands the news to its own parent, and so on up to the root.
 
-That makes the B+tree's central trick complete. Nodes split from the bottom, a split can ripple upward through any number of full ancestors, and the only way the tree gets taller is the root splitting. Because height changes only at the top, every leaf stays exactly the same distance from the root, whatever order the rows arrive in. That is the property the name means: the tree is **balanced**, so every lookup costs the same number of page reads.
+That makes the B+tree's central trick complete. Nodes split from the bottom, a split can ripple upward through any number of full ancestors, and the only way the tree gets taller is the root splitting. Because height changes only at the top, every leaf stays exactly the same distance from the root, whatever order the rows arrive in. That is the property the name means: the tree is *balanced*, so every lookup costs the same number of page reads.
 
 ## Splitting an internal node
 
@@ -45,7 +45,7 @@ five children do not fit in a node that holds four: split the five into 3 and 2
    right node  (new page)                 L4 L5        key  24        right pointer L5
 ```
 
-Look at what happened to the keys. The old node had four candidate keys, 6 12 18 24, one per child except the last. After the split the left node keeps 6 and 12, and the right node keeps 24. The **18** is not in either of them: the left node's last child, L3, became its right-most pointer, and a right-most pointer has no key. Its maximum, 18, is what the left node's own parent needs, because to that parent the left node is just a child whose largest key is 18. The key moved up one level.
+Look at what happened to the keys. The old node had four candidate keys, 6 12 18 24, one per child except the last. After the split the left node keeps 6 and 12, and the right node keeps 24. The *18* is not in either of them: the left node's last child, L3, became its right-most pointer, and a right-most pointer has no key. Its maximum, 18, is what the left node's own parent needs, because to that parent the left node is just a child whose largest key is 18. The key moved up one level.
 
 So the split of any node, leaf or internal, ends the same way: the parent gets a new child, the right half, immediately after the left half, and the left half's key changes to its new maximum. That uniform step is `tree_add_split`, which you wrote in lesson 4, and it makes the algorithm recursive without a single recursive-looking function:
 
@@ -217,7 +217,7 @@ question: "Rows arrive in a random order and the tree splits many times. Which s
 options:
   - text: "All leaves are at the same depth, because the height grows only when the root splits"
     correct: true
-    why: "Splits happen at a node and spread upward; the root is the only node with no parent to take the new half, so only a root split adds a level, to every path at once."
+    why: "Splits happen at a node and spread upward, and the root is the only node with no parent to take the new half, so only a root split adds a level, to every path at once."
   - text: "Leaves are at different depths, deeper where more rows were inserted"
     why: "That is a binary search tree without balancing. A B+tree adds height only at the top, so every path stays the same length."
   - text: "The tree is balanced only if rows arrive in ascending order"
@@ -240,7 +240,7 @@ goal: |
 hints:
   - "`fill(p, ch, mx, keep)` rewrites the old page with the first `keep` children, and `fill(q, ch + keep, mx + keep, m - keep)` writes the new page."
   - "`internal_init(q, false)` then `node_set_parent(q, node_parent(p))` before calling `tree_add_split(s, parent, qno)`."
-  - "After the split, child `ch[i]` belongs to `parent` if `i < keep` and to `qno` otherwise; set its parent field with `pager_get_w`."
+  - "After the split, child `ch[i]` belongs to `parent` if `i < keep` and to `qno` otherwise. Set its parent field with `pager_get_w`."
 folder: /home/learner/lab/project-database/db
 setup: |
   @include shared/btree-internal.sh
