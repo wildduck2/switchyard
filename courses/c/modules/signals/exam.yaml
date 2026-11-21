@@ -22,7 +22,7 @@ questions:
   - id: e-dispositions
     question: What are the three dispositions a signal can have?
     options:
-      - text: Run its default action, be ignored (SIG_IGN), or run a handler.
+      - text: Run its default action, be ignored with SIG_IGN, or run a handler.
         correct: true
       - Blocked, pending, or delivered.
       - Caught, thrown, or rethrown.
@@ -32,7 +32,7 @@ questions:
   - id: e-default-quit
     question: "A program installs no handler and calls `raise(SIGQUIT)`, whose default action is `Core`. What happens?"
     options:
-      - text: The process terminates and dumps core; the line after the raise does not run.
+      - text: The process terminates and dumps core, and the line after the raise does not run.
         correct: true
       - The raise returns and execution continues at the next line.
       - Nothing, because SIGQUIT is ignored by default.
@@ -47,7 +47,7 @@ questions:
       - SIGINT and SIGTERM.
       - SIGSEGV and SIGABRT.
       - SIGUSR1 and SIGUSR2.
-    explain: SIGKILL and SIGSTOP always run their default action so there is always a way to kill or stop a process; the rest can be handled or ignored.
+    explain: SIGKILL and SIGSTOP always run their default action so there is always a way to kill or stop a process. The rest can be handled or ignored.
 
   - id: e-handler-sig
     question: What is the required signature of a `sa_handler` signal handler?
@@ -57,7 +57,7 @@ questions:
       - "`int handler(void)`: returns a status code."
       - "`void handler(void)`: takes no arguments."
       - "`void handler(int sig, void *data)`: takes the signal and a data pointer."
-    explain: "`sa_handler` is a `void (*)(int)`. The kernel always passes the signal number, so one handler can serve several signals and switch on it. (`SA_SIGINFO` uses a different, three-argument form.)"
+    explain: "`sa_handler` is a `void (*)(int)`. The kernel always passes the signal number, so one handler can serve several signals and switch on it. `SA_SIGINFO` uses a different, three-argument form."
 
   - id: e-sa-mask
     question: What does the `sa_mask` field of a `struct sigaction` do?
@@ -67,7 +67,7 @@ questions:
       - Selects which signal the handler is installed for.
       - Sets the exit status used if the signal terminates the process.
       - Chooses between SIG_IGN and SIG_DFL.
-    explain: "`sa_mask` is a signal set blocked for the duration of the handler. The handled signal is always blocked automatically; `sa_mask` adds others that would corrupt it."
+    explain: "`sa_mask` is a signal set blocked for the duration of the handler. The handled signal is always blocked automatically, and `sa_mask` adds others that would corrupt it."
 
   - id: e-sa-restart
     question: "A handler is installed with `sa_flags = 0`. A signal arrives while the process blocks in `read`, and the handler returns. What does `read` do?"
@@ -87,7 +87,7 @@ questions:
       - "`write` is faster, which handlers require."
       - "`printf` needs a FILE* that handlers lack."
       - The compiler forbids printf inside a handler.
-    explain: "`write` is on the async-signal-safe list; `printf` takes the stdio lock and buffer that reentrancy breaks. The main line, not the handler, should call printf."
+    explain: "`write` is on the async-signal-safe list, and `printf` takes the stdio lock and buffer that reentrancy breaks. The main line, not the handler, should call printf."
 
   - id: e-volatile
     question: "A non-`volatile` global `int done` is set by a handler, and `main` loops `while (!done) {}`. Built with `-O2`, it never exits. Why?"
@@ -107,7 +107,7 @@ questions:
       - "`sig_atomic_t` is always 64 bits wide for large counts."
       - It makes the variable thread-safe across CPUs.
       - It is required by the compiler for any global.
-    explain: "`sig_atomic_t` promises an indivisible access, which a plain `int` does not guarantee. `volatile` handles visibility; `sig_atomic_t` handles atomicity."
+    explain: "`sig_atomic_t` promises an indivisible access, which a plain `int` does not guarantee. `volatile` handles visibility, and `sig_atomic_t` handles atomicity."
 
   - id: e-blocked-vs-ignored
     question: A signal is blocked by the process mask and then raised. What becomes of it?
@@ -117,7 +117,7 @@ questions:
       - It is discarded, like SIG_IGN.
       - It is delivered at once, because raise bypasses the mask.
       - The process is terminated for raising a blocked signal.
-    explain: Blocking defers delivery; the signal waits as pending until the mask clears. Ignoring, by contrast, drops it entirely.
+    explain: Blocking defers delivery, and the signal waits as pending until it is unblocked. Ignoring, by contrast, drops it entirely.
 
   - id: e-no-queue
     question: "A program blocks `SIGUSR1`, calls `raise(SIGUSR1)` three times, then unblocks. How many times does its handler run?"
@@ -142,17 +142,17 @@ questions:
   - id: e-wnohang-loop
     question: Why does a SIGCHLD handler reap with `waitpid(..., WNOHANG)` in a loop?
     options:
-      - text: SIGCHLD does not queue, so one delivery can mean several finished children; the loop reaps them all and stops when none are left.
+      - text: SIGCHLD does not queue, so one delivery can mean several finished children, and the loop reaps them all and stops when none are left.
         correct: true
       - "`WNOHANG` makes waitpid faster."
       - Without the loop, waitpid blocks the handler forever.
       - The loop is needed only when children exit with different statuses.
-    explain: Coalesced SIGCHLD deliveries mean one handler run may stand for many dead children. The WNOHANG loop drains every waiting child; WNOHANG returns 0 when none remain, ending the loop.
+    explain: Coalesced SIGCHLD deliveries mean one handler run may stand for many dead children. The WNOHANG loop drains every waiting child, and the loop ends when waitpid stops returning a PID.
 
   - id: e-errno-save
     question: Why does a SIGCHLD handler save and restore `errno` around its `waitpid` loop?
     options:
-      - text: The handler can interrupt the main line between a call and its errno check; waitpid would otherwise overwrite that errno.
+      - text: The handler can interrupt the main line between a call and its errno check, and waitpid would otherwise overwrite that errno.
         correct: true
       - "`errno` is undefined inside a handler unless saved."
       - Saving errno makes waitpid async-signal-safe.
@@ -162,7 +162,7 @@ questions:
   - id: e-selfpipe
     question: In the self-pipe trick, what does the signal handler do?
     options:
-      - text: Writes one byte to the pipe; the main event loop reads it and does the real work.
+      - text: Writes one byte to the pipe, and the main event loop reads it and does the real work.
         correct: true
       - Calls printf to report the signal directly.
       - Closes the pipe to wake the event loop.
@@ -176,12 +176,12 @@ questions:
         correct: true
       - Install a handler for them first.
       - Set the signalfd to non-blocking mode.
-      - Nothing; signalfd blocks them automatically.
-    explain: "`signalfd` reads signals that are blocked and therefore pending. Unblocked signals are delivered normally (for SIGINT, terminating the process), and the descriptor never becomes readable."
+      - Nothing, because signalfd blocks them automatically.
+    explain: "`signalfd` reads signals that are blocked and therefore pending. Unblocked signals are delivered normally, which for SIGINT terminates the process, and the descriptor never becomes readable."
 
   - id: e-cc-posix
     kind: command
-    question: "Compile `main.c` into `prog` with gcc (C23, `-Wall -Wextra`), defining `_POSIX_C_SOURCE` as `200809L` on the command line so `sigaction` is declared."
+    question: "Compile `main.c` into `prog` with gcc, C23 and `-Wall -Wextra`, defining `_POSIX_C_SOURCE` as `200809L` on the command line so `sigaction` is declared."
     accept:
       - gcc -std=c23 -D_POSIX_C_SOURCE=200809L -Wall -Wextra main.c -o prog
     pattern: '^(gcc|cc) -std=c23 -D_POSIX_C_SOURCE=200809L -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
@@ -189,7 +189,7 @@ questions:
 
   - id: e-cc-gnu
     kind: command
-    question: "Compile `main.c` into `prog` with gcc (C23, `-Wall -Wextra`), defining `_GNU_SOURCE` on the command line so `signalfd` is declared."
+    question: "Compile `main.c` into `prog` with gcc, C23 and `-Wall -Wextra`, defining `_GNU_SOURCE` on the command line so `signalfd` is declared."
     accept:
       - gcc -std=c23 -D_GNU_SOURCE -Wall -Wextra main.c -o prog
     pattern: '^(gcc|cc) -std=c23 -D_GNU_SOURCE -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
@@ -201,7 +201,7 @@ questions:
     accept:
       - gcc -std=c23 -Wall -Wextra main.c -o prog
     pattern: '^(gcc|cc) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
-    explain: "When the source defines `_POSIX_C_SOURCE` itself, no `-D` is needed; the standard and warning flags are the same the graders use."
+    explain: "When the source defines `_POSIX_C_SOURCE` itself, no `-D` is needed, and the standard and warning flags are the same the graders use."
 
   - id: e-cy-build
     kind: command
@@ -237,13 +237,13 @@ practical:
       title: Reap every child in a SIGCHLD handler
       goal: |
         In `~/lab/signals/exam/reaper`, implement `int spawn_and_reap(int n)` in
-        `reap.c` (declared in `reap.h`). It installs a `SIGCHLD` handler that reaps with
+        `reap.c`, declared in `reap.h`. It installs a `SIGCHLD` handler that reaps with
         a `WNOHANG` `waitpid` loop, forks `n` children that each `_exit(0)`, waits until
         all are reaped, and returns the count. `spawn_and_reap(4)` returns 4 and leaves
         no zombie.
       hints:
         - "Block `SIGCHLD` before forking, then `sigsuspend` until the count reaches `n`."
-        - "In the handler: `while (waitpid(-1, nullptr, WNOHANG) > 0) reaped++;`."
+        - "In the handler, `while (waitpid(-1, nullptr, WNOHANG) > 0) reaped++;` does the work."
         - "Reset the counter to 0 at the top so repeated calls are independent."
       folder: /home/learner/lab/signals/exam/reaper
       setup: |
@@ -331,13 +331,13 @@ practical:
       title: Read a signal from a signalfd
       goal: |
         In `~/lab/signals/exam/sigfd`, implement `unsigned read_one_signal(int signo)`
-        in `sig.c` (declared in `sig.h`). It blocks `signo`, creates a `signalfd` for
+        in `sig.c`, declared in `sig.h`. It blocks `signo`, creates a `signalfd` for
         it, raises `signo`, reads one `struct signalfd_siginfo`, and returns its
         `ssi_signo`. `read_one_signal(SIGUSR1)` returns `SIGUSR1`.
       hints:
         - "`signalfd` needs `#define _GNU_SOURCE` and `<sys/signalfd.h>`."
         - "Block the signal with `sigprocmask(SIG_BLOCK, &mask, nullptr)` before creating the fd."
-        - "`read(sfd, &si, sizeof si)` fills the struct; return `si.ssi_signo`."
+        - "`read(sfd, &si, sizeof si)` fills the struct, so return `si.ssi_signo`."
       folder: /home/learner/lab/signals/exam/sigfd
       setup: |
         mkdir -p /home/learner/lab/signals/exam/sigfd
@@ -405,15 +405,15 @@ practical:
       title: Hold a signal pending across a critical section
       goal: |
         In `~/lab/signals/exam/pending`, implement `int was_pending(void)` in
-        `pending.c` (declared in `pending.h`). It installs a handler for `SIGUSR1` (so
-        the deferred signal is delivered harmlessly, not terminating the process),
+        `pending.c`, declared in `pending.h`. It installs a handler for `SIGUSR1`, so
+        the deferred signal is delivered harmlessly, not terminating the process,
         blocks `SIGUSR1`, raises it, checks with `sigpending` whether `SIGUSR1` is now
         pending, unblocks, and returns that result as `1` or `0`. Because the signal is
         blocked when raised, it returns `1`.
       hints:
         - "Install an empty handler for `SIGUSR1` first, or unblocking would terminate the process on its default action."
         - "`sigprocmask(SIG_BLOCK, &block, &old)` with `SIGUSR1` in the set, then `raise(SIGUSR1)`."
-        - "`sigpending(&p)` fills a set; test it with `sigismember(&p, SIGUSR1)`."
+        - "`sigpending(&p)` fills a set, and you test it with `sigismember(&p, SIGUSR1)`."
       folder: /home/learner/lab/signals/exam/pending
       setup: |
         mkdir -p /home/learner/lab/signals/exam/pending

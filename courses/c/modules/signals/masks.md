@@ -22,28 +22,28 @@ resources:
 ---
 
 A handler that sets a flag is fine when the flag is one word. But a program often has a
-stretch of code that updates several pieces of shared state together, a linked list, a
-counter and its matching index, and a signal landing in the middle of that would leave
-the data half-updated for the handler, or for the main line when it resumes. For that
-you need to keep the signal out entirely for a few lines, then let it in. That is
-**blocking**: a signal whose number is in the process's **signal mask** is held, not
-delivered, until the mask is cleared. This lesson is the mask: how to raise it around a
-critical section, what happens to a signal while it waits outside, and how to block and
-then wait for one without a gap a signal can slip through.
+stretch of code that updates several pieces of shared state together, such as a linked list,
+or a counter and its matching index, and a signal landing in the middle of that would leave
+the data half-updated for the handler, or for the main line when it resumes. For that you need
+to keep the signal out entirely for a few lines, then let it in. That is *blocking*. A signal
+whose number is in the process's *signal mask* is held, not delivered, until it leaves the
+mask. This lesson is about the mask, how to set it around a critical section, what happens to
+a signal while it waits outside, and how to block and then wait for one without a gap a signal
+can slip through.
 
 ## Blocked, pending, delivered
 
-A signal moves through states. It is **pending** once raised and not yet delivered. If
-its number is in the mask, it stays pending; the moment the mask clears, it is
-delivered and its disposition runs. So blocking does not throw a signal away, as
-`SIG_IGN` does; it defers it.
+A signal moves through states. It is *pending* once raised and not yet delivered. If its
+number is in the mask, it stays pending, and the moment it leaves the mask, it is delivered
+and its disposition runs. So blocking does not throw a signal away, as `SIG_IGN` does. It
+defers it.
 
-You change the mask with **`sigprocmask`**, which takes how to change it, the set of
-signals to apply, and a place to store the old mask. The "how" is one of `SIG_BLOCK`
-(add these to the mask), `SIG_UNBLOCK` (remove them), or `SIG_SETMASK` (replace the
-mask with this set). Saving the old mask and restoring it with `SIG_SETMASK` is the
-clean way to leave a critical section exactly as you found it. **`sigpending`** fills a
-set with the signals currently waiting, so you can see one held back:
+You change the mask with `sigprocmask`, which takes how to change it, the set of signals to
+apply and a place to store the old mask. The "how" is one of `SIG_BLOCK`, which adds these to
+the mask, `SIG_UNBLOCK`, which removes them, or `SIG_SETMASK`, which replaces the mask with
+this set. Saving the old mask and restoring it with `SIG_SETMASK` is the clean way to leave a
+critical section exactly as you found it. `sigpending` fills a set with the signals currently
+waiting, so you can see one held back, as this `main.c` does:
 
 ```c
 #define _POSIX_C_SOURCE 200809L
@@ -87,28 +87,27 @@ SIGINT pending?   1
 after unblock:    hits=1
 ```
 
-Inside the blocked region the `raise(SIGINT)` did not run the handler: `hits` stayed 0
-across both prints, and `sigpending` confirmed `SIGINT` was waiting. The handler ran
-only at `sigprocmask(SIG_SETMASK, ...)`, the instant the mask dropped, and `hits`
-became 1. That is the shape of a protected critical section: block, do the delicate
-work, unblock, and the deferred signal is handled afterward on ground you control.
+Inside the blocked region the `raise(SIGINT)` did not run the handler. `hits` stayed 0 across
+both prints, and `sigpending` confirmed `SIGINT` was waiting. The handler ran only at
+`sigprocmask(SIG_SETMASK, ...)`, the instant the mask dropped, and `hits` became 1. That is the
+shape of a protected critical section. Block, do the delicate work, unblock, and the deferred
+signal is handled afterward on ground you control.
 
 ## Standard signals do not queue
 
-There is a sharp corner here. The standard signals (`SIGINT`, `SIGUSR1`, `SIGCHLD` and
-the rest below 32) are not counted. If a blocked signal is raised more than once while
-it waits, it is still just one pending signal, and the handler runs once when the mask
-clears. Pending is a single bit per signal, not a tally. Raise a blocked `SIGUSR1`
-three times and you get one delivery, not three. This is why you can never learn "how
-many" of a standard signal happened by counting handler calls alone, and why the
-reaping lesson must drain every finished child in one handler run rather than trust one
-call per child. (The real-time signals, `SIGRTMIN` and up, do queue, but they are a
-specialist tool this course leaves aside.)
+There is a sharp corner here. The standard signals, `SIGINT`, `SIGUSR1`, `SIGCHLD` and the
+rest numbered below 32, are not counted. If a blocked signal is raised more than once while it
+waits, it is still one pending signal, and the handler runs once when it is unblocked. Pending
+is a single bit per signal, not a tally. Raise a blocked `SIGUSR1` three times and you get one
+delivery, not three. This is why you can never learn how many of a standard signal happened by
+counting handler calls alone, and why the reaping lesson must drain every finished child in
+one handler run instead of trusting one call per child. The real-time signals, `SIGRTMIN` and
+up, do queue, but they are a specialist tool this course leaves aside.
 
 ## Waiting without a race: sigsuspend
 
-Often you block a signal, do some setup, and then want to wait until it arrives. The
-obvious code is wrong:
+Often you block a signal, do some setup, and then want to wait until it arrives. The obvious
+code is wrong:
 
 ```c
 sigprocmask(SIG_BLOCK, &block, &old);   // block SIGALRM
@@ -117,13 +116,13 @@ sigprocmask(SIG_SETMASK, &old, nullptr); // unblock
 pause();                                 // wait for the signal
 ```
 
-Between the unblock and the `pause`, the signal can arrive, run its handler, and be
-gone. Then `pause` waits for a signal that already came, and the program hangs forever.
-This is a **lost wakeup**: the event you were about to wait for happened in the gap.
-**`sigsuspend`** closes the gap. It atomically replaces the mask with the set you give
-it and waits, in one uninterruptible step, then restores the old mask when a signal is
-delivered. You keep the signal blocked right up to the moment you wait, and
-`sigsuspend` does the unblock-and-wait together:
+Between the unblock and the `pause`, the signal can arrive, run its handler and be gone. Then
+`pause` waits for a signal that already came, and the program hangs forever. This is a *lost
+wakeup*, where the event you were about to wait for happened in the gap. `sigsuspend` closes
+the gap. It replaces the mask with the set you give it and waits, in one atomic step, then
+restores the old mask when a signal has been handled. You keep the signal blocked right up to
+the moment you wait, and `sigsuspend` does the unblocking and the waiting together, as in this
+`main.c`:
 
 ```c
 #define _POSIX_C_SOURCE 200809L
@@ -163,12 +162,12 @@ waiting for SIGALRM
 woke up: fired=1
 ```
 
-`SIGALRM` is blocked before `alarm` is even set, so it cannot be delivered early. Inside
-the loop, `sigsuspend(&old)` unblocks it (the `old` mask does not contain it) and waits
-in the same step; when `SIGALRM` fires, the handler sets `fired`, `sigsuspend` returns,
-and the loop condition ends it. The `while` around `sigsuspend` is not decoration: a
-different, unrelated signal could wake `sigsuspend`, so you re-check your own condition
-and wait again if it is not yet true.
+`SIGALRM` is blocked before `alarm` is even set, so it cannot be delivered early. Inside the
+loop, `sigsuspend(&old)` unblocks it, because the `old` mask does not contain it, and waits in
+the same step. When `SIGALRM` fires, the handler sets `fired`, `sigsuspend` returns, and the
+loop condition ends it. The `while` around `sigsuspend` is not decoration. A different,
+unrelated signal could wake `sigsuspend`, so you check your own condition again and wait again
+if it is not yet true.
 
 ```quiz
 id: blocked-not-ignored
@@ -176,13 +175,13 @@ question: A signal is blocked by the process mask and then raised. What happens 
 options:
   - text: It becomes pending and is delivered once the signal is unblocked.
     correct: true
-    why: Blocking defers delivery; the signal waits as pending until the mask clears.
+    why: Blocking defers delivery, and the signal waits as pending until it is unblocked.
   - text: It is discarded, exactly as if the disposition were SIG_IGN.
-    why: Blocking is not ignoring; the signal is held, not thrown away, and arrives on unblock.
+    why: Blocking is not ignoring. The signal is held, not thrown away, and arrives on unblock.
   - text: It is delivered immediately, because raise bypasses the mask.
-    why: "`raise` respects the mask; a blocked signal stays pending until unblocked."
+    why: "`raise` respects the mask, and a blocked signal stays pending until unblocked."
   - text: The process is terminated for raising a blocked signal.
-    why: Raising a blocked signal is normal and safe; it simply waits as pending.
+    why: Raising a blocked signal is normal and safe, and it waits as pending.
 explain: A blocked signal is pending until the mask clears, then delivered. That is the difference from ignoring, which drops it entirely.
 ```
 
@@ -192,14 +191,14 @@ question: "A handler counts `SIGUSR1`. The program blocks `SIGUSR1`, calls `rais
 options:
   - text: Once, because a blocked standard signal collapses to a single pending delivery.
     correct: true
-    why: Standard signals are not queued; multiple deliveries while blocked leave just one pending.
+    why: Standard signals are not queued, so several raises while blocked leave one pending.
   - text: Three times, once per raise.
-    why: Standard signals do not queue; the three raises leave one pending signal, so the handler runs once.
+    why: Standard signals do not queue. The three raises leave one pending signal, so the handler runs once.
   - text: Zero times, because the raises were blocked.
-    why: Blocking defers, it does not drop; the one pending signal is delivered on unblock, running the handler once.
-  - text: Undefined; the count could be anything.
-    why: "It is well defined: exactly one delivery, because pending is a single bit per standard signal."
-explain: "Standard signals (below `SIGRTMIN`) do not queue. Three raises of a blocked `SIGUSR1` set one pending bit, so the handler runs exactly once when the mask clears."
+    why: Blocking defers and does not drop, so the one pending signal is delivered on unblock, running the handler once.
+  - text: The count could be anything.
+    why: It is well defined, exactly one delivery, because pending is a single bit per standard signal.
+explain: "Standard signals, those below `SIGRTMIN`, do not queue. Three raises of a blocked `SIGUSR1` set one pending bit, so the handler runs exactly once when the mask clears."
 ```
 
 ## Protect a critical section
@@ -208,15 +207,15 @@ explain: "Standard signals (below `SIGRTMIN`) do not queue. Three raises of a bl
 id: block-and-collect
 title: Block a signal, then see it arrive once
 goal: |
-  In `~/lab/signals/collect`, finish `collect_blocked` in `collect.c` (declared in
-  `collect.h`). It installs a `SIGUSR1` handler that increments a counter, blocks
+  In `~/lab/signals/collect`, finish `collect_blocked` in `collect.c`, declared in
+  `collect.h`. It installs a `SIGUSR1` handler that increments a counter, blocks
   `SIGUSR1` with `sigprocmask`, raises it three times inside that blocked critical
   section, then unblocks and returns the count. Because a blocked standard signal does
   not queue, the answer is `1`. `cy-test` checks it.
 hints:
   - "Block with `sigaddset(&block, SIGUSR1)` then `sigprocmask(SIG_BLOCK, &block, &old)`."
   - "Raise three times while blocked, then `sigprocmask(SIG_SETMASK, &old, nullptr)`."
-  - "Reset the counter to 0 at the top so repeated calls are independent."
+  - "Reset the counter to 0 at the top so that repeated calls are independent."
 folder: /home/learner/lab/signals/collect
 setup: |
   mkdir -p /home/learner/lab/signals/collect
@@ -287,11 +286,14 @@ solution: |
 ```
 
 ````mistakes
-The lost-wakeup race is easy to write and maddening to find, because it hangs only when
-the timing lines up. You can force the hang to see it: this program delivers the signal
-*before* `pause`, so `pause` waits for one that already came and never returns.
+The lost-wakeup race is easy to write and maddening to find, because it hangs only when the
+timing lines up. You can force the hang to see it. `lostwake.c` delivers the signal before
+`pause`, so `pause` waits for one that already came and never returns:
 
 ```c
+#include <signal.h>
+#include <unistd.h>
+
 static volatile sig_atomic_t fired = 0;
 static void on_usr1(int s) { (void)s; fired = 1; }
 
@@ -299,19 +301,21 @@ int main(void) {
     signal(SIGUSR1, on_usr1);
     raise(SIGUSR1);   // the signal arrives HERE, before we pause
     pause();          // waits for a signal that already came: hangs
+    return 0;
 }
 ```
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-$ timeout 2 ./prog
+$ gcc -std=c23 -Wall -Wextra lostwake.c -o lostwake
+$ timeout 2 ./lostwake
 $ echo "exit=$?"
 exit=124
 ```
 
-Exit 124 is `timeout` killing the stuck process. The buggy shape is "check a flag, then
-`pause`": the signal fits in the gap between the two. `sigsuspend` exists precisely to
-remove that gap, by unblocking and waiting as one atomic step. Reach for `pause` only
-when no decision precedes the wait; the moment a condition guards it, use `sigsuspend`
-with the signal blocked.
+Exit 124 is `timeout` killing the stuck process. The handler did run and set `fired`, but the
+program had already moved on to `pause`. The buggy shape is "check a flag, then `pause`",
+because the signal fits in the gap between the two. `sigsuspend` exists precisely to remove
+that gap, by unblocking and waiting as one atomic step. Reach for `pause` only when no decision
+precedes the wait, and the moment a condition guards it, use `sigsuspend` with the signal
+blocked.
 ````
