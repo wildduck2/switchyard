@@ -21,20 +21,21 @@ resources:
     note: Byte order, the address structs, and converting between text and binary.
 ---
 
-Two machines on a network may disagree about how a number is laid out in memory. Your
-x86-64 stores the 16-bit value `443` as the byte `0xBB` then `0x01`, lowest byte first:
-that is **little-endian**. A network protocol cannot leave this to chance, so it fixes
-one order, **big-endian** (highest byte first), and calls it **network byte order**.
-Every multi-byte integer that crosses a socket (a port, a length prefix) must be
-converted. This lesson is about doing that conversion, and about writing one program
-that does not care whether it is talking IPv4 or IPv6.
+Two machines on a network may disagree about how a number is laid out in memory. An x86-64
+or Arm64 machine stores the 16-bit value `443` as the byte `0xBB` then `0x01`, lowest byte
+first, and that is *little-endian*. A network protocol cannot leave this to chance, so it
+fixes one order, *big-endian*, highest byte first, and calls it *network byte order*. Every
+multi-byte integer that crosses a socket, such as a port or a length prefix, must be
+converted. This lesson is about doing that conversion, and about writing one program that
+does not care whether it is talking IPv4 or IPv6.
 
 ## htons and htonl
 
-The conversion functions are named for what they do: **`htons`** is host-to-network-
-short (16-bit), **`htonl`** is host-to-network-long (32-bit), and `ntohs`/`ntohl` go
-the other way. On a little-endian machine they swap the bytes; on a big-endian one they
-do nothing. You call them without caring which, and the code is correct either way.
+The conversion functions are named for what they do. `htons` is host-to-network-short, for
+16 bits, `htonl` is host-to-network-long, for 32 bits, and `ntohs` and `ntohl` go the other
+way. On a little-endian machine they swap the bytes, and on a big-endian one they do nothing.
+You call them without caring which, and the code is correct either way. `bo.c` prints the
+bytes in memory before and after:
 
 ```c
 #define _GNU_SOURCE
@@ -44,9 +45,11 @@ do nothing. You call them without caring which, and the code is correct either w
 
 int main(void) {
     uint16_t port = 443;
+    uint8_t *raw = (uint8_t *)&port;
     uint16_t net = htons(port);
     uint8_t *b = (uint8_t *)&net;
     printf("host 443 = 0x%04x\n", port);
+    printf("bytes in memory without htons: %02x %02x\n", raw[0], raw[1]);
     printf("network order bytes: %02x %02x\n", b[0], b[1]);
 
     uint32_t host = 0x01020304;
@@ -62,22 +65,22 @@ int main(void) {
 $ gcc -std=c23 -Wall -Wextra bo.c -o bo
 $ ./bo
 host 443 = 0x01bb
+bytes in memory without htons: bb 01
 network order bytes: 01 bb
 host 0x01020304 -> network bytes: 01 02 03 04
 ```
 
-Look at the bytes. The value `443` is `0x01bb`, and after `htons` the bytes in memory
-are `01 bb`: the high byte first, which is network order. On this little-endian machine
-the raw bytes of `443` without the conversion would have been `bb 01`, the other way
-around. The 32-bit case is the same idea: `0x01020304` becomes the bytes `01 02 03 04`,
-most significant first. This is the conversion the framing lesson's length prefix
-relied on, and it is why a port goes into a `sockaddr` through `htons`.
+Look at the bytes. The value `443` is `0x01bb`. Stored as it is, on this little-endian
+machine, its bytes are `bb 01`, low byte first. After `htons` they are `01 bb`, the high byte
+first, which is network order. The 32-bit case is the same idea, and `0x01020304` becomes the
+bytes `01 02 03 04`, most significant first. This is the conversion the framing lesson's
+length prefix relied on, and it is why a port goes into a `sockaddr` through `htons`.
 
 ## Big-endian by hand
 
-`htons` and `htonl` are convenient, but seeing the conversion by hand fixes what "big-
-endian" means. To serialize a 32-bit value into four bytes, highest first, you shift
-and mask:
+`htons` and `htonl` are convenient, but doing the conversion by hand makes it clear what
+"big-endian" means. To serialize a 32-bit value into four bytes, highest first, you shift and
+mask:
 
 ```c
 void put_u32be(uint8_t *p, uint32_t v) {
@@ -92,60 +95,74 @@ uint32_t get_u32be(const uint8_t *p) {
 }
 ```
 
-This code gives the same bytes as `htonl` on every machine, because it never touches
-the integer's in-memory layout: it works in terms of value (shift by 24 for the top
-byte) rather than address. That is the robust way to write a wire format, and it is
-what the task asks you to do.
+This code gives the same bytes as `htonl` on every machine, because it never touches the
+integer's in-memory layout. It works in terms of value, a shift by 24 for the top byte,
+instead of address. That is the robust way to write a wire format, and it is what the task
+asks you to do.
 
 ## One program, IPv4 or IPv6
 
-**IPv6** uses 128-bit addresses, written as groups of hex (`::1` is its loopback,
-IPv4's `127.0.0.1`). The point of resolving through `getaddrinfo` is that you never
-hard-code which family you speak. Ask for `AF_UNSPEC` and it returns whatever the name
-has:
+*IPv6* uses 128-bit addresses, written as groups of hex digits. `::1` is its loopback, the
+counterpart of IPv4's `127.0.0.1`. The reason to resolve through `getaddrinfo` is that you
+never hard-code which family you speak. Ask for `AF_UNSPEC` and it returns whatever the name
+has. `af.c` prints each address with `inet_ntop`:
 
 ```c
-struct addrinfo hints = {0}, *res, *p;
-hints.ai_family = AF_UNSPEC;            // IPv4 or IPv6, whatever resolves
-hints.ai_socktype = SOCK_STREAM;
-getaddrinfo("localhost", "443", &hints, &res);
-for (p = res; p; p = p->ai_next) {
-    char host[NI_MAXHOST];
-    void *addr = p->ai_family == AF_INET
-        ? (void *)&((struct sockaddr_in *)p->ai_addr)->sin_addr
-        : (void *)&((struct sockaddr_in6 *)p->ai_addr)->sin6_addr;
-    inet_ntop(p->ai_family, addr, host, sizeof host);   // address to text
-    printf("%s %s\n", p->ai_family == AF_INET ? "IPv4" : "IPv6", host);
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+
+int main(void) {
+    struct addrinfo hints = {0}, *res, *p;
+    hints.ai_family = AF_UNSPEC;            // IPv4 or IPv6, whatever resolves
+    hints.ai_socktype = SOCK_STREAM;
+    int rc = getaddrinfo("localhost", "443", &hints, &res);
+    if (rc != 0) { fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(rc)); return 1; }
+    for (p = res; p; p = p->ai_next) {
+        char host[NI_MAXHOST];
+        void *addr = p->ai_family == AF_INET
+            ? (void *)&((struct sockaddr_in *)p->ai_addr)->sin_addr
+            : (void *)&((struct sockaddr_in6 *)p->ai_addr)->sin6_addr;
+        inet_ntop(p->ai_family, addr, host, sizeof host);   // address to text
+        printf("%s %s\n", p->ai_family == AF_INET ? "IPv4" : "IPv6", host);
+    }
+    freeaddrinfo(res);
+    return 0;
 }
 ```
 
 ```console
+$ gcc -std=c23 -Wall -Wextra af.c -o af
 $ ./af
 IPv6 ::1
 IPv4 127.0.0.1
 ```
 
-`localhost` resolved to both families, and the loop handled each without the surrounding
-`socket`/`connect` code changing at all: you pass `p->ai_family`, `p->ai_addr` and
-`p->ai_addrlen` straight through. **`inet_ntop`** turns a binary address back into text
-for printing, and its partner `inet_pton` parses text into binary. When you must store
-an address whose family you do not know yet, use **`struct sockaddr_storage`**, a type
-large enough to hold any address family, and pass its size to `recvfrom` or `accept`.
-Code written this way needs no change on the day the host gets an IPv6 address.
+`localhost` resolved to both families. A client would hand each entry to the same `socket`
+and `connect` calls, passing `p->ai_family`, `p->ai_addr` and `p->ai_addrlen` straight
+through, and never branch on the family. Only the printing has to look inside, because the
+binary address sits in a different field of each family's struct. `inet_ntop` turns that
+binary address back into text, and its partner `inet_pton` parses text into binary. When you
+must store an address whose family you do not know yet, use `struct sockaddr_storage`, a type
+large enough to hold any address family, and pass its size to `recvfrom` or `accept`. Code
+written this way needs no change on the day the host gets an IPv6 address.
 
 ```quiz
 id: htons-needed
-question: "You set `addr.sin_port = 443;` directly, with no `htons`, on a little-endian machine. What port does the socket actually use?"
+question: "You set `addr.sin_port = 443;` directly, with no `htons`, on a little-endian machine. What port does the socket use?"
 options:
   - text: "47873, because the bytes of 443 are interpreted in the wrong order."
     correct: true
-    why: "The socket reads sin_port as network order; the raw little-endian bytes of 443 read big-endian are 0xBB01 = 47873."
+    why: "The socket reads sin_port as network order, and the raw little-endian bytes of 443 read big-endian are 0xBB01, which is 47873."
   - text: "443, because the kernel converts the port for you."
-    why: "The kernel expects sin_port already in network order; it does no conversion, so the wrong bytes stand."
+    why: "The kernel expects sin_port already in network order and does no conversion, so the wrong bytes stand."
   - text: "0, because an unconverted port is rejected."
-    why: "It is not rejected; it is silently misread as a different port number."
+    why: "It is not rejected. It is silently misread as a different port number."
   - text: "A compile error, because `sin_port` requires `htons`."
-    why: "Nothing in the type system enforces the conversion; it compiles and silently uses the wrong port."
+    why: "Nothing in the type system enforces the conversion, so it compiles and silently uses the wrong port."
 explain: "`sin_port` must hold network byte order. Assigning 443 directly leaves little-endian bytes that the socket reads big-endian as 47873. Always wrap a port in `htons`."
 ```
 
@@ -155,14 +172,14 @@ question: "What are the four bytes written by `put_u32be(b, 0x0A0B0C0D)`, in ord
 options:
   - text: "0x0A 0x0B 0x0C 0x0D"
     correct: true
-    why: "Big-endian stores the most significant byte first: v>>24 is 0x0A, down to v&0xFF which is 0x0D."
+    why: "Big-endian stores the most significant byte first, so v>>24 is 0x0A, down to v&0xFF, which is 0x0D."
   - text: "0x0D 0x0C 0x0B 0x0A"
-    why: "That is little-endian (least significant first); put_u32be writes most significant first."
+    why: "That is little-endian, least significant first, and put_u32be writes most significant first."
   - text: "0x0D 0x0A 0x0B 0x0C"
-    why: "No rotation happens; the bytes come out strictly most to least significant."
+    why: "No rotation happens, and the bytes come out strictly most to least significant."
   - text: "It depends on the machine's endianness."
     why: "The shift-and-mask code works on values, not memory layout, so it gives the same bytes everywhere."
-explain: "`put_u32be` writes `v>>24`, `v>>16`, `v>>8`, `v` masked to a byte: `0x0A 0x0B 0x0C 0x0D`, most significant first, on any machine."
+explain: "`put_u32be` writes `v>>24`, `v>>16`, `v>>8` and `v`, each masked to a byte, so the bytes are `0x0A 0x0B 0x0C 0x0D`, most significant first, on any machine."
 ```
 
 ## Serialize a wire format
@@ -174,15 +191,15 @@ goal: |
   In `~/lab/sockets/netorder`, finish the four functions in `netorder.c`, declared in
   `netorder.h`, that store and load big-endian integers:
 
-  - `put_u16be`/`get_u16be` for a 16-bit value (a port).
-  - `put_u32be`/`get_u32be` for a 32-bit value (a length).
+  - `put_u16be` and `get_u16be` for a 16-bit value, such as a port.
+  - `put_u32be` and `get_u32be` for a 32-bit value, such as a length.
 
   Write each by hand with shifts and masks, most significant byte first, so the result
-  is the same on any machine. Do not call `htons`/`htonl`. Build with `cy-build .`.
+  is the same on any machine. Do not call `htons` or `htonl`. Build with `cy-build .`.
 hints:
-  - "`put_u16be`: `p[0] = v >> 8; p[1] = v;` (cast each to `uint8_t`)."
-  - "`get_u16be`: `(uint16_t)p[0] << 8 | p[1]`."
-  - "For 32 bits, shift by 24, 16, 8 and 0; cast the shifted operands to `uint32_t` so the shift does not overflow."
+  - "For `put_u16be`, write `p[0] = v >> 8; p[1] = v;`, casting each to `uint8_t`."
+  - "For `get_u16be`, return `(uint16_t)p[0] << 8 | p[1]`."
+  - "For 32 bits, shift by 24, 16, 8 and 0, and cast the shifted operands to `uint32_t`, because a byte is promoted to `int`, and shifting a byte of 0x80 or more left by 24 overflows it."
 folder: /home/learner/lab/sockets/netorder
 setup: |
   mkdir -p /home/learner/lab/sockets/netorder
@@ -280,17 +297,41 @@ solution: |
 ```
 
 ````mistakes
-The bug that hides for months is a port set without `htons`:
+The bug that hides for months is a port set without `htons`. `forgot.c` makes it, binds the
+socket, and then asks the kernel with `getsockname` which port it really got:
 
-```console
-$ ./forgot
-meant port 443, the socket will use port 47873
-with htons, the socket uses port 443
+```c
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+
+int main(void) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 443;                        // wrong: no htons
+    if (bind(s, (struct sockaddr *)&addr, sizeof addr) < 0) { perror("bind"); return 1; }
+
+    struct sockaddr_in got;
+    socklen_t len = sizeof got;
+    getsockname(s, (struct sockaddr *)&got, &len);   // ask the kernel what it bound
+    printf("meant port 443, the socket is bound to port %u\n", ntohs(got.sin_port));
+    return 0;
+}
 ```
 
-Nothing warns you. `sin_port` is just a `uint16_t`, so `addr.sin_port = 443;` compiles,
-and on a little-endian machine the socket reads those bytes in the other order as port
-47873. The connection then fails or reaches the wrong service, with no hint why. Wrap
-every port in `htons` going in and `ntohs` coming out, and keep the same discipline for
-any length or count you put on the wire.
+```console
+$ gcc -std=c23 -Wall -Wextra forgot.c -o forgot
+$ ./forgot
+meant port 443, the socket is bound to port 47873
+```
+
+Nothing warns you. `sin_port` is a plain 16-bit integer, so `addr.sin_port = 443;` compiles,
+and on a little-endian machine the kernel reads those bytes in the other order, as `0xBB01`,
+port 47873. The connection then fails or reaches the wrong service, with no hint why. Wrap
+every port in `htons` going in and `ntohs` coming out, and keep the same discipline for any
+length or count you put on the wire.
 ````
