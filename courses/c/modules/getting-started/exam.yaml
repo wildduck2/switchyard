@@ -16,12 +16,12 @@ questions:
       - text: A native executable of machine instructions the CPU runs directly.
         correct: true
       - text: A text file of C the computer reads each time it runs.
-        why: The source was the input; the output is compiled machine code.
+        why: The source was the input. The output is compiled machine code.
       - text: Bytecode for a virtual machine.
         why: C compiles to native code, with no virtual machine between the program and the CPU.
       - text: A shell script.
         why: "`file hello` shows an ELF executable, not a script."
-    explain: "C is compiled to a native ELF executable; `file` confirms it."
+    explain: "C is compiled to a native ELF executable, and `file` confirms it."
 
   - id: e-two-compilers
     question: Why does this course build with both GCC and Clang?
@@ -34,7 +34,7 @@ questions:
         why: Both are full C23 compilers.
       - text: Clang runs on Linux and GCC does not.
         why: Both run on Linux and are in the sandbox.
-    explain: "Two C23 compilers, two wordings for the same mistake; seeing both makes you better at reading either."
+    explain: "Two C23 compilers word the same mistake in two ways, and seeing both makes you better at reading either."
 
   - id: e-stage-macros
     question: "Which flag stops `gcc` after the preprocessor, so you can see your macros expanded?"
@@ -42,11 +42,11 @@ questions:
       - text: "`-E`"
         correct: true
       - text: "`-S`"
-        why: "`-S` goes further, stopping after the compiler with assembly."
+        why: "`-S` goes further and stops after the compiler, with assembly."
       - text: "`-c`"
         why: "`-c` stops after the assembler with an object file."
       - text: "`-o`"
-        why: "`-o` only names the output file; it does not stop at a stage."
+        why: "`-o` only names the output file. It does not stop at a stage."
     explain: "`gcc -E` runs only the preprocessor and prints the result, with every macro already substituted."
 
   - id: e-c-flag
@@ -57,22 +57,22 @@ questions:
       - text: An executable you can run.
         why: "`-c` stops before linking, so the result is not runnable on its own."
       - text: An assembly file, `rect.s`.
-        why: That is `-S`; `-c` goes one stage further to an object file.
+        why: That is `-S`. `-c` goes one stage further, to an object file.
       - text: The preprocessed source.
-        why: That is `-E`; `-c` assembles to an object file.
+        why: That is `-E`. `-c` assembles to an object file.
     explain: "`-c` runs the preprocessor, compiler and assembler, then stops. The linker joins objects into a program later."
 
   - id: e-nm-u
     question: "`nm main.o` prints `U rect_area`. What does the `U` mean?"
     options:
-      - text: This object uses `rect_area` but does not define it; the linker must resolve it.
+      - text: This object uses `rect_area` but does not define it, and the linker must resolve it.
         correct: true
       - text: "`rect_area` is unused."
-        why: U is undefined, not unused; the code calls it, it just does not contain it.
+        why: U is undefined, not unused. The code calls it but does not contain it.
       - text: "`rect_area` failed to compile."
-        why: The object compiled; the name is simply defined elsewhere.
+        why: The object compiled. The name is defined elsewhere.
       - text: The symbol is universal and needs no linking.
-        why: U is undefined; linking is exactly what resolves it.
+        why: U is undefined, and linking is what resolves it.
     explain: "An undefined symbol is a name the object borrows. The linker turns each U into a real address."
 
   - id: e-linker-error
@@ -81,12 +81,12 @@ questions:
       - text: The linker, which joins objects and could not find a definition for the name.
         correct: true
       - text: The preprocessor.
-        why: The preprocessor handles `#` lines; it does not resolve function names.
+        why: The preprocessor handles `#` lines. It does not resolve function names.
       - text: The compiler.
-        why: The compiler was satisfied by the declaration; the linker is what cannot find the body.
+        why: The compiler was satisfied by the declaration. The linker is what cannot find the body.
       - text: The program, at run time.
-        why: The program never built, so it never ran; this is a build-time linker error.
-    explain: "No line, no caret, just a name: the linker speaks in symbols, because by then the source lines are gone."
+        why: The program never built, so it never ran. This is a linker error at build time.
+    explain: "The linker reports symbols instead of lines, because without debug information the object file has no line numbers."
 
   - id: e-wall
     question: "What do `-Wall -Wextra` do?"
@@ -94,17 +94,17 @@ questions:
       - text: Turn on warnings so the compiler reports likely mistakes it otherwise stays silent about.
         correct: true
       - text: Treat every warning as an error that stops the build.
-        why: That is `-Werror`; `-Wall -Wextra` report warnings without stopping the build.
+        why: That is `-Werror`. `-Wall -Wextra` report warnings without stopping the build.
       - text: Select the language standard.
-        why: That is `-std`; these flags control warnings.
+        why: That is `-std`. These flags control warnings.
       - text: Optimize the program.
-        why: Optimization is `-O`; these control diagnostics.
+        why: Optimization is `-O`, and these flags control diagnostics.
     explain: "A warning is the cheapest bug report: found before the program runs, pointing at the line."
 
   - id: e-sign-compare
     question: "`int pending = -1;`, `unsigned int jobs = 3;`. Does `pending < jobs` evaluate to true?"
     options:
-      - text: "No: `pending` converts to unsigned, becoming a large positive value that is not less than 3."
+      - text: "No. `pending` converts to unsigned and becomes a large positive value that is not less than 3."
         correct: true
       - text: "Yes, since -1 is less than 3."
         why: With an unsigned operand the signed side is converted first, which changes the result.
@@ -133,35 +133,35 @@ questions:
       - text: Hidden the warning without changing the code, so the bug it pointed at is still there.
         correct: true
       - text: Fixed the comparison.
-        why: The flag only stops the report; the code is unchanged.
+        why: The flag only stops the report, and the code is unchanged.
       - text: Turned the warning into an error.
-        why: That is `-Werror`; `-Wno-` suppresses the warning instead.
+        why: That is `-Werror`. `-Wno-` suppresses the warning instead.
       - text: Changed the language standard.
         why: It only disables one warning.
-    explain: "Silence the warning and you keep the bug. Fix the code; a clean build should come from the program, not from telling the compiler to look away."
+    explain: "Silence the warning and you keep the bug. Fix the code, so that the clean build comes from the program."
 
   - id: e-semicolon-next
-    question: "A semicolon is missing at the end of line 5. Where is the error most likely reported?"
+    question: "`int qty = 3` has no semicolon at the end of line 5, and the next statement starts on line 6. Where does GCC report the error?"
     options:
-      - text: "At the next token, often line 6, where the compiler noticed the gap."
+      - text: "At the next token, on line 6, where the compiler noticed the gap."
         correct: true
-      - text: Exactly at the end of line 5.
-        why: The compiler reports where it tripped, which is the token after the missing separator.
+      - text: At the end of line 5.
+        why: GCC points at the gap itself after an expression, but after a declaration it reports where it tripped, at the next token.
       - text: At line 1, the top of the file.
-        why: It points near the gap, at the following token, not the file start.
-      - text: Nowhere; a missing semicolon is a warning.
-        why: It is a hard error, reported at the next token.
-    explain: "When a message makes no sense on the line it names, read the line above."
+        why: It points near the gap, at the following token, not at the start of the file.
+      - text: Nowhere, because a missing semicolon is a warning.
+        why: It is an error, reported at the next token.
+    explain: "After a declaration GCC reports a missing semicolon at the next token. When a message makes no sense on the line it names, read the line above."
 
   - id: e-first-error
     question: "One mistake produced five error messages. What is the best next step?"
     options:
-      - text: Fix the first error and rebuild; the later ones are often knock-on effects that clear with it.
+      - text: Fix the first error and rebuild. The later ones are often knock-on effects that clear with it.
         correct: true
       - text: Fix all five before rebuilding.
         why: The later errors are usually caused by the first and vanish once it is fixed.
       - text: Start from the last error.
-        why: The first is the real one; the rest are the compiler recovering badly.
+        why: The first is the real one, and the rest are the compiler recovering badly.
       - text: Rewrite the file from scratch.
         why: Reading and fixing the first error is far faster.
     explain: "After a real error the compiler loses its place, so cascading messages are common and usually go together."
@@ -172,12 +172,12 @@ questions:
       - text: "The file never included `<stdio.h>`, where `printf` is declared."
         correct: true
       - text: "`printf` does not exist."
-        why: It exists in the standard library; the file just has no declaration for it.
+        why: It exists in the standard library, but the file has no declaration for it.
       - text: "`printf` was called with the wrong number of arguments."
         why: The message is that it is undeclared, which means a missing header.
       - text: The linker could not find `printf`.
         why: This is a compile-time error about a missing declaration, reported with a line and caret.
-    explain: "An undeclared standard function means you forgot its `#include`; the note names the header to add."
+    explain: "An undeclared standard function means you forgot its `#include`, and the note names the header to add."
 
   - id: e-clangd
     question: "Why do clangd's inline errors in the editor usually match what a build reports?"
@@ -185,24 +185,24 @@ questions:
       - text: clangd is built from the same Clang, so it runs the same analysis.
         correct: true
       - text: clangd fetches the errors from a server.
-        why: It analyzes locally with Clang.
+        why: It analyzes the code locally with Clang.
       - text: clangd only checks style.
         why: It reports the compiler's own errors and warnings.
       - text: clangd guesses from patterns in the text.
         why: It compiles the code rather than pattern-matching it.
-    explain: "clangd is the compiler watching your file; the one thing it guesses is the build flags."
+    explain: "clangd is the compiler watching your file. The one thing it cannot know is the build flags, which the sandbox's settings supply."
 
   - id: e-format
     question: "What does running clang-format on a file change?"
     options:
-      - text: Its layout only, spacing, indentation and braces, never what the program does.
+      - text: Its layout only, meaning spacing, indentation and braces, never what the program does.
         correct: true
       - text: It fixes warnings by editing the logic.
         why: It does not touch logic.
       - text: It renames variables.
         why: It changes layout, not names.
       - text: It removes unused code.
-        why: It reformats; it does not add or delete statements.
+        why: It reformats, and it does not add or delete statements.
     explain: "Formatting gives a project one consistent style so diffs show real changes, not spacing."
 
   - id: e-header-decl
@@ -211,10 +211,10 @@ questions:
       - text: Declarations, such as function prototypes, that other files include to know how to call the code.
         correct: true
       - text: The function bodies.
-        why: Bodies (definitions) go in a `.c` file; the header declares.
+        why: Bodies, the definitions, go in a `.c` file, and the header declares.
       - text: The `main` function.
         why: "`main` is a definition and belongs in a source file."
-      - text: Nothing; headers are optional comments.
+      - text: Nothing, because headers are optional comments.
         why: A header carries the declarations the compiler needs to check calls.
     explain: "Declare in the header, define in the source. Compiling needs the first, linking the second."
 
@@ -224,9 +224,9 @@ questions:
       - text: "The linker fails with `undefined reference`, because `rect.c` was not in the build."
         correct: true
       - text: It builds, and the functions return 0.
-        why: C supplies no empty bodies; a missing definition is a link error.
+        why: C supplies no empty bodies. A missing definition is a link error.
       - text: The compiler errors on the call lines.
-        why: Compiling succeeds against the prototypes; the linker is what fails.
+        why: Compiling succeeds against the prototypes. The linker is what fails.
       - text: It builds with a warning.
         why: It is a hard linker error.
     explain: "Every definition you use must be in the build. The fix is `gcc main.c rect.c -o rect`."
@@ -241,7 +241,7 @@ questions:
       - text: The RETURN VALUE section.
         why: That tells you what the function returns.
       - text: The LIBRARY section.
-        why: LIBRARY names the library to link; the header is in the SYNOPSIS.
+        why: LIBRARY names the library to link, and the header is in the SYNOPSIS.
     explain: "The SYNOPSIS's `#include` line is the header an undeclared-function error is missing."
 
   - id: e-return-value
@@ -264,7 +264,7 @@ questions:
       - gcc hello.c -o hello
       - gcc -o hello hello.c
     pattern: '^gcc (hello\.c -o hello|-o hello hello\.c)$'
-    explain: "`-o` names the output. Without it, GCC would write `a.out`."
+    explain: "`-o` names the output. Without it, GCC writes `a.out`."
 
   - id: e-cmd-preprocess
     kind: command
@@ -290,7 +290,7 @@ questions:
     accept:
       - man 3 abs
     pattern: '^man 3 abs$'
-    explain: "Section 3 is library functions; the number picks it over any same-named command in section 1."
+    explain: "Section 3 is library functions, and the number picks it over a command of the same name in section 1."
 
   - id: e-cmd-run
     kind: command
@@ -316,10 +316,10 @@ practical:
         64
         ```
 
-        Change the code; do not switch any warning off. The checks use `cy-build`
+        Change the code instead of switching any warning off. The checks use `cy-build`
         (which prints `ok` only on a clean build) and `cy-run`.
       hints:
-        - "A missing semicolon is reported at the next line; look one line up."
+        - "After a declaration, GCC reports a missing semicolon at the next line, so look one line up."
         - "Delete the variable that is declared and never used."
       folder: /home/learner/lab/getting-started/exam/square
       setup: |
@@ -373,7 +373,7 @@ practical:
           ```
 
         Build with `gcc main.c clamp.c -o limit`. One check runs the program with
-        `cy-run`; the other links `clamp.c` against a hidden test with `cy-test`.
+        `cy-run`, and the other links `clamp.c` against a hidden test with `cy-test`.
       hints:
         - "`clamp.c` should `#include \"clamp.h\"` so its definition is checked against the prototype."
         - "Name every source in the build: `gcc main.c clamp.c -o limit`."
@@ -448,8 +448,8 @@ practical:
         Build with `gcc -std=c23 -Wall -Wextra main.c -o absval`. The check uses
         `cy-run`.
       hints:
-        - "`man 3 abs` shows `#include <stdlib.h>` in its SYNOPSIS; include it as well as `<stdio.h>`."
-        - "`abs(-256)` is one integer; print it with `%d`."
+        - "`man 3 abs` shows `#include <stdlib.h>` in its SYNOPSIS, so include it as well as `<stdio.h>`."
+        - "`abs(-256)` is one integer, so print it with `%d`."
       folder: /home/learner/lab/getting-started/exam/absval
       setup: |
         mkdir -p /home/learner/lab/getting-started/exam/absval

@@ -18,23 +18,23 @@ resources:
   - title: "man7.org: puts(3)"
     url: https://man7.org/linux/man-pages/man3/puts.3.html
     kind: reference
-    note: A second page to read the same way; its RETURN VALUE explains the number that functions like `puts` give back.
+    note: A second page to read the same way. Its RETURN VALUE explains the number that functions like `puts` give back.
 ---
 
-When you call a library function, three questions decide whether the call is right:
-which header declares it, what to pass, and what it gives back. In a language with an
-online reference open in a tab, you look these up on a web page. On a Unix system the
-reference is already installed, one command away, and it is the authoritative one: the
-**manual page**, read with `man`. This lesson reads a function's contract from its man
-page and then uses it.
+When you call a library function, three questions decide whether the call is right.
+Which header declares it, what do you pass, and what does it give back? In many
+languages you look these up on a web page. On a Unix system the reference is already
+installed, one command away. It is the *manual page*, read with `man`, and it is the
+authoritative one. This lesson reads a function's contract from its man page and then
+uses the function.
 
 ## Sections, and section 3
 
 The manual is split into numbered sections. The two you will use most are section 1,
-user commands like `man 1 gcc`, and section 3, library functions. A name can appear in
-more than one section, so you often give the number to be sure you get the function:
-`man 3 printf` is the C function, while `man 1 printf` is the shell command of the same
-name. For C library functions, reach for section 3.
+user commands such as `man 1 gcc`, and section 3, library functions. A name can appear
+in more than one section, so you often give the number to be sure of getting the
+function. `man 3 printf` is the C function, and `man 1 printf` is the shell command of
+the same name. For C library functions, ask for section 3.
 
 Open the page for `abs`, which returns the absolute value of an integer:
 
@@ -57,26 +57,29 @@ SYNOPSIS
        long long llabs(long long j);
 ```
 
-This is the top of the page, and it already answers two of the three questions.
+This is the top of the page, and it already answers two of the three questions. The
+NAME line lists the whole family. Besides `abs`, `labs` and `llabs`, it names `imaxabs`
+and unsigned versions such as `uabs`, which come from the next C standard and appear
+further down the SYNOPSIS. LIBRARY says the functions live in the standard C library,
+`libc`, which every C program is linked with, so you need no extra flag to use them.
 
 ## Reading the SYNOPSIS
 
-The **SYNOPSIS** is the contract in C itself. Its first line is the header:
+The SYNOPSIS is the contract, written in C. Its first line names the header.
+`#include <stdlib.h>` is the header you must include to call these functions, and it
+is the most useful line on the page. When the compiler says a function is undeclared,
+its man page tells you which `#include` you forgot.
 
-- `#include <stdlib.h>` is the header you must include to call these functions. This is
-  the single most useful line on the page. When a function is "undeclared," its man page
-  tells you which `#include` you forgot.
-
-Below the header are the prototypes, a family of them. `abs` works on `int`; `labs`
-and `llabs` are the same idea for `long` and `long long`, because C has no overloading
-and each width needs its own name. You pick the one whose type matches your value. For
-an `int`, the line is `int abs(int j)`: it takes one `int`, called `j`, and returns an
-`int`.
+Below the header is a family of prototypes. `abs` works on `int`, and `labs` and
+`llabs` do the same for `long` and `long long`. C has no overloading, so each type
+needs a function with its own name, and you pick the one whose type matches your value.
+For an `int`, the line is `int abs(int j)`. It takes one `int`, called `j`, and returns
+an `int`.
 
 ## Reading the RETURN VALUE
 
-The third question, what you get back, has its own section further down the page.
-Scroll to **RETURN VALUE**:
+The third question, what you get back, has a section of its own further down the page,
+RETURN VALUE:
 
 ```
 RETURN VALUE
@@ -84,13 +87,12 @@ RETURN VALUE
        integer type for the function.
 ```
 
-For `abs`, that means `abs(-42)` is `42` and `abs(17)` is `17`. Some functions have a
-far more interesting RETURN VALUE, which is exactly why you read it: many return a
-special value on failure that you are expected to check, and the page is where that
-rule is written down. Reading RETURN VALUE before you use a function is the habit that
-separates code that handles errors from code that ignores them.
+For `abs`, that means `abs(-42)` is `42` and `abs(17)` is `17`. Other functions say
+much more here. Many return a special value on failure that you are expected to check,
+and this section is where that rule is written down. Read RETURN VALUE before you use a
+function, and your code will check the errors it is supposed to check.
 
-With the header and the return value in hand, the call writes itself:
+With the header and the return value known, the program is short:
 
 ```c
 #include <stdio.h>
@@ -125,7 +127,7 @@ options:
   - text: The RETURN VALUE section.
     why: That tells you what the function gives back, not which header declares it.
   - text: The LIBRARY section.
-    why: LIBRARY names the library to link (here the standard one, automatic); the header is in the SYNOPSIS.
+    why: LIBRARY names the library to link, here the standard one, which is linked automatically. The header is in the SYNOPSIS.
 explain: "The SYNOPSIS's `#include` line is the header. An undeclared standard function almost always means that `#include` is missing."
 ```
 
@@ -133,13 +135,13 @@ explain: "The SYNOPSIS's `#include` line is the header. An undeclared standard f
 id: section-number
 question: Why write `man 3 printf` rather than `man printf`?
 options:
-  - text: "`printf` exists in more than one section; the 3 asks for the C library function, not the shell command in section 1."
+  - text: "`printf` exists in more than one section, and the 3 asks for the C library function instead of the shell command in section 1."
     correct: true
-    why: Section 3 is library functions; without the number you may get section 1's command of the same name.
+    why: Section 3 is library functions. Without the number you may get section 1's command of the same name.
   - text: The number is the number of arguments the function takes.
     why: It is the manual section, not an argument count.
   - text: Without a number, `man` searches the internet.
-    why: "`man` reads the pages installed on the system; the number only picks which section."
+    why: "`man` reads the pages installed on the system, and the number only picks the section."
   - text: Section 3 pages are shorter.
     why: The number selects the section (library functions), not a length.
 explain: "Sections group the manual: 1 is commands, 3 is library functions. Give the number when a name lives in several."
@@ -163,8 +165,8 @@ goal: |
   Build with `gcc -std=c23 -Wall -Wextra main.c -o prog`. The check uses `cy-run`,
   which builds `main.c` and runs it.
 hints:
-  - "`man 3 abs` shows `#include <stdlib.h>` in its SYNOPSIS; you need that header as well as `<stdio.h>`."
-  - "`abs(-128)` is one integer; print it with `%d`."
+  - "`man 3 abs` shows `#include <stdlib.h>` in its SYNOPSIS. You need that header as well as `<stdio.h>`."
+  - "`abs(-128)` is one integer, so print it with `%d`."
 folder: /home/learner/lab/getting-started/absolutes
 setup: |
   mkdir -p /home/learner/lab/getting-started/absolutes
@@ -192,7 +194,8 @@ solution: |
 ```
 
 ````mistakes
-Skip the header the SYNOPSIS named, and you meet an error from the last lesson:
+Leave out the header the SYNOPSIS named, and GCC gives its version of an error from the
+lesson on reading diagnostics:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra noinc.c -o noinc
@@ -206,8 +209,8 @@ noinc.c:2:1: note: include '<stdlib.h>' or provide a declaration of 'abs'
     2 |
 ```
 
-`abs` is declared in `<stdlib.h>`, not `<stdio.h>`, and without it the compiler has
-never heard of `abs`. The note even prints the line to add. This is the loop the man
-page closes: the SYNOPSIS tells you the header before you compile, so you never have to
-learn it from the error afterward.
+`abs` is declared in `<stdlib.h>`, not in `<stdio.h>`, so without that header the
+compiler has never heard of `abs`. The note names the header, and the `+++` line shows
+it added after line 1. The SYNOPSIS tells you the same header before you compile, so
+you do not have to learn it from the error.
 ````

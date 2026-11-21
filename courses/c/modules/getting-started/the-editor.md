@@ -20,27 +20,26 @@ resources:
   - title: "GCC: Options to Request or Suppress Warnings"
     url: https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html
     kind: docs
-    note: The warnings clangd surfaces inline are the compiler's; this is the list it draws from.
+    note: The warnings clangd shows inline are the compiler's, and this is the list they come from.
 ---
 
 So far you have read the compiler at a prompt. Most of the time you will read it inside
-an editor, which runs the same analysis as you type and shows it where you are
-looking. The sandbox has **VS Code** with **clangd**, a **language server**: a program
-that parses and compiles your C in the background and answers the editor's questions
-about it, such as where a name is defined or what is wrong on this line. This lesson is
-about using it well, and about seeing that it is the same compiler underneath, not a
-separate opinion.
+an editor, which runs the same analysis as you type and shows the result where you are
+looking. The sandbox has VS Code with clangd, a *language server*. A language server is
+a program that parses and compiles your C in the background and answers the editor's
+questions about it, such as where a name is defined or what is wrong on a line. This
+lesson is about using it well, and about seeing that it is the same compiler underneath.
 
 This is a reading lesson. VS Code cannot be captured the way a terminal can, so the
-work is a checklist you tick off in the editor, and the command-line captures below
-show you the engine that drives each feature.
+work is a checklist you tick off in the editor, and the command-line output below shows
+the engine behind each feature.
 
 ## clangd is the compiler, watching
 
-clangd is built from the same Clang you ran in the last lesson. When it underlines a
-line in red, it is because Clang would report an error there. You can see exactly what
-it surfaces by asking Clang for diagnostics without building anything, with
-`-fsyntax-only`:
+clangd is built from the same Clang you ran in the last lesson, version 21.1.8 in the
+sandbox. When it underlines a line in red, it is because Clang would report an error
+there. You can see what it will show by asking Clang for diagnostics without building
+anything, with `-fsyntax-only`:
 
 ```console
 $ clang -fsyntax-only -Wall diag.c
@@ -50,29 +49,32 @@ diag.c:5:21: error: use of undeclared identifier 'notdeclared'
 1 error generated.
 ```
 
-That is the red squiggle under `notdeclared` in the editor, with the same message in
-the hover. Because clangd and the build use the same compiler, the editor rarely lies:
-if it is clean in clangd, it almost always compiles. The one thing clangd has to guess
-is your build flags. For a single file it assumes sensible defaults; for a real project
-you give it a `compile_commands.json` so it uses each file's exact flags, which a later
-module sets up.
+In the editor, that is the red squiggle under `notdeclared`, with the same message when
+you hover over it. Because clangd and the build use the same compiler, the editor is
+rarely wrong, and code that is clean in clangd almost always compiles. The one thing
+clangd cannot know is your build flags. For a file with no build information, the
+sandbox's editor settings give it the course's flags, `-std=c23 -Wall -Wextra`, so the
+editor reads your code as C23 and shows the same warnings as the graders. For a real
+project you give clangd a `compile_commands.json`, which lists each file's exact flags,
+and a later module sets one up.
 
 The editor turns the same engine into four everyday moves:
 
-- **Diagnostics**: errors and warnings underlined as you type, before you build.
-- **Go to definition**: jump from a name to where it is defined, even across files.
-- **Rename**: change a name everywhere it is used, by meaning rather than by text.
-- **Format**: lay the code out to a consistent style on command.
+- Diagnostics: errors and warnings underlined as you type, before you build.
+- Go to definition: a jump from a name to where it is defined, even across files.
+- Rename: a change of a name everywhere it is used, by meaning rather than by text.
+- Format: a consistent layout for the code, on command.
 
-Rename is worth a word, because it is not search-and-replace. clangd knows which `count`
-is which, so renaming the `count` in one function leaves a `count` in another function
-alone. It changes the symbol, not the letters.
+Rename needs a closer look, because it is not search-and-replace. clangd knows which
+`count` is which, so renaming the `count` in one function leaves a `count` in another
+function alone. It renames the variable you pointed at, wherever it is used.
 
 ## Formatting is clang-format
 
-The editor's "Format Document" runs **clang-format**, which rewrites spacing, indentation
-and braces to one style without changing what the code does. Here is a cramped file and
-what clang-format makes of it:
+The editor's **Format Document** formats C through clangd, with the same engine and the
+same default style as the `clang-format` command. It rewrites spacing, indentation and
+braces to one style without changing what the code does. Here is a cramped file and
+what `clang-format` makes of it:
 
 ```console
 $ cat messy.c
@@ -90,20 +92,19 @@ int main(void) {
 }
 ```
 
-Same program, laid out so a human can read it. In the editor this happens on a
-keystroke, and you can set it to run every time you save, so you never think about
-spacing again. The captured output is from the command-line tool, but the editor calls
-the very same one.
+It is the same program, laid out so that a person can read it. In the editor this
+happens on a keystroke, and you can set it to run every time you save, so you never
+think about spacing again.
 
 ## Go to definition, in the sandbox
 
-The sandbox editor opens on a task's folder through the **Open in the editor** button
-that appears on any task with a `folder`. Open the project from the previous lesson, put
-the cursor on a call to `printf`, and go to definition: the editor opens `stdio.h` at
-the line that declares it. That is clangd following the same include the compiler
-follows, from your call to the header that gives `printf` meaning. The next lesson,
-where a program spans several files, is where go to definition and rename start to save
-real time.
+The sandbox editor opens on a task's folder through the **Open in the editor** button,
+which appears on every task that has a folder. Open the project from the previous
+lesson, put the cursor on a call to `printf`, and go to its definition. The editor opens
+`stdio.h` at the line that declares `printf`. That is clangd following the same include
+the compiler follows, from your call to the header that declares the function. In the
+next lesson a program spans several files, and that is where go to definition and
+rename start to save real time.
 
 ```quiz
 id: clangd-is-clang
@@ -113,27 +114,27 @@ options:
     correct: true
     why: The language server and the compiler share a front end, so their diagnostics agree.
   - text: clangd downloads the errors from a server as you type.
-    why: It analyzes locally with Clang; nothing is fetched.
+    why: It analyzes the code locally with Clang, and nothing is fetched.
   - text: clangd only checks style, and the compiler checks correctness.
-    why: clangd reports the compiler's own errors and warnings, not just style.
+    why: clangd reports the compiler's own errors and warnings, not only style.
   - text: The editor guesses errors from patterns in the text.
     why: It compiles the code with Clang rather than pattern-matching the text.
-explain: "clangd is Clang watching your file. The one thing it guesses is the build flags, which a `compile_commands.json` makes exact."
+explain: "clangd is Clang watching your file. The one thing it cannot know is the build flags, which the sandbox's settings or a `compile_commands.json` supply."
 ```
 
 ```quiz
 id: rename-not-replace
 question: "You rename one function's `count` with the editor's rename. Why is it safer than find-and-replace on the text `count`?"
 options:
-  - text: Rename changes only that symbol; a `count` in another scope is a different symbol and is left alone.
+  - text: Rename changes only that symbol, and a `count` in another scope is a different symbol, so it is left alone.
     correct: true
-    why: clangd resolves which declaration each use refers to, so it renames by meaning, not by spelling.
+    why: clangd works out which declaration each use refers to, so it renames by meaning, not by spelling.
   - text: Rename also reformats the file.
-    why: Renaming changes a name; formatting is a separate command.
+    why: Renaming changes a name, and formatting is a separate command.
   - text: Find-and-replace cannot match whole words.
-    why: Even whole-word replace would hit an unrelated `count` elsewhere; rename understands scope.
+    why: Even a whole-word replace would hit an unrelated `count` elsewhere. Rename understands scope.
   - text: Rename edits are faster to type.
-    why: "The real difference is correctness: rename understands which `count` is which."
+    why: "The difference is correctness, because rename understands which `count` is which."
 explain: "A language server works on symbols. That is why rename, go to definition and find-all-references are reliable where text search is not."
 ```
 
@@ -141,15 +142,15 @@ explain: "A language server works on symbols. That is why rename, go to definiti
 id: format-meaning
 question: What does running clang-format on a file change?
 options:
-  - text: Its layout only, spacing, indentation and braces, never what the program does.
+  - text: Its layout only, meaning spacing, indentation and braces, never what the program does.
     correct: true
-    why: Formatting is a pure rewrite of whitespace and brace placement; behavior is untouched.
+    why: Formatting rewrites only whitespace and brace placement, so the behavior is untouched.
   - text: It fixes warnings by editing the logic.
-    why: It does not change logic; warnings are a separate matter for the compiler.
+    why: It does not change logic, and warnings are a separate matter for the compiler.
   - text: It renames variables to a standard scheme.
     why: It does not touch names, only layout.
   - text: It removes unused code.
-    why: It reformats; it does not add or delete statements.
+    why: It reformats, and it does not add or delete statements.
 explain: "clang-format gives a project one consistent style so diffs show real changes, not spacing arguments."
 ```
 
@@ -172,5 +173,5 @@ items:
   - id: rename
     text: Rename a variable with the editor's **Rename Symbol**, and see every use in the file change at once.
   - id: format
-    text: Run **Format Document** on a cramped file and watch clang-format lay it out.
+    text: Run **Format Document** on a cramped file and watch clangd lay it out.
 ```
