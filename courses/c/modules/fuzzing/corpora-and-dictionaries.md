@@ -24,15 +24,18 @@ resources:
 Coverage guidance is clever, but it can only climb a hill it can see. If the first line
 of a parser checks for a keyword and rejects everything else, then almost every mutation
 the fuzzer makes dies there, the coverage counters never move, and the fuzzer has no
-signal to follow. Two things fix that, and both are just data: a **corpus** of inputs
-that already get past the front door, and a **dictionary** of the words the parser looks
+signal to follow. Two things fix that, and both are just data, a *corpus* of inputs
+that already get past the front door, and a *dictionary* of the words the parser looks
 for. This lesson shows the failure first, with real numbers, and then the fix.
 
 ## A parser that hides its bug
 
-The target is a one-line command language: `SET <value>`, `GET <key>` or `DEL <key>`.
+The target is a one-line command language, `SET <value>`, `GET <key>` or `DEL <key>`.
 The parser finds the first space, hashes the verb in front of it and switches on the
-hash, the way a generated keyword table (gperf, for instance) does:
+hash, the way a generated keyword table such as gperf's does. The task at the end of this
+lesson sets the project up in `~/lab/fuzzing/kv`, and the captures here ran there on an
+Arm host. This is the core of `kv.c`, after a `hash` function that computes the classic
+djb2 hash, `h = h * 33 + byte` starting from 5381:
 
 ```c
 enum : uint32_t { VERB_SET = 193469745u, VERB_GET = 193456677u, VERB_DEL = 193453402u };
@@ -58,50 +61,62 @@ int kv_exec(const uint8_t *line, size_t size) {
 }
 ```
 
-The bug is the old one: `SET` copies `n` bytes of the value into a 16-byte slot without
+The bug is the old one. `SET` copies `n` bytes of the value into a 16-byte slot without
 checking `n`. But it sits behind a door. To reach the `memcpy` the input must begin with
 the three letters `SET` and a space, and the code tests for them by comparing a 32-bit
-hash, which gives the fuzzer nothing to learn from: a hash of `SEU` is no closer to the
-hash of `SET` than a hash of `zzz` is. Run libFuzzer with no help and three hundred
-thousand inputs:
+hash, which gives the fuzzer nothing to learn from. A hash of `SEU` is no closer to the
+hash of `SET` than a hash of `zzz` is. Build the harness in `fuzz/fuzz.c`, which passes
+each input to `kv_exec`, and run libFuzzer with no help and three hundred thousand inputs.
+libFuzzer prints its six `INFO` lines, a line for every input it keeps and the whole ASan
+report when it finds one, so the blocks in this lesson keep the lines that matter, and
+each `…` marks lines cut:
 
 ```console
+$ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o kv_fuzz
 $ ./kv_fuzz -seed=1 -runs=300000
-#2	INITED cov: 6 ft: 7 corp: 1/1b exec/s: 0 rss: 32Mb
-#300000	DONE   cov: 10 ft: 32 corp: 17/397b lim: 2963 exec/s: 0 rss: 65Mb
+…
+#2	INITED cov: 6 ft: 7 corp: 1/1b exec/s: 0 rss: 33Mb
+…
+#300000	DONE   cov: 10 ft: 32 corp: 17/397b lim: 2963 exec/s: 0 rss: 67Mb
 Done 300000 runs in 0 second(s)
 ```
 
-No crash. Read the progress line: `cov` is the number of coverage points the fuzzer has
-reached (10 here), `ft` is the number of features, finer-grained facts such as "this
-branch ran twice", and `corp: 17/397b` is the corpus the fuzzer built: 17 inputs, 397
+No crash. Read the progress line. `cov` is the number of coverage points the fuzzer has
+reached, 10 here, `ft` is the number of features, finer-grained facts such as "this
+branch ran twice", and `corp: 17/397b` is the corpus the fuzzer built, 17 inputs and 397
 bytes. It stalled at `cov: 10`. A bug the fuzzer cannot reach is a bug it cannot find, so
 a clean run here proves very little.
 
 ## Give it a dictionary
 
-A **dictionary** is a text file of tokens. libFuzzer pastes them into inputs while it
+A *dictionary* is a text file of tokens. libFuzzer pastes them into inputs while it
 mutates, so it tries `SET` and `GET` in front of the data without having to guess the
 letters. One token per line, in double quotes:
 
 ```console
+$ printf '"SET"\n"GET"\n"DEL"\n' > kv.dict
 $ cat kv.dict
 "SET"
 "GET"
 "DEL"
 $ ./kv_fuzz -seed=1 -runs=300000 -dict=kv.dict
 Dictionary: 3 entries
-#2	INITED cov: 6 ft: 7 corp: 1/1b exec/s: 0 rss: 32Mb
-==96257==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x7bf12c5735f0 at pc 0x55fa5536d072 bp 0x7ffcdef53dd0 sp 0x7ffcdef53590
-WRITE of size 20 at 0x7bf12c5735f0 thread T0
-    #1 0x55fa553b38ff in kv_exec /home/learner/lab/fuzzing/kv/kv.c:23:9
-    #2 0x55fa553b3560 in LLVMFuzzerTestOneInput /home/learner/lab/fuzzing/kv/fuzz/fuzz.c:7:5
-    #0 0x55fa553b35ef in kv_exec /home/learner/lab/fuzzing/kv/kv.c:14
+…
+#2	INITED cov: 6 ft: 7 corp: 1/1b exec/s: 0 rss: 34Mb
+…
+==168395==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xfbffaff735f0 at pc 0xaaaab47b0b4c bp 0xffffdc6b5d20 sp 0xffffdc6b5510
+WRITE of size 20 at 0xfbffaff735f0 thread T0
+…
+    #1 0xaaaab47f51a4 in kv_exec /home/learner/lab/fuzzing/kv/kv.c:23:9
+    #2 0xaaaab47f4d80 in LLVMFuzzerTestOneInput /home/learner/lab/fuzzing/kv/fuzz/fuzz.c:7:5
+…
+    #0 0xaaaab47f4e3c in kv_exec /home/learner/lab/fuzzing/kv/kv.c:14
+…
 artifact_prefix='./'; Test unit written to ./crash-67181ab6cc1b72b1baad448d7599d461172d271f
 ```
 
-Same seed, same number of runs, and now the fuzzer finds the overflow: a 20-byte write
-into the 16-byte `slot`. The dictionary line `Dictionary: 3 entries` confirms the file
+Same seed, same number of runs, and now the fuzzer finds the overflow, a 20-byte write
+into the 16-byte `slot`. The `#0` line under the stack names the frame that owns `slot`. The dictionary line `Dictionary: 3 entries` confirms the file
 parsed. The file format has a few more features:
 
 ```text
@@ -111,7 +126,7 @@ verb_get="GET "
 newline="\x0a"
 ```
 
-A line may start with a name (`verb_set=`, ignored by the fuzzer, there for humans), a
+A line may start with a name, `verb_set=`, which the fuzzer ignores and humans read. A
 token may include a trailing space, and `\xNN` writes a byte by value. A line with no
 quotes is an error:
 
@@ -122,41 +137,49 @@ ParseDictionaryFile: error in line 1
 		SET
 ```
 
-Dictionaries are useful for any format with keywords or magic numbers: the `<html>` tags
-of HTML, the `GET`/`POST` of HTTP, the `RIFF` header of a media file. AFL++ reads the
+Dictionaries are useful for any format with keywords or magic numbers, the `<html>` tags
+of HTML, the `GET` and `POST` of HTTP, the `RIFF` header of a media file. AFL++ reads the
 same file format with `afl-fuzz -x kv.dict`.
 
 ## Give it a corpus
 
-A **corpus** is a directory of example inputs, one per file. Name it on the command line
+A *corpus* is a directory of example inputs, one per file. Name it on the command line
 and libFuzzer runs every file first, then mutates from them. Seeds that get through the
 front door mean the fuzzer starts inside the parser:
 
 ```console
+$ mkdir corpus
+$ printf 'SET color red\n' > corpus/set1
+$ printf 'GET color\n' > corpus/get1
 $ cat corpus/set1 corpus/get1
 SET color red
 GET color
 $ ./kv_fuzz -seed=1 -runs=300000 corpus
+…
 INFO: seed corpus: files: 2 min: 10b max: 14b total: 24b rss: 31Mb
 #3	INITED cov: 9 ft: 10 corp: 2/24b exec/s: 0 rss: 32Mb
-==96263==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x7b57cad23a30 at pc 0x555a6bbb2072 bp 0x7ffcf87b38f0 sp 0x7ffcf87b30b0
-WRITE of size 17 at 0x7b57cad23a30 thread T0
-    #1 0x555a6bbf88ff in kv_exec /home/learner/lab/fuzzing/kv/kv.c:23:9
-    #2 0x555a6bbf8560 in LLVMFuzzerTestOneInput /home/learner/lab/fuzzing/kv/fuzz/fuzz.c:7:5
-    #0 0x555a6bbf85ef in kv_exec /home/learner/lab/fuzzing/kv/kv.c:14
+…
+==169054==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xfbff9d323a30 at pc 0xaaaab1f90b4c bp 0xffffe99ce180 sp 0xffffe99cd970
+WRITE of size 17 at 0xfbff9d323a30 thread T0
+…
+    #1 0xaaaab1fd51a4 in kv_exec /home/learner/lab/fuzzing/kv/kv.c:23:9
+    #2 0xaaaab1fd4d80 in LLVMFuzzerTestOneInput /home/learner/lab/fuzzing/kv/fuzz/fuzz.c:7:5
+…
+    #0 0xaaaab1fd4e3c in kv_exec /home/learner/lab/fuzzing/kv/kv.c:14
+…
 artifact_prefix='./'; Test unit written to ./crash-12fb7fff4ed9e2f7f8980e6a5429f46ae09c0faa
 ```
 
-Compare the `INITED` lines. With no corpus the fuzzer started at `cov: 6`; with two seeds it
-starts at `cov: 9`, already past the verb switch, and it needs only to lengthen the value
+Compare the `INITED` lines. With no corpus the fuzzer started at `cov: 6`, and with two
+seeds it starts at `cov: 9`, already past the verb switch, and it needs only to lengthen the value
 by a byte to cause a 17-byte write. The seed choice matters: with a single `GET` seed
 and nothing else, the same run finds nothing, because `GET` leads to a branch with no
 bug in it.
 
 ## The corpus is the fuzzer's memory
 
-libFuzzer writes into the first corpus directory: every input that reached new coverage
-is saved there as a file named by its hash. Two runs ago the directory held two files:
+libFuzzer writes into the first corpus directory. Every input that reached new coverage
+is saved there as a file named by its hash. Before that run the directory held two files:
 
 ```console
 $ ls corpus | wc -l
@@ -170,35 +193,38 @@ long enough to reach the overflow, adds a few more and ends clean:
 ```console
 $ ./kv_fuzz -seed=1 -runs=100000 -max_len=20 -dict=kv.dict corpus
 Dictionary: 3 entries
-INFO: seed corpus: files: 14 min: 1b max: 17b total: 111b rss: 31Mb
-#15	INITED cov: 12 ft: 28 corp: 10/71b exec/s: 0 rss: 32Mb
-#100000	DONE   cov: 14 ft: 30 corp: 12/74b lim: 20 exec/s: 0 rss: 38Mb
+…
+INFO: seed corpus: files: 14 min: 1b max: 17b total: 111b rss: 34Mb
+#15	INITED cov: 12 ft: 28 corp: 10/71b exec/s: 0 rss: 34Mb
+…
+#100000	DONE   cov: 14 ft: 30 corp: 12/74b lim: 20 exec/s: 0 rss: 41Mb
 Done 100000 runs in 0 second(s)
 $ ls corpus | wc -l
-22
+21
 ```
 
-Coverage rose from 12 to 14 and the directory from 14 files to 22. The directory is worth
+Coverage rose from 12 to 14 and the directory from 14 files to 21. The directory is worth
 keeping: commit it, and a run of `./kv_fuzz -runs=0 corpus` replays every file once and
 stops. That is a fast regression test, with no mutation, that every input the fuzzer ever
 found interesting still behaves:
 
 ```console
 $ ./kv_fuzz -runs=0 corpus
-INFO: seed corpus: files: 22 min: 1b max: 17b total: 145b rss: 31Mb
-#23	INITED cov: 14 ft: 30 corp: 12/74b exec/s: 0 rss: 32Mb
-#23	DONE   cov: 14 ft: 30 corp: 12/74b lim: 17 exec/s: 0 rss: 32Mb
-Done 23 runs in 0 second(s)
+…
+INFO: seed corpus: files: 21 min: 1b max: 17b total: 139b rss: 33Mb
+#22	INITED cov: 14 ft: 30 corp: 12/74b exec/s: 0 rss: 34Mb
+#22	DONE   cov: 14 ft: 30 corp: 12/74b lim: 17 exec/s: 0 rss: 34Mb
+Done 22 runs in 0 second(s)
 ```
 
 ## What makes a good corpus
 
-- **Small and valid.** A few dozen bytes per seed. Mutation time is spent per byte.
-- **Diverse.** One seed per feature of the format: one `SET`, one `GET`, one `DEL`. A
-  fuzzer cannot invent a feature the seeds never show it.
-- **Real.** Test fixtures, files from a bug report, samples from the format's own test
+- Small and valid. A few dozen bytes per seed, because mutation time is spent per byte.
+- Diverse. One seed per feature of the format, one `SET`, one `GET`, one `DEL`. A fuzzer
+  cannot invent a feature the seeds never show it.
+- Real. Test fixtures, files from a bug report, samples from the format's own test
   suite. They already reach the interesting branches.
-- **Checked in.** A corpus that lives only on one machine is lost the day it matters.
+- Checked in. A corpus that lives only on one machine is lost the day it matters.
 
 ```quiz
 id: dict-vs-corpus
@@ -212,8 +238,8 @@ options:
   - text: Building with `-O3` so the target runs faster.
     why: Speed does not change that the keyword is unreachable by guessing.
   - text: Removing AddressSanitizer.
-    why: ASan only makes bugs visible; it never stops the fuzzer reaching code.
-explain: "Coverage guidance needs a signal. A hash comparison has none, so the fuzzer needs the keyword supplied: from a dictionary or from a seed that contains it."
+    why: ASan only makes bugs visible. It never stops the fuzzer reaching code.
+explain: "Coverage guidance needs a signal. A hash comparison has none, so the fuzzer needs the keyword supplied, from a dictionary or from a seed that contains it."
 ```
 
 ```quiz
@@ -226,7 +252,7 @@ options:
   - text: "PUT "
     why: "An unquoted line is rejected with `ParseDictionaryFile: error in line 1`."
   - text: "'PUT '"
-    why: Single quotes are not accepted; entries are double-quoted.
+    why: Single quotes are not accepted. Entries are double-quoted.
   - text: "PUT\\x20"
     why: Without the surrounding quotes this is not an entry.
 explain: A dictionary entry is a double-quoted string, optionally preceded by `name=`. Escapes such as `\x20` go inside the quotes.
@@ -244,7 +270,7 @@ options:
   - text: "Undefined behaviour: the copy overflows by one byte."
     why: The overflow starts at 17 bytes. A 16-byte copy fills the array without passing its end.
   - text: "-1, because the verb was not recognized."
-    why: SET is recognized; the -1 comes from the leading `!`.
+    why: SET is recognized. The -1 comes from the leading `!`.
 explain: Sixteen bytes into a 16-byte array is in bounds. The `!` check then rejects the value. The fuzzer found the 17th byte.
 ```
 
