@@ -22,21 +22,20 @@ resources:
 ---
 
 Some code cannot be tested as written, because it reaches for something a test has no business
-touching: the wall clock, the network, a file, a random source. Each run would give a different
-answer, so there is nothing to assert against. A **test double** is a stand-in you put in that
-dependency's place, one that behaves exactly as the test needs. C gives you two clean ways to
-swap it in, and neither needs a framework. The place where you make the swap is called a
-**seam**: a point where you can change what the code calls without editing the code itself.
+touching, such as the wall clock, the network, a file or a random source. Each run would give a
+different answer, so there is nothing to assert against. A *test double* is a stand-in you put
+in that dependency's place, one that behaves exactly as the test needs. C gives you two clean
+ways to swap it in, and neither needs a framework. The place where you make the swap is called a
+*seam*, a point where you can change what the code calls without editing the code itself.
 
 ## A seam you pass in: the function pointer
 
-The most direct seam is a parameter. If a function takes its dependency as a **function
-pointer** (a variable holding the address of a function, from [[pointers]]), the caller decides
+The most direct seam is a parameter. If a function takes its dependency as a *function
+pointer*, a variable holding the address of a function, from [[pointers]], the caller decides
 what it calls. Here a retry loop takes its transport as a pointer, so production passes the
-real sender and a test passes a fake.
+real sender and a test passes a fake. The header is `retry.h`:
 
 ```c
-// retry.h
 #ifndef RETRY_H
 #define RETRY_H
 /* a transport: returns 0 on success, nonzero on failure */
@@ -46,8 +45,9 @@ int send_with_retry(send_fn send, const char *msg, int max_tries);
 #endif
 ```
 
+The loop is in `retry.c`:
+
 ```c
-// retry.c
 #include "retry.h"
 
 int send_with_retry(send_fn send, const char *msg, int max_tries) {
@@ -58,11 +58,11 @@ int send_with_retry(send_fn send, const char *msg, int max_tries) {
 ```
 
 The real transport talks to the network, which a test must not do. The fake is a plain function
-with the same signature, plus a little state so the test can script its behaviour: fail a set
-number of times, then succeed, and count how often it was called.
+with the same signature, plus a little state so that the test can script its behaviour, failing
+a set number of times, then succeeding, and counting how often it was called. Here it is in
+`test_retry.c`:
 
 ```c
-// test_retry.c
 #include "t.h"
 #include "retry.h"
 
@@ -87,9 +87,10 @@ int main(void) {
 }
 ```
 
-The fake lets the test assert two things the real transport never could: that a send succeeding
-on the third attempt returns `3`, and that giving up after `max_tries` failures happens after
-exactly that many calls.
+With the fake, the test can assert two things the real transport never could, that a send
+succeeding on the third attempt returns `3`, and that giving up after `max_tries` failures
+happens after exactly that many calls. The small framework `t.h` is the one from the previous
+lesson:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra retry.c test_retry.c -o test_retry
@@ -97,44 +98,64 @@ $ ./test_retry
 4 checks, 0 failed
 ```
 
-This is dependency injection, and it is the seam to prefer: it is explicit in the signature,
-and the substitution is just an argument, resolved at compile time with no linker tricks. The
-tiny framework `t.h` is the one from the previous lesson.
+This is dependency injection, and it is the seam to prefer. It is explicit in the signature,
+and the substitution is only an argument, chosen by the caller with no linker tricks.
 
 ## A seam at the linker: the link seam
 
-Sometimes the dependency is not a parameter but a plain function the code calls by name, and you
-cannot (or do not want to) change the signature. A **link seam** substitutes it at link time.
-The trick rests on how C builds a program: each `.c` becomes an object file, and the linker
+Sometimes the dependency is not a parameter but a plain function the code calls by name, and
+you cannot, or do not want to, change the signature. A *link seam* substitutes it at link time.
+The trick relies on how C builds a program. Each `.c` becomes an object file, and the linker
 resolves a call like `now()` to whatever object defines that symbol. Leave the real definition
 out of the link, provide your own, and the call binds to yours.
 
-The production clock lives in its own translation unit, so it can be left out:
+The production clock lives in its own translation unit, so it can be left out. Its header is
+`clock.h`:
 
 ```c
-// clock.h
 #ifndef CLOCK_H
 #define CLOCK_H
 long now(void);   /* seconds since the epoch */
 #endif
 ```
 
+The real clock is in `clock.c`:
+
 ```c
-// clock.c  (production)
 #include "clock.h"
 #include <time.h>
 long now(void) { return (long)time(nullptr); }
 ```
 
-The code under test stamps an event with the current time. It calls `now()` by name:
+The code under test stamps an event with the current time. Its header is `stamp.h`:
 
 ```c
-// stamp.c
+#include <stddef.h>
+int stamp_event(char *buf, size_t cap, const char *event);
+```
+
+It calls `now()` by name, in `stamp.c`:
+
+```c
 #include "stamp.h"
 #include "clock.h"
 #include <stdio.h>
 int stamp_event(char *buf, size_t cap, const char *event) {
     return snprintf(buf, cap, "%ld %s", now(), event);
+}
+```
+
+A small program, `app.c`, uses it:
+
+```c
+#include <stdio.h>
+#include "stamp.h"
+
+int main(void) {
+    char buf[64];
+    stamp_event(buf, sizeof buf, "login");
+    printf("%s\n", buf);
+    return 0;
 }
 ```
 
@@ -147,11 +168,11 @@ $ ./app
 1794840619 login
 ```
 
-The test defines its own `now()`, returning a fixed value, and links `stamp.c` **without**
-`clock.c`. The linker needs exactly one `now`, finds the fake, and binds `stamp_event` to it:
+The test, `test_stamp.c`, defines its own `now()`, returning a fixed value, and links `stamp.c`
+without `clock.c`. The linker needs exactly one `now`, finds the fake, and binds `stamp_event`
+to it:
 
 ```c
-// test_stamp.c
 #include "t.h"
 #include "stamp.h"
 #include "clock.h"
@@ -175,8 +196,8 @@ $ ./test_stamp
 2 checks, 0 failed
 ```
 
-With the clock pinned, the output is fixed, so the test can assert the exact string. The seam is
-the decision of which objects to link.
+With the clock fixed, the output is fixed, so the test can assert the exact string. The seam
+is the decision of which objects to link.
 
 ## Why you link one and not both
 
@@ -192,26 +213,26 @@ test_stamp.c:(.text+0x0): multiple definition of `now'; clock.o:clock.c:(.text+0
 collect2: error: ld returned 1 exit status
 ```
 
-The linker is not confused, it is correct: a program may define each external symbol once. A
-link seam is the deliberate choice to supply that one definition from the test. (This also tells
-you why the course's `cy-test` grader links every source *except* `main.c` and your test file:
-if your test defines a function the project already defines, you will get this error, and the
-fix is a function-pointer seam instead.)
+The linker is not confused but correct, because a program may define each external symbol
+once. A link seam is the deliberate choice to supply that one definition from the test. This
+also explains why the course's `cy-test` grader links every source except `main.c`, together
+with its own test file. If a test defines a function the project already defines, you get this
+error, and the fix is a function-pointer seam instead.
 
 ```quiz
 id: which-seam
 question: You must test a function that calls `rand()` by name, and you cannot change its signature. Which seam fits, and how?
 options:
-  - text: "A link seam: define your own `rand` in the test and link the test without the object that provides the real one, so the call binds to yours."
+  - text: "A link seam, where you define your own `rand` in the test, so the call binds to yours instead of the C library's."
     correct: true
-    why: The dependency is a named call, not a parameter, so you substitute it at link time by leaving the real definition out and providing a deterministic one.
-  - text: "A function-pointer seam: pass `rand` as an argument."
-    why: That needs the signature changed to accept a pointer; the question rules that out.
+    why: The dependency is a named call, not a parameter, so you substitute it at link time with a deterministic definition. The linker binds the call to your `rand`, and the C library's version goes unused.
+  - text: "A function-pointer seam, passing `rand` as an argument."
+    why: That needs the signature changed to accept a pointer, which the question rules out.
   - text: Recompile with `-DRAND=myrand` to rename the call.
     why: There is no such macro, and editing the call is exactly what a seam avoids.
   - text: It cannot be tested without rewriting the function.
     why: A link seam tests it unchanged by substituting `rand` at link time.
-explain: "When the dependency is a call by name and the signature is fixed, a link seam substitutes it: define the fake, leave the real object out of the link."
+explain: "When the dependency is a call by name and the signature is fixed, a link seam substitutes it. Define the fake and leave the real definition out of the link."
 ```
 
 ```quiz
@@ -222,11 +243,11 @@ options:
     correct: true
     why: Two objects define the same external name, so the linker reports a multiple definition and stops.
   - text: "It links, and the fake `now` in `test_stamp.o` wins because it comes last on the line."
-    why: The linker does not pick a winner among object files; two definitions of an external name is a hard error.
+    why: The linker does not pick a winner among object files, and two definitions of an external name are a hard error.
   - text: "It links, and the real `now` from `clock.o` wins because it comes first."
-    why: Order does not resolve a duplicate external definition; it is an error either way.
+    why: Order does not resolve a duplicate external definition, and it is an error either way.
   - text: "A compile error in `test_stamp.c` for redefining `now`."
-    why: Each file compiles alone; the collision is between objects, so it surfaces at link time.
+    why: Each file compiles alone, and the collision is between objects, so it appears at link time.
 explain: A link seam requires leaving the real definition out. Linking both `clock.o` and the test's fake gives two definitions of `now`, a link error.
 ```
 
@@ -238,8 +259,9 @@ title: Implement send_with_retry and drive it with a fake
 goal: |
   `~/lab/testing-and-quality/retry` has `retry.h`, a `main.c` that sends once through a transport
   that always succeeds, and a stub `retry.c` that always returns `-1`. Implement
-  `send_with_retry` in `retry.c`: call `send(msg)` up to `max_tries` times, return the number of
-  the attempt that first succeeded (`send` returned `0`), or `-1` if all attempts failed.
+  `send_with_retry` in `retry.c`. It calls `send(msg)` up to `max_tries` times and returns the
+  number of the attempt that first succeeded, where `send` returned `0`, or `-1` if all attempts
+  failed.
 
   With a transport that succeeds immediately, `main.c` prints:
 
@@ -247,8 +269,8 @@ goal: |
   1
   ```
 
-  One check runs it with `cy-run`; the other links `retry.c` against a hidden test that injects a
-  fake transport with `cy-test`.
+  One check runs it with `cy-run`, and the other uses `cy-test` to link `retry.c` against a
+  hidden test that injects a fake transport.
 hints:
   - "Number the attempts from 1. Return `tries` the first time `send(msg) == 0`."
   - "If the loop finishes without a success, every attempt failed, so return -1."
@@ -339,6 +361,6 @@ $ cy-test .
 FAIL cy_grade_test.c:11 calls == 0, got 3 vs 0
 ```
 
-Reset every piece of a fake's state at the start of each case. The order cases run in is not
-something to rely on, so each one must set up the world it needs.
+Reset every piece of a fake's state at the start of each case. Do not rely on the order cases
+run in, so that each one sets up the world it needs.
 ````

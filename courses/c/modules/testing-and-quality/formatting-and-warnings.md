@@ -22,30 +22,29 @@ resources:
 ---
 
 The last two tools in this module are not about finding bugs you wrote but about preventing a
-class of them, and settling a kind of argument no one should have twice. **clang-format**
-rewrites code to a single agreed layout, so style stops being a matter of opinion. **Warnings as
-policy** makes the compiler's advice mandatory: a chosen set of warnings, promoted to errors, so a
-risky construct cannot reach `main`. Both work the same way in spirit: pick the rule once, then
-let a machine enforce it on every change.
+class of them, and about settling an argument no one should have twice. *clang-format* rewrites
+code to a single agreed layout, so style stops being a matter of opinion. *Warnings as policy*
+makes the compiler's advice mandatory, with a chosen set of warnings promoted to errors, so a
+risky construct cannot reach the main branch. Both work the same way, where you pick the rule
+once and a machine enforces it on every change.
 
 ## clang-format: one style, applied
 
-Hand-formatting C is a waste of attention and a source of noise in diffs. `clang-format` reads a
-file and rewrites its whitespace, wrapping and brace placement to a style you configure, without
-changing what the code does. The style lives in a `.clang-format` file at the project root, so
-every contributor and the CI use the same one:
+Formatting C by hand is a waste of attention and a source of noise in diffs. `clang-format`
+reads a file and rewrites its whitespace, wrapping and brace placement to a style you configure,
+without changing what the code does. The style lives in a `.clang-format` file at the project
+root, so every contributor and the CI use the same one. This one takes LLVM's style with
+four-space indents and a 90-column limit:
 
 ```text
-# .clang-format
 BasedOnStyle: LLVM
 IndentWidth: 4
 ColumnLimit: 90
 ```
 
-Take a file written with no regard for layout:
+Take a file, `messy.c`, written with no regard for layout:
 
 ```c
-// messy.c
 #include <stddef.h>
 int checksum(const unsigned char*data,size_t n){
 int s=0;
@@ -68,35 +67,42 @@ int checksum(const unsigned char *data, size_t n) {
 }
 ```
 
-Spacing around operators, four-space indentation, braces on the `for`, one statement per line:
-all of it from the one style file. Add `-i` to rewrite the file in place. For CI you do not want
-to rewrite anything, only to fail if a file is not already formatted, which is what `--dry-run
---Werror` does: it reports every place the file differs from the style and exits non-zero.
+Spacing around operators, four-space indentation, braces on the `for` and one statement per
+line all come from the one style file. Add `-i` to rewrite the file in place. For CI you do not
+want to rewrite anything, only to fail if a file is not already formatted, which is what
+`--dry-run --Werror` does. It reports every place the file differs from the style and exits
+non-zero:
 
 ```console
 $ clang-format --dry-run --Werror messy.c
 messy.c:2:33: error: code should be clang-formatted [-Wclang-format-violations]
 int checksum(const unsigned char*data,size_t n){
                                 ^
-messy.c:3:6: error: code should be clang-formatted [-Wclang-format-violations]
-int s=0;
-     ^
+messy.c:2:39: error: code should be clang-formatted [-Wclang-format-violations]
+int checksum(const unsigned char*data,size_t n){
+                                      ^
+…
+messy.c:5:19: error: code should be clang-formatted [-Wclang-format-violations]
+    return s&0xff;}
+                  ^
+$ echo $?
+1
 ```
 
-It lists one violation per change it would make and exits 1. After `clang-format -i messy.c`, the
-same command prints nothing and exits 0. That exit status is the gate: a formatting check in CI is
-just this command, and the module's task grades you with it.
+It lists one violation for each change it would make, 22 for this file, cut here, and exits 1.
+After `clang-format -i messy.c`, the same command prints nothing and exits 0. That exit status
+is the gate. A formatting check in CI is this command, and the module's task grades you with
+it.
 
 ## Warnings as policy
 
-A warning is the compiler telling you something is probably wrong but technically legal. Ignored,
-warnings pile up until a real one hides in the noise. The policy that prevents this is: choose a
-warning set, and make it an error. The sets build up. **`-Wall`** turns on the common, almost
-always right warnings. **`-Wextra`** adds more that are usually right. Here is a real latent bug,
-a loop counter typed `int` compared against an unsigned `size_t`:
+A warning is the compiler telling you something is probably wrong but legal. Ignored, warnings
+pile up until a real one hides in the noise. The policy that prevents this is to choose a set of
+warnings and make them errors. The sets build on each other. `-Wall` turns on the common
+warnings that are almost always right. `-Wextra` adds more that are usually right. This `sum.c`
+holds a real hidden bug, a loop counter typed `int` compared against an unsigned `size_t`:
 
 ```c
-// sum.c
 #include <stddef.h>
 int sum(const int *a, size_t n) {
     int total = 0;
@@ -124,8 +130,8 @@ sum.c:4:23: warning: comparison of integer expressions of different signedness: 
       |                       ^
 ```
 
-This is a bug worth stopping: if `n` exceeds `INT_MAX`, the `int` counter overflows, which is
-undefined behaviour. A warning is only policy if it is enforced, so add **`-Werror`**, which turns
+This is a bug worth stopping. If `n` exceeds `INT_MAX`, the `int` counter overflows, which is
+undefined behaviour. A warning is policy only if it is enforced, so add `-Werror`, which turns
 every warning into an error and fails the build:
 
 ```console
@@ -142,8 +148,8 @@ type the counter `size_t i`, so both sides of the comparison are unsigned.
 
 ## Where GCC and Clang word it differently
 
-The two compilers find the same bug under the same flag but phrase it differently, and the carets
-point at different things. Clang on the same file:
+The two compilers find the same bug under the same flag but phrase it differently, and the
+carets point at different things. Clang on the same file:
 
 ```console
 $ clang -std=c23 -Wall -Wextra -c sum.c -o /dev/null
@@ -153,10 +159,10 @@ sum.c:4:23: warning: comparison of integers of different signs: 'int' and 'size_
 1 warning generated.
 ```
 
-GCC says "different signedness" and underlines the operator; Clang says "different signs" and
-brackets both operands with `~ ^ ~`. Same flag name, so a `-Werror=sign-compare` policy behaves
-the same on both. If you want blanket `-Werror` in CI but not while developing, scope it to the
-warnings you have decided matter, one at a time:
+GCC says "different signedness" and marks the operator, and Clang says "different signs" and
+brackets both operands with `~ ^ ~`. The flag name is the same, so a `-Werror=sign-compare`
+policy behaves the same on both. Instead of making every warning an error, you can scope it to
+the warnings you have decided matter, one at a time:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Werror=sign-compare -c sum.c -o /dev/null
@@ -164,10 +170,13 @@ sum.c: In function 'sum':
 sum.c:4:23: error: comparison of integer expressions of different signedness: 'int' and 'size_t' {aka 'long unsigned int'} [-Werror=sign-compare]
     4 |     for (int i = 0; i < n; i++)   /* signed i compared with unsigned n */
       |                       ^
+cc1: some warnings being treated as errors
 ```
 
-The course grader builds every project with `-Wall -Wextra` and treats a warning as a failure, so
-`cy-build` printing anything but `ok` is exactly this policy applied to your code.
+GCC's last line now says "some warnings" instead of "all warnings", because only the named one
+became an error. The course grader builds every project with `-Wall -Wextra` and treats a
+warning as a failure, so `cy-build` printing anything but `ok` is exactly this policy applied to
+your code.
 
 ```quiz
 id: wall-wextra
@@ -175,29 +184,29 @@ question: You build with `gcc -Wall -c sum.c` and get no warning, but a colleagu
 options:
   - text: "`-Wsign-compare` is enabled by `-Wextra`, not by `-Wall`, so only the build that passed `-Wextra` reports it."
     correct: true
-    why: The sign-compare warning lives in the `-Wextra` set; `-Wall` does not turn it on for C.
+    why: The sign-compare warning is in the `-Wextra` set, and `-Wall` does not turn it on for C.
   - text: Your compiler is older and lacks the warning.
-    why: Both builds are the same compiler; the flag set differs, not the version.
-  - text: "`-Wall` means all warnings, so it should have caught it; your colleague's build is wrong."
-    why: Despite the name, `-Wall` is a curated common set, not literally all warnings; `-Wextra` adds more.
+    why: Both builds use the same compiler, and the flag set differs, not the version.
+  - text: "`-Wall` means all warnings, so it should have caught it, and your colleague's build is wrong."
+    why: Despite the name, `-Wall` is a chosen common set, not every warning, and `-Wextra` adds more.
   - text: The file must be compiled twice for `-Wall` to take effect.
-    why: Flags take effect in one compile; the sets simply differ in what they enable.
-explain: "`-Wall` is a common set; `-Wextra` adds more, including `-Wsign-compare`. Neither is literally every warning."
+    why: Flags take effect in one compile, and the sets differ in what they enable.
+explain: "`-Wall` is a common set, and `-Wextra` adds more, including `-Wsign-compare`. Neither turns on every warning."
 ```
 
 ```quiz
 id: trace-werror
-question: "A file compiles cleanly with `-Wall -Wextra` (one warning printed) but you now add `-Werror`. What happens to the build?"
+question: "A file builds with `-Wall -Wextra` but prints one warning, and you now add `-Werror`. What happens to the build?"
 options:
-  - text: "The build fails: `-Werror` turns the warning into an error, and the compiler stops with a non-zero status."
+  - text: "The build fails, because `-Werror` turns the warning into an error, and the compiler stops with a non-zero status."
     correct: true
-    why: "`-Werror` promotes every warning to an error, so a previously-warning build now fails and produces no object."
-  - text: "The build still succeeds; `-Werror` only affects new warnings, not existing ones."
+    why: "`-Werror` promotes every warning to an error, so a build that only warned now fails and produces no object."
+  - text: "The build still succeeds, because `-Werror` only affects new warnings, not existing ones."
     why: "`-Werror` promotes all warnings in the build, existing ones included."
   - text: "The warning is silenced and the build succeeds."
-    why: "`-Werror` does not silence warnings; `-Wno-` does. It makes them fatal."
-  - text: "Only a style warning is promoted; correctness warnings stay warnings."
-    why: "`-Werror` makes no such distinction; every warning becomes an error unless scoped with `-Wno-error=`."
+    why: "`-Werror` does not silence warnings, which is what `-Wno-` does. It makes them fatal."
+  - text: "Only a style warning is promoted, and correctness warnings stay warnings."
+    why: "`-Werror` makes no such distinction, and every warning becomes an error unless excluded with `-Wno-error=`."
 explain: "`-Werror` promotes all warnings to errors, so a build that warned now fails. That failure is the enforcement."
 ```
 
@@ -213,7 +222,7 @@ goal: |
   formatted.
 hints:
   - "`clang-format -i FILE` rewrites the file in place using the `.clang-format` in its directory."
-  - "The check is `clang-format --dry-run --Werror checksum.c`; it exits 0 only when nothing needs changing."
+  - "The check is `clang-format --dry-run --Werror checksum.c`, which exits 0 only when nothing needs changing."
 folder: /home/learner/lab/testing-and-quality/format
 setup: |
   mkdir -p /home/learner/lab/testing-and-quality/format
@@ -254,7 +263,7 @@ goal: |
   114
   ```
 hints:
-  - "The counter `i` is `int` while `n` is `size_t`; type the counter `size_t` so the comparison is between like types."
+  - "The counter `i` is `int` while `n` is `size_t`, so type the counter `size_t` and the comparison is between like types."
   - "`cy-build` builds with `-Wall -Wextra` and prints the flag of any warning that fires."
 folder: /home/learner/lab/testing-and-quality/warnings
 setup: |
@@ -308,9 +317,20 @@ solution: |
 `-Werror` everywhere, in every build, is a trap of its own. A new compiler version adds new
 warnings, and a `-Werror` build that compiled last year suddenly fails on code you did not touch.
 The usual policy is to enable `-Werror` in CI, where the compiler version is pinned, and leave it
-off for local development, or to scope it: promote only the warnings you have decided are
-non-negotiable. Here a file has both a sign-compare and an unused variable, and only the first is
-made fatal:
+off for local development, or to scope it and promote only the warnings you have decided are not
+negotiable. This `mix.c` has both a sign comparison and an unused variable:
+
+```c
+#include <stddef.h>
+int pick(const int *a, size_t n) {
+    int unused = 7;
+    for (int i = 0; i < n; i++)
+        if (a[i] < 0) return i;
+    return -1;
+}
+```
+
+Only the first is made fatal:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Werror=sign-compare -Wno-error=unused-variable -c mix.c -o /dev/null
@@ -324,6 +344,7 @@ mix.c:3:9: warning: unused variable 'unused' [-Wunused-variable]
 cc1: some warnings being treated as errors
 ```
 
-The sign-compare is an error while the unused variable stays a warning. Blanket `-Werror` is a
-fine default for a project you control end to end; a scoped set survives a compiler upgrade.
+The sign comparison is an error while the unused variable stays a warning. Blanket `-Werror` is
+a fine default for a project you control end to end, and a scoped set survives a compiler
+upgrade.
 ````

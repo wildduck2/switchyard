@@ -11,54 +11,54 @@ questions:
   - id: e-exit-status
     question: 'A C test program reports pass or fail to a build system or CI through what?'
     options:
-      - text: 'Its exit status: `0` for success, non-zero for failure.'
+      - text: 'Its exit status, `0` for success and non-zero for failure.'
         correct: true
       - text: 'A line printed to standard output that the build parses.'
-        why: 'Output is for humans; the build reads the exit status, which is why `main` returns it.'
+        why: 'Output is for humans, and the build reads the exit status, which is why `main` returns it.'
       - text: 'A test-results file the standard library writes automatically.'
-        why: 'C writes no such file on its own; the signal is the process exit status.'
+        why: 'C writes no such file on its own, and the signal is the process exit status.'
       - text: 'An exception the runner catches.'
-        why: 'C has no exceptions; a test signals failure by returning non-zero.'
+        why: 'C has no exceptions, and a test signals failure by returning non-zero.'
     explain: 'A C test is a program, and a program signals pass or fail with its exit status. The build believes that number.'
 
   - id: e-assert-first
     question: 'A test uses `assert` for six checks and the second one fails. What happens to the remaining four?'
     options:
-      - text: 'They never run: `assert` calls `abort` on the first failure, ending the program.'
+      - text: 'They never run, because `assert` calls `abort` on the first failure, ending the program.'
         correct: true
       - text: 'They run, and each failure is collected into a report.'
-        why: 'That is a framework that keeps going; `assert` stops at the first failure.'
+        why: 'That is a framework that keeps going, and `assert` stops at the first failure.'
       - text: 'They run, but their results are discarded.'
         why: '`assert` aborts, so later statements do not execute at all.'
       - text: 'They run only if compiled with `-DNDEBUG`.'
-        why: '`-DNDEBUG` removes every assert, so none would run; it does not make them continue.'
+        why: '`-DNDEBUG` removes every assert, so none would run, and it does not make them continue.'
     explain: '`assert` aborts on the first failing check, so a one-failure run tells you nothing about the checks after it.'
 
   - id: e-ndebug
     question: 'You build your assert-based tests with `-DNDEBUG`. What does that do to the checks?'
     options:
-      - text: 'It removes every `assert`, so the test evaluates nothing and passes vacuously.'
+      - text: 'It removes every `assert`, so the test evaluates nothing and passes without testing anything.'
         correct: true
       - text: 'It makes failing asserts print instead of aborting.'
-        why: 'With NDEBUG there is no assert left to print; it expands to nothing.'
+        why: 'With NDEBUG there is no assert left to print, because it expands to nothing.'
       - text: 'It only affects release code, not test files.'
         why: 'NDEBUG affects any translation unit that defines it, including the test.'
       - text: 'It turns asserts into compiler errors on failure.'
-        why: 'It strips them entirely; nothing is checked.'
+        why: 'It strips them entirely, and nothing is checked.'
     explain: 'NDEBUG compiles every `assert` to nothing, so a test built with it passes no matter what. Test builds leave it undefined.'
 
   - id: e-which-seam
     question: 'You must test a function that calls `time()` by name, and you may not change its signature. Which seam fits?'
     options:
-      - text: 'A link seam: define your own `time` in the test and link without the object that defines the real one.'
+      - text: 'A link seam, where the test defines its own `time`, so the call binds to the fake instead of the C library''s.'
         correct: true
       - text: 'A function-pointer seam, passing `time` as an argument.'
         why: 'That needs the signature changed to take a pointer, which the question forbids.'
-      - text: 'Neither; the function cannot be tested deterministically.'
+      - text: 'Neither, because the function cannot be tested deterministically.'
         why: 'A link seam substitutes `time` at link time without touching the code.'
       - text: 'Recompile the whole program with `-O0` so `time` is deterministic.'
-        why: 'Optimisation level does not make the clock deterministic; substituting the symbol does.'
-    explain: 'When the dependency is a named call and the signature is fixed, a link seam supplies a fake definition and leaves the real object out of the link.'
+        why: 'Optimisation level does not make the clock deterministic, but substituting the symbol does.'
+    explain: 'When the dependency is a named call and the signature is fixed, a link seam supplies a fake definition, and the call binds to it instead of the real one.'
 
   - id: e-fp-seam
     question: 'A function takes its transport as a parameter `int (*send)(const char *)`. Why does this make it easy to test?'
@@ -66,24 +66,24 @@ questions:
       - text: 'The test passes its own fake `send` as the argument, controlling success, failure and call count with no linker tricks.'
         correct: true
       - text: 'The compiler inlines the real transport, so the test runs faster.'
-        why: 'Speed is not the point; the parameter lets the caller choose the implementation.'
+        why: 'Speed is not the point. The parameter lets the caller choose the implementation.'
       - text: 'A function pointer cannot reach the network, so it is automatically safe.'
-        why: 'A function pointer can point at anything, including the real transport; the test simply points it at a fake.'
+        why: 'A function pointer can point at anything, including the real transport, and the test points it at a fake.'
       - text: 'It forces the dependency to be defined in the same file.'
-        why: 'It does the opposite: the dependency is chosen by the caller at the call site.'
-    explain: 'Passing the dependency as a function pointer is dependency injection: the test supplies a fake by argument, the cleanest seam.'
+        why: 'It does the opposite, because the caller chooses the dependency at the call site.'
+    explain: 'Passing the dependency as a function pointer is dependency injection, where the test supplies a fake as an argument, the cleanest seam.'
 
   - id: e-double-link
-    question: 'A test file defines its own `now()` as a fake. You link it together with both `stamp.o` and the real `clock.o` (which also defines `now`). What happens?'
+    question: 'A test file defines its own `now()` as a fake. You link it together with both `stamp.o` and the real `clock.o`, which also defines `now`. What happens?'
     options:
-      - text: 'A link error: `multiple definition of ''now''`, because two objects define one external symbol.'
+      - text: 'A link error, `multiple definition of ''now''`, because two objects define one external symbol.'
         correct: true
       - text: 'It links, and the fake wins because the test is listed last.'
-        why: 'The linker does not pick a winner for a duplicate external definition; it is an error.'
+        why: 'The linker does not pick a winner for a duplicate external definition, and it is an error.'
       - text: 'It links, and the real `now` wins because `clock.o` is first.'
         why: 'Order does not resolve two definitions of one external name.'
       - text: 'A compile error in the test file.'
-        why: 'Each file compiles alone; the collision is between object files at link time.'
+        why: 'Each file compiles alone, and the collision is between object files at link time.'
     explain: 'A link seam works only by leaving the real object out. Linking both the real and the fake definition breaks the one-definition rule.'
 
   - id: e-hash-meaning
@@ -94,20 +94,20 @@ questions:
       - text: 'It is a blank line or declaration with no executable code.'
         why: 'Those lines are marked `-`, not `#####`.'
       - text: 'It ran, but one of its branches was never taken.'
-        why: 'An untaken branch shows as `branch N taken 0%`; the line count would be non-zero.'
+        why: 'An untaken branch shows as `branch N taken 0%`, and the line count would be non-zero.'
       - text: 'The compiler removed it as dead code.'
-        why: 'Coverage builds are unoptimised; `#####` means reached-zero-times, not removed.'
-    explain: '`#####` is an executable line that never ran: the uncovered code your tests did not reach.'
+        why: 'Coverage builds are unoptimised, and `#####` means the line ran zero times, not that it was removed.'
+    explain: '`#####` is an executable line that never ran, the uncovered code your tests did not reach.'
 
   - id: e-line-vs-branch
     question: 'gcov reports `Lines executed: 100.00%` but `Taken at least once: 83.33%`. What does that tell you?'
     options:
-      - text: 'Every line ran, but some branch, one way a condition can go, was never taken; branch coverage is the stricter measure.'
+      - text: 'Every line ran, but some branch, one way a condition can go, was never taken, and branch coverage is the stricter measure.'
         correct: true
       - text: 'The report is contradictory and one number must be wrong.'
-        why: 'They measure different things; a line can run while a branch inside it stays untaken.'
+        why: 'They measure different things, and a line can run while a branch inside it stays untaken.'
       - text: 'A line failed to compile.'
-        why: 'Both numbers come from a successful instrumented run; neither is a compile failure.'
+        why: 'Both numbers come from a successful instrumented run, and neither is a compile failure.'
       - text: '83.33% of the tests failed.'
         why: 'The number is branch coverage, not a test pass rate.'
     explain: 'Line coverage can reach 100% while a branch in a compound condition is never taken. Branch coverage catches the gap line coverage hides.'
@@ -115,15 +115,15 @@ questions:
   - id: e-coverage-flags
     question: 'Which GCC flag instruments a build so `gcov` can report coverage, and what two files does it involve?'
     options:
-      - text: '`--coverage`: a `.gcno` notes file is written at compile time and a `.gcda` data file when the program exits.'
+      - text: '`--coverage`, with a `.gcno` notes file written at compile time and a `.gcda` data file when the program exits.'
         correct: true
-      - text: '`-fsanitize=coverage`: it writes a single `.cov` file at exit.'
-        why: 'That flag feeds fuzzers, not gcov; gcov uses `--coverage` with `.gcno` and `.gcda`.'
-      - text: '`-pg`: it writes `gmon.out` for gcov to read.'
+      - text: '`-fsanitize=coverage`, which writes a single `.cov` file at exit.'
+        why: 'That flag feeds fuzzers, not gcov, and gcov uses `--coverage` with `.gcno` and `.gcda`.'
+      - text: '`-pg`, which writes `gmon.out` for gcov to read.'
         why: '`-pg` is for `gprof` profiling, not gcov coverage.'
-      - text: '`-g`: the debug info is what gcov counts.'
-        why: '`-g` adds debug info; coverage counting needs `--coverage` instrumentation.'
-    explain: '`--coverage` adds the arcs that record execution: a `.gcno` at compile time, a `.gcda` at run time, both read by `gcov`.'
+      - text: '`-g`, because the debug info is what gcov counts.'
+        why: '`-g` adds debug info, and coverage counting needs `--coverage` instrumentation.'
+    explain: '`--coverage` adds the counters that record execution, with a `.gcno` at compile time and a `.gcda` at run time, both read by `gcov`.'
 
   - id: e-llvm-opt
     question: 'Why should coverage be measured on an unoptimised build?'
@@ -131,11 +131,11 @@ questions:
       - text: 'At `-O2` the optimizer merges and moves code, so execution counts no longer line up with your source lines.'
         correct: true
       - text: 'Coverage instrumentation does not compile at `-O2`.'
-        why: 'It compiles fine; the problem is that optimised code no longer maps cleanly to source lines.'
+        why: 'It compiles fine, and the problem is that optimised code no longer maps cleanly to source lines.'
       - text: 'Optimisation disables `gcov` and `llvm-cov`.'
-        why: 'The tools still run; their line mapping just becomes misleading.'
+        why: 'The tools still run, but their line mapping becomes misleading.'
       - text: 'An optimised build always reports 100% coverage.'
-        why: 'It does not; the counts simply stop matching the source faithfully.'
+        why: 'It does not, and the counts stop matching the source faithfully.'
     explain: 'Optimisation rearranges code, so counts stop matching source lines. Coverage is measured on an unoptimised build.'
 
   - id: e-analyzer-paths
@@ -144,12 +144,12 @@ questions:
       - text: 'It reasons about every path through the function at compile time, including error branches no test input took.'
         correct: true
       - text: 'It runs the program with extra inputs to find the leak.'
-        why: 'The analyzer does not run the program; it reasons about the source symbolically.'
+        why: 'The analyzer does not run the program. It reasons about the source without running it.'
       - text: 'It instruments allocations at run time like LeakSanitizer.'
-        why: 'That is a run-time tool needing the path to execute; `-fanalyzer` works at compile time.'
+        why: 'That is a run-time tool needing the path to execute, and `-fanalyzer` works at compile time.'
       - text: 'Tests cannot detect leaks, so only the analyzer can.'
-        why: 'Tests under a leak checker can, but only on paths they run; the analyzer needs no such run.'
-    explain: 'A static analyzer explores all paths symbolically, so it finds a leak on an error branch your tests never exercised.'
+        why: 'Tests under a leak checker can, but only on paths they run, and the analyzer needs no such run.'
+    explain: 'A static analyzer explores all paths without running them, so it finds a leak on an error branch your tests never exercised.'
 
   - id: e-analyzer-flag
     question: 'A diagnostic reads `warning: double-''free'' of ''p'' [CWE-415] [-Wanalyzer-double-free]` with notes `(3) first ''free'' here` and `(4) second ''free'' here`. What is it reporting?'
@@ -157,12 +157,12 @@ questions:
       - text: 'On one traced path, `p` is freed at step (3) and freed again at step (4).'
         correct: true
       - text: '`p` is leaked because it is never freed.'
-        why: 'That is `-Wanalyzer-malloc-leak`; this names a double free with two frees.'
+        why: 'That is `-Wanalyzer-malloc-leak`, and this names a double free with two frees.'
       - text: '`p` is read after being freed.'
-        why: 'That is a use-after-free; the notes here are two frees of the same block.'
+        why: 'That is a use after free, and the notes here are two frees of the same block.'
       - text: 'The allocation of `p` failed.'
         why: 'The diagnostic is about freeing twice, not about allocation failing.'
-    explain: 'The numbered notes trace a path where the same block is freed twice: a double free, named by `-Wanalyzer-double-free`.'
+    explain: 'The numbered notes trace a path where the same block is freed twice, a double free, named by `-Wanalyzer-double-free`.'
 
   - id: e-cppcheck-null
     question: 'cppcheck flags `copy[i] = samples[i];` with `possible null pointer dereference: copy [nullPointerOutOfMemory]`. What bug is it pointing at?'
@@ -174,8 +174,8 @@ questions:
       - text: '`samples` is null.'
         why: 'The warning names `copy`, the allocated buffer, as the possibly-null pointer.'
       - text: '`i` runs past the end of `copy`.'
-        why: 'That would be an out-of-bounds report; this one is an unchecked `malloc`.'
-    explain: 'cppcheck caught an allocation used without a null check: if `malloc` returns null, the next write dereferences it.'
+        why: 'That would be an out-of-bounds report, and this one is an unchecked `malloc`.'
+    explain: 'cppcheck caught an allocation used without a null check, so if `malloc` returns null, the next write dereferences it.'
 
   - id: e-scan-build
     question: 'What does `scan-build make` do that `clang-tidy file.c` does not?'
@@ -183,11 +183,11 @@ questions:
       - text: 'It runs the static analyzer over the whole build, seeing every file compiled with its real flags.'
         correct: true
       - text: 'It reformats the code as it analyzes it.'
-        why: 'Formatting is clang-format''s job; scan-build analyzes.'
+        why: 'Formatting is clang-format''s job, and scan-build analyzes.'
       - text: 'It only checks one file, like clang-tidy.'
         why: 'The point of scan-build is to follow the whole build, not a single file.'
       - text: 'It replaces the compiler with a faster one.'
-        why: 'It wraps the build to run the analyzer; it does not change your compiler.'
+        why: 'It wraps the build to run the analyzer and does not change your compiler.'
     explain: 'scan-build wraps a build command and analyzes every file it compiles, with that file''s actual flags, across the whole project.'
 
   - id: e-wall-wextra
@@ -196,24 +196,24 @@ questions:
       - text: '`-Wsign-compare` is part of the `-Wextra` set, not `-Wall`, so it fires only when `-Wextra` is present.'
         correct: true
       - text: '`-Wall` means literally all warnings, so it should have caught it.'
-        why: '`-Wall` is a curated common set, not every warning; `-Wextra` adds more, including this one.'
+        why: '`-Wall` is a chosen common set, not every warning, and `-Wextra` adds more, including this one.'
       - text: 'The two builds used different compiler versions.'
         why: 'The difference is the flag set, not the version.'
       - text: '`-Wextra` lowers the standard to C17, which has the warning.'
-        why: '`-Wextra` only changes the warning set; the standard is unchanged.'
-    explain: '`-Wall` is a common set and `-Wextra` adds more, among them `-Wsign-compare`. Neither is literally every warning.'
+        why: '`-Wextra` only changes the warning set, and the standard is unchanged.'
+    explain: '`-Wall` is a common set and `-Wextra` adds more, among them `-Wsign-compare`. Neither turns on every warning.'
 
   - id: e-werror
     question: 'A file compiles with one warning under `-Wall -Wextra`. You add `-Werror`. What now?'
     options:
       - text: 'The build fails with a non-zero status, because `-Werror` promotes every warning to an error.'
         correct: true
-      - text: 'The build still succeeds; `-Werror` affects only future warnings.'
+      - text: 'The build still succeeds, because `-Werror` affects only future warnings.'
         why: '`-Werror` promotes all warnings in the build, the existing one included.'
       - text: 'The warning is silenced and the build passes.'
-        why: '`-Werror` makes warnings fatal; `-Wno-` is what silences them.'
+        why: '`-Werror` makes warnings fatal, and `-Wno-` is what silences them.'
       - text: 'Only style warnings are promoted.'
-        why: '`-Werror` makes no such distinction; every warning becomes an error.'
+        why: '`-Werror` makes no such distinction, and every warning becomes an error.'
     explain: '`-Werror` turns warnings into errors, so a build that warned now fails. That failure is the enforcement.'
 
   - id: e-cmd-gcov
@@ -255,7 +255,7 @@ questions:
     accept:
       - gcc -std=c23 -fanalyzer -c frames.c
     pattern: '^(gcc|cc) -std=c23 -fanalyzer -c frames\.c$'
-    explain: '`-fanalyzer` runs GCC''s path-sensitive analyzer during the compile; `-c` stops before linking.'
+    explain: '`-fanalyzer` runs GCC''s path-sensitive analyzer during the compile, and `-c` stops before linking.'
 
   - id: e-cmd-cppcheck
     kind: command
@@ -271,7 +271,7 @@ questions:
     accept:
       - clang-format -i messy.c
     pattern: '^clang-format -i messy\.c$'
-    explain: '`-i` edits the file in place; clang-format reads the `.clang-format` in the file''s directory.'
+    explain: '`-i` edits the file in place, and clang-format reads the `.clang-format` in the file''s directory.'
 
   - id: e-cmd-werror
     kind: command
@@ -290,9 +290,10 @@ practical:
       title: Implement and test a hex-byte parser
       goal: |
         `~/lab/testing-and-quality/exam/hex` has `hexbyte.h`, a `main.c` that prints
-        `parse_hex_byte("ff")`, and a stub `hexbyte.c` that returns `0`. Implement `parse_hex_byte`:
-        given a string of exactly two hex digits (`0`-`9`, `a`-`f`, `A`-`F`) return the byte value
-        `0`-`255`; for anything else (null, wrong length, a non-hex character) return `-1`.
+        `parse_hex_byte("ff")`, and a stub `hexbyte.c` that returns `0`. Implement `parse_hex_byte`.
+        Given a string of exactly two hex digits, from `0`-`9`, `a`-`f` and `A`-`F`, it returns the
+        byte value `0`-`255`, and for anything else, a null pointer, the wrong length or a non-hex
+        character, it returns `-1`.
 
         Test it as you go. The program must print:
 
@@ -300,11 +301,11 @@ practical:
         255
         ```
 
-        One check runs it with `cy-run`; the other links `hexbyte.c` against a hidden test with
+        One check runs it with `cy-run`, and the other links `hexbyte.c` against a hidden test with
         `cy-test`.
       hints:
-        - 'Reject the input unless it is exactly two characters: check `s`, `s[0]`, `s[1]` and that `s[2]` is the terminator.'
-        - 'Convert each digit to 0-15; if either conversion fails, return -1, else return `hi * 16 + lo`.'
+        - 'Reject the input unless it is exactly two characters, checking `s`, `s[0]`, `s[1]` and that `s[2]` is the terminator.'
+        - 'Convert each digit to 0-15, and if either conversion fails, return -1, else return `hi * 16 + lo`.'
       folder: /home/learner/lab/testing-and-quality/exam/hex
       setup: |
         mkdir -p /home/learner/lab/testing-and-quality/exam/hex
@@ -473,7 +474,7 @@ practical:
         60
         ```
       hints:
-        - 'The warning is the compiler telling you a parameter is dead; the fix is to actually use it.'
+        - 'The warning is the compiler telling you a parameter is never used, and the fix is to use it.'
         - 'Multiply the accumulated sum by `factor` in the return, so the parameter is read.'
       folder: /home/learner/lab/testing-and-quality/exam/warnings
       setup: |
