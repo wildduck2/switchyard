@@ -19,17 +19,17 @@ resources:
     note: The clearest walkthrough of termios raw mode and reading keys, which this reuses.
 ---
 
-Up to now the shell has read a line the easy way: the terminal's own line discipline echoes your
+Up to now the shell has read a line the easy way. The terminal's own line discipline echoes your
 keystrokes, handles backspace, and hands over a finished line when you press Enter. That is
-**cooked mode**, and it is why the earlier shells had no cursor and no history. A real shell takes
-over: it reads one keystroke at a time in **raw mode**, draws the line itself, and can move a
+*cooked mode*, and it is why the earlier shells had no cursor and no history. A real shell takes
+over. It reads one keystroke at a time in *raw mode*, draws the line itself, and can move a
 cursor and recall past commands. This lesson writes that line editor.
 
 ## Raw mode, for the duration of a line only
 
-**Raw mode** turns off the terminal's cooperation: no echo, no line buffering, no built-in
-editing. The shell sets it with `termios` by clearing three flags and keeps the old settings to
-restore:
+Raw mode turns off the terminal's cooperation, with no echo, no line buffering and no built-in
+editing. The shell sets it with `termios` by clearing three flags, and keeps the old settings to
+restore. In the finished `line.c`:
 
 ```c
 struct termios orig, raw;
@@ -39,21 +39,22 @@ raw.c_lflag &= ~(ICANON | ECHO | ISIG);   /* no line mode, no echo, no signal ke
 tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
 ```
 
-Clearing `ICANON` makes `read` return each keystroke immediately instead of waiting for Enter;
-clearing `ECHO` stops the terminal printing the keys (the editor prints them itself, where it
-wants); clearing `ISIG` means Ctrl-C arrives as a byte to handle rather than a signal. The
-editor enters raw mode when it starts reading a line and **restores `orig` before it returns**,
-so the command that runs next sees a normal terminal.
+Clearing `ICANON` makes `read` return each keystroke immediately instead of waiting for Enter.
+Clearing `ECHO` stops the terminal printing the keys, because the editor prints them itself,
+where it wants. Clearing `ISIG` means Ctrl-C arrives as a byte to handle instead of a signal. The
+editor enters raw mode when it starts reading a line and restores `orig` before it returns, so
+the command that runs next sees a normal terminal.
 
 ## Keys, and repainting the line
 
-In raw mode the editor reads bytes and decides what each means: a printable character is inserted
-at the cursor, backspace deletes the one before it, Enter finishes the line. The arrow keys are
-not single bytes; they arrive as an **escape sequence**, `ESC [ A` for up, `ESC [ C` for right,
+In raw mode the editor reads bytes and decides what each means. A printable character is inserted
+at the cursor, backspace deletes the one before it, and Enter finishes the line. The arrow keys
+are not single bytes. They arrive as an *escape sequence*, `ESC [ A` for up, `ESC [ C` for right,
 and so on, which the editor reads as three bytes.
 
-After every edit the editor repaints the line: carriage return, the prompt, the buffer, clear to
-end of line, then move the cursor to the right column.
+After every edit the editor repaints the line. It sends a carriage return, the prompt, the buffer,
+a clear to the end of the line, and then moves the cursor to the right column. The key handling
+reads:
 
 ```c
 if (c == 27) {                                 /* ESC: an arrow key follows */
@@ -70,56 +71,58 @@ if (c == 27) {                                 /* ESC: an arrow key follows */
 
 ## History
 
-Each finished line is appended to a **history** list. The up arrow walks back through it,
-loading an older line into the buffer; the down arrow walks forward, back to an empty line at the
-end. Because the editor owns the buffer, recalling a line is just copying it in and repainting.
+Each finished line is appended to a *history* list. The up arrow walks back through it, loading
+an older line into the buffer, and the down arrow walks forward, back to an empty line at the
+end. Because the editor owns the buffer, recalling a line is copying it in and repainting.
 
 ## Running it
 
-Driven by `cy-tty`, which types keys into the shell: run a command, press up to recall it, and
-press Enter to run it again.
+With the task below finished, drive the shell with `cy-tty`. Run a command, press up to recall
+it, and press Enter to run it again. `Up` is `cy-tty`'s name for the up arrow:
 
 ```console
-$ echo hey
+$ cy-tty ~/lab/project-shell/shell "$(printf 'echo hey\nEnter\nUp\nEnter\nexit\nEnter\n')"
+sh$ echo hey
 hey
-$ echo hey        (recalled with the up arrow)
+sh$ echo hey
 hey
+sh$ exit
 ```
 
-The up arrow brought back the previous `echo hey` and running it printed `hey` a second time.
-In cooked mode the up arrow would have inserted the raw escape bytes into the line; in raw mode
-the editor interprets it as "recall history."
+The up arrow brought back the previous `echo hey`, and running it printed `hey` a second time.
+In cooked mode the up arrow would have put the raw escape bytes into the line, and in raw mode
+the editor interprets it as "recall history".
 
 ```quiz
 id: why-restore-termios
 question: "Why does the editor restore the saved terminal settings before the command runs, not just when the shell exits?"
 options:
-  - text: "So the command runs with a normal terminal; a program like vi or cat expects cooked mode, not the shell's raw mode."
+  - text: "So the command runs with a normal terminal, because a program like cat expects the terminal in cooked mode."
     correct: true
-    why: Raw mode is for line editing only; the child program needs the terminal in its normal state, so the shell restores it before each command.
+    why: Raw mode is for line editing only, and the child program needs the terminal in its normal state, so the shell restores it before each command.
   - text: "Because termios settings cannot be kept across a read."
-    why: They can be kept; the shell restores them deliberately so the command does not inherit raw mode.
+    why: They can be kept. The shell restores them deliberately so the command does not inherit raw mode.
   - text: "Because raw mode would make the command run faster."
-    why: "It is about correctness, not speed: the command needs the terminal in its usual mode."
+    why: It is about correctness, not speed. The command needs the terminal in its usual mode.
   - text: "Because the shell can only call tcsetattr once."
-    why: It is called many times; the point is that each command should see a normal terminal.
-explain: "Raw mode exists only to let the shell edit a line. A program that runs next expects a normal terminal, so the shell restores the saved settings before handing it over."
+    why: It is called many times, and each command should see a normal terminal.
+explain: "Raw mode exists only so the shell can edit a line. A program that runs next expects a normal terminal, so the shell restores the saved settings before handing it over."
 ```
 
 ```quiz
 id: arrow-escape
-question: "You press the up arrow in raw mode. What does the program actually receive?"
+question: "You press the up arrow in raw mode. What does the program receive?"
 options:
-  - text: "A short escape sequence of several bytes, starting with ESC (27), such as ESC `[` `A`."
+  - text: "A short escape sequence of several bytes, starting with ESC, byte 27, such as ESC `[` `A`."
     correct: true
-    why: Arrow keys are not single characters; the terminal sends an escape sequence the program must parse.
+    why: Arrow keys are not single characters. The terminal sends an escape sequence the program must parse.
   - text: "A single byte with a special code for 'up'."
-    why: There is no single up byte; the terminal encodes it as an escape sequence of several bytes.
+    why: There is no single up byte, because the terminal encodes it as an escape sequence of several bytes.
   - text: "Nothing, until Enter is pressed."
     why: In raw mode each keystroke arrives immediately, including the escape sequence for an arrow.
   - text: "The literal text `up`."
-    why: The terminal sends control bytes (ESC [ A), not the word.
-explain: "Arrow keys send an escape sequence: ESC, then `[`, then a letter. The editor reads ESC and the following bytes and maps them to cursor moves or history."
+    why: The terminal sends the control bytes ESC [ A, never the word.
+explain: "Arrow keys send an escape sequence, ESC, then `[`, then a letter. The editor reads ESC and the following bytes and maps them to cursor moves or history."
 ```
 
 ## Write the line editor
@@ -130,15 +133,16 @@ title: Read a line in raw mode with history
 goal: |
   In `~/lab/project-shell/shell`, `line.c` reads a whole line with `getline` in cooked mode, so
   there is no cursor and no history. Rewrite `read_line` so, when interactive, it enters raw mode
-  with `termios`, reads one key at a time, and handles printable characters (insert at the
-  cursor), backspace (delete before the cursor), the left and right arrows (move the cursor), the
-  up and down arrows (walk a history list), and Enter (finish). Repaint the line after each edit,
+  with `termios`, reads one key at a time, and handles printable characters, which insert at the
+  cursor, backspace, which deletes before the cursor, the left and right arrows, which move the
+  cursor, the up and down arrows, which walk a history list, and Enter, which finishes. Repaint
+  the line after each edit,
   and restore the saved terminal settings before returning. In non-interactive mode, keep reading
   a plain line with `getline`.
 hints:
-  - "Raw mode: clear `ICANON | ECHO | ISIG` in `c_lflag`; save the original and restore it with `tcsetattr` before returning."
-  - "An arrow key is `ESC` (27) then `[` then a letter; read the two following bytes and branch on the letter."
-  - "Keep a static history array; append each finished line, and the up arrow loads an older entry into the buffer."
+  - "For raw mode, clear `ICANON | ECHO | ISIG` in `c_lflag`, save the original, and restore it with `tcsetattr` before returning."
+  - "An arrow key is `ESC`, byte 27, then `[` then a letter, so read the two following bytes and branch on the letter."
+  - "Keep a static history array. Append each finished line, and the up arrow loads an older entry into the buffer."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/line.sh
@@ -267,25 +271,44 @@ solution: |
 ```
 
 ````mistakes
-The classic raw-mode bug is leaving the terminal in raw mode on the way out. Here a program
-enters raw mode and returns without restoring the saved settings:
+The classic raw-mode bug is leaving the terminal in raw mode on the way out. `rawleak.c` enters
+raw mode and exits without restoring the saved settings:
 
 ```c
-struct termios t; tcgetattr(STDIN_FILENO, &t);
-t.c_lflag &= ~(ICANON | ECHO);
-tcsetattr(STDIN_FILENO, TCSAFLUSH, &t);   /* enter raw mode, never restore */
-return 0;
+#include <stdio.h>
+#include <termios.h>
+#include <unistd.h>
+
+int main(void) {
+    struct termios t;
+    tcgetattr(STDIN_FILENO, &t);
+    t.c_lflag &= ~(ICANON | ECHO);
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &t);   /* enter raw mode, never restore */
+    printf("in raw mode now\n");
+    return 0;
+}
 ```
+
+Run it from the sandbox's zsh and you may never notice. zsh saves the terminal settings it likes
+and puts them back before every prompt, so after `./rawleak` exits, `stty -a` reports `echo`
+on again. A shell without a line editor gives the terminal back exactly as the program left it.
+Start `dash`, the plain `sh`, with the prompt set to `$ `, and run the program there:
 
 ```console
-$ ./demo
+$ ./rawleak
 in raw mode now
-$                       (you type: echo visible)
-visible
+$ -echo
+$ visible
+$ $ echo back
+back
 ```
 
-The prompt comes back, but what you type never appears, because `ECHO` is still off: the shell's
-terminal is stuck in the raw mode the program left it in. The editor avoids this by saving the
-original settings and calling `tcsetattr` to restore them on every path out, including end of
-input, so the terminal is always handed back the way it was found.
+After `./rawleak`, three commands were typed, and the screen shows only their output. The first
+was `stty -a | grep -o -- "-*echo "`, which printed `-echo`, the terminal's echo still off. The
+second was `echo visible`, whose output appeared without the command itself. The third was
+`stty sane`, which restores normal terminal settings, so the prompt after it shows `echo back`
+as you type it. Every program run from that broken terminal inherits the same raw mode. The
+editor avoids this by saving the original settings and calling `tcsetattr` to restore them on
+every path out, including end of input, so the terminal is always handed back the way it was
+found.
 ````

@@ -20,17 +20,17 @@ resources:
 ---
 
 `sort < data > sorted` runs `sort` with its input coming from `data` and its output going to
-`sorted`, and `sort` itself does nothing special: it reads standard input and writes standard
+`sorted`, and `sort` itself does nothing special. It reads standard input and writes standard
 output, exactly as always. The shell is what connects those streams to files. The parser already
-put the `<` and `>` into the tree as redirections; this lesson applies them, with the same
+put the `<` and `>` into the tree as redirections, and this lesson applies them, with the same
 `dup2` trick the pipeline used, pointed at files instead of pipes.
 
 ## Open the file, then dup2 it onto the stream
 
-A redirection is two steps. First **`open`** the file, which returns a new file descriptor.
-Then **`dup2`** that descriptor onto `0` (standard input) or `1` (standard output), so the
-program's stream now refers to the file. The flags passed to `open` are what make the three
-redirections different:
+A redirection is two steps. First `open` the file, which returns a new file descriptor. Then
+`dup2` that descriptor onto `0`, standard input, or `1`, standard output, so the program's stream
+now refers to the file. The flags passed to `open` are what make the three redirections
+different:
 
 ```text
    <  file     open(file, O_RDONLY)                        read from it, must exist
@@ -38,10 +38,11 @@ redirections different:
    >> file     open(file, O_WRONLY | O_CREAT | O_APPEND)   create or keep it, write at the end
 ```
 
-`O_CREAT` makes the file if it is not there (with the mode `0644`, the usual rw-r--r--);
-`O_TRUNC` empties an existing file so `>` overwrites; `O_APPEND` keeps the contents and writes
-after them so `>>` adds. Input redirection opens read-only and does **not** create: `< missing`
-is an error, because there is nothing to read.
+`O_CREAT` makes the file if it is not there, with the mode `0644`, the usual rw-r--r--, which
+the process's umask can only take bits away from. `O_TRUNC` empties an existing file so `>`
+overwrites, and `O_APPEND` keeps the contents and writes after them so `>>` adds. Input
+redirection opens read-only and does not create, so `< missing` is an error, because there is
+nothing to read. The output case in the finished `exec.c` reads:
 
 ```c
 if (r->kind == R_OUT) {
@@ -54,16 +55,17 @@ if (r->kind == R_OUT) {
 
 ## Where it happens: the child, after the pipes
 
-Redirections are applied **in the child**, after the pipe wiring and just before the exec. The
-order matters: a pipeline stage first dup2's its pipe ends onto `0` and `1`, then applies
-redirections, so an explicit `> file` on the last stage wins over the pipe. Because this runs in
-the forked child, a failed `open` ends only that child with `_exit`, and the shell itself is
-untouched. The program that exec's next inherits descriptors `0` and `1` already pointing at the
+Redirections are applied in the child, after the pipe wiring and just before the exec. The
+order matters. A pipeline stage first `dup2`s its pipe ends onto `0` and `1`, then applies
+redirections, so an explicit `> file` on a stage wins over the pipe. Because this runs in the
+forked child, a failed `open` ends only that child with `_exit`, and the shell itself is
+untouched. The program the child execs inherits descriptors `0` and `1` already pointing at the
 files, and never knows a redirection happened.
 
 ## Running it
 
-Output goes to the file instead of the screen, append adds to it, and input comes from the file:
+With the task below finished, output goes to the file instead of the screen, append adds to it,
+and input comes from the file:
 
 ```console
 $ printf 'echo one > /tmp/r\necho two >> /tmp/r\necho loud\ncat /tmp/r\n' | cy-run ~/lab/project-shell/shell
@@ -75,40 +77,40 @@ $ printf 'wc -l < /tmp/in\n' | cy-run ~/lab/project-shell/shell
 3
 ```
 
-`echo one > /tmp/r` wrote nothing to the screen; its output went to the file, so only `loud`
-printed, and `cat` then showed the file holding both `one` and the appended `two`. `wc -l <
-/tmp/in` counted the three lines of the file it was given as input.
+`echo one > /tmp/r` wrote nothing to the screen, because its output went to the file, so only
+`loud` printed, and `cat` then showed the file holding both `one` and the appended `two`.
+`wc -l < /tmp/in` counted the three lines of the file it was given as input.
 
 ```quiz
 id: which-flags
 question: "Which `open` flags does `>>` use, and why those?"
 options:
-  - text: "`O_WRONLY | O_CREAT | O_APPEND`: write, create the file if absent, and add to the end instead of truncating."
+  - text: "`O_WRONLY | O_CREAT | O_APPEND`, to write, create the file if absent, and add to the end instead of truncating."
     correct: true
     why: Append writes at the end and keeps existing contents, creating the file only if it does not yet exist.
   - text: "`O_WRONLY | O_CREAT | O_TRUNC`, the same as `>`."
     why: That truncates the file, which is `>`. Append must keep the contents, so it uses O_APPEND, not O_TRUNC.
   - text: "`O_RDONLY`, because redirection is about reading the file."
-    why: "`>>` writes to the file; O_RDONLY is for input redirection `<`."
+    why: "`>>` writes to the file, and O_RDONLY is for input redirection `<`."
   - text: "`O_WRONLY` alone, with no O_CREAT."
-    why: Without O_CREAT, `>> newfile` would fail when the file does not exist; append creates it if needed.
-explain: "`>>` appends: `O_WRONLY` to write, `O_CREAT` to make the file if it is not there, and `O_APPEND` so each write goes to the end rather than overwriting."
+    why: Without O_CREAT, `>> newfile` would fail when the file does not exist, and append creates it if needed.
+explain: "`>>` appends, with `O_WRONLY` to write, `O_CREAT` to make the file if it is not there, and `O_APPEND` so each write goes to the end instead of overwriting."
 ```
 
 ```quiz
 id: redir-in-child
 question: "Why are redirections applied in the forked child rather than in the shell before forking?"
 options:
-  - text: "So the dup2 affects only the command's descriptors; the shell's own stdin and stdout stay as they are for the next command."
+  - text: "So the dup2 affects only the command's descriptors, while the shell's own stdin and stdout stay as they are for the next command."
     correct: true
     why: The child is a separate process, so redirecting its 0 and 1 leaves the parent shell's streams untouched.
   - text: "Because dup2 cannot be called before fork."
-    why: dup2 can be called anywhere; the reason is to confine the change to the child so the shell is not redirected too.
+    why: dup2 can be called anywhere. The reason is to confine the change to the child so the shell is not redirected too.
   - text: "Because open must run in a child process."
-    why: open works in any process; the placement is about which process's descriptors get changed.
+    why: open works in any process, and the placement is about which process's descriptors get changed.
   - text: "To make the redirection faster."
-    why: It is not about speed; it is about not clobbering the shell's own standard streams.
-explain: "Redirecting in the child changes only that command's descriptors. If the shell dup2'd onto its own fd 1 before forking, every later command's output would go to the file too."
+    why: It is not about speed. It is about not clobbering the shell's own standard streams.
+explain: "Redirecting in the child changes only that command's descriptors. If the shell called dup2 onto its own fd 1 before forking, every later command's output would go to the file too."
 ```
 
 ## Apply the redirections
@@ -119,10 +121,10 @@ title: Send input and output to files
 goal: |
   In `~/lab/project-shell/shell`, the pipeline runs but the redirections in the tree are
   ignored, so `echo hi > file` prints to the screen. Rewrite `exec.c` so the child applies each
-  command's redirections after wiring the pipes and before the exec: open the file with the
-  right flags (`<` read-only, `>` create and truncate, `>>` create and append) and `dup2` it
-  onto fd 0 for input or fd 1 for output. A failed open ends the child with a message. (A single
-  foreground builtin that redirects should save and restore its streams; the starter shows how.)
+  command's redirections after wiring the pipes and before the exec. Open the file with the
+  right flags, `<` read-only, `>` create and truncate, `>>` create and append, and `dup2` it onto
+  fd 0 for input or fd 1 for output. A failed open ends the child with a message. A single
+  foreground builtin that redirects should save and restore its streams, and the starter shows how.
 hints:
   - "`>` is `O_WRONLY | O_CREAT | O_TRUNC`, `>>` swaps `O_TRUNC` for `O_APPEND`, `<` is `O_RDONLY` with no create."
   - "After opening, `dup2(fd, 0)` for input or `dup2(fd, 1)` for output, then close the extra descriptor."
@@ -306,20 +308,31 @@ solution: |
 ```
 
 ````mistakes
-Open the output file without `O_CREAT` and `> newfile` fails, because there is nothing to open:
+Open the output file without `O_CREAT` and `> newfile` fails, because there is nothing to open.
+`nocreat.c` tries it:
 
 ```c
-int fd = open("/tmp/does-not-exist", O_WRONLY);   /* no O_CREAT */
-if (fd < 0) printf("open: %s\n", strerror(errno));
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    int fd = open("/tmp/does-not-exist", O_WRONLY);   /* no O_CREAT */
+    if (fd < 0) printf("open: %s\n", strerror(errno));
+    return 0;
+}
 ```
 
 ```console
-$ ./demo
+$ gcc -std=c23 -Wall -Wextra nocreat.c -o nocreat
+$ ./nocreat
 open: No such file or directory
 ```
 
-Output redirection has to *create* the file, so `>` and `>>` both pass `O_CREAT`. Input
-redirection is the opposite: `<` opens `O_RDONLY` with no `O_CREAT`, because reading from a file
-that does not exist is a real error you want reported, not a silently created empty file. The
-flag set is not boilerplate; each flag is a decision about what the redirection means.
+Output redirection has to create the file, so `>` and `>>` both pass `O_CREAT`. Input
+redirection is the opposite. `<` opens `O_RDONLY` with no `O_CREAT`, because reading from a file
+that does not exist is a real error you want reported, and silently creating an empty file
+would hide it. The flag set is not boilerplate, and each flag is a decision about what the
+redirection means.
 ````

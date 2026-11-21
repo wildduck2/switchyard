@@ -13,55 +13,55 @@ questions:
     options:
       - text: "`fork` returned 0 in the child and the child's pid in the parent, so the child sees 0."
         correct: true
-        why: The one call returns different values in the two processes; 0 marks the child.
+        why: The one call returns different values in the two processes, and 0 marks the child.
       - text: "The child's `pid` is negative until it execs."
         why: A negative return is fork's error in the parent, not a normal child value.
       - text: "Both processes see the same pid and compare process names."
-        why: The return values differ; that difference is the whole mechanism.
+        why: The return values differ, and that difference is the whole mechanism.
       - text: "The child sees the parent's pid and the parent sees 0."
-        why: "It is the other way around: the parent gets the child's pid, the child gets 0."
+        why: "It is the other way around. The parent gets the child's pid, and the child gets 0."
     explain: "`fork` returns 0 in the child and the child's pid in the parent, so testing the return value is how each process knows which it is."
   - id: e-exec-noreturn
     question: "Why must the child call `_exit` right after `execvp` in the shell?"
     options:
-      - text: "Because `execvp` returns only on failure; without `_exit` the child falls through and runs the shell's loop a second time."
+      - text: "Because `execvp` returns only on failure, and without `_exit` the child falls through and runs the shell's loop a second time."
         correct: true
         why: A failed exec leaves the child running the parent's code, duplicating the shell.
       - text: "Because `execvp` always returns and the child must end cleanly."
-        why: On success execvp does not return at all; the issue is the failure path.
+        why: On success execvp does not return at all, and the issue is the failure path.
       - text: "Because `_exit` flushes the child's buffers before leaving."
-        why: "`_exit` deliberately does not flush; it ends the child without duplicating the parent's buffered output."
+        why: "`_exit` deliberately does not flush, so it ends the child without duplicating the parent's buffered output."
       - text: "Because the parent cannot `waitpid` otherwise."
-        why: waitpid works regardless; the `_exit` is about not continuing the loop in the child.
+        why: waitpid works regardless, and the `_exit` is about not continuing the loop in the child.
     explain: "`execvp` returns only when it fails. Without `_exit`, the child keeps running the shell loop, so every later command runs twice."
   - id: e-pipe-close
     question: "A pipeline hangs forever with no output. Which mistake fits?"
     options:
       - text: "A write end of a pipe was left open in the shell, so the reader never sees end-of-input."
         correct: true
-        why: A read end reports EOF only when every write end is closed; an unclosed one blocks the reader.
+        why: A read end reports EOF only when every write end is closed. An unclosed one blocks the reader.
       - text: "The commands were forked in the wrong order."
-        why: Order does not cause a hang; an unclosed pipe end does.
+        why: Order does not cause a hang. An unclosed pipe end does.
       - text: "`dup2` was called instead of `dup`."
-        why: dup2 is correct here; the hang comes from an unclosed descriptor, not the choice of call.
+        why: dup2 is correct here, and the hang comes from an unclosed descriptor, not the choice of call.
       - text: "The pipeline had too many stages for one pipe."
-        why: Each stage gets its own pipe; the hang is an unclosed end, not a count limit.
+        why: Each stage gets its own pipe, and the hang is an unclosed end, not a count limit.
     explain: "A read end gets EOF only once all write ends are closed. Leaving a write end open in the shell blocks the reader forever."
   - id: e-dup2-order
-    question: "In a pipeline stage, the child dup2's its pipe ends onto fd 0 and 1, then applies an explicit `> file`. What is the effect on that stage's output?"
+    question: "In a pipeline stage, the child calls `dup2` to put its pipe ends on fd 0 and 1, then applies an explicit `> file`. What is the effect on that stage's output?"
     options:
-      - text: "It goes to the file: the later `dup2` from the redirection overrides the pipe on fd 1."
+      - text: "It goes to the file, because the later `dup2` from the redirection overrides the pipe on fd 1."
         correct: true
         why: Redirections are applied after the pipe wiring, so the last dup2 onto fd 1 wins.
       - text: "It goes to the pipe, because the pipe was set up first."
         why: The redirection runs after and overrides fd 1, so output goes to the file.
       - text: "It is split between the pipe and the file."
-        why: fd 1 refers to one thing at a time; the redirection replaces the pipe on it.
+        why: fd 1 refers to one thing at a time, and the redirection replaces the pipe on it.
       - text: "It is an error to have both."
-        why: Both are allowed; the one applied last on fd 1 wins.
+        why: Both are allowed, and the one applied last on fd 1 wins.
     explain: "The child wires the pipe first, then applies redirections, so an explicit `> file` replaces the pipe on fd 1 and the output goes to the file."
   - id: e-open-flags
-    question: "Which `open` flags does the shell use for `>` (truncating output redirection)?"
+    question: "Which `open` flags does the shell use for `>`, the truncating output redirection?"
     options:
       - text: "`O_WRONLY | O_CREAT | O_TRUNC`"
         correct: true
@@ -71,20 +71,20 @@ questions:
       - text: "`O_WRONLY | O_CREAT | O_APPEND`"
         why: That is `>>`, which appends instead of truncating.
       - text: "`O_RDWR | O_TRUNC`"
-        why: Output redirection only writes; it opens write-only, not read-write.
-    explain: "`>` writes, creates the file if needed, and truncates an existing one: `O_WRONLY | O_CREAT | O_TRUNC`."
+        why: Output redirection only writes. It opens write-only, not read-write.
+    explain: "`>` writes, creates the file if needed, and truncates an existing one, so it uses `O_WRONLY | O_CREAT | O_TRUNC`."
   - id: e-cd-builtin
     question: "Why can `cd` not be an external program?"
     options:
-      - text: "The working directory is per-process; a child's `chdir` changes only the child, which then exits, leaving the shell where it was."
+      - text: "The working directory is per-process, so a child's `chdir` changes only the child, which then exits, leaving the shell where it was."
         correct: true
         why: Only the shell calling chdir itself can move the shell.
       - text: "There is no system call to change directory."
-        why: "`chdir` exists; the problem is which process calls it."
+        why: "`chdir` exists, and the problem is which process calls it."
       - text: "`cd` needs to run faster than a fork allows."
-        why: "It is about correctness, not speed: a child cannot move the parent."
+        why: "It is about correctness, not speed, because a child cannot move the parent."
       - text: "External programs cannot take a directory argument."
-        why: They can; the reason is the per-process working directory.
+        why: They can, and the reason is the per-process working directory.
     explain: "Each process has its own current directory. A forked child's `chdir` changes the child and the child exits, so `cd` must run in the shell."
   - id: e-export-env
     question: "After `export PORT=8080`, a program you then run sees `PORT`. Why?"
@@ -93,11 +93,11 @@ questions:
         correct: true
         why: The variable is in the shell's environment, which fork copies into every child.
       - text: "`export` wrote PORT to a file the program reads."
-        why: There is no shared file; the environment is inherited across fork.
+        why: There is no shared file, and the environment is inherited across fork.
       - text: "The program requested PORT from the shell over a pipe."
-        why: No such request happens; the environment is copied at fork time.
+        why: No such request happens, and the environment is copied at fork time.
       - text: "`export` set a variable inside the program's memory."
-        why: The shell cannot write another process's memory; it sets its own environment, which is inherited.
+        why: The shell cannot write another process's memory. It sets its own environment, which is inherited.
     explain: "`export` calls `setenv` in the shell, so `PORT` is in the shell's environment, and every child forked afterward inherits a copy."
   - id: e-single-quote
     question: "The shell runs `echo '$HOME'`. What does `echo` print?"
@@ -106,86 +106,86 @@ questions:
         correct: true
         why: Single quotes keep everything literal, so the variable is not expanded.
       - text: "The value of HOME, expanded."
-        why: Single quotes forbid expansion; only an unquoted or double-quoted `$HOME` expands.
+        why: Single quotes forbid expansion. Only an unquoted or double-quoted `$HOME` expands.
       - text: "An empty line, because `$HOME` is removed."
-        why: The text is kept literally; nothing is removed.
+        why: The text is kept literally. Nothing is removed.
       - text: "An error about an undefined variable."
-        why: No lookup happens inside single quotes; the text is literal.
+        why: No lookup happens inside single quotes, and the text is literal.
     explain: "Single quotes make the word literal, so `'$HOME'` prints as `$HOME` with no expansion."
   - id: e-glob-nomatch
     question: "`ls *.xyz` runs in a directory with no `.xyz` files. What arguments does `ls` receive?"
     options:
       - text: "The literal argument `*.xyz`, because an unmatched pattern is left as-is."
         correct: true
-        why: With no matches, the shell passes the pattern through unchanged (its default).
+        why: With no matches, the shell passes the pattern through unchanged, which is the default.
       - text: "No arguments, because the pattern matched nothing."
         why: The default is to keep the literal pattern, not to drop it.
       - text: "Every file in the directory."
-        why: "`*.xyz` matches only names ending in .xyz; with none, the pattern is passed literally."
+        why: "`*.xyz` matches only names ending in .xyz, and with none, the pattern is passed literally."
       - text: "An error, because the glob failed."
-        why: An unmatched glob is not an error; it is passed through as text.
+        why: An unmatched glob is not an error. It is passed through as text.
     explain: "When a glob matches nothing, the shell leaves the pattern literal, so `ls` is given the argument `*.xyz`."
   - id: e-exit-status-var
     question: "After a command fails, `echo $?` prints its exit status. Where does the shell keep that value?"
     options:
-      - text: "In its own state (`sh->last_status`), updated after each command and substituted for `$?` during expansion."
+      - text: "In its own state, `sh->last_status`, updated after each command and substituted for `$?` during expansion."
         correct: true
         why: The shell records the last status and expands $? from it.
       - text: "In an environment variable the child sets."
-        why: The child cannot write the shell's variables; the shell records the status from waitpid.
+        why: The child cannot write the shell's variables, and the shell records the status from waitpid.
       - text: "In the parsed tree for the next command."
         why: The status lives in the shell's state, not the tree.
       - text: "It is read from the terminal."
-        why: The terminal has nothing to do with exit status; the shell gets it from waitpid.
+        why: The terminal has nothing to do with exit status, and the shell gets it from waitpid.
     explain: "The shell stores the last command's status in its own state and substitutes it wherever `$?` appears during expansion."
   - id: e-setpgid-both
     question: "Why does the shell call `setpgid` for the new child in both the parent and the child?"
     options:
       - text: "To close a race: whichever of the two runs first, the group is established before it is needed."
         correct: true
-        why: The parent needs the group before tcsetpgrp and the child before exec; setting it in both guarantees it.
+        why: The parent needs the group before tcsetpgrp and the child before exec. Setting it in both guarantees it.
       - text: "Because a process needs two group ids."
-        why: A process has one group; the double call is about timing.
+        why: A process has one group, and the double call is about timing.
       - text: "Because `setpgid` must always be called twice to take effect."
-        why: One call sets the group; the second handles the race.
+        why: One call sets the group, and the second handles the race.
       - text: "To put the parent and child in different groups."
-        why: They are put in the same group; the redundancy is for timing.
-    explain: "There is a race between the parent giving the group the terminal and the child exec'ing. Setting the group in both means it is ready whoever runs first."
+        why: They are put in the same group, and the redundancy is for timing.
+    explain: "There is a race between the parent giving the group the terminal and the child calling exec. Setting the group in both means it is ready whoever runs first."
   - id: e-wuntraced
     question: "A foreground job is stopped with Ctrl-Z but the shell hangs instead of returning to the prompt. What is missing?"
     options:
-      - text: "`WUNTRACED` on the `waitpid`: without it, the wait does not return for a stopped child."
+      - text: "`WUNTRACED` on the `waitpid`, because without it the wait does not return for a stopped child."
         correct: true
-        why: By default waitpid returns only on exit; WUNTRACED makes it return on a stop too.
+        why: By default waitpid returns only on exit, and WUNTRACED makes it return on a stop too.
       - text: "A handler for SIGTSTP in the shell."
-        why: The shell ignores SIGTSTP; the fix is waiting with WUNTRACED, not handling the signal.
+        why: The shell ignores SIGTSTP, and the fix is waiting with WUNTRACED, not handling the signal.
       - text: "A call to tcsetpgrp after the stop."
         why: The shell never learns about the stop without WUNTRACED, so it never reaches that code.
       - text: "A second fork for the stopped job."
-        why: No extra fork is needed; the wait simply must report the stop.
+        why: No extra fork is needed, because the wait only has to report the stop.
     explain: "`waitpid` reports a stopped child only with `WUNTRACED`. Without it the shell waits for an exit that will not come while the job is paused, so it hangs."
   - id: e-sigcont
     question: "What does `bg` do to a stopped job?"
     options:
       - text: "Sends it `SIGCONT` and leaves it running in the background."
         correct: true
-        why: SIGCONT resumes the stopped group; bg does not give it the terminal.
+        why: SIGCONT resumes the stopped group, and bg does not give it the terminal.
       - text: "Sends it `SIGINT` to restart it."
-        why: SIGINT would interrupt it; resuming uses SIGCONT.
+        why: SIGINT would interrupt it. Resuming uses SIGCONT.
       - text: "Gives it the terminal and waits for it."
-        why: That is `fg`; bg leaves it in the background.
+        why: That is `fg`, and bg leaves it in the background.
       - text: "Removes it from the job table without resuming it."
-        why: bg resumes the job; it stays in the table, now running.
+        why: bg resumes the job. It stays in the table, now running.
     explain: "`bg` sends `SIGCONT` to resume the stopped job and leaves it running in the background, keeping the terminal for the shell."
   - id: e-raw-restore
     question: "The line editor enters raw mode to read a line. When does it restore the saved terminal settings?"
     options:
       - text: "Before returning the line, so the command that runs next sees a normal terminal."
         correct: true
-        why: Raw mode is only for editing; the child program needs cooked mode.
+        why: Raw mode is only for editing, and the child program needs cooked mode.
       - text: "Only when the shell exits."
         why: Each command needs a normal terminal, so the editor restores before every command, not just at exit.
-      - text: "Never; the terminal stays in raw mode for the session."
+      - text: "Never, because the terminal stays in raw mode for the session."
         why: Leaving it raw would break programs like an editor that expect cooked mode.
       - text: "After the command finishes."
         why: It must be restored before the command runs, not after.
@@ -193,16 +193,16 @@ questions:
   - id: e-arrow-escape
     question: "In raw mode, pressing the up arrow delivers which bytes to the shell?"
     options:
-      - text: "An escape sequence beginning with ESC (27), such as ESC `[` `A`."
+      - text: "An escape sequence beginning with ESC, byte 27, such as ESC `[` `A`."
         correct: true
         why: Arrow keys are multi-byte escape sequences, not single codes.
       - text: "A single byte meaning up."
-        why: There is no single up byte; it is an escape sequence.
+        why: There is no single up byte. It is an escape sequence.
       - text: "The letters `up`."
         why: The terminal sends control bytes, not that word.
       - text: "Nothing until Enter is pressed."
         why: In raw mode each key arrives at once, including the escape sequence.
-    explain: "Arrow keys arrive as an escape sequence (ESC, `[`, then a letter), which the editor parses into a cursor move or a history step."
+    explain: "Arrow keys arrive as an escape sequence, ESC, `[`, then a letter, which the editor parses into a cursor move or a history step."
   - id: e-compile
     kind: command
     question: "Compile every C source in the current directory cleanly in C23 with all the usual warnings, into a program named shell."
@@ -264,18 +264,18 @@ questions:
 practical:
   intro: |
     Each task adds one feature to the finished shell in `~/lab/project-shell/exam/shell`. The whole
-    shell is there; change the one file named and rebuild.
+    shell is there, so change the one file named and rebuild.
   tasks:
     - id: p-unset
       title: Add the unset builtin
       goal: |
         The shell has `export` but no way to remove a variable. Add an `unset` builtin to
-        `builtins.c`: recognize `unset` in `is_builtin`, and in `run_builtin` remove each named
+        `builtins.c`. Recognize `unset` in `is_builtin`, and in `run_builtin` remove each named
         variable from the environment with `unsetenv`, so a later command no longer sees it.
       hints:
         - "Add `unset` to the chain of names in `is_builtin`."
         - "In `run_builtin`, loop over the arguments and call `unsetenv(argv[i])` for each."
-        - "`unset` must be a builtin: a child's `unsetenv` would not affect the shell's environment."
+        - "`unset` must be a builtin, because a child's `unsetenv` would not affect the shell's environment."
       folder: /home/learner/lab/project-shell/exam/shell
       setup: |
         @include shared/exam.sh
@@ -359,7 +359,7 @@ practical:
     - id: p-comments
       title: Add line comments to the lexer
       goal: |
-        A real shell ignores the rest of a line after an unquoted `#`. Add that to `lexer.c`: when
+        A real shell ignores the rest of a line after an unquoted `#`. Add that to `lexer.c`. When
         the lexer is at the start of a token and the next character is `#`, stop tokenizing the
         line, so `echo hi # note` runs just `echo hi`.
       hints:
@@ -464,12 +464,12 @@ practical:
     - id: p-tilde
       title: Add tilde expansion
       goal: |
-        `~` should expand to the home directory. Add it to `expand.c`: for an unquoted word that is
+        `~` should expand to the home directory. Add it to `expand.c`. For an unquoted word that is
         `~` or begins with `~/`, replace the leading `~` with the value of `$HOME`, so `echo ~`
         prints the home directory.
       hints:
         - "In `expand_words`, after expanding variables, check the word for a leading `~` that is unquoted."
-        - "Only expand when the `~` is the whole word or is followed by `/`; use `getenv(\"HOME\")`."
+        - "Only expand when the `~` is the whole word or is followed by `/`, and use `getenv(\"HOME\")`."
         - "Build the new string as HOME followed by the rest of the word after the `~`, and free the old one."
       folder: /home/learner/lab/project-shell/exam/shell
       setup: |

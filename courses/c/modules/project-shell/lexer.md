@@ -19,20 +19,21 @@ resources:
     note: The clearest short treatment of writing a hand lexer, character by character.
 ---
 
-The first lesson split a line on spaces, so `echo hello` worked but `echo 'hello world'` would
-have been two commands' worth of confusion. A real shell does not see spaces as the only thing
-that matters. It sees **tokens**: words, and the operators between them. `ls -l | grep '.c'`
-is five tokens, not one of them decided by a bare space alone, because the quotes group
-characters and the `|` separates commands. This lesson writes the **lexer** (also called a
-scanner or tokenizer): the stage that turns a flat line of characters into that token stream.
+The first lesson split a line on spaces, so `echo hello` worked but `echo 'hello world'` passed
+`echo` the two arguments `'hello` and `world'`, quote characters and all. A real shell does not
+see spaces as the only thing that matters. It sees *tokens*, words and the operators between
+them. `ls -l | grep '.c'` is five tokens, `ls`, `-l`, `|`, `grep` and `.c`, because the quotes
+are removed from the word they group and the `|` is an operator even with no spaces around it.
+This lesson writes the *lexer*, also called a scanner or tokenizer, the stage that turns a flat
+line of characters into that token stream.
 
 ## What a token is
 
-A token is one meaningful unit of the line. In this shell there are two kinds that matter:
-**words** (the command name and its arguments, with quotes already removed) and **operators**
-(`|`, `&&`, `||`, `;`, `&`, `<`, `>`, `>>`, `<<`). The lexer walks the line left to right,
-skips spaces, and emits one token at a time, ending with an end-of-input marker `T_EOF` so the
-parser always has a sentinel to stop at.
+A token is one meaningful unit of the line. In this shell there are two kinds that matter,
+*words*, the command name and its arguments with quotes already removed, and *operators*, `|`,
+`&&`, `||`, `;`, `&`, `<`, `>`, `>>` and `<<`. The lexer walks the line left to right, skips
+spaces, and emits one token at a time, ending with an end-of-input marker `T_EOF` so the parser
+always has a sentinel to stop at.
 
 ```text
    ls   -l   |   grep   'a b'
@@ -40,27 +41,27 @@ parser always has a sentinel to stop at.
   WORD WORD PIPE WORD   WORD("a b")      then T_EOF
 ```
 
-The subtle part is quoting. Three rules, and the lexer has to apply them while it builds each
-word:
+The subtle part is quoting. There are three rules, and the lexer has to apply them while it
+builds each word:
 
-- **Single quotes** `'...'` are literal: every character inside is kept as-is, so `'a | b'` is
-  one word containing a pipe character, not an operator.
-- **Double quotes** `"..."` also group, but a backslash still escapes `"`, `\`, `$` and a
-  backtick inside them. Variable expansion happens inside double quotes, which is why the lexer
-  records that the word was double-quoted rather than expanding now.
-- A **backslash** `\` outside quotes escapes the next character, so `a\ b` is the single word
+- *Single quotes* `'...'` are literal. Every character inside is kept as-is, so `'a | b'` is
+  one word containing a pipe character.
+- *Double quotes* `"..."` also group, but a backslash still escapes `"`, `\`, `$` and a backtick
+  inside them. Variable expansion happens inside double quotes, which is why the lexer records
+  that the word was double-quoted instead of expanding now.
+- A *backslash* `\` outside quotes escapes the next character, so `a\ b` is the single word
   `a b`.
 
-The lexer's job is to produce the *final* word text with quotes removed, plus two flags: whether
-the word held a single-quoted part (which blocks `$` and `*` expansion later) and whether it
-held a double-quoted part (which blocks `*` globbing). Keeping those flags is how a later stage
+The lexer's job is to produce the final word text with quotes removed, plus two flags, whether
+the word held a single-quoted part, which blocks `$` and `*` expansion later, and whether it
+held a double-quoted part, which blocks `*` globbing. Keeping those flags is how a later stage
 knows that `'$HOME'` must stay literal while `"$HOME"` expands.
 
 ## Building a word
 
 Each word is built one character at a time into a small growable buffer. When the scanner meets
-a quote it switches into a sub-loop that copies the quoted run; when it meets a space or an
-operator character the word ends.
+a quote it switches into a sub-loop that copies the quoted run, and when it meets a space or an
+operator character the word ends. In the finished `lexer.c` the quote handling reads:
 
 ```c
 if (*s == '\'') {                 /* single quotes: everything literal */
@@ -82,9 +83,10 @@ checked before the one-character ones so `>>` is never read as two `>` tokens.
 
 ## Running it
 
-A test links the library and calls `lex` directly, then reads the tokens it produced. Here the
-lexer resolves a single-quoted word, a double-quoted word, and a backslash escape, and keeps
-the operators apart:
+A test links the library and calls `lex` directly, then reads the tokens it produced. With the
+task below finished, this one checks that the lexer resolves a single-quoted word, a
+double-quoted word and a backslash escape. `cy-test` builds the test from its standard input,
+here a heredoc that ends at the line `T`, and prints `ok` when every assertion holds:
 
 ```console
 $ cy-test ~/lab/project-shell/shell <<'T'
@@ -103,8 +105,9 @@ ok
 ```
 
 Each quoted run collapsed into one word with its quotes gone, and `e\ f` became the single word
-`e f`. The naive splitter from the first lesson would have made six words of that line and left
-the quote characters in; the lexer makes four, clean.
+`e f`. The naive splitter from the first lesson would have made seven words of that line, `echo`,
+`'a`, `b'`, `"c`, `d"`, `e\` and `f`, with the quote characters left in. The lexer makes four,
+clean.
 
 ```quiz
 id: single-vs-double
@@ -112,14 +115,14 @@ question: "The lexer reads the word `'$HOME'` (in single quotes). What word text
 options:
   - text: "The literal text `$HOME`, flagged as single-quoted so later expansion leaves it alone."
     correct: true
-    why: Single quotes are literal; the lexer removes the quotes but records that the word was single-quoted so `$HOME` is not expanded.
+    why: Single quotes are literal. The lexer removes the quotes but records that the word was single-quoted so `$HOME` is not expanded.
   - text: "The value of the HOME variable, expanded immediately."
-    why: The lexer does not expand variables, and single quotes forbid expansion entirely; that is the whole point of recording the flag.
+    why: The lexer does not expand variables, and single quotes forbid expansion entirely, which is why it records the flag.
   - text: "The text `'$HOME'` with the quotes kept."
-    why: The lexer removes the quotes from the word text; it keeps a flag, not the quote characters.
+    why: The lexer removes the quotes from the word text and keeps a flag in their place.
   - text: "An error, because `$` is not allowed in single quotes."
-    why: "`$` is an ordinary character inside single quotes; it is kept literally."
-explain: "Single quotes are literal: the lexer strips the quotes to get `$HOME` and sets the single-quote flag, so the later expansion step knows to leave it untouched."
+    why: "`$` is an ordinary character inside single quotes, kept literally."
+explain: "Single quotes are literal. The lexer strips the quotes to get `$HOME` and sets the single-quote flag, so the later expansion step knows to leave it untouched."
 ```
 
 ```quiz
@@ -130,11 +133,11 @@ options:
     correct: true
     why: Checking the two-character operator first makes the lexer greedy, so `>>` is one T_DGREAT rather than two T_GREAT.
   - text: "Because `>` is not a valid operator on its own."
-    why: "`>` is a valid redirection operator; both exist, and order decides which is matched for `>>`."
+    why: "`>` is a valid redirection operator. Both exist, and the order of the checks decides which is matched for `>>`."
   - text: "Because `>>` must appear before `>` in the input line."
-    why: Order of checks in the lexer has nothing to do with order in the input; it decides how a two-character run is tokenized.
+    why: The order of checks in the lexer has nothing to do with order in the input. It decides how a two-character run is tokenized.
   - text: "To make `>>` and `>` hash to different token kinds."
-    why: There is no hashing; the point is greedy matching of the longer operator first.
+    why: There is no hashing, and the reason is greedy matching of the longer operator first.
 explain: "A lexer matches the longest operator it can. Checking `>>` first means a run of two `>` becomes one append token, not two truncation tokens."
 ```
 
@@ -144,18 +147,18 @@ explain: "A lexer matches the longest operator it can. Checking `>>` first means
 id: write-lexer
 title: Tokenize with quotes and operators
 goal: |
-  In `~/lab/project-shell/shell`, `lexer.c` still holds the first lesson's naive splitter: it
+  In `~/lab/project-shell/shell`, `lexer.c` still holds the first lesson's naive splitter. It
   breaks the line on spaces only, keeps quote characters in the word, and never emits an
   operator token.
 
   Rewrite `lexer.c` so `lex` produces real tokens. Recognize the operators `|`, `&&`, `||`,
-  `;`, `&`, `<`, `>`, `>>` and `<<` (longer ones first), and build each word with single quotes,
+  `;`, `&`, `<`, `>`, `>>` and `<<`, longer ones first, and build each word with single quotes,
   double quotes and backslash escapes resolved, setting `had_squote` and `had_dquote`. End the
   list with a `T_EOF` token.
 hints:
   - "Skip spaces, then check two-character operators (`&&`, `||`, `>>`, `<<`) before one-character ones, then fall through to building a word."
-  - "A word ends at a space or any operator character; inside it, handle `'`, `\"` and `\\` specially."
-  - "Set `had_squote` when a single-quoted run appears and `had_dquote` for a double-quoted run; the word text itself never keeps the quote characters."
+  - "A word ends at a space or any operator character, and inside it you handle `'`, `\"` and `\\` specially."
+  - "Set `had_squote` when a single-quoted run appears and `had_dquote` for a double-quoted run. The word text itself never keeps the quote characters."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/lexer.sh
@@ -272,20 +275,56 @@ solution: |
 ```
 
 ````mistakes
-A word is built into a buffer, and the buffer has to leave room for the terminating `'\0'`. A
-lexer that sizes the buffer to the number of characters and forgets the extra byte writes the
-`'\0'` one past the end, and the next `strlen` or `printf` reads off the end of the allocation.
-Under AddressSanitizer that is caught at once:
+A word is built into a buffer, and the buffer has to leave room for the terminating `'\0'`. Code
+that sizes the buffer to the number of characters and forgets the extra byte writes the `'\0'`
+one past the end. `word.c` makes that mistake in a function that copies a word out of a line:
 
-```console
-$ gcc -std=c23 -g -fsanitize=address lexer.c demo.c -o demo && ./demo
-==55482==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7c12727e0014
-READ of size 5 at 0x7c12727e0014 thread T0
-SUMMARY: AddressSanitizer: heap-buffer-overflow lexer.c:9 in main
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char *copy_word(const char *s, size_t n) {
+    char *w = malloc(n);            /* wrong: no room for the '\0' */
+    memcpy(w, s, n);
+    w[n] = '\0';                    /* one past the end */
+    return w;
+}
+
+int main(void) {
+    char *w = copy_word("hello world", 5);
+    printf("%s\n", w);
+    free(w);
+    return 0;
+}
 ```
 
-The `buf_putc` helper grows the buffer with room to spare and the loop writes an explicit
+Under AddressSanitizer the write is caught as it happens:
+
+```console
+$ gcc -std=c23 -g -fsanitize=address word.c -o word && ./word
+=================================================================
+==69035==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1f981e0015 at pc 0xaaaae3e70bf4 bp 0xfffff9305b20 sp 0xfffff9305b10
+WRITE of size 1 at 0xfc1f981e0015 thread T0
+    #0 0xaaaae3e70bf0 in copy_word /home/learner/wd/word.c:8
+    #1 0xaaaae3e70c18 in main /home/learner/wd/word.c:13
+…
+0xfc1f981e0015 is located 0 bytes after 5-byte region [0xfc1f981e0010,0xfc1f981e0015)
+allocated by thread T0 here:
+    #0 0xffff99247354 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0xaaaae3e70b7c in copy_word /home/learner/wd/word.c:6
+    #2 0xaaaae3e70c18 in main /home/learner/wd/word.c:13
+…
+SUMMARY: AddressSanitizer: heap-buffer-overflow /home/learner/wd/word.c:8 in copy_word
+…
+```
+
+The cut lines are the C library's startup frames and the shadow-memory map ASan prints after
+the summary. Line 8 is `w[n] = '\0'`, a one-byte write 0 bytes after the 5-byte region
+`malloc` returned on line 6. Without ASan the program would most likely print `hello` and carry
+on, with the stray byte landing in the allocator's own bookkeeping. In the shell's lexer the
+`buf_putc` helper grows the buffer with room to spare, and the loop writes an explicit
 `buf_putc(&w, '\0')` at the end, so the word is always a proper C string. The lesson's grader
-runs under this same sanitizer, so an off-by-one here is a failed test, not a mystery crash
-three lessons later.
+runs under this same sanitizer, so an off-by-one here is a failed test, not a mystery crash three
+lessons later.
 ````

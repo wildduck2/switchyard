@@ -19,16 +19,16 @@ resources:
     note: Which utilities a shell must run in its own environment and why.
 ---
 
-Try to make `cd` an ordinary program and it cannot work. A program runs in a child process; it
-can change *its own* directory, but it exits a moment later and the shell, its parent, is still
-wherever it was. The same is true of `exit`, `export`, and a handful of others: they change the
-shell's own state, so they have to run *in* the shell, not in a forked child. These are the
-**builtins**, and this lesson writes the core four: `cd`, `exit`, `export`, `pwd`.
+Try to make `cd` an ordinary program and it cannot work. A program runs in a child process. It
+can change its own directory, but it exits a moment later and the shell, its parent, is still
+wherever it was. The same is true of `exit`, `export`, and a handful of others. They change the
+shell's own state, so they have to run in the shell, not in a forked child. These are the
+*builtins*, and this lesson writes the core four, `cd`, `exit`, `export` and `pwd`.
 
 ## Why a child cannot do it
 
 A process's current directory and its environment variables are its own. `fork` gives the child
-a copy; nothing the child changes reaches back to the parent. So if `cd` were a program, it
+a copy, and nothing the child changes reaches back to the parent. So if `cd` were a program, it
 would `chdir` in the child, the child would exit, and the parent shell's directory would be
 untouched. The shell must call `chdir` itself.
 
@@ -41,7 +41,7 @@ untouched. The shell must call `chdir` itself.
    still in /home                    now in /tmp
 ```
 
-The executor already leaves a hook for this: before forking, if a pipeline is a single command
+The executor already leaves a hook for this. Before forking, if a pipeline is a single command
 whose name is a builtin, it runs the builtin in the shell process and never forks at all. Your
 job is to fill in `is_builtin` and the builtins themselves.
 
@@ -49,13 +49,14 @@ job is to fill in `is_builtin` and the builtins themselves.
 
 Each builtin changes one piece of shell state with one library call:
 
-- **`cd [dir]`** calls `chdir`, defaulting to `$HOME` with no argument. A failed `chdir` prints
-  an error and returns status 1.
-- **`pwd`** prints the current directory from `getcwd`.
-- **`export NAME=VALUE`** calls `setenv`, so the variable is in the environment every future
-  child inherits. `export NAME` with no `=` marks an existing name for export.
-- **`exit [n]`** sets a flag the loop checks, with the exit status `n` or the last command's
-  status.
+- `cd [dir]` calls `chdir`, defaulting to `$HOME` with no argument. A failed `chdir` prints an
+  error and returns status 1.
+- `pwd` prints the current directory from `getcwd`.
+- `export NAME=VALUE` calls `setenv`, so the variable is in the environment every future child
+  inherits. `export NAME` with no `=` marks an existing name for export.
+- `exit [n]` sets a flag the loop checks, with the exit status `n` or the last command's status.
+
+In the finished `builtins.c`, `cd` reads:
 
 ```c
 static int builtin_cd(char **argv, size_t argc) {
@@ -66,14 +67,14 @@ static int builtin_cd(char **argv, size_t argc) {
 }
 ```
 
-`exit` does not call the C library's `exit()`; it sets `sh->should_exit`, so the read-eval loop
-finishes the current line and returns cleanly, freeing what it allocated, rather than tearing
-the process down mid-line.
+`exit` does not call the C library's `exit()`. It sets `sh->should_exit`, so the read-eval loop
+finishes the current line and returns cleanly, freeing what it allocated, instead of tearing the
+process down mid-line.
 
 ## Running it
 
-`cd` moves the shell, `pwd` confirms it, and `export` puts a variable where a child `env` can
-see it:
+With the task below finished, `cd` moves the shell, `pwd` confirms it, and `export` puts a
+variable where a child `env` can see it:
 
 ```console
 $ printf 'cd /tmp\npwd\nexport GREETING=hello\nenv | grep GREETING\n' | cy-run ~/lab/project-shell/shell
@@ -82,8 +83,8 @@ GREETING=hello
 ```
 
 `cd /tmp` changed the shell's own directory, so the builtin `pwd` printed `/tmp`. `export`
-placed `GREETING` in the environment, and the forked `env` inherited it, which is the whole
-point of running `export` in the shell and not a child.
+placed `GREETING` in the environment, and the forked `env` inherited it, which is why `export`
+runs in the shell and not in a child.
 
 ```quiz
 id: why-cd-builtin
@@ -91,13 +92,13 @@ question: "Why must `cd` be a builtin rather than an external program?"
 options:
   - text: "A child process can only change its own directory, and it exits immediately, so the shell's directory would never change."
     correct: true
-    why: The working directory is per-process; a forked child's chdir does not affect the parent shell.
+    why: The working directory is per-process, so a forked child's chdir does not affect the parent shell.
   - text: "Because there is no `chdir` system call to change directories."
-    why: "`chdir` exists; the issue is which process calls it. The shell must call it itself."
+    why: "`chdir` exists, and the issue is which process calls it. The shell must call it itself."
   - text: "Because `cd` runs faster without a fork."
-    why: Speed is not the reason; a child simply cannot change the parent's directory at all.
+    why: Speed is not the reason. A child cannot change the parent's directory at all.
   - text: "Because `cd` takes no arguments and programs need arguments."
-    why: "`cd` takes an optional directory; the reason it is a builtin is the per-process directory, not arguments."
+    why: "`cd` takes an optional directory, and the reason it is a builtin is the per-process directory, not arguments."
 explain: "The current directory belongs to each process. A child's `chdir` changes the child and the child then exits, so `cd` must run in the shell itself to move the shell."
 ```
 
@@ -109,11 +110,11 @@ options:
     correct: true
     why: setenv puts the variable in the shell's environment, and fork gives each child a copy of it.
   - text: "`export` writes the variable to a file every program reads."
-    why: There is no shared file; the variable lives in the shell's environment and is inherited across fork.
+    why: There is no shared file. The variable lives in the shell's environment and is inherited across fork.
   - text: "The program asks the shell for the variable over a pipe."
-    why: There is no such request; the environment is copied into the child at fork time.
+    why: There is no such request, because the environment is copied into the child at fork time.
   - text: "`export` sets a global variable in the program's address space directly."
-    why: The shell cannot write into another program's memory; it sets its own environment, which children inherit.
+    why: The shell cannot write into another program's memory. It sets its own environment, which children inherit.
 explain: "`export` runs `setenv` in the shell, so the variable is part of the shell's environment. Every child forked afterwards gets a copy of that environment, so it sees `PORT`."
 ```
 
@@ -123,15 +124,15 @@ explain: "`export` runs `setenv` in the shell, so the variable is part of the sh
 id: write-builtins
 title: Make cd, exit, export and pwd run in the shell
 goal: |
-  In `~/lab/project-shell/shell`, `builtins.c` is a stub: `is_builtin` always returns false, so
+  In `~/lab/project-shell/shell`, `builtins.c` is a stub. `is_builtin` always returns false, so
   `cd` and friends are run as external programs and fail. Rewrite `builtins.c` so `is_builtin`
-  recognizes `cd`, `exit`, `export` and `pwd` (and the `jobs`, `fg`, `bg` names a later lesson
-  fills in), and `run_builtin` implements them: `cd` with `chdir`, `pwd` with `getcwd`, `export`
+  recognizes `cd`, `exit`, `export` and `pwd`, plus the `jobs`, `fg` and `bg` names a later lesson
+  fills in, and `run_builtin` implements them, `cd` with `chdir`, `pwd` with `getcwd`, `export`
   with `setenv`, and `exit` by setting `sh->should_exit` and `sh->exit_code`.
 hints:
   - "`is_builtin` is a chain of `strcmp`s returning true for the builtin names."
-  - "`cd` defaults to `getenv(\"HOME\")`; `export NAME=VALUE` splits on the `=` and calls `setenv`."
-  - "`exit` sets `sh->should_exit = 1` and `sh->exit_code`; it must not call the C library `exit()`."
+  - "`cd` defaults to `getenv(\"HOME\")`, and `export NAME=VALUE` splits on the `=` and calls `setenv`."
+  - "`exit` sets `sh->should_exit = 1` and `sh->exit_code`, and it must not call the C library `exit()`."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/builtins.sh
@@ -210,25 +211,37 @@ solution: |
 ```
 
 ````mistakes
-The mistake this lesson exists to prevent is making `cd` a child. Here a program forks, the
-child changes directory, and the parent asks where it is afterwards:
+The mistake this lesson exists to prevent is making `cd` a child. `cdchild.c` forks, the child
+changes directory, and the parent asks where it is afterwards. The buffers are a fixed 4096
+bytes, because `PATH_MAX` is one of the POSIX names a strict C23 build hides:
 
 ```c
-getcwd(before, sizeof before);
-pid_t pid = fork();
-if (pid == 0) { chdir("/tmp"); _exit(0); }   /* cd runs in the child */
-waitpid(pid, nullptr, 0);
-getcwd(after, sizeof after);
-printf("before: %s\nafter:  %s\n", before, after);
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    char before[4096], after[4096];
+    getcwd(before, sizeof before);
+    pid_t pid = fork();
+    if (pid == 0) { chdir("/tmp"); _exit(0); }   /* cd runs in the child */
+    waitpid(pid, nullptr, 0);
+    getcwd(after, sizeof after);
+    printf("before: %s\nafter:  %s\n", before, after);
+    return 0;
+}
 ```
 
+Run from your home directory:
+
 ```console
-$ ./demo
+$ gcc -std=c23 -Wall -Wextra cdchild.c -o cdchild
+$ ./cdchild
 before: /home/learner
 after:  /home/learner
 ```
 
-The child did `chdir("/tmp")` and then vanished; the parent never moved. That is exactly what
-would happen if `cd` were an external command, and exactly why it is a builtin that calls
-`chdir` in the shell process itself.
+The child did `chdir("/tmp")` and then vanished, and the parent never moved. That is exactly what
+would happen if `cd` were an external command, and exactly why it is a builtin that calls `chdir`
+in the shell process itself.
 ````

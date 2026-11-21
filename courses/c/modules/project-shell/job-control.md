@@ -19,20 +19,20 @@ resources:
     note: The canonical walkthrough of process groups, the terminal and job control.
 ---
 
-Type `sleep 60 &` and the prompt comes straight back; type `sleep 60` without the `&` and it
-does not, and Ctrl-C kills the sleep but not the shell. Both behaviors come from one mechanism:
-**job control**, built on process groups and the one group that owns the terminal. This lesson
-runs jobs in the background and the foreground, and adds the `jobs`, `fg` and `bg` builtins.
-(This and the next two lessons do their work at a real terminal, so the grader drives them with
-`cy-tty`, which types keys into the running shell.)
+Type `sleep 60 &` and the prompt comes straight back. Type `sleep 60` without the `&` and it does
+not, and Ctrl-C kills the sleep but not the shell. Both behaviors come from one mechanism, *job
+control*, built on process groups and the one group that owns the terminal. This lesson runs jobs
+in the background and the foreground, and adds the `jobs`, `fg` and `bg` builtins. This and the
+next two lessons do their work at a real terminal, so the grader drives them with `cy-tty`,
+which types keys into the running shell inside a tmux pane and prints the final screen.
 
 ## A job is a process group
 
-Every pipeline the shell runs becomes one **process group**: `ls | grep x | wc -l` is three
-processes in a single group, so a signal can reach all of them at once. The shell puts them
-there with **`setpgid`**, giving the group the id of its first process. The terminal keeps track
-of exactly one **foreground process group**, the one allowed to read the keyboard and receive
-Ctrl-C; the shell moves it with **`tcsetpgrp`**.
+Every pipeline the shell runs becomes one *process group*. `ls | grep x | wc -l` is three
+processes in a single group, so a signal can reach all of them at once. The shell puts them there
+with `setpgid`, giving the group the ID of its first process. The terminal keeps track of exactly
+one *foreground process group*, the one allowed to read the keyboard and receive Ctrl-C, and the
+shell moves it with `tcsetpgrp`.
 
 ```text
    the terminal (/dev/pts/0)
@@ -42,10 +42,11 @@ Ctrl-C; the shell moves it with **`tcsetpgrp`**.
      +-- jobs started with &
 ```
 
-The shell sets the group in **both** the parent and the child after forking, a deliberate
-double set so the group exists no matter which process is scheduled first. For a foreground job
-the shell calls `tcsetpgrp` to hand the terminal to the job, waits for it, then calls `tcsetpgrp`
-again to take the terminal back before it prints the next prompt.
+The shell sets the group in both the parent and the child after forking, a deliberate double
+set so the group exists no matter which process is scheduled first. For a foreground job the
+shell calls `tcsetpgrp` to hand the terminal to the job, waits for it, then calls `tcsetpgrp`
+again to take the terminal back before it prints the next prompt. In the finished `jobs.c` the
+hand-over reads:
 
 ```c
 if (sh->interactive && pgid) {
@@ -57,49 +58,54 @@ if (sh->interactive && pgid) {
 
 ## Ignoring the signals the terminal sends
 
-For this to work the shell itself must **ignore** the job-control signals, `SIGINT`, `SIGTSTP`,
-`SIGTTOU` and friends, set to `SIG_IGN` at startup. Otherwise handing the terminal around would
+For this to work the shell itself must ignore the job-control signals, `SIGINT`, `SIGTSTP`,
+`SIGTTOU` and the rest, set to `SIG_IGN` at startup. Otherwise handing the terminal around would
 stop the shell with `SIGTTOU`, and Ctrl-C at the prompt would kill it. Each child undoes this,
 resetting the signals to their default with `jobs_reset_signals` after the fork, so programs you
 run respond to Ctrl-C normally.
 
 ## Background jobs and the table
 
-A job ended with `&` is not waited for. The shell records it in a **job table**, prints
-`[1] 12345` (the job number and its group id), and returns to the prompt. `jobs` lists the
-table; `fg` brings a job to the foreground and waits for it; `bg` is for the next lesson's
-stopped jobs. Each prompt, the shell reaps any background job that has finished and prints
+A job ended with `&` is not waited for. The shell records it in a *job table*, prints
+`[1] 12345`, the job number and its group ID, and returns to the prompt. `jobs` lists the table,
+`fg` brings a job to the foreground and waits for it, and `bg` is for the next lesson's stopped
+jobs. At each prompt, the shell reaps any background job that has finished and prints
 `[1]+ Done`.
 
 ## Running it
 
-Started in the background, a job reports its number and the prompt returns; `jobs` shows it
-running:
+With the task below finished, start a job in the background and it reports its number and the
+prompt returns, and `jobs` shows it running. This runs the shell under `cy-tty`, typing three
+lines, each followed by `Enter`, and prints the screen at the end:
 
 ```console
-$ /usr/bin/sleep 30 &
-[1] 48399
-$ jobs
+$ cy-tty ~/lab/project-shell/shell "$(printf '/usr/bin/sleep 30 &\nEnter\njobs\nEnter\nexit\nEnter\n')"
+sh$ /usr/bin/sleep 30 &
+[1] 71352
+sh$ jobs
 [1]+  Running   /usr/bin/sleep 30
+sh$ exit
 ```
 
+`sh$ ` is this shell's prompt, and the screen's empty rows below the last line are left out.
 The `sleep` runs in its own group in the background, the shell kept its prompt, and `jobs` read
-the table to show it. A foreground `fg 1` would hand it the terminal and wait.
+the table to show it. 71352 is the group ID, the PID of the job's first process, so it changes
+every run. A foreground `fg 1` would hand it the terminal and wait.
 
 ```quiz
 id: setpgid-both
 question: "Why does the shell call `setpgid` on the new child in both the parent and the child after forking?"
 options:
-  - text: "So the group is set no matter which of the two runs first; whichever loses the race, the group still exists before it is needed."
+  - text: "So the group is set no matter which of the two runs first, and whichever loses the race, the group still exists before it is needed."
     correct: true
-    why: There is a race between the parent setting the child's group and the child exec'ing; setting it in both closes the race.
+    why: There is a race between the parent setting the child's group and the child calling exec, and setting it in both closes the race.
   - text: "Because setpgid only works when called twice."
-    why: One call sets the group; the second is for the race, not a requirement of the call itself.
+    why: One call sets the group, and the second call is there for the race.
   - text: "Because the parent and child need different groups."
-    why: They set the child into the same group; the double call is about timing, not two groups.
+    why: They set the child into the same group, and the double call is about timing, not two groups.
   - text: "To give the child two process group ids."
-    why: A process has one group; the redundant call just guarantees the group is set in time.
-explain: "There is a race: the parent wants the child in a group before giving that group the terminal, and the child wants it before it execs. Setting it in both means whoever runs first establishes the group."
+    why: A process has one group, and the redundant call guarantees the group is set in time.
+explain: "There is a race. The parent wants the child in a group before giving that group the terminal, and the child wants it before it execs. Setting it in both means whoever runs first establishes the group."
 ```
 
 ```quiz
@@ -108,12 +114,12 @@ question: "Why must the shell set `SIGTTOU` to be ignored before it calls `tcset
 options:
   - text: "Because changing the terminal's foreground group is an action that would otherwise stop the shell with SIGTTOU, as it is not the foreground group at that moment."
     correct: true
-    why: tcsetpgrp counts as a background terminal operation from the shell's view; without ignoring SIGTTOU the shell would be stopped.
+    why: tcsetpgrp counts as a background terminal operation from the shell's view, so without ignoring SIGTTOU the shell would be stopped.
   - text: "Because SIGTTOU kills the shell outright."
-    why: SIGTTOU stops rather than kills, and ignoring it is what lets tcsetpgrp proceed; the point stands that it must be ignored.
-  - text: "Because tcsetpgrp sends SIGTTOU to the job, not the shell."
+    why: SIGTTOU stops the shell instead of killing it, but it must still be ignored for tcsetpgrp to go ahead.
+  - text: "Because tcsetpgrp sends SIGTTOU to the job."
     why: The signal would hit the shell doing the terminal operation from a non-foreground group, which is why the shell ignores it.
-  - text: "It does not matter; tcsetpgrp never raises a signal."
+  - text: "It does not matter, because tcsetpgrp never raises a signal."
     why: tcsetpgrp from a background group does raise SIGTTOU, which is exactly why the shell ignores it first.
 explain: "A process that is not in the foreground group and touches the terminal is stopped with SIGTTOU. The shell hands the terminal around constantly, so it ignores SIGTTOU to do so without stopping itself."
 ```
@@ -124,16 +130,16 @@ explain: "A process that is not in the foreground group and touches the terminal
 id: write-jobs
 title: Run background and foreground jobs
 goal: |
-  In `~/lab/project-shell/shell`, `jobs.c` has no job control: a background `&` just waits, and
-  `jobs`, `fg` and `bg` do nothing. Rewrite `jobs.c` so, when interactive, `jobs_init` puts the
-  shell in its own group, ignores the job-control signals, and takes the terminal;
-  `jobs_foreground` hands the terminal to the job's group, waits for it, and takes it back;
-  `jobs_register_background` records the job and prints `[n] pgid`; `jobs_reap` reports finished
-  jobs; and `jobs_builtin` implements `jobs`, `fg` and `bg`. Stopped jobs come in the next lesson.
+  In `~/lab/project-shell/shell`, `jobs.c` has no job control. A background `&` only waits, and
+  `jobs`, `fg` and `bg` do nothing. Rewrite `jobs.c` so that, when interactive, `jobs_init` puts
+  the shell in its own group, ignores the job-control signals, and takes the terminal,
+  `jobs_foreground` hands the terminal to the job's group, waits for it, and takes it back,
+  `jobs_register_background` records the job and prints `[n] pgid`, `jobs_reap` reports finished
+  jobs, and `jobs_builtin` implements `jobs`, `fg` and `bg`. Stopped jobs come in the next lesson.
 hints:
-  - "`jobs_init` (interactive): `setpgid(0,0)`, set the job-control signals to `SIG_IGN`, then `tcsetpgrp(term_fd, pgid)`."
-  - "Foreground: `tcsetpgrp` to the job, `waitpid(-pgid, ...)` until the group is done, then `tcsetpgrp` back to the shell."
-  - "Keep a linked list of jobs with an id, the pgid and the command text; `jobs` walks it, `fg`/`bg` find by id."
+  - "When interactive, `jobs_init` calls `setpgid(0,0)`, sets the job-control signals to `SIG_IGN`, then calls `tcsetpgrp(term_fd, pgid)`."
+  - "For a foreground job, `tcsetpgrp` to the job, `waitpid(-pgid, ...)` until the group is done, then `tcsetpgrp` back to the shell."
+  - "Keep a linked list of jobs with an ID, the pgid and the command text. `jobs` walks it, and `fg` and `bg` find a job by ID."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/jobs.sh
@@ -298,24 +304,36 @@ solution: |
 
 ````mistakes
 The reason the shell sets the group in both processes is a race, and you can see it by setting it
-in only the parent, late. Here the parent lets the child exec first, then tries to set its group,
-and the kernel refuses because the child is no longer the shell's to reparent into a group:
+in only the parent, late. In `late.c` the parent waits 50 ms with `usleep`, which needs
+`_DEFAULT_SOURCE` under strict C23, so the child execs first, then tries to set the child's
+group, and the kernel refuses:
 
 ```c
-pid_t pid = fork();
-if (pid == 0) { execlp("true", "true", nullptr); _exit(127); }
-usleep(50000);                       /* let the child exec first */
-if (setpgid(pid, pid) < 0)           /* too late */
-    printf("setpgid: %s\n", strerror(errno));
+#define _DEFAULT_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(void) {
+    pid_t pid = fork();
+    if (pid == 0) { execlp("true", "true", nullptr); _exit(127); }
+    usleep(50000);                       /* let the child exec first */
+    if (setpgid(pid, pid) < 0)           /* too late */
+        printf("setpgid: %s\n", strerror(errno));
+    return 0;
+}
 ```
 
 ```console
-$ ./demo
+$ gcc -std=c23 -Wall -Wextra late.c -o late
+$ ./late
 setpgid: Permission denied
 ```
 
-`setpgid` on a child fails once that child has called `exec` (it is `EACCES`, "Permission
-denied"). The shell cannot rely on winning the race, so it sets the group in the child too,
-*before* the exec, and in the parent, so the group is always established in time whichever
-process the scheduler runs first.
+`setpgid` on a child fails with `EACCES`, "Permission denied", once that child has called `exec`.
+The same happens with a child that execs `sleep 1` and is still running when the parent gets
+there. The shell cannot rely on winning the race, so it sets the group in the child too, before
+the exec, and in the parent, so the group is always established in time whichever process the
+scheduler runs first.
 ````

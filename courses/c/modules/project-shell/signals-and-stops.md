@@ -19,19 +19,19 @@ resources:
     note: How WUNTRACED, stopped states and SIGCONT fit together in a shell.
 ---
 
-Press Ctrl-Z while a program runs and it freezes, the prompt returns, and `fg` thaws it. The
-job is not dead, it is **stopped**: paused by `SIGTSTP`, able to be resumed exactly where it
-left off. The last lesson's shell could not see a stop at all, because its wait did not ask to
-be told about one. This lesson adds stopped jobs: noticing them, listing them, and resuming them
-with `fg` and `bg`.
+Press Ctrl-Z while a program runs and it freezes, the prompt returns, and `fg` thaws it. The job
+is not dead. It is *stopped*, paused by `SIGTSTP`, and it can be resumed exactly where it left
+off. The last lesson's shell could not see a stop at all, because its wait did not ask to be told
+about one. This lesson adds stopped jobs, noticing them, listing them, and resuming them with
+`fg` and `bg`.
 
 ## WUNTRACED: ask wait about stops
 
 When the foreground job is stopped by Ctrl-Z, the shell is sitting in `waitpid`. By default
-`waitpid` returns only when a child **exits**, so a stop goes unnoticed and the shell hangs
-waiting for an exit that will not come until the job is resumed. The fix is one flag:
-**`WUNTRACED`**, which tells `waitpid` to return for a child that has **stopped** as well as one
-that has exited.
+`waitpid` returns only when a child exits, so a stop goes unnoticed and the shell hangs waiting
+for an exit that will not come until the job is resumed. The fix is one flag, `WUNTRACED`, which
+tells `waitpid` to return for a child that has stopped as well as one that has exited. In the
+finished `jobs.c` the foreground wait reads:
 
 ```c
 pid_t w = waitpid(-pgid, &st, WUNTRACED);
@@ -48,13 +48,13 @@ and returns to the prompt, leaving the job paused in the background.
 
 ## Resuming: SIGCONT, fg and bg
 
-A stopped job is resumed by sending it **`SIGCONT`**. The two builtins differ only in what they
-do around that:
+A stopped job is resumed by sending it `SIGCONT`. The two builtins differ only in what they do
+around that:
 
-- **`bg`** sends `SIGCONT` to the job's group and leaves it in the background. It keeps running,
-  the shell keeps the terminal, and the prompt stays.
-- **`fg`** hands the terminal back to the job with `tcsetpgrp`, sends `SIGCONT`, and waits for it
-  again (with `WUNTRACED`, so it can be stopped a second time).
+- `bg` sends `SIGCONT` to the job's group and leaves it in the background. It keeps running, the
+  shell keeps the terminal, and the prompt stays.
+- `fg` hands the terminal back to the job with `tcsetpgrp`, sends `SIGCONT`, and waits for it
+  again, with `WUNTRACED`, so it can be stopped a second time.
 
 ```text
    running --Ctrl-Z (SIGTSTP)--> stopped --bg (SIGCONT)--> running in background
@@ -67,21 +67,26 @@ wait set.
 
 ## Running it
 
-Ctrl-Z stops the foreground sleep; `jobs` shows it stopped; `bg` resumes it and `jobs` shows it
-running again. Driven by `cy-tty` with the keys to do exactly that:
+With the task below finished, Ctrl-Z stops the foreground sleep, `jobs` shows it stopped, and
+`bg` resumes it, after which `jobs` shows it running again. `cy-tty` sends exactly those keys.
+`C-z` is its name for Ctrl-Z, and `sleep 0.6` lines give the screen time to settle first:
 
 ```console
-$ /usr/bin/sleep 30
+$ cy-tty ~/lab/project-shell/shell "$(printf '/usr/bin/sleep 30\nEnter\nsleep 0.6\nC-z\nsleep 0.6\njobs\nEnter\nbg\nEnter\njobs\nEnter\nexit\nEnter\n')"
+sh$ /usr/bin/sleep 30
 ^Z
 [1]+  Stopped   /usr/bin/sleep 30
-$ bg
+sh$ jobs
+[1]+  Stopped   /usr/bin/sleep 30
+sh$ bg
 [1]+  /usr/bin/sleep 30 &
-$ jobs
+sh$ jobs
 [1]+  Running   /usr/bin/sleep 30
+sh$ exit
 ```
 
-The Ctrl-Z stopped the job and the shell caught it because it waited with `WUNTRACED`; `bg` sent
-`SIGCONT` and the job ran on in the background.
+The `^Z` is the terminal echoing the key. The Ctrl-Z stopped the job, and the shell caught it
+because it waited with `WUNTRACED`. `bg` sent `SIGCONT`, and the job ran on in the background.
 
 ```quiz
 id: why-wuntraced
@@ -89,13 +94,13 @@ question: "Without `WUNTRACED`, what happens when the foreground job is stopped 
 options:
   - text: "`waitpid` does not return for the stop, so the shell stays blocked in the wait and the prompt never comes back."
     correct: true
-    why: By default waitpid returns only on exit; a stopped child leaves it blocked, so the shell hangs until the job is resumed and exits.
+    why: By default waitpid returns only on exit, so a stopped child leaves it blocked and the shell hangs until the job is resumed and exits.
   - text: "`waitpid` returns an error immediately."
-    why: It does not error; it simply does not return for a stop, so the shell keeps waiting.
+    why: It does not fail. It does not return for a stop, so the shell keeps waiting.
   - text: "The job is killed instead of stopped."
-    why: Ctrl-Z stops the job; the missing flag only changes whether the shell is told about it.
+    why: Ctrl-Z stops the job, and the missing flag only changes whether the shell is told about it.
   - text: "The shell is stopped too."
-    why: The shell ignores SIGTSTP; it just stays blocked in waitpid because it was not told about the stop.
+    why: The shell ignores SIGTSTP, and it stays blocked in waitpid because it was not told about the stop.
 explain: "`waitpid` reports a stopped child only when asked with `WUNTRACED`. Without it, the shell waits for an exit that will not come while the job is merely paused, so it hangs."
 ```
 
@@ -103,16 +108,16 @@ explain: "`waitpid` reports a stopped child only when asked with `WUNTRACED`. Wi
 id: fg-vs-bg
 question: "A job is stopped. What is the difference between `bg` and `fg` resuming it?"
 options:
-  - text: "Both send SIGCONT; `bg` leaves it in the background while `fg` also hands it the terminal and waits for it."
+  - text: "Both send SIGCONT, but `bg` leaves it in the background while `fg` also hands it the terminal and waits for it."
     correct: true
-    why: SIGCONT resumes the process either way; fg additionally gives it the terminal and blocks the shell on it.
+    why: SIGCONT resumes the process either way, and fg also gives it the terminal and blocks the shell on it.
   - text: "`bg` restarts the job from the beginning, `fg` continues it."
-    why: Neither restarts the job; SIGCONT continues it from where it stopped in both cases.
+    why: Neither restarts the job, and SIGCONT continues it from where it stopped in both cases.
   - text: "`fg` sends SIGCONT and `bg` sends SIGINT."
-    why: Both send SIGCONT to resume; bg does not interrupt the job.
+    why: Both send SIGCONT to resume, and bg does not interrupt the job.
   - text: "`bg` kills the job and `fg` keeps it."
-    why: bg resumes the job in the background; it does not kill it.
-explain: "Resuming is `SIGCONT` in both cases. `fg` additionally gives the job the terminal with `tcsetpgrp` and waits for it; `bg` just lets it continue in the background."
+    why: bg resumes the job in the background without killing it.
+explain: "Resuming is `SIGCONT` in both cases. `fg` also gives the job the terminal with `tcsetpgrp` and waits for it, while `bg` leaves it running in the background."
 ```
 
 ## Add stop handling
@@ -121,15 +126,15 @@ explain: "Resuming is `SIGCONT` in both cases. `fg` additionally gives the job t
 id: write-stops
 title: Catch and resume stopped jobs
 goal: |
-  In `~/lab/project-shell/shell`, `jobs.c` has job control but no stop handling: a Ctrl-Z
+  In `~/lab/project-shell/shell`, `jobs.c` has job control but no stop handling. A Ctrl-Z
   freezes the foreground job and the shell hangs in `waitpid`. Rewrite `jobs.c` so the
   foreground wait uses `WUNTRACED` and, on `WIFSTOPPED`, records the job as stopped, prints
   `[n]+ Stopped`, and returns to the prompt. Make `jobs` show `Stopped` vs `Running`, `bg` send
   `SIGCONT` and leave the job in the background, and `fg` resume with the terminal and wait again.
 hints:
   - "In the foreground loop, `waitpid(-pgid, &st, WUNTRACED)` and break out on `WIFSTOPPED(st)`, adding the job with its stopped flag set."
-  - "`bg`: `kill(-pgid, SIGCONT)` and clear the stopped flag; the job stays in the table and runs in the background."
-  - "`fg`: `tcsetpgrp` to the job, `SIGCONT`, then `waitpid(-pgid, &st, WUNTRACED)` so it can stop again."
+  - "`bg` does `kill(-pgid, SIGCONT)` and clears the stopped flag, and the job stays in the table and runs in the background."
+  - "`fg` does `tcsetpgrp` to the job, `SIGCONT`, then `waitpid(-pgid, &st, WUNTRACED)` so it can stop again."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/signals.sh
@@ -314,25 +319,36 @@ solution: |
 ```
 
 ````mistakes
-Leave `WUNTRACED` off the wait and a stop is invisible: the child stops, but `waitpid` keeps
-waiting for an exit, so the whole shell freezes. Here a child stops itself and the parent waits
-without the flag:
+Leave `WUNTRACED` off the wait and a stop is invisible. The child stops, but `waitpid` keeps
+waiting for an exit, so the whole shell freezes. In `nostop.c` a child stops itself and the
+parent waits without the flag:
 
 ```c
-pid_t pid = fork();
-if (pid == 0) { raise(SIGSTOP); _exit(0); }   /* the child stops itself */
-int st;
-waitpid(pid, &st, 0);                          /* no WUNTRACED: never returns for the stop */
-printf("done\n");
+#include <signal.h>
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    pid_t pid = fork();
+    if (pid == 0) { raise(SIGSTOP); _exit(0); }   /* the child stops itself */
+    int st;
+    waitpid(pid, &st, 0);                          /* no WUNTRACED: never returns for the stop */
+    printf("done\n");
+    return 0;
+}
 ```
 
 ```console
-$ timeout 3 ./demo; echo "exit: $?"
+$ gcc -std=c23 -Wall -Wextra nostop.c -o nostop
+$ timeout 3 ./nostop; echo "exit: $?"
 exit: 124
 ```
 
-No "done", and `timeout` killed it after three seconds: the parent is blocked in `waitpid`
-forever, because the child stopped rather than exited and the wait was never told to report a
-stop. Adding `WUNTRACED` is what lets the shell notice Ctrl-Z and return to its prompt instead of
-hanging behind a frozen job.
+No "done", and `timeout` killed it after three seconds. The parent was blocked in `waitpid`,
+because the child stopped instead of exiting and the wait was never told to report a stop. The
+child does not linger either. With its parent gone, it is a stopped process in an orphaned
+process group, so the kernel sends it `SIGHUP` and `SIGCONT`, and it ends. Adding `WUNTRACED` is
+what makes the shell notice Ctrl-Z and return to its prompt instead of hanging behind a frozen
+job.
 ````
