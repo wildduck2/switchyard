@@ -424,7 +424,7 @@ modules:
       - { id: kinds-of-behavior, title: "Undefined, unspecified, implementation-defined", objective: "Tell the three apart and know why only one is dangerous." }
       - { id: strict-aliasing, title: "Strict aliasing and provenance", objective: "See how the type-based aliasing rule lets the optimizer reorder, and how to opt out." }
       - { id: signed-overflow-ub, title: "Signed overflow at -O2", objective: "Watch the optimizer assume signed overflow cannot happen, and fix the code." }
-      - { id: uninitialized, title: "Uninitialized values", objective: "See why reading an uninitialized value can print different things each run." }
+      - { id: uninitialized, title: "Uninitialized values", objective: "See why reading an uninitialized value can print different things under different compilers." }
       - { id: taming-the-optimizer, title: "volatile, restrict and the flags", objective: "Use volatile and restrict correctly, and know what -fwrapv and -fno-strict-aliasing buy." }
   - id: performance
     part: The machine underneath
