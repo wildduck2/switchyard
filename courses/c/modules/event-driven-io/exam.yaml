@@ -12,22 +12,22 @@ questions:
   - id: e-eagain-meaning
     question: "A non-blocking `read` returns -1 with `errno == EAGAIN`. What does it mean?"
     options:
-      - text: No data is ready now; the descriptor is fine, come back when it signals readable.
+      - text: No data is ready now. The descriptor is fine, so come back when it signals readable.
         correct: true
       - text: The descriptor hit end of file and should be closed.
       - text: The read partly succeeded and must be repeated for the rest.
       - text: The descriptor is invalid and the call failed permanently.
-    explain: On a non-blocking descriptor, EAGAIN (equal to EWOULDBLOCK on Linux) means the call would have blocked and so returned at once. It is a "try later", not a failure.
+    explain: On a non-blocking descriptor, EAGAIN, which equals EWOULDBLOCK on Linux, means the call would have blocked and so returned at once. It means "try later", and nothing has failed.
 
   - id: e-eagain-vs-eof
     question: "While draining a non-blocking pipe, how do you tell 'empty for now' from 'the writer closed'?"
     options:
-      - text: "`read` returns -1 with EAGAIN for empty-for-now; it returns 0 for end of file."
+      - text: "`read` returns -1 with EAGAIN for empty-for-now, and 0 for end of file."
         correct: true
-      - text: Both return -1; only errno tells them apart.
+      - text: Both return -1, and only errno tells them apart.
       - text: Empty returns 0 and end of file returns -1 with EAGAIN.
       - text: End of file is impossible on a pipe, so any -1 means empty.
-    explain: "A return of 0 is end of file: the writer closed its end. A return of -1 with EAGAIN means no data is ready yet but the descriptor is still open."
+    explain: "A return of 0 is end of file, because the writer closed its end. A return of -1 with EAGAIN means no data is ready yet but the descriptor is still open."
 
   - id: e-events-revents
     question: Which pollfd field do you read to learn a descriptor became readable?
@@ -37,7 +37,7 @@ questions:
       - text: "`events`, the mask you set before the call."
       - text: "`errno`, which poll sets to POLLIN."
       - text: The return value alone, with no field to check.
-    explain: "`events` is the request you set; `revents` is the answer poll writes. Set events, test revents."
+    explain: "`events` is the request you set, and `revents` is the answer poll writes. Set events, test revents."
 
   - id: e-pollnval
     question: "You `close(fd)` but leave its entry in the poll array and loop handling only POLLIN. What happens?"
@@ -62,12 +62,12 @@ questions:
   - id: e-edge-strand
     question: "A pipe gets 10 bytes in one write, registered EPOLLIN | EPOLLET. The handler reads 4 bytes per wakeup and returns, never looping. How many bytes does it ever read?"
     options:
-      - text: "4: edge triggering reports the one arrival once, and the rest is stranded until new data arrives."
+      - text: "4, because edge triggering reports the one arrival once, and the rest is stranded until new data arrives."
         correct: true
-      - text: "10: epoll keeps reporting the pipe until it is empty."
-      - text: "0: an edge-triggered read of unready data fails."
+      - text: "10, because epoll keeps reporting the pipe until it is empty."
+      - text: "0, because an edge-triggered read of unready data fails."
       - text: It is undefined to read fewer bytes than are available.
-    explain: Edge triggering notifies only when readiness changes. One arrival gives one wakeup; a handler that does not drain to EAGAIN strands whatever it did not read.
+    explain: Edge triggering notifies only when readiness changes. One arrival gives one wakeup, and a handler that does not drain to EAGAIN strands whatever it did not read.
 
   - id: e-edge-nonblock
     question: Why must edge-triggered descriptors be non-blocking?
@@ -82,17 +82,17 @@ questions:
   - id: e-epoll-ctl-add-twice
     question: "You call `epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev)` on an fd already in the interest set. What happens?"
     options:
-      - text: It fails with EEXIST; changing an existing entry needs EPOLL_CTL_MOD.
+      - text: It fails with EEXIST, because changing an existing entry needs EPOLL_CTL_MOD.
         correct: true
       - text: It replaces the previous registration with the new events.
       - text: It adds a second, independent registration for the fd.
       - text: It succeeds and is a harmless no-op.
-    explain: "ADD is for a descriptor not yet watched and returns EEXIST ('File exists') otherwise. Use EPOLL_CTL_MOD to change events, EPOLL_CTL_DEL to remove."
+    explain: "ADD is for a descriptor not yet watched and fails with EEXIST, 'File exists', otherwise. Use EPOLL_CTL_MOD to change events and EPOLL_CTL_DEL to remove."
 
   - id: e-timerfd-read
     question: "What does a `read` of a timerfd return?"
     options:
-      - text: "A `uint64_t` expiration count: how many times it has fired since the last read."
+      - text: "A `uint64_t` expiration count, how many times it has fired since the last read."
         correct: true
       - text: The number of nanoseconds until the next expiry.
       - text: A single byte each time it fires.
@@ -107,7 +107,7 @@ questions:
       - text: "1, the first value written."
       - text: "3, the number of writes."
       - text: "5, the last value written."
-    explain: "A default eventfd accumulates: writes add their values and one read returns the total since the last read, then clears it. 1 + 1 + 5 = 7."
+    explain: "A default eventfd accumulates. Writes add their values, and one read returns the total since the last read, then clears it. 1 + 1 + 5 = 7."
 
   - id: e-eventfd-semaphore
     question: How does an eventfd created with EFD_SEMAPHORE differ from the default?
@@ -117,22 +117,22 @@ questions:
       - text: It blocks all writes until the counter reaches zero.
       - text: Its reads and writes may be any size, not just 8 bytes.
       - text: It can be shared between processes, unlike a default eventfd.
-    explain: Semaphore mode hands out one unit per read, fitting a work queue where each posted event is handled separately; the default collapses all posts into one read.
+    explain: Semaphore mode hands out one unit per read, fitting a work queue where each posted event is handled separately. The default collapses all posts into one read.
 
   - id: e-eightbyte
     question: "You `read` an eventfd into a `uint32_t` (4 bytes). What happens?"
     options:
-      - text: It fails with EINVAL; both eventfd and timerfd require an 8-byte buffer.
+      - text: It fails with EINVAL, because eventfd and timerfd reads need a buffer of at least 8 bytes.
         correct: true
       - text: It reads the low 4 bytes of the counter.
       - text: It blocks until 4 bytes are available.
       - text: It succeeds and zero-extends the value.
-    explain: "Both descriptors speak one fixed-width `uint64_t` at a time. A buffer that is not 8 bytes is rejected with EINVAL ('Invalid argument')."
+    explain: "Both descriptors speak one fixed-width `uint64_t` at a time. A buffer shorter than 8 bytes is rejected with EINVAL, 'Invalid argument'."
 
   - id: e-reactor-loop-role
     question: In the reactor pattern, what does the dispatch loop know about what a handler does?
     options:
-      - text: Nothing; it waits, finds the ready descriptors, and calls each one's registered handler.
+      - text: Nothing. It waits, finds the ready descriptors, and calls each one's registered handler.
         correct: true
       - text: Each handler's protocol, so it can parse the bytes first.
       - text: Each handler's thread, so it can schedule them in parallel.
@@ -152,7 +152,7 @@ questions:
   - id: e-reactor-drain
     question: "In a level-triggered reactor, a handler for an eventfd forgets to read it. What happens after one post?"
     options:
-      - text: "epoll keeps reporting the eventfd readable, so the handler is called again and again: a busy loop."
+      - text: "epoll keeps reporting the eventfd readable, so the handler is called again and again in a busy loop."
         correct: true
       - text: The handler runs exactly once and the post is lost.
       - text: epoll removes the fd after the first unread event.
@@ -162,22 +162,22 @@ questions:
   - id: e-uring-res-errno
     question: "An io_uring read fails on a bad descriptor. How does the completion report it?"
     options:
-      - text: "`cqe->res` holds a negative errno (`-EBADF`); you test `res < 0` and negate it."
+      - text: "`cqe->res` holds a negative errno, `-EBADF`, so you test `res < 0` and negate it."
         correct: true
       - text: "`cqe->res` is -1 and the global errno is set."
       - text: "`io_uring_wait_cqe` returns -1 with no completion."
       - text: The ring is torn down and must be recreated.
-    explain: "A completion's `res` is the operation's result: a count or 0 on success, a negative errno on failure. There is no separate errno; `-res` is the error code."
+    explain: "A completion's `res` is the operation's result, a count or 0 on success and a negative errno on failure. There is no separate errno, and `-res` is the error code."
 
   - id: e-uring-model
     question: What is the core difference between io_uring and epoll?
     options:
-      - text: epoll reports a descriptor is ready and you do the I/O; io_uring performs the I/O and reports the result.
+      - text: epoll reports a descriptor is ready and you do the I/O, while io_uring performs the I/O and reports the result.
         correct: true
-      - text: io_uring works only on sockets; epoll works on any descriptor.
-      - text: epoll is asynchronous; io_uring is synchronous.
+      - text: io_uring works only on sockets, while epoll works on any descriptor.
+      - text: epoll is asynchronous, and io_uring is synchronous.
       - text: They are the same mechanism under different names.
-    explain: epoll is readiness-based (it says "ready", you act); io_uring is completion-based (you submit the operation, the kernel does it and returns the result), which is what lets it batch work and cut syscalls.
+    explain: epoll is readiness-based, so it says "ready" and you act. io_uring is completion-based, so you submit the operation and the kernel does it and returns the result, which is what makes batching work and cutting syscalls possible.
 
   - id: e-uring-userdata
     question: "What is an SQE's `user_data`, returned on the matching CQE, for?"
@@ -187,7 +187,7 @@ questions:
       - text: To pass the number of bytes to read.
       - text: To set the priority of the operation.
       - text: To name the file the operation runs on.
-    explain: Completions need not come back in submission order, so you tag each SQE with user_data (often a pointer to your request state) and read it off the CQE to reconnect the two.
+    explain: Completions need not come back in submission order, so you tag each SQE with user_data, often a pointer to your request state, and read it off the CQE to reconnect the two.
 
   - id: e-run-prog
     kind: command
@@ -195,7 +195,7 @@ questions:
     accept:
       - ./prog
     pattern: '^\./prog$'
-    explain: "`./prog` runs the executable in the current directory; the leading `./` is needed because the shell does not search the current directory by default."
+    explain: "`./prog` runs the executable in the current directory. The leading `./` is needed because the shell does not search the current directory by default."
 
   - id: e-compile-plain
     kind: command
@@ -203,11 +203,11 @@ questions:
     accept:
       - gcc -std=c23 -Wall -Wextra main.c -o prog
     pattern: '^(gcc|cc) -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
-    explain: The standard and warning flags are the ones the graders use; no -D is needed when the source defines the macro itself.
+    explain: The standard and warning flags are the ones the graders use, and no -D is needed when the source defines the macro itself.
 
   - id: e-compile-gnu
     kind: command
-    question: "Compile `main.c` into `prog` with gcc (C23, `-Wall -Wextra`), defining `_GNU_SOURCE` on the command line so `epoll` and `eventfd` are declared."
+    question: "Compile `main.c` into `prog` with gcc, C23 and `-Wall -Wextra`, defining `_GNU_SOURCE` on the command line so the names a strict C23 build hides, such as `CLOCK_MONOTONIC`, are declared."
     accept:
       - gcc -std=c23 -D_GNU_SOURCE -Wall -Wextra main.c -o prog
     pattern: '^(gcc|cc) -std=c23 -D_GNU_SOURCE -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
@@ -219,7 +219,7 @@ questions:
     accept:
       - gcc -std=c23 -Wall -Wextra main.c -luring -o prog
     pattern: '^(gcc|cc) -std=c23 -Wall -Wextra main\.c -luring -o prog$'
-    explain: liburing is a separate library, linked with `-luring`; in a sandbox task an `ldflags` file carries the same flag for the graders.
+    explain: liburing is a separate library, linked with `-luring`, and in a sandbox task an `ldflags` file carries the same flag for the graders.
 
   - id: e-cy-build
     kind: command
@@ -235,18 +235,18 @@ questions:
     accept:
       - cy-run .
     pattern: '^cy-run \.$'
-    explain: "`cy-run` builds the folder and runs `./prog`, showing only its standard output (and reading any `ldflags` file for extra link flags)."
+    explain: "`cy-run` builds the folder and runs `./prog`, showing only its standard output, and it reads any `ldflags` file for extra link flags."
 
 practical:
   intro: |
-    Three small programs, each self-contained: no network client is needed. Build each with
+    Three small programs, each self-contained, with no network client needed. Build each with
     the cy-* graders and match the printed output exactly.
   tasks:
     - id: p-drain-nonblocking
       title: Drain a non-blocking pipe
       goal: |
         In `~/lab/event-driven-io/exam/drain`, write `main.c` that makes a pipe, sets its
-        read end non-blocking, writes `"hello"` (5 bytes) then `"!!"` (2 bytes) into the
+        read end non-blocking, writes the 5 bytes `"hello"` then the 2 bytes `"!!"` into the
         write end, and drains the read end in a loop until `read` returns -1 with EAGAIN,
         counting the bytes. Print exactly:
 
@@ -255,7 +255,7 @@ practical:
         ```
       hints:
         - "`fcntl(pfd[0], F_SETFL, O_NONBLOCK)` makes the read end non-blocking."
-        - "A positive read adds to the total; a -1 with `errno == EAGAIN` ends the loop."
+        - "A positive read adds to the total, and a -1 with `errno == EAGAIN` ends the loop."
         - "Include `<errno.h>` and read into a small buffer."
       folder: /home/learner/lab/event-driven-io/exam/drain
       setup: |
@@ -314,8 +314,8 @@ practical:
       title: Count level-triggered wakeups
       goal: |
         In `~/lab/event-driven-io/exam/wakeups`, write `main.c` that makes a pipe, registers
-        its read end with a level-triggered `EPOLLIN`, writes twelve bytes (`"0123456789ab"`)
-        in one write, then runs an `epoll_wait` loop (timeout 100 ms, break on a return of 0)
+        its read end with a level-triggered `EPOLLIN`, writes the twelve bytes `"0123456789ab"`
+        in one write, then runs an `epoll_wait` loop, with a timeout of 100 ms and a break on a return of 0,
         that reads exactly 4 bytes per wakeup, counting the wakeups it takes to empty the
         pipe. Print exactly:
 
@@ -323,9 +323,9 @@ practical:
         wakeups: 3
         ```
       hints:
-        - "Level triggering is the default: register with just `EPOLLIN`, no EPOLLET."
-        - "Read 4 bytes per wakeup; level triggering re-reports the pipe until it is empty."
-        - "Twelve bytes at 4 per wakeup empties in three wakeups; the next wait times out."
+        - "Level triggering is the default, so register with just `EPOLLIN` and no EPOLLET."
+        - "Read 4 bytes per wakeup. Level triggering reports the pipe again until it is empty."
+        - "Twelve bytes at 4 per wakeup empties in three wakeups, and the next wait times out."
       folder: /home/learner/lab/event-driven-io/exam/wakeups
       setup: |
         mkdir -p /home/learner/lab/event-driven-io/exam/wakeups
@@ -385,7 +385,7 @@ practical:
       title: Collect posts from an eventfd
       goal: |
         In `~/lab/event-driven-io/exam/wakeup`, write `main.c` that creates a default
-        `eventfd` (counter mode), writes the values 2, 3 and 4 to it as separate posts, then
+        `eventfd` in counter mode, writes the values 2, 3 and 4 to it as separate posts, then
         does one `read` and prints the value it returns. Print exactly:
 
         ```
