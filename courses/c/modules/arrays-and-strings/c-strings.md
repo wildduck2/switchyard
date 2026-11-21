@@ -1,7 +1,7 @@
 ---
 id: c-strings
 title: C strings
-summary: A C string is a char array ending in a zero byte, with no stored length; use the <string.h> functions that walk to that terminator, and read their contracts before trusting them.
+summary: A C string is a char array ending in a zero byte, with no stored length. Use the <string.h> functions that walk to that terminator, and read their contracts before trusting them.
 minutes: 17
 objectives:
   - Explain that a C string is a NUL-terminated char array with no stored length
@@ -21,13 +21,13 @@ resources:
     note: "The contract to read closely: what it counts and what it requires of its argument."
 ---
 
-Many languages give you a string type that knows its own length. C does not. A **C
-string** is nothing but a `char` array whose used bytes are followed by a single zero
-byte, the **NUL terminator**, written `'\0'`. There is no length field anywhere: the
-length is however many characters come before that zero. Every function in the
-standard library's `<string.h>` is built on this convention, which means they all
-walk the array looking for the zero, and a string missing its terminator sends them
-reading off the end. This lesson is about living with that one convention.
+Many languages give you a string type that knows its own length. C does not. A *C
+string* is a `char` array whose used bytes are followed by a single zero byte, the *NUL
+terminator*, written `'\0'`. There is no length field anywhere, and the length is the
+number of characters before that zero. Every function in the standard library's
+`<string.h>` is built on this convention, so they all walk the array looking for the
+zero, and a string without its terminator sends them reading off the end. This lesson
+is about living with that one convention.
 
 ## The terminator is a real byte
 
@@ -60,19 +60,19 @@ strlen(method) = 3
   method[3] = 0 ( )
 ```
 
-There are the two different counts. `sizeof method` is 4, the whole array including
-the terminator. `strlen(method)` is 3, the characters before it: **`strlen`** counts
-bytes up to, but not including, the first `'\0'`. The last byte is a genuine 0, the
-integer value zero, which is why `method[3]` prints as `0`. That zero is the only
-thing marking where the string ends; nothing else records the length.
+Those are the two different counts. `sizeof method` is 4, the whole array including
+the terminator. `strlen(method)` is 3, the characters before it, because `strlen`
+counts bytes up to, but not including, the first `'\0'`. The last byte is a real 0, the
+integer value zero, which is why `method[3]` prints as `0`. That zero is the only thing
+that marks where the string ends, and nothing else records the length.
 
 ## Reading a function's contract
 
 Before using a `<string.h>` function, read what it promises and what it demands. Its
-manual page and cppreference both state the parameter types, the return value, and the
-preconditions. Take **`strchr`**, which finds a byte: its contract is `char
-*strchr(const char *s, int c)`, returning a pointer to the first `c` in `s`, or a null
-pointer if there is none. Here it splits a header field at its colon:
+manual page and cppreference both state the parameter types, the return value and the
+preconditions. Take `strchr`, which finds a byte. Its manual page gives the contract as
+`char *strchr(const char *s, int c)`, and it returns a pointer to the first `c` in `s`,
+or a null pointer if there is none. Here it splits a header field at its colon:
 
 ```c
 #include <stdio.h>
@@ -105,23 +105,25 @@ strcmp("GET", "POST") = -1
 strncmp("text/html", "text", 4) = 0
 ```
 
-Three contracts to take from this. **`strcmp`** returns 0 when two strings are equal,
-a negative number when the first is ordered before the second and positive when after,
-which is why a successful match is a `0`, not a `1`. **`strncmp`** compares at most `n`
-bytes, so it tests a prefix: `strncmp("text/html", "text", 4)` is 0 because the first
-four bytes match. And subtracting two pointers into the same array, `colon - header`,
-gives the number of elements between them, here the length of the field name.
+Take three contracts from this. `strcmp` returns 0 when two strings are equal, a
+negative number when the first sorts before the second, and a positive one when it
+sorts after, which is why a successful match is `0`, not `1`. `strncmp` compares at
+most `n` bytes, so it can test a prefix, and `strncmp("text/html", "text", 4)` is 0
+because the first four bytes match. And subtracting two pointers into the same array,
+`colon - header`, gives the number of elements between them, here the length of the
+field name.
 
-Note the type `strchr` returns: `char *`, even though `header` is `const char *`. The
-library's string-search functions are declared that way for historical reasons, so
-store the result in a `const char *` when the source is const, as above, and the
-compiler stays happy.
+Look at the type `strchr` returns. Before C23 it was always `char *`, even for a
+`const char *` argument, a gap kept for historical reasons. C23 closed it. Given a
+`const char *`, `strchr` returns a `const char *`, and the sandbox's C library does this
+under `-std=c23`, so storing the result in a plain `char *` draws a warning that it
+discards `const`. Store it in a `const char *` when the source is const, as above.
 
 ## Equality is strcmp, not ==
 
-The one reflex to unlearn from other languages: `==` between two strings does not
-compare text. Each array decays to a pointer, so `==` compares two addresses, and two
-distinct arrays never share one. Both compilers now warn, with different words:
+One habit from other languages has to go. `==` between two strings does not compare
+text. Each array decays to a pointer, so `==` compares two addresses, and two distinct
+arrays never share one. Both compilers warn, in different words:
 
 ```c
 #include <stdio.h>
@@ -159,8 +161,8 @@ eq.c:6:11: warning: array comparison always evaluates to false [-Wtautological-c
 1 warning generated.
 ```
 
-Clang is exactly right: `a` and `b` are different arrays, so their addresses differ,
-so `a == b` is always false. To compare the text, call `strcmp(a, b) == 0`.
+Clang is right. `a` and `b` are different arrays, so their addresses differ, and
+`a == b` is always false. To compare the text, call `strcmp(a, b) == 0`.
 
 ## Check yourself
 
@@ -170,30 +172,30 @@ question: "`char tag[16] = \"POST\";` What are `strlen(tag)` and `sizeof tag`?"
 options:
   - text: "4 and 16"
     correct: true
-    why: strlen counts the 4 characters before the NUL; sizeof is the whole 16-byte array.
+    why: strlen counts the 4 characters before the NUL, and sizeof is the whole 16-byte array.
   - text: "4 and 4"
     why: sizeof measures the declared array, 16 bytes, not the string length.
   - text: "5 and 16"
     why: strlen does not count the terminator, so it is 4, not 5.
   - text: "16 and 16"
     why: strlen stops at the first NUL after POST, giving 4, not 16.
-explain: "`strlen` is the characters before the first `'\\0'` (4); `sizeof` is the array's declared size (16)."
+explain: "`strlen` counts the characters before the first `'\\0'`, 4, and `sizeof` is the array's declared size, 16."
 ```
 
 ```quiz
 id: strcmp-return
 question: "`if (strcmp(method, \"GET\") == 1)` is meant to run when `method` is \"GET\". Does it?"
 options:
-  - text: No; strcmp returns 0 on a match, so the test should be `== 0`.
+  - text: No, because strcmp returns 0 on a match, so the test should be `== 0`.
     correct: true
-    why: A matching comparison returns 0; a positive value means the first string sorts after the second.
-  - text: Yes; strcmp returns 1 when the strings are equal.
+    why: A matching comparison returns 0, and a positive value means the first string sorts after the second.
+  - text: Yes, because strcmp returns 1 when the strings are equal.
     why: strcmp returns 0 for equal strings, not 1.
-  - text: Yes; any non-zero result means a match.
-    why: Non-zero means the strings differ; zero means they match.
+  - text: Yes, because any non-zero result means a match.
+    why: Non-zero means the strings differ, and zero means they match.
   - text: Only when `method` is longer than "GET".
-    why: Length does not decide it; equal contents give exactly 0.
-explain: "`strcmp` returns 0 for equal, negative for less, positive for greater. Test equality with `== 0`."
+    why: Length does not decide it, and equal contents give exactly 0.
+explain: "`strcmp` returns 0 for equal strings, a negative value for less and a positive value for greater. Test equality with `== 0`."
 ```
 
 ```quiz
@@ -202,13 +204,13 @@ question: "`char x[] = \"id\"; char y[] = \"id\";` then `printf(\"%d\\n\", x == 
 options:
   - text: "`0`, after a compiler warning"
     correct: true
-    why: x and y are distinct arrays at different addresses, so x == y compares those addresses and is false (0); both compilers warn.
+    why: x and y are distinct arrays at different addresses, so x == y compares those addresses and is false, 0, and both compilers warn.
   - text: "`1`, because the text matches"
-    why: "`==` compares addresses, not text; the matching contents are never looked at."
+    why: "`==` compares addresses, not text, so the matching contents are never looked at."
   - text: "It is undefined behaviour."
-    why: Comparing two pointers is well defined; the result is simply false here.
+    why: Comparing two pointers is well defined, and the result is false here.
   - text: "A compile error."
-    why: It compiles, with a warning; comparing array addresses is legal, just useless.
+    why: It compiles, with a warning, because comparing array addresses is legal, only useless.
 explain: "`x` and `y` are separate arrays, so their first-element addresses differ and `x == y` is 0. Use `strcmp(x, y) == 0` for the text."
 ```
 
@@ -220,10 +222,10 @@ title: Does a string start with a prefix?
 goal: |
   In `~/lab/arrays-and-strings/prefix`, finish `has_prefix()` in `prefix.c` so it
   returns 1 when `s` begins with `prefix` and 0 otherwise. An empty prefix always
-  matches. Use the `<string.h>` functions; do not index byte by byte.
+  matches. Use the `<string.h>` functions instead of indexing byte by byte.
 hints:
   - "`strlen(prefix)` is how many leading bytes of `s` must match."
-  - "`strncmp(s, prefix, strlen(prefix)) == 0` is the whole test: it compares exactly that many bytes."
+  - "`strncmp(s, prefix, strlen(prefix)) == 0` is the whole test, because it compares exactly that many bytes."
 folder: /home/learner/lab/arrays-and-strings/prefix
 setup: |
   mkdir -p /home/learner/lab/arrays-and-strings/prefix
@@ -278,7 +280,7 @@ solution: |
 
 ````mistakes
 The bug this task heads off is comparing strings with `==`. A request router written
-this way never matches, and silently sends everything to the fallback:
+this way almost never matches, and sends everything to the fallback without a word:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra route.c -o route
@@ -288,7 +290,8 @@ route.c:6:16: warning: comparison with string literal results in unspecified beh
       |                ^~
 ```
 
-`method == "GET"` compares `method`'s address with the literal's address, which are
-never equal, so the branch is dead. The `-Waddress` warning catches it. Replace it
-with `strcmp(method, "GET") == 0`.
+`method == "GET"` compares `method`'s address with the literal's address. Whether two
+identical literals share an address is unspecified, as the warning says, so the result
+depends on the compiler and is almost always false, and the branch is dead. The
+`-Waddress` warning catches it. Replace the test with `strcmp(method, "GET") == 0`.
 ````

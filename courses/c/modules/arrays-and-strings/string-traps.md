@@ -1,7 +1,7 @@
 ---
 id: string-traps
 title: String traps and overflows
-summary: strcpy and its kin write until a NUL with no regard for the destination's size, so they overflow; use snprintf to copy with a bound and detect truncation, and memccpy to copy up to a delimiter.
+summary: strcpy and its kin write until a NUL with no regard for the destination's size, so they overflow. Use snprintf to copy with a bound and detect truncation, and memccpy to copy up to a delimiter.
 minutes: 18
 objectives:
   - Explain how strcpy overflows a buffer, and read the compiler and runtime signs
@@ -22,18 +22,18 @@ resources:
 ---
 
 The last lesson's convention has a sharp edge. Because a C string carries no length,
-the copy function **`strcpy`** cannot know how big the destination is: it copies bytes
-from the source until it hits the source's NUL, and writes every one of them into the
+the copy function `strcpy` cannot know how big the destination is. It copies bytes from
+the source until it reaches the source's NUL, and writes every one of them into the
 destination, however small. If the destination is too small, `strcpy` writes past its
-end, corrupting whatever follows. This is the **buffer overflow**, the single most
-exploited class of bug in C's history. This lesson shows the overflow for real, then
-the two tools that make string copying safe: a bounded copy, and a copy that stops at
-a delimiter.
+end and corrupts whatever follows. This is the *buffer overflow*, one of the most
+exploited kinds of bug in C's history. This lesson shows the overflow for real, then
+two tools that make string copying safe, a bounded copy and a copy that stops at a
+delimiter.
 
 ## The overflow, with the real signs
 
-Here is a thirteen-character name copied into an eight-byte buffer. The destination
-has room for seven characters and a terminator; the source needs fourteen bytes:
+Here a thirteen-character name is copied into an eight-byte buffer. The destination
+has room for seven characters and a terminator, and the source needs fourteen bytes:
 
 ```c
 #include <stdio.h>
@@ -49,8 +49,8 @@ int main(void) {
 }
 ```
 
-GCC can see both sizes here and refuses to stay quiet, naming the exact overflow
-before the program runs:
+GCC can see both sizes here, and it names the exact overflow before the program
+runs:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra copy.c -o copy
@@ -63,19 +63,19 @@ copy.c:5:10: note: destination object 'name' of size 8
       |          ^~~~
 ```
 
-Run it anyway and the write past the array corrupts the stack. The sandbox's compiler
-builds in a guard that notices, and the program aborts instead of continuing with
-smashed memory:
+Run it anyway, and the write past the array corrupts the stack. Ubuntu's GCC builds
+every program with a guard, the stack protector, which notices the damage when the
+function returns, and the program aborts instead of continuing with corrupted memory:
 
 ```console
 $ ./copy
 *** stack smashing detected ***: terminated
-Aborted (core dumped)
+Aborted
 ```
 
-That guard is a safety net, not a fix: it catches the damage after it has happened and
-kills the process. Worse, Clang here does not warn at all, so the same dangerous code
-compiles clean on one of the two compilers:
+That guard is a safety net, not a fix. It catches the damage after it has happened and
+kills the process. Worse, Clang does not warn here at all, so the same dangerous code
+compiles cleanly with one of the two compilers:
 
 ```console
 $ clang -std=c23 -Wall -Wextra copy.c -o copy
@@ -84,16 +84,16 @@ built with no warning
 ```
 
 A warning you might not get and a crash at run time are no way to handle untrusted
-input. The lesson is blunt: do not use `strcpy` (or `strcat`, which has the same flaw)
-on data whose length you have not already checked against the destination.
+input. So do not use `strcpy`, or `strcat`, which has the same flaw, on data whose
+length you have not already checked against the destination.
 
 ## snprintf: copy with a bound, detect truncation
 
-The fix is a copy that takes the destination's size and never exceeds it.
-**`snprintf`** writes formatted text into a buffer, writes at most the size you give,
-and always terminates with a NUL. Its return value is the length it *would* have
-written had the buffer been unlimited, so comparing that to the size tells you whether
-anything was cut:
+The fix is a copy that takes the destination's size and never exceeds it. `snprintf`
+writes formatted text into a buffer, writes at most the size you give, and always
+terminates with a NUL. Its return value is the length it would have written if the
+buffer had no limit, so comparing that with the size tells you whether anything was
+cut:
 
 ```c
 #include <stdio.h>
@@ -125,24 +125,26 @@ kept 7 chars; the full value needed 13
 truncated: 6 chars did not fit
 ```
 
-The thirteen-character name became the seven that fit, `adminis`, with a NUL in the
-eighth byte, and nothing was written out of bounds. The return value, 13, is the
-length the full string needed, so `wanted >= (int)cap` detects the truncation. You
-decide what to do about it: reject the input, allocate more room, or accept the
-shortened value. The copy itself is always safe.
+The thirteen-character name became the seven characters that fit, `adminis`, with a
+NUL in the eighth byte, and nothing was written out of bounds. The return value, 13, is
+the length the full string needed, so `wanted >= (int)cap` detects the truncation. You
+decide what to do about it, whether to reject the input, allocate more room or accept
+the shortened value. The copy itself is always safe.
 
 ```warning
 `snprintf` returns a negative value on an encoding error, and the count it returns on
-success excludes the terminator. Treat any return `>= cap` as truncated, and store it
-in a signed `int` so a negative error is not read as a huge unsigned number.
+success excludes the terminator. Treat any return `>= cap` as truncated, and store the
+return in a signed `int` so that a negative error is not read as a huge unsigned
+number.
 ```
 
 ## memccpy: copy up to a delimiter
 
 Sometimes you want to copy only up to a separator, such as the first segment of a
-path, and still respect the buffer's size. C23's **`memccpy`** copies bytes until it
-either copies a given stop byte or reaches the size limit. It returns a pointer to the
-byte just past the copied delimiter, or a null pointer if the limit was reached first:
+path, and still respect the buffer's size. `memccpy`, which C23 adds to the standard,
+copies bytes until it either copies a given stop byte or reaches the size limit. It
+returns a pointer to the byte just past the copied delimiter, or a null pointer if the
+limit was reached first:
 
 ```c
 #include <stdio.h>
@@ -172,12 +174,12 @@ $ ./seg
 first segment: usr
 ```
 
-Starting just past the leading slash, `memccpy` copies `u`, `s`, `r`, and the next
-`/`, then stops and returns the address right after that `/`. Writing a NUL one byte
-before that address turns the copied run into the string `usr`. Because `memccpy` took
-the size, a segment longer than the buffer returns the null pointer instead of
-overflowing, and the `else` branch handles it. One function gives you both the split
-and the bound.
+Starting just past the leading slash, `memccpy` copies `u`, `s`, `r` and the next `/`,
+then stops and returns the address right after that `/`. Writing a NUL one byte before
+that address turns the copied run into the string `usr`. Because `memccpy` took the
+size, a segment longer than the buffer returns the null pointer instead of overflowing,
+and the `else` branch handles it. One function gives you both the split and the
+bound.
 
 ## Check yourself
 
@@ -185,15 +187,15 @@ and the bound.
 id: strcpy-overflow
 question: "`char buf[4]; strcpy(buf, \"HTTP\");` How many bytes does strcpy write, and is `buf` big enough?"
 options:
-  - text: 5 bytes (four letters and a NUL), one past the 4-byte buffer.
+  - text: 5 bytes, four letters and a NUL, one past the 4-byte buffer.
     correct: true
     why: strcpy copies the source's bytes plus its terminator, 5 in all, overflowing a 4-byte destination.
   - text: 4 bytes, exactly filling `buf`.
     why: strcpy also writes the terminator, so it is 5 bytes, not 4, and the fifth is out of bounds.
   - text: 4 bytes, and it truncates to fit.
-    why: strcpy never truncates; it writes the whole source and its NUL regardless of the destination size.
+    why: strcpy never truncates. It writes the whole source and its NUL whatever the destination's size.
   - text: It refuses to copy, since the destination is too small.
-    why: strcpy performs no size check; it writes past the end without complaint.
+    why: strcpy performs no size check, and it writes past the end without complaint.
 explain: "`strcpy` writes every source byte plus the terminator, here 5 bytes, into a 4-byte buffer. That one extra byte is the overflow."
 ```
 
@@ -207,10 +209,10 @@ options:
   - text: "`d` is \"leng\" and `r` is 4."
     why: With size 4, only 3 characters fit before the NUL, and the return is the would-be length, 6.
   - text: "`d` is \"length\" and `r` is 6."
-    why: Only 4 bytes may be written, so the stored string is truncated to \"len\"; it cannot hold all six characters.
+    why: Only 4 bytes may be written, so the stored string is truncated to \"len\", because it cannot hold all six characters.
   - text: "`d` is \"len\" and `r` is 3."
-    why: The return is the length snprintf would have written in full (6), not the number it actually stored.
-explain: "`snprintf` wrote \"len\\0\" (the most that fits in 4 bytes) and returned 6, the full length wanted. `r >= 4` signals truncation."
+    why: The return is the length snprintf would have written in full, 6, not the number of characters it stored.
+explain: "`snprintf` wrote \"len\\0\", the most that fits in 4 bytes, and returned 6, the full length wanted. `r >= 4` signals truncation."
 ```
 
 ```quiz
@@ -219,7 +221,7 @@ question: You must copy a header value of unknown length into a fixed 32-byte bu
 options:
   - text: "`snprintf(buf, sizeof buf, \"%s\", value)`, then check the return for truncation."
     correct: true
-    why: snprintf bounds the write to the buffer size and lets you detect whether the value was cut.
+    why: snprintf bounds the write to the buffer size, and its return value tells you whether the value was cut.
   - text: "`strcpy(buf, value)`"
     why: strcpy ignores the buffer size and overflows when the value is longer than 31 characters.
   - text: "`strcat(buf, value)`"
@@ -241,7 +243,7 @@ goal: |
   fit. The starter uses `strcpy`, which overflows. Use `snprintf`.
 hints:
   - "`int n = snprintf(dst, cap, \"%s\", src);` does the bounded copy and terminates dst."
-  - "Truncation happened when `n >= (int)cap`; return 1 then, else 0."
+  - "Truncation happened when `n >= (int)cap`, so return 1 then, and 0 otherwise."
   - "Assume `cap >= 1` so there is room for at least the terminator."
 folder: /home/learner/lab/arrays-and-strings/label
 setup: |
@@ -311,9 +313,9 @@ solution: |
 ```
 
 ````mistakes
-It is tempting to reach for `strncpy` as the bounded answer, but it has a trap of its
-own: when the source fills the whole buffer, it writes no terminator, leaving a
-`char` array that is not a valid string. GCC warns about exactly that:
+It is tempting to use `strncpy` as the bounded answer, but it has a trap of its own.
+When the source fills the whole buffer, it writes no terminator, which leaves a `char`
+array that is not a valid string. GCC warns about that:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra ncpy.c -o ncpy
@@ -325,6 +327,6 @@ ncpy.c:6:5: warning: 'strncpy' output truncated before terminating nul copying 4
 
 `strncpy(dst, "HTTP", 4)` copies four characters into four bytes and stops, with no
 room left for the `'\0'`. Any later `strlen` or `%s` then reads off the end of `dst`.
-`snprintf` never does this: it always reserves one byte for the terminator, so the
-result is always a real string.
+`snprintf` never does this, because it always reserves one byte for the terminator, so
+the result is always a real string.
 ````
