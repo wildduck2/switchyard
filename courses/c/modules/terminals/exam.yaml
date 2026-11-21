@@ -10,15 +10,15 @@ draw: 15
 
 questions:
   - id: e-canonical-read
-    question: "A program does `read(STDIN_FILENO, &c, 1)` with the terminal left in its default (canonical) mode. You type `h`, `i`, Enter. When does the first `read` return, and with what byte?"
+    question: "A program does `read(STDIN_FILENO, &c, 1)` with the terminal left in its default canonical mode. You type `h`, `i`, Enter. When does the first `read` return, and with what byte?"
     options:
       - text: "After Enter, returning `h` first, because canonical mode delivers the whole line at once."
         correct: true
         why: Canonical mode buffers a line and hands it over only when Enter completes it.
       - text: "Immediately after `h` is pressed, returning `h`."
-        why: That is raw mode; canonical mode waits for the line to be completed with Enter.
+        why: That is raw mode. Canonical mode waits for the line to be completed with Enter.
       - text: "Never, because `read` cannot be used on a terminal in canonical mode."
-        why: "`read` works in both modes; canonical mode only changes when it returns."
+        why: "`read` works in both modes. Canonical mode only changes when it returns."
       - text: "After Enter, returning the newline byte `10` first."
         why: 'The bytes arrive in order typed: `h`, then `i`, then the newline last.'
     explain: "Canonical mode collects and echoes a line, delivering its bytes together when Enter is pressed. `read` returns `h` first, then `i`, then `10`."
@@ -28,11 +28,11 @@ questions:
     options:
       - text: "`ICANON` and `ECHO`."
         correct: true
-        why: Clearing ICANON ends line buffering; clearing ECHO stops keys from being printed.
+        why: Clearing ICANON ends line buffering. Clearing ECHO stops keys from being printed.
       - text: "`IXON` and `OPOST`."
         why: Those control flow-control and output processing, not canonical mode or echo.
       - text: "`ISIG` and `IEXTEN`."
-        why: ISIG controls signal keys and IEXTEN extended input; neither is line buffering or echo.
+        why: ISIG controls signal keys and IEXTEN extended input. Neither is line buffering or echo.
       - text: "`CS8` and `PARENB`."
         why: Those are `c_cflag` control bits for character size and parity, not local modes.
     explain: "`ICANON` is canonical mode and `ECHO` is echo, both in `c_lflag`. Clear `ECHO | ICANON` to read raw keys."
@@ -40,15 +40,15 @@ questions:
   - id: e-restore-atexit
     question: "Why register the terminal-restoring function with `atexit` the moment you enter raw mode?"
     options:
-      - text: "The terminal is session-wide state; without a restore on every exit path the shell is left unusable."
+      - text: "The terminal is session-wide state. Without a restore on every exit path the shell is left unusable."
         correct: true
         why: "`atexit` runs the restore on any normal return or `exit`, so the terminal is always put back."
       - text: "`atexit` is required before `tcsetattr` will accept new settings."
-        why: "`tcsetattr` needs no `atexit`; the registration is only about restoring on exit."
+        why: "`tcsetattr` needs no `atexit`, and the registration is only about restoring on exit."
       - text: "It makes raw mode apply only to your process and not the shell."
-        why: Raw mode always affects the shared terminal; the restore is what limits the damage.
+        why: Raw mode always affects the shared terminal, and the restore is what limits the damage.
       - text: "Without it, `tcgetattr` cannot save the original settings."
-        why: "`tcgetattr` saves the settings regardless; `atexit` governs when they are restored."
+        why: "`tcgetattr` saves the settings regardless. `atexit` governs when they are restored."
     explain: "Raw mode changes the terminal for the whole session. `atexit(restore)` guarantees the saved settings go back on every exit path, so the shell still works."
 
   - id: e-tcsaflush
@@ -56,13 +56,13 @@ questions:
     options:
       - text: "It applies the change after queued output drains and discards input not yet read."
         correct: true
-        why: TCSAFLUSH waits for output and flushes the input queue; TCSANOW applies immediately with no flush.
+        why: TCSAFLUSH waits for output and flushes the input queue. TCSANOW applies immediately with no flush.
       - text: "It restores the previous settings instead of applying new ones."
-        why: Neither value restores anything; both install the settings you pass.
+        why: Neither value restores anything. Both install the settings you pass.
       - text: "It applies the change only to output modes, leaving input modes alone."
-        why: Both apply the whole struct; the difference is timing and flushing, not which modes.
+        why: Both apply the whole struct, and the difference is timing and flushing, not which modes.
       - text: "It is the only value that works when `ECHO` is being cleared."
-        why: Any value works for any bit; the choice is about when and whether to flush.
+        why: Any value works for any bit, and the choice is about when and whether to flush.
     explain: "`TCSAFLUSH` changes the terminal after pending output is sent and throws away unread input, so a half-typed line does not spill into raw mode."
 
   - id: e-csi-trace
@@ -74,7 +74,7 @@ questions:
       - text: "Row 7, column 4, because column comes first."
         why: The order is row then column, so `4;7` is row 4, column 7.
       - text: "Row 2, column 4, reusing the `2` from the clear."
-        why: The `2` belongs to the `J` command; the position is the separate `4;7H` sequence.
+        why: The `2` belongs to the `J` command, and the position is the separate `4;7H` sequence.
       - text: "Column 7 of the current row, since `2J` does not move the cursor."
         why: The explicit `\\x1b[4;7H` sets both row and column before `X` is drawn.
     explain: "`\\x1b[2J` erases the screen and `\\x1b[r;cH` positions the cursor at row `r`, column `c`, counted from 1. `X` lands at row 4, column 7."
@@ -84,13 +84,13 @@ questions:
     options:
       - text: "Red, because an SGR attribute stays in effect until another SGR changes it."
         correct: true
-        why: SGR colors are sticky; everything after `\x1b[31m` is red until a reset or new color.
+        why: SGR colors are sticky. Everything after `\x1b[31m` is red until a reset or new color.
       - text: "The default color, because color applies only to the next word."
-        why: There is no per-word scope; color persists until an SGR changes it.
+        why: There is no per-word scope. Color persists until an SGR changes it.
       - text: "Undefined, because terminals disagree."
         why: 'The behaviour is well defined: the color holds until the next SGR, usually `\x1b[0m`.'
       - text: "Red for `alert` only, reset by the space."
-        why: A space is an ordinary character; only an SGR sequence resets the attribute.
+        why: A space is an ordinary character, and only an SGR sequence resets the attribute.
     explain: "Send `\\x1b[0m` after a colored run to return to normal. Without it the color bleeds onto everything that follows."
 
   - id: e-snprintf-build
@@ -98,25 +98,25 @@ questions:
     options:
       - text: "`snprintf` is told the buffer size and never writes past it, even for a large row or column."
         correct: true
-        why: A far cursor position can be longer than a small buffer; snprintf stops at the size you give it.
+        why: A far cursor position can be longer than a small buffer, and snprintf stops at the size you give it.
       - text: "`sprintf` cannot format integers into a string."
-        why: "`sprintf` formats integers fine; the difference is only the bound on how much it writes."
+        why: "`sprintf` formats integers fine, and the difference is only the bound on how much it writes."
       - text: "`snprintf` adds the ESC byte for you."
-        why: You still write the ESC byte yourself; snprintf only bounds the write.
+        why: You still write the ESC byte yourself, and snprintf only bounds the write.
       - text: "`sprintf` does not return the number of bytes written."
-        why: Both return the length; the safety difference is the size argument snprintf takes.
-    explain: "A cursor move to a far column can exceed a small buffer. `snprintf(seq, sizeof seq, ...)` bounds the write; `sprintf` overflows and the address sanitizer catches it."
+        why: Both return the length, and the safety difference is the size argument snprintf takes.
+    explain: "A cursor move to a far column can exceed a small buffer. `snprintf(seq, sizeof seq, ...)` bounds the write. `sprintf` overflows and the address sanitizer catches it."
 
   - id: e-ioctl-pipe
     question: "A drawing program runs as `./prog | cat` and calls `ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)`. What happens?"
     options:
       - text: "The call returns -1 with errno ENOTTY, because a pipe has no window size."
         correct: true
-        why: "`TIOCGWINSZ` is a terminal query; on a pipe it fails with ENOTTY ('Inappropriate ioctl for device')."
+        why: "`TIOCGWINSZ` is a terminal query, and on a pipe it fails with ENOTTY ('Inappropriate ioctl for device')."
       - text: "It returns the size of the terminal the pipe was launched from."
         why: The call acts on fd 1, the pipe, which is not a terminal and has no size to report.
       - text: "It returns 0 and fills `ws` with 80 by 24 as a default."
-        why: There is no automatic default; the call fails and you supply a fallback yourself.
+        why: There is no automatic default, and the call fails and you supply a fallback yourself.
       - text: "The program receives SIGPIPE."
         why: SIGPIPE is for writing to a closed pipe, not for an ioctl on one.
     explain: "The window size is a terminal property. On a pipe `ioctl` fails with ENOTTY, which is why a drawing program checks `isatty` and the `ioctl` return."
@@ -124,14 +124,14 @@ questions:
   - id: e-sigwinch-handler
     question: "A `SIGWINCH` handler should do what, so the program stays correct?"
     options:
-      - text: "Set a `volatile sig_atomic_t` flag and return; the main loop re-reads the size and redraws."
+      - text: "Set a `volatile sig_atomic_t` flag and return, and the main loop re-reads the size and redraws."
         correct: true
-        why: A handler stays async-signal-safe by setting a flag; the non-safe work happens in the loop.
+        why: A handler stays async-signal-safe by setting a flag, and the non-safe work happens in the loop.
       - text: "Call `ioctl` for the new size and redraw the screen immediately."
-        why: Doing I/O and redrawing in a handler is unsafe; defer it to the main loop via a flag.
+        why: Doing I/O and redrawing in a handler is unsafe. Defer it to the main loop via a flag.
       - text: "Call `exit` so the program restarts with the new size."
         why: A resize should redraw, not end the program.
-      - text: "Nothing; `SIGWINCH` is delivered to the terminal, not the program."
+      - text: "Nothing. `SIGWINCH` is delivered to the terminal, not the program."
         why: The terminal sends `SIGWINCH` to the foreground program, which must handle it to notice.
     explain: "As in the signals module, the handler sets a flag and returns. The main loop sees the flag, calls `ioctl` for the new size, and redraws where that work is safe."
 
@@ -140,13 +140,13 @@ questions:
     options:
       - text: "Out of the master descriptor, for the parent to read."
         correct: true
-        why: The child's stdout is the pty slave; its output flows to the master the parent reads.
+        why: The child's stdout is the pty slave. Its output flows to the master the parent reads.
       - text: "Straight to the parent's standard output, bypassing the pty."
-        why: The child writes the slave; bytes reach the parent only when it reads the master.
+        why: The child writes the slave. Bytes reach the parent only when it reads the master.
       - text: "To the real terminal the parent was launched from."
-        why: The child has no real terminal; only the pty slave, whose output appears on the master.
+        why: The child has no real terminal, only the pty slave, whose output appears on the master.
       - text: "Nowhere until the parent writes to the master first."
-        why: The child may write at any time; the master read returns that data.
+        why: The child may write at any time, and the master read returns that data.
     explain: "The slave is the child's stdout, so what it writes appears on the master. The parent reads the master to collect the child's output."
 
   - id: e-pty-crlf
@@ -156,11 +156,11 @@ questions:
         correct: true
         why: The pty slave applies the same OPOST/ONLCR translation a real terminal does.
       - text: "`forkpty` adds a carriage return to every line it forwards."
-        why: "`forkpty` does no such rewriting; the slave's terminal line discipline does."
+        why: "`forkpty` does no such rewriting, and the slave's terminal line discipline does."
       - text: "The master descriptor is opened in text mode."
-        why: There is no text mode on Linux; the `\\r` comes from the slave's output processing.
+        why: There is no text mode on Linux, and the `\\r` comes from the slave's output processing.
       - text: "The child's `printf` emits `\\r\\n` on a pty automatically."
-        why: The child prints a plain `\\n`; the terminal slave is what adds the `\\r`.
+        why: The child prints a plain `\\n`, and the terminal slave is what adds the `\\r`.
     explain: "A pty slave is a terminal, so its output processing maps `\\n` to `\\r\\n`. Data read from the master is in terminal form, and a parser strips the `\\r`."
 
   - id: e-pty-eio
@@ -174,7 +174,7 @@ questions:
       - text: "It blocks forever, since the master never reaches end of file."
         why: The read returns promptly with EIO once the slave closes.
       - text: "The last line again, re-read from a buffer."
-        why: There is no re-read; the read reports the slave is gone with EIO.
+        why: There is no re-read, and the read reports the slave is gone with EIO.
     explain: "Treat both a 0 and an EIO -1 on a pty master as the end of the child's output. A loop of `while ((n = read(...)) > 0)` handles both by stopping on any non-positive return."
 
   - id: e-foreground-signal
@@ -182,7 +182,7 @@ questions:
     options:
       - text: "The foreground process group, which is the program's, so the program dies and the shell survives."
         correct: true
-        why: A keyboard signal goes to the terminal's foreground group only; the shell is in another group.
+        why: A keyboard signal goes to the terminal's foreground group only, and the shell is in another group.
       - text: "The shell, which forwards it to the program."
         why: The terminal delivers the signal directly to the foreground group, not through the shell.
       - text: "Every process attached to the terminal, shell included."
@@ -194,15 +194,15 @@ questions:
   - id: e-sigstop-uncatchable
     question: "`sigaction(SIGSTOP, &sa, NULL)` returns -1 with errno EINVAL. Why?"
     options:
-      - text: "`SIGSTOP` cannot be caught, blocked or handled; it and `SIGKILL` always take their default action."
+      - text: "`SIGSTOP` cannot be caught, blocked or handled. It and `SIGKILL` always take their default action."
         correct: true
         why: The two are deliberately uncatchable so a stuck process can always be stopped or killed.
       - text: "`SIGSTOP` is not a real signal number."
-        why: "`SIGSTOP` is a real signal; it simply cannot have a handler installed."
+        why: "`SIGSTOP` is a real signal. It simply cannot have a handler installed."
       - text: "A handler for `SIGSTOP` must be set with `signal`, not `sigaction`."
-        why: Neither call can install one; the signal is uncatchable by design.
+        why: Neither call can install one, and the signal is uncatchable by design.
       - text: "The `sa_mask` was not initialized."
-        why: The failure is intrinsic to `SIGSTOP`; no struct setup would make it succeed.
+        why: The failure is intrinsic to `SIGSTOP`, and no struct setup would make it succeed.
     explain: "`SIGSTOP` and `SIGKILL` are the two signals a program cannot catch or block, so there is always a way to stop or kill it. To run code before suspending, catch `SIGTSTP` instead."
 
   - id: e-sigtstp-catch
@@ -210,13 +210,13 @@ questions:
     options:
       - text: "`SIGTSTP`, which is catchable, so a handler runs cleanup and then suspends."
         correct: true
-        why: Ctrl-Z sends SIGTSTP; a program may catch it to clean up before stopping itself.
+        why: Ctrl-Z sends SIGTSTP. A program may catch it to clean up before stopping itself.
       - text: "`SIGSTOP`, caught by a handler installed first."
-        why: "`SIGSTOP` cannot be caught; Ctrl-Z sends the catchable `SIGTSTP`."
+        why: "`SIGSTOP` cannot be caught. Ctrl-Z sends the catchable `SIGTSTP`."
       - text: "`SIGCONT`, which fires just before the stop."
         why: "`SIGCONT` fires on resume, not before the stop."
       - text: "`SIGINT`, the same as Ctrl-C."
-        why: Ctrl-C sends `SIGINT`; Ctrl-Z sends `SIGTSTP`.
+        why: Ctrl-C sends `SIGINT`. Ctrl-Z sends `SIGTSTP`.
     explain: "Ctrl-Z sends `SIGTSTP`, which is catchable. The editor handles it, restores the terminal, then re-raises it with the default action to actually suspend."
 
   - id: e-cmd-compile
@@ -242,7 +242,7 @@ questions:
       - reset
       - stty sane
     pattern: '^(reset|stty sane)$'
-    explain: "`reset` reinitializes the terminal; `stty sane` restores sensible line settings. Either brings echo and line editing back."
+    explain: "`reset` reinitializes the terminal. `stty sane` restores sensible line settings. Either brings echo and line editing back."
 
   - id: e-cmd-stty-size
     kind: command
@@ -259,7 +259,7 @@ questions:
       - clear
       - tput clear
     pattern: '^(clear|tput clear)$'
-    explain: "`clear` (and `tput clear`) sends the escape sequences that erase the screen and home the cursor."
+    explain: "`clear`, like `tput clear`, sends the escape sequences that erase the screen and home the cursor."
 
   - id: e-cmd-man-termios
     kind: command
@@ -305,7 +305,7 @@ practical:
         left
         ```
       hints:
-        - "Clear `ECHO | ICANON`, then `read` one byte at a time; an arrow arrives as ESC, then `[`, then a letter."
+        - "Clear `ECHO | ICANON`, then `read` one byte at a time. An arrow arrives as ESC, then `[`, then a letter."
         - "When you read `\\x1b`, read the next two bytes and switch on the third: `A`, `B`, `C`, `D`."
         - "Register a restore with `atexit`, and break the loop on `q`."
       folder: /home/learner/lab/terminals/exam/arrows
@@ -381,7 +381,7 @@ practical:
       title: Clear the screen and home the cursor
       goal: |
         `~/lab/terminals/exam/clear-home` ships a program that prints `DONE` with no
-        escape sequences. Rewrite `main.c` so it, in order: clears the whole screen, moves
+        escape sequences. Rewrite `main.c` so that, in order, it clears the whole screen, moves
         the cursor to the top-left, and prints `DONE`. Write nothing else. The exact bytes
         it must emit, with the ESC byte shown as `^[`, are:
 
@@ -390,7 +390,7 @@ practical:
         ```
       hints:
         - "Clear with `\\x1b[2J`, home the cursor with `\\x1b[H`, then print the word."
-        - "`\\x1b` is the escape byte; `cat -v` shows it as `^[`."
+        - "`\\x1b` is the escape byte. `cat -v` shows it as `^[`."
         - "Print only those two sequences and `DONE`, with no trailing newline."
       folder: /home/learner/lab/terminals/exam/clear-home
       setup: |
@@ -437,7 +437,7 @@ practical:
       hints:
         - "Fill a `struct winsize` with `ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws)` from `<sys/ioctl.h>`."
         - "Print `ws.ws_row` then `ws.ws_col`."
-        - "Check the `ioctl` return; it needs a terminal to succeed."
+        - "Check the `ioctl` return. It needs a terminal to succeed."
       folder: /home/learner/lab/terminals/exam/winsize
       setup: |
         mkdir -p /home/learner/lab/terminals/exam/winsize
