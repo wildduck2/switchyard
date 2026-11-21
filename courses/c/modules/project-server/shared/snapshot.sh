@@ -779,7 +779,9 @@ long long db_get_expire(db *d, const char *key, size_t klen) {
 
 /* active expiry: walk a bounded slice of the expires table and drop what is due */
 int db_active_expire(db *d, long long now, int max_scan) {
-    size_t cursor = 0;
+    static size_t cursor = 0;          /* where the last sweep stopped, so each tick moves on */
+    size_t start = cursor;
+    bool wrapped = false;
     const char *key;
     size_t klen;
     dictval ev;
@@ -788,8 +790,14 @@ int db_active_expire(db *d, long long now, int max_scan) {
     char   *due[256];
     size_t  duel[256];
     int     ndue = 0;
-    while (scanned < max_scan && ndue < 256 &&
-           dict_next(d->expires, &cursor, &key, &klen, &ev)) {
+    while (scanned < max_scan && ndue < 256) {
+        if (!dict_next(d->expires, &cursor, &key, &klen, &ev)) {
+            if (wrapped) break;
+            cursor = 0;                        /* the end of the table: go on from slot 0 */
+            wrapped = true;
+            continue;
+        }
+        if (wrapped && cursor > start) break;  /* back where this sweep began */
         scanned++;
         if (now >= (long long)ev.d) {
             char *copy = malloc(klen);
@@ -2123,7 +2131,9 @@ long long db_get_expire(db *d, const char *key, size_t klen) {
 
 /* active expiry: walk a bounded slice of the expires table and drop what is due */
 int db_active_expire(db *d, long long now, int max_scan) {
-    size_t cursor = 0;
+    static size_t cursor = 0;          /* where the last sweep stopped, so each tick moves on */
+    size_t start = cursor;
+    bool wrapped = false;
     const char *key;
     size_t klen;
     dictval ev;
@@ -2132,8 +2142,14 @@ int db_active_expire(db *d, long long now, int max_scan) {
     char   *due[256];
     size_t  duel[256];
     int     ndue = 0;
-    while (scanned < max_scan && ndue < 256 &&
-           dict_next(d->expires, &cursor, &key, &klen, &ev)) {
+    while (scanned < max_scan && ndue < 256) {
+        if (!dict_next(d->expires, &cursor, &key, &klen, &ev)) {
+            if (wrapped) break;
+            cursor = 0;                        /* the end of the table: go on from slot 0 */
+            wrapped = true;
+            continue;
+        }
+        if (wrapped && cursor > start) break;  /* back where this sweep began */
         scanned++;
         if (now >= (long long)ev.d) {
             char *copy = malloc(klen);

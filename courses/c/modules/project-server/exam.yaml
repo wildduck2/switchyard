@@ -24,7 +24,7 @@ questions:
         correct: true
       - text: 'RESP escapes a NUL as backslash zero'
       - text: 'The server ends every value with a NUL and strips it'
-      - text: 'It cannot; the server rejects such a value'
+      - text: 'It cannot, because the server rejects such a value'
     explain: 'A length-prefixed field needs no delimiter, so every byte in the body is data. That is why a command keeps an `argl` array next to `argv`.'
 
   - id: e-resp-reply
@@ -63,7 +63,7 @@ questions:
       - text: 'Active expiry, the periodic sweep, since lazy expiry runs only when a key is touched'
         correct: true
       - text: 'Lazy expiry, when the TTL passes'
-      - text: 'Neither; the key stays until restart'
+      - text: 'Neither, so the key stays until restart'
       - text: 'The AOF rewrite'
     explain: 'Lazy expiry reclaims a key when something accesses it. A key nothing touches needs the sweep, or its memory is never freed.'
 
@@ -130,7 +130,7 @@ questions:
   - id: e-fork-cow
     question: 'BGSAVE forks a child while the parent keeps changing keys. Why does the child still write a consistent dataset?'
     options:
-      - text: 'fork gives it a copy-on-write view of memory frozen at the call; a page the parent changes is copied first'
+      - text: 'fork gives it a copy-on-write view of memory frozen at the call, and a page the parent changes is copied first'
         correct: true
       - text: 'The parent stops serving until the save finishes'
       - text: 'The child locks every key it reads'
@@ -233,10 +233,10 @@ questions:
 
   - id: e-cmd-strace
     kind: command
-    question: 'Launch `./prog 7811` under strace so that it prints a summary table of the read, write and epoll_wait calls it made.'
+    question: 'Launch `./prog 7811` under strace so that it prints a summary table of the read and write calls it made.'
     accept:
-      - strace -c -e trace=read,write,epoll_wait ./prog 7811
-    pattern: '^strace (-c -e trace=(read,write,epoll_wait|read,epoll_wait,write|write,read,epoll_wait|write,epoll_wait,read|epoll_wait,read,write|epoll_wait,write,read)|-e trace=(read,write,epoll_wait|read,epoll_wait,write|write,read,epoll_wait|write,epoll_wait,read|epoll_wait,read,write|epoll_wait,write,read) -c) \./prog 7811$'
+      - strace -c -e trace=read,write ./prog 7811
+    pattern: '^strace (-c -e trace=(read,write|write,read)|-e trace=(read,write|write,read) -c) \./prog 7811$'
     explain: '-c counts the calls and prints a table when the program ends, and -e trace= limits which calls are counted.'
 
   - id: e-cmd-epoll
@@ -245,7 +245,7 @@ questions:
     accept:
       - epoll_ctl
     pattern: '^epoll_ctl(\(\))?$'
-    explain: 'epoll_ctl adds, changes or removes a descriptor on the interest list; epoll_wait only waits for ready ones.'
+    explain: '`epoll_ctl` adds, changes or removes a descriptor on the interest list. `epoll_wait` only waits for ready ones.'
 
   - id: e-cmd-save
     kind: command
@@ -256,14 +256,14 @@ questions:
     explain: 'BGSAVE forks a child that writes the snapshot while the parent keeps serving.'
 
 practical:
-  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished server with one command left for you to write in `extra.c`; the table in `commands.c` already routes it there.
+  intro: Starting resets the sandbox, which empties `~/lab`. Each task is the finished server with one command left for you to write in `extra.c`, and the table in `commands.c` already routes it there.
   tasks:
     - id: p-append
       title: Add APPEND
       goal: |
-        In `~/lab/project-server/exam/append`, `extra.c` answers the `APPEND` command with an error. Implement `APPEND key value`: add the value to the end of the string at the key, creating the key if it is missing, and reply the new length in bytes. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error. It is a write, so the AOF must log it.
+        In `~/lab/project-server/exam/append`, `extra.c` answers the `APPEND` command with an error. Implement `APPEND key value`, which adds the value to the end of the string at the key, creating the key if it is missing, and replies the new length in bytes. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error. It is a write, so the AOF must log it.
       hints:
-        - "`db_lookup` returns nullptr for a missing key; create it with `db_set_obj` and `obj_string`."
+        - "`db_lookup` returns nullptr for a missing key, so create it with `db_set_obj` and `obj_string`."
         - "Grow `o->str.buf` with `realloc`, keep it NUL-terminated, and update `o->str.len`."
         - "Bump `*c->dirty` and set `c->is_write = true`."
       folder: /home/learner/lab/project-server/exam/append
@@ -355,9 +355,9 @@ practical:
     - id: p-strlen
       title: Add STRLEN
       goal: |
-        In `~/lab/project-server/exam/strlen`, `extra.c` answers the `STRLEN` command with an error. Implement `STRLEN key`: reply the length in bytes of the string at the key, `0` for a missing key. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
+        In `~/lab/project-server/exam/strlen`, `extra.c` answers the `STRLEN` command with an error. Implement `STRLEN key`, which replies the length in bytes of the string at the key, or `0` for a missing key. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
       hints:
-        - "The length is in `o->str.len`; it counts bytes, so a multi-byte character counts for each byte."
+        - "The length is in `o->str.len`, which counts bytes, so a multi-byte character counts once for each byte."
         - "`db_lookup` returns nullptr when the key is missing or expired."
       folder: /home/learner/lab/project-server/exam/strlen
       setup: |
@@ -416,10 +416,10 @@ practical:
     - id: p-hexists
       title: Add HEXISTS
       goal: |
-        In `~/lab/project-server/exam/hexists`, `extra.c` answers the `HEXISTS` command with an error. Implement `HEXISTS key field`: reply `1` if the hash at the key has the field and `0` if it does not, or if the key is missing. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
+        In `~/lab/project-server/exam/hexists`, `extra.c` answers the `HEXISTS` command with an error. Implement `HEXISTS key field`, which replies `1` if the hash at the key has the field, and `0` if it does not or the key is missing. A key holding another type is the usual `WRONGTYPE` error, and the wrong argument count is the usual wrong-arity error.
       hints:
-        - "A hash object keeps its fields in the dict `o->h`; `dict_get` says whether a field is there."
-        - "A missing key is not an error: it replies 0, like a missing field."
+        - "A hash object keeps its fields in the dict `o->h`, and `dict_get` says whether a field is there."
+        - "A missing key is not an error. It replies 0, like a missing field."
       folder: /home/learner/lab/project-server/exam/hexists
       setup: |
         @include shared/benchmarking.sh

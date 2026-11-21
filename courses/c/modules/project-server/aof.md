@@ -21,18 +21,19 @@ resources:
     note: "The log-of-commands idea, stored as the same protocol the client speaks."
 ---
 
-A snapshot captures the dataset at a moment; everything written after it, and before the next
-snapshot, is lost on a crash. The **append-only file** (AOF) closes that gap. Instead of saving
-state, it logs every change: each write command is appended to a file the instant it runs, in the
-exact RESP bytes the client sent. On startup, the server replays the log, re-running every command,
-and arrives at the same state. The snapshot is a photograph; the AOF is the diary.
+A snapshot captures the dataset at a moment, and everything written after it, before the next
+snapshot, is lost on a crash. The *append-only file*, or AOF, closes that gap. Instead of saving
+state, it logs every change. Each write command is appended to a file the instant it runs, as a
+RESP array of the arguments the client sent. On startup, the server replays the log, running every
+command again, and arrives at the same state. The snapshot is a photograph, and the AOF is the
+diary.
 
 ## The log is the commands
 
-There is an elegance here worth seeing. You already have a parser that turns RESP bytes into
-commands, and a dispatcher that runs them. So the log format is just RESP, and replay is just
-feeding the file back through the parser and dispatcher. No separate format, no separate loader.
-Appending is re-encoding the parsed command and writing it:
+You already have a parser that turns RESP bytes into commands, and a dispatcher that runs them. So
+the log format is RESP, and replay is feeding the file back through the parser and dispatcher,
+with no separate format and no separate loader. Appending is encoding the parsed command again
+and writing it. The start of `aof_feed` in the finished `aof.c`:
 
 ```c
 bool aof_feed(aof *a, command *cmd) {
@@ -51,13 +52,26 @@ bool aof_feed(aof *a, command *cmd) {
 }
 ```
 
-Only **write** commands go in the log; a `GET` changes nothing, so logging it would bloat the file
-for no gain. The command table already marks which commands are writes, and the event loop feeds
-the AOF only when a command set `is_write`. The file ends up a clean record of everything that
-changed the data:
+Only write commands go in the log. A `GET` changes nothing, so logging it would bloat the file for
+no gain. The command table already marks which commands are writes, and the event loop feeds the
+AOF only when a command set `is_write`. The file ends up a clean record of everything that changed
+the data. With the task below finished, start the server with a log file and make some changes:
 
 ```console
-$ head -c 120 app.aof | cat -v
+$ ./prog 7709 --aof app.aof &
+[1] 95007
+listening on 127.0.0.1:7709
+$ redis-cli -p 7709 set user:1 alice
+OK
+$ redis-cli -p 7709 incr counter
+(integer) 1
+$ redis-cli -p 7709 incr counter
+(integer) 2
+$ redis-cli -p 7709 get counter
+"2"
+$ redis-cli -p 7709 rpush log boot ready
+(integer) 2
+$ cat -v app.aof
 *3^M
 $3^M
 set^M
@@ -70,16 +84,29 @@ $4^M
 incr^M
 $7^M
 counter^M
+…
+*4^M
+$5^M
+rpush^M
+$3^M
+log^M
+$4^M
+boot^M
+$5^M
+ready^M
 ```
 
-Those `^M` are the carriage returns of CRLF. The log holds `set user:1 alice` and `incr counter`
-verbatim, as the client sent them, and nothing about the `GET`s in between.
+`cat -v` shows the control characters, and those `^M` are the carriage returns of CRLF. The cut
+lines are the second `incr counter`, the same five lines again. The log holds every write
+verbatim, as the client sent it, down to the lowercase `set`, and nothing about the `GET` in
+between.
 
 ## Replay rebuilds the state
 
 On startup, if an AOF is configured, the server reads it and runs each command against a fresh
-keyspace before accepting any client. Replay reuses the dispatcher through a small shim: parse a
-frame, dispatch it with a throwaway client whose reply is discarded, free the command, advance.
+keyspace before accepting any client. Replay reuses the dispatcher through a small shim, `apply`,
+that dispatches a command with a throwaway client whose reply is discarded. The loop in
+`aof_replay` parses a frame, applies it, frees the command, and advances:
 
 ```c
 while (off < b.len) {
@@ -95,20 +122,27 @@ while (off < b.len) {
 The `used <= 0` stop is the robustness that matters. A crash can leave the last command
 half-written, a torn tail of bytes that is not a whole frame. The parser returns `0` for that
 incomplete frame, and replay stops, keeping every complete command before it. You lose at most the
-one command that was mid-write when the machine died, not the whole log. Restart, and the data is
-back:
+one command that was being written when the machine died, and the rest of the log survives.
+Restart, and the data is back:
 
 ```console
+$ kill %1
+[1]  + 95007 terminated  ./prog 7709 --aof app.aof
+$ ./prog 7709 --aof app.aof &
+[1] 95144
+listening on 127.0.0.1:7709
 $ redis-cli -p 7709 get user:1
-alice
+"alice"
 $ redis-cli -p 7709 get counter
-2
+"2"
 $ redis-cli -p 7709 lrange log 0 -1
-boot
-ready
+1) "boot"
+2) "ready"
+$ kill %1
+[1]  + 95144 terminated  ./prog 7709 --aof app.aof
 ```
 
-Nothing was snapshotted; the state was rebuilt entirely from the log of commands.
+Nothing was snapshotted, and the state was rebuilt entirely from the log of commands.
 
 ```quiz
 id: aof-format-reuse
@@ -118,12 +152,12 @@ options:
     correct: true
     why: "Reusing the wire protocol means replay is just the normal command path, which is simpler and already tested."
   - text: "RESP is more compact than a binary format for this data."
-    why: "RESP is not especially compact; it is chosen because the parser and dispatcher already handle it, not for size."
+    why: "RESP is not especially compact. It is chosen because the parser and dispatcher already handle it, not for size."
   - text: "A custom format could not represent all the commands."
-    why: "A custom format could represent them; RESP is used because it reuses machinery the server already has."
+    why: "A custom format could represent them. RESP is used because it reuses machinery the server already has."
   - text: "The client requires the AOF to be in RESP."
-    why: "The client never reads the AOF; the server does. RESP is chosen to reuse the existing parse-and-dispatch path."
-explain: "The AOF is a log of commands, and the server already turns RESP into commands and runs them. Storing the log as RESP makes replay the ordinary command path: parse, dispatch, done. No second format, no second code path to keep correct."
+    why: "The client never reads the AOF, the server does. RESP is chosen to reuse the existing parse-and-dispatch path."
+explain: "The AOF is a log of commands, and the server already turns RESP into commands and runs them. Storing the log as RESP makes replay the ordinary command path, parse and dispatch, with no second format and no second code path to keep correct."
 ```
 
 ```quiz
@@ -132,34 +166,35 @@ question: "A crash leaves the final command in the AOF half-written. On the next
 options:
   - text: "The parser returns 0 for the incomplete frame and replay stops, keeping every complete command before it."
     correct: true
-    why: "A torn tail is an incomplete frame; the parser's 0 return means stop, so only the one interrupted command is lost."
+    why: "A torn tail is an incomplete frame, and the parser's 0 return means stop, so only the one interrupted command is lost."
   - text: "Replay should discard the whole file, since it is corrupt."
-    why: "Only the last frame is torn; discarding the whole log would lose every change, the opposite of what the AOF is for."
+    why: "Only the last frame is torn, and discarding the whole log would lose every change, the opposite of what the AOF is for."
   - text: "Replay should treat the partial bytes as a command with missing arguments."
-    why: "Running a half-parsed command would corrupt the state; the parser returns 0 and replay stops instead."
+    why: "Running a half-parsed command would corrupt the state, so the parser returns 0 and replay stops instead."
   - text: "Replay should pad the tail to a complete frame and run it."
-    why: "Inventing the missing bytes fabricates a command the client never sent; the safe choice is to stop at the incomplete frame."
-explain: "A crash mid-write leaves an incomplete final frame. resp_parse returns 0 for it, and replay stops there, so the server loses at most the one command that was being written, not the whole log."
+    why: "Inventing the missing bytes fabricates a command the client never sent. The safe choice is to stop at the incomplete frame."
+explain: "A crash mid-write leaves an incomplete final frame. resp_parse returns 0 for it, and replay stops there, so the server loses at most the one command that was being written."
 ```
 
 ```task
 id: build-aof
 title: Implement the append-only file
 goal: |
-  In `~/lab/project-server/server`, `aof.c` is a stub: it pretends to log but keeps nothing. The
+  In `~/lab/project-server/server`, `aof.c` is a stub that pretends to log but keeps nothing. The
   event loop already calls `aof_feed` for write commands and `aof_replay` on startup. Implement:
 
-  - `aof_open`: open the file for append, creating it if missing;
-  - `aof_feed`: re-encode the command as a RESP array of bulk strings and append it, handling a
-    short write;
-  - `aof_replay`: read the whole file, parse and dispatch each complete frame through `apply`, free
-    each command, and stop at an incomplete tail.
+  - `aof_open`, which opens the file for append, creating it if missing
+  - `aof_feed`, which encodes the command as a RESP array of bulk strings and appends it, handling
+    a short write
+  - `aof_replay`, which reads the whole file, parses and dispatches each complete frame through
+    `apply`, frees each command, stops at an incomplete tail, and returns the number of commands
+    applied
 
-  The server is started with `--aof FILE`. The check writes data, restarts, and confirms the log
-  replayed.
+  The server is started with `--aof FILE`. The checks write data, restart, and confirm the log
+  replayed, then replay a log with a torn tail under the sanitizers.
 hints:
-  - "`open(path, O_WRONLY | O_CREAT | O_APPEND, 0644)` appends and creates; keep the fd."
-  - "`aof_replay` stops when `resp_parse` returns 0 (incomplete) or -1, keeping the parsed prefix."
+  - "`open(path, O_WRONLY | O_CREAT | O_APPEND, 0644)` appends and creates, so keep the fd."
+  - "`aof_replay` stops when `resp_parse` returns 0 for an incomplete frame or -1 for a bad one, keeping the parsed prefix."
   - "`command_free` each replayed command, or the replay leaks every argument it parsed."
 folder: /home/learner/lab/project-server/server
 setup: |
@@ -196,6 +231,37 @@ checks:
       2
       boot
       ready
+  - name: replay stops at a torn tail and frees every command
+    run: |
+      cy-test /home/learner/lab/project-server/server <<'T'
+      #include <cy/assert.h>
+      #include "server.h"
+      #include <stdio.h>
+      static void apply_one(db *d, command *cmd) {
+          client cl = {0};
+          long long dirty = 0;
+          client_ctx ctx = { .cmd = cmd, .self = &cl, .d = d, .dirty = &dirty };
+          command_dispatch(&ctx);
+          buf_free(&cl.out);
+      }
+      CY_TEST(replay_stops_at_a_torn_tail_and_frees_every_command) {
+          const char *path = "/tmp/cy-aof-test.aof";
+          FILE *f = fopen(path, "wb");
+          fputs("*3\r\n$3\r\nset\r\n$6\r\nuser:1\r\n$5\r\nalice\r\n"
+                "*2\r\n$4\r\nincr\r\n$7\r\ncounter\r\n"
+                "*2\r\n$4\r\nincr\r\n$7\r\ncoun", f);       /* the last frame is torn */
+          fclose(f);
+          db *d = db_new();
+          CY_ASSERT_EQ(aof_replay(d, path, apply_one), 2L);
+          robj *o = db_lookup(d, "counter", 7);
+          CY_ASSERT(o && o->type == OBJ_STRING);
+          CY_ASSERT_EQ(o->str.len, (size_t)1);
+          CY_ASSERT(o->str.buf[0] == '1');
+          db_free(d);
+          remove(path);
+      }
+      T
+    expect: ok
 solution: |
   @include shared/aof.sh
   solve_aof
@@ -204,15 +270,47 @@ solution: |
 
 ````mistakes
 Replay parses a command for every frame in the log, and each command owns the arguments it parsed.
-Dispatch the command but forget to `command_free` it, and every argument of every logged command
-leaks. A long-running server that replays a large AOF on each restart leaks a little more each
-time, and the sanitizer names it:
+Apply the command but forget to `command_free` it, and every argument of every logged command
+leaks. A server that replays a large AOF on each restart holds all of that memory for good. The
+task's last check replays a three-frame log whose last frame is torn:
 
 ```console
-$ cy-test .
-==64612==ERROR: LeakSanitizer: detected memory leaks
-SUMMARY: AddressSanitizer: 56 byte(s) leaked in 5 allocation(s).
+$ cy-test . <<'T'
+#include <cy/assert.h>
+#include "server.h"
+#include <stdio.h>
+static void apply_one(db *d, command *cmd) {
+    client cl = {0};
+    long long dirty = 0;
+    client_ctx ctx = { .cmd = cmd, .self = &cl, .d = d, .dirty = &dirty };
+    command_dispatch(&ctx);
+    buf_free(&cl.out);
+}
+CY_TEST(replay_stops_at_a_torn_tail_and_frees_every_command) {
+    const char *path = "/tmp/cy-aof-test.aof";
+    FILE *f = fopen(path, "wb");
+    fputs("*3\r\n$3\r\nset\r\n$6\r\nuser:1\r\n$5\r\nalice\r\n"
+          "*2\r\n$4\r\nincr\r\n$7\r\ncounter\r\n"
+          "*2\r\n$4\r\nincr\r\n$7\r\ncoun", f);       /* the last frame is torn */
+    fclose(f);
+    db *d = db_new();
+    CY_ASSERT_EQ(aof_replay(d, path, apply_one), 2L);
+    robj *o = db_lookup(d, "counter", 7);
+    CY_ASSERT(o && o->type == OBJ_STRING);
+    CY_ASSERT_EQ(o->str.len, (size_t)1);
+    CY_ASSERT(o->str.buf[0] == '1');
+    db_free(d);
+    remove(path);
+}
+T
+==94178==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 110 byte(s) leaked in 9 allocation(s).
 ```
+
+The two complete commands leak five argument strings, 30 bytes with their NULs, and for each
+command an `argv` array and an `argl` array of 8-byte slots, 80 bytes, which makes 110 in 9
+allocations. The torn third frame leaks nothing, because the parser frees a half-built command
+itself before it returns `0`.
 
 The replayed command is yours to free, exactly like the ones the event loop parses from a live
 socket: dispatch it, then `command_free`. The symmetry is the point. Replay is the ordinary command

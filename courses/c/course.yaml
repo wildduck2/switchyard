@@ -381,9 +381,9 @@ modules:
     lessons:
       - { id: resp, title: "The RESP protocol", objective: "Parse and write RESP2, and answer PING from redis-cli." }
       - { id: event-loop, title: "The event loop", objective: "Accept and serve many clients with epoll and a per-client buffer." }
-      - { id: strings-and-expiry, title: "Strings and expiry", objective: "Implement GET, SET and the key space with lazy and active expiry." }
+      - { id: strings-and-expiry, title: "Strings and expiry", objective: "Implement the string commands and TTLs over a keyspace with lazy and active expiry." }
       - { id: hashes-and-lists, title: "Hashes and lists", objective: "Implement the hash and list commands on the right internal structures." }
-      - { id: sets, title: "Sets", objective: "Implement the set commands and set operations." }
+      - { id: sets, title: "Sets", objective: "Implement the set commands on a dict whose members are its keys." }
       - { id: sorted-sets, title: "Sorted sets", objective: "Implement a sorted set on a skip list with ranking and range queries." }
       - { id: pubsub, title: "Pub/sub", objective: "Implement SUBSCRIBE and PUBLISH and deliver messages to subscribers." }
       - { id: snapshot, title: "Persistence by snapshot", objective: "Save and load the dataset by forking a child that writes a snapshot." }

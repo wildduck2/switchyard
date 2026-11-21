@@ -18,22 +18,23 @@ resources:
   - title: "redis-cli reference"
     url: https://redis.io/docs/latest/develop/tools/cli/
     kind: reference
-    note: "The client you are building a server for; the same binary that grades these lessons."
+    note: "The client you are building a server for, and the same binary that grades these lessons."
 ---
 
-Over the next ten lessons you build a server that the real Redis client talks to. Not a toy that
-prints to the screen: a program that opens a TCP socket, speaks the wire protocol `redis-cli` and
-`redis-benchmark` speak, and serves the core Redis data types from memory. This course owns the
-server; the Redis course owns Redis itself. Everything you learned in the systems modules shows up
-here: sockets, epoll, the heap, a hash table, `fork`. This first lesson is the smallest end-to-end
-slice that works against the real client: parse one command, write one reply, answer `PING`.
+Over the next ten lessons you build a server that the real Redis client talks to. It is not a toy
+that prints to the screen. It is a program that opens a TCP socket, speaks the wire protocol that
+`redis-cli` and `redis-benchmark` speak, and serves the core Redis data types from memory. This
+course covers the server, and the Redis course covers Redis itself. Everything you learned in the
+systems modules shows up here, sockets, epoll, the heap, a hash table and `fork`. This first
+lesson is the smallest end-to-end slice that works against the real client. It parses one
+command, writes one reply, and answers `PING`.
 
 ## The protocol on the wire
 
-Redis speaks **RESP** (REdis Serialization Protocol). A client sends a command as a **RESP array of
-bulk strings**: a count of elements, then each element as a length-prefixed byte string. `SET color
-blue` arrives as these exact bytes, with `\r\n` (carriage return, line feed, written **CRLF**)
-ending every part:
+Redis speaks *RESP*, the REdis Serialization Protocol. A client sends a command as a RESP array
+of *bulk strings*, a count of elements, then each element as a length-prefixed byte string.
+`SET color blue` arrives as these exact bytes, with `\r\n`, carriage return and line feed,
+written *CRLF*, ending every part:
 
 ```text
 *3\r\n        three elements follow
@@ -42,16 +43,16 @@ $5\r\ncolor\r\n a 5-byte bulk string: color
 $4\r\nblue\r\n  a 4-byte bulk string: blue
 ```
 
-The lengths are the point. A **bulk string** carries its byte count up front (`$5`), so the parser
-never guesses where a value ends and never needs an escape character: a value may contain spaces,
+The lengths are the point. A bulk string carries its byte count up front, `$5`, so the parser
+never guesses where a value ends and never needs an escape character. A value may contain spaces,
 CRLF, even a NUL, and the `$5` still says exactly five bytes. That is why Redis values are
-*binary-safe*. Replies use the same shapes with a one-byte type tag: `+` a simple string
-(`+OK\r\n`), `-` an error (`-ERR ...\r\n`), `:` an integer (`:42\r\n`), `$` a bulk string, and `*`
-an array. Answering `PING` is one simple string: `+PONG\r\n`.
+*binary-safe*. Replies use the same shapes with a one-byte type tag, `+` for a simple string such
+as `+OK\r\n`, `-` for an error such as `-ERR ...\r\n`, `:` for an integer such as `:42\r\n`, `$`
+for a bulk string, and `*` for an array. Answering `PING` is one simple string, `+PONG\r\n`.
 
 A command is the parsed result of one frame. In C that is an array of byte strings, each with its
-own length, because a bulk string is not a C string: it may hold an embedded NUL. The project
-header declares it:
+own length, because a bulk string is not a C string. It may hold an embedded NUL. The project
+header, `server.h`, declares it:
 
 ```c
 typedef struct {
@@ -63,15 +64,15 @@ typedef struct {
 
 ## Parsing one frame
 
-The parser reads from the front of a buffer and must answer one of three things, because bytes
+The parser reads from the front of a buffer and must give one of three answers, because bytes
 arrive from a socket in whatever chunks the network hands over. It returns the number of bytes it
-**consumed** on a complete frame, `0` when the frame is **incomplete** (the rest has not arrived
-yet, come back with more), and `-1` when the bytes are **malformed**. That three-way return is the
-whole contract between the parser and the event loop in the next lesson.
+consumed on a complete frame, `0` when the frame is incomplete and the rest has not arrived yet,
+and `-1` when the bytes are malformed. That three-way return is the whole contract between the
+parser and the event loop in the next lesson.
 
-The shape is: read `*`, read the element count, then for each element read `$`, its length, that
+The parser reads `*` and the element count, then for each element reads `$`, its length, that
 many body bytes, and the trailing CRLF. The one rule that keeps it safe is to check every read
-against `len` *before* touching the bytes:
+against `len` before touching the bytes. The element loop in the finished `resp.c`:
 
 ```c
 for (long a = 0; a < argc; a++) {
@@ -91,12 +92,13 @@ for (long a = 0; a < argc; a++) {
 }
 ```
 
-The length prefix is attacker-controlled input, not a fact. `$5` is a *claim* that five more bytes
-are coming; the check `(size_t)j + blen + 2 > len` is where you refuse to believe it until the
-bytes are actually in the buffer. Skip that check and the `memcpy` reads past the end of the
-buffer, which is the bug the sanitizer catches at the end of this lesson.
+The length prefix is input from the client, and the client may be wrong or hostile. `$5` is a
+claim that five more bytes are coming, and the check `(size_t)j + (size_t)blen + 2 > len` is
+where you refuse to believe it until the bytes are actually in the buffer. Skip that check and
+the reads after it run past the end of the buffer, which is the bug the Mistakes box shows.
 
-Writing replies is the easy direction: append the tag, the payload, and CRLF to an output buffer.
+Writing replies is the easy direction. Append the tag, the payload, and CRLF to an output buffer,
+as `reply_simple` in `resp.c` does:
 
 ```c
 void reply_simple(buffer *b, const char *s) {   /* +PONG\r\n */
@@ -108,38 +110,46 @@ void reply_simple(buffer *b, const char *s) {   /* +PONG\r\n */
 
 ## A first server, one client at a time
 
-The event loop comes next lesson. For now the server is deliberately simple: accept one connection,
-read until a whole frame is present, answer it, loop. It is enough to talk to the real client. The
-unit tests check the parser directly; `redis-cli` checks the whole program. Here the parser passes
-its tests, and the real client gets a real `PONG`:
+The event loop comes next lesson. For now the server is deliberately simple. It accepts one
+connection, reads until a whole frame is present, answers it, and loops. That is enough to talk to
+the real client. The task's second check tests the parser directly, with a test it feeds to
+`cy-test`, and the third drives the whole program with `redis-cli`. With the task finished and
+the server built with `cy-build .`, start it in the background and the real client gets a real
+`PONG`:
 
 ```console
-$ cy-test .
-ok
 $ ./prog 7701 &
+[1] 80483
+listening on 127.0.0.1:7701
 $ redis-cli -p 7701 ping
 PONG
 $ redis-cli -p 7701 echo "hello from redis-cli"
-hello from redis-cli
+"hello from redis-cli"
+$ kill %1
+[1]  + 80483 terminated  ./prog 7701
 ```
 
-That `PONG` travelled as `+PONG\r\n` over a TCP socket to a separate process that knows nothing
-about your code except that it speaks RESP. The server is real from the first lesson.
+`[1] 80483` is zsh reporting the background job and its process ID, and `listening on` is the
+server's own first line. That `PONG` travelled as `+PONG\r\n` over a TCP socket to a separate
+process that knows nothing about your code except that it speaks RESP. The quotes around the echo
+come from `redis-cli`, which marks a bulk string that way when it writes to a terminal. Pipe its
+output, as the task's check does, and it prints the bare bytes. `kill %1` stops the job, and zsh
+reports that it ended. The server is real from the first lesson.
 
 ```quiz
 id: resp-three-returns
 question: "A client's bytes so far are `*2\\r\\n$3\\r\\nGET\\r\\n$5\\r\\ncol` (the 5-byte value is cut off). What should `resp_parse` return?"
 options:
-  - text: "0, meaning the frame is incomplete: wait for more bytes, then parse again from the same place."
+  - text: "0, meaning the frame is incomplete, so wait for more bytes and parse again from the same place."
     correct: true
-    why: "The value claims 5 bytes but only 3 are present, so the frame is not yet whole; 0 tells the loop to keep the bytes and retry."
+    why: "The value claims 5 bytes but only 3 are present, so the frame is not yet whole, and 0 tells the loop to keep the bytes and retry."
   - text: "-1, because the value is shorter than its length prefix says."
-    why: "A short value is not malformed, only incomplete; the missing bytes arrive in a later read. -1 is for bytes that can never be a valid frame."
+    why: "A short value is not malformed, only incomplete, and the missing bytes arrive in a later read. -1 is for bytes that can never be a valid frame."
   - text: "The number of bytes present, parsing the value as `col`."
-    why: "That would hand back a 3-byte value where the client promised 5; the parser must wait for all five."
+    why: "That would hand back a 3-byte value where the client promised 5. The parser must wait for all five."
   - text: "2, the element count."
     why: "The return value is bytes consumed from the buffer, not the array count, and nothing is consumed until the frame is complete."
-explain: "Bytes arrive in arbitrary chunks. A parser over a stream must distinguish complete (consume and return the count), incomplete (return 0, keep the bytes), and malformed (return -1)."
+explain: "Bytes arrive in arbitrary chunks. A parser over a stream must tell three cases apart. A complete frame is consumed and its length returned, an incomplete one returns 0 and keeps the bytes, and a malformed one returns -1."
 ```
 
 ```quiz
@@ -150,11 +160,11 @@ options:
     correct: true
     why: "The byte count is known before the body is read, so no byte inside the body is special."
   - text: "Because RESP escapes `\\r\\n` and NUL with a backslash."
-    why: "RESP has no escaping; it relies entirely on the length prefix, which is why values are binary-safe."
+    why: "RESP has no escaping. It relies entirely on the length prefix, which is why values are binary-safe."
   - text: "Because C strings can contain NUL bytes."
-    why: "A C string ends at the first NUL; that is exactly why the parser stores an explicit length alongside each value."
+    why: "A C string ends at the first NUL, which is exactly why the parser stores an explicit length alongside each value."
   - text: "Because the value is sent as base64."
-    why: "RESP sends raw bytes, not base64; the length prefix is what makes raw bytes safe."
+    why: "RESP sends raw bytes, not base64, and the length prefix is what makes raw bytes safe."
 explain: "A length-prefixed field needs no delimiter and no escape character, so every byte in the body is data. The parser stores `argl[i]` next to `argv[i]` because the body is bytes, not a C string."
 ```
 
@@ -162,21 +172,23 @@ explain: "A length-prefixed field needs no delimiter and no escape character, so
 id: build-resp-parser
 title: Parse RESP and answer PING
 goal: |
-  In `~/lab/project-server/server`, the server is scaffolded: `main.c` is a working blocking
-  server, the reply writers in `resp.c` are written, but `resp_parse` is a stub that returns `-1`.
-  Implement `resp_parse` so it turns one RESP frame at the front of `buf` into `*cmd`:
+  In `~/lab/project-server/server`, the server is scaffolded. `main.c` is a working blocking
+  server and the reply writers in `resp.c` are written, but `resp_parse` is a stub that returns
+  `-1`. Implement `resp_parse` so it turns one RESP frame at the front of `buf` into `*cmd`:
 
-  - accept an array frame (`*N\r\n` then `N` bulk strings `$len\r\n...\r\n`);
-  - return the bytes consumed on a complete frame, `0` if it is incomplete, `-1` if malformed;
+  - accept an array frame, `*N\r\n` then `N` bulk strings `$len\r\n...\r\n`
+  - return the bytes consumed on a complete frame, `0` if it is incomplete, `-1` if malformed
   - check every length against `len` before reading the bytes, and free a half-built command on
-    the incomplete path so a partial frame leaks nothing.
+    the incomplete path so a partial frame leaks nothing
 
-  A simple inline fallback (a bare line like `PING`) is already handled for you. The hidden tests
-  parse frames directly; the check then drives your server with the real `redis-cli`.
+  `resp.c` already has two helpers. `parse_len` reads a length and its CRLF, and `parse_inline`
+  parses a bare line like `PING`, the inline form `redis-cli` can also send. Call `parse_inline`
+  when the first byte is not `*`. The hidden tests parse frames directly, and the last check
+  drives your server with the real `redis-cli`.
 hints:
   - "A bulk string body plus its CRLF needs `j + blen + 2 <= len` bytes present before you copy it."
   - "On the incomplete path, `free` each `argv[a]` you already allocated, then return 0."
-  - "`redis-cli ping` sends `*1\\r\\n$4\\r\\nPING\\r\\n`; your reply is `+PONG\\r\\n` via `reply_simple`."
+  - "`redis-cli ping` sends `*1\\r\\n$4\\r\\nPING\\r\\n`, and your reply is `+PONG\\r\\n` through `reply_simple`."
 folder: /home/learner/lab/project-server/server
 setup: |
   @include shared/resp.sh
@@ -235,18 +247,22 @@ solution: |
 ```
 
 ````mistakes
-The length prefix is the first thing an attacker, or a bug, lies about. Trust `$100` without
-checking it against the bytes actually present, and the `memcpy` walks off the end of the buffer.
-Under the sanitizer the read is caught the instant it happens, with the file and line:
+The length prefix is the first thing an attacker, or a bug, lies about. Delete the bounds check,
+line 124 of the finished `resp.c`, and the parser trusts every `$` length without checking it
+against the bytes actually present. The task's second check stops on it:
 
 ```console
-$ cy-test .
-==59640==ERROR: AddressSanitizer: global-buffer-overflow on address 0x559e9ac9e26c ...
-SUMMARY: AddressSanitizer: global-buffer-overflow resp.c:12 in resp_parse
+==80192==ERROR: AddressSanitizer: global-buffer-overflow on address 0xaaaae044d0f6 at pc 0xaaaae0449430 bp 0xffffed6c23e0 sp 0xffffed6c23d0
+SUMMARY: AddressSanitizer: global-buffer-overflow resp.c:125 in resp_parse
 ```
 
-The fix is the bounds check: `(size_t)j + blen + 2 > len` means the body and its CRLF are not all
-here, so return `0` and wait. A parser over a network stream treats every length as a claim to be
+The test that trips it is the incomplete frame from the quiz, 20 bytes that end in `$5\r\ncol`.
+The body starts at byte 17 and claims five bytes, so line 125, the CRLF check after the body,
+reads byte 22 of a string literal that has 21, counting its NUL. The overflow is "global" because
+a string literal lives in static storage, not on the heap. That read comes before the `memcpy`,
+which would copy from past the end too. The fix is the bounds check.
+`(size_t)j + (size_t)blen + 2 > len` means the body and its CRLF are not all here, so return `0`
+and wait. A parser over a network stream treats every length as a claim to be
 verified against the buffer, never as a fact. The same discipline is what the next lesson's event
 loop relies on when it feeds you bytes a handful at a time.
 ````
