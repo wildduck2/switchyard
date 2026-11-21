@@ -21,19 +21,20 @@ resources:
     note: Covers variadic macros alongside the variadic functions they usually wrap.
 ---
 
-A logging macro wants to work two ways: `LOG("port %d open", 8080)` with a format and
-arguments, and `LOG("ready")` with a bare message and nothing else. A **variadic macro**,
-one whose parameter list ends in `...`, accepts both: the `...` captures zero or more
-trailing arguments, and the macro body refers to them as `__VA_ARGS__`. The whole
-difficulty is the word *zero*. A comma that separates the format from the arguments is
+A logging macro wants to work in two ways, as `LOG("port %d open", 8080)` with a format
+and arguments, and as `LOG("ready")` with a bare message and nothing else. A *variadic
+macro*, one whose parameter list ends in `...`, accepts both. The `...` captures zero or
+more trailing arguments, and the macro body refers to them as `__VA_ARGS__`. The whole
+difficulty is the word zero. A comma that separates the format from the arguments is
 correct when arguments follow and wrong when none do, and C23's `__VA_OPT__` exists to
-settle exactly that comma.
+settle exactly that comma. C23 is also the first standard that allows zero arguments for
+the `...` at all.
 
 ## `__VA_ARGS__`: forwarding the extra arguments
 
 Put `...` last in the parameter list, and write `__VA_ARGS__` in the body where the
-captured arguments should go. This `LOG` prefixes every line and forwards the rest to
-`printf`:
+captured arguments should go. The `LOG` in `naive.c` prefixes every line and forwards the
+rest to `printf`:
 
 ```c
 #include <stdio.h>
@@ -48,7 +49,7 @@ int main(void) {
 ```
 
 The `"[log] " fmt "\n"` relies on adjacent string literals joining into one, so the format
-string grows a prefix and a newline at compile time. Here is what the preprocessor makes of
+string gains a prefix and a newline at compile time. This is what the preprocessor makes of
 both calls:
 
 ```console
@@ -60,9 +61,9 @@ int main(void) {
 }
 ```
 
-The first call is fine. The second is broken: with no variadic arguments, `__VA_ARGS__` is
-empty, and the comma the body wrote before it now sits with nothing after it, so the line
-ends `"\n", )`. That is not a `printf` call anyone can compile:
+The first call is fine. The second is broken. With no variadic arguments, `__VA_ARGS__` is
+empty, and the comma the body wrote before it now has nothing after it, so the line ends
+`"\n", )`. That is not a `printf` call anyone can compile:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -pedantic naive.c -o prog
@@ -82,9 +83,9 @@ that does not. You need the comma to appear only when something follows it.
 ## `__VA_OPT__`: the comma, only when needed
 
 C23 adds `__VA_OPT__(content)`. The content inside the parentheses is emitted only if
-`__VA_ARGS__` is non-empty; if the variadic part is empty, `__VA_OPT__(...)` expands to
-nothing. Move the separating comma inside it, and the comma disappears exactly when there
-are no arguments to separate:
+`__VA_ARGS__` is non-empty, and if the variadic part is empty, `__VA_OPT__(...)` expands to
+nothing. Move the separating comma inside it, as `vaopt.c` does, and the comma disappears
+exactly when there are no arguments to separate:
 
 ```c
 #include <stdio.h>
@@ -107,8 +108,8 @@ int main(void) {
 }
 ```
 
-The first line kept its comma, because arguments follow; the second dropped it, because
-none do. Both are valid calls now:
+The first line kept its comma, because arguments follow, and the second dropped it,
+because none do. Both are valid calls now:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -pedantic vaopt.c -o prog
@@ -117,8 +118,8 @@ $ ./prog
 [log] handshake complete
 ```
 
-`__VA_OPT__` is the standard answer to the empty-variadic problem, and its one job is to
-make a token (almost always the comma) conditional on there being variadic arguments.
+`__VA_OPT__` is the standard answer to the empty variadic part, and its one job is to make
+a token, almost always the comma, depend on there being variadic arguments.
 
 ```quiz
 id: va-opt-empty
@@ -128,11 +129,11 @@ options:
     correct: true
     why: "No variadic arguments, so `__VA_OPT__(,)` expands to nothing and `__VA_ARGS__` is empty."
   - text: "`f(x, )`, keeping the comma."
-    why: "`__VA_OPT__` emits its content only when variadic arguments are present; here there are none."
+    why: "`__VA_OPT__` emits its content only when variadic arguments are present, and here there are none."
   - text: "`f(x,)` with the comma but no space."
     why: "The comma lives inside `__VA_OPT__`, which expands to nothing when the variadic part is empty."
   - text: "It is a compile error from the empty `...`."
-    why: "A variadic macro may be called with zero variadic arguments; `__VA_OPT__` is exactly the tool for it."
+    why: "In C23 a variadic macro may be called with zero variadic arguments, and `__VA_OPT__` is the tool for it."
 explain: "`EMIT(x)` passes no variadic arguments, so `__VA_OPT__(,)` yields nothing and `__VA_ARGS__` is empty, leaving `f(x )`. `EMIT(x, 1, 2)` would keep the comma and give `f(x , 1, 2)`."
 ```
 
@@ -146,8 +147,8 @@ options:
   - text: "`LOG(\"got %d\", n)`, because `n` is not a string."
     why: "That call passes an argument after the comma, so it expands to a valid `printf` call."
   - text: "Both calls fail."
-    why: "Only the zero-argument call leaves a dangling comma; the call with an argument is fine."
-  - text: "Neither; both compile."
+    why: "Only the zero-argument call leaves a comma with nothing after it. The call with an argument is fine."
+  - text: "Neither, because both compile."
     why: "The zero-argument call ends with `, )` and does not compile."
 explain: "The unconditional comma breaks only the call with no variadic arguments, where it has nothing after it. `__VA_OPT__(,)` drops the comma in exactly that case."
 ```
@@ -168,7 +169,7 @@ goal: |
   ready
   ```
 hints:
-  - "Put the separator inside `__VA_OPT__`: `fmt \"\\n\" __VA_OPT__(,) __VA_ARGS__`."
+  - "Put the separator inside `__VA_OPT__`, as in `fmt \"\\n\" __VA_OPT__(,) __VA_ARGS__`."
   - "`__VA_OPT__(,)` expands to a comma only when the variadic part is non-empty."
   - "Adjacent string literals join, so `fmt \"\\n\"` adds the newline to the caller's format."
 folder: /home/learner/lab/the-preprocessor/logmac
@@ -203,27 +204,47 @@ solution: |
 ```
 
 ````mistakes
-Before C23, GCC solved the empty case with an extension: a `##` between the comma and
-`__VA_ARGS__` deleted the comma when the arguments were empty. You will still meet
+Before C23, GCC solved the empty case with an extension, where a `##` between the comma
+and `__VA_ARGS__` deletes the comma when the arguments are empty. You will still meet
 `printf(fmt "\n", ##__VA_ARGS__)` in older code. It works, but it is not standard C, and
-the two compilers disagree about it. GCC accepts it silently even under `-pedantic`:
+the two compilers disagree about it. Here is `gnucomma.c`:
+
+```c
+#include <stdio.h>
+
+#define LOG(fmt, ...) printf("[log] " fmt "\n", ##__VA_ARGS__)
+
+int main(void) {
+    LOG("port %d open", 8080);
+    LOG("ready");
+    return 0;
+}
+```
+
+GCC accepts it silently even under `-pedantic`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -pedantic gnucomma.c -o prog
 ```
 
-Clang, with the same flags, warns that you are leaning on a non-standard extension:
+Clang, with the same flags, warns that you are relying on a non-standard extension, once
+for each call:
 
 ```console
 $ clang -std=c23 -Wall -Wextra -pedantic gnucomma.c -o prog
+gnucomma.c:3:49: warning: token pasting of ',' and __VA_ARGS__ is a GNU extension [-Wgnu-zero-variadic-macro-arguments]
+    3 | #define LOG(fmt, ...) printf("[log] " fmt "\n", ##__VA_ARGS__)
+      |                                                 ^
 gnucomma.c:3:47: warning: token pasting of ',' and __VA_ARGS__ is a GNU extension [-Wgnu-zero-variadic-macro-arguments]
     3 | #define LOG(fmt, ...) printf("[log] " fmt "\n", ##__VA_ARGS__)
       |                                               ^
-1 warning generated.
+2 warnings generated.
 ```
 
-The silence from GCC is the trap: code that relies on `,##__VA_ARGS__` compiles clean for
-you and then warns, or in a stricter build errors, for someone on Clang. In C23 you no
-longer need the extension at all. Write `__VA_OPT__(,)` and both compilers accept it with
-no warning, because it is the language's own answer rather than one compiler's.
+The first warning, at column 49, comes from the call with an argument, and the second, at
+the `##` in column 47, from the empty call. The silence from GCC is the trap. Code that
+relies on `,##__VA_ARGS__` compiles cleanly for you and then warns, or fails a build that
+uses `-Werror`, for someone on Clang. In C23 you no longer need the extension at all. Write
+`__VA_OPT__(,)` and both compilers accept it with no warning, because it is the language's
+own answer instead of one compiler's.
 ````
