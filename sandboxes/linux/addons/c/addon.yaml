@@ -37,6 +37,13 @@ install: |
   # the grading helpers and assert.h come from files/; make them runnable
   chmod 755 /usr/local/bin/cy-* /usr/local/lib/cy/common.sh 2>/dev/null || true
   install -d -o learner -g learner /var/cache/cy-grade
+  # VS Code's clangd extension, pinned: it runs the clangd installed above for the editor's
+  # diagnostics, go to definition, rename and formatting, and the add-on's settings give a lone
+  # .c file the course's flags, since clangd would otherwise parse it as clang's default, C17
+  echo "Installing the clangd extension for VS Code"
+  vsix https://open-vsx.org/api/llvm-vs-code-extensions/vscode-clangd/0.6.0/file/llvm-vs-code-extensions.vscode-clangd-0.6.0.vsix \
+    32030694fa6c0ef438f4e4219f84677cd32f603c7faa4c71a283efc1f5b51751
+  sandbox-editor restart
   echo "The C toolchain is ready"
 remove: |
   set -- gcc g++ clang lld llvm clang-tools clang-format clang-tidy clangd \
@@ -51,6 +58,8 @@ remove: |
   esac
   packages remove "$@"
   rm -rf /var/cache/cy-grade
+  vsix remove llvm-vs-code-extensions.vscode-clangd
+  sandbox-editor restart
 files: files/
 ready: { run: "cc --version | head -1; clang --version | head -1", timeout: 180 }
 reset: |
