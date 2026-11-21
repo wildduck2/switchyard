@@ -156,15 +156,15 @@ members after the list they belong to, and write a tiny wrapper per list, such a
 An intrusive structure removes allocation and indirection, and moves four rules from the
 library into your code:
 
-- **The element owns its lifetime, not the list.** The list never frees anything. Free a
+- *The element owns its lifetime, not the list.* The list never frees anything. Free a
   `conn` while it is still linked and the neighbours point at freed memory. Unlink it from
   every list first.
-- **Unlinked nodes are marked.** `list_remove` sets `next` and `prev` to `nullptr`, so
+- *Unlinked nodes are marked.* `list_remove` sets `next` and `prev` to `nullptr`, so
   "is this connection idle?" is `c->idle.next != nullptr`. Without that mark, a double
   unlink corrupts the list silently.
-- **A link is on one list at a time.** Putting an already linked node on a second list
+- *A link is on one list at a time.* Putting an already linked node on a second list
   breaks the first. Two lists need two links, which is why `conn` has two.
-- **Offsets are fixed at compile time.** The links are plain struct members, so the
+- *Offsets are fixed at compile time.* The links are plain struct members, so the
   design is exactly as fast as pointer arithmetic: no allocation, no extra cache line
   for a node, and nothing to chase between a list entry and its object.
 
@@ -188,7 +188,7 @@ explain: "The links are separate struct members, so removing the idle one is fou
 id: container-of-wrong
 question: "`n` points at the `idle` link of connection #2, and the code says `container_of(n, conn, all)`, where both links are `node`. What happens?"
 options:
-  - text: "It compiles cleanly and yields a pointer 16 bytes into the real connection; reading `->id` returns whatever bytes are there, not 2"
+  - text: "It compiles cleanly and yields a pointer 16 bytes into the real connection. Reading `->id` returns whatever bytes are there, not 2"
     correct: true
     why: "The type check passes because both members are nodes. The result is a wrong address inside a live object, so no sanitizer flags it either."
   - text: "The type check rejects it at compile time"
@@ -212,14 +212,14 @@ goal: |
 
   - `pool_init` initializes both lists.
   - `pool_add` puts the connection on `all` and `idle`.
-  - `pool_acquire` removes the **first** idle connection from the idle list and returns
+  - `pool_acquire` removes the first idle connection from the idle list and returns
     it, or `nullptr` if none is idle. It stays on `all`.
-  - `pool_release` puts the connection at the **end** of the idle list. If it is already
+  - `pool_release` puts the connection at the end of the idle list. If it is already
     idle (its `idle.next` is not null) it does nothing.
   - `pool_count` is the number on `all`, `pool_idle_count` the number idle.
 hints:
   - "`pool_acquire`: take `p->idle.head.next`, check `list_empty` first, then `container_of(n, conn, idle)`."
-  - "Count a list with `list_for_each`; there is no stored length."
+  - "Count a list with `list_for_each`, and there is no stored length."
   - "A fresh `conn` has zeroed links, so `c->idle.next == nullptr` means not idle."
 folder: /home/learner/lab/advanced-c-design/pool
 setup: |

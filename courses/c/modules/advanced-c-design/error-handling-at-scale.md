@@ -38,13 +38,13 @@ one and shows why.
 
 C code reports failure in three common styles, and large codebases mix them badly.
 
-- **A sentinel return value**: `NULL` from `fopen`, `-1` from `read`. It carries no
+- *A sentinel return value*: `NULL` from `fopen`, `-1` from `read`. It carries no
   reason, and it works only when one value of the return type is spare.
-- **`errno`**: a thread-local integer the *standard library and POSIX* set on failure.
+- *`errno`*: a thread-local integer the *standard library and POSIX* set on failure.
   The caller reads it right after a failed call to learn why. It is the right way to
   read what `fopen` or `open` reported, and the wrong way to design your own API:
   any later call, even `fclose` or `printf`, may overwrite it.
-- **A returned status code with results in out-parameters**: the function returns an
+- *A returned status code with results in out-parameters*: the function returns an
   `enum` and writes the real result through a pointer. This is what you design for
   your own library, because the error is impossible to lose by accident and costs
   nothing to carry.
@@ -67,7 +67,7 @@ const char *cfg_strerror(cfg_err e);
 ```
 
 `CFG_OK` is zero, so `if (cfg_load(...))` means "it failed", the same convention the
-whole POSIX world follows. The **success value** goes through `cfg **out`, a pointer to
+whole POSIX world follows. The *success value* goes through `cfg **out`, a pointer to
 a pointer the function fills in. `cfg_strerror` turns a code into text, so callers never
 carry the table. And where the error is exactly what the OS reported, `CFG_ERR_IO` says
 "look at `errno`", which documents the one place `errno` is still the source of truth.
@@ -113,9 +113,9 @@ path leave through the same door.
 
 ## One exit: goto cleanup
 
-**`goto`** jumps to a label in the same function. Most languages' advice is to avoid it,
+*`goto`* jumps to a label in the same function. Most languages' advice is to avoid it,
 and in C that advice has one famous exception, the one the Linux kernel's style guide
-calls out by name: **centralized exiting**. Initialize every resource to a state that is
+calls out by name: *centralized exiting*. Initialize every resource to a state that is
 safe to release (a null pointer), do the work, and on any failure set the error and jump to
 one cleanup block at the bottom that releases whatever is non-null:
 
@@ -148,7 +148,7 @@ Three details carry the whole pattern. Every resource starts as `nullptr`, so th
 cleanup block never has to know how far the function got. `cfg_free(NULL)` is a no-op,
 exactly as `free(NULL)` is, so one call covers "never allocated", "half built" and
 "fully built". And on success, `c = nullptr` after handing the pointer to `*out`
-cancels the cleanup for the one thing that must survive. This is **ownership transfer**:
+cancels the cleanup for the one thing that must survive. This is *ownership transfer*:
 the line that moves a resource out is the line that forgets it.
 
 Run it on four inputs under valgrind, each one a different path through the function:
@@ -173,22 +173,22 @@ overwrite it.
 
 A few rules keep this working at scale:
 
-- **Use a label per function, not a ladder, unless acquisition is strictly ordered.** The
+- *Use a label per function, not a ladder, unless acquisition is strictly ordered.* The
   null-initialized single label above is simpler than `err_close_file:` / `err_free_c:`
   cascades and cannot be gotten out of order.
-- **Declare resources before the first `goto`.** A jump that skips a later declaration
+- *Declare resources before the first `goto`.* A jump that skips a later declaration
   skips its initializer, and the cleanup block would then read an indeterminate pointer.
   Declare everything at the top, as above.
-- **Save `errno` if you need it.** If cleanup calls `fclose` and you still want the
+- *Save `errno` if you need it.* If cleanup calls `fclose` and you still want the
   original reason, copy `errno` into a local before the label.
-- **Propagate, do not translate, without need.** A function that calls another
+- *Propagate, do not translate, without need.* A function that calls another
   error-returning function usually returns its code unchanged. A tiny macro keeps that
   uniform: `#define TRY(e) do { err = (e); if (err) goto done; } while (0)`.
 
 ## Make the error impossible to ignore
 
 The oldest C bug is not checking the return value. C23 gives you a standard attribute
-for it: **`[[nodiscard]]`** on a function makes ignoring its result a warning. The
+for it: *`[[nodiscard]]`* on a function makes ignoring its result a warning. The
 prototype above carries it, so this caller is flagged. GCC:
 
 ```console
@@ -223,7 +223,7 @@ options:
   - text: "Call exit(1) so that failures are never ignored"
     why: "A library that exits takes the decision away from the program that linked it."
   - text: "Return the result and ignore failures, since callers rarely hit them"
-    why: "Failures are rare in tests and routine in production; that is what makes them dangerous."
+    why: "Failures are rare in tests and routine in production, and that is what makes them dangerous."
 explain: "A returned status with out-parameters is the one style that carries the reason, survives intervening calls, and can be enforced with nodiscard."
 ```
 
@@ -237,7 +237,7 @@ options:
   - text: "CFG_ERR_RANGE, `*out` points at the half-built struct, and nothing leaks"
     why: "*out is only assigned on the success path, after the range check passes."
   - text: "CFG_OK, because fscanf read both fields"
-    why: "Reading the fields is not the same as validating them; the range check fails the call."
+    why: "Reading the fields is not the same as validating them. The range check fails the call."
   - text: "CFG_ERR_RANGE, and the struct and its name leak, as in the early-return version"
     why: "That is the early-return version. Here every failure jumps to done, which frees what is non-null."
 explain: "All failures take the same exit. `*out` is set to null on entry and only assigned at the very end, and the cleanup block frees the partly built struct."

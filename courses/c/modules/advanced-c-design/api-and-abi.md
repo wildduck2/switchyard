@@ -33,16 +33,16 @@ keeping a promise lives in how you write the header. This lesson is that discipl
 
 ## Two contracts, not one
 
-The **API** (application programming interface) is the contract at the source level: the
-names, types and meanings a programmer writes against. Break it and callers get a compile
-error, which is loud and fixable. The **ABI** (application binary interface) is the
-contract at the machine level: the sizes, field offsets, argument registers, symbol
+The *API*, the application programming interface, is the contract at the source level,
+the names, types and meanings a programmer writes against. Break it and callers get a
+compile error, which is loud and fixable. The *ABI*, the application binary interface, is
+the contract at the machine level, the sizes, field offsets, argument registers, symbol
 names and calling convention that an already compiled program has baked in. Break it and
 nothing tells anyone. The old binary keeps running against the new library, reading bytes
 where it expects different data.
 
-Because C compiles a struct to fixed byte offsets, **a struct's layout is part of the
-ABI**. A caller that does `rs[i].width` has compiled in "the width is 4 bytes after the
+Because C compiles a struct to fixed byte offsets, *a struct's layout is part of the
+ABI*. A caller that does `rs[i].width` has compiled in "the width is 4 bytes after the
 start of the element, and elements are 8 bytes apart". The library must agree, forever,
 or until you bump a major version and make everyone rebuild.
 
@@ -96,9 +96,9 @@ these edits change the ABI:
 - Changing the meaning of a constant or enum value a caller has compiled in.
 - Removing or renaming an exported function.
 
-These are safe: adding a **new function**, adding a new enum value at the *end* (callers
-never saw it), and changing anything the header does not expose. That last point is the
-whole strategy: the less a header exposes, the less is frozen. The next lesson takes it to
+These are safe: adding a *new function*, adding a new enum value at the end, which callers
+never saw, and changing anything the header does not expose. That last point is the whole
+strategy, since the less a header exposes, the less is frozen. The next lesson takes it to
 its end, with types the caller cannot see into at all.
 
 ## A struct that is allowed to grow
@@ -150,7 +150,7 @@ defaults:   timeout=5000 retries=3
 
 `old` never heard of `retries`. Its struct is 8 bytes, its `size` field says so, and the
 library never reads past it. `new` sets `retries = 7` and
-gets 7; leave it at 0 and you get the default, 3. Check the numbers:
+gets 7, and leaving it at 0 gives the default, 3. Check the numbers:
 
 ```console
 $ gcc -std=c23 -Iv2 l.c -o l2 && ./l2
@@ -167,20 +167,20 @@ land in the padding and `sizeof` would not change, which would defeat the check.
 
 Three more habits keep a library honest:
 
-- **Prefix everything.** Every exported name starts with the library's prefix (`conn_`),
+- *Prefix everything.* Every exported name starts with the library's prefix, `conn_`,
   because C has one global namespace and a collision between two libraries is a link
   error, or worse, a silent override.
-- **Export on purpose.** Compile with `-fvisibility=hidden` and mark the public functions
+- *Export on purpose.* Compile with `-fvisibility=hidden` and mark the public functions
   with an attribute, so nothing becomes ABI by accident. Check what a library exports
-  with `nm -D --defined-only`:
+  with `nm -D --defined-only`, which reads the shared object on any host:
 
 ```console
 $ nm -D --defined-only v2/libconn.so | grep conn_
-000000000000112b T conn_retries
-00000000000010f9 T conn_timeout
+00000000000005c8 T conn_retries
+0000000000000588 T conn_timeout
 ```
 
-- **Version it.** Put a major version in the library's **soname** (`libconn.so.2`) so the
+- *Version it.* Put a major version in the library's *soname*, `libconn.so.2`, so the
   loader refuses to bind a program to an incompatible major, and expose
   `conn_version()` and a `CONN_VERSION` macro so a program can notice a header and
   library that have drifted apart.
@@ -224,7 +224,7 @@ id: grow-the-options
 title: Add retries to pktio_opts
 goal: |
   In `~/lab/advanced-c-design/pktio`, the library's options struct has `size` and
-  `timeout_ms`. Version 2 must add `int retries;` at the **end** of the struct, and
+  `timeout_ms`. Version 2 must add `int retries;` at the end of the struct, and
   `pktio_retries` must:
 
   - return the caller's `retries` when the caller's `size` reaches past that field and the
