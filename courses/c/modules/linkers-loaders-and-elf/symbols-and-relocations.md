@@ -1,7 +1,7 @@
 ---
 id: symbols-and-relocations
 title: Symbols and relocations
-summary: "A symbol is a name with an address; a relocation is a hole the linker patches once the address is known. Read both with nm and readelf -r, and watch an undefined symbol become a resolved one after the link."
+summary: "A symbol is a name with an address, and a relocation is a hole the linker patches once the address is known. Read both with nm and readelf -r, and watch an undefined symbol become a resolved one after the link."
 minutes: 16
 objectives:
   - Read a symbol table with nm and tell a defined symbol from an undefined one
@@ -22,14 +22,15 @@ resources:
 ---
 
 When you split a program across files, one file calls a function another defines. The
-compiler translating the first file does not know where that function will end up: it
-is in another object, not yet placed. So the compiler leaves two things behind for the
-linker. A **symbol** is a name paired with an address, recorded in a table; a
-**relocation** is a note that says "patch the bytes at this spot once you know the
-address of that symbol." Linking is, mostly, resolving symbols and applying
-relocations. This lesson makes both visible.
+compiler translating the first file does not know where that function will end up,
+because it is in another object, not yet placed. So the compiler leaves two things
+behind for the linker. A *symbol* is a name paired with an address, recorded in a
+table. A *relocation* is a note that says "patch the bytes at this spot once you know
+the address of that symbol". Linking is, mostly, resolving symbols and applying
+relocations. This lesson makes both visible, on an x86-64 build as in the rest of the
+module.
 
-A packet checksum, split in two:
+A packet checksum, split in two files:
 
 ```c
 /* main.c */
@@ -69,17 +70,17 @@ $ nm main.o
                  U printf
 ```
 
-The letter is the symbol's kind, and it is the whole story:
+The letter is the symbol's kind:
 
-- **`T`** (text) means defined here, in code. `main` is defined in `main.o`, at offset
+- `T`, for text, means defined here, in code. `main` is defined in `main.o`, at offset
   0 of its `.text`.
-- **`D`** (data) means defined here, in initialized data. `packet` sits in `.data`.
-- **`U`** means **undefined**: used here, defined elsewhere. `checksum` and `printf`
-  have no address in `main.o`, only a name and the promise that someone provides them.
-  A lowercase letter would mean a local symbol; these are uppercase, so they are
+- `D`, for data, means defined here, in initialized data. `packet` sits in `.data`.
+- `U` means undefined, used here and defined elsewhere. `checksum` and `printf` have
+  no address in `main.o`, only a name and the promise that someone provides them.
+  A lowercase letter would mean a local symbol. These are uppercase, so they are
   global and visible to the linker.
 
-`sum.o` is the other half of the bargain: it defines what `main.o` is missing.
+`sum.o` is the other half of the bargain. It defines what `main.o` is missing:
 
 ```console
 $ nm sum.o
@@ -90,7 +91,7 @@ $ nm sum.o
 
 Where `main` calls `checksum`, the compiler had to emit a `call` instruction, but it
 could not fill in the target address. It emitted a placeholder and a relocation
-pointing at it. `readelf -r` lists them:
+pointing at it. `readelf -r` lists them, one table per section that needs patching:
 
 ```console
 $ readelf -r main.o
@@ -101,19 +102,27 @@ Relocation section '.rela.text' at offset 0x1f8 contains 4 entries:
 000000000018  000600000004 R_X86_64_PLT32    0000000000000000 checksum - 4
 000000000021  000300000002 R_X86_64_PC32     0000000000000000 .rodata - 4
 000000000030  000700000004 R_X86_64_PLT32    0000000000000000 printf - 4
+
+Relocation section '.rela.eh_frame' at offset 0x258 contains 1 entry:
+  Offset          Info           Type           Sym. Value    Sym. Name + Addend
+000000000020  000200000002 R_X86_64_PC32     0000000000000000 .text + 0
 ```
 
-Four holes in `main`'s code, each naming the symbol that fills it:
+The first table, `.rela.text`, lists four holes in `main`'s code, each naming the
+symbol that fills it:
 
-- `checksum` and `printf` are the two calls. Their type is `R_X86_64_PLT32`: a
-  32-bit, PC-relative patch at a call site (the `PLT` part matters once a call crosses
-  into a shared library, which is the next few lessons).
-- `packet` is `R_X86_64_PC32`: the address of the array, written PC-relative so the
-  code works wherever it is loaded (the point of a PIE).
+- `checksum` and `printf` are the two calls. Their type is `R_X86_64_PLT32`, a 32-bit,
+  PC-relative patch at a call site. The `PLT` part matters once a call crosses into a
+  shared library, which the next few lessons cover.
+- `packet` is `R_X86_64_PC32`, the address of the array, written PC-relative so the
+  code works wherever it is loaded, which is the point of a PIE.
 - `.rodata - 4` is the format string `"checksum: %u\n"`, referred to by its section
-  rather than a name.
+  instead of a name.
 
-The `Offset` is where in `.text` the hole is; `- 4` is the addend, the correction for
+The second table patches `.eh_frame`, the unwinding information debuggers and C++
+exceptions use, so it can point at the code in `.text`. On an Arm build the same holes
+exist with Arm's relocation types, such as `R_AARCH64_CALL26` for a call. The `Offset`
+is where in `.text` the hole is, and `- 4` is the addend, the correction for
 PC-relative addressing. The linker computes each target, subtracts the right amount,
 and writes 4 bytes into the gap. After that the code is complete.
 
@@ -138,7 +147,7 @@ $ nm app | grep -E ' (checksum|main|packet)$'
 0000000000004010 D packet
 ```
 
-Every symbol now has a real address, and there are no `U` lines for our names. Leave
+Every symbol now has a real address, and there are no `U` lines for these names. Leave
 `sum.o` off the link and the linker has nothing to resolve `checksum` with. This is
 the error you have hit before, now readable:
 
@@ -149,8 +158,10 @@ main.c:(.text+0x18): undefined reference to `checksum'
 collect2: error: ld returned 1 exit status
 ```
 
-`main.c:(.text+0x18)` is exactly the relocation at `Offset 0x18` you just saw: the
-linker reached that hole, looked for `checksum`, found no definition, and stopped.
+`main.c:(.text+0x18)` is exactly the relocation at `Offset 0x18` you just saw. The
+linker reached that hole, looked for `checksum`, found no definition, and stopped. The
+linker's name, `x86_64-linux-gnu-ld.bfd`, is the x86-64 build's, and an Arm build names
+its own.
 Clang's driver wraps the same linker, so the linker's line is identical and only the
 last line differs:
 
@@ -165,16 +176,16 @@ clang: error: linker command failed with exit code 1 (use -v to see invocation)
 id: nm-letters
 question: "`nm main.o` prints `U checksum` and `T main`. What do `U` and `T` mean?"
 options:
-  - text: "`U` is undefined (used here, defined elsewhere); `T` is defined here in the text (code) section."
+  - text: "`U` is undefined, used here and defined elsewhere, and `T` is defined here in the text, or code, section."
     correct: true
-    why: An undefined symbol is a promise the linker must keep from another object; a `T` symbol is a definition.
+    why: An undefined symbol is a promise the linker must keep from another object, and a `T` symbol is a definition.
   - text: "`U` means unsigned and `T` means a typedef."
     why: "`nm` reports linkage, not C types. The letters are symbol kinds."
-  - text: "`U` is a local symbol; `T` is a global one."
-    why: Case marks local vs global (lowercase is local). `U` and `T` are both shown uppercase here.
+  - text: "`U` is a local symbol, and `T` is a global one."
+    why: Case marks local against global, with lowercase local. `U` and `T` are both shown uppercase here.
   - text: "`U` means unused and the linker will drop it."
-    why: "`U` is undefined, the opposite of unused: it is referenced but not defined here."
-explain: "`U` symbols are what the linker must resolve; `T`/`D` symbols are what it resolves them with. An unresolved `U` is the undefined-reference error."
+    why: "`U` is undefined, the opposite of unused. It is referenced but not defined here."
+explain: "`U` symbols are what the linker must resolve, and `T` and `D` symbols are what it resolves them with. An unresolved `U` is the undefined-reference error."
 ```
 
 ```quiz
@@ -183,14 +194,14 @@ question: "You compile `main.c` and `sum.c` to objects, then run `gcc main.o -o 
 options:
   - text: It is the offset of the relocation for the `checksum` call, the hole the linker could not fill because no object defined the symbol.
     correct: true
-    why: "`readelf -r main.o` lists that relocation at `Offset 0x18`; the linker names it when resolution fails."
+    why: "`readelf -r main.o` lists that relocation at `Offset 0x18`, and the linker names it when resolution fails."
   - text: It is the line number in `main.c` where `checksum` is called.
-    why: It is a byte offset into `.text`, not a line number; the `main.c:(...)` form shows both the file and the offset.
+    why: It is a byte offset into `.text`, not a line number, and the `main.c:(...)` form shows both the file and the offset.
   - text: It is the address `checksum` would have had if it were defined.
-    why: "`checksum` has no address here; that is the problem. `0x18` is where it is *used*."
+    why: "`checksum` has no address here, which is the problem. `0x18` is where it is used."
   - text: It is a random value that changes every build.
     why: The offset is fixed by the code layout in `main.o` and is stable across builds.
-explain: "The message points at the relocation: `main.o` has a hole at `.text+0x18` naming `checksum`, and with no definition supplied the linker cannot patch it."
+explain: "The message points at the relocation. `main.o` has a hole at `.text+0x18` naming `checksum`, and with no definition supplied the linker cannot patch it."
 ```
 
 ## Resolve a symbol by hand
@@ -208,12 +219,12 @@ goal: |
   ```
 
   returning the sum of the `n` bytes, so the program prints `checksum: 77`. One check
-  runs it; the other confirms `checksum` is a defined `T` symbol in the linked binary,
-  not an undefined `U`.
+  runs it, and the other confirms `checksum` is a defined `T` symbol in the linked
+  binary, not an undefined `U`.
 hints:
-  - "`main.c` declares `checksum` with `extern`; match that signature exactly."
+  - "`main.c` declares `checksum` with `extern`, so match that signature exactly."
   - "The sum of `0x08 + 0x00 + 0x1a + 0x2b` is 77."
-  - "`cy-build .` links every `.c` in the folder; add `sum.c` and it is picked up."
+  - "`cy-build .` links every `.c` in the folder, so add `sum.c` and it is picked up."
 folder: /home/learner/lab/linkers-loaders-and-elf/symbols
 setup: |
   mkdir -p /home/learner/lab/linkers-loaders-and-elf/symbols
@@ -256,8 +267,8 @@ solution: |
 
 ````mistakes
 When a program grows, the undefined-reference error usually means the opposite of what
-it looks like. It is not that the function is wrong; it is that the object or library
-defining it was left off the link:
+it looks like. The function is not wrong. The object or library defining it was left off
+the link:
 
 ```console
 $ gcc main.o -o app2
@@ -266,8 +277,8 @@ main.c:(.text+0x18): undefined reference to `checksum'
 collect2: error: ld returned 1 exit status
 ```
 
-Read it as a question the linker is asking: "who defines `checksum`?" Run `nm` on each
-object to find the `T` that answers it, and make sure that object (or its library) is
-on the command line. A declaration in a header is only a promise; the definition has
-to be compiled and linked in, or the hole stays open.
+Read it as a question the linker is asking, "who defines `checksum`?". Run `nm` on each
+object to find the `T` that answers it, and make sure that object, or its library, is on
+the command line. A declaration in a header is only a promise. The definition has to be
+compiled and linked in, or the hole stays open.
 ````
