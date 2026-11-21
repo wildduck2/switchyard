@@ -1,33 +1,33 @@
 ---
 id: consuming-iterables
 title: "Consuming iterables"
-summary: "You have built iterables; now drive them. Every consumer in JavaScript that walks a sequence (`for...of`, the spread `...`, array destructuring, `Array.from`, and spreading into a function call) speaks the same iterable protocol, so all of them work on your generators and classes exactly as they do on arrays. This lesson uses each against a `Set` and a generator, draws the sharp line between `for...of` (values of an iterable) and `for...in` (keys of an object), and settles when to reach for which."
+summary: "You have built iterables, and this lesson drives them. Every JavaScript consumer that walks a sequence uses the same iterable protocol. That covers `for...of`, the spread `...`, array destructuring, `Array.from` and spreading into a function call, so all of them work on your generators and classes as they do on arrays. This lesson uses each one on a `Set` and a generator. It draws the line between `for...of`, which walks the values of an iterable, and `for...in`, which walks the keys of an object, and says when to use each."
 minutes: 25
 objectives:
   - "Walk any iterable with `for...of`"
   - "Spread an iterable into an array and into a function call"
   - "Pull values positionally with array destructuring, including a rest element"
   - "Collect an iterable with `Array.from`, with and without a map function"
-  - "Tell `for...of` (iterable values) from `for...in` (object keys)"
+  - "Tell `for...of`, which walks iterable values, from `for...in`, which walks object keys"
 sources:
   - title: "MDN: for...of"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...of
-  - title: "MDN: Spread syntax"
+  - title: "MDN: Spread Syntax"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax
 resources:
-  - title: "MDN: Destructuring assignment"
-    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring_assignment
+  - title: "MDN: Destructuring"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring
     kind: docs
-    note: "Array destructuring drives an iterator too, the `[a, b, ...rest]` form in this lesson. The reference for the positional-pull syntax."
+    note: "The reference for destructuring, including the `[a, b, ...rest]` array form in this lesson. Array destructuring drives an iterator, so it works on any iterable, not only arrays."
   - title: "MDN: Array.from()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/from
     kind: reference
-    note: "Turns any iterable (or array-like) into a real array, with an optional map function. The eager counterpart to spread."
+    note: "The static method that creates a new, shallow-copied array from an iterable or array-like object. Its optional second argument is a map function that runs on each value as the array is built."
 ---
 
 ## One protocol, many consumers
 
-The payoff of the iterable protocol is that you learn the consumers once and they work on everything. `for...of`, spread, destructuring and `Array.from` all do the same thing under the hood (call `[Symbol.iterator]()` and pull `next()` until `done`), so a generator, a `Set`, a `Map`, a string and an array are all equally valid inputs. Here are three consumers against one `Set`:
+The gain from the iterable protocol is that you learn the consumers once and they work on everything. `for...of`, spread, destructuring and `Array.from` all do the same thing behind the scenes. They call `[Symbol.iterator]()` and pull with `next()` until `done`, so a generator, a `Set`, a `Map`, a string and an array are all valid inputs. Here are three consumers on one `Set`:
 
 ```console runnable
 $ mkdir -p ~/lab/iterators-and-generators
@@ -54,11 +54,11 @@ $ node consume.ts
 3
 ```
 
-`for...of` walked the `Set`'s values (duplicates already dropped, insertion order kept). The spread `[...unique]` collected those same values into a real array. And `Math.max(...unique)` spread the `Set` straight into a function call: `Math.max` received `3, 1, 2` as separate arguments and returned `3`. None of these is array-specific; they ask only for the iterable protocol, which the `Set` has.
+`for...of` walked the values of the `Set` and printed `3`, `1` and `2`. The `Set` had already dropped the second `3`, and it keeps values in the order they were first added. The spread `[...unique]` collected the same values into a real array. Then `Math.max(...unique)` spread the `Set` straight into a function call, so `Math.max` received `3`, `1` and `2` as separate arguments and returned `3`. None of these needs an array. They ask only for the iterable protocol, which the `Set` has.
 
 ## Destructuring pulls positionally
 
-Array destructuring is a consumer too. `const [a, b] = iterable` calls the iterator and takes the first values in order, and a rest element `...rest` collects everything left into an array. It works on any iterable, including a single-use generator:
+Array destructuring is a consumer too. `const [a, b] = iterable` calls the iterator and takes the first values in order, and a rest element `...rest` collects everything left into an array. It works on any iterable, including a generator that can be used only once:
 
 ```console runnable
 $ cat > destructure.ts <<'EOF'
@@ -80,11 +80,11 @@ a b
 10 [ 20, 30, 40 ]
 ```
 
-`const [first, second] = three()` drove the generator exactly twice: `first` is `"a"`, `second` is `"b"`, and the third value was never pulled. The `[head, ...rest]` form took `10` as `head` and gathered `20, 30, 40` into `rest`. Destructuring is how you grab the front of a sequence by position without a loop.
+`const [first, second] = three()` drove the generator exactly twice, so `first` is `"a"`, `second` is `"b"` and the third value was never pulled. The first line prints `a b`. The `[head, ...rest]` form took `10` as `head` and gathered `20`, `30` and `40` into `rest`, so the second line prints `10` and then the array. Destructuring takes values from the front of a sequence by position, without a loop.
 
-## Array.from, the eager collector
+## `Array.from` collects and maps
 
-Spread and `Array.from` both turn an iterable into an array; `Array.from` adds a second trick, an optional map function applied as it collects, so you skip a separate `.map()`:
+Spread and `Array.from` both turn an iterable into an array. `Array.from` also takes an optional map function that it applies while it collects, so you can skip a separate `.map()`:
 
 ```console runnable
 $ cat > arrayfrom.ts <<'EOF'
@@ -100,23 +100,23 @@ $ node arrayfrom.ts
 [ 'h', 'i' ]
 ```
 
-`Array.from(set)` is the same result as `[...set]`. `Array.from(set, (n) => n * 10)` mapped each value while building the array: `[ 10, 20, 30 ]` in one pass. And `Array.from("hi")` split a string into its characters, because a string is iterable. Use `Array.from` with a map function when you would otherwise spread and immediately `.map`; use spread when you just want the values.
+`Array.from(set)` gives the same result as `[...set]`. `Array.from(set, (n) => n * 10)` mapped each value while building the array, so it produced `[ 10, 20, 30 ]` in one pass. `Array.from("hi")` split a string into its characters, because a string is iterable. Use `Array.from` with a map function when you would otherwise spread and then call `.map`, and use spread when you want only the values.
 
 ```quiz
 id: ci-spread-call
-question: "`Math.max(...mySet)` where `mySet` is a `Set<number>`. Why does this work?"
+question: "`Math.max(...mySet)`, where `mySet` is a `Set<number>`. Why does this work?"
 options:
-  - text: "Spread drives the Set's iterator and passes its values as separate arguments to `Math.max`"
+  - text: "Spread drives the iterator of the `Set` and passes its values to `Math.max` as separate arguments"
     correct: true
-  - "`Math.max` has special support for Sets"
-  - "A Set is secretly an array"
-  - "It does not work: `Math.max` needs an array"
-explain: "Spread in a function call works on any iterable, not just arrays. It pulls the Set's values and passes them as individual arguments. `Math.max` then compares them normally."
+  - "`Math.max` has special support for sets, because sets often hold numbers"
+  - "A `Set` is an array underneath, because it stores its values in order"
+  - "It does not work, because `Math.max` needs an array"
+explain: "Spread in a function call works on any iterable, not only arrays. It pulls the values of the `Set` and passes them as separate arguments, and `Math.max` compares them as usual."
 ```
 
-## for...of versus for...in
+## `for...of` and `for...in`
 
-The two loops look alike and do opposite things. `for...of` walks the **values** of an iterable. `for...in` walks the **keys** of an object, and over an array that means the string indices, not the elements:
+The two loops look alike and do different things. `for...of` walks the values of an iterable. `for...in` walks the keys of an object, and for an array that means the indexes as strings, not the elements:
 
 ```console runnable
 $ cat > loops.ts <<'EOF'
@@ -140,25 +140,25 @@ b
 c
 ```
 
-`for...in` printed `0`, `1`, `2`: the array's property keys, as strings. `for...of` printed `a`, `b`, `c`, the values. `for...in` is for enumerating an object's own (and inherited) keys and should almost never touch an array; `for...of` is the one you want for a sequence. If you catch yourself writing `for (const i in arr) { arr[i] }`, switch to `for (const x of arr)`.
+`for...in` printed `0`, `1` and `2`, the property keys of the array as strings. `for...of` printed `a`, `b` and `c`, the values. `for...in` lists the enumerable keys of an object, including inherited ones, and it is almost never the right loop for an array. `for...of` is the loop for a sequence. If you find yourself writing `for (const i in arr) { arr[i] }`, switch to `for (const x of arr)`.
 
 ```quiz
 id: ci-forin-forof
 question: "What does `for (const x in ['a', 'b'])` bind `x` to on each pass?"
 options:
-  - text: '`"0"` then `"1"`: the array''s index keys, as strings'
+  - text: '`"0"` and then `"1"`, because `for...in` walks the index keys of the array as strings'
     correct: true
-  - '`"a"` then `"b"`: the values'
-  - "`0` then `1`: the indexes as numbers"
-  - "It throws, because `for...in` needs an object"
-explain: "`for...in` enumerates an object's keys; an array's keys are its indexes, yielded as strings `\"0\"`, `\"1\"`. To get the values `\"a\"`, `\"b\"`, use `for...of`. Mixing them up is a classic array bug."
+  - '`"a"` and then `"b"`, because `for...in` walks the values'
+  - "`0` and then `1`, because array indexes are numbers"
+  - "Nothing, because `for...in` throws on an array"
+explain: "`for...in` lists the keys of an object, and the keys of an array are its indexes as the strings `\"0\"` and `\"1\"`. To get the values `\"a\"` and `\"b\"`, use `for...of`. Mixing the two up is a common bug with arrays."
 ```
 
 ```mistakes
-- **Using `for...in` to loop array values.** It yields string index keys and any enumerable inherited properties, not the elements. Use `for...of` for values.
-- **Spreading or `Array.from`-ing an infinite generator.** Both are eager. They pull to `done`. On an endless sequence they never return. Bound it first.
-- **Destructuring more values than a generator yields.** `const [a, b, c] = twoValueGen()` leaves `c` as `undefined`; the generator simply ran out. Match the count, or use a rest element.
-- **Reaching for `.map`/`.filter` on a raw iterable.** A generator or `Set` has no array methods. Collect it first (`[...it]` or `Array.from(it)`), then use array methods, or map inline with `Array.from(it, fn)`.
+- **Using `for...in` to loop over array values.** It gives the indexes as string keys, plus any enumerable inherited properties, not the elements. Use `for...of` for values.
+- **Spreading an infinite generator or passing it to `Array.from`.** Both are eager and pull until `done`, so on an endless sequence they never return. Limit the sequence first.
+- **Destructuring more values than a generator yields.** `const [a, b, c] = twoValueGen()` leaves `c` as `undefined`, because the generator ran out. Match the count, or use a rest element.
+- **Expecting array methods on an iterable that is not an array.** A `Set` has no `.map`, so `set.map(f)` is error `TS2339`. A generator has `map` and `filter` iterator helpers, but they return another iterator, not an array, so `console.log(gen.map(f))` prints `Object [Iterator Helper] {}`. Collect the values with `[...it]`, `Array.from(it)` or `.toArray()`, or map while collecting with `Array.from(it, fn)`.
 ```
 
 ## Practice
@@ -167,14 +167,19 @@ explain: "`for...in` enumerates an object's keys; an array's keys are its indexe
 id: ci-first-rest
 title: Split an iterable into head and rest
 goal: |
-  Work in `~/lab/iterators-and-generators`. Write `split.ts` with a generator `function* ids()` that yields `1, 2, 3, 4`. Destructure it into a `first` value and a `rest` array with `const [first, ...rest] = ids()`, then print `first` and `rest` on separate lines.
+  Work in `~/lab/iterators-and-generators`. Write `split.ts` with two parts:
 
-  The output must be exactly:
+  - A generator `function* ids()` that yields `1`, `2`, `3` and `4`.
+  - The destructuring `const [first, ...rest] = ids()`, and two `console.log` calls that print `first` and then `rest`.
+
+  The output of `node split.ts` must be exactly:
 
   ```
   1
   [ 2, 3, 4 ]
   ```
+
+  A second check looks for `...rest` in `split.ts`.
 setup: |
   mkdir -p /home/learner/lab/iterators-and-generators
 hints:
@@ -182,7 +187,7 @@ hints:
   - 'Use `const [first, ...rest] = ids()`.'
   - 'Print `first` and `rest` with two `console.log` calls.'
 checks:
-  - name: It splits head from the rest
+  - name: It splits the first value from the rest
     run: cd /home/learner/lab/iterators-and-generators && node split.ts
     expect: |
       1
@@ -211,21 +216,26 @@ solution: |
 id: ci-array-from-map
 title: Dedupe and transform in one pass
 goal: |
-  Still in `~/lab/iterators-and-generators`, write `doubles.ts` that takes `[1, 2, 2, 3, 3, 3]`, removes duplicates with a `Set`, and uses `Array.from` with a map function to double each unique value, all in one `Array.from` call. Print the result.
+  Work in `~/lab/iterators-and-generators`. Write `doubles.ts` with two parts:
 
-  The output must be exactly:
+  - The array `const nums = [1, 2, 2, 3, 3, 3]`.
+  - One `Array.from` call that takes `new Set(nums)` to remove the duplicates and a map function that doubles each unique value, and a `console.log` that prints the result.
+
+  The output of `node doubles.ts` must be exactly:
 
   ```
   [ 2, 4, 6 ]
   ```
+
+  A second check looks for `Array.from` in `doubles.ts`.
 setup: |
   mkdir -p /home/learner/lab/iterators-and-generators
 hints:
-  - 'Wrap the array in `new Set(...)` to dedupe.'
-  - 'Pass the Set and a map function to `Array.from`: `Array.from(new Set(nums), (n) => n * 2)`.'
-  - 'The map function runs as the array is built: no separate `.map` needed.'
+  - 'Wrap the array in `new Set(...)` to remove the duplicates.'
+  - 'Pass the set and a map function to `Array.from`, as in `Array.from(new Set(nums), (n) => n * 2)`.'
+  - 'The map function runs as the array is built, so no separate `.map` is needed.'
 checks:
-  - name: It dedupes then doubles
+  - name: It removes duplicates and then doubles
     run: cd /home/learner/lab/iterators-and-generators && node doubles.ts
     expect: "[ 2, 4, 6 ]"
   - name: It uses Array.from with a map function

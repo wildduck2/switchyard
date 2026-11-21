@@ -1,11 +1,11 @@
 ---
 id: exhaustiveness-with-never
 title: Exhaustiveness with never
-summary: "When you `switch` over every case of a union, you want the compiler to tell you the day someone adds a new case and forgets to handle it. The trick is the bottom type `never`: in the `default` branch, assign the switched value to a variable typed `never`. If every case is handled, the value that reaches `default` has type `never` and the assignment compiles; the moment an unhandled case exists, that value is a real type, `never` rejects it, and you get a compile error at exactly the spot that needs a new branch. This lesson builds that pattern and watches it catch a missing case."
+summary: "When you `switch` over every member of a union, you want the compiler to tell you when someone adds a new member and forgets to handle it. The bottom type `never` does that. In the `default` branch, assign the switched value to a variable typed `never`. If every case is handled, the value that reaches `default` has type `never` and the assignment compiles. If a case is missing, the value has a real type, `never` rejects it, and the compile error points at the spot that needs a new branch. This lesson builds that pattern and watches it catch a missing case."
 minutes: 20
 objectives:
   - "Explain why the value reaching `default` has type `never` when every case is handled"
-  - "Add an exhaustiveness check by assigning the fallthrough value to `never`"
+  - "Add an exhaustiveness check by assigning the leftover value to `never`"
   - "Read the compile error a new, unhandled case produces"
   - "Prefer a compile-time exhaustiveness check over a silent `default`"
 sources:
@@ -19,7 +19,7 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The chapter this pattern lives in, from `typeof` guards through discriminated unions to the `never` trick. The full context for why a switch over a tagged union narrows to `never` at the end."
+    note: "The chapter this pattern comes from, which runs from `typeof` guards through discriminated unions to the `never` check. It explains why a switch over a tagged union narrows to `never` at the end."
   - title: "MDN: switch"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch
     kind: reference
@@ -28,7 +28,7 @@ resources:
 
 ## Why never shows up in default
 
-Take a union where each member carries a `kind` tag, a **discriminated union**. A `switch` on `shape.kind` narrows `shape` in each case: inside `case "circle"`, `shape` is the circle member. As you handle cases, you remove possibilities. Handle every one, and by the time control reaches `default`, there is nothing left. The type of `shape` there is `never`, the type with no values:
+Take a union where each member carries a `kind` tag. That is a *discriminated union*. A `switch` on `shape.kind` narrows `shape` in each case, so inside `case "circle"`, `shape` is the circle member. Each case you handle removes a possibility. Handle every one, and by the time control reaches `default`, nothing is left. The type of `shape` there is `never`, the type with no values:
 
 ```console runnable
 $ mkdir -p ~/lab/control-flow/exhaustive
@@ -63,7 +63,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc --noEmit` is silent and exits `0`: the file type-checks. The key line is `const _exhaustive: never = shape` in `default`. Because `"circle"` and `"square"` are both handled, `shape` cannot be anything there (its type is `never`) and `never` *is* assignable to `never`, so the assignment compiles. Run it and the real areas come out:
+`tsc --noEmit` prints nothing and exits `0`, so the file type-checks. The key line is `const _exhaustive: never = shape` in `default`. Because `"circle"` and `"square"` are both handled, `shape` cannot be anything there. Its type is `never`, and `never` is assignable to `never`, so the assignment compiles. Run the file and the areas come out:
 
 ```console runnable
 $ node exhaustive.ts
@@ -71,11 +71,11 @@ $ node exhaustive.ts
 9
 ```
 
-A circle of radius `1` has area π, and a square of side `3` has area `9`. The exhaustiveness line adds no runtime behaviour worth noting: it exists for the compiler.
+A circle of radius `1` has area π, and a square of side `3` has area `9`. The exhaustiveness line does nothing at runtime here, because no value ever reaches that branch. It is there for the compiler.
 
 ## The check catches a missing case
 
-Now the payoff. Add a third shape to the union but *forget* to add its `case`. The value that reaches `default` is no longer impossible (it is the new member), so assigning it to `never` fails, and the compiler points at the exact line:
+Now add a third shape to the union, but forget to add its `case`. The value that reaches `default` is no longer impossible, because it can be the new member, so assigning it to `never` fails and the compiler points at the line:
 
 ```console runnable
 $ cat > exhaustive-broken.ts <<'EOF'
@@ -101,37 +101,37 @@ $ tsc --noEmit exhaustive-broken.ts
 exhaustive-broken.ts(13,13): error TS2322: Type '{ kind: "triangle"; base: number; height: number; }' is not assignable to type 'never'.
 ```
 
-`TS2322` is the compiler telling you the truth: the triangle case can reach `default`, so `shape` there is `{ kind: "triangle"; ... }`, and that is not assignable to `never`. The error message even names the member you forgot. The fix is to add `case "triangle":` with its own `return`; once every case is handled again, `shape` narrows back to `never` in `default` and the error clears. This is the whole point: a new variant turns into a *compile error* at the one place that needs attention, instead of a silent wrong answer at runtime. Without the `never` line, the missing case would slip through and `area` would fall off the end of the `switch`, returning `undefined`.
+The triangle can reach `default`, so `shape` there is `{ kind: "triangle"; ... }`, which is not assignable to `never`, hence `TS2322`. The error message names the member you forgot. The fix is to add `case "triangle":` with its own `return`. Once every case is handled again, `shape` narrows back to `never` in `default` and the error clears. So a new variant becomes a compile error at the one place that needs attention, instead of a wrong answer at runtime. Without the `never` line, what happens depends on the rest of the function. A `default` that returns a fallback such as `0` hides the missing case. With no `default` at all, this `area` is still caught, as `TS2366`, because its return type `number` rules out falling off the end of the function. Drop the return type too, and `area` is inferred to return `number | undefined`, so a triangle gets `undefined` at runtime. The `never` line catches the missing case in every version.
 
 ```quiz
 id: cf-ex-why
 question: "In a `switch` over a discriminated union where every case is handled, what is the type of the value in the `default` branch?"
 options:
-  - text: "`never`: all members have been narrowed away, so nothing can reach here"
+  - text: "`never`, because every member has been narrowed away and nothing is left"
     correct: true
-  - "The full union type"
-  - "`unknown`"
-  - "`undefined`"
-explain: "Each handled case removes a member. When all are handled, no member remains for `default`, so the value's type is `never`. Assigning it to a `never` variable then compiles, and stops compiling the moment an unhandled member exists."
+  - "The full union, because the default branch sees every value"
+  - "`unknown`, because the compiler cannot tell what is left"
+  - "`undefined`, because no case matched the value"
+explain: "Each handled case removes a member. When all are handled, no member remains for `default`, so the value's type is `never`. Assigning it to a `never` variable compiles, and it stops compiling as soon as a member goes unhandled."
 ```
 
 ```quiz
 id: cf-ex-error
 question: "You add a new member to the union but forget its `case`. What does the `const _exhaustive: never = shape` line do?"
 options:
-  - text: "Produces a compile error (TS2322) because the new member is not assignable to `never`"
+  - text: "A compile error, TS2322, because the new member is not assignable to `never`"
     correct: true
-  - "Silently passes; the check only runs at runtime"
-  - "Throws at runtime when the new case is hit"
-  - "Removes the new member from the union"
-explain: "The forgotten case can now reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to a `never` variable is TS2322, a compile-time nudge to add the missing branch."
+  - "Nothing, because the check runs only at runtime"
+  - "A runtime error, because the new case reaches the default branch"
+  - "It narrows the new member out of the union, so the case is skipped"
+explain: "The forgotten case can now reach `default`, so `shape` there is the new member, not `never`. Assigning a real type to a `never` variable is TS2322, and the compiler stops you until you add the missing branch."
 ```
 
 ```mistakes
 - **Relying on a plain `default` that returns a fallback.** It hides a missing case instead of flagging it. The `never` assignment turns the omission into a compile error.
-- **Putting logic the program needs in the `never` branch.** It should be unreachable at runtime; it is a compile-time guard, not a real code path.
-- **Forgetting the union is discriminated.** The check depends on a common literal tag (`kind`) the compiler can narrow on. Without a shared discriminant, `switch` cannot narrow each case.
-- **Widening the tag to `string`.** If `kind` is typed `string` rather than a union of literals, every case leaves `string` behind and the check never reaches `never`.
+- **Putting logic the program needs in the `never` branch.** It should be unreachable. It is a compile-time guard, so the most it should do at runtime is throw, for a value that got past the types, such as bad JSON.
+- **Switching on a union with no shared tag.** For a union of objects, the check needs a tag, such as `kind`, that every member declares as a different literal. Without one, a `switch` cannot narrow the object case by case.
+- **Widening the tag to `string`.** If `kind` is typed `string` instead of a literal in each member, every case leaves `string` behind and the check never reaches `never`.
 ```
 
 ## Practice
@@ -152,7 +152,7 @@ setup: |
   mkdir -p /home/learner/lab/control-flow/exhaustive
 hints:
   - 'The exhaustiveness line is `const _exhaustive: never = shape` in the `default` branch.'
-  - 'Circle area is `Math.PI * shape.r ** 2`; square area is `shape.side ** 2`.'
+  - 'Circle area is `Math.PI * shape.r ** 2`, and square area is `shape.side ** 2`.'
   - 'Each case `return`s, so no `break` is needed.'
 checks:
   - name: The function type-checks exhaustively

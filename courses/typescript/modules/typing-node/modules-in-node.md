@@ -1,41 +1,41 @@
 ---
 id: modules-in-node
 title: "Modules in Node"
-summary: "Node carries two module systems (the modern ES modules and the original CommonJS) and which one a file uses is decided by its extension or the nearest `package.json` `type` field, not by how you write the imports. This lesson pins the rule down with the unambiguous `.mts` and `.cts` extensions, shows the warning Node prints when a plain `.ts` leaves the choice open, explains the `node:` prefix that names a built-in module unmistakably, and contrasts the ESM `import.meta.url` with the CommonJS `__dirname`."
+summary: "Node has two module systems, the modern ES modules and the original CommonJS. Which one a file uses is decided by its extension or by the `type` field of the nearest `package.json`, not by how you write the imports. This lesson pins the rule down with the `.mts` and `.cts` extensions, which leave no doubt, and shows the warning that Node prints when a plain `.ts` leaves the choice open. It explains the `node:` prefix that marks a built-in module and contrasts the ESM `import.meta.url` with the CommonJS `__dirname`."
 minutes: 25
 objectives:
-  - "Name Node's two module systems and what decides which one a file uses"
+  - "Name the two module systems of Node and what decides which one a file uses"
   - "Use `.mts` for ESM and `.cts` for CommonJS without ambiguity"
   - "Set `\"type\": \"module\"` to make plain `.ts` files ES modules"
   - "Import built-in modules with the `node:` prefix"
-  - "Reach the current file's path with `import.meta.url` or `__dirname`"
+  - "Reach the path of the current file with `import.meta.url` or `__dirname`"
 sources:
-  - title: "Node.js: Determining module system"
+  - title: "Node.js: Determining Module System"
     url: https://nodejs.org/api/packages.html#determining-module-system
-  - title: "Node.js: ECMAScript modules"
+  - title: "Node.js: ECMAScript Modules"
     url: https://nodejs.org/api/esm.html
-  - title: "Node.js: Core modules and the node: prefix"
+  - title: "Node.js: Core Modules and the node: Prefix"
     url: https://nodejs.org/api/modules.html#core-modules
 resources:
-  - title: "TypeScript handbook: Modules reference"
+  - title: "TypeScript Handbook: Modules Reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: docs
-    note: "How the compiler models ESM and CommonJS, the `.mts`/`.cts` outputs, and interop between them. The compiler-side companion to Node's runtime rules."
+    note: "How the compiler models ESM and CommonJS, the `.mts` and `.cts` outputs and the interop between them. It is the compiler side of the runtime rules of Node."
   - title: "MDN: import.meta"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import.meta
     kind: reference
-    note: "The `import.meta` object available in ES modules, including `import.meta.url`. Not available in CommonJS, which has `__dirname` and `__filename` instead."
+    note: "The `import.meta` object that ES modules have, including `import.meta.url`. CommonJS does not have it and offers `__dirname` and `__filename` instead."
 ---
 
 ## Two module systems, one runtime
 
-Node predates ES modules. Its original system is **CommonJS**: `require()` to import, `module.exports` to export, run synchronously. When the language gained its own module system, **ES modules** (`import`/`export`, resolved asynchronously), Node adopted it alongside CommonJS rather than replacing it. Both still run today, and a single project can contain files of each. The thing to understand is not the syntax (you already know `import`/`export` from [[modules]]) but the rule Node uses to decide which system a given file is.
+Node is older than ES modules. Its original system is *CommonJS*, which imports with `require()`, exports with `module.exports` and loads synchronously. When the language gained its own module system, *ES modules*, with `import`, `export` and asynchronous loading, Node adopted it beside CommonJS rather than replacing it. Both still run today, and a single project can contain files of each. [[modules]] covers the `import` and `export` syntax. What matters here is the rule that Node uses to decide which system a given file is.
 
-That rule is about the *file*, not its contents. Writing `import` in a file does not make it an ES module; Node decides first, from the extension or configuration, and then expects the matching syntax.
+That rule is mostly about the file, not its contents. Node decides first from the extension or from the `type` field of `package.json`, and then expects the matching syntax. Only when neither one settles it does Node look at the syntax, and then it warns, as a later section shows.
 
 ## The extension can settle it outright
 
-Two extensions remove all doubt. A **`.mts`** file is always an ES module; a **`.cts`** file is always CommonJS, regardless of any `package.json`. Start with `.mts`:
+Two extensions remove all doubt. A `.mts` file is always an ES module, and a `.cts` file is always CommonJS, whatever any `package.json` says. Start with `.mts`:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-node/modules
@@ -53,7 +53,7 @@ esm file: greet.mts
 meta url scheme: file:
 ```
 
-It ran as an ES module, used `import`, and had `import.meta.url`, all with no configuration. Now the CommonJS twin, `.cts`:
+It ran as an ES module with `import` and `import.meta.url`, with no configuration. The `basename` of the URL is the file name, `greet.mts`, and the protocol of the URL is `file:`. Now the CommonJS twin, `.cts`:
 
 ```console runnable
 $ cat > greet.cts <<'EOF'
@@ -67,23 +67,23 @@ dir has __dirname? string
 joined: a/b/c.txt
 ```
 
-The `.cts` file used `require` and had `__dirname`, the CommonJS globals. The extension alone decided the system. When you want to be unambiguous (a config file, a script that must be one or the other), reach for `.mts` or `.cts`.
+The `.cts` file used `require`, and `typeof __dirname` is `string`, because CommonJS gives every file its own `require` and `__dirname`. `path.join` joined the parts into `a/b/c.txt`. The extension alone decided the system. When a file must be one system or the other, such as a config file or a script, use `.mts` or `.cts`.
 
 ```quiz
 id: mn-extensions
 question: "What module system does a `.cts` file use?"
 options:
-  - text: "CommonJS, always: the `.cts` extension forces it regardless of `package.json`"
+  - text: "CommonJS, because the `.cts` extension forces it whatever `package.json` says"
     correct: true
   - "ES modules, because TypeScript defaults to ESM"
-  - "Whichever the nearest `package.json` `type` field says"
-  - "It depends on whether the file uses `require` or `import`"
-explain: "`.cts` is always CommonJS and `.mts` is always an ES module, independent of any `package.json`. The plain `.ts` extension is the one that defers to the `type` field."
+  - "Whatever `type` says, because the nearest `package.json` decides"
+  - "It depends on the syntax, because Node reads `require` or `import`"
+explain: "`.cts` is always CommonJS and `.mts` is always an ES module, whatever any `package.json` says. The plain `.ts` extension is the one that defers to the `type` field."
 ```
 
 ## A plain .ts defers to package.json
 
-A plain `.ts` file has no built-in answer, so Node consults the nearest `package.json` and its `type` field. If `type` is missing, Node has to guess, and it tells you so:
+A plain `.ts` file has no built-in answer, so Node reads the nearest `package.json` and its `type` field. If `type` is missing, Node has to guess, and it tells you so:
 
 ```console
 $ cat > loose.ts <<'EOF'
@@ -94,11 +94,12 @@ EOF
 $ node loose.ts
 (node:1234) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/typing-node/modules/loose.ts is not specified and it doesn't parse as CommonJS.
 Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
-To eliminate this warning, add "type": "module" to .../package.json.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 loose.ts
 ```
 
-The code still ran: Node saw `import`, reparsed the file as an ES module, and warned that it had to guess. Make the choice explicit with a `package.json`:
+The code still ran and printed `loose.ts` on the last line. The four lines before it are a warning on stderr. The number after `node:` is the process ID, which changes on every run. The nearest `package.json` is the empty `~/lab/package.json` that the lab keeps, and it has no `type`. So Node tried CommonJS, hit the `import`, reparsed the file as an ES module and warned that this costs time. The warning names that file as the place to add `"type": "module"`, and its last line says how to get a stack trace for the warning. Rather than change the shared file of the lab, make the choice explicit with a `package.json` in this folder:
 
 ```console runnable
 $ cat > package.json <<'EOF'
@@ -114,11 +115,11 @@ $ node clean.ts
 file: clean.ts
 ```
 
-With `"type": "module"`, every plain `.ts` (and `.js`) in this directory tree is an ES module, no warning, no guessing. Set `"type": "commonjs"` instead and they are all CommonJS. This one field is how most projects declare their default; the `.mts`/`.cts` extensions are for the exceptions.
+`node clean.ts` prints `file: clean.ts` with no warning. With `"type": "module"`, every plain `.ts` or `.js` file in this folder is an ES module, and so is every file in the folders below it that have no `package.json` of their own. Set `"type": "commonjs"` instead, and they are all CommonJS. This one field is how most projects declare their default, and the `.mts` and `.cts` extensions are for the exceptions.
 
 ## The node: prefix names a built-in
 
-You have seen `"node:path"` rather than `"path"` in every import above. The `node:` prefix says *this is a Node built-in module*, unmistakably. Without it, `import ... from "path"` works too, but it is ambiguous: if someone publishes a package literally named `path`, a bare `"path"` could resolve to that package instead of the built-in. The `node:` prefix can never be anything but the built-in, so it is the form to prefer:
+You have seen `"node:path"` rather than `"path"` in every import above. The `node:` prefix marks the import as a module built into Node. Without it, `import ... from "path"` still loads the built-in, because Node checks its own modules before any package, so even an installed package named `path` cannot take its place. The prefix is still the form to prefer, for two reasons. A reader sees at once that the import is a built-in and not a package from npm. And some newer built-ins, such as `node:test`, exist only with the prefix, so `require("test")` fails with `Cannot find module 'test'`:
 
 ```console runnable
 $ cat > builtins.ts <<'EOF'
@@ -135,23 +136,23 @@ readFile is a function: true
 join is a function: true
 ```
 
-Both `node:fs/promises` and `node:path` resolved to the built-ins, and TypeScript types them from `@types/node` the same way whether or not you write the prefix. Prefer `node:`. It documents intent and closes the ambiguity.
+The script prints its three lines, so both `node:fs/promises` and `node:path` resolved to the built-ins. TypeScript types them from `@types/node` the same way whether or not you write the prefix.
 
 ```quiz
 id: mn-node-prefix
 question: "Why prefer `import { join } from \"node:path\"` over `from \"path\"`?"
 options:
-  - text: "The `node:` prefix always resolves to the built-in and can never be shadowed by an installed package named `path`"
+  - text: "Clarity, because the prefix marks a built-in, and some built-ins exist only with it"
     correct: true
-  - "`\"path\"` does not work at all in modern Node"
-  - "The prefix makes the import run faster"
-  - "Only `node:` imports get types from `@types/node`"
-explain: "`node:path` is unambiguous. It is always the built-in. A bare `\"path\"` could in principle resolve to a third-party package of that name. Both get the same types; the prefix is about resolution safety and clear intent."
+  - "Safety, because an installed package named `path` would replace a bare `\"path\"`"
+  - "Speed, because the prefix makes the import run faster"
+  - "Types, because only `node:` imports get types from `@types/node`"
+explain: "Node loads its own modules before any package, so a bare `\"path\"` is still the built-in. The prefix makes that plain to a reader, and modules such as `node:test` exist only with it. Both forms get the same types from `@types/node`."
 ```
 
 ## Finding the current file
 
-The two systems expose the current file's location differently. An ES module has `import.meta.url`: a `file:` URL string you convert to a path when you need one. CommonJS has `__dirname` and `__filename`: plain path strings, always present. You saw both above: `greet.mts` read `import.meta.url`; `greet.cts` had `__dirname`. If you need a directory path in an ES module, convert the URL:
+The two systems expose the location of the current file differently. An ES module has `import.meta.url`, a `file:` URL string that you convert to a path when you need one. CommonJS has `__dirname` and `__filename`, plain path strings that are always present. You saw both above, when `greet.mts` read `import.meta.url` and `greet.cts` had `__dirname`. If you need a directory path in an ES module, convert the URL:
 
 ```console runnable
 $ cat > here.mts <<'EOF'
@@ -165,13 +166,13 @@ $ node here.mts
 dir ends with modules: true
 ```
 
-`fileURLToPath` turns the `file:` URL into an ordinary path, and `dirname` takes its directory, the ESM way to get what `__dirname` gives you for free in CommonJS. New code is almost always ESM, so `import.meta.url` is the one to reach for; `__dirname` is what you meet in older CommonJS code.
+It prints `true`, because the folder is `modules`. `fileURLToPath` turns the `file:` URL into an ordinary path, and `dirname` takes its directory. That is the ESM way to get what `__dirname` gives you directly in CommonJS. Node 20.11 and later also put the same two paths on `import.meta`, as `import.meta.dirname` and `import.meta.filename`, and `@types/node` types them, so in current Node you can skip the conversion. New code is almost always ESM, so `import.meta` is the one to use, and `__dirname` is what you meet in older CommonJS code.
 
 ```mistakes
-- **Thinking `import` syntax makes a file an ES module.** Node decides from the extension or `package.json` `type` first. A plain `.ts` with no `type` field makes Node guess and warn.
-- **Leaving `type` out of `package.json`.** You get the `MODULE_TYPELESS_PACKAGE_JSON` warning and a slower reparse. Set `"type": "module"` (or `"commonjs"`) explicitly.
-- **Reaching for `__dirname` in an ES module.** It does not exist there. Use `import.meta.url` and `fileURLToPath` instead.
-- **Writing bare `\"fs\"` or `\"path\"`.** It works but is ambiguous. Prefer the `node:` prefix for built-ins.
+- **Thinking that `import` syntax makes a file an ES module.** Node decides from the extension or the `type` field of `package.json` first. A plain `.ts` with no `type` field makes Node guess and warn.
+- **Leaving `type` out of `package.json`.** You get the `MODULE_TYPELESS_PACKAGE_JSON` warning and a slower reparse. Set `"type": "module"` or `"type": "commonjs"` explicitly.
+- **Reaching for `__dirname` in an ES module.** It does not exist there. Use `import.meta.dirname`, or `import.meta.url` with `fileURLToPath`, instead.
+- **Writing bare `"fs"` or `"path"`.** It still loads the built-in, but a reader cannot tell it from a package, and newer built-ins such as `node:test` need the prefix. Prefer the `node:` prefix for built-ins.
 ```
 
 ## Practice
@@ -182,15 +183,17 @@ title: One module each way
 goal: |
   Work in `~/lab/typing-node/modules-practice`. Write two files that print the same style of line:
 
-  - `esm.mts`: an ES module that imports `basename` from `node:path` and prints `kind: esm`.
-  - `cjs.cts`: a CommonJS module that `require`s `node:path` and prints `kind: cjs`.
+  - `esm.mts`, an ES module that imports `basename` from `node:path` and prints `kind: esm`
+  - `cjs.cts`, a CommonJS module that loads `node:path` with `require` and prints `kind: cjs`
 
-  Each should just print its one line. The extensions force the module system, so no `package.json` is needed.
+  Each file prints only its one line. The extensions force the module system, so no `package.json` is needed.
+
+  One check runs `node esm.mts`, which must print exactly `kind: esm`. Another runs `node cjs.cts`, which must print exactly `kind: cjs`.
 setup: |
   mkdir -p /home/learner/lab/typing-node/modules-practice
 hints:
-  - 'In `.mts` use `import { basename } from "node:path"`; in `.cts` use `const { basename } = require("node:path")`.'
-  - 'The import does not need to be used for the point, but reference it so the file genuinely loads the module, e.g. `typeof basename`.'
+  - 'In `.mts`, use `import { basename } from "node:path"`. In `.cts`, use `const { basename } = require("node:path")`.'
+  - 'Use the import somewhere, such as in `typeof basename`, so that the import is kept and the file loads the module.'
   - 'Print exactly `kind: esm` and `kind: cjs`.'
 checks:
   - name: The ESM file runs and prints its kind
@@ -217,18 +220,18 @@ solution: |
 id: mn-dirname
 title: Get the directory in an ES module
 goal: |
-  Still in `~/lab/typing-node/modules-practice`, write `where.mts` that computes its own directory from `import.meta.url` (using `fileURLToPath` from `node:url` and `dirname` from `node:path`) and prints:
+  Work in `~/lab/typing-node/modules-practice`. Write `where.mts` that computes its own directory from `import.meta.url`, with `fileURLToPath` from `node:url` and `dirname` from `node:path`. It prints whether that directory path ends with `modules-practice`.
+
+  One check runs `node where.mts`, which must print exactly:
 
   ```
   in modules-practice: true
   ```
-
-  where the boolean is whether the directory path ends with `modules-practice`.
 setup: |
   mkdir -p /home/learner/lab/typing-node/modules-practice
 hints:
-  - 'Convert the URL with `fileURLToPath(import.meta.url)`, then take `dirname` of that.'
-  - '`__dirname` does not exist in an ES module: this is the ESM replacement.'
+  - 'Convert the URL with `fileURLToPath(import.meta.url)`, and then take the `dirname` of that.'
+  - '`__dirname` does not exist in an ES module, and this is the ESM replacement.'
   - 'Print `in modules-practice:` followed by `dir.endsWith("modules-practice")`.'
 checks:
   - name: It derives the directory and confirms the name

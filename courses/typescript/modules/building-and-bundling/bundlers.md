@@ -1,11 +1,11 @@
 ---
 id: bundlers
 title: "Bundlers"
-summary: "A bundler follows your imports and produces one file, which `tsc` never does: concatenating the modules, dropping the code nothing uses, and optionally minifying what is left. This lesson builds real bundles with esbuild: it collapses a two-file project into one runnable file, tree-shakes a dead export out of the output, and shrinks a file by half with `--minify`. It also pins down the one thing esbuild does *not* do (it strips types without checking them), which is why the standard pipeline pairs a bundler for the build with `tsc --noEmit` for the types."
+summary: "A bundler follows your imports and produces one file, which `tsc` never does. It joins the modules, drops the code that nothing uses and can minify what is left. This lesson builds real bundles with esbuild. It turns a project of two files into one file that runs, tree-shakes an unused export out of the output and shrinks a file to about half its size with `--minify`. It also shows what esbuild leaves out. It strips types without checking them, which is why the usual pipeline pairs a bundler for the build with `tsc --noEmit` for the types."
 minutes: 26
 objectives:
-  - "Explain why a bundler exists where `tsc` stops: one file, not many"
-  - "Bundle a multi-file project into one file with esbuild"
+  - "Explain why a bundler takes over where `tsc` stops, with one file instead of many"
+  - "Bundle a project of several files into one file with esbuild"
   - "See a bundler tree-shake an unused export out of the output"
   - "Shrink output with `--minify`"
   - "Know that esbuild strips types without checking, so `tsc` still runs"
@@ -18,25 +18,25 @@ sources:
   - title: "MDN: Tree shaking"
     url: https://developer.mozilla.org/en-US/docs/Glossary/Tree_shaking
 resources:
-  - title: "esbuild: Content Types (TypeScript)"
+  - title: "esbuild: Content Types, TypeScript"
     url: https://esbuild.github.io/content-types/#typescript
     kind: docs
-    note: "How esbuild handles `.ts`: it strips the type annotations and never type-checks, which is the key fact behind pairing it with a separate `tsc --noEmit` pass."
+    note: "How esbuild handles `.ts`. It strips the type annotations and never type-checks, which is why it needs a separate `tsc --noEmit` pass."
   - title: "tsup"
     url: https://tsup.egoist.dev/
     kind: tool
-    note: "A zero-config wrapper over esbuild that adds `.d.ts` output and dual-format builds in one command. The easy on-ramp when the raw esbuild flags here get repetitive."
+    note: "A wrapper over esbuild that adds `.d.ts` output and builds in two formats in one command, with no config. Its README now says that it is no longer actively maintained and points to tsdown."
   - title: "Rollup"
     url: https://rollupjs.org/
     kind: tool
-    note: "The bundler most libraries use for their published output, strong on tree-shaking and clean ESM. Slower than esbuild but the usual choice when the artifact is a package others import."
+    note: "A bundler that many libraries use for their published output, strong on tree-shaking and clean ESM. It is slower than esbuild, and a common choice when the output is a package that other people import."
 ---
 
 ## Where tsc stops
 
-The previous lesson showed `tsc` emitting one file per module, with the `import` lines left in place. For code that runs under Node that is fine. But the moment you need a single file (a script for the browser, a CLI you hand someone as one download, a serverless function uploaded as one blob) that web of linked files is a liability. Something has to walk the imports, pull every reachable module into one file, and resolve the links at build time instead of load time. That is **bundling**, and `tsc` does not do it.
+The previous lesson showed `tsc` emitting one file per module, with the `import` lines left in place. For code that runs under Node, that is fine. Some code has to ship as a single file, such as a script for the browser, a CLI that you hand someone as one download or a serverless function uploaded as one file. There, the web of linked files is a problem. Something has to walk the imports, pull every module that they reach into one file and resolve the links at build time instead of load time. That is *bundling*, and `tsc` does not do it.
 
-A bundler does three things a compiler does not: it **concatenates** every imported module into one output, it **tree-shakes** (drops exports nothing imports) and it can **minify**, rewriting the code shorter. This lesson uses [esbuild](https://esbuild.github.io/), which is fast and has no configuration to speak of. Install it into your sandbox (pinned to the version these examples were captured with):
+A bundler does three things that a compiler does not. It joins every imported module into one output. It *tree-shakes*, which means that it drops the exports that nothing imports. It can also *minify*, which rewrites the code to be shorter. This lesson uses [esbuild](https://esbuild.github.io/), which is fast and needs almost no configuration. Install it in your sandbox, pinned to the version that these examples were captured with.
 
 ```console runnable
 $ npm install -g esbuild@0.28.2
@@ -49,11 +49,11 @@ $ esbuild --version
 0.28.2
 ```
 
-The count and timing of the install will vary; the version will not.
+`npm install -g` installs the package for the whole machine and puts the `esbuild` command on the path. It prints how many packages it added and how long that took. esbuild comes as two packages, the `esbuild` package and a binary for your platform. The count and the time can vary, but the version does not, and `esbuild --version` prints `0.28.2`.
 
 ## One file out
 
-Take the same two-module project from the last lesson (an entry point importing a helper) and bundle it:
+Take the same project of two modules from the last lesson, an entry point that imports a helper, and bundle it.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/bundle/src
@@ -78,7 +78,12 @@ $ esbuild src/index.ts --bundle --format=esm --outfile=dist/bundle.js
 ⚡ Done in 22ms
 ```
 
-`--bundle` tells esbuild to follow the imports; `--format=esm` asks for ES-module output; `--outfile` names the single file to write. The summary line shows the output file and its size. Read what it produced:
+`--bundle` tells esbuild to follow the imports, `--format=esm` asks for ES module output and `--outfile` names the single file to write. The `mkdir`, `cd` and `cat` commands print nothing. esbuild prints a short report:
+
+- `dist/bundle.js  148b` is the file that it wrote and its size, 148 bytes.
+- `⚡ Done in 22ms` is how long the build took. The time changes from run to run.
+
+Read what it produced.
 
 ```console runnable
 $ cat dist/bundle.js
@@ -91,30 +96,32 @@ function slugify(title) {
 console.log(slugify("Hello World"));
 ```
 
-Both modules are now in one file, in dependency order, with the `import` gone: esbuild resolved it at build time and inlined `slug.ts` ahead of the code that uses it. The `// src/slug.ts` comments mark where each original module went. It runs as a single file:
+Both modules are now in one file, in dependency order, and the `import` is gone. esbuild resolved it at build time and placed the code of `slug.ts` ahead of the code that uses it. The `// src/slug.ts` and `// src/index.ts` comments mark where each original module went. The types are erased, and esbuild added semicolons. It runs as a single file.
 
 ```console runnable
 $ node dist/bundle.js
 hello-world
 ```
 
-Compare this to the last lesson's `dist`, which had two files and a live `import` between them. Same source, a different shape of output, because the tool's job is different: `tsc` preserves the module structure, a bundler collapses it.
+`node dist/bundle.js` prints `hello-world`, the same result as the build from the last lesson.
+
+That build had two files in `dist` and an `import` between them. The source is the same, but the output has a different shape, because the tools do different jobs. `tsc` keeps the module structure, and a bundler collapses it.
 
 ```quiz
 id: bun-what-bundling-is
 question: "What does `--bundle` make esbuild do that `tsc` does not?"
 options:
-  - text: "Follow the imports and inline every reachable module into one output file"
+  - text: "Follow the imports and inline every module that they reach into one output file, because that is what bundling means"
     correct: true
-  - "Type-check the project more strictly before emitting"
-  - "Emit a separate `.d.ts` file for each module"
-  - "Preserve every import so the runtime resolves them at load time"
-explain: "Bundling walks the import graph and combines the modules into a single file, resolving the imports at build time. `tsc` does the opposite: it keeps each module separate and leaves the imports for the runtime."
+  - "Type-check the project more strictly, because a bundler checks before it emits"
+  - "Emit a `.d.ts` file for each module, because bundling produces declarations"
+  - "Keep every import for the runtime, because `--bundle` resolves imports at load time"
+explain: "Bundling walks the import graph and combines the modules into a single file, resolving the imports at build time. `tsc` does the opposite. It keeps each module separate and leaves the imports for the runtime."
 ```
 
-## Tree-shaking drops dead code
+## Tree-shaking drops unused code
 
-Because a bundler sees the whole import graph, it knows which exports are actually reached. Anything no one imports is **dead code**, and the bundler leaves it out. Add an unused export and watch it vanish:
+A bundler sees the whole import graph, so it knows which exports the code reaches. Anything that no one imports is *dead code*, and the bundler leaves it out. Add an unused export and watch it disappear.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/shake/src
@@ -153,18 +160,18 @@ function used() {
 console.log(used());
 ```
 
-`neverCalled` is gone. The entry point imports only `used`, so the bundler kept that and dropped the other function. It never reaches the output at all:
+The build commands print nothing until esbuild reports `dist/out.js  94b` and the build time. `neverCalled` is gone from the output. The entry point imports only `used`, so the bundler kept that function and dropped the other one. `grep -c` counts the lines that contain a word, and it confirms that the name never reaches the output.
 
 ```console runnable
 $ grep -c "neverCalled" dist/out.js
 0
 ```
 
-This is why bundled output for an application can be much smaller than the sum of its source: every unreferenced helper, every unused branch of a library, is pruned.
+`grep -c` prints `0`, because no line of `dist/out.js` mentions `neverCalled`. This is why the bundle for an application can be much smaller than the sum of its source. Every helper that nothing references and every unused part of a library is dropped.
 
 ## Minify
 
-Tree-shaking removes whole functions; `--minify` shrinks what remains, stripping whitespace, shortening local names, collapsing the code onto one line. Build a file twice, plain and minified, and compare:
+Tree-shaking removes whole functions, and `--minify` shrinks what remains. It strips whitespace, shortens local names and puts the code on one line. Build a file twice, plain and minified, and compare the sizes.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/minify
@@ -192,21 +199,23 @@ $ esbuild app.ts --bundle --format=esm --minify --outfile=min.js
 ⚡ Done in 3ms
 
 $ wc -c plain.js min.js
-     144 plain.js
-      80 min.js
-     224 total
+144 plain.js
+ 80 min.js
+224 total
 ```
+
+The two builds report `plain.js  144b` and `min.js  80b`, each with its build time. `wc -c` counts the bytes in each file. It prints 144 for `plain.js`, 80 for `min.js` and 224 for the `total` of both. Now read the minified file.
 
 ```console runnable
 $ cat min.js
 function n(e){return"Hello, "+e+"!"}console.log(n("world"));export{n as greet};
 ```
 
-The minified file is a little over half the size. The parameter `who` became `e`, the local `greeting` was inlined away, and it is all on one line. It behaves identically: minification only changes how the code is written, never what it does.
+The minified file is a little over half the size. The function `greet` became `n`, and its parameter `who` became `e`. The local `greeting` was inlined into the `return`, and the code is all on one line. `export{n as greet}` still exports the function under its real name, so code that imports `greet` keeps working. The file behaves the same, because minification changes how the code is written, not what it does.
 
-## The catch: esbuild does not type-check
+## The catch, esbuild does not type-check
 
-Here is the one fact that shapes every real build: **esbuild strips the types, it does not check them.** It treats a `.ts` file as JavaScript with some extra syntax to delete, and it is happy to bundle code that `tsc` would reject outright. Give it a file with a plain type error:
+One fact shapes every real build. esbuild strips the types, and it does not check them. It treats a `.ts` file as JavaScript with some extra syntax to delete, and it bundles code that `tsc` would reject. Give it a file with a plain type error.
 
 ```console runnable
 $ mkdir -p ~/lab/building-and-bundling/notypes
@@ -235,41 +244,43 @@ export {
 };
 ```
 
-esbuild bundled it without a word of complaint. The `: number` annotation was simply erased. The error `tsc` would have caught is still there, waiting at runtime:
+esbuild reports `out.js  69b` and the build time, with no complaint. The `: number` annotation was erased. esbuild also turned the top-level `const` into `var` and gathered the exports into one `export` list at the end, which it does when it bundles. The error that `tsc` would have caught is still in the code, and it shows up only at runtime.
 
 ```console runnable
 $ tsc --noEmit bad.ts
 bad.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-This is why a project that bundles with esbuild still runs `tsc`. The two have split the compiler's job in half: **`tsc --noEmit` checks the types**, and **esbuild produces the fast bundle**. In CI you run both (the type-check gate from the last lesson, plus the bundle) and neither replaces the other. A bundle that is fast but unchecked is not a build you can trust.
+`tsc --noEmit bad.ts` reports `TS2322` at line 1, column 7, where the name `n` starts. The string does not fit the `number` annotation.
+
+This is why a project that bundles with esbuild still runs `tsc`. The two split the work of the compiler. `tsc --noEmit` checks the types, and esbuild produces the fast bundle. In CI, you run both, the type check from the last lesson and the bundle, and neither replaces the other. A bundle that is fast but unchecked is not a build that you can trust.
 
 ```quiz
 id: bun-no-typecheck
-question: "esbuild bundles a file that has an obvious type error, with no warning. What does that tell you about a bundler-based build?"
+question: "esbuild bundles a file that has an obvious type error, with no warning. What does that tell you about a build that uses a bundler?"
 options:
-  - text: "The bundler only strips types; you still need `tsc --noEmit` to actually check them"
+  - text: "You still need `tsc --noEmit`, because the bundler only strips the types and never checks them"
     correct: true
-  - "esbuild has a bug: bundlers normally type-check"
-  - "The type error was not real, since the bundle succeeded"
-  - "You no longer need `tsc` once you use a bundler"
-explain: "esbuild deletes type annotations without checking them, so it will happily bundle code `tsc` rejects. The types still have to be checked by a separate `tsc --noEmit` pass; the bundler and the type-checker each do half the job."
+  - "esbuild has a bug, because bundlers normally type-check"
+  - "The type error was not real, because the bundle succeeded"
+  - "You no longer need `tsc`, because the bundler replaces it"
+explain: "esbuild deletes type annotations without checking them, so it bundles code that `tsc` rejects. A separate `tsc --noEmit` pass still has to check the types. The bundler and the type checker each do half the job."
 ```
 
-## tsup, Rollup, and when not to bundle
+## tsup, Rollup and when not to bundle
 
-esbuild is one bundler among several, and the raw flags get repetitive. Two tools you will meet:
+esbuild is one bundler among several, and its raw flags get repetitive. You will meet two other tools.
 
-- **tsup** wraps esbuild with sensible defaults and adds what esbuild lacks (`.d.ts` output and dual ESM/CJS builds) in one zero-config command. A typical call is just `tsup src/index.ts --format esm,cjs --dts`. It is the easy on-ramp once the bare esbuild flags here start to pile up.
-- **Rollup** is slower than esbuild but produces especially clean, well-tree-shaken ESM, and it is what many published libraries use for their release build.
+- **tsup** wraps esbuild with defaults and adds what esbuild lacks, which is `.d.ts` output and builds in both ESM and CommonJS, in one command with no config. A typical call is `tsup src/index.ts --format esm,cjs --dts`. Many projects still use it, but its README now says that it is no longer actively maintained and points to tsdown, a similar tool built on the Rolldown bundler.
+- **Rollup** is slower than esbuild but produces clean ESM with thorough tree-shaking, and many published libraries use it for their release build.
 
-And one judgement that matters more than the choice of tool: **a library you publish usually should not be bundled.** When you ship a package to npm, the consumer's own bundler wants to see your separate modules so it can tree-shake across the boundary and pull in only what their app uses. Bundling and minifying your library first hides that structure and often makes their final app *larger*. Bundle an application (the thing that actually runs) and leave a library as the per-module output `tsc` produces. [[publishing-a-package]] returns to this when it sets up a package for release.
+One judgment matters more than the choice of tool. A library that you publish usually should not be bundled. When you ship a package to npm, the bundler of the app that uses it wants to see your separate modules. Then it can tree-shake across the boundary and pull in only what the app uses. Bundling and minifying your library first hides that structure and often makes the final app larger. Bundle an application, the thing that runs, and leave a library as the output of `tsc` with one file per module. [[publishing-a-package]] returns to this when it sets up a package for release.
 
 ```mistakes
-- **Bundling instead of type-checking.** esbuild strips types without checking them. A green bundle says nothing about type safety; keep a `tsc --noEmit` pass in the build.
-- **Bundling a library you publish.** The consumer's bundler tree-shakes best when it sees your separate modules. Bundle apps, ship libraries unbundled.
-- **Minifying code you then try to debug.** Minified names and one-line output are unreadable in a stack trace. Pair minified output with a source map. The next lessons cover those.
-- **Assuming the bundler resolves Node built-ins for the browser.** Bundling a Node script for the browser pulls in `fs`, `path` and friends that do not exist there. A bundle targets one platform; pick it with `--platform`.
+- **Bundling instead of type-checking.** esbuild strips types without checking them. A bundle that builds says nothing about type safety, so keep a `tsc --noEmit` pass in the build.
+- **Bundling a library that you publish.** The bundler of the app that uses your library tree-shakes best when it sees your separate modules. Bundle apps, and ship libraries unbundled.
+- **Minifying code that you then try to debug.** Minified names and output on one line are unreadable in a stack trace. Pair minified output with a source map, which a later lesson in this module covers.
+- **Bundling for the wrong platform.** esbuild targets the browser by default, so a Node script that imports `fs` fails with `Could not resolve "fs"`. Pass `--platform=node` for code that runs under Node, which leaves the imports of Node built-ins in place.
 ```
 
 ## Practice
@@ -278,9 +289,9 @@ And one judgement that matters more than the choice of tool: **a library you pub
 id: bun-bundle-one-file
 title: Bundle two modules into one
 goal: |
-  Work in `~/lab/building-and-bundling/task-bundle`. Put a helper in `src/math.ts` that exports `square(n: number): number`, and an entry `src/index.ts` that imports it and logs `square(9)`. Install esbuild, then bundle `src/index.ts` into `dist/app.js` with `--bundle --format=esm`.
+  Work in `~/lab/building-and-bundling/task-bundle`. Put a helper in `src/math.ts` that exports `square(n: number): number`, and an entry `src/index.ts` that imports it and logs `square(9)`. The setup installs esbuild, so bundle `src/index.ts` into `dist/app.js` with `--bundle --format=esm`.
 
-  The bundle must be one file that runs and prints:
+  One check tests that `dist/app.js` exists and prints `ok`. Another counts the lines of `dist/app.js` that still import from `./math` and must print `0`. The last runs `node dist/app.js`, which must print exactly:
 
   ```
   81
@@ -289,7 +300,7 @@ setup: |
   mkdir -p /home/learner/lab/building-and-bundling/task-bundle/src
   npm install -g esbuild@0.28.2 >/dev/null 2>&1
 hints:
-  - 'Install the bundler with `npm install -g esbuild@0.28.2`.'
+  - 'The setup installs esbuild 0.28.2. If `esbuild --version` fails, install it with `npm install -g esbuild@0.28.2`.'
   - 'Bundle with `esbuild src/index.ts --bundle --format=esm --outfile=dist/app.js`.'
   - 'Run the single output with `node dist/app.js`.'
 checks:
@@ -323,9 +334,9 @@ solution: |
 id: bun-tree-shake
 title: Tree-shake a dead export
 goal: |
-  Work in `~/lab/building-and-bundling/task-shake`. In `src/lib.ts` export two functions, `keep(): string` and `drop(): string`. In `src/index.ts` import only `keep` and log it. Install esbuild and bundle `src/index.ts` into `dist/out.js`.
+  Work in `~/lab/building-and-bundling/task-shake`. In `src/lib.ts`, export two functions, `keep(): string` and `drop(): string`. In `src/index.ts`, import only `keep` and log what it returns. The setup installs esbuild, so bundle `src/index.ts` into `dist/out.js`.
 
-  Confirm the bundler dropped `drop` from the output. It must not appear in `dist/out.js`:
+  One check looks for `keep` in `dist/out.js` and prints `ok`. Another counts the lines that mention `drop`, and when there are none, it must print exactly:
 
   ```
   shaken
@@ -334,9 +345,9 @@ setup: |
   mkdir -p /home/learner/lab/building-and-bundling/task-shake/src
   npm install -g esbuild@0.28.2 >/dev/null 2>&1
 hints:
-  - 'Import only `keep` in the entry file; never reference `drop`.'
+  - 'Import only `keep` in the entry file, and never reference `drop`.'
   - 'Bundle with `esbuild src/index.ts --bundle --format=esm --outfile=dist/out.js`.'
-  - 'Grep the output for `drop`; a tree-shaken build has zero matches.'
+  - 'Count the lines with `grep -c drop dist/out.js`. A tree-shaken build has none.'
 checks:
   - name: The used export survives
     run: cd /home/learner/lab/building-and-bundling/task-shake && grep -q "keep" dist/out.js && echo ok

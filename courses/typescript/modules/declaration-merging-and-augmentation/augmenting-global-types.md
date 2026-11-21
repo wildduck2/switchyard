@@ -1,37 +1,37 @@
 ---
 id: augmenting-global-types
 title: "Augmenting global types"
-summary: "A `declare global` block inside a module reaches all the way out to the global scope, so you can add a method to the built-in `Array` interface or a typed property to `globalThis` and have the whole program see it. This lesson adds `Array.prototype.last` with a matching type, declares a `globalThis` variable, runs both, and shows the `TS2669` the compiler raises when the `declare global` block sits in a file that is not a module."
+summary: "A `declare global` block inside a module adds declarations to the global scope, so you can add a method to the built-in `Array` interface or a typed property to `globalThis`, and the whole program sees it. This lesson adds `Array.prototype.last` with a matching type and declares a `globalThis` variable, and it runs both. It shows the `TS2669` error that the compiler raises when the `declare global` block is in a file that is not a module."
 minutes: 26
 objectives:
-  - "Add a method to a built-in like `Array` with `declare global`"
+  - "Add a method to a built-in type such as `Array` with `declare global`"
   - "Pair the global type with a matching `prototype` assignment"
   - "Declare a typed `globalThis` variable and assign it"
-  - "Explain why `declare global` must live inside a module"
-  - "Recognize and fix the `TS2669` raised in a non-module file"
+  - "Explain why `declare global` must be inside a module"
+  - "Recognize and fix the `TS2669` error in a file that is not a module"
 sources:
   - title: "TypeScript Handbook: Declaration Merging (Global Augmentation)"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html#global-augmentation
   - title: "MDN: globalThis"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/globalThis
-  - title: "MDN: Array.prototype"
+  - title: "MDN: Array"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array
 resources:
   - title: "TypeScript Handbook: Declaration Merging"
     url: https://www.typescriptlang.org/docs/handbook/declaration-merging.html
     kind: docs
-    note: "The global-augmentation section. `declare global` is module augmentation aimed at the global scope instead of a named module."
-  - title: "TypeScript Handbook: The Global Scope"
-    url: https://www.typescriptlang.org/docs/handbook/modules/theory.html#the-global-scope
+    note: "The handbook chapter on declaration merging. Its global augmentation section shows `declare global` as a module augmentation aimed at the global scope instead of a named module."
+  - title: "TypeScript Handbook: Modules Theory (scripts and modules)"
+    url: https://www.typescriptlang.org/docs/handbook/modules/theory.html#scripts-and-modules-in-javascript
     kind: reference
-    note: "What the global scope is and how a file joins it or stays a module. The ambient and global types module, [[ambient-and-global-types]], covers declaring globals from scratch."
+    note: "The handbook section on scripts and modules. It explains that scripts share one global scope and that a module system gives each file its own scope, which is the difference that `declare global` depends on."
 ---
 
 ## Reaching the global scope from a module
 
-Module augmentation reopens a named module. There is one more target: the **global scope** itself, where `Array`, `Window`, `globalThis` and the other built-ins live. A `declare global { ... }` block, written inside a module, merges its declarations into that global scope, so the whole program sees the addition.
+Module augmentation reopens a named module. There is one more target, the global scope itself, where `Array`, `Window`, `globalThis` and the other built-ins live. A `declare global { ... }` block, written inside a module, merges its declarations into the global scope, so the whole program sees the addition. [[ambient-and-global-types]] covers declaring globals from scratch.
 
-The common use is adding a method to a built-in. Here `Array<T>` gains a `last()` method. The `declare global` block adds it to the type, and a `prototype` assignment adds it at runtime:
+A common use is adding a method to a built-in type. Here `Array<T>` gets a `last()` method. The `declare global` block adds it to the type, and a `prototype` assignment adds it at runtime:
 
 ```console runnable
 $ mkdir -p ~/lab/declaration-merging-and-augmentation/global
@@ -58,7 +58,7 @@ $ tsx last.ts
 30
 ```
 
-`[10, 20, 30].last()` is `30`. Two things made it work. The `declare global` block merged a `last` member into the built-in `Array` interface, so `.last()` type-checks on every array. The `Array.prototype.last = ...` line put a real function on the prototype, so it runs. It is the same two-halves pattern as module augmentation (type plus runtime), aimed at a global this time. And type-check confirms the type half landed:
+`[10, 20, 30].last()` is `30`, the element at index `this.length - 1`. Two things made it work. The `declare global` block merged a `last` member into the built-in `Array` interface, so `.last()` type-checks on every array. The `Array.prototype.last = ...` line put a real function on the prototype, so it runs. It is the same pattern as in module augmentation, a type half and a runtime half, aimed at a global this time. The language already has `[10, 20, 30].at(-1)` for the last element, so `last` here is only an example. A type-check confirms the type half:
 
 ```console runnable
 $ tsc --noEmit last.ts
@@ -67,11 +67,11 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean. The `interface Array<T>` you wrote did not replace the built-in one. It *merged* into it, exactly like the interface merging from the first lesson, because `Array` is an interface the standard library leaves open.
+`tsc` prints nothing and exits with `0`. The `interface Array<T>` that you wrote did not replace the built-in one. It merged with it, as in the interface-merging lesson, because `Array` is an interface, and interfaces stay open.
 
-## The export {} that makes it a module
+## The `export {}` that makes it a module
 
-Look at the first line: `export {}`. It exports nothing, yet it is doing essential work. `declare global` is only legal inside a **module**, and a file becomes a module only if it has at least one `import` or `export`. A file with neither is a *script*, whose top-level declarations already live in the global scope, so a `declare global` there is meaningless, and the compiler rejects it. Drop the `export {}` and watch it fail:
+The first line is `export {}`. It exports nothing, but it does essential work. `declare global` is allowed only inside a module, and by default a file becomes a module only if it has at least one `import` or `export`. A file with neither is a *script*, whose top-level declarations are already in the global scope, so a `declare global` there has nothing to do, and the compiler rejects it. Leave out the `export {}`, and the check fails:
 
 ```console runnable
 $ cat > script.ts <<'EOF'
@@ -86,23 +86,23 @@ $ tsc --noEmit script.ts
 script.ts(1,9): error TS2669: Augmentations for the global scope can only be directly nested in external modules or ambient module declarations.
 ```
 
-`TS2669` says it plainly: a global augmentation must sit inside a module. The fix is to add any `import` or `export`: `export {}` is the idiomatic way to turn a file that exports nothing real into a module. With it, the `declare global` is legal; without it, `TS2669`.
+The position `(1,9)` points at `global` on line 1. `TS2669` says that a global augmentation must be directly inside a module, or inside an ambient module declaration such as `declare module "x" { ... }`. The fix is to add any `import` or `export`, and `export {}` is the usual way to make a module of a file that exports nothing.
 
 ```quiz
 id: ag-why-export
 question: "Why does a file with a `declare global` block often start with `export {}`?"
 options:
-  - text: "`declare global` is only legal inside a module, and `export {}` turns a file with no other imports or exports into one"
+  - text: "`declare global` is allowed only inside a module, and `export {}` turns a file with no other imports or exports into one"
     correct: true
-  - "`export {}` exports the global augmentation to other files"
-  - "It resets the global scope before augmenting it"
-  - "It is required by `strict` mode only"
-explain: "A file with no import or export is a script, not a module, and `declare global` is illegal there (TS2669). `export {}` makes the file a module without exporting anything, so the augmentation is allowed."
+  - "`export {}` exports the global augmentation to other files, because globals need an export"
+  - "It resets the global scope before the augmentation, because the block starts from an empty scope"
+  - "It is required only in `strict` mode, because strict mode forbids scripts"
+explain: "A file with no `import` or `export` is a script, not a module, and `declare global` is not allowed there, so the compiler reports `TS2669`. `export {}` makes the file a module without exporting anything, so the augmentation is allowed."
 ```
 
-## Typing a globalThis variable
+## Typing a `globalThis` variable
 
-The same block declares global *variables*, which is how you tell the compiler about a value you attach to `globalThis`: a config object, a feature flag, a test hook. Declare it with `var` inside `declare global`, then assign it:
+The same block declares global variables, which is how you tell the compiler about a value that you attach to `globalThis`, such as a config object, a feature flag or a test hook. Declare it with `var` inside `declare global`, and then assign it:
 
 ```console runnable
 $ cat > app-name.ts <<'EOF'
@@ -120,7 +120,7 @@ $ tsx app-name.ts
 switchyard
 ```
 
-`var appName: string` inside `declare global` adds `appName` to the global scope as a typed `string`, so both `globalThis.appName` and the bare `appName` are known to the compiler and print `switchyard`. The `var` keyword is required here: `let` or `const` inside `declare global` does not attach to `globalThis` the same way. Use this sparingly: a typed global is convenient for a genuine singleton, but most state is better passed explicitly than hung on `globalThis`.
+`var appName: string` inside `declare global` adds `appName` to the global scope as a `string`, so the compiler knows both `globalThis.appName` and the bare name `appName`. The file assigns through `globalThis` and reads the bare name, which prints `switchyard`. The `var` keyword matters here. With `let` or `const`, the name is still a global variable, but `globalThis.appName` is the error `TS2339`, because only `var` declarations become properties of `globalThis`. Use a typed global sparingly. It is convenient for a real singleton, but most state is better passed as an argument than stored on `globalThis`.
 
 ```quiz
 id: ag-array-merge
@@ -128,17 +128,17 @@ question: "Inside `declare global`, you write `interface Array<T> { last(): T | 
 options:
   - text: "Your member merges into the existing global `Array` interface, so `.last()` is available on every array"
     correct: true
-  - "It replaces the built-in `Array`, removing its other methods"
-  - "It creates a new type `Array` that shadows the built-in"
-  - "Nothing: you cannot augment built-in types"
-explain: "The built-in `Array` is an open interface. A same-name interface in `declare global` merges into it, adding your member alongside all the existing ones. It does not replace anything."
+  - "It replaces the built-in `Array`, because a later declaration removes the other methods"
+  - "It creates a new type `Array` that shadows the built-in one, because the block has its own scope"
+  - "Nothing, because built-in types cannot be augmented"
+explain: "The built-in `Array` is an interface, and interfaces stay open. An interface with the same name in `declare global` merges with it and adds your member next to the existing ones. It does not replace anything."
 ```
 
 ```mistakes
-- **Forgetting `export {}` (or any import/export).** Without it the file is a script and `declare global` is `TS2669`. Add an export to make it a module.
-- **Declaring the global type but not assigning the prototype.** `.last()` type-checks, then throws `last is not a function` at runtime. Add the `Array.prototype.last = ...` implementation.
-- **Using `let` or `const` in a `declare global` variable.** Global variable declarations use `var`; `let`/`const` do not merge onto `globalThis` the way you expect.
-- **Augmenting a built-in prototype casually.** Adding methods to `Array.prototype` is global and can collide with other code or future language features. Prefer a free function unless a method genuinely reads better.
+- **Forgetting `export {}` or another `import` or `export`.** Without one, the file is a script, and `declare global` is `TS2669`. Add an export to make the file a module.
+- **Declaring the global type but not assigning the prototype.** `.last()` type-checks and then throws `TypeError: [10,20,30].last is not a function` at runtime. Add the `Array.prototype.last = ...` implementation.
+- **Declaring a global variable with `let` or `const`.** Only a `var` declaration becomes a property of `globalThis`, so `globalThis.appName` is `TS2339` with the other two. Use `var` inside `declare global`.
+- **Adding to a built-in prototype without a strong reason.** A method on `Array.prototype` is global, and it can collide with other code or with future language features. The standard method is called `Array.prototype.flat` because the MooTools library had already added its own `flatten`, and a standard `flatten` broke the websites that used it. Prefer a plain function unless a method reads much better.
 ```
 
 ## Practice
@@ -147,9 +147,9 @@ explain: "The built-in `Array` is an open interface. A same-name interface in `d
 id: ag-array-method
 title: Add a typed method to Array
 goal: |
-  Work in `~/lab/declaration-merging-and-augmentation/arr`. Write `second.ts` that is a module (`export {}`), uses `declare global` to add `second(): T | undefined` to `interface Array<T>`, assigns `Array.prototype.second` to return the element at index 1, and prints `[ "a", "b", "c" ].second()`.
+  Work in `~/lab/declaration-merging-and-augmentation/arr`. Write `second.ts`, which starts with `export {}` to be a module and uses `declare global` to add `second(): T | undefined` to `interface Array<T>`. Assign `Array.prototype.second` a function that returns the element at index 1, and print `["a", "b", "c"].second()`.
 
-  The output must be:
+  The file must type-check with `tsc --noEmit`, the check looks for `declare global` in it, and the output of `tsx second.ts` must be exactly:
 
   ```
   b
@@ -157,8 +157,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/declaration-merging-and-augmentation/arr
 hints:
-  - 'Start the file with `export {}` so `declare global` is legal.'
-  - 'Inside `declare global`: `interface Array<T> { second(): T | undefined }`.'
+  - 'Start the file with `export {}`, so that `declare global` is allowed.'
+  - 'Inside `declare global`, write `interface Array<T> { second(): T | undefined }`.'
   - 'Implement `Array.prototype.second = function <T>(this: T[]) { return this[1] }`.'
 checks:
   - name: The added method returns the second element
@@ -194,15 +194,17 @@ solution: |
 id: ag-fix-ts2669
 title: Fix a global augmentation in a script
 goal: |
-  Still in `~/lab/declaration-merging-and-augmentation/arr`, write `bad.ts` with a `declare global { interface Array<T> { head(): T | undefined } }` block **and nothing else**, no import, no export. Confirm `tsc --noEmit bad.ts` fails with `TS2669`. Then fix it in place by adding `export {}` at the top so the check passes.
+  Work in `~/lab/declaration-merging-and-augmentation/arr`. Write `bad.ts` with only a `declare global { interface Array<T> { head(): T | undefined } }` block, with no `import` and no `export`, and run `tsc --noEmit bad.ts` to see `TS2669`. Then fix the file by adding `export {}` as its first line.
+
+  The fixed file must type-check with `tsc --noEmit bad.ts`, and the check looks for `export {}` in it.
 setup: |
   mkdir -p /home/learner/lab/declaration-merging-and-augmentation/arr
 hints:
-  - 'First write the file with only the `declare global` block and run the check to see `TS2669`.'
+  - 'First write the file with only the `declare global` block, and run `tsc --noEmit bad.ts` to see `TS2669`.'
   - 'Add `export {}` as the first line to make the file a module.'
-  - 'A clean `tsc --noEmit` prints nothing and exits 0.'
+  - 'A successful `tsc --noEmit` prints nothing and exits with `0`.'
 checks:
-  - name: The fixed file type-checks cleanly
+  - name: The fixed file type-checks
     run: cd /home/learner/lab/declaration-merging-and-augmentation/arr && tsc --noEmit bad.ts && echo clean
     expect: clean
   - name: It was made a module with an export

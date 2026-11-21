@@ -1,30 +1,30 @@
 id: type-aliases-vs-interfaces-exam
 title: "Exam: [[type-aliases-vs-interfaces]]"
 intro: |
-  Six lessons on naming a type and on choosing the right tool to name it. Type
-  aliases. `type Name = ...` puts a name on any type at all: a union, a tuple,
-  a function, a primitive, an object shape. An alias is a synonym, not a new
-  distinct type, and it is closed: a second declaration of the same name is a
-  `TS2300` duplicate identifier. Interfaces: the `interface` keyword describes
-  an object shape, builds on others with `extends`, and attaches to a class
-  with `implements`, which is a compile-time contract (`TS2420` when a member
-  is missing) that emits no runtime code. Declaration merging: two interfaces
-  of the same name combine into one shape, which is an asset for a public,
-  extensible API and a hazard when a local name collides with a built-in
-  global. `extends` versus intersection: both combine object shapes, but a
-  conflicting property is a `TS2430` error at an `extends` declaration, while
-  an intersection folds the conflict into `never` and fails only later at the
-  assignment with `TS2322`. The rule of thumb: interfaces for object shapes
-  and public API, aliases for everything that is not a plain object shape. And
-  the two features that make aliases more than a convenience: recursion
-  (through an object or array, or a `TS2456` circular reference) and type
-  parameters.
+  Six lessons on naming a type and choosing the right tool to name it. The
+  type alias, `type Name = ...`, which names any type at all, such as a union,
+  a tuple, a function, a primitive or an object shape. An alias is a synonym
+  and not a new type, and it is closed, so a second declaration of the same
+  name is a `TS2300` duplicate identifier. The interface, which describes an
+  object shape, builds on others with `extends` and attaches to a class with
+  `implements`, a compile-time contract that reports `TS2420` when a member is
+  missing and emits no runtime code. Declaration merging, where two interfaces
+  of the same name combine into one shape, which helps a public API that
+  others extend and hurts when a name in a script collides with a built-in
+  global. `extends` against an intersection, where a conflicting property is a
+  `TS2430` error at the `extends` declaration, while an intersection folds the
+  conflict into `never` and fails only later, at the assignment, with
+  `TS2322`. The rule of thumb that puts object shapes and public API in
+  interfaces and everything else in aliases. And the two features that make
+  aliases more than a convenience, type parameters and recursion, which has to
+  pass through a structure or the compiler reports a `TS2456` circular
+  reference.
 
-  The questions check that you can predict which tool a given type demands,
-  what merges and what collides, and where and when each conflict error fires.
-  The practical gives you a sandbox: build a small typed model that uses an
-  alias union, an interface, `extends`, `implements`, and a generic result
-  type together.
+  The questions check that you can predict which tool a type needs, what
+  merges and what collides, and where and when each conflict error fires. The
+  practical gives you a sandbox: build a small typed model that uses an alias
+  union, an interface, `extends`, `implements` and a generic result type
+  together.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -32,208 +32,208 @@ questions:
   - id: e-tai-alias-any
     question: "What can a type alias name that an interface cannot?"
     options:
-      - text: "A union, a tuple, a function type, a primitive: any type, not just an object shape"
+      - text: "A union, a tuple or a primitive, because an alias can name any type and an interface only an object shape"
         correct: true
-      - "Only object shapes, same as an interface"
-      - "Only primitives"
-      - "Nothing; they are interchangeable in every case"
-    explain: "An interface describes object shapes only. A type alias names any type, which is why unions, tuples, functions and primitive synonyms must be aliases."
+      - "Only object shapes, because aliases and interfaces cover the same types"
+      - "Only primitives, because an interface already covers every object type"
+      - "Nothing, because the two are interchangeable in every case"
+    explain: "An interface describes object shapes only, while a type alias names any type. That is why unions, tuples and primitive synonyms must be aliases."
   - id: e-tai-synonym
     question: "Given `type Age = number`, how does a value typed `Age` relate to `number`?"
     options:
-      - text: "They are the same type: an alias is a synonym, so the two assign freely both ways"
+      - text: "They are the same type, because an alias is a synonym and the two assign freely both ways"
         correct: true
-      - "`Age` is a new distinct type that needs a cast to become `number`"
-      - "`Age` is a subtype of `number`"
-      - "They are unrelated"
-    explain: "A type alias creates no new type. `Age` is just a name for `number`; the two are interchangeable with no conversion."
+      - "`Age` needs a cast to become `number`, because an alias creates a new distinct type"
+      - "`Age` is a subtype of `number`, because an alias narrows the type it names"
+      - "They are unrelated, because the compiler compares aliases by name"
+    explain: "A type alias creates no new type. `Age` is only another name for `number`, and the two are interchangeable with no conversion."
   - id: e-tai-alias-closed
     question: "What happens when you declare `type Color` twice in the same scope?"
     options:
-      - text: "`TS2300` duplicate identifier: an alias is closed and does not merge"
+      - text: "A `TS2300` duplicate identifier error, because an alias is closed and does not merge"
         correct: true
-      - "The two definitions merge into one"
-      - "The second silently replaces the first"
-      - "Nothing; redeclaration is allowed"
+      - "The two definitions merge into one, because same-name types always combine"
+      - "The second replaces the first, because the later declaration wins"
+      - "Nothing, because a type can be redeclared freely"
     explain: "An alias is complete at its single declaration. A second declaration of the same name is a duplicate-identifier error, unlike an interface, which merges."
   - id: e-tai-iface-union
     question: "Why can't you write `interface ID = string | number`?"
     options:
-      - text: "An interface describes an object shape only; a union is not one, so it must be a `type` alias"
+      - text: "Because an interface describes only an object shape, and a union is not one, so it must be a `type` alias"
         correct: true
-      - "Interfaces cannot be named with capital letters"
-      - "Unions are not valid types"
-      - "You can, with the `union` keyword"
-    explain: "Interfaces are object shapes. A union has no object shape to describe, so it can only be a type alias: `type ID = string | number`."
+      - "Because an interface name cannot start with a capital letter"
+      - "Because a union of primitives is not a valid type"
+      - "Because the union needs the `union` keyword in front of it"
+    explain: "Interfaces are object shapes, and a union has no object shape to describe. The compiler stops at the `=` with `TS1005`, because it expects the `{` of an interface body. A union can only be a type alias, `type ID = string | number`."
   - id: e-tai-extends-inherits
     question: "`interface Aged extends Named` where `Named` has `name`. What must an `Aged` object provide?"
     options:
-      - text: "Every member of `Named` plus every member of `Aged`"
+      - text: "Every member of `Named` plus every member of `Aged`, because `extends` inherits the base's members"
         correct: true
-      - "Only `Aged`'s own members"
-      - "Only `Named`'s members"
-      - "Whichever set is smaller"
+      - "Only `Aged`'s own members, because the base is only a template"
+      - "Only `Named`'s members, because the base's members take priority"
+      - "Whichever set is smaller, because `extends` keeps the common minimum"
     explain: "`extends` builds the derived interface on top of the base, so an `Aged` object must satisfy the base's members and the derived ones together."
   - id: e-tai-extends-many
     question: "Can one interface extend several interfaces at once?"
     options:
-      - text: "Yes: `interface C extends A, B` collects every member of A and B"
+      - text: "Yes, because `interface C extends A, B` collects every member of `A` and `B`"
         correct: true
-      - "No, an interface extends at most one other"
-      - "Only if A and B share no members"
-      - "Only with an intersection instead"
-    explain: "An interface can extend any number of interfaces, comma-separated. The result requires all of their members plus its own."
+      - "No, because an interface extends at most one other"
+      - "Only if `A` and `B` share no members, because a shared member always conflicts"
+      - "Only through an intersection, because `extends` takes a single name"
+    explain: "An interface can extend any number of interfaces, separated by commas. The result requires all of their members plus its own."
   - id: e-tai-implements-ts2420
     question: "A `class Person implements Aged` declares `name` but not the required `age`. What does the compiler report?"
     options:
-      - text: "`TS2420`: the class incorrectly implements the interface, `age` is missing"
+      - text: "`TS2420`, because the class incorrectly implements the interface and `age` is missing"
         correct: true
-      - "Nothing; `age` is added automatically"
-      - "`TS2741` on the first `new Person()`"
-      - "A runtime error only"
+      - "Nothing, because `implements` adds the missing `age` itself"
+      - "`TS2741` on the first `new Person()`, because the check waits for an instance"
+      - "Only a runtime error, because interfaces are checked when the code runs"
     explain: "`implements` is checked at the class declaration. A missing required member is `TS2420`, naming the property that is absent."
   - id: e-tai-implements-noruntime
     question: "What does an `implements` clause add to the emitted JavaScript?"
     options:
-      - text: "Nothing: it is a compile-time contract that emits no code and supplies no members"
+      - text: "Nothing, because it is a compile-time contract that emits no code and supplies no members"
         correct: true
-      - "A copy of the interface's members with default values"
-      - "A base class to call with `super`"
-      - "A runtime type check in the constructor"
-    explain: "`implements` only checks that the class provides the interface's members. It is erased entirely; the class must declare every member itself."
+      - "A copy of the interface's members with default values, so the class starts complete"
+      - "A base class to call with `super`, because the interface becomes a parent"
+      - "A type check in the constructor, so a wrong value throws at runtime"
+    explain: "`implements` only checks that the class provides the interface's members. It is erased entirely, and the class must declare every member itself."
   - id: e-tai-merge
     question: "Two interfaces named `Box` are in the same scope, one with `width`, one with `height`. What is `Box`?"
     options:
-      - text: "One merged interface requiring both `width` and `height`"
+      - text: "One merged interface requiring both `width` and `height`, because same-name interfaces merge"
         correct: true
-      - "Two separate types"
-      - "Only the first declaration"
-      - "A `TS2300` duplicate identifier"
+      - "Two separate types, because each declaration keeps its own members"
+      - "Only the first declaration, because the compiler ignores later ones"
+      - "A `TS2300` duplicate identifier, because a name can be declared only once"
     explain: "Interfaces of the same name merge into one combined shape. An object typed `Box` must then provide every member from both declarations."
   - id: e-tai-merge-vs-alias
     question: "Which pair describes how interfaces and aliases handle a repeated same-name declaration?"
     options:
-      - text: "Interfaces merge into one shape; aliases are a `TS2300` duplicate identifier"
+      - text: "Interfaces merge into one shape, while a second alias is a `TS2300` duplicate identifier"
         correct: true
-      - "Both merge"
-      - "Both are duplicate-identifier errors"
-      - "Interfaces error; aliases merge"
-    explain: "This is the headline difference: interface declarations of the same name combine, while a second alias of the same name is rejected."
+      - "Both merge, because the compiler treats aliases and interfaces alike"
+      - "Both are duplicate-identifier errors, because every name is declared once"
+      - "Interfaces fail while aliases merge, because aliases are the open kind"
+    explain: "This is the main difference between them. Interface declarations of the same name combine, while a second alias of the same name is rejected."
   - id: e-tai-global-merge
-    question: "You write `interface Element { sku: string }` in a file with DOM types in scope. Why does an object `{ sku }` get a `TS2740` with hundreds of missing members?"
+    question: "You write `interface Element { sku: string }` in a script file, with the DOM types in scope. Why does an object with only `sku` get a `TS2740` with hundreds of missing members?"
     options:
-      - text: "Your interface merged with the built-in global `Element`, so `Element` now means the whole DOM element plus `sku`"
+      - text: "Because your interface merged with the built-in global `Element`, so `Element` now means the whole DOM element plus `sku`"
         correct: true
-      - "`sku` is a reserved property name"
-      - "Interfaces cannot have string members"
-      - "The object literal is malformed"
-    explain: "Merging applies to the global `Element` too. Your declaration augments it rather than replacing it, so the type demands the built-in's whole shape. Pick a name that is not a global."
+      - "Because `sku` is a reserved property name in the DOM"
+      - "Because an interface cannot have string members"
+      - "Because the object literal is malformed"
+    explain: "Merging applies to the global `Element` too. In a script, your declaration adds to it instead of replacing it, so the type demands the built-in's whole shape. Pick a name that is not a global."
   - id: e-tai-global-merge-fix
     question: "What is the fix for an interface that accidentally merged with a built-in global type?"
     options:
-      - text: "Rename it to a name of your own that no global uses"
+      - text: "Rename it to a name of your own, because the merge comes only from sharing the global's name"
         correct: true
-      - "Add the missing members by hand"
-      - "Convert the project to disable the DOM lib"
-      - "Mark the interface `private`"
-    explain: "The collision is purely a name clash. Renaming the interface to something the standard library does not already declare stops the merge."
+      - "Add the missing members by hand, because the merged shape needs them"
+      - "Mark the interface `readonly`, because a readonly interface cannot merge"
+      - "Mark the interface `private`, because private names stay out of the global scope"
+    explain: "The collision is a name clash. Renaming the interface to something the standard library does not declare stops the merge. Making the file a module with an `export` also works, because a module's names do not merge with globals."
   - id: e-tai-extends-conflict
     question: "`interface Sub extends Base` where `Base` has `id: string` and `Sub` redeclares `id: number`. Where and what is the error?"
     options:
-      - text: "`TS2430` at the `extends` clause: `Sub` incorrectly extends `Base`"
+      - text: "`TS2430` at the `extends` clause, because `Sub` incorrectly extends `Base`"
         correct: true
-      - "`TS2322` at the first object that uses `Sub`"
-      - "No error; `id` becomes `number`"
-      - "No error; `id` becomes `never`"
+      - "`TS2322` at the first object that uses `Sub`, because the check waits for a value"
+      - "No error, because the derived `id` overrides the base"
+      - "No error, because `id` becomes `never`"
     explain: "`extends` checks compatibility at the declaration, so a conflicting property type is `TS2430` right there, naming the incompatible property."
   - id: e-tai-intersection-never
     question: "`type C = { id: string } & { id: number }`. What is `C[\"id\"]`, and when does an error appear?"
     options:
-      - text: "`id` is `never`; the error waits until you assign a value, as `TS2322` \"not assignable to never\""
+      - text: "`never`, because no value is both a `string` and a `number`, and a `TS2322` appears only when you assign one"
         correct: true
-      - "`id` is `string | number`; no error"
-      - "`id` is `string`; error at the declaration"
-      - "The declaration is `TS2430`"
-    explain: "An intersection combines the conflicting `id` types into `string & number`, which is `never`. The declaration is accepted; supplying any value for `id` then fails with `TS2322`."
+      - "`string | number` with no error, because the intersection keeps either type"
+      - "`string` with an error at the declaration, because the first member wins"
+      - "No type, because the declaration fails with `TS2430`"
+    explain: "An intersection combines the conflicting `id` types into `string & number`, which is `never`. The declaration is accepted, and supplying any value for `id` then fails with `TS2322`."
   - id: e-tai-extends-vs-inter-errors
     question: "How do `extends` and an `&` intersection differ when the combined shapes conflict?"
     options:
-      - text: "`extends` errors early at the declaration (`TS2430`); the intersection defers to a `never` and a later assignment error (`TS2322`)"
+      - text: "`extends` fails early at the declaration with `TS2430`, while the intersection produces a `never` and a later `TS2322` at the assignment"
         correct: true
-      - "Both error at the declaration"
-      - "Both defer to the use site"
-      - "Neither reports the conflict"
-    explain: "The two agree when members are compatible but part ways on conflict: `extends` is the early, local error, while the intersection buries the conflict in `never` until something tries to fill it."
+      - "Both fail at the declaration, because conflicts are checked when a type is defined"
+      - "Both wait for the use site, because a type is only checked against values"
+      - "Neither reports the conflict, because a later member overrides an earlier one"
+    explain: "The two agree when members are compatible and differ on a conflict. `extends` gives the early, local error, while the intersection hides the conflict in `never` until something tries to fill it."
   - id: e-tai-rule-union
     question: "You need to name `\"red\" | \"green\" | \"blue\"`. Which tool?"
     options:
-      - text: "A type alias: a union is not an object shape"
+      - text: "A type alias, because a union is not an object shape"
         correct: true
-      - "An interface"
-      - "Either, by the rule of thumb"
-      - "A class"
-    explain: "The rule of thumb sends every non-object type to an alias. A union of string literals is not an object shape, so it must be `type`."
+      - "An interface, because interfaces are the default for named types"
+      - "Either, because the rule of thumb leaves unions to taste"
+      - "A class, because a fixed set of values needs a runtime object"
+    explain: "The rule of thumb sends every type that is not an object shape to an alias. A union of string literals is not an object shape, so it must be a `type`."
   - id: e-tai-rule-public
     question: "You publish a library and want consumers to be able to add members to one of your object types. Which tool?"
     options:
-      - text: "An interface: its openness lets consumers augment it through declaration merging"
+      - text: "An interface, because declaration merging lets consumers add members to it"
         correct: true
-      - "A type alias: it is closed, which public types need"
-      - "A class, so it can be instantiated"
-      - "Either; it makes no difference"
-    explain: "Interface merging is the mechanism for augmenting a library's types. A public, extensible object shape is the strongest case for an interface."
+      - "A type alias, because public types need to be closed"
+      - "A class, because consumers extend a type by subclassing it"
+      - "Either, because both can be augmented the same way"
+    explain: "Interface merging is how a library's types are augmented. A public object shape that others extend is the strongest case for an interface."
   - id: e-tai-rule-local
-    question: "For a purely local object shape that nothing extends, implements, or augments, what does the rule of thumb say?"
+    question: "For a purely local object shape that nothing extends, implements or augments, what does the rule of thumb say?"
     options:
-      - text: "Interface and alias are close to interchangeable; pick one and be consistent"
+      - text: "Either, because the two are close to interchangeable there, so pick one and be consistent"
         correct: true
-      - "An alias is always wrong here"
-      - "An interface is always wrong here"
-      - "Only a class is appropriate"
-    explain: "The rule earns its keep at the extremes. Non-object types are always aliases, public extensible shapes are strongly interfaces. A local object shape is a wash that consistency settles."
+      - "An interface, because an alias is always wrong for an object shape"
+      - "An alias, because an interface is always wrong for a local shape"
+      - "A class, because a local shape needs a runtime value"
+    explain: "The rule matters most at the two ends. Types that are not object shapes are aliases, and public shapes that others extend are best as interfaces. A local object shape is a draw that consistency settles."
   - id: e-tai-recursive-ok
     question: "Why is `type Json = string | number | null | Json[] | { [k: string]: Json }` legal?"
     options:
-      - text: "Every self-reference sits inside an array or object, so each level of nesting is concrete and the type is well-founded"
+      - text: "Because every self-reference sits inside an array or object, so each level of nesting is concrete"
         correct: true
-      - "Unions may always reference themselves"
-      - "`Json` is a built-in type"
-      - "It is not legal; it is a `TS2456`"
-    explain: "A recursive alias is allowed when the self-reference passes through a structure. `Json[]` and `{ [k: string]: Json }` make each level concrete, so the recursion bottoms out."
+      - "Because a union may always reference itself"
+      - "Because `Json` is a built-in type the compiler already knows"
+      - "Because `null` in the union gives the recursion a place to stop"
+    explain: "A recursive alias is allowed when the self-reference passes through a structure. `Json[]` and `{ [k: string]: Json }` make each level concrete, so the compiler never has to expand `Json` into itself. A base case such as `null` is not what makes it legal, since even `type A = A[]` compiles."
   - id: e-tai-recursive-bad
     question: "Why is `type Loop = Loop | string` rejected with `TS2456`?"
     options:
-      - text: "It references itself directly, with no object or array to make each level concrete, so it never resolves"
+      - text: "Because it references itself directly, with no object or array to make each level concrete, so it never resolves"
         correct: true
-      - "A union cannot contain a string"
-      - "Aliases cannot be recursive at all"
-      - "`Loop` is a reserved word"
-    explain: "A bare self-reference in a union has no base case. Expanding `Loop` just yields `Loop` again. Recursion must go through a structure, so the direct form is a circular reference."
+      - "Because a union cannot contain a string"
+      - "Because an alias can never refer to itself"
+      - "Because `Loop` is a reserved word"
+    explain: "A bare self-reference in a union cannot be resolved, because expanding `Loop` only yields `Loop` again. Recursion must go through a structure, so the direct form is a circular reference."
   - id: e-tai-generic-alias
     question: "What does the type parameter in `type Box<T> = { value: T }` let you do?"
     options:
-      - text: "Reuse the same shape over many element types: `Box<string>`, `Box<number>`, and so on"
+      - text: "Reuse one shape with many element types, because each use fills in `T`, as in `Box<string>` or `Box<number>`"
         correct: true
-      - "Make the alias recursive"
-      - "Merge the alias with another"
-      - "Add runtime generics to the emitted code"
-    explain: "A type parameter turns the alias into a shape parameterised over the type it holds. You supply the argument at the use site, like passing a value to a function, but for types."
+      - "Make the alias recursive, because `T` stands for `Box` itself"
+      - "Merge the alias with another, because generic aliases are open"
+      - "Keep `T` in the emitted JavaScript, so the type is checked at runtime"
+    explain: "A type parameter turns the alias into a shape parameterised over the type it holds. You supply the argument where you use the alias, the way you pass a value to a function."
   - id: e-tai-generic-missing-arg
     question: "Given `type Box<T> = { value: T }`, what is wrong with `const b: Box = { value: 1 }`?"
     options:
-      - text: "`Box` is generic and needs its type argument: write `Box<number>`"
+      - text: "It is a `TS2314` error, because `Box` needs its type argument, as in `Box<number>`"
         correct: true
-      - "Nothing; `T` defaults to `any`"
-      - "`value` must be a string"
-      - "`Box` cannot be used in a `const`"
-    explain: "A generic alias requires its parameter to be supplied. Using `Box` with no `<...>` is an error; the argument makes it a concrete type like `Box<number>`."
+      - "Nothing, because `T` defaults to `any`"
+      - "It fails, because `value` must be a string"
+      - "It fails, because a generic alias cannot type a `const`"
+    explain: "A generic alias needs its parameter supplied. Using `Box` with no `<...>` is `TS2314`, and the argument makes it a concrete type such as `Box<number>`."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will assemble a small typed model that uses the
     module's tools together: a type alias for a union, an interface for an
     object shape, an interface built with `extends`, a class that
-    `implements` it, and a generic result type. The grader checks that it
+    `implements` it and a generic result type. The grader checks that it
     type-checks under strict and prints the expected lines.
   tasks:
     - id: p-tai-typed-model
@@ -241,7 +241,7 @@ practical:
       goal: |
         Work in `~/lab/exam-type-aliases-vs-interfaces`. Write `model.ts` with:
 
-        - a type alias `Role = "admin" | "user"` (a union, alias only),
+        - a type alias `Role = "admin" | "user"`, since a union can only be an alias,
         - an interface `Entity` with `id: string`,
         - an interface `Account` that `extends Entity` and adds
           `name: string` and `role: Role`,
@@ -253,8 +253,8 @@ practical:
           returns `{ ok: true, value }` for the matching user or
           `{ ok: false, error: "not found" }`.
 
-        Build two users: `("u1", "Ada", "admin")` and `("u2", "Grace", "user")`,
-        then look up `"u2"` and `"u9"` and print, for each, the user's
+        Build two users, `("u1", "Ada", "admin")` and `("u2", "Grace", "user")`,
+        then look up `"u2"` and `"u9"`. For each, print the user's
         `name + ":" + role` on success or the error on failure:
 
         ```
@@ -271,14 +271,14 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-type-aliases-vs-interfaces
       hints:
-        - 'The union `Role` and the generic `Result<T>` must be `type` aliases; `Entity` and `Account` are interfaces.'
+        - 'The union `Role` and the generic `Result<T>` must be `type` aliases, and `Entity` and `Account` are interfaces.'
         - '`interface Account extends Entity { name: string; role: Role }`.'
         - 'Narrow the result with `r.ok ? ... : ...` so the discriminant unlocks `value` or `error`.'
       checks:
         - name: The file type-checks cleanly under strict
           run: cd /home/learner/lab/exam-type-aliases-vs-interfaces && tsc --noEmit --strict model.ts && echo clean
           expect: clean
-        - name: It uses extends, implements, and an alias union
+        - name: It uses extends, implements and an alias union
           run: cd /home/learner/lab/exam-type-aliases-vs-interfaces && grep -qE 'interface Account extends Entity' model.ts && grep -qE 'implements Account' model.ts && grep -qE 'type Role = ' model.ts && echo ok
           expect: ok
         - name: It uses a generic result alias

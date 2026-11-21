@@ -1,14 +1,14 @@
 ---
 id: types-through-the-engine
 title: "Types through the engine"
-summary: "The engine is typed end to end (`execute` takes a `SelectStatement` and returns `Row[]`, and every node in between is an `Expr`), yet a `Value` union leaves one gap the compiler cannot close: comparing two `Value`s type-checks even when one is a number and the other a string. This lesson finds that gap, shows the compiler closing it only for concrete narrowed types, and explains why the runtime `order` guard is what keeps the result type honest from the AST all the way out."
+summary: "The engine is typed from end to end. `execute` takes a `SelectStatement` and returns a `Row[]`, and every node in between is an `Expr`. Yet the `Value` union leaves one gap that the compiler cannot close, because comparing two `Value`s type-checks even when one is a number and the other is a string. This lesson finds that gap, shows the compiler closing it only for concrete narrowed types and explains why the `order` guard at runtime keeps the result type honest from the AST all the way out."
 minutes: 27
 objectives:
-  - "Trace the engine's types from `Expr` to `Row[]` and name where each arrow is checked"
-  - "See that comparing two `Value`s type-checks even across `number` and `string`"
+  - "Trace the types of the engine from `Expr` to `Row[]`, and name where each step is checked"
+  - "Show that comparing two `Value`s type-checks even across `number` and `string`"
   - "Contrast that with concrete narrowed values, where the compiler does reject the comparison"
-  - "Explain why the runtime `order` guard is what keeps the engine sound"
-  - "Recognise that a well-typed query tree can still be wrong against the data"
+  - "Explain why the `order` guard at runtime keeps the engine sound"
+  - "Recognize that a well-typed query tree can still be wrong for the data"
 sources:
   - title: "TypeScript Design Goals (soundness is an explicit non-goal)"
     url: https://github.com/microsoft/TypeScript/wiki/TypeScript-Design-Goals
@@ -20,26 +20,26 @@ resources:
   - title: "TypeScript Handbook: Everyday Types (union types)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types
     kind: reference
-    note: "Why a `Value` union is treated conservatively: an operation is allowed on the union only when it is valid for every member, which is exactly what lets a cross-type comparison slip through."
+    note: "What a union type is and which operations the compiler allows on one. Background for why two `Value`s can be compared without an error."
   - title: "MDN: Equality comparisons and sameness"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Equality_comparisons_and_sameness
     kind: reference
-    note: "What JavaScript's relational and equality operators do when the operands are different types, the silent coercion the engine's guard exists to refuse."
+    note: "What the relational and equality operators in JavaScript do when the operands have different types. The guard in the engine exists to refuse that silent coercion."
 ---
 
 ## Typed from tree to result
 
-Nothing in this engine is `any`. Follow a query through it and every arrow has a type. A parser hands `execute` a `SelectStatement`. `execute` reads rows from a `Database` (a `Record<string, Row[]>`) and for each one calls `evalExpr(e: Expr, row: Row): Value`. `evalExpr` walks the `Expr` tree and returns a `Value`. `execute` filters, sorts and projects, and returns a `Row[]`. The signature says the whole story:
+Nothing in this engine is `any`. Follow a query through it, and every step has a type. A parser hands `execute` a `SelectStatement`. `execute` reads rows from a `Database`, which is a `Record<string, Row[]>`, and for each row calls `evalExpr(e: Expr, row: Row): Value`. `evalExpr` walks the `Expr` tree and returns a `Value`. `execute` filters, sorts and projects, and returns a `Row[]`. The signature tells the whole story.
 
 ```text
 execute(stmt: SelectStatement, db: Database): Row[]
 ```
 
-The discriminated unions do real work here. `Expr` and `Column` each carry a `kind`, and the `never` default in every `switch` means a node kind the engine forgot to handle, or a malformed node, is a **compile** error, caught before `execute` ever runs, the way `[[narrowing]]` showed a bad branch surfacing at the type level. So most of the engine is sound in the strict sense: if it type-checks, those parts cannot go wrong at runtime. Most of it. There is one seam.
+The discriminated unions do real work here. `Expr` and `Column` each carry a `kind`, and the `never` default in every `switch` turns a kind of node that the engine forgot to handle into a compile error, caught before `execute` ever runs. The type of each node also rejects a malformed node, such as a `Binary` without a `right`, at the place where it is built. So most of the engine is sound in the strict sense. If it type-checks, those parts cannot go wrong at runtime. Most of it, but not all of it, because there is one seam.
 
 ## The one comparison the compiler lets through
 
-Write the smallest possible comparison over the engine's value type and type-check it:
+`compare.ts` is the smallest possible comparison over the value type of the engine.
 
 ```console runnable
 $ mkdir -p ~/lab/evaluating-the-ast/types
@@ -53,16 +53,14 @@ function less(l: Value, r: Value): boolean {
   return l < r
 }
 EOF
+
+$ tsc --noEmit compare.ts && echo "type-checks"
+type-checks
 ```
 
-```console
-$ tsc --noEmit compare.ts 2>&1 | grep -qE "error TS" && echo errors || echo clean
-clean
-```
+`tsc` prints nothing, so `type-checks` appears. `l < r` compiles, even though `l` could be a string and `r` a number. That is not a bug in the checker. For `<`, the checker accepts two operands that are both numbers, or two operands that are not numbers and whose types overlap. Two `Value`s are the same type, so they overlap, and the checker does not ask which members meet at runtime. TypeScript does not promise a *sound* type system, one where every program that type-checks is free of type errors at runtime, and its own design goals say so. This is one of the places where it trades a guarantee for everyday convenience.
 
-`l < r` compiles, even though `l` could be a string and `r` a number. That is not a bug in the checker: it is how a union is treated. An operator is allowed on a union when it is defined for the members, and `<` is defined between numbers and between strings, so the compiler accepts it rather than reasoning about which pairing you will actually hit at runtime. TypeScript does not promise a *sound* type system (it says so in its own design goals) and this is one of the places it trades a guarantee for everyday ergonomics.
-
-The compiler *does* catch the mistake when it can see concrete types. Give it two values it has narrowed to a `number` and a `string` and the same comparison is rejected:
+The compiler does catch the mistake when it can see concrete types. `naive.ts` declares two variables of the type `string | number`, but assigns a number to one and a string to the other.
 
 ```console runnable
 $ cat > naive.ts <<'EOF'
@@ -72,20 +70,23 @@ console.log(a < b)
 console.log(b < a)
 console.log(a === b)
 EOF
-```
 
-```console
 $ tsc --noEmit naive.ts
-naive.ts(4,13): error TS2365: Operator '<' cannot be applied to types 'number' and 'string'.
-naive.ts(5,13): error TS2365: Operator '<' cannot be applied to types 'string' and 'number'.
-naive.ts(6,13): error TS2367: This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.
+naive.ts(3,13): error TS2365: Operator '<' cannot be applied to types 'number' and 'string'.
+naive.ts(4,13): error TS2365: Operator '<' cannot be applied to types 'string' and 'number'.
+naive.ts(5,13): error TS2367: This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.
 ```
 
-Both `a` and `b` are declared `string | number`, but they are `const` bindings assigned a literal, so the compiler narrows each to exactly what it holds (`a` to `number`, `b` to `string`), and now it can prove the comparison compares across types. `TS2365` rejects `<`; `TS2367` rejects `===` because the two types do not overlap. The engine never gets this help: inside `evalExpr`, every value is a `Value`, never a narrowed literal, so it always lives in the first world, where the comparison compiles.
+Both `a` and `b` are declared `string | number`, but the compiler narrows each one to the type of the value that was assigned to it, `a` to `number` and `b` to `string`. Now it can prove that each line compares across types.
 
-## A lie, or an error
+- Lines 3 and 4 fail with TS2365, once with the number on the left and once with the string on the left. Column 13 is the first operand, right after `console.log(`.
+- Line 5 fails with TS2367, because `===` between a `number` and a `string` can never be true, so the compiler calls the comparison unintentional.
 
-Why does the gap matter? Because JavaScript's answer to a cross-type comparison is not an error; it is a quietly coerced, meaningless value:
+The engine never gets this help. Inside `evalExpr`, every value is a `Value` and is never narrowed to one member, so the engine always lives in the first case, where the comparison compiles.
+
+## A wrong answer or an error
+
+Why does the gap matter? Because the answer of JavaScript to a comparison across types is not an error. It is a coerced value that means nothing. `sound.ts` compares the same two values with a plain `<` and then with the `order` guard. `as Value` gives each constant the type `Value` with nothing narrower, which is the position that the engine is in.
 
 ```console runnable
 $ cat > sound.ts <<'EOF'
@@ -94,8 +95,8 @@ type Value = string | number | boolean
 const a = 42 as Value
 const b = "old" as Value
 
-// JavaScript's `<` coerces and never complains — both sides are `Value`,
-// so the compiler allows it, and at runtime it returns a meaningless answer.
+// Both sides are a Value, so the compiler allows the comparison.
+// At runtime JavaScript turns "old" into NaN and answers false.
 console.log("plain <:", a < b)
 
 function order(l: Value, r: Value): number {
@@ -104,37 +105,37 @@ function order(l: Value, r: Value): number {
   throw new Error(`cannot compare ${typeof l} with ${typeof r}`)
 }
 
-// The guard, given the same two values, refuses instead of lying.
+// The guard refuses the same two values instead of answering.
 try {
   order(a, b)
 } catch (e) {
   console.log("guarded:", (e as Error).message)
 }
 EOF
-```
 
-```console
 $ tsx sound.ts
 plain <: false
 guarded: cannot compare number with string
 ```
 
-`42 < "old"` is `false`: JavaScript coerces the string to a number, gets `NaN`, and every comparison with `NaN` is `false`. No error, no warning, just a wrong answer that looks like a real one. The `order` guard, given the same two values, throws. That is the whole reason the four relational operators route through `order` instead of writing `l < r` directly: the guard turns an impossible comparison into a loud failure rather than a silent lie. `order` uses `typeof` to handle the two comparisons that mean something and rejects the rest, the runtime check the compiler declined to write.
+`plain <: false` is the answer of the plain `<`. JavaScript turns the string `"old"` into a number, gets `NaN`, and every comparison with `NaN` is `false`. There is no error and no warning, only a wrong answer that looks like a real one. `guarded:` is the line from the `catch`, because `order`, given the same two values, throws `cannot compare number with string`.
+
+That is the reason why the four relational operators go through `order` instead of writing `l < r`. The guard turns an impossible comparison into a loud failure instead of a silent wrong answer. `order` uses `typeof` to handle the two comparisons that mean something and rejects the rest, which is the check at runtime that the compiler did not write.
 
 ## Soundness from AST to result
 
-The gap is not just about hand-written `Value`s. A whole query can be well-typed and still wrong against the data, because the AST types describe the *shape* of a tree, not what the columns hold:
+The gap is not only about values written by hand. A whole query can be well-typed and still wrong for the data, because the AST types describe the shape of a tree, not what the columns hold. `bad-query.ts` imports the engine from the last lesson, in the folder `../engine`, and runs `SELECT * FROM users WHERE age > 'old'`.
 
 ```console runnable
 $ cat > bad-query.ts <<'EOF'
-import { execute, type Database, type Expr, type SelectStatement } from "./engine"
+import { execute, type Database, type Expr, type SelectStatement } from "../engine/engine"
 
 const db: Database = {
   users: [{ name: "Ada", age: 36 }],
 }
 
 // SELECT * FROM users WHERE age > 'old'
-// A perfectly well-typed Expr: a Binary of a Column and a String.
+// A well-typed Expr, a Binary of a Column and a String.
 const where: Expr = {
   kind: "Binary",
   op: ">",
@@ -149,39 +150,39 @@ try {
   console.log("execute threw:", (e as Error).message)
 }
 EOF
-```
 
-This imports the `engine.ts` from the last lesson. `WHERE age > 'old'` builds a flawless `Expr` (a `Binary` whose left is a `Column` and whose right is a `String`), so it type-checks, and nothing in the `Expr` type could have stopped it, because the type knows only that `age` is a column name, not that the column holds numbers. Run it and the guard fires deep inside `evalExpr`, and the error travels up through `execute`:
-
-```console
-$ tsc --noEmit engine.ts bad-query.ts 2>&1 | grep -qE "error TS" && echo errors || echo clean
-clean
+$ tsc --noEmit bad-query.ts && echo "type-checks"
+type-checks
 
 $ tsx bad-query.ts
 execute threw: cannot compare number with string
 ```
 
-This is what "keep types sound from AST to result" means in practice. The static types carry every guarantee they can: a malformed tree, an unhandled node kind, a `Row[]` that is secretly something else are all impossible. The one guarantee the `Value` union cannot give, the runtime `order` guard supplies: a bad comparison becomes a thrown error, not a bogus row in the result set. The return type `Row[]` stays honest because the single gap in the static picture is backed by a check. The guard still throws, which is abrupt; the next lesson turns that throw into a value the caller can inspect, so a bad query returns an error instead of crashing the program.
+`WHERE age > 'old'` builds a flawless `Expr`, a `Binary` whose left side is a `Column` and whose right side is a `String`. `tsc` follows the import into `../engine/engine.ts`, checks both files and prints nothing, so `type-checks` appears. Nothing in the `Expr` type could have stopped the query, because the type knows only that `age` is a column name, not that the column holds numbers. Then `tsx` runs it. The guard fires deep inside `evalExpr`, and the error travels up through `execute` to the `catch`, which prints `execute threw:` and the message.
+
+This is what keeping the types sound from the AST to the result means in practice. The static types carry every guarantee that they can. A malformed tree, a kind of node that the engine does not handle and a `Row[]` that is secretly something else are all impossible. The one guarantee that the `Value` union cannot give, the `order` guard supplies at runtime, so a bad comparison becomes a thrown error, not a bogus row in the result. The return type `Row[]` stays honest, because the single gap in the static picture is backed by a check.
+
+The guard still throws, which is abrupt. The next lesson turns that throw into a value that the caller can inspect, so a bad query returns an error instead of crashing the program.
 
 ```quiz
 id: tte-union-comparison
 question: "Why does `l < r` type-check when `l` and `r` are both typed `string | number | boolean`, but not when they are a concrete `number` and a concrete `string`?"
 options:
-  - text: "An operator is allowed on a union when it is valid for the members, so the compiler accepts `<` on two `Value`s; with concrete, non-overlapping types it can prove the comparison is cross-type and rejects it"
+  - text: "Two `Value`s are the same type, so they overlap, and the checker accepts `<` between overlapping types that are not numbers, because it does not ask which members meet at runtime"
     correct: true
-  - "The compiler never checks comparisons on union types at all"
-  - "`<` is only defined for numbers, so the union version is a special case the compiler ignores"
-  - "Both type-check identically; the difference is only visible at runtime"
-explain: "On a union, the compiler asks whether the operation is valid for the member types rather than which pairing runs, and since `<` works between numbers and between strings it allows it. Once the operands narrow to a concrete `number` and `string`, it can see the comparison crosses types with no overlap and reports TS2365 / TS2367. The engine always holds `Value`, so it lives in the permissive first case and needs the runtime guard."
+  - "The compiler never checks comparisons on union types, because a union turns the checks off"
+  - "`<` is only defined for numbers, because the version for unions is a special case that the compiler ignores"
+  - "Both type-check the same way, because the difference only shows at runtime"
+explain: "For `<`, the checker accepts two operands that are both numbers, or two operands that are not numbers and whose types overlap. Two `Value`s overlap, because they are the same type, so `l < r` passes. Once the operands narrow to a concrete `number` and a concrete `string`, one is a number and the other is not, so the compiler reports TS2365, and `===` between them reports TS2367. The engine always holds a `Value`, so it lives in the permissive case and needs the guard at runtime."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Reading "it type-checks" as "it cannot go wrong."** TypeScript is deliberately not a sound type system. A `Value`-to-`Value` comparison and a well-typed `WHERE age > 'old'` both compile and both misbehave at runtime. Soundness at the edges is something the engine adds with runtime checks, not something the compiler hands you for free.
-- **Dropping the `order` guard and writing `l < r`.** It compiles, so nothing warns you, and then JavaScript coerces across types and returns a `false` that is not an answer. The guard is the only thing standing between a cross-type comparison and a silent wrong result.
-- **Expecting the `Expr` type to validate columns against the data.** The AST types describe tree shape. They cannot know that `age` holds numbers, so `age > 'old'` is as well-typed as `age > 30`. Column-versus-value soundness is a runtime concern.
-- **Assuming narrowing will save you inside the engine.** Narrowing works on concrete control flow, but every value `evalExpr` produces is a `Value`, never a narrowed literal, so the compiler's cross-type comparison check never fires there.
+- **Reading "it type-checks" as "it cannot go wrong".** TypeScript is deliberately not a sound type system. A comparison of two `Value`s and a well-typed `WHERE age > 'old'` both compile, and both misbehave at runtime. Soundness at the edges is something that the engine adds with checks at runtime, not something that the compiler hands you.
+- **Dropping the `order` guard and writing `l < r`.** It compiles, so nothing warns you, and then JavaScript coerces across types and returns a `false` that is not an answer. The guard is the only thing between a comparison across types and a silent wrong result.
+- **Expecting the `Expr` type to check columns against the data.** The AST types describe the shape of the tree. They cannot know that `age` holds numbers, so `age > 'old'` is as well-typed as `age > 30`. Whether a column fits a value is a question for runtime.
+- **Assuming that narrowing protects the engine.** Narrowing works on concrete control flow, but every value that `evalExpr` produces is a `Value`, never one narrowed member, so the compiler never gets to report a comparison across types there.
 ```
 
 ## Practice
@@ -191,24 +192,28 @@ id: tte-well-typed-but-wrong
 title: A query that type-checks and still throws
 goal: |
   Work in `~/lab/evaluating-the-ast/task-sound`. Write the engine module
-  `engine.ts` (the full engine from the previous lesson, with its `export`s),
-  then a `run.ts` beside it that imports `execute`, `Database`, `Expr` and
-  `SelectStatement` from `"./engine"` and builds this statement against the
-  `users` table `[{ name: "Ada", age: 36 }]`:
+  `engine.ts`, the full engine from the lesson on executing a `SELECT`, with
+  its `export`s. Then write `run.ts` beside it, which imports `execute`,
+  `Database`, `Expr` and `SelectStatement` from `"./engine"` and builds this
+  statement against the `users` table `[{ name: "Ada", age: 36 }]`.
 
       SELECT * FROM users WHERE name > 10
 
-  Comparing the text column `name` against the number `10` is a well-typed
-  `Expr`, so the file must type-check cleanly, but running it reaches the
-  `order` guard, which throws. Wrap the `execute` call in `try`/`catch` and
-  `console.log` the caught error's `.message`, which must be exactly
-  `cannot compare string with number`.
+  Comparing the text column `name` with the number `10` is a well-typed
+  `Expr`, so the files type-check cleanly, but running the query reaches the
+  `order` guard, which throws. Wrap the `execute` call in a `try` and a
+  `catch`, and log the `.message` of the caught error.
+
+  The first check runs `tsx run.ts` and expects
+  `cannot compare string with number`. The second runs
+  `tsc --noEmit engine.ts run.ts` and prints `clean` when the output has no
+  `error TS` line.
 setup: |
   mkdir -p /home/learner/lab/evaluating-the-ast/task-sound
 hints:
   - 'Copy the whole engine from the previous lesson into `engine.ts`, keeping every `export`.'
   - '`name > 10` is `{ kind: "Binary", op: ">", left: { kind: "Column", name: "name" }, right: { kind: "Number", value: 10 } }`.'
-  - 'In the `catch`, print `(e as Error).message`: `order` builds the message as `cannot compare ${typeof l} with ${typeof r}`, and here `l` is the string `"Ada"` and `r` is the number `10`.'
+  - 'In the `catch`, print `(e as Error).message`. `order` builds the message as `cannot compare ${typeof l} with ${typeof r}`, and here `l` is the string `"Ada"` and `r` is the number `10`.'
 checks:
   - name: It throws the cross-type message
     run: 'cd /home/learner/lab/evaluating-the-ast/task-sound && tsx run.ts'

@@ -1,13 +1,13 @@
 ---
 id: discriminated-unions
 title: Discriminated unions
-summary: "A discriminated union is the single most useful pattern that unions and literal types make possible: a union of object types where every member carries a common field set to a distinct literal (the discriminant, or tag). Switch on that tag and TypeScript narrows the value to exactly one member inside each branch, so you may safely reach for that member's own fields. This is how you model a value that is one of several shapes (a shape that is a circle or a square, a result that is ok or an error, a message of one of several kinds) and have the compiler check that you handle each shape correctly."
+summary: "A discriminated union is the most useful pattern that unions and literal types make possible. It is a union of object types where every member has a common field set to a different literal, called the discriminant or tag. Switch on that tag and TypeScript narrows the value to one member inside each branch, so you can safely use that member's own fields. This is how you model a value that has one of several shapes, such as a circle or a square, a result that is ok or an error, or one of several kinds of message. The compiler then checks that you handle each shape correctly."
 minutes: 25
 objectives:
   - "Build a union of object types that share a literal discriminant field"
   - "Switch on the discriminant and have the compiler narrow to one member"
   - "Access a member's own fields safely inside its branch"
-  - "Read the error when you reach for the wrong member after narrowing"
+  - "Read the error when you use the wrong member's field after narrowing"
 sources:
   - title: "TypeScript Handbook: Discriminated Unions"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
@@ -19,7 +19,7 @@ resources:
   - title: "TypeScript Handbook: Exhaustiveness checking"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking
     kind: docs
-    note: "The section right after discriminated unions, showing how a `never` check makes a switch provably complete, the bridge into this module's last lesson."
+    note: "The section after discriminated unions. It shows how a `never` check proves a switch is complete, which is the subject of this module's last lesson."
   - title: "MDN: Math.PI"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/PI
     kind: reference
@@ -28,7 +28,7 @@ resources:
 
 ## A tag the compiler can read
 
-The problem a discriminated union solves: you have a value that is one of several object shapes, and you need to do different things with each. Give every shape a common field, the **discriminant**, typed as a distinct string literal. Then the union of those shapes is one the compiler can take apart:
+A discriminated union solves a common problem. You have a value that is one of several object shapes, and you need to do different things with each. Give every shape a common field, the *discriminant*, typed as a different string literal in each. The union of those shapes is then one the compiler can take apart:
 
 ```console runnable
 $ mkdir -p ~/lab/unions-and-literals/discriminated-unions
@@ -56,25 +56,25 @@ $ node area.ts
 9
 ```
 
-`Circle` and `Square` both have a `kind` field, but set to different literals: `"circle"` and `"square"`. `Shape` is their union. Inside `area`, the `switch (s.kind)` reads the discriminant, and here is the magic: in the `case "circle"` branch the compiler knows `s` must be a `Circle`, so `s.radius` is available; in the `case "square"` branch it knows `s` is a `Square`, so `s.side` is available. The literal tag told the compiler which member you hold, and it narrowed the type accordingly. A circle of radius 2 has area `π·4 ≈ 12.57`; a square of side 3 has area `9`.
+`Circle` and `Square` both have a `kind` field, set to different literals, `"circle"` and `"square"`. `Shape` is their union. Inside `area`, `switch (s.kind)` reads the discriminant. In the `case "circle"` branch the compiler knows `s` must be a `Circle`, so `s.radius` is available. In the `case "square"` branch it knows `s` is a `Square`, so `s.side` is available. The literal tag told the compiler which member you hold, and it narrowed the type to match. A circle of radius 2 has an area of 4π, about `12.57`, and a square of side 3 has an area of `9`.
 
-Only a discriminant makes this work. If the members had no shared literal field, the compiler could not tell them apart, and you would be back to using only what they share. The literal field is the key that unlocks each member's own API.
+The discriminant is what makes this work. Without a shared literal field there is no single property to switch on, and until you narrow some other way you can use only what the members share.
 
 ```quiz
 id: du-what-discriminant
 question: "What makes a union of object types a *discriminated* union?"
 options:
-  - text: "Every member has a common field set to a distinct literal type"
+  - text: "Every member has a common field set to a distinct literal type, so checking that field tells the members apart"
     correct: true
-  - "Every member has the same number of fields"
-  - "The members are all declared with `interface`"
-  - "The union has exactly two members"
-explain: "A discriminated union is a union whose members share one field (the discriminant), each set to a different literal. Checking that field narrows the value to one member, unlocking its own fields. The field count, the declaration keyword, and the number of members do not matter."
+  - "Every member has the same number of fields, so the compiler can line them up"
+  - "The members are all declared with `interface`, because type aliases cannot be narrowed"
+  - "The union has exactly two members, because a check can only split a value two ways"
+explain: "A discriminated union is a union whose members share one field, the discriminant, each set to a different literal. Checking that field narrows the value to one member, so its own fields become available. The field count, the declaration keyword and the number of members do not matter."
 ```
 
-## Narrowing unlocks the right fields, and only those
+## A branch allows only its member's fields
 
-The narrowing is strict, which is the point: inside a branch you may touch only the member you narrowed to. Reach for a field that belongs to a *different* member and the compiler stops you:
+The narrowing is strict. Inside a branch you may use only the member you narrowed to, and a field that belongs to a different member is an error:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -93,25 +93,25 @@ $ tsc --noEmit wrong.ts
 wrong.ts(6,14): error TS2339: Property 'side' does not exist on type 'Circle'.
 ```
 
-After `s.kind === "circle"`, the compiler has narrowed `s` to `Circle`, which has `radius` but no `side`. Reading `s.side` there is `TS2339`: the error names the narrowed type, `Circle`, so you can see exactly what the compiler thinks you hold. This is the discriminated union working as designed: it does not merely let you reach the right fields, it actively prevents you reaching the wrong ones. The checking you get is the whole reason to tag the union in the first place. Narrowing in general (`typeof`, `in`, equality, and the tag checks you saw here) is the subject of the module [[narrowing]].
+After `s.kind === "circle"`, the compiler has narrowed `s` to `Circle`, which has `radius` but no `side`. Reading `s.side` there is `TS2339`, and the error names the narrowed type, `Circle`, so you can see what the compiler thinks you hold. The tag gives you the right fields in each branch and keeps the wrong ones out, and that checking is the reason to tag a union. [[narrowing]] covers narrowing in general, with `typeof`, `in`, equality and the tag checks you saw here.
 
 ```quiz
 id: du-wrong-member
 question: "Inside `if (s.kind === \"circle\")`, why is `s.side` an error for the `Circle | Square` union above?"
 options:
-  - text: "The check narrowed `s` to `Circle`, which has no `side` field"
+  - text: "Because the check narrowed `s` to `Circle`, which has no `side` field"
     correct: true
-  - "`side` is a reserved word"
-  - "`s.side` needs parentheses"
-  - "The union forgot to declare `side`"
-explain: "Checking the discriminant `s.kind === \"circle\"` narrows `s` to `Circle`. Only `Square` has `side`, so reading it inside the circle branch is TS2339. The narrowing restricts you to exactly the member you proved you hold."
+  - "Because `side` is a reserved word"
+  - "Because `s.side` needs parentheses inside an `if` block"
+  - "Because no member of `Shape` declares `side`"
+explain: "Checking the discriminant `s.kind === \"circle\"` narrows `s` to `Circle`. Only `Square` has `side`, so reading it inside the circle branch is `TS2339`. The narrowing limits you to the member you proved you hold."
 ```
 
 ```mistakes
-- **A union of shapes with no shared literal tag.** Without a discriminant the compiler cannot tell members apart, and you are stuck with only shared fields. Add a `kind` (or `type`, `tag`) literal to each member.
-- **Typing the discriminant as `string` instead of a literal.** `kind: string` defeats the whole mechanism; it must be `kind: "circle"` so each member's tag is distinct.
-- **Reaching for another member's field inside a branch.** After narrowing to `Circle`, `s.side` is TS2339. Use only the narrowed member's fields.
-- **Forgetting a case.** A missing branch silently skips a member; the next lesson shows how a `never` check turns that into a compile error.
+- **A union of shapes with no shared literal tag.** Without a discriminant there is no field to switch on, so you are left with the shared fields until you narrow some other way. Add a `kind` (or `type`, `tag`) literal to each member.
+- **Typing the discriminant as `string` instead of a literal.** With `kind: string` the compiler cannot tell which member a given string belongs to, so the narrowing fails. Write `kind: "circle"`, so each member's tag is distinct.
+- **Using another member's field inside a branch.** After narrowing to `Circle`, `s.side` is `TS2339`. Use only the narrowed member's fields.
+- **Forgetting a case.** A switch that returns nothing skips the missing member without any error. The next lesson shows how a `never` check turns that into a compile error.
 ```
 
 ## Practice
@@ -132,7 +132,7 @@ setup: |
   mkdir -p /home/learner/lab/unions-and-literals/discriminated-unions
 hints:
   - 'Give each member a `kind` literal: `"cash"` and `"card"`.'
-  - 'Inside `case "cash"` use `p.amount`; inside `case "card"` use `p.last4`.'
+  - 'Inside `case "cash"` use `p.amount`, and inside `case "card"` use `p.last4`.'
   - 'Print the cash call first.'
 checks:
   - name: Each member narrows to its own fields
@@ -164,7 +164,7 @@ solution: |
 id: du-catch-wrong-field
 title: Let narrowing catch the wrong field
 goal: |
-  Still in `~/lab/unions-and-literals/discriminated-unions`, write `slip.ts` with the same `Cash | Card` union, but inside the `"cash"` branch mistakenly read `p.last4` (a card field). Run `tsc --noEmit slip.ts`, capture the output into `err.txt`, and confirm `TS2339`, the narrowing refusing a field that belongs to the other member.
+  Still in `~/lab/unions-and-literals/discriminated-unions`, write `slip.ts` with the same `Cash | Card` union, but inside the `"cash"` branch read `p.last4`, a card field, by mistake. Run `tsc --noEmit slip.ts`, capture the output into `err.txt` and confirm that the compiler reported `TS2339`.
 setup: |
   mkdir -p /home/learner/lab/unions-and-literals/discriminated-unions
 hints:

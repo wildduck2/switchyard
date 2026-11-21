@@ -1,7 +1,7 @@
 ---
 id: object-types
 title: Object types
-summary: "Most values in a real program are objects, and you describe an object's shape by listing its members and their types inline, `{ x: number; y: number }`. This lesson writes an inline object type, shows the two errors the compiler gives when a value does not match (a missing property and an extra one) and explains the surprising rule that the extra-property error fires only on a fresh object literal, not on a value assigned through a variable."
+summary: "Most values in a real program are objects, and you describe an object's shape by listing its members and their types, as in `{ x: number; y: number }`. This lesson writes an inline object type and shows the two errors the compiler gives when a value does not match, a missing property and an extra one. It also explains the surprising rule that the extra-property error fires only on a fresh object literal, not on a value assigned through a variable."
 minutes: 20
 objectives:
   - "Annotate an object's shape inline with `{ member: type; ... }`"
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Excess property checks"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html#excess-property-checks
     kind: docs
-    note: "The exact rule behind the TS2353 error in this lesson, why a fresh object literal is checked for extra keys when a variable is not. The reference for the most surprising behaviour here."
+    note: "The rule behind the TS2353 error in this lesson: why a fresh object literal is checked for extra keys when a variable is not."
   - title: "MDN: Object initializer"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Object_initializer
     kind: reference
@@ -45,11 +45,11 @@ $ node point.ts
 3
 ```
 
-The annotation `{ x: number; y: number }` says "an object with a numeric `x` and a numeric `y`." The value `{ x: 1, y: 2 }` matches, so it type-checks, and at runtime it is an ordinary object. Members are separated by a semicolon or a comma inside the braces; a newline works too.
+The annotation `{ x: number; y: number }` means an object with a numeric `x` and a numeric `y`. The value `{ x: 1, y: 2 }` matches, so it type-checks, and at runtime it is an ordinary object. Members are separated by a semicolon or a comma inside the braces, and a newline works too.
 
 ## A missing property is an error
 
-Leave out a required member and the compiler names exactly what is missing:
+Leave out a required member and the compiler names what is missing:
 
 ```console runnable
 $ cat > missing.ts <<'EOF'
@@ -60,11 +60,11 @@ $ tsc --noEmit missing.ts
 missing.ts(1,7): error TS2741: Property 'y' is missing in type '{ x: number; }' but required in type '{ x: number; y: number; }'.
 ```
 
-`TS2741` points at the variable and tells you both sides: the type you gave (`{ x: number; }`) is missing `y`, which the target type requires. Every member in an object type is required unless you mark it optional, the subject of a later lesson in this module.
+`TS2741` points at the variable and names both sides. The value's type, `{ x: number; }`, is missing `y`, which the annotated type requires. Every member of an object type is required unless you mark it optional, which a later lesson in this module covers.
 
 ## An extra property is an error too, on a literal
 
-Now the surprising half. Add a property the type does not mention, and you also get an error:
+Add a property the type does not mention, and you also get an error:
 
 ```console runnable
 $ cat > excess.ts <<'EOF'
@@ -75,9 +75,9 @@ $ tsc --noEmit excess.ts
 excess.ts(1,34): error TS2353: Object literal may only specify known properties, and 'z' does not exist in type '{ x: number; }'.
 ```
 
-`TS2353` is the **excess-property check**. When you assign a fresh object literal directly to a typed slot, TypeScript flags keys the type does not declare, on the reasoning that a `z` you wrote by hand is almost certainly a typo or a mistake: you meant a key the type has.
+`TS2353` is the *excess-property check*. When you assign a fresh object literal directly to a typed slot, TypeScript flags keys the type does not declare. The reasoning is that an unknown key you typed by hand, like `z` here, is most likely a typo.
 
-Here is what makes it surprising: assign the *same* object through a variable first, and the error disappears:
+The surprising part is that the error disappears when you assign the same object through a variable first:
 
 ```console runnable
 $ cat > widen.ts <<'EOF'
@@ -86,21 +86,23 @@ const p: { x: number } = extra
 console.log(p.x)
 EOF
 
+$ tsc --noEmit widen.ts
+
 $ node widen.ts
 1
 ```
 
-No error. Once the object is held in `extra`, it is no longer a *fresh literal* at the point of assignment, so the excess-property check does not apply. Only ordinary assignability does, and an object with an extra property is assignable to a type that asks for less. The extra-key check is a special courtesy for literals written in place, not a general rule. Knowing this saves you from a confusing afternoon: the error is about *where the literal is*, not about the object having too many keys.
+The check passes with no output, and the program runs. Once the object is held in `extra`, it is no longer a *fresh literal* at the point of assignment, so the excess-property check does not apply. Only ordinary assignability does, and an object with an extra property is assignable to a type that asks for less. The extra-key check is a special case for literals written in place. The error is about where the literal is written, not about the object having too many keys.
 
 ```quiz
 id: ot-excess-literal
 question: "Why does `const p: { x: number } = { x: 1, z: 9 }` error, but assigning the same object through a variable does not?"
 options:
-  - text: "Excess-property checking applies only to a fresh object literal assigned directly; a value held in a variable is checked only for ordinary assignability"
+  - text: "Because excess-property checking applies only to a fresh literal assigned directly, while a variable gets the ordinary assignability check"
     correct: true
-  - "The variable version has a different type for `z`"
-  - "`const` turns off the check"
-  - "It is a compiler bug"
+  - "Because the variable version gives `z` a different type"
+  - "Because `const` turns off the check for the values it holds"
+  - "Because of a compiler bug that the variable happens to avoid"
 explain: "A fresh literal written directly in the assignment is checked for extra keys (TS2353), because an unexpected key is probably a typo. Once the object lives in a variable, only assignability matters, and having extra properties is fine there."
 ```
 
@@ -108,23 +110,23 @@ explain: "A fresh literal written directly in the assignment is checked for extr
 id: ot-missing
 question: "What does TS2741, `Property 'y' is missing ... but required`, tell you?"
 options:
-  - text: "The value lacks a member the target object type requires"
+  - text: "That the value lacks a member the annotated type requires, because every member is required unless marked optional"
     correct: true
-  - "The value has an extra member"
-  - "`y` has the wrong type"
-  - "The file cannot be parsed"
+  - "That the value has an extra member, because the type does not list it"
+  - "That `y` has the wrong type, because its value does not match the annotation"
+  - "That the file cannot be parsed, so the compiler stopped before checking types"
 explain: "TS2741 is the missing-property error: every member of an object type is required unless marked optional, and the value left one out. The message names the member and both types."
 ```
 
 ## The type is not the value
 
-One habit to build early: an object *type* describes a shape, and it is a separate thing from any *value* of that shape. The same type can describe many objects, and the type exists only at compile time: it is erased from the output. The next lesson gives these shapes a name with `interface`, so you can write the shape once and reuse it instead of repeating the braces everywhere.
+An object type describes a shape, and it is separate from any value of that shape. The same type can describe many objects, and the type exists only at compile time, so it is erased from the output. The next lesson gives these shapes a name with `interface`, so you can write a shape once and reuse it instead of repeating the braces everywhere.
 
 ```mistakes
-- **Reading TS2353 as "too many properties."** It is really "a fresh literal has a key the type does not know." Assigning through a variable sidesteps it; the fix is usually to correct a typo or add the key to the type.
+- **Reading TS2353 as "too many properties".** It means "a fresh literal has a key the type does not know". Assigning through a variable sidesteps it, but the fix is usually to correct a typo or add the key to the type.
 - **Assuming every object member is optional.** Members are required by default. A missing one is TS2741. Mark a member optional with `?` when it may be absent.
-- **Confusing the type with the object.** `{ x: number }` is a type; `{ x: 1 }` is a value. The type is erased at runtime; only the value remains.
-- **Using a comma vs semicolon inconsistently.** Both separate members inside an object type. Pick one; the compiler accepts either.
+- **Confusing the type with the object.** `{ x: number }` is a type and `{ x: 1 }` is a value. The type is erased at runtime, and only the value remains.
+- **Mixing commas and semicolons.** Both separate members inside an object type, and the compiler accepts either. Pick one and stick to it.
 ```
 
 ## Practice
@@ -163,7 +165,7 @@ solution: |
 id: ot-catch-excess
 title: Catch a stray property
 goal: |
-  Still in `~/lab/objects-and-interfaces/object-types`, write `typo.ts` with a `const p` annotated `{ x: number }` but assigned the fresh literal `{ x: 1, z: 9 }`, a stray `z`. Run `tsc --noEmit typo.ts`, capture the output into `report.txt`, and confirm it reported `TS2353`, the excess-property check catching the stray key.
+  Still in `~/lab/objects-and-interfaces/object-types`, write `typo.ts` with a `const p` annotated `{ x: number }` but assigned the fresh literal `{ x: 1, z: 9 }`, a stray `z`. Run `tsc --noEmit typo.ts`, capture the output into `report.txt`, and confirm it reported `TS2353`, which is the excess-property check catching the stray key.
 setup: |
   mkdir -p /home/learner/lab/objects-and-interfaces/object-types
 hints:

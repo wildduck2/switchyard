@@ -1,14 +1,14 @@
 ---
 id: variance-annotations
 title: Variance annotations
-summary: "The compiler already works out, on its own, whether a generic type is covariant or contravariant in each type parameter, you rarely have to say. But you can state it explicitly with `out` (covariant) and `in` (contravariant) in front of a type parameter, which documents your intent and makes the compiler check that your usage matches. This lesson writes a covariant producer and a contravariant consumer with annotations, shows the annotated types assigning as promised, and triggers the `TS2636` you get when an annotation contradicts how the parameter is actually used."
+summary: "The compiler works out on its own whether a generic type is covariant or contravariant in each type parameter, so you rarely have to say it. You can still state it, with `out` for covariant or `in` for contravariant in front of a type parameter. The annotation documents your intent, and the compiler checks that the type uses the parameter that way. This lesson annotates a covariant producer and a contravariant consumer, assigns each one in its allowed direction and triggers the `TS2636` error for an annotation that contradicts how the type uses its parameter."
 minutes: 23
 objectives:
-  - "Know that the compiler infers variance automatically, so annotations are optional"
+  - "Know that the compiler infers variance, so annotations are optional"
   - "Annotate a covariant parameter with `out` and a contravariant one with `in`"
   - "Use annotations as checked documentation of a type's variance"
-  - "Read the `TS2636` error when an annotation conflicts with real usage"
-  - "Connect method-syntax parameters to why a wrong annotation can slip through"
+  - "Read the `TS2636` error for an annotation that conflicts with how the type uses its parameter"
+  - "Explain why a wrong annotation passes the check when the member is a method"
 sources:
   - title: "TypeScript 4.7 release notes: Optional variance annotations"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-7.html#optional-variance-annotations-for-type-parameters
@@ -18,27 +18,34 @@ resources:
   - title: "TypeScript Handbook: Type Compatibility"
     url: https://www.typescriptlang.org/docs/handbook/type-compatibility.html
     kind: docs
-    note: "The reference for how generic types compare, which is what variance annotations describe. Read it to see the inferred behavior that `in` and `out` make explicit."
+    note: "The handbook page on how types compare, including generic types, whose variance the annotations describe. It shows the inferred behavior that `in` and `out` state explicitly."
   - title: "Wikipedia: Covariance and contravariance (computer science)"
     url: https://en.wikipedia.org/wiki/Covariance_and_contravariance_(computer_science)
     kind: reference
-    note: "The vocabulary of `in` and `out` comes from this theory: an `out` position produces values, an `in` position consumes them. Background for why the two annotations point in opposite directions."
+    note: "The theory behind the names `in` and `out`. A type parameter in an output position is produced, and one in an input position is consumed, which is why the two annotations point in opposite directions."
 ---
 
 ## The compiler already knows
 
-For a generic type like `Box<T>`, the compiler figures out on its own how `T` affects assignability: whether `Box<Dog>` is assignable to `Box<Animal>` (covariant in `T`), the reverse (contravariant), both (bivariant), or neither (invariant). It does this by looking at **where `T` appears**: a `T` that only comes *out* (as a return type, a readable property) is covariant; a `T` that only goes *in* (as a parameter) is contravariant; one that does both is invariant. You usually never think about it: it just works.
+For a generic type such as `Box<T>`, the compiler works out on its own how `T` affects assignability. There are four cases:
 
-TypeScript 4.7 added a way to **write the variance down** anyway, with `out` and `in`:
+- *Covariant* in `T`, when `Box<Dog>` is assignable to `Box<Animal>`.
+- *Contravariant*, when `Box<Animal>` is assignable to `Box<Dog>`.
+- *Bivariant*, when both directions are allowed.
+- *Invariant*, when neither direction is allowed.
 
-- `out T`. `T` is covariant: it is produced, flows outward. `Box<Dog>` is assignable to `Box<Animal>`.
-- `in T`. `T` is contravariant: it is consumed, flows inward. `Box<Animal>` is assignable to `Box<Dog>`.
+The compiler decides by looking at where `T` appears. A `T` that only comes out, such as a return type or a property, makes the type covariant. A `T` that only goes in, such as the parameter of a function type, makes it contravariant. A `T` in both kinds of position makes it invariant. Most of the time, you never need to think about it.
 
-The annotations do not *change* the variance: the compiler would infer the same thing. They do two jobs: they document the intent for a reader, and they make the compiler **check** that the parameter is really used that way, so a later edit that breaks the pattern is caught.
+TypeScript 4.7 added a way to write the variance down, with `out` and `in`:
+
+- `out T` says that `T` is covariant. The type produces values of `T`, and `Box<Dog>` is assignable to `Box<Animal>`.
+- `in T` says that `T` is contravariant. The type consumes values of `T`, and `Box<Animal>` is assignable to `Box<Dog>`.
+
+An annotation that matches how the type uses `T` states the variance that the compiler would infer anyway, so it does not change which assignments compile. It does two jobs. It documents the intent for a reader, and it makes the compiler check that the type uses the parameter that way, so that a later edit that breaks the pattern is caught. TypeScript also accepts `in out T`, which states that `T` is invariant.
 
 ## A producer and a consumer
 
-Write a `Producer` that only returns its `T` (covariant, `out`) and a `Consumer` that only accepts its `T` (contravariant, `in`), then use the covariant one:
+Here is a `Producer` that only returns its `T`, marked `out`, and a `Consumer` that only accepts its `T`, marked `in`. Both members are properties with function types, so the annotations match what the compiler infers:
 
 ```console runnable
 $ mkdir -p ~/lab/assignability-and-variance/annotations
@@ -47,10 +54,10 @@ $ cd ~/lab/assignability-and-variance/annotations
 
 $ cat > variance.ts <<'EOF'
 interface Producer<out T> {
-  make(): T
+  make: () => T
 }
 interface Consumer<in T> {
-  take(value: T): void
+  take: (value: T) => void
 }
 
 const pDog: Producer<{ name: string; breed: string }> = {
@@ -58,19 +65,26 @@ const pDog: Producer<{ name: string; breed: string }> = {
 }
 const pAnimal: Producer<{ name: string }> = pDog
 console.log(pAnimal.make().name)
+
+const cAnimal: Consumer<{ name: string }> = {
+  take: (value) => console.log(value.name),
+}
+const cDog: Consumer<{ name: string; breed: string }> = cAnimal
+cDog.take({ name: "Toby", breed: "beagle" })
 EOF
 
 $ tsc --noEmit variance.ts
 
 $ node variance.ts
 Rex
+Toby
 ```
 
-The assignment `const pAnimal: Producer<{ name: string }> = pDog` works because `Producer` is covariant in `T`: it only ever *produces* a `T`, so a producer of the more specific `{ name, breed }` is safely a producer of the more general `{ name }`; whatever it makes has a `name`. The `out` annotation says so out loud, and the compiler confirmed the body matches. `Consumer`, marked `in`, would assign the opposite way.
+`tsc` prints nothing, and the program prints `Rex` and then `Toby`. `const pAnimal: Producer<{ name: string }> = pDog` compiles because `Producer` is covariant in `T`. It only produces a `T`, so a producer of `{ name: string; breed: string }` is safe to use as a producer of `{ name: string }`, because everything that it makes has a `name`. `const cDog: Consumer<{ name: string; breed: string }> = cAnimal` goes the other way, because `Consumer` is contravariant. A consumer that accepts any `{ name: string }` can accept an object that also has a `breed`. The compiler also checked that each annotation matches how its interface uses `T`.
 
-## When the annotation is a lie
+## When the annotation is wrong
 
-The check has teeth. If you mark a parameter `out` but then use it in an *input* position (so it is really contravariant, or invariant), the compiler rejects the annotation with `TS2636`:
+If you mark a parameter `out` and then use it in an input position, the type is contravariant or invariant, not covariant, and the compiler rejects the annotation with `TS2636`:
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -88,27 +102,41 @@ wrong.ts(1,15): error TS2636: Type 'Box<sub-T>' is not assignable to type 'Box<s
         Type 'super-T' is not assignable to type 'sub-T'.
 ```
 
-`Box` claims `out T`, but `set: (value: T) => void` feeds a `T` *in*, which makes the type invariant, not covariant. `TS2636` reports the contradiction, using `sub-T` and `super-T` to name a more-specific and more-general `T`: the `out` annotation promises `Box<sub-T>` is assignable to `Box<super-T>`, and the `set` parameter breaks that promise. The fix is to tell the truth: drop the annotation and let the compiler infer invariance, or remove the `set` so the type really is covariant.
+`Box` claims `out T`, but `set: (value: T) => void` takes a `T` as input, which makes the type invariant, not covariant. The position `(1,15)` points at the `out` annotation. To check an annotation, the compiler uses two stand-in types, `sub-T` for a more specific `T` and `super-T` for a more general one. The first line of the error says that `out` promises that `Box<sub-T>` is assignable to `Box<super-T>`, and that the promise fails. The next lines trace the failure to the `set` property and its `value` parameter. To fix the error, make the annotation match the type. Remove the annotation and let the compiler infer invariance, write `in out T` to state the invariance or remove `set`, so that the type is covariant.
 
-Note the exact syntax that triggered it: `set` is written as a **function-valued property** (`set: (value: T) => void`). Had it been a **method** (`set(value: T): void`), its parameter would be checked bivariantly and the `out` annotation would slip through unchallenged, the same method-parameter hole from the last lesson, reappearing here. Function-property syntax is what makes the variance check strict.
+The error depends on the syntax of `set`, which is a property with a function type. Declare it as a method instead:
+
+```console runnable
+$ cat > method.ts <<'EOF'
+interface Box<out T> {
+  get: () => T
+  set(value: T): void
+}
+EOF
+
+$ tsc --noEmit method.ts
+```
+
+`tsc` prints nothing. A method parameter is checked bivariantly, as the variance-of-functions lesson showed, so the compiler accepts `out T`, even though `set` still takes a `T`. Declare members as properties with function types when you want the compiler to check the annotation.
 
 ```quiz
 id: annot-meaning
 question: "What does the `out` in `interface Store<out T>` assert?"
 options:
-  - text: "`T` is covariant (`Store<Dog>` is assignable to `Store<Animal>`), and the compiler checks `T` is only produced, never consumed"
+  - text: "`T` is covariant, so `Store<Dog>` is assignable to `Store<Animal>`, and the compiler checks that the type does not take `T` as input"
     correct: true
-  - "`T` must be an output parameter of every method"
-  - "`T` is contravariant, so `Store<Animal>` is assignable to `Store<Dog>`"
-  - "`T` is excluded from the emitted JavaScript"
-explain: "`out` declares covariance: the type produces `T` values, so a store of a subtype is a store of the supertype. It is checked documentation: if `T` is used in an input position, the compiler reports `TS2636`. `in` would declare the opposite, contravariance."
+  - "`T` must be the return type of every method, because `out` marks a return value"
+  - "`T` is contravariant, so `Store<Animal>` is assignable to `Store<Dog>`, because values flow out of the caller into the store"
+  - "`T` is removed from the emitted JavaScript, because `out` marks a type for erasure"
+explain: "`out` declares covariance. The type produces values of `T`, so a store of a subtype can be used as a store of the supertype. The annotation is checked documentation, and if the type takes `T` as input, the compiler reports `TS2636`. `in` declares the opposite, contravariance. Every type is erased from the emitted JavaScript, with or without an annotation."
 ```
 
 ```mistakes
-- **Reaching for annotations by default.** The compiler infers variance correctly without them. Add `in`/`out` only to document a public type or to lock in an intended variance, not routinely.
-- **Mixing up `in` and `out`.** `out` is covariant (produced, flows out); `in` is contravariant (consumed, flows in). An `out` parameter used as an input is the classic `TS2636`.
-- **Annotating a parameter used both ways.** If `T` is both produced and consumed, it is invariant: neither `in` nor `out` fits, and forcing one is an error. Leave it unannotated.
-- **Expecting a wrong annotation on a method to be caught.** Method parameters are bivariant, so a bad `out` can pass silently on a method. Use function-property syntax if you want the annotation enforced.
+- **Adding annotations by default.** The compiler infers variance without them. Add `in` or `out` when you want to document the variance of a public type and have the compiler check it, not on every type.
+- **Mixing up `in` and `out`.** `out` means covariant, for a `T` that the type produces. `in` means contravariant, for a `T` that the type consumes. An `out` parameter that is used as an input gives `TS2636`.
+- **Annotating a parameter that is used both ways with `in` or `out`.** If the type both produces and consumes `T`, it is invariant, and `in` alone or `out` alone is an error. Leave it unannotated, or write `in out T`.
+- **Expecting a wrong annotation on a method to be caught.** Method parameters are bivariant, so a wrong `out` passes the check when the member is a method. Declare the member as a property with a function type if you want the annotation checked.
+- **Writing an annotation that does not match the type.** The handbook warns against it. The compiler uses the annotation when it compares two instantiations of the type, such as a `Consumer<Dog>` and a `Consumer<Animal>`, but it compares a plain object member by member. With an `in` on a method-syntax `Consumer`, the first assignment fails and an object with the same `take` passes.
 ```
 
 ## Practice
@@ -117,9 +145,9 @@ explain: "`out` declares covariance: the type produces `T` values, so a store of
 id: annot-covariant
 title: Mark and use a covariant type
 goal: |
-  Work in `~/lab/assignability-and-variance/annotations`. Write `reader.ts` with `interface Reader<out T> { read: () => T }`. Create a `const detailed: Reader<{ id: number; tag: string }>` whose `read` returns `{ id: 1, tag: "a" }`, assign it to a `const basic: Reader<{ id: number }> = detailed`, and print `basic.read().id`.
+  Work in `~/lab/assignability-and-variance/annotations`. Write `reader.ts` with an interface `Reader<out T> { read: () => T }`, a constant `detailed: Reader<{ id: number; tag: string }>` whose `read` returns `{ id: 1, tag: "a" }` and a constant `const basic: Reader<{ id: number }> = detailed`. Print `basic.read().id`.
 
-  The file must type-check with a bare `tsc --noEmit`, and running it must print exactly:
+  The file must type-check with `tsc --noEmit`, and the output must be exactly:
 
   ```
   1
@@ -127,8 +155,8 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/annotations
 hints:
-  - 'Use function-property syntax `read: () => T` so the type is genuinely covariant.'
-  - 'The `out` annotation lets a `Reader` of the richer object stand in for a `Reader` of the smaller one.'
+  - 'Declare `read` as a property with a function type, `read: () => T`, so that the compiler checks the `out` annotation.'
+  - 'Because `Reader` is covariant, a `Reader` of the larger object can stand in for a `Reader` of the smaller one.'
   - 'Print `basic.read().id`.'
 checks:
   - name: The covariant annotation type-checks and the assignment is allowed
@@ -154,13 +182,13 @@ solution: |
 id: annot-conflict
 title: Trigger a variance-annotation conflict
 goal: |
-  Still in `~/lab/assignability-and-variance/annotations`, write `cell.ts` with `interface Cell<out T> { get: () => T; put: (value: T) => void }`, an `out` annotation contradicted by the `put` input. Confirm the compiler rejects the annotation with `TS2636`.
+  Still in `~/lab/assignability-and-variance/annotations`, write `cell.ts` with an interface `Cell<out T> { get: () => T; put: (value: T) => void }`, whose `put` takes a `T` as input and contradicts the `out` annotation. Run `tsc --noEmit cell.ts`, and confirm that the compiler rejects the annotation with `TS2636`.
 
-  Run `tsc --noEmit cell.ts` and confirm it reports `TS2636`.
+  The check runs `tsc --noEmit cell.ts`, and its output must mention `TS2636`.
 setup: |
   mkdir -p /home/learner/lab/assignability-and-variance/annotations
 hints:
-  - 'Write both members as function-valued properties, not methods, so the check is enforced.'
+  - 'Declare both members as properties with function types, not as methods, so that the compiler checks the annotation.'
   - 'The `put` parameter is an input position, which conflicts with `out`.'
   - 'The error code is `TS2636`.'
 checks:

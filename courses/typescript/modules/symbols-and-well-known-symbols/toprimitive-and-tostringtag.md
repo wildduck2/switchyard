@@ -1,14 +1,14 @@
 ---
 id: toprimitive-and-tostringtag
 title: "toPrimitive and toStringTag"
-summary: "Two more well-known symbols control how an object collapses to a primitive and how it labels itself. `Symbol.toPrimitive` is the single method the runtime calls whenever your object is coerced (to a number, a string, or in a default context) and it receives a hint telling it which. `Symbol.toStringTag` sets the word that appears inside `Object.prototype.toString.call(x)`, the `[object Tag]` form. This lesson implements both and watches `+obj`, template strings, and the default `toString` each route through them."
+summary: "Two more well-known symbols control how an object turns into a primitive and how it labels itself. `Symbol.toPrimitive` is the one method the runtime calls whenever your object is converted to a number, to a string or to a primitive with no preferred type, and a hint argument tells it which. `Symbol.toStringTag` sets the word inside the `[object Tag]` string that `Object.prototype.toString.call(x)` returns. This lesson implements both and watches `+obj`, template strings and the default `toString` go through them."
 minutes: 25
 objectives:
-  - "Implement `[Symbol.toPrimitive]` and read the `number`/`string`/`default` hint"
-  - "Control the result of `+obj`, a template string, and `obj + \"\"` from one method"
-  - "Set an object's `[object Tag]` label with `[Symbol.toStringTag]`"
-  - "Compare a custom tag to the built-in tags of `Array` and `Map`"
-  - "Choose `toPrimitive` for coercion and `toStringTag` for labelling"
+  - "Implement `[Symbol.toPrimitive]` and read its `number`, `string` or `default` hint"
+  - "Control the result of `+obj`, a template string and `obj + \"\"` from one method"
+  - "Set the `[object Tag]` label of an object with `[Symbol.toStringTag]`"
+  - "Compare a custom tag with the built-in tags of `Array` and `Map`"
+  - "Choose `toPrimitive` for conversion and `toStringTag` for labeling"
 sources:
   - title: "MDN: Symbol.toPrimitive"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/toPrimitive
@@ -17,19 +17,19 @@ sources:
   - title: "MDN: Object.prototype.toString()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/toString
 resources:
-  - title: "MDN: Type coercion"
-    url: https://developer.mozilla.org/en-US/docs/Glossary/Type_coercion
+  - title: "MDN: JavaScript Data Types and Data Structures (Type Coercion)"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures#type_coercion
     kind: docs
-    note: "What the runtime is doing when it turns an object into a primitive for `+`, a template string, or a comparison. `Symbol.toPrimitive` is the hook that intercepts that conversion for your own objects."
-  - title: "MDN: Symbol.toPrimitive (the hint parameter)"
+    note: "How the runtime turns an object into a primitive. It calls the `Symbol.toPrimitive` method first, then `valueOf()` and `toString()`, and a `Symbol.toPrimitive` method that returns an object causes a `TypeError`."
+  - title: "MDN: Symbol.toPrimitive (Description)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/toPrimitive#description
     kind: reference
-    note: "The exact rules for which hint (`\"number\"`, `\"string\"` or `\"default\"`) each coercion context passes. The reference for the branch logic in the first example."
+    note: "Which hint each kind of conversion passes, `\"number\"`, `\"string\"` or `\"default\"`. The branches in the first example of this lesson follow these rules."
 ---
 
 ## One method for every coercion
 
-When JavaScript needs a primitive out of your object (for arithmetic, for a template string, for a comparison) it calls the object's `[Symbol.toPrimitive]` method if it has one, passing a **hint** that says which kind of primitive the context wants: `"number"`, `"string"`, or `"default"`. One method, three contexts, and you decide each:
+When JavaScript needs a primitive from your object, for arithmetic, a template string or a comparison, it calls the object's `[Symbol.toPrimitive]` method if it has one. It passes a hint that says which kind of primitive the place wants, `"number"`, `"string"` or `"default"`. The one method handles all three, and you decide what each returns:
 
 ```console runnable
 $ mkdir -p ~/lab/symbols-and-well-known-symbols/coerce
@@ -61,23 +61,23 @@ $19.99
 Money(1999)
 ```
 
-Three coercions of the same object, three different results. `+m` is arithmetic, so the hint is `"number"` and the method returns the raw `this.cents`, `1999`. `` `${m}` `` is a template string, so the hint is `"string"` and you get the formatted `$19.99`. `m + ""` is the ambiguous `+` operator, which could mean add or concatenate, so the hint is `"default"` and the method returns `Money(1999)`. Without `[Symbol.toPrimitive]`, all three would fall back to the default `toString`/`valueOf` dance and print something like `[object Object]`. This one method puts the object in full control of how it becomes a primitive.
+The same object converts three ways and gives three results. `+m` is arithmetic, so the hint is `"number"` and the method returns the raw `this.cents`, `1999`. `` `${m}` `` is a template string, so the hint is `"string"` and you get the formatted `$19.99`. `m + ""` uses the binary `+` operator, which could mean addition or joining strings, so the hint is `"default"` and the method returns `Money(1999)`. Without `[Symbol.toPrimitive]`, the runtime falls back to `valueOf()` and `toString()`, and the three lines print `NaN`, `[object Object]` and `[object Object]`. With it, the object decides how it becomes a primitive.
 
 ```quiz
 id: tpt-hint
 question: "In `+money`, what hint does `[Symbol.toPrimitive]` receive?"
 options:
-  - text: "`\"number\"`: the unary `+` wants a number"
+  - text: "`\"number\"`, because the unary `+` converts its operand to a number"
     correct: true
-  - "`\"string\"`"
-  - "`\"default\"`"
-  - "No hint is passed"
-explain: "The unary `+` operator is a numeric context, so it passes the hint `\"number\"`. A template string passes `\"string\"`; the binary `+` and `==` pass `\"default\"` because they are ambiguous between arithmetic and concatenation."
+  - "`\"string\"`, because `+` can join strings"
+  - "`\"default\"`, because `+` could mean either addition or joining"
+  - "No hint, because the unary `+` calls `valueOf()` directly"
+explain: "The unary `+` operator converts to a number, so it passes the hint `\"number\"`. A template string passes `\"string\"`. The binary `+` and `==` pass `\"default\"`, because they could mean either arithmetic or joining strings."
 ```
 
-## Labelling with toStringTag
+## Labeling with `toStringTag`
 
-The other half of self-presentation is `Symbol.toStringTag`. It does not change coercion. It sets the word the runtime puts inside the `[object Tag]` string that `Object.prototype.toString` produces. By default a plain object is `[object Object]`; a getter under `Symbol.toStringTag` overrides the tag:
+The other symbol is `Symbol.toStringTag`. It does not change conversion. It sets the word that the runtime puts inside the `[object Tag]` string from `Object.prototype.toString`. By default, an instance of your own class is `[object Object]`, and a getter under `Symbol.toStringTag` replaces the tag:
 
 ```console runnable
 $ cat > tostringtag.ts <<'EOF'
@@ -98,25 +98,25 @@ $ node tostringtag.ts
 [object Map]
 ```
 
-The custom class now reports `[object Temperature]`. The last two lines show this is the same mechanism the built-ins use: an array is `[object Array]` and a `Map` is `[object Map]` because `Array` and `Map` each define their own `[Symbol.toStringTag]`. This string is the most reliable way to identify a built-in type across realms (where `instanceof` can fail), which is why libraries sometimes test `Object.prototype.toString.call(x)` instead of `typeof`.
+The custom class now reports `[object Temperature]`. The last two lines show the built-in tags. A `Map` is `[object Map]` because `Map.prototype` defines `[Symbol.toStringTag]` as `"Map"`, the same mechanism as `Temperature`. An array is `[object Array]` for a different reason. `Array` has no `Symbol.toStringTag`, and `Object.prototype.toString` gives arrays and a few other types that are older than symbols a special tag of their own. Some libraries test `Object.prototype.toString.call(x)` to recognize built-in types, but MDN calls this unreliable, because any object can set its own tag, as `Temperature` did.
 
 ```quiz
 id: tpt-tag
 question: "What does `[Symbol.toStringTag]` control?"
 options:
-  - text: "The word inside the `[object Tag]` string returned by `Object.prototype.toString`"
+  - text: "The word inside the `[object Tag]` string from `Object.prototype.toString`, because that method reads the tag"
     correct: true
-  - "How the object is coerced to a number"
-  - "Whether the object is iterable"
-  - "The object's `console.log` output directly"
-explain: "`Symbol.toStringTag` sets only the tag in `Object.prototype.toString.call(x)`, the `Tag` in `[object Tag]`. Coercion to a primitive is `Symbol.toPrimitive`'s job, and iteration is `Symbol.iterator`'s; it does not change `console.log` formatting, which uses its own inspection."
+  - "How the object converts to a number, because the tag is used in arithmetic"
+  - "Whether the object is iterable, because the tag names its protocols"
+  - "The string that `String(obj)` returns, because `String` reads the tag first"
+explain: "`Symbol.toStringTag` sets the `Tag` in the `[object Tag]` string from `Object.prototype.toString.call(x)`. Conversion to a primitive is done by `Symbol.toPrimitive`, and iteration by `Symbol.iterator`. `String(obj)` calls `toString()` only when no `Symbol.toPrimitive` method returns first."
 ```
 
 ```mistakes
-- **Confusing the two symbols.** `toPrimitive` governs coercion to number/string/default; `toStringTag` only sets the `[object Tag]` label. They solve different problems.
-- **Forgetting the `default` hint.** `obj + x` and `obj == y` pass `"default"`, not `"number"` or `"string"`. Handle it, or those contexts fall through.
-- **Making `toStringTag` a plain data property and expecting `console.log` to change.** `console.log(obj)` uses Node's inspector, not `Object.prototype.toString`. The tag shows up only through `toString.call`.
-- **Returning an object from `toPrimitive`.** It must return a primitive. Returning an object throws a `TypeError` at coercion time.
+- **Confusing the two symbols.** `toPrimitive` controls conversion to a number, a string or a primitive with no preferred type, and `toStringTag` only sets the `[object Tag]` label. They solve different problems.
+- **Forgetting the `default` hint.** `obj + x` and `obj == y` pass `"default"`, not `"number"` or `"string"`. Handle it, or those conversions get whatever your last branch returns.
+- **Expecting `console.log` to print `[object Tag]`.** `console.log` uses Node's inspector, not `Object.prototype.toString`. For a class `T` whose tag getter returns `"Temperature"`, it prints `T [Temperature] {}`, the class name followed by the tag in brackets. When the tag matches the class name, as in the `Temperature` class above, it prints only `Temperature {}`. Only `Object.prototype.toString.call(x)` gives the `[object Tag]` form.
+- **Returning an object from `toPrimitive`.** It must return a primitive. Returning an object throws `TypeError: Cannot convert object to primitive value` when the conversion happens.
 ```
 
 ## Practice
@@ -125,9 +125,12 @@ explain: "`Symbol.toStringTag` sets only the tag in `Object.prototype.toString.c
 id: tpt-duration
 title: Coerce a duration two ways
 goal: |
-  Work in `~/lab/symbols-and-well-known-symbols/coerce`. Write `duration.ts` with a class `Duration` holding `seconds: number` (set with `this.seconds = seconds`). Give it `[Symbol.toPrimitive]` that returns `this.seconds` for the `"number"` hint and `` `${this.seconds}s` `` otherwise. Make `const d = new Duration(90)`, then print `+d` and `` `${d}` ``.
+  Work in `~/lab/symbols-and-well-known-symbols/coerce`. Write `duration.ts` with two parts:
 
-  The output must be exactly:
+  - A class `Duration` with a field `seconds: number`, set with `this.seconds = seconds`, and a `[Symbol.toPrimitive]` method that returns `this.seconds` for the `"number"` hint and `` `${this.seconds}s` `` for any other hint.
+  - An object `const d = new Duration(90)`, and two `console.log` calls that print `+d` and then `` `${d}` ``.
+
+  The output of `node duration.ts` must be exactly:
 
   ```
   90
@@ -136,9 +139,9 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/symbols-and-well-known-symbols/coerce
 hints:
-  - 'Set the field explicitly: `this.seconds = seconds`.'
-  - 'Branch on `hint === "number"`; return the string form otherwise.'
-  - '`+d` uses the number hint; a template string uses the string hint.'
+  - 'Set the field explicitly with `this.seconds = seconds`.'
+  - 'Branch on `hint === "number"`, and return the string form for every other hint.'
+  - '`+d` passes the number hint, and a template string passes the string hint.'
 checks:
   - name: The duration coerces to number and to string
     run: cd /home/learner/lab/symbols-and-well-known-symbols/coerce && node duration.ts
@@ -170,9 +173,12 @@ solution: |
 id: tpt-tag-task
 title: Give an object a custom tag
 goal: |
-  Still in `~/lab/symbols-and-well-known-symbols/coerce`, write `tagged.ts` with a class `Celsius` that has a `get [Symbol.toStringTag]()` returning `"Celsius"`. Print `Object.prototype.toString.call(new Celsius())`.
+  Work in `~/lab/symbols-and-well-known-symbols/coerce`. Write `tagged.ts` with two parts:
 
-  The output must be exactly:
+  - A class `Celsius` with a getter `get [Symbol.toStringTag]()` that returns `"Celsius"`.
+  - A `console.log` that prints `Object.prototype.toString.call(new Celsius())`.
+
+  The output of `node tagged.ts` must be exactly:
 
   ```
   [object Celsius]
@@ -180,7 +186,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/symbols-and-well-known-symbols/coerce
 hints:
-  - 'Use a getter: `get [Symbol.toStringTag]() { return "Celsius" }`.'
+  - 'Use a getter, `get [Symbol.toStringTag]() { return "Celsius" }`.'
   - 'Read the tag with `Object.prototype.toString.call(instance)`.'
   - 'The result is `[object Celsius]`.'
 checks:

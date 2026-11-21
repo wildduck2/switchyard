@@ -1,34 +1,34 @@
 ---
 id: when-to-reach-for-using
-title: "When to reach for using"
-summary: "Now that the mechanics are in hand, the judgment: `using` is the modern replacement for the `try/finally` cleanup idiom, and it fits any resource whose lifetime is exactly one block (a file, a connection, a lock, a subscription, a temp directory, a test fixture). Its one hard rule is that disposal is tied to the block, not to the object, so a resource that must outlive the block is the one case where `using` is wrong and silently closes things too early. This lesson lines `using` up against the old idiom, names the resources it suits, and walks the one trap (returning a `using` resource) and the two ways out of it."
+title: "When to use a using declaration"
+summary: "With the mechanics in place, this lesson is about judgment. `using` replaces the `try` and `finally` pattern for cleanup, and it fits any resource whose lifetime is exactly one block, such as a file, a connection, a lock, a subscription, a temporary directory or a test fixture. Its one hard rule is that disposal belongs to the block, not to the object. A resource that must outlive its block is the one case where `using` is wrong, because it closes the resource too early without any error. This lesson compares `using` with the old pattern, names the resources that it suits and shows the one trap, returning a `using` resource, with two ways around it."
 minutes: 24
 objectives:
-  - "See `using` as the direct replacement for the `try/finally` disposal idiom"
-  - "Recognize the resources whose lifetime is one block, the right fit"
-  - "Spot the trap: a `using` resource returned from its function is already disposed"
-  - "Fix it two ways: let the caller own the resource, or move it out with a `DisposableStack`"
+  - "See `using` as the direct replacement for cleanup in a `try` and `finally` pair"
+  - "Recognize the resources whose lifetime is one block, which `using` fits"
+  - "Spot the trap, a `using` resource returned from its function and already disposed of"
+  - "Fix it in two ways, by letting the caller own the resource or by moving it out with a `DisposableStack`"
 sources:
-  - title: "TypeScript 5.2 release notes: using declarations"
+  - title: "TypeScript 5.2 Release Notes (Using Declarations)"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html#using-declarations-and-explicit-resource-management
   - title: "MDN: using"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using
-  - title: "MDN: try...finally"
+  - title: "MDN: try...catch (The finally Block)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch#the_finally_block
 resources:
-  - title: "TC39: Explicit Resource Management (motivation)"
+  - title: "TC39: Explicit Resource Management Proposal (Motivations)"
     url: https://github.com/tc39/proposal-explicit-resource-management#motivations
     kind: reference
-    note: "The problems with manual `try/finally` cleanup that `using` was designed to solve."
+    note: "The problems with cleanup by hand in `try` and `finally` blocks that `using` was designed to solve."
   - title: "MDN: Symbol.dispose"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/dispose
     kind: docs
-    note: "The well-known symbol that makes a value usable with `using`."
+    note: "The built-in symbol that makes a value usable with `using`."
 ---
 
-## The idiom it replaces
+## The pattern it replaces
 
-Before `using`, the way to guarantee cleanup was `try/finally`: acquire the resource, do the work in the `try`, release it in the `finally`. It works, but you write the release call by hand, you write it far from the acquisition, and in a function with several resources the `finally` blocks nest into a staircase. `using` is the language-level version of that same pattern: acquire, and the release is attached to the declaration, run automatically at block exit. The two produce identical behavior:
+Before `using`, the way to guarantee cleanup was a `try` block with a `finally` block. You acquire the resource, do the work in the `try` block and release the resource in the `finally` block. It works, but you write the release call by hand and far from the acquisition. In a function with several resources, the `finally` blocks nest one inside another. `using` builds the same pattern into the language. The release belongs to the declaration and runs when the block ends. The two forms behave the same:
 
 ```console runnable
 $ mkdir -p ~/lab/resource-management/choosing
@@ -67,25 +67,25 @@ query (new)
 closed
 ```
 
-Both functions print `query` then `closed`. The `newWay` version is three lines shorter, keeps acquisition and release on one line, and, unlike a hand-written `finally`, cannot be forgotten or reordered. That is the case for reaching for it: anywhere you would have written `try { ... } finally { release() }`, a `using` says the same thing with less to get wrong. The disposer being a well-known symbol method is what makes this work; that machinery is covered in [[symbols-and-well-known-symbols]].
+Both functions print a `query` line and then `closed`. The `newWay` version is shorter and keeps the acquisition and the release on one line. Unlike a `finally` block written by hand, the release cannot be forgotten or put in the wrong place. Anywhere you would write `try { ... } finally { release() }`, a `using` says the same thing with less to get wrong. It works because the disposer is a method keyed by a built-in symbol, and [[symbols-and-well-known-symbols]] covers how those symbols work.
 
-A resource is a good fit for `using` when its lifetime is **exactly one block**: a file handle open for the length of a read, a database connection held for one transaction, a lock held across a critical section, an event subscription active while a component is mounted, a temporary directory that exists for one test, a fixture set up and torn down around one case. In each, acquisition and release bracket a single scope, which is precisely the shape `using` encodes.
+A resource is a good fit for `using` when its lifetime is exactly one block. Examples are a file handle open for one read, a database connection held for one transaction and a lock held while one section of code runs. An event subscription active while a component is mounted fits too, and so do a temporary directory that exists for one test and a fixture set up and removed around one test case. In each one, the acquisition and the release surround a single scope, which is the shape that `using` expresses.
 
 ```quiz
 id: rm-choose-fit
 question: "Which resource is the best fit for a `using` declaration?"
 options:
-  - text: "A database connection held for the duration of one transaction, then closed"
+  - text: "A database connection held for one transaction and then closed, because its lifetime is exactly one block"
     correct: true
-  - "A connection pool that lives for the whole lifetime of the server"
-  - "A configuration object that is read once and never needs cleanup"
-  - "A global logger shared by every module"
-explain: "`using` ties disposal to a block. A transaction-scoped connection is acquired and released around one block, the ideal case. A server-lifetime pool, a cleanup-free value, and a global all outlive any single block, so `using` does not fit them."
+  - "A connection pool that lives as long as the server, because `using` keeps a resource open until the program ends"
+  - "A configuration object that is read once, because `using` frees memory that the object no longer needs"
+  - "A global logger shared by every module, because `using` shares one resource between all of its callers"
+explain: "`using` ties disposal to a block. A connection for one transaction is acquired and released around one block, which is the ideal case. A pool that lives as long as the server and a global logger outlive any single block, and a configuration object needs no cleanup at all, so `using` does not fit them."
 ```
 
-## The one trap: a resource that outlives the block
+## The one trap is a resource that outlives the block
 
-The hard rule behind every good fit is the flip side of the feature: disposal is tied to the **block**, not to the object. The instant control leaves the block, the resource is disposed, even if something outside the block still holds a reference to it. So the one place `using` goes wrong is a resource meant to *outlive* the block that acquired it. The sharpest version is returning a `using` resource from a function: it is disposed on the way out, and the caller receives a corpse.
+The rule behind every good fit has another side. Disposal belongs to the block, not to the object. As soon as the program leaves the block, the resource is disposed of, even if something outside the block still holds a reference to it. So `using` goes wrong for a resource that is meant to outlive the block that acquired it. The clearest case is returning a `using` resource from a function. It is disposed of on the way out, and the caller receives a resource that is already closed.
 
 ```console runnable
 $ cat > wrong.ts <<'EOF'
@@ -111,11 +111,11 @@ closed
 caller has conn
 ```
 
-Look at the order: `closed` prints *before* `caller has conn`. The `using` disposed `c` as `wrong()` returned, so by the time the caller holds `got`, it is already closed. No error is raised. The caller just gets a dead resource and may fail much later with a confusing message. This is the trap to internalize: never declare with `using` something you intend to hand back or store for later.
+`closed` prints before `caller has conn`. The `using` disposed of `c` as `wrong()` returned, so by the time the caller holds `got`, it is already closed. No error is raised. The caller receives a closed resource and may fail much later with a confusing message. Never declare a value with `using` if you mean to return it or store it for later.
 
 ## Two ways out
 
-If a resource must outlive the function that creates it, the function should not own it. The simplest fix is to not use `using` there at all. Construct and `return` the resource plainly, and let the *caller* bind it with `using` in the scope where it is actually used:
+If a resource must outlive the function that creates it, that function should not own it. The simplest fix is to leave `using` out of that function. Construct the resource and `return` it, and let the caller declare it with `using` in the scope where the caller uses it:
 
 ```console runnable
 $ cat > right.ts <<'EOF'
@@ -142,51 +142,53 @@ closed
 after
 ```
 
-Now `closed` prints after `caller has conn` and before `after`: the connection lives through the caller's block and is disposed when *that* block ends, by the owner that actually used it. The other way out, for when a builder acquires several resources and must hand the whole bundle over, is `DisposableStack` with `.move()`, which transfers ownership out of the builder instead of disposing on exit. The previous lesson covers it. Either way the principle is the same: the scope that *uses* the resource is the scope that should `using` it. When cleanup needs to report failures, those surface as the `SuppressedError` from the previous lesson, which ties into the broader error story in [[errors-and-result-types]].
+Now `closed` prints after `caller has conn` and before `after`. The connection lives through the block of the caller and is disposed of when that block ends, by the code that used it. The other way around the trap is for a builder that acquires several resources and must hand them all over. The disposablestack lesson covers it, a `DisposableStack` with `.move()`, which transfers ownership out of the builder instead of disposing of the resources on the way out. Either way, the scope that uses the resource is the scope that should declare it with `using`. When cleanup fails, the failures arrive as the `SuppressedError` from the ordering-and-errors lesson, and [[errors-and-result-types]] covers error handling more broadly.
 
 ```quiz
 id: rm-choose-return
 question: "A factory function declares `using c = new Conn()` and then `return c`. What does the caller receive?"
 options:
-  - text: "An already-disposed connection: `c` was disposed as the function returned"
+  - text: "A connection that is already disposed of, because `c` was disposed of as the function returned"
     correct: true
-  - "A live connection; `using` waits until the caller is done with it"
-  - "A compile error; you cannot return a `using` resource"
-  - "A fresh, second connection created for the caller"
-explain: "Disposal is tied to the block, so `c` is disposed when the function's block exits, before the caller ever uses it. The fix is to not own it there: return a plainly-constructed resource and let the caller `using` it, or `move()` it out of a `DisposableStack`."
+  - "A live connection, because `using` waits until the caller is done with it"
+  - "Nothing, because returning a `using` resource is a compile error"
+  - "A second, new connection, because `using` creates a copy for the caller"
+explain: "Disposal belongs to the block, so `c` is disposed of when the block of the function ends, before the caller uses it. The fix is to not own it there. Return a resource without `using` and let the caller declare it with `using`, or move it out of a `DisposableStack` with `.move()`."
 ```
 
 ```mistakes
-- **Using `using` for a long-lived resource.** A pool or singleton that lives for the whole program has no single block to tie disposal to. Manage its lifetime explicitly; `using` is for block-scoped resources.
-- **Returning or storing a `using` resource.** It is disposed at block exit, so the caller or the field gets a dead resource. Let the owner declare it, or `move()` it out of a `DisposableStack`.
-- **Writing `try/finally` out of habit.** For a single block-scoped resource, `using` is shorter and cannot be forgotten. Keep `try/finally` for control flow that is not resource cleanup.
-- **Forgetting the resource must be disposable.** `using` needs `[Symbol.dispose]` (or `[Symbol.asyncDispose]` for `await using`); a plain object gives a compile error, as the first two lessons showed.
+- **Declaring a long-lived resource with `using`.** A pool or a single shared instance that lives as long as the program has no single block to tie disposal to. Manage its lifetime with explicit calls, and keep `using` for resources that live for one block.
+- **Returning or storing a `using` resource.** It is disposed of when its block ends, so the caller or the field gets a closed resource. Let the owner declare it, or move it out of a `DisposableStack` with `.move()`.
+- **Writing `try` and `finally` out of habit.** For a single resource that lives for one block, `using` is shorter and cannot be forgotten. Keep `finally` for cleanup that is not tied to a resource.
+- **Forgetting that the resource must be disposable.** `using` needs `[Symbol.dispose]`, and `await using` can also use `[Symbol.asyncDispose]`. A plain object gives a compile error, as the first two lessons of this module showed.
 ```
 
 ## Practice
 
 ```task
 id: rm-choose-convert
-title: Convert try/finally to using
+title: Release a transaction with using
 goal: |
-  Work in `~/lab/resource-management/choosing`. Write `convert.ts`. Define a class `Txn` whose `[Symbol.dispose]()` prints `rolled back or committed`. Write a function `transfer()` that declares `using t = new Txn()` and prints `transferring`. Call `transfer()`.
+  Work in `~/lab/resource-management/choosing`. Write `convert.ts` with three parts, in this order:
 
-  The output must be exactly:
+  - A class `Txn` whose `[Symbol.dispose]()` method prints `rolled back or committed`.
+  - A function `transfer()` that declares `using t = new Txn()` and prints `transferring`.
+  - A call to `transfer()`.
+
+  This is the cleanup that a `try` and `finally` pair would do, written as one declaration with no release call. The output of `node convert.ts` must be exactly:
 
   ```
   transferring
   rolled back or committed
   ```
-
-  (This is the `try/finally` cleanup idiom written the modern way: one declaration, automatic release.)
 setup: |
   mkdir -p /home/learner/lab/resource-management/choosing
 hints:
   - 'The disposer prints `rolled back or committed`.'
   - 'Declare the transaction with `using t = new Txn()` inside `transfer`.'
-  - 'The disposer line must print after `transferring`, automatically, with no explicit release call.'
+  - 'The disposer line must print after `transferring` without a release call in the code.'
 checks:
-  - name: using replaces the try/finally idiom
+  - name: The using declaration releases the transaction when the function ends
     run: cd /home/learner/lab/resource-management/choosing && node convert.ts
     expect: |
       transferring
@@ -214,21 +216,23 @@ solution: |
 id: rm-choose-ownership
 title: Give ownership to the caller
 goal: |
-  Still in `~/lab/resource-management/choosing`, write `own.ts` that fixes the return trap. Define a class `Session` whose disposer prints `ended`. Write `openSession(): Session` that just constructs and returns a `Session` (no `using` inside it). In a block, declare `using s = openSession()` and print `in session`. After the block, print `done`.
+  Work in `~/lab/resource-management/choosing`. Write `own.ts`, which avoids the return trap, with three parts, in this order:
 
-  The output must be exactly:
+  - A class `Session` whose disposer prints `ended`.
+  - A function `openSession(): Session` that constructs a `Session` and returns it, with no `using` inside it.
+  - A bare `{ ... }` block that declares `using s = openSession()` and prints `in session`, followed by a line after the block that prints `done`.
+
+  `ended` must come after `in session` and before `done`, because the session lives through the block of the caller and is not disposed of early inside `openSession`. The output of `node own.ts` must be exactly:
 
   ```
   in session
   ended
   done
   ```
-
-  (`ended` must come after `in session` and before `done`: the session lives through the caller's block, not disposed early inside `openSession`.)
 setup: |
   mkdir -p /home/learner/lab/resource-management/choosing
 hints:
-  - '`openSession` must NOT declare `using`. It returns a plain `new Session()` so the caller owns it.'
+  - '`openSession` must not declare `using`. It returns a plain `new Session()`, so the caller owns it.'
   - 'The caller declares `using s = openSession()`.'
   - 'If `ended` prints before `in session`, you used `using` inside `openSession` by mistake.'
 checks:

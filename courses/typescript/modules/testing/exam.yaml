@@ -1,24 +1,25 @@
 id: testing-exam
 title: "Exam: [[testing]]"
 intro: |
-  Six lessons about testing TypeScript code and the types that describe it.
-  A test runner, Vitest, that runs a `.ts` test with no build step, finds
-  files by name, and gives a typed `expect`; the difference between watch
-  mode and the one-shot `vitest run` whose exit code CI reads, and how to
-  read a failure's `- Expected / + Received` diff. The matchers that fit the
-  job (`toBe` for identity, `toEqual` for structure, `toThrow` for errors)
-  and typed fixtures and `test.each` for table-driven cases. Mocks and spies
-  that stay typed: `vi.fn`, `vi.spyOn`, `toHaveBeenCalledWith`, and resetting
-  state so one test never leaks into the next. Testing async code with the
-  `resolves` and `rejects` matchers, `expect.assertions`, and fake timers.
-  Testing the types themselves with `expectTypeOf` under `--typecheck`. And
-  coverage: what the branch column and the uncovered-line numbers mean, why
-  a threshold can fail a run whose tests all pass, and how `vitest run` wires
-  into a CI job.
+  Six lessons about testing TypeScript code and the types that describe it. A
+  test runner covers Vitest, which runs a `.ts` test with no build step, finds
+  test files by name and gives you a typed `expect`. It also covers watch mode
+  against the single pass of `vitest run`, whose exit code CI reads, and the
+  `- Expected` and `+ Received` diff of a failure. Writing typed tests covers
+  the matchers that fit each job, `toBe` for identity, `toEqual` for structure
+  and `toThrow` for errors, with typed fixtures and `test.each` for cases in a
+  table. Mocking and spies covers `vi.fn`, `vi.spyOn` and
+  `toHaveBeenCalledWith`, and the reset that keeps one test from leaking into
+  the next. Testing async code covers the `resolves` and `rejects` matchers,
+  `expect.assertions` and fake timers. Testing the types covers `expectTypeOf`
+  under `--typecheck`. Coverage and CI covers the branch column, the numbers
+  of the uncovered lines, a threshold that fails a run whose tests all pass,
+  and `vitest run` in a CI job.
 
   The questions check that you can predict what a test run reports and choose
-  the right tool for a case. The practical gives you a sandbox: write a small
-  module and a typed Vitest suite, and make `vitest run` report it green.
+  the right tool for a case. The practical gives you a sandbox, where you
+  write a small module and a typed Vitest suite and make `vitest run` report
+  it green.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -26,241 +27,250 @@ questions:
   - id: e-ts-runner-ts
     question: "Why does this module use Vitest for a TypeScript project?"
     options:
-      - text: "It runs a `.ts` test with no build step (it strips the types with esbuild the way `tsx` does) and gives a typed `expect`"
+      - text: "It runs a `.ts` test with no build step and gives a typed `expect`, because Vite strips the types from each file as it loads it"
         correct: true
-      - "It is the only runner that can test TypeScript at all"
-      - "It compiles the whole project to JavaScript first, then tests the output"
-      - "It checks types more strictly than `tsc` does"
-    explain: "Vitest transforms `.ts` on the fly with esbuild, so there is no separate build between you and the code, and its `expect` is typed so a wrong matcher is a compile error. It does not replace `tsc`'s type checking."
+      - "It is the only runner that can test TypeScript, because other runners accept only JavaScript"
+      - "It tests the compiled output, because it builds the whole project to JavaScript first"
+      - "It checks types more strictly than `tsc`, because it runs the checker on every test"
+    explain: "Vitest runs on Vite, which strips the types from each `.ts` file as it loads it, so no build sits between you and the code. Its `expect` is typed, so a wrong matcher is a type error. It does not check types itself, so `tsc` still has a job."
   - id: e-ts-run-vs-watch
-    question: "What is the difference between `vitest` and `vitest run`?"
+    question: "In a terminal, what is the difference between `vitest` and `vitest run`?"
     options:
-      - text: "`vitest` starts watch mode and stays open; `vitest run` runs once, exits, and sets its exit code from the result"
+      - text: "`vitest` runs the tests and then watches for changes, and `vitest run` runs once and exits, because only the single pass sets its exit code from the result"
         correct: true
-      - "`vitest run` only lists the tests without running them"
-      - "They are aliases for the same behaviour"
-      - "`vitest` runs once; `vitest run` watches for changes"
-    explain: "Plain `vitest` runs then watches and re-runs on save. `vitest run` is the single-pass form whose exit code (0 pass, non-zero fail) CI reads, so it is the one you script."
+      - "`vitest run` only lists the tests, because running them needs plain `vitest`"
+      - "They do the same thing, because `run` is an alias"
+      - "`vitest` runs once and `vitest run` watches, because `run` keeps the runner running"
+    explain: "In a terminal, plain `vitest` runs once and then watches and runs again on save. `vitest run` is the single pass whose exit code, `0` on a pass and `1` on a failure, is what CI reads, so it is the form to script. Without a terminal, or with `CI` set, plain `vitest` also runs once."
   - id: e-ts-diff-direction
     question: "A failure shows `- Expected` with `- 10` and `+ Received` with `+ 7`. What produced the 7?"
     options:
-      - text: "Your code: `+ Received` is the value it actually returned; `- Expected` is what the assertion wanted"
+      - text: "Your code, because `+ Received` is the value that it returned and `- Expected` is what the assertion wanted"
         correct: true
-      - "The assertion: `+ Received` is the value you passed to the matcher"
-      - "Vitest, as a placeholder; the numbers are not meaningful"
-      - "The type checker, reporting a type mismatch"
-    explain: "`Received` (the `+` line) is what the code produced; `Expected` (the `-` line) is what the matcher was told to check. Fixing the wrong side is the common way to waste time on a clear failure."
+      - "The assertion, because `+ Received` is the value that you passed to the matcher"
+      - "Vitest, because it prints placeholder numbers in a diff"
+      - "The type checker, because a diff reports a type mismatch"
+    explain: "`Received`, the `+` line, is what the code produced. `Expected`, the `-` line, is what the matcher was told to check. Fixing the wrong side is a common way to waste time on a clear failure."
   - id: e-ts-discovery
-    question: "You wrote a test in a file named `checkout.ts` and `vitest run` never runs it. Why?"
+    question: "You wrote a test in a file named `checkout.ts`, and `vitest run` never runs it. Why?"
     options:
-      - text: "Vitest discovers tests by filename; a test file must match `*.test.ts` or `*.spec.ts`, so `checkout.ts` is treated as ordinary source"
+      - text: "Vitest finds tests by file name, because a test file must match a pattern such as `*.test.ts` or `*.spec.ts`, and `checkout.ts` matches neither"
         correct: true
-      - "The file has a syntax error Vitest skipped silently"
-      - "Vitest only runs files listed on the command line"
-      - "`checkout` is a reserved name"
-    explain: "The default pattern collects `*.test.ts`/`*.spec.ts` (and `.tsx`/`.js` variants). Name it `checkout.test.ts` and it is discovered; `checkout.ts` is just source."
+      - "The file has a syntax error, because Vitest skips broken files without a word"
+      - "Vitest runs only the files named on the command line, because it has no default pattern"
+      - "`checkout` is a reserved name, because Vitest uses it for its own files"
+    explain: "The default pattern collects `*.test.ts` and `*.spec.ts`, along with their `.js`, `.tsx` and other variants. Name the file `checkout.test.ts`, and Vitest finds it. `checkout.ts` is just source."
   - id: e-ts-tobe-vs-toequal
-    question: "Two separate objects have identical contents. Which is true?"
+    question: "Two separate objects have the same contents. Which is true?"
     options:
-      - text: "`toBe` fails (it checks reference identity); `toEqual` passes (it compares structure)"
+      - text: "`toBe` fails and `toEqual` passes, because `toBe` checks identity and `toEqual` compares structure"
         correct: true
-      - "Both `toBe` and `toEqual` pass"
-      - "Both fail; you must compare each field by hand"
-      - "`toEqual` fails because the references differ"
-    explain: "`toBe` is `Object.is` (reference identity for objects), so two distinct objects fail it. `toEqual` compares structurally, field by field, so equal-looking objects pass."
+      - "Both pass, because objects compare by value"
+      - "Both fail, because you must compare each field by hand"
+      - "`toEqual` fails, because the references differ"
+    explain: "`toBe` is `Object.is`, which checks identity for objects, so two separate objects fail it. `toEqual` compares the structure field by field, so objects with the same contents pass."
   - id: e-ts-typed-fixture
-    question: "In a typed test you build a `User` fixture but leave out a required field. When do you find out?"
+    question: "In a typed test, you build a `User` fixture but leave out a required field. What reports it as a type error?"
     options:
-      - text: "At compile time, because the test file is TypeScript, the missing field is a type error before the test even runs"
+      - text: "Your editor and `tsc --noEmit`, because Vitest strips the types and runs the test without checking them"
         correct: true
-      - "At runtime, when the assertion fails"
-      - "Never; test fixtures are not type-checked"
-      - "Only if you run `vitest --typecheck`"
-    explain: "A Vitest test file is ordinary TypeScript, so a fixture that does not match its type is a compile error. That is a reason to type your fixtures rather than reach for `as any`."
+      - "`vitest run`, because it type-checks every test file before it runs it"
+      - "Nothing, because test files are never type-checked"
+      - "`vitest --typecheck`, because it checks every `*.test.ts` file by default"
+    explain: "A Vitest test file is ordinary TypeScript, so the editor and `tsc` check the fixture against its type and report the missing field. `vitest run` strips the types without checking them, so it runs the test anyway, and `--typecheck` collects only `*.test-d.ts` files by default. A project runs `tsc --noEmit` next to its tests for this reason."
   - id: e-ts-tothrow
     question: "How do you assert that calling `parse(\"\")` throws?"
     options:
-      - text: "`expect(() => parse(\"\")).toThrow()`: pass a function so the matcher can call it and catch the throw"
+      - text: "`expect(() => parse(\"\")).toThrow()`, because the matcher needs a function that it can call and catch the throw from"
         correct: true
-      - "`expect(parse(\"\")).toThrow()`"
-      - "`expect(parse).toThrow(\"\")`"
-      - "`expect(() => parse(\"\")).toBe(Error)`"
-    explain: "`toThrow` needs a function it can invoke inside a try/catch. `expect(parse(\"\"))` would call `parse` first and the throw would escape the assertion."
+      - "`expect(parse(\"\")).toThrow()`, because `expect` catches a throw from its argument"
+      - "`expect(parse).toThrow(\"\")`, because the argument of `toThrow` is passed to the function"
+      - "`expect(() => parse(\"\")).toBe(Error)`, because a thrown error equals the `Error` class"
+    explain: "`toThrow` needs a function that it can call inside a `try`. `expect(parse(\"\"))` calls `parse` first, and the throw escapes before the assertion runs."
   - id: e-ts-each
-    question: "You have the same assertion to run against ten input/output pairs. What keeps it to one test body?"
+    question: "You have the same assertion to run against ten pairs of input and output. What keeps it to one test body?"
     options:
-      - text: "`test.each(cases)(\"...\", (input, expected) => { ... })`: a table-driven test runs the body once per row"
+      - text: "`test.each(cases)(\"...\", (input, expected) => { ... })`, because a table-driven test runs the body once for each row"
         correct: true
-      - "A `for` loop around a single `expect`"
-      - "Ten copies of the test, one per pair"
-      - "`describe.each`, which is the only form that exists"
-    explain: "`test.each` takes a table and runs the body for each row, reporting each as its own case. The arguments are typed from the table, so a wrong column is a compile error."
+      - "A `for` loop around one `expect`, because Vitest reports each pass of the loop as a test"
+      - "Ten copies of the test, because each pair needs a test of its own"
+      - "`describe.each`, because it is the only table form"
+    explain: "`test.each` takes a table and runs the body for each row, and it reports each row as its own case. The arguments are typed from the table, so a wrong column is a type error."
   - id: e-ts-vifn
     question: "What does `vi.fn()` give you?"
     options:
-      - text: "A fake function you can program (set return values) and interrogate (ask what it was called with)"
+      - text: "A fake function that you can program and question, because you set what it returns and then ask what it was called with"
         correct: true
-      - "A copy of a real function with the same body"
-      - "A type-only stub that does nothing at runtime"
-      - "A spy on a global function"
-    explain: "`vi.fn()` is a standalone mock: you can set its return/resolved values and later assert on its calls with matchers like `toHaveBeenCalledWith`."
+      - "A copy of a real function, because it reuses the body of that function"
+      - "A stub that exists only in types, because it does nothing at runtime"
+      - "A spy on a global function, because it wraps the global of the same name"
+    explain: "`vi.fn()` is a standalone mock. You set its return or resolved values, and later you assert on its calls with matchers like `toHaveBeenCalledWith`."
   - id: e-ts-typed-mock
     question: "What does the typed form `vi.fn<(id: number) => string>()` add over a plain `vi.fn()`?"
     options:
-      - text: "The mock takes the given signature, so passing a wrong argument type to it is a compile error"
+      - text: "The mock takes the given signature, because calls and programmed return values are then checked against it"
         correct: true
-      - "It runs faster"
-      - "It records more call history"
-      - "It automatically returns a real value"
-    explain: "Typing the mock keeps the fake honest: calls and programmed return values are checked against the signature, so a mismatched argument fails to compile instead of passing silently."
+      - "It runs faster, because a typed mock skips the call history"
+      - "It records more call history, because types add detail to each call"
+      - "It returns a real value by itself, because the type tells it what to return"
+    explain: "Typing the mock keeps the fake honest. Calls and programmed return values are checked against the signature, so `.mockReturnValue(42)` on a mock that must return a string is a type error, `TS2345`, instead of a fake that passes."
   - id: e-ts-spyon
-    question: "`vi.spyOn(obj, \"save\")` differs from `vi.fn()` how?"
+    question: "How does `vi.spyOn(obj, \"save\")` differ from `vi.fn()`?"
     options:
-      - text: "It wraps the real `obj.save`, keeping its signature, so you can watch calls while the real method still runs (unless you override it)"
+      - text: "It wraps the real `obj.save` and keeps its signature, because a spy watches the calls while the real method still runs until you override it"
         correct: true
-      - "It deletes `obj.save` and replaces it with `undefined`"
-      - "It only works on global functions"
-      - "It is identical to `vi.fn()` in every way"
-    explain: "A spy attaches to an existing method, preserving its type and (by default) its behaviour, so you can assert it was called without replacing what it does. You can still override the implementation when you need to."
+      - "It deletes `obj.save`, because a spy replaces the method with `undefined`"
+      - "It works only on global functions, because it needs a name to look up"
+      - "It is the same as `vi.fn()`, because both make a standalone mock"
+    explain: "A spy attaches to a method that exists, and it keeps the type and, by default, the behavior of that method. You can assert that it was called without replacing what it does, and you can still override the implementation when you need to."
   - id: e-ts-calledwith
     question: "Which matcher checks that a mock was called with specific arguments?"
     options:
-      - text: "`expect(mock).toHaveBeenCalledWith(args...)`"
+      - text: "`expect(mock).toHaveBeenCalledWith(args...)`, because it checks the arguments of the calls that the mock recorded"
         correct: true
-      - "`expect(mock).toBe(args...)`"
-      - "`expect(mock).toEqual(args...)`"
-      - "`expect(mock).toReturnWith(args...)`"
-    explain: "`toHaveBeenCalledWith` asserts the arguments of a call; `toHaveBeenCalledTimes` asserts how many times. `toBe`/`toEqual` compare values, not call history."
+      - "`expect(mock).toBe(args...)`, because `toBe` compares a mock with its arguments"
+      - "`expect(mock).toEqual(args...)`, because `toEqual` walks the call history"
+      - "`expect(mock).toReturnWith(args...)`, because it checks what the mock received"
+    explain: "`toHaveBeenCalledWith` checks the arguments of a call, and `toHaveBeenCalledTimes` checks how many calls there were. `toBe` and `toEqual` compare values, not the call history, and `toReturnWith` checks what the mock returned."
   - id: e-ts-reset
-    question: "Why reset mocks between tests (for example in `beforeEach`)?"
+    question: "Why reset mocks between tests, for example in `beforeEach`?"
     options:
-      - text: "A mock accumulates call history and programmed behaviour, so without a reset one test's state leaks into the next and makes failures order-dependent"
+      - text: "So that one test cannot leak into the next, because a mock keeps its call history and its programmed behavior until something resets it"
         correct: true
-      - "Resetting makes the tests run faster"
-      - "Vitest refuses to run a test twice without a reset"
-      - "It is only needed for async mocks"
-    explain: "Call counts and `mockReturnValue` settings persist across tests sharing a mock. Resetting (or re-creating) between tests keeps each test independent, so results do not depend on run order."
+      - "So that the tests run faster, because a reset frees memory"
+      - "So that Vitest can run a test twice, because it refuses without a reset"
+      - "Only for async mocks, because only they keep state"
+    explain: "Call counts and `mockReturnValue` settings stay on a shared mock from one test to the next. Resetting it or creating it again between tests keeps each test independent, so the results do not depend on the order of the run. `vi.restoreAllMocks()` alone puts back the real methods but keeps the call history, so pair it with `vi.clearAllMocks()` or set `clearMocks` in the config."
   - id: e-ts-async-await
-    question: "How does Vitest know an async test is finished before deciding pass or fail?"
+    question: "How does Vitest know that an async test is finished before it decides pass or fail?"
     options:
-      - text: "The test function is `async` and returns a promise; Vitest awaits that promise before judging the result"
+      - text: "The test function is `async` and returns a promise, because Vitest waits for that promise before it judges the result"
         correct: true
-      - "It waits a fixed one second for every async test"
-      - "It cannot; async tests always pass"
-      - "You must call a `done()` callback, which is the only supported form"
-    explain: "An async test returns a promise, and Vitest waits for it to settle. So you `await` the work and then assert. The runner does not decide until the returned promise resolves or rejects."
+      - "It waits a fixed second, because every async test gets the same delay"
+      - "It cannot know, because async tests always pass"
+      - "You must call a `done()` callback, because that is the only form that Vitest supports"
+    explain: "An async test returns a promise, and Vitest waits for it to settle. So you `await` the work and then assert. The runner decides only when the returned promise resolves or rejects."
   - id: e-ts-rejects
     question: "How do you assert that a promise `p` rejects with an error?"
     options:
-      - text: "`await expect(p).rejects.toThrow()`: the `rejects` modifier unwraps the rejection"
+      - text: "`await expect(p).rejects.toThrow()`, because `rejects` unwraps the rejection and the `await` waits for the check"
         correct: true
-      - "`expect(p).toThrow()`"
-      - "`expect(await p).toThrow()`"
-      - "`expect(p).rejects` with no `await`"
-    explain: "`.rejects` turns a rejected promise into something the matchers can check; you must `await` the whole expression. `expect(await p)` would let the rejection throw before the assertion runs."
+      - "`expect(p).toThrow()`, because `toThrow` waits for a promise"
+      - "`expect(await p).toThrow()`, because the `await` hands the error to the matcher"
+      - "`expect(p).rejects.toThrow()` with no `await`, because Vitest awaits it at the end of the test"
+    explain: "`.rejects` turns a rejected promise into something that the matchers can check, and you `await` the whole expression. `expect(await p)` lets the rejection throw before the assertion runs. Without the `await`, Vitest 4 warns that the promise was not awaited, and a failed check shows up only as an unhandled rejection after the test is marked as passed."
   - id: e-ts-assertions
     question: "What does `expect.assertions(2)` guard against in an async test?"
     options:
-      - text: "A forgotten `await` that lets the test end before its assertions run: it fails the test unless exactly two assertions actually ran"
+      - text: "Assertions that never run, such as an `expect` inside a `.catch` that is never called, because it fails the test unless exactly two assertions ran"
         correct: true
-      - "Running more than two tests at once"
-      - "A mock being called more than twice"
-      - "A coverage threshold below two percent"
-    explain: "`expect.assertions(n)` requires that exactly `n` assertions executed. If a missing `await` causes the test to finish early, fewer assertions run and the test fails loudly instead of passing silently."
+      - "Running more than two tests at once, because it limits the tests in a file"
+      - "A mock called more than twice, because it counts calls"
+      - "A coverage threshold below two percent, because it sets the floor"
+    explain: "`expect.assertions(n)` requires that exactly `n` assertions ran. When an assertion sits in a callback that never fires, the test would pass with nothing checked, and the count turns that into a failure that says how many assertions it expected and how many ran."
   - id: e-ts-faketimers
-    question: "A function calls back after a 500ms `setTimeout`. How do you test it without waiting half a second?"
+    question: "A function calls back after a `setTimeout` of 500ms. How do you test it without waiting half a second?"
     options:
-      - text: "`vi.useFakeTimers()` then `vi.advanceTimersByTime(500)`: fake timers let you move time forward instantly"
+      - text: "`vi.useFakeTimers()` and then `vi.advanceTimersByTime(500)`, because fake timers move time forward at once"
         correct: true
-      - "Add a real 500ms sleep to the test"
-      - "Lower the timeout to 0 in the source code for tests"
-      - "Mark the test `async` and it resolves immediately"
-    explain: "Fake timers replace the real clock. You advance time by the amount you choose, so timer-based code runs synchronously and the test stays fast and deterministic."
+      - "A real sleep of 500ms, because only real time fires a timer"
+      - "A timeout of 0 in the source for tests, because the code should know about its tests"
+      - "Marking the test `async`, because an async test fires its timers at once"
+    explain: "Fake timers replace the real clock, and `Date` with it. You move time by the amount that you choose, so code that uses timers runs at once, and the test stays fast and gives the same result on every run. Restore real timers with `vi.useRealTimers()` afterwards, or later tests in the same file inherit the fake clock."
   - id: e-ts-typecheck-flag
-    question: "Under `vitest run --typecheck`, what actually checks a `*.test-d.ts` file's assertions?"
+    question: "Under `vitest run --typecheck`, what checks the assertions in a `*.test-d.ts` file?"
     options:
-      - text: "`tsc`: Vitest hands the files to the compiler and reports type errors as failures, which is why it needs a `tsconfig.json`"
+      - text: "`tsc`, because Vitest hands the files to the compiler and reports its type errors as failures"
         correct: true
-      - "The test functions execute and throw on a wrong type"
-      - "Vitest compares the types to a stored snapshot"
-      - "ESLint's type-aware rules"
-    explain: "Type-testing mode does not run the file; it compiles the collected `*.test-d.ts` files with `tsc` and turns type errors into failed tests. No `tsconfig.json`, no run."
+      - "The test functions, because they run and throw on a wrong type"
+      - "A snapshot, because Vitest compares the types with a stored file"
+      - "ESLint, because its type-aware rules flag the mismatches"
+    explain: "Type-testing mode does not run the file. It checks the collected `*.test-d.ts` files with `tsc` and turns type errors into failed tests, which is why it needs a `tsconfig.json`."
   - id: e-ts-equal-vs-extend
-    question: "You want to assert a function returns *exactly* `{ id: number }`, not a wider type. Which `expectTypeOf` matcher?"
+    question: "You want to assert that a function returns exactly `{ id: number }`, not a wider type. Which `expectTypeOf` matcher do you use?"
     options:
-      - text: "`toEqualTypeOf<{ id: number }>()`: exact, bidirectional equality"
+      - text: "`toEqualTypeOf<{ id: number }>()`, because it requires the two types to be equal both ways"
         correct: true
-      - "`toExtend<{ id: number }>()`"
-      - "`toHaveProperty(\"id\")`"
-      - "`toBeObject()`"
-    explain: "`toEqualTypeOf` requires exact equality. `toExtend` only checks assignability, so a return of `{ id: number; name: string }` would still pass it; `toHaveProperty` is looser still."
+      - "`toExtend<{ id: number }>()`, because it checks the exact type"
+      - "`toHaveProperty(\"id\")`, because a property check pins the whole shape"
+      - "`toBeObject()`, because it checks the shape of the object"
+    explain: "`toEqualTypeOf` requires exact equality. `toExtend` only checks assignability, so a return type of `{ id: number; name: string }` would still pass it, and `toHaveProperty` is looser still."
   - id: e-ts-typecheck-tsconfig
-    question: "`vitest run --typecheck` reports that it got help text instead of type-checking results. What is wrong?"
+    question: "`vitest run --typecheck` reports that the compiler returned help text instead of type checking results. What is wrong?"
     options:
-      - text: "There is no `tsconfig.json` for the checker to use: type-testing mode drives a real `tsc` and needs its config"
+      - text: "No `tsconfig.json` is there for the checker, because type-testing mode drives a real `tsc` that needs its config"
         correct: true
-      - "A test genuinely failed"
-      - "The Vitest version is too new"
-      - "The `*.test-d.ts` file has a runtime error"
-    explain: "Type-testing mode needs a `tsconfig.json` to know the compiler settings. Without one Vitest cannot start the checker, a setup error, not a failing or passing test."
+      - "A test failed, because help text is how a failed type test prints"
+      - "The Vitest version is too new, because newer versions print help on every run"
+      - "The `*.test-d.ts` file has a runtime error, because the checker runs the file first"
+    explain: "Type-testing mode needs a `tsconfig.json` to know the compiler settings. Without one, Vitest cannot start the checker. The summary still says `Type Errors  no errors`, with `Errors  1 error` under it, so it is a setup error, not a passing run."
   - id: e-ts-branch-cov
     question: "A coverage report shows a file at 100% functions but 50% branches, with `Uncovered Line #s` of `4-5`. What does that mean?"
     options:
-      - text: "The function ran, but the conditional arms on lines 4-5 never did: no test drove execution into them"
+      - text: "The function ran, but lines 4-5 never did, because no test sent an input down those paths"
         correct: true
-      - "Lines 4-5 contain a syntax error"
-      - "The function is only half-written"
-      - "Coverage could not parse those lines"
-    explain: "100% functions means every function was entered; 50% branches with lines 4-5 uncovered means specific `if` arms were never taken. The fix is a test whose input reaches those lines."
+      - "Lines 4-5 hold a syntax error, because coverage skips lines that do not compile"
+      - "The function is half written, because the branch percentage measures how complete the code is"
+      - "Coverage could not read those lines, because it reports lines that it cannot parse as uncovered"
+    explain: "100% functions means that every function was entered. 50% branches with lines 4-5 uncovered means that some sides of the `if` statements were never taken. The fix is a test whose input reaches those lines."
   - id: e-ts-threshold
     question: "Every test passes, yet `vitest run --coverage` exits non-zero and prints a threshold error. Why?"
     options:
-      - text: "Measured coverage fell below a configured threshold; the threshold is a separate gate that fails the run even when the tests pass"
+      - text: "Measured coverage fell below a configured threshold, because a threshold is a separate gate that fails the run even when the tests pass"
         correct: true
-      - "A test secretly failed and Vitest hid it"
-      - "The coverage provider crashed"
-      - "`--coverage` always exits non-zero"
-    explain: "Thresholds are independent of test results. When coverage is under the configured floor, Vitest fails the run and exits non-zero, which is what makes a CI job enforce a minimum."
+      - "A test failed in secret, because Vitest hides failures when coverage is on"
+      - "The coverage provider crashed, because a crash prints as a threshold error"
+      - "`--coverage` always exits non-zero, because coverage counts as a warning"
+    explain: "Thresholds are separate from the test results. When coverage is under the configured floor, Vitest prints an `ERROR: Coverage for ...` line and exits with status 1, which is how a CI job enforces a minimum."
   - id: e-ts-ci-run
-    question: "Why must a CI job use `vitest run` rather than bare `vitest`?"
+    question: "A workflow step on GitHub Actions runs bare `npx vitest`, without `run`. What happens?"
     options:
-      - text: "Bare `vitest` starts watch mode and never exits, so the job hangs until it times out; `vitest run` runs once and exits with a code the job reads"
+      - text: "It runs the suite once and exits, because GitHub Actions sets `CI` and Vitest watches only in a terminal without `CI`"
         correct: true
-      - "Bare `vitest` cannot find test files on a CI machine"
-      - "`vitest run` disables coverage, which CI requires"
-      - "They behave the same; it is only a style preference"
-    explain: "Watch mode stays open forever, hanging the runner. `vitest run` is the one-shot form whose exit code marks the build green or red."
+      - "It starts watch mode, and the job hangs until it times out, because bare `vitest` always watches"
+      - "It lists the tests without running them, because only `vitest run` runs tests"
+      - "It fails at once, because bare `vitest` refuses to run without a terminal"
+    explain: "Plain `vitest` watches only when its input is a terminal and `CI` is not set. GitHub Actions sets `CI`, so the step runs once and exits with the status of the run. Workflows still write `vitest run`, because it runs once on any machine and says so."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     files from nothing. You will write a small module and a typed Vitest suite
-    that tests it (a passing assertion, a structural comparison, and an error
-    case) and make `vitest run` report every test green. Vitest is already
-    installed, so you import from `"vitest"` and run it directly.
+    that tests it with a passing assertion, a comparison of structure and an
+    error case, and make `vitest run` report every test green. Vitest is
+    already installed, so you import from `"vitest"` and run it directly.
   tasks:
     - id: p-ts-suite-green
       title: A module and a green Vitest suite
       goal: |
-        Work in `~/lab/exam-testing`. Write `cart.ts` exporting two functions:
+        Work in `~/lab/exam-testing`. Write `cart.ts`, which exports two
+        functions.
 
-        - `total(prices: number[]): number`: the sum of the prices.
-        - `requireItems(prices: number[]): number[]`: returns the array when
-          it is non-empty, and throws `new Error("empty cart")` when it is
-          empty.
+        - `total(prices: number[]): number` returns the sum of the prices.
+        - `requireItems(prices: number[]): number[]` returns the array when it
+          is not empty, and throws `new Error("empty cart")` when it is empty.
 
-        Then write `cart.test.ts` that imports `test` and `expect` from
-        `"vitest"` and holds at least three tests: that `total([2, 3])` is `5`
-        (with `toBe`), that `requireItems([1, 2])` equals `[1, 2]` (with
-        `toEqual`), and that `requireItems([])` throws (with `toThrow`).
+        Then write `cart.test.ts`, which imports `test` and `expect` from
+        `"vitest"` and holds at least three tests. One checks with `toBe` that
+        `total([2, 3])` is `5`, one checks with `toEqual` that
+        `requireItems([1, 2])` equals `[1, 2]`, and one checks with `toThrow`
+        that `requireItems([])` throws.
 
-        Running `vitest run` must report all tests passing.
+        One check runs `vitest run`, looks for at least three passing tests,
+        and prints `ok`. Another imports `total` and prints
+        `total([2, 3, 4])`, which must be `9`. The last calls
+        `requireItems([])` and prints the message of the error, so it must
+        print exactly:
+
+        ```
+        empty cart
+        ```
       folder: /home/learner/lab/exam-testing
       setup: |
         mkdir -p /home/learner/lab/exam-testing
       hints:
         - 'Sum with `prices.reduce((a, b) => a + b, 0)`.'
-        - 'Assert a throw by passing a function: `expect(() => requireItems([])).toThrow()`.'
-        - 'The test file must end in `.test.ts`; run the suite with `vitest run`.'
+        - 'Assert a throw by passing a function, as in `expect(() => requireItems([])).toThrow()`.'
+        - 'The name of the test file must end in `.test.ts`. Run the suite with `vitest run`.'
       checks:
         - name: The suite runs and at least three tests pass
           run: 'cd /home/learner/lab/exam-testing && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +([3-9]|[0-9]{2,}) passed" && echo ok'

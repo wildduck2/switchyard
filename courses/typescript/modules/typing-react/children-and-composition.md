@@ -1,27 +1,27 @@
 ---
 id: children-and-composition
 title: Children and composition
-summary: "Children are just another prop, named `children`, and its type is `ReactNode`, the type of anything React can render, from an element to a string to `null`. This lesson types `children` by hand, reaches for the `PropsWithChildren` helper that adds it for you, sees the compiler reject children passed to a component that never declared them, and types the two composition patterns (passing elements as props, and the render prop) that let components nest without knowing what they wrap."
+summary: "Children are another prop, named `children`, and its type is `ReactNode`, the type of anything that React can render, from an element to a string to `null`. This lesson types `children` by hand and then uses the `PropsWithChildren` helper that adds it for you. It watches the compiler reject children passed to a component that never declared them. Finally, it types two patterns that let components nest without knowing what they wrap, passing elements as props and the render prop."
 minutes: 25
 objectives:
   - "Type `children` with `ReactNode`, the type of any renderable value"
   - "Add `children` with the `PropsWithChildren<P>` helper"
   - "Explain why a component without a declared `children` prop rejects children"
   - "Pass an element as a prop and type it with `ReactNode`"
-  - "Type a render prop: a function that returns renderable content"
+  - "Type a render prop, a function that returns renderable content"
 sources:
-  - title: "React docs: Passing JSX as children"
+  - title: "React docs: Passing JSX as Children"
     url: https://react.dev/learn/passing-props-to-a-component#passing-jsx-as-children
   - title: "React docs: Using TypeScript"
     url: https://react.dev/learn/typescript
-  - title: "DefinitelyTyped: @types/react"
+  - title: "npm: @types/react"
     url: https://www.npmjs.com/package/@types/react
 resources:
-  - title: "React TypeScript Cheatsheet: Useful React types"
+  - title: "React TypeScript Cheatsheet: Typing Component Props"
     url: https://react-typescript-cheatsheet.netlify.app/docs/basic/getting-started/basic_type_example
     kind: reference
-    note: "The table of `ReactNode`, `ReactElement` and friends, with what each one accepts and when to reach for it."
-  - title: "React docs: Extracting layout components"
+    note: "Examples of `ReactNode`, `ReactElement` and the related types, with what each one accepts and when to use it."
+  - title: "React docs: Passing Props to a Component"
     url: https://react.dev/learn/passing-props-to-a-component
     kind: docs
     note: "The runtime pattern of wrapping and composing components that this lesson gives types to."
@@ -29,7 +29,7 @@ resources:
 
 ## children is a prop named children
 
-When you nest JSX inside a tag (`<Card>...</Card>`), React passes everything between the tags as a prop called `children`. There is nothing magic about it in the type system: it is an ordinary prop, and you type it like any other. Its type is **`ReactNode`**, the type of anything React knows how to render: an element, a string, a number, an array of them, `null`, `undefined`, `false`. Declare it, and the nesting type-checks:
+When you nest JSX inside a tag, as in `<Card>...</Card>`, React passes everything between the tags as a prop called `children`. The type system treats it as an ordinary prop, and you type it like any other. Its type is `ReactNode`, the type of anything that React knows how to render, such as an element, a string, a number, an array of them, `null`, `undefined` or `false`. Declare it, and the nesting type-checks:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/children
@@ -81,23 +81,23 @@ declare const tree: import("react").JSX.Element;
 export { Card, Panel, tree };
 ```
 
-`Card` types `children: ReactNode` by hand. `Panel` uses `PropsWithChildren<{ heading: string }>`, a helper from `@types/react` that takes your props and adds `children?: ReactNode` for you. The two are equivalent, and `PropsWithChildren` just saves the line. The `tree` nests a `Panel` inside a `Card`, with the string `"hello"` as the innermost child, and it all type-checks because a string is a `ReactNode`.
+The install prints `installed`, and `tsc` prints nothing and writes `children.d.ts`. `Card` types `children: ReactNode` by hand. `Panel` uses `PropsWithChildren<{ heading: string }>`, a helper from `@types/react` that takes your props and adds `children?: ReactNode` for you. The two differ in one way. `PropsWithChildren` makes `children` optional, while `Card` requires it. The `tree` nests a `Panel` inside a `Card`, with the string `"hello"` as the innermost child, and it all type-checks, because a string is a `ReactNode`.
 
 ```quiz
 id: tr-child-reactnode
 question: "What is the type of the `children` prop?"
 options:
-  - text: "`ReactNode`: anything React can render: elements, strings, numbers, arrays, `null`"
+  - text: "`ReactNode`, because children can be anything that React renders"
     correct: true
-  - "`JSX.Element`, exactly one element and nothing else"
+  - "`JSX.Element`, because children are always one element"
   - "`string`, because children are rendered as text"
   - "`any`, because children are untyped"
-explain: "`children` is typed `ReactNode`, the broad type of every renderable value (an element, a string or number, an array of nodes, or the empty values `null`/`undefined`/`false`). `JSX.Element` is narrower (one element); `ReactNode` is what you want for children."
+explain: "`children` is typed `ReactNode`, the broad type of every renderable value. That covers an element, a string or number, an array of nodes and the empty values `null`, `undefined` and `false`. `JSX.Element` is narrower, a single element, so `ReactNode` is the type for children."
 ```
 
 ## A component without children rejects them
 
-Because `children` is a declared prop and nothing more, a component that does *not* declare it will not accept children: passing some is the same mistake as passing any other undeclared prop. In older `React.FC` code every component silently allowed children; typing props directly means you opt in, and the compiler holds you to it:
+Because `children` is a declared prop and nothing more, a component that does not declare it does not accept children. Passing some is the same mistake as passing any other undeclared prop. In older `React.FC` code, every component allowed children without a word. When you type props directly, you opt in, and the compiler holds you to it:
 
 ```console runnable
 $ cat > nochildren.tsx <<'EOF'
@@ -116,11 +116,11 @@ nochildren.tsx(7,14): error TS2322: Type '{ label: string; children: string; }' 
   Property 'children' does not exist on type 'IntrinsicAttributes & BadgeProps'.
 ```
 
-`Badge` declares only `label`, so the `"extra content"` between its tags is a `children` prop it never asked for: `TS2322`, with the second line naming the missing property precisely. If a component is meant to wrap content, say so: add `children: ReactNode` to its props, or wrap them in `PropsWithChildren`. The error is the type system keeping a leaf component a leaf.
+`Badge` declares only `label`, so the `"extra content"` between its tags is a `children` prop that it never asked for. The error at `(7,14)`, the tag `Badge`, is `TS2322`, and its second line names the property that does not exist. If a component is meant to wrap content, say so. Add `children: ReactNode` to its props, or wrap them in `PropsWithChildren`. The error is the type system keeping a leaf component a leaf.
 
 ## Composition: elements as props, and render props
 
-Nesting through `children` is one way to compose; two others are worth typing. The first is **passing an element as a named prop**, a `Layout` that takes a `sidebar` and a `content`, each a `ReactNode`:
+Nesting through `children` is one way to compose components, and two others are worth typing. The first is passing an element as a named prop, as in a `Layout` that takes a `sidebar` and a `content`, each a `ReactNode`:
 
 ```console runnable
 $ cat > slots.tsx <<'EOF'
@@ -140,7 +140,7 @@ $ tsc --noEmit --jsx react-jsx slots.tsx && echo clean
 clean
 ```
 
-Each slot is a `ReactNode`, so you can hand it an element, a string, or a whole subtree. The second pattern is the **render prop**, a prop that is a *function* returning renderable content, which lets the parent control what gets rendered while the child controls when and with what data:
+Each slot is a `ReactNode`, so you can hand it an element, a string or a whole subtree. The second pattern is the *render prop*, a prop that is a function returning renderable content. It lets the parent control what gets rendered, while the child controls when and with what data:
 
 ```console runnable
 $ cat > renderprop.tsx <<'EOF'
@@ -160,13 +160,13 @@ $ tsc --noEmit --jsx react-jsx renderprop.tsx && echo clean
 clean
 ```
 
-`render` is typed `(x: number) => ReactNode`: give it the data, it hands back something to render. This is the same function-as-a-value idea from [[functions-as-types]], applied to UI: the type says exactly what the function receives and that it must return something renderable. Both patterns lean on `ReactNode` as the universal "renderable" type.
+`render` is typed `(x: number) => ReactNode`, so you give it the data, and it hands back something to render. This is the idea of a function as a value from [[functions-as-types]], applied to UI. The type says what the function receives and that it must return something renderable. Both patterns rely on `ReactNode` as the general type for anything renderable.
 
 ```mistakes
-- **Typing `children` as `JSX.Element`.** That rejects a string child, an array of children, or `null`. Use `ReactNode`, which accepts them all.
-- **Expecting a leaf component to accept children.** If it does not declare `children`, passing some is `TS2322`. Add `children: ReactNode` or `PropsWithChildren` when wrapping is intended.
-- **Reaching for `PropsWithChildren` when you want required children.** It adds `children?` as *optional*. If a component must have children, declare `children: ReactNode` yourself.
-- **Typing a render prop's return as `JSX.Element`.** A render prop may return a string or `null` too; `=> ReactNode` is the honest type.
+- **Typing `children` as `JSX.Element`.** That rejects a string child, an array of children or `null`. Use `ReactNode`, which accepts them all.
+- **Expecting a leaf component to accept children.** If it does not declare `children`, passing some is `TS2322`. Add `children: ReactNode` or `PropsWithChildren` when the component is meant to wrap content.
+- **Using `PropsWithChildren` when you want required children.** It adds `children?` as optional. If a component must have children, declare `children: ReactNode` yourself.
+- **Typing the return of a render prop as `JSX.Element`.** A render prop may return a string or `null` too, so `=> ReactNode` is the accurate type.
 ```
 
 ## Practice
@@ -177,7 +177,7 @@ title: Type a wrapper component
 goal: |
   Work in `~/lab/typing-react/compose`. Write `box.tsx` with a component `Box` that takes a `tone: string` prop and `children`, typed with `PropsWithChildren<{ tone: string }>`, and returns `<div className={tone}>{children}</div>`. Use it as `<Box tone="warn">careful</Box>`.
 
-  Confirm it type-checks.
+  One check runs `tsc --noEmit --jsx react-jsx box.tsx`, which must report no errors. Another looks for `PropsWithChildren` in `box.tsx`.
 setup: |
   mkdir -p /home/learner/lab/typing-react/compose
   cd /home/learner/lab/typing-react/compose
@@ -214,7 +214,9 @@ solution: |
 id: tr-child-reject
 title: Prove a leaf rejects children
 goal: |
-  Still in `~/lab/typing-react/compose`, write `leaf.tsx` with a component `Icon({ name }: { name: string })` returning `<i>{name}</i>`, then pass it children: `<Icon name="star">nope</Icon>`. Confirm the compiler rejects the children with `TS2322`.
+  Work in `~/lab/typing-react/compose`. Write `leaf.tsx` with a component `Icon({ name }: { name: string })` that returns `<i>{name}</i>`, and then pass it children, as `<Icon name="star">nope</Icon>`.
+
+  The file is meant to fail the type check. One check runs `tsc --noEmit --jsx react-jsx leaf.tsx` and looks for `TS2322` in its output.
 setup: |
   mkdir -p /home/learner/lab/typing-react/compose
   cd /home/learner/lab/typing-react/compose
@@ -222,7 +224,7 @@ setup: |
 hints:
   - 'Give `Icon` only a `name` prop, no `children`.'
   - 'Pass text between its tags.'
-  - 'Redirect stderr: `tsc ... 2>&1`. The code is `TS2322`.'
+  - 'The check pipes `tsc ... 2>&1` into `grep` and looks for the code `TS2322`.'
 checks:
   - name: Children on a leaf component are rejected
     run: cd /home/learner/lab/typing-react/compose && tsc --noEmit --jsx react-jsx leaf.tsx 2>&1 | grep -q 'TS2322' && echo caught

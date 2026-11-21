@@ -2,25 +2,25 @@ id: objects-and-interfaces-exam
 title: "Exam: [[objects-and-interfaces]]"
 intro: |
   Six lessons on describing the shape of an object. The inline object type
-  `{ x: number; y: number }`, the missing-property error TS2741, and the
-  excess-property check TS2353 that fires on a fresh literal but relaxes the
-  moment the value comes through a variable. Interfaces: the same shape with
+  `{ x: number; y: number }`, the missing-property error TS2741 and the
+  excess-property check TS2353 that fires on a fresh literal but not on a
+  value that comes through a variable. Interfaces: the same shape with
   a name, reused, grown with `extends`, promised by a class with
-  `implements`, and gone at runtime because a type emits no code. The two
+  `implements` and gone at runtime because a type emits no code. The two
   member modifiers: `?`, which makes a member optional and adds `undefined`
   to its type so the compiler makes you handle the absence, and `readonly`,
   which blocks reassignment at compile time only and never freezes the
   object. Index signatures for keys you do not know ahead of time, the
-  TS2411 clash when a named member disagrees with the index, and the unsound
+  TS2411 clash when a named member disagrees with the index and the unsound
   gap where an absent key reads as present until `noUncheckedIndexedAccess`
   adds the `undefined`. Nesting one shape inside another and reaching through
   a chain of keys, plus a shape that names itself to describe a tree. And the
   three ways a shape carries behaviour: a method member, a call signature
-  that makes the object itself callable, and a construct signature for
+  that makes the object itself callable and a construct signature for
   something you call with `new`.
 
   The questions check that you can predict which errors fire and what a
-  member's type really is. The practical gives you a sandbox: write an
+  member's type is. The practical gives you a sandbox: write an
   interface with a `readonly` member and a function over it, then run it.
 passPercent: 80
 minutes: 25
@@ -29,188 +29,188 @@ questions:
   - id: e-oi-inline-type
     question: "What does `{ x: number; y: number }` describe when used as a type annotation?"
     options:
-      - text: "An object that has an `x` and a `y`, both numbers"
+      - text: "An object with numeric `x` and `y` members, because braces in type position describe a shape"
         correct: true
-      - "A block of two statements"
-      - "An array of two numbers"
-      - "A function taking `x` and `y`"
-    explain: "Braces in type position describe an object's shape, the members it must have and their types. The same braces in value position build an object; context decides which."
+      - "A block of two statements, because braces group statements"
+      - "An array of two numbers, because the shape holds two numbers"
+      - "A function taking `x` and `y`, because the names read as parameters"
+    explain: "Braces in type position describe an object's shape, the members it must have and their types. The same braces in value position build an object, and the position decides which."
   - id: e-oi-missing-prop
     question: "You assign `{ x: 1 }` to a variable typed `{ x: number; y: number }`. What happens?"
     options:
-      - text: "A compile error (TS2741): property `y` is missing"
+      - text: "A compile error, TS2741, because the required property `y` is missing"
         correct: true
-      - "It works; `y` is `undefined`"
-      - "It works; `y` is `0`"
-      - "A runtime crash"
+      - "It works, because a missing `y` reads as `undefined`"
+      - "It works, because `y` defaults to `0`"
+      - "A runtime crash, because the object is incomplete"
     explain: "A required member must be present. Leaving `y` out is TS2741. To allow its absence you would mark it optional with `y?`."
   - id: e-oi-excess-literal
     question: "Assigning `{ x: 1, z: 9 }` straight to `{ x: number }` does what?"
     options:
-      - text: "A compile error (TS2353): the excess-property check rejects `z` on a fresh literal"
+      - text: "A compile error, TS2353, because the excess-property check rejects `z` on a fresh literal"
         correct: true
-      - "Works silently; `z` is ignored"
-      - "Works and adds `z` to the type"
-      - "A runtime crash"
+      - "It works silently, because the compiler ignores `z`"
+      - "It works, because the compiler adds `z` to the type"
+      - "A runtime crash, because the object has a key its type lacks"
     explain: "A fresh object literal assigned directly to a typed target is checked for extra keys, catching typos like `z`. The check is deliberately strict for literals."
   - id: e-oi-excess-via-var
     question: "Why does assigning the same `{ x: 1, z: 9 }` through a variable not report the extra key?"
     options:
-      - text: "The excess-property check only runs on fresh literals; once it is a variable, structural compatibility applies"
+      - text: "Because the excess-property check runs only on fresh literals, and a value from a variable gets the ordinary structural check"
         correct: true
-      - "The variable deletes the extra key"
-      - "It does report it, always"
-      - "Variables cannot hold extra keys"
-    explain: "Through a variable the object just needs to have at least the required members, so an extra `z` is fine. The strict excess check is a literal-only courtesy to catch typos at the assignment."
+      - "Because the variable drops the extra key when it stores the object"
+      - "It does report it, because the excess-property check runs on every assignment"
+      - "Because a variable cannot hold keys its type does not list"
+    explain: "Through a variable, the object only needs the required members, so an extra `z` is fine. The excess-property check applies only to literals, where an extra key is most likely a typo."
   - id: e-oi-interface-named
     question: "What does an `interface` give you over an inline object type?"
     options:
-      - text: "A reusable name for the same shape, used by annotating with that name"
+      - text: "A reusable name for the same shape, so you annotate with the name instead of repeating the braces"
         correct: true
-      - "A faster runtime object"
-      - "Automatic validation of incoming data"
-      - "A class you can instantiate"
+      - "A faster runtime object, because named shapes compile to faster code"
+      - "Automatic validation of incoming data, because the interface checks values at runtime"
+      - "A class you can instantiate, because an interface compiles to a constructor"
     explain: "An interface names a shape so you can reuse it across many annotations. It is still a compile-time description, with no runtime cost and no validation."
   - id: e-oi-extends
     question: "`interface Dog extends Animal { breed: string }` means a `Dog` has what?"
     options:
-      - text: "Every member of `Animal` plus its own `breed`"
+      - text: "Every member of `Animal` plus its own `breed`, because the base members come along"
         correct: true
-      - "Only `breed`"
-      - "Only the members of `Animal`"
-      - "Nothing until you copy the members by hand"
+      - "Only `breed`, because inherited members stay on the base interface"
+      - "Only the members of `Animal`, because the base members replace the new ones"
+      - "Nothing until you copy the members by hand, because extending only links the names"
     explain: "`extends` composes shapes: `Dog` inherits all of `Animal`'s members and adds `breed`. It is how you grow a shape without repeating its fields."
   - id: e-oi-implements
     question: "A class `implements` an interface. What does that enforce?"
     options:
-      - text: "The class must have every member the interface declares, checked at compile time"
+      - text: "That the class has every member the interface declares, because the compiler checks it against the interface"
         correct: true
-      - "The class inherits the interface's method bodies"
-      - "The interface exists at runtime"
-      - "Nothing; `implements` is a comment"
+      - "That the class inherits the interface's method bodies, because the interface supplies them"
+      - "That the interface exists at runtime, because the class needs it there"
+      - "Nothing, because `implements` is only a comment"
     explain: "`implements` makes the compiler verify the class satisfies the shape. The interface supplies no implementation and is still erased from the output."
   - id: e-oi-erased
     question: "Why can you not write `if (x instanceof MyInterface)`?"
     options:
       - text: "An interface is erased at compile time, so there is no runtime value to test against"
         correct: true
-      - "`instanceof` was removed in TypeScript 7"
-      - "Interfaces only work with `typeof`"
-      - "You must import the interface first"
+      - "`instanceof` was removed in TypeScript 7, so no type can be tested that way"
+      - "Interfaces only work with `typeof`, so `instanceof` rejects them"
+      - "You must import the interface first, so the name is in scope"
     explain: "Interfaces and types emit no JavaScript. `instanceof` needs a real constructor at runtime, which an interface does not provide, so narrow with a type guard instead."
   - id: e-oi-optional-type
     question: "A member is declared `port?: number`. What is the type of that member when you read it?"
     options:
-      - text: "`number | undefined`"
+      - text: "`number | undefined`, because an absent member reads as `undefined`"
         correct: true
-      - "`number`"
-      - "`undefined`"
-      - "`any`"
+      - "`number`, because the `?` only lets a value leave the member out"
+      - "`undefined`, because the compiler assumes an optional member was never set"
+      - "`any`, because the compiler cannot tell whether the member is there"
     explain: "Optional means it may be absent, and an absent member reads as `undefined`, so the type includes `undefined`. The compiler then makes you handle that before using it as a number."
   - id: e-oi-optional-use
     question: "With `port?: number`, writing `c.port + 1` under strict gives what?"
     options:
-      - text: "A compile error (TS18048): `c.port` is possibly `undefined`"
+      - text: "A compile error, TS18048, because `c.port` is possibly `undefined`"
         correct: true
-      - "A clean `number`"
-      - "A runtime `NaN` with no warning"
-      - "`undefined`"
-    explain: "`c.port` could be `undefined`, and `undefined + 1` is `NaN`, so strict checking stops you. Default it with `??`, guard with `if`, or chain with `?.` first."
+      - "A clean `number`, because arithmetic always produces a number"
+      - "A runtime `NaN` with no warning, because the compiler leaves arithmetic unchecked"
+      - "`undefined`, because the sum of an absent member is absent"
+    explain: "`c.port` could be `undefined`, and `undefined + 1` is `NaN`, so strict checking stops you. Default it with `??` or guard it with `if` first."
   - id: e-oi-readonly-write
     question: "`interface Box { readonly id: number }`. What does `b.id = 2` produce?"
     options:
-      - text: "A compile error (TS2540): cannot assign to a read-only property"
+      - text: "A compile error, TS2540, because the property is read-only"
         correct: true
-      - "Nothing; it reassigns fine"
-      - "A runtime error"
-      - "`undefined`"
+      - "Nothing, because the modifier only documents intent"
+      - "A runtime error, because the object is frozen"
+      - "`undefined`, because a blocked write returns nothing"
     explain: "`readonly` allows the member to be set at construction but blocks a later write. Reassigning `b.id` is TS2540."
   - id: e-oi-readonly-runtime
     question: "Does `readonly` freeze the object at runtime?"
     options:
-      - text: "No: it is a compile-time rule, erased from the output; nothing stops a runtime mutation"
+      - text: "No, because it is a compile-time rule that is erased from the output"
         correct: true
-      - "Yes, it calls `Object.freeze` for you"
-      - "Yes, but only in strict mode"
-      - "Only for numbers"
-    explain: "`readonly` protects you while writing code and disappears when compiled. For a real runtime lock use `Object.freeze`."
+      - "Yes, because the compiler calls `Object.freeze` for you"
+      - "Yes, but only in strict mode, which freezes marked members"
+      - "Only for numbers, because primitive values cannot change"
+    explain: "`readonly` protects you while writing code and disappears when compiled. For a runtime lock, use `Object.freeze`."
   - id: e-oi-readonly-vs-const
     question: "How do `const` and `readonly` differ?"
     options:
-      - text: "`const` stops rebinding a variable; `readonly` stops reassigning a member"
+      - text: "`const` stops a variable being rebound, while `readonly` stops a member being reassigned"
         correct: true
-      - "They are the same"
-      - "`readonly` works on variables, `const` on members"
-      - "`const` freezes the object's members too"
+      - "They are the same, because both prevent assignment"
+      - "`readonly` works on variables and `const` on members, because a member is a kind of constant"
+      - "`const` freezes the object's members too, because the whole value becomes constant"
     explain: "`const b` fixes the binding but still lets you write `b.label = ...` unless `label` is `readonly`. The two guard different things."
   - id: e-oi-index-sig
     question: "What does `{ [name: string]: number }` describe?"
     options:
-      - text: "An object where any string key maps to a number"
+      - text: "An object where any string key maps to a number, because the brackets name the key type"
         correct: true
-      - "An object with exactly one key called `name`"
-      - "An array of numbers"
-      - "A function from string to number"
-    explain: "An index signature types keys you do not know ahead of time: every string key is allowed and its value is a `number`. The name `name` is just documentation."
+      - "An object with exactly one key called `name`, because the brackets name that key"
+      - "An array of numbers, because brackets mean an array"
+      - "A function from string to number, because the colon reads as a return type"
+    explain: "An index signature types keys you do not know ahead of time. Every string key is allowed and its value is a `number`. The name `name` is only documentation."
   - id: e-oi-index-clash
     question: "Why does `{ [key: string]: number; name: string }` error with TS2411?"
     options:
-      - text: "`name` is a string key, so its type must be assignable to the index's value type `number`, and `string` is not"
+      - text: "Because `name` is a string key too, and its type `string` does not fit the index value type `number`"
         correct: true
-      - "You cannot mix named members with an index signature at all"
-      - "`name` is a reserved word"
-      - "The index key must be `number`"
+      - "Because an interface cannot mix named members with an index signature at all"
+      - "Because `name` is a reserved word that a member cannot use"
+      - "Because an index signature in an interface must use a `number` key"
     explain: "A named member is also covered by the index signature, so its type has to fit the index's value type. `string` clashes with a `number` index."
   - id: e-oi-unchecked-index
     question: "Reading `s.bob` from `s: { [k: string]: number }` when `bob` was never set gives what, by default?"
     options:
-      - text: "Type `number` at compile time, but `undefined` at runtime: an unsound gap"
+      - text: "Type `number` at compile time but `undefined` at runtime, because the index types every key as present"
         correct: true
-      - "A compile error"
-      - "Type `undefined` at compile time"
-      - "A runtime crash"
-    explain: "An index signature types every key as present, so an absent key still reads as `number`, yet is `undefined` at runtime. `noUncheckedIndexedAccess` adds `| undefined` to make the type honest."
+      - "A compile error, because the key was never set"
+      - "Type `undefined` at compile time, because the compiler sees the key is missing"
+      - "A runtime crash, because reading a missing key throws"
+    explain: "An index signature types every key as present, so an absent key still reads as `number`, yet is `undefined` at runtime. `noUncheckedIndexedAccess` adds `| undefined` so the type matches what can happen."
   - id: e-oi-nested-reach
     question: "Given `u: { address: { city: string } }`, how do you read the city?"
     options:
-      - text: "`u.address.city`: chain the keys"
+      - text: "`u.address.city`, because you chain the keys through each level"
         correct: true
-      - "`u.city`"
-      - "`u[address][city]`"
-      - "`u.address().city`"
+      - "`u.city`, because nested members are lifted to the top"
+      - "`u[address][city]`, because brackets reach nested members"
+      - "`u.address().city`, because a nested object is read by calling it"
     explain: "A nested member is reached by chaining keys through each level. If `address` were optional you would need `u.address?.city` to guard the `undefined`."
   - id: e-oi-recursive-base
     question: "In `interface TreeNode { value: number; children: TreeNode[] }`, what lets a walk of the tree terminate?"
     options:
       - text: "A leaf has `children: []`, an empty array, so there is nothing left to descend into"
         correct: true
-      - "The compiler caps recursion at three levels"
-      - "`TreeNode` cannot really reference itself"
-      - "Numbers stop recursion automatically"
+      - "The compiler caps recursion at three levels, so deeper trees are cut off"
+      - "`TreeNode` cannot reference itself, so the type is never recursive"
+      - "Numbers stop recursion, because a primitive has no members to descend into"
     explain: "A self-referential shape needs a base case in the data: the empty `children` array of a leaf. An optional self-member works the same way."
   - id: e-oi-method-this
     question: "In `const c = { value: 5, inc(by: number) { return this.value + by } }`, what is `this.value`?"
     options:
-      - text: "The object's own `value`, `5`: `this` is the object the method was called on"
+      - text: "The object's own `value`, `5`, because `this` is the object the method was called on"
         correct: true
-      - "Always `undefined` inside a method"
-      - "The global object"
-      - "A compile error"
+      - "Always `undefined`, because methods do not see their object"
+      - "The global object, because a method runs in the global scope"
+      - "A compile error, because an object literal has no type for it"
     explain: "Inside a method, `this` refers to the object it was called on, so `this.value` reaches the object's own `value`. Detaching the method can change what `this` is."
   - id: e-oi-call-vs-construct
     question: "What does the `new` add in `{ new (x: number): Point }` compared with `{ (x: number): Point }`?"
     options:
-      - text: "It describes a value you call with `new` to construct an object, not a plain callable"
+      - text: "It describes a value you call with `new` to build an object, so it types a class instead of a plain function"
         correct: true
-      - "It makes the call faster"
-      - "It marks the signature readonly"
-      - "Nothing; `new` is ignored in a type"
-    explain: "A call signature types something you just call; adding `new` makes it a construct signature, how you type a class or a constructor passed as an argument."
+      - "It makes the call faster, because the compiler can skip a check"
+      - "It marks the signature readonly, so it cannot be reassigned"
+      - "Nothing, because `new` is ignored in a type"
+    explain: "A call signature types something you call directly. Adding `new` makes it a construct signature, which is how you type a class or a constructor passed as an argument."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will write one interface with a `readonly` member
-    and a function that reads it, build a small array of those objects, and
+    and a function that reads it, build a small array of those objects and
     print a line for each. The grader checks that the file type-checks under
     strict and prints the expected lines.
   tasks:
@@ -219,12 +219,12 @@ practical:
       goal: |
         Work in `~/lab/exam-objects-and-interfaces`. Write `catalog.ts` with:
 
-        - an `interface Product { name: string; price: number; readonly tags: string[] }`,
+        - an `interface Product { name: string; price: number; readonly tags: string[] }`
         - a function `describe(p: Product): string` that returns
-          `` `${p.name} ($${p.price}, ${p.tags.length} tags)` ``,
+          `` `${p.name} ($${p.price}, ${p.tags.length} tags)` ``
         - a `const items: Product[]` holding a `Mug` priced `9` with tags
-          `["kitchen", "gift"]` and a `Pen` priced `2` with no tags,
-        - a loop that prints `describe(p)` for each item.
+          `["kitchen", "gift"]` and a `Pen` priced `2` with no tags
+        - a loop that prints `describe(p)` for each item
 
         The file must type-check under `strict`, and the output must be
         exactly:
@@ -237,7 +237,7 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-objects-and-interfaces
       hints:
-        - 'The `tags` member is `readonly string[]`; you still read `p.tags.length`.'
+        - 'The `tags` member is `readonly string[]`, and you can still read `p.tags.length`.'
         - 'Build the line with a template literal, not string concatenation.'
         - 'Loop with `for (const p of items) console.log(describe(p))`.'
       checks:

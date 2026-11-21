@@ -1,31 +1,31 @@
 id: type-level-programming-exam
 title: "Exam: [[type-level-programming]]"
 intro: |
-  This part closes by treating the type system as what it is: a small
-  programming language that runs at compile time and computes types instead
-  of values. The conditional type is its `if`, a mapped type is its loop over
-  keys, a self-referencing type is its recursion, and a template literal type
-  is its string operator. And because types have no runtime, you read any
-  result back with the assignability error probe, assigning a wrong value and
-  reading the expected type out of the `TS2322` message.
+  This module treats the type system as a small programming language that
+  runs at compile time and computes types instead of values. The conditional
+  type is its `if`, a mapped type is its loop over keys, a type that refers
+  to itself is its recursion, and a template literal type is its string
+  operator. Because types do not exist at runtime, you read any result back
+  with the assignability error probe, by assigning a wrong value and reading
+  the expected type in the `TS2322` message. On that base the lessons built
+  real programs. Numbers became the lengths of tuples, so `Add` is a spread
+  and a length lookup, and `Subtract` is a pattern match off the front. Both
+  are exact for small operands and capped by `TS2589` for large ones. A
+  string literal type was parsed into structure, either split on a delimiter
+  into a tuple or read for its `:name` segments into a params object. A
+  transition map became a state machine where an illegal move is a compile
+  error at the call site. Because a computed type is still code, you tested
+  it with `Equal` and `Expect`, and asserted with `@ts-expect-error` that a
+  misuse is rejected. Finally you weighed the approach against its costs,
+  which are slow compiles, unreadable errors and a hard ceiling, to learn
+  when a plain union or a runtime check is the better tool.
 
-  On that foundation the lessons built real programs. Numbers became the
-  lengths of tuples, so `Add` is a concatenation and a length lookup and
-  `Subtract` is a pattern match off the front: exact for small operands and
-  capped by `TS2589` for large ones. A string literal type was parsed into
-  structure: split on a delimiter into a tuple, or read for its `:name`
-  segments into a params object. A transition map became a state machine where
-  an illegal move is a compile error at the call site. And because a computed
-  type is still code, you tested it with `Equal` and `Expect`, asserted a
-  misuse is rejected with `@ts-expect-error`, and weighed the whole approach
-  against its costs (slow compiles, unreadable errors, a hard ceiling) to
-  learn when a plain union or a runtime check is the better tool.
-
-  The questions below check that you can predict a computed type, read the
-  recursion and parsing rules, reason about the state-machine constraint and
-  the testing helpers, and apply the maintainability rule. The practical gives
-  you a sandbox to assemble a small type-level toolkit and prove the types it
-  derives describe real values.
+  The questions ask you to predict computed types and to read the rules for
+  recursion and parsing. They also ask about the state machine constraint,
+  the testing helpers and the rule for keeping type-level code maintainable.
+  The practical gives you a sandbox: you build a small type-level toolkit,
+  and prove that it type-checks under `strict` and that the types it derives
+  describe real values.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -33,236 +33,234 @@ questions:
   - id: e-tlp-operators
     question: "Which value-level construct does a conditional type `T extends U ? X : Y` correspond to in the type-level language?"
     options:
-      - text: "An `if / else` branch"
+      - text: "An `if / else` branch, because it chooses `X` or `Y` depending on a condition"
         correct: true
-      - "A `for` loop over keys"
-      - "A string-concatenation operator"
-      - "A variable declaration"
-    explain: "The conditional type is the language's branch: it chooses `X` or `Y` based on whether `T extends U`. The mapped type is the loop, a self-referencing type is the recursion, and the template literal type is the string operator."
+      - "A `for` loop over keys, because it visits each member of `T`"
+      - "A string concatenation, because it joins `X` and `Y`"
+      - "A variable declaration, because it gives the result a name"
+    explain: "The conditional type is the language's branch, because it chooses `X` or `Y` depending on whether `T extends U`. The mapped type is the loop, a type that refers to itself is the recursion, and the template literal type is the string operator."
   - id: e-tlp-probe
-    question: "A type `R` is computed and you want to know what it resolved to. How do you read it?"
+    question: "A type `R` is computed, and you want to know what it resolved to. How do you read it?"
     options:
-      - text: "Assign a value the type will not accept, e.g. `const x: R = 0`, and read the expected type from the `TS2322` error"
+      - text: "Assign a value that `R` does not accept, and read the expected type in the `TS2322` error, because the message names the type"
         correct: true
-      - "Call `console.log(R)` at runtime"
-      - "Use `typeof R` to print it"
-      - "Add a `// @reveal` comment above it"
-    explain: "Types are erased before runtime, so there is nothing to print. The assignability error probe (assigning a deliberately wrong value) makes the compiler state the expected type in `TS2322`, which is the readout of the computed type."
+      - "Call `console.log(R)` at runtime, because `console.log` prints the type of its argument"
+      - "Use `typeof R`, because `typeof` returns the name of a type"
+      - "Add a `// @reveal` comment above it, because the compiler prints every annotated alias"
+    explain: "Types are erased before runtime, so there is nothing to print. The assignability error probe assigns a deliberately wrong value, which makes the compiler state the expected type in `TS2322`. That message is the readout of the computed type."
   - id: e-tlp-erased
     question: "When does type-level computation run, and what remains at runtime?"
     options:
-      - text: "It runs during type-checking; nothing remains at runtime: the types are erased"
+      - text: "During type checking, and nothing remains at runtime, because the types are erased"
         correct: true
-      - "It runs at runtime like ordinary JavaScript"
-      - "It runs once when the module is imported"
-      - "It is compiled into a lookup table that ships with the program"
-    explain: "Type-level programs compute types while the compiler checks the code. Types have no runtime representation, so every computed type vanishes from the emitted JavaScript."
+      - "At runtime, because the compiler turns the types into ordinary JavaScript"
+      - "Once, when the module is imported, because an import evaluates the types it brings in"
+      - "At build time, and it ships as a lookup table, because the program needs the computed types"
+    explain: "Type-level programs compute types while the compiler checks the code. Types have no runtime representation, so every computed type is gone from the emitted JavaScript."
   - id: e-tlp-mapped-loop
-    question: "What does a mapped type `{ [K in keyof T]: boolean }` do?"
+    question: "What does the mapped type `{ [K in keyof T]: boolean }` do?"
     options:
-      - text: "Iterates over every key of `T` and gives each property the type `boolean`: a loop over the object's members"
+      - text: "It gives every property of `T` the type `boolean`, because it loops over the keys of `T`"
         correct: true
-      - "Branches on whether `T` is a boolean"
-      - "Concatenates the keys of `T` into a string"
-      - "Returns the number of keys in `T`"
-    explain: "A mapped type is the type-level loop: it walks `keyof T` and produces a new property per key. Here every property becomes `boolean`, so `{ a: number; b: string }` turns into `{ a: boolean; b: boolean }`."
+      - "It branches on whether `T` is a boolean, because `boolean` appears in the body"
+      - "It joins the keys of `T` into a string, because `K` takes each key in turn"
+      - "It returns the number of keys in `T`, because `keyof T` counts them"
+    explain: "A mapped type is the type-level loop. It walks `keyof T` and produces a new property for each key. Here every property becomes `boolean`, so `{ a: number; b: string }` turns into `{ a: boolean; b: boolean }`."
   - id: e-tlp-represent
-    question: "How is a number represented so the type system can do arithmetic with it?"
+    question: "How is a number represented so that the type system can do arithmetic with it?"
     options:
-      - text: "As a tuple with that many elements; the number is read back with `T[\"length\"]`"
+      - text: "As a tuple with that many elements, because the tuple's `[\"length\"]` is the number as a literal type"
         correct: true
-      - "As a string of that many characters"
-      - "As a union of that many literal types"
-      - "With the built-in `+` operator on number literals"
-    explain: "There is no `+` on types. Type-level arithmetic encodes a number as the length of a tuple, builds a tuple of a given length by recursion, and reads the number back with the `[\"length\"]` indexed access."
+      - "As a string of that many characters, because a string literal type knows its length"
+      - "As a union of that many literal types, because a union knows how many members it has"
+      - "As a number literal used with `+`, because `+` works on literal types"
+    explain: "There is no `+` on types. Type-level arithmetic encodes a number as the length of a tuple, builds a tuple of a given length by recursion and reads the number back with the `[\"length\"]` indexed access."
   - id: e-tlp-add
     question: "Given `type Add<A, B> = [...BuildTuple<A>, ...BuildTuple<B>][\"length\"]`, what is `Add<2, 3>`?"
     options:
-      - text: "`5`: the length of the concatenation of a 2-tuple and a 3-tuple"
+      - text: "`5`, because joining a 2-tuple and a 3-tuple gives a tuple of length 5"
         correct: true
-      - "`[2, 3]`"
-      - "`23`"
-      - "`number`"
-    explain: "`Add` builds a tuple of length `A`, a tuple of length `B`, concatenates them with the spread, and reads `[\"length\"]`. For `A = 2` and `B = 3` the combined tuple has five elements, so `Add<2, 3>` is `5`."
+      - "`[2, 3]`, because the spread keeps the two numbers as elements"
+      - "`23`, because the spread joins the two numbers as text"
+      - "`number`, because the length of a spread tuple is not a literal"
+    explain: "`Add` builds a tuple of length `A` and a tuple of length `B`, joins them with the spread and reads `[\"length\"]`. For `A = 2` and `B = 3`, the joined tuple has five elements, so `Add<2, 3>` is `5`."
   - id: e-tlp-subtract
     question: "How does `type Subtract<A, B> = BuildTuple<A> extends [...BuildTuple<B>, ...infer Rest] ? Rest[\"length\"] : never` compute `A - B`?"
     options:
-      - text: "It matches `B`-many elements off the front of an `A`-length tuple and counts the captured rest"
+      - text: "It matches `B` elements off the front of an `A`-element tuple and counts the rest, because `infer Rest` captures what is left"
         correct: true
-      - "It multiplies the two tuple lengths"
-      - "It concatenates the two tuples and halves the length"
-      - "It returns `never` for every input"
-    explain: "The pattern `[...BuildTuple<B>, ...infer Rest]` drops the first `B` elements of an `A`-element tuple and captures the remainder as `Rest`. `Rest[\"length\"]` is `A - B`. If `B > A` the pattern cannot match and the type falls through to `never`."
+      - "It multiplies the two lengths, because the pattern repeats `BuildTuple<B>`"
+      - "It joins the two tuples and halves the length, because the spread combines them"
+      - "It returns `never` for every input, because the pattern can never match"
+    explain: "The pattern `[...BuildTuple<B>, ...infer Rest]` drops the first `B` elements of an `A`-element tuple and captures the rest as `Rest`. `Rest[\"length\"]` is `A - B`. If `B` is larger than `A`, the pattern cannot match, and the type falls through to `never`."
   - id: e-tlp-ts2589
     question: "What does `TS2589: Type instantiation is excessively deep and possibly infinite` mean?"
     options:
-      - text: "A recursive type recursed past the compiler's depth cap, a guard against a type that might never terminate"
+      - text: "A recursive type went past the compiler's depth cap, because the compiler guards against a type that might never finish"
         correct: true
-      - "The type has a syntax error"
-      - "The program will crash at runtime"
-      - "The computed number overflowed"
+      - "The type has a syntax error, because the parser could not read it"
+      - "The program will crash at runtime, because the stack is too deep"
+      - "The computed number overflowed, because tuple lengths are limited to a byte"
     explain: "`TS2589` is a compile-time safety limit. Recursive instantiation that nests too deeply is stopped, because the compiler cannot tell a very deep recursion from an infinite one. It is a refusal to compute, not a wrong answer and not a runtime error."
   - id: e-tlp-arith-bounded
     question: "Why is tuple-based arithmetic usable only for small numbers?"
     options:
-      - text: "Building a tuple of length `N` takes `N` levels of recursion, so large operands exceed the `TS2589` depth cap"
+      - text: "Building a tuple of length `N` takes `N` levels of recursion, so an operand of 1000 goes past the `TS2589` depth cap"
         correct: true
-      - "Number literals above 255 are invalid types"
-      - "The arithmetic silently wraps around above 100"
-      - "`[\"length\"]` returns `number` rather than a literal for large tuples"
-    explain: "Each unit of a count is one recursive instantiation, and the depth cap sits near a length of 1000 for a tail-recursive counter. Operations that recurse per unit rather than per operand hit the wall far sooner, so tuple arithmetic is exact but bounded to the low hundreds."
+      - "Number literals above 255 are invalid types, because a literal type must fit in a byte"
+      - "The arithmetic wraps around above 100, because tuple lengths are stored in a small integer"
+      - "`[\"length\"]` returns `number` for large tuples, because a long tuple loses its literal length"
+    explain: "Each unit of a count is one recursive instantiation, and the depth cap stops a tail-recursive counter at a length of 1000. A counter that is not tail-recursive stops after about 50 levels. So tuple arithmetic is exact, but each operand must stay well below the cap."
   - id: e-tlp-split-base
-    question: "In a recursive `Split<S, D>` that returns `[Head, ...Split<Tail, D>]`, what is the base case?"
+    question: "In a recursive `Split<S, D>` that returns `[Head, ...Split<Tail, D>]`, when does the base case apply?"
     options:
-      - text: "When `S` no longer contains the delimiter, the pattern fails to match and the whole remaining string is the last element"
+      - text: "When `S` no longer contains the delimiter, because the pattern cannot match, so the whole remaining string becomes the last element"
         correct: true
-      - "When `S` is the empty string only"
-      - "When the recursion has run `D` times"
-      - "There is no base case; it recurses until `TS2589`"
-    explain: "Once no delimiter remains, `` `${infer Head}${D}${infer Tail}` `` cannot match, so the conditional takes its `: [S]` branch and the final segment becomes the last tuple element. That terminating branch stops the recursion."
+      - "Only when `S` is the empty string, because an empty string has nothing left to split"
+      - "When the recursion has run `D` times, because `D` counts the parts"
+      - "Never, because the recursion stops only at `TS2589`"
+    explain: "Once no delimiter remains, `` `${infer Head}${D}${infer Tail}` `` cannot match, so the conditional takes its `: [S]` branch, and the final segment becomes the last tuple element. That branch stops the recursion."
   - id: e-tlp-route
     question: "What does a `RouteParams` parser produce for `\"/items/:sku\"`?"
     options:
-      - text: "`{ sku: string }`: an object type with one `string` property per `:name` parameter"
+      - text: "`{ sku: string }`, because the parser emits one `string` property for each `:name` parameter"
         correct: true
-      - "`[\"items\", \"sku\"]`: a tuple of the segments"
-      - "`\"/items/:sku\"`: the path unchanged"
-      - "`string`: it cannot see inside the literal"
-    explain: "The parser matches each `:name` segment and emits `{ name: string }`, intersecting them. A single parameter `:sku` yields `{ sku: string }`; the object's structure is derived from the path's structure."
+      - "`[\"items\", \"sku\"]`, because the parser splits the path into its segments"
+      - "`\"/items/:sku\"`, because a path with one parameter passes through unchanged"
+      - "`string`, because the type system cannot see inside a literal"
+    explain: "The parser matches each `:name` segment, emits `{ name: string }` and intersects the results. A single parameter `:sku` gives `{ sku: string }`, so the shape of the object comes from the shape of the path."
   - id: e-tlp-parse-literal
-    question: "Why does `RouteParams<string>` (with `string`, not a literal) yield no useful parameters?"
+    question: "Why does `RouteParams<string>`, with `string` and not a literal, give no useful parameters?"
     options:
-      - text: "Parsing works on literal types; a wide `string` has no visible structure for the template patterns to match"
+      - text: "Parsing works on literal types, because a wide `string` has no structure for the template patterns to match"
         correct: true
-      - "`RouteParams` only accepts tuples"
-      - "`string` is not assignable to `string`"
-      - "The parser requires the `as const` keyword on the type itself"
-    explain: "Template literal inference can only take apart a known string literal (or a union of them). A wide `string` matches nothing specific, so the patterns fall through to the empty case. Keep parser inputs as literal types."
+      - "`RouteParams` accepts only tuples, because it was written for `Split`"
+      - "`string` is not assignable to `string`, because the parameter is constrained"
+      - "The parser needs `as const` on the type itself, because types must be marked as constant"
+    explain: "Template literal inference can take apart only a known string literal or a union of them. A wide `string` matches neither pattern, so the parser falls through to the empty `{}`. Keep parser inputs as literal types."
   - id: e-tlp-template-first
-    question: "When several splits of a string could satisfy `` `${infer A}-${infer B}` ``, which does the compiler pick?"
+    question: "A string has several hyphens. Where does `A` end when the string is matched against `` `${infer A}-${infer B}` ``?"
     options:
-      - text: "The first split that makes the whole pattern match, scanning from the left"
+      - text: "At the first hyphen, because a placeholder followed by fixed text stops at the first occurrence of that text"
         correct: true
-      - "The split that makes `A` as long as possible"
-      - "Every possible split, producing a union"
-      - "It reports an ambiguity error"
-    explain: "Template literal inference is not regex-style greedy or lazy by a flag; it takes the first left-to-right split that lets the entire pattern match. When the result is not obvious, confirm it with the error probe rather than guessing."
+      - "At the last hyphen, because `A` takes as much of the string as it can"
+      - "At every hyphen, because the compiler produces a union of all the splits"
+      - "Nowhere, because the compiler reports an ambiguity error"
+    explain: "With `\"a-b-c\"`, `A` is `\"a\"` and `B` is `\"b-c\"`. When the result is not obvious, confirm it with the error probe instead of guessing."
   - id: e-tlp-next
     question: "With `type Transitions = { idle: \"loading\"; loading: \"success\" | \"failure\" }` and `type Next<S> = Transitions[S]`, what is `Next<\"loading\">`?"
     options:
-      - text: "`\"success\" | \"failure\"`: the states the map lists as reachable from `loading`"
+      - text: "`\"success\" | \"failure\"`, because those are the states that the map lists for `loading`"
         correct: true
-      - "`\"idle\"`"
-      - "`\"loading\"`"
-      - "`never`"
-    explain: "`Next<S>` is the indexed access `Transitions[S]`. The `loading` entry is the union `\"success\" | \"failure\"`, so those are exactly the states reachable from `loading`."
+      - "`\"idle\"`, because a machine returns to its first state"
+      - "`\"loading\"`, because `Next` returns the state that you pass in"
+      - "`never`, because `loading` has more than one successor"
+    explain: "`Next<S>` is the indexed access `Transitions[S]`. The `loading` entry is the union `\"success\" | \"failure\"`, so those are the states reachable from `loading`."
   - id: e-tlp-illegal
-    question: "In `function go<S extends keyof Transitions, T extends Next<S>>(from: S, to: T)`, why is `go(\"idle\", \"success\")` a compile error (when `idle` maps only to `\"loading\"`)?"
+    question: "The map sends `idle` only to `\"loading\"`. With `function go<S extends keyof Transitions, T extends Next<S>>(from: S, to: T)`, why is `go(\"idle\", \"success\")` a compile error?"
     options:
-      - text: "`T` is constrained to `Next<\"idle\">` which is `\"loading\"`; `\"success\"` is not assignable to it"
+      - text: "`T` is constrained to `Next<\"idle\">`, which is `\"loading\"`, so `\"success\"` is not assignable to it"
         correct: true
-      - "`\"success\"` is not a valid string literal"
-      - "`go` may be called only once per program"
-      - "The runtime throws on the illegal state"
-    explain: "The constraint `T extends Next<S>` ties the `to` argument to the states the map allows from `from`. With `from = \"idle\"`, the only legal target is `\"loading\"`, so `\"success\"` fails the constraint, a `TS2345` at the call site, with nothing running."
+      - "`\"success\"` is not a state, because the map does not list it as a key"
+      - "`go` can be called only once per program, because the first call fixes `S`"
+      - "The runtime throws on the illegal state, because `go` checks the map when it runs"
+    explain: "The constraint `T extends Next<S>` ties the `to` argument to the states that the map allows from `from`. With `from = \"idle\"`, the only legal target is `\"loading\"`, so `\"success\"` fails the constraint with `TS2345` at the call site, and nothing runs."
   - id: e-tlp-return-exact
-    question: "Why does `go` return the exact type parameter `T` rather than the wider `Next<S>`?"
+    question: "Why does `go` return the exact type parameter `T` and not the wider `Next<S>`?"
     options:
-      - text: "So the result is the precise state you moved to, which the next `go` call can use as its `from`"
+      - text: "So that the result is the exact state you moved to, because the next `go` call uses it as its `from`"
         correct: true
-      - "Because `Next<S>` is not a valid return type"
-      - "To make the function run faster at runtime"
-      - "Because `T` is required to be `any`"
-    explain: "Returning `T` keeps the result pinned to the single state you transitioned to. If it returned the wider `Next<S>` union, the next call could not tell which state you are actually in, and chaining transitions would break."
+      - "Because `Next<S>` is not a valid return type, since it depends on `S`"
+      - "To make the function run faster, because a narrower type needs less work at runtime"
+      - "Because `T` must be `any`, since it is not annotated"
+    explain: "Returning `T` keeps the result fixed to the one state you moved to. If `go` returned the wider `Next<S>`, a move from `loading` would return `\"success\" | \"failure\"`, and the next call would accept any state reachable from either one."
   - id: e-tlp-equal
     question: "What does `Equal<X, Y>` resolve to?"
     options:
-      - text: "`true` only when `X` and `Y` are the same type, `false` otherwise"
+      - text: "`true` only when `X` and `Y` are the same type and `false` otherwise, because it is an equality test"
         correct: true
-      - "`true` whenever `X` is assignable to `Y`"
-      - "The intersection `X & Y`"
-      - "`boolean` for every input"
-    explain: "`Equal` is the type-test equality helper: it yields the literal `true` exactly when the two types are identical and `false` otherwise, so `Expect<Equal<...>>` can assert that a computed type equals an expected one."
+      - "`true` whenever `X` is assignable to `Y`, because it checks assignability"
+      - "The intersection `X & Y`, because it combines the two types"
+      - "`boolean` for every input, because the check can go either way"
+    explain: "`Equal` is the equality helper for type tests. It gives the literal `true` when the two types are identical and `false` otherwise, so `Expect<Equal<...>>` can assert that a computed type equals an expected one."
   - id: e-tlp-expect
     question: "With `type Expect<T extends true> = T`, what happens at `Expect<false>`?"
     options:
-      - text: "A compile error: `false` does not satisfy the constraint `true` (`TS2344`)"
+      - text: "A compile error, `TS2344`, because `false` does not satisfy the constraint `true`"
         correct: true
-      - "It resolves to `false` silently"
-      - "It throws at runtime"
-      - "It resolves to `boolean`"
-    explain: "`Expect` constrains its argument to `true`. Passing `false` violates `T extends true`, so the compiler reports `TS2344: Type 'false' does not satisfy the constraint 'true'`. A failing type test is a compile error."
+      - "It resolves to `false` silently, because a type alias accepts any argument"
+      - "It throws at runtime, because `Expect` checks its argument when the file runs"
+      - "It resolves to `boolean`, because `false` widens to `boolean`"
+    explain: "`Expect` constrains its argument to `true`. Passing `false` breaks `T extends true`, so the compiler reports `TS2344: Type 'false' does not satisfy the constraint 'true'`. A failing type test is a compile error."
   - id: e-tlp-equal-any
-    question: "Why does `Equal` use the unusual `(<T>() => T extends X ? 1 : 2)` form instead of a plain bidirectional `extends`?"
+    question: "Why does `Equal` use the unusual `(<T>() => T extends X ? 1 : 2)` form instead of a two-way `extends` check?"
     options:
-      - text: "To distinguish `any` from a concrete type; a naive `extends`-both-ways check wrongly reports `any` equal to everything"
+      - text: "To tell `any` apart from a concrete type, because a two-way check such as `[X] extends [Y]` and back reports `any` equal to `string`"
         correct: true
-      - "To make the type compile faster"
-      - "Because conditional types cannot compare two type parameters directly"
-      - "To allow comparing more than two types at once"
-    explain: "`any` is assignable to and from every type, so `X extends Y ? Y extends X ...` reports `Equal<any, string>` as `true`, hiding a type that decayed to `any`. The generic-function form is strict enough to tell `any` apart, which is exactly the regression type tests must catch."
+      - "To make the type compile faster, because generic functions are cached"
+      - "Because a conditional type cannot compare two type parameters directly"
+      - "To compare more than two types at once, because each function holds one type"
+    explain: "`any` is assignable to and from `string`, so `[X] extends [Y] ? ([Y] extends [X] ? true : false) : false` reports `Equal<any, string>` as `true` and hides a type that decayed to `any`. The generic-function form is strict enough to tell `any` apart, which is the regression that type tests must catch."
   - id: e-tlp-expect-error
     question: "What does `// @ts-expect-error` on the line above a declaration assert?"
     options:
-      - text: "That the next line has a compile error; if the line is actually fine, `@ts-expect-error` itself errors"
+      - text: "That the next line has a compile error, because the directive is itself an error when that line type-checks"
         correct: true
-      - "That the next line should be ignored whether or not it errors"
-      - "That the next line throws at runtime"
-      - "That the next line is deprecated"
-    explain: "`@ts-expect-error` is a negative test: it passes only when the following line genuinely errors, and reports a problem when the line unexpectedly type-checks. `@ts-ignore` differs. It hides an error if present but stays silent otherwise, so it asserts nothing."
+      - "That the next line is ignored whether or not it has an error, because the directive turns off checking"
+      - "That the next line throws at runtime, because the directive marks the line for a runtime check"
+      - "That the next line is deprecated, because the directive works like a JSDoc tag"
+    explain: "`@ts-expect-error` is a negative test. It passes only when the following line has an error, and it reports `TS2578` when the line type-checks. `@ts-ignore` differs, because it hides an error if there is one and stays silent otherwise, so it asserts nothing."
   - id: e-tlp-clean-suite
-    question: "In a file of `Expect<...>` type tests, what does a clean `tsc --noEmit` run mean?"
+    question: "In a file of `Expect<...>` type tests, what does a `tsc --noEmit` run with no errors mean?"
     options:
-      - text: "Every assertion held: the passing suite is the absence of compile errors"
+      - text: "Every assertion held, because a failed assertion would have been a compile error"
         correct: true
-      - "The tests were skipped because types are erased"
-      - "The file contains no type tests"
-      - "The tests passed at runtime"
-    explain: "`Expect<T extends true>` errors only when `T` is not `true`. If the file compiles cleanly, every assertion was `true`. The silence of the compiler is the green suite, which is why CI must actually run the type-check."
+      - "The tests were skipped, because types are erased before checking"
+      - "The file contains no type tests, because `tsc` reports every test that it runs"
+      - "The tests passed at runtime, because `tsc` runs the file"
+    explain: "`Expect<T extends true>` produces an error only when `T` is not `true`. If the file compiles without errors, every assertion was `true`. The silence of the compiler is the passing suite, which is why CI must run the type check."
   - id: e-tlp-maintainable
     question: "You need a value's type to be one of three fixed states. What is the maintainable choice?"
     options:
-      - text: "A plain union `\"idle\" | \"active\" | \"done\"`: no type-level computation needed"
+      - text: "A plain union `\"idle\" | \"active\" | \"done\"`, because a fixed set of cases needs no type-level computation"
         correct: true
-      - "A recursive conditional type that derives the states"
-      - "A mapped type over a tuple of the states"
-      - "A template literal type that generates them"
-    explain: "A fixed set of cases is exactly what a union is for. Type-level machinery here only adds compile cost and reading difficulty with no safety gain. Reserve computed types for constraints a plain type genuinely cannot express."
+      - "A recursive conditional type that derives the states, because a derived set cannot drift"
+      - "A mapped type over a tuple of the states, because it keeps the states in order"
+      - "A template literal type that generates them, because it avoids repeating the strings"
+    explain: "A fixed set of cases is what a union is for. Type-level machinery here adds compile cost and makes the code harder to read, with no gain in safety. Keep computed types for constraints that a plain type cannot express."
   - id: e-tlp-cost
-    question: "In `tsc --extendedDiagnostics` output, a high `Instantiations` count signals what?"
+    question: "In `tsc --extendedDiagnostics` output, what does a high `Instantiations` count signal?"
     options:
-      - text: "The compiler expanded generic types many times: heavy type-level work that slows every build and the editor"
+      - text: "Heavy type-level work, because the count is the number of times the compiler expanded a generic type"
         correct: true
-      - "The program allocates many objects at runtime"
-      - "The code contains many `any` types"
-      - "The emitted bundle will be large"
-    explain: "`Instantiations` counts generic-type expansions during checking. Recursive counters and deep conditionals drive it up, and because the work repeats on every type-check, it is a direct cost to compile speed and editor responsiveness."
+      - "Many objects allocated at runtime, because each instantiation creates an object"
+      - "Many `any` types in the code, because each `any` is instantiated separately"
+      - "A large emitted bundle, because each instantiation is emitted as code"
+    explain: "`Instantiations` counts generic-type expansions during checking. Recursive counters and deep conditionals drive it up, and because the work repeats on every type check, it is a direct cost to compile speed and editor response."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will assemble a small type-level toolkit: a
-    `BuildTuple`/`Add` pair that adds at the type level, a recursive `Split`,
-    a transition-constrained `go`, and an `Equal`/`Expect` assertion that the
-    sum is right, and prove the derived types describe real values. The
-    grader checks that it type-checks under strict and prints the expected
-    lines.
+    file from nothing. You write one file with a `BuildTuple` and `Add` pair
+    that adds at the type level, a recursive `Split`, a `go` function
+    constrained by a transition map and an `Equal` and `Expect` assertion
+    that the sum is right. The program must type-check under `strict`, and
+    the grader checks the type test, the transition constraint and the three
+    printed lines.
   tasks:
     - id: p-tlp-toolkit
       title: A type-level toolkit
       goal: |
-        Work in `~/lab/exam-type-level-programming`. Write `toolkit.ts` with:
+        Work in `~/lab/exam-type-level-programming`. Write `toolkit.ts` with these parts:
 
-        - `type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false` and `type Expect<T extends true> = T`,
-        - `type BuildTuple<N extends number, Acc extends unknown[] = []> = Acc["length"] extends N ? Acc : BuildTuple<N, [...Acc, unknown]>`,
-        - `type Add<A extends number, B extends number> = [...BuildTuple<A>, ...BuildTuple<B>]["length"]`,
-        - a recursive `Split<S extends string, D extends string>` that matches `` `${infer Head}${D}${infer Tail}` `` and returns `[Head, ...Split<Tail, D>]`, falling back to `[S]`,
-        - `type Doors = { open: "closed"; closed: "open" | "locked"; locked: "closed" }`, `type Next<S extends keyof Doors> = Doors[S]`, and `function go<S extends keyof Doors, T extends Next<S>>(from: S, to: T): T { return to }`,
-        - a type test `type _check = Expect<Equal<Add<3, 4>, 7>>`,
-        - `const sum: Add<3, 4> = 7`,
-        - `const parts: Split<"a.b.c", "."> = ["a", "b", "c"]`,
-        - `const moved = go("closed", "locked")`.
+        - The test helpers `type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false` and `type Expect<T extends true> = T`.
+        - The counter `type BuildTuple<N extends number, Acc extends unknown[] = []> = Acc["length"] extends N ? Acc : BuildTuple<N, [...Acc, unknown]>`.
+        - The sum `type Add<A extends number, B extends number> = [...BuildTuple<A>, ...BuildTuple<B>]["length"]`.
+        - A recursive `Split<S extends string, D extends string>` that matches `` `${infer Head}${D}${infer Tail}` ``, returns `[Head, ...Split<Tail, D>]` and falls back to `[S]`.
+        - The door machine `type Doors = { open: "closed"; closed: "open" | "locked"; locked: "closed" }`, with `type Next<S extends keyof Doors> = Doors[S]` and `function go<S extends keyof Doors, T extends Next<S>>(from: S, to: T): T { return to }`.
+        - The type test `type _check = Expect<Equal<Add<3, 4>, 7>>`.
+        - Three values, `const sum: Add<3, 4> = 7`, `const parts: Split<"a.b.c", "."> = ["a", "b", "c"]` and `const moved = go("closed", "locked")`.
 
-        Then print the three values:
+        End with these three lines:
 
         ```
         console.log(sum)
@@ -270,7 +268,7 @@ practical:
         console.log(moved)
         ```
 
-        The file must type-check under `strict`, and the output must be exactly:
+        `toolkit.ts` must type-check under `strict`, and the output must be exactly:
 
         ```
         7
@@ -282,10 +280,10 @@ practical:
         mkdir -p /home/learner/lab/exam-type-level-programming
       hints:
         - 'Copy the `Equal` helper exactly, including the `(<T>() => T extends X ? 1 : 2)` form.'
-        - '`Add` concatenates two built tuples and reads `["length"]`; `Split` recurses on `[Head, ...Split<Tail, D>]`.'
-        - 'Constrain the transition with `T extends Next<S>` and return `T`, so `go("closed", "locked")` is `"locked"`.'
+        - '`Add` joins two built tuples and reads `["length"]`, and `Split` recurses with `[Head, ...Split<Tail, D>]`.'
+        - 'Constrain the transition with `T extends Next<S>` and return `T`, so that `go("closed", "locked")` is `"locked"`.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-type-level-programming && tsc --noEmit --strict toolkit.ts && echo clean
           expect: clean
         - name: It adds at the type level and asserts the result with Equal

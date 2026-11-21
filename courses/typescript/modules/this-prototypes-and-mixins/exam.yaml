@@ -1,29 +1,29 @@
 id: this-prototypes-and-mixins-exam
 title: "Exam: [[this-prototypes-and-mixins]]"
 intro: |
-  Six lessons on the runtime machinery under TypeScript's objects. How
-  `this` is bound: the four call-site rules, the detached-method bug that
-  throws in strict mode, `call`/`apply`/`bind`, and the `this` parameter
-  that turns a wrong call into `TS2684`. Arrow functions and `this`: an
-  arrow has no `this` of its own, captures the surrounding one, fixes the
-  lost-`this` callback that strict mode flags as `TS2683`, and powers a
-  class-field arrow method that stays bound when detached. The prototype
-  chain: property lookup that walks from an object up through its
-  prototypes to `Object.prototype` and then `null`, built by hand with
-  `Object.create`, with `hasOwnProperty` telling own from inherited.
-  Classes over prototypes: methods shared on `Class.prototype`,
-  `getPrototypeOf(instance) === Class.prototype`, `instanceof` as a chain
-  search, and statics on the constructor. Mixins: the `Constructor<T>`
-  helper, a mixin as a function from a base class to an extended one,
-  stacking them, and constraining a base so a missing member is `TS2345`.
-  And polymorphic `this`: a `this` return type that keeps a subclass's
-  methods available through a fluent chain, where a fixed base return type
-  gives `TS2339`.
+  This module covers the runtime machinery under the objects of TypeScript.
+  The value of `this` comes from four call site rules, a detached method
+  throws in strict mode, `call`, `apply` and `bind` set `this` explicitly,
+  and a `this` parameter turns a wrong call into `TS2684`. An arrow function
+  has no `this` of its own and uses the surrounding one, which fixes the
+  callback that `strict` reports as `TS2683` and gives a field arrow
+  function that stays bound when detached. Property lookup walks the
+  prototype chain from an object up through its prototypes to
+  `Object.prototype` and then `null`, a chain you can build by hand with
+  `Object.create`, while `hasOwnProperty` tells own properties from
+  inherited ones. A class puts its methods on `Class.prototype`,
+  `getPrototypeOf(instance)` returns that object, `instanceof` searches the
+  chain and statics live on the constructor. A mixin is a function from a
+  base class to an extended one, typed with a `Constructor<T>` helper, and a
+  constrained base turns a missing member into `TS2345`. Finally, a `this`
+  return type keeps the methods of a subclass available through a fluent
+  chain, where a fixed base return type gives `TS2339`.
 
-  The questions check that you can predict what `this` is at a call site,
-  where a property or method actually lives on the chain, and which error a
-  mistake produces. The practical gives you a sandbox: build a fluent
-  pipeline, mix a capability into it, and prove the prototype link.
+  The questions ask you to predict `this` at a call site, to find where a
+  property or method lives on the chain and to name the error that a mistake
+  produces. The practical gives you a sandbox: you build a fluent pipeline,
+  mix a capability into it and print the prototype link, and prove that it
+  type-checks under `strict` and runs.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -31,253 +31,253 @@ questions:
   - id: e-tpm-call-site
     question: "What determines the value of `this` inside an ordinary function?"
     options:
-      - text: "How the function is called (the call site) decided fresh on every call"
+      - text: "How the function is called, because the call site decides `this` again on every call"
         correct: true
-      - "Where the function is defined"
-      - "The file the function lives in"
-      - "The type annotation on the function"
-    explain: "`this` is a hidden parameter filled in by the call site. The same function called as `obj.fn()`, `fn()`, or `fn.call(x)` sees three different `this` values."
+      - "Where the function is defined, because `this` is fixed when the function is written"
+      - "The file the function lives in, because each module has its own `this`"
+      - "The type annotation on the function, because TypeScript sets `this` from it"
+    explain: "`this` is a hidden parameter that the call site fills in. The same function called as `obj.fn()`, `fn()` and `fn.call(x)` sees three different `this` values."
   - id: e-tpm-detached
     question: "`const f = obj.method; f()`. Inside a class method, what is `this` in that plain call?"
     options:
-      - text: "`undefined`, so reading `this.anything` throws a `TypeError`"
+      - text: "`undefined`, because a plain call in a class body binds no object, so reading a property of `this` throws a `TypeError`"
         correct: true
-      - "`obj`, because `f` remembers its object"
-      - "`f` itself"
-      - "The class constructor"
-    explain: "Copying the method detaches it. `f()` is a plain call with nothing before a dot, and in strict mode (every class body) that binds `this` to `undefined`."
+      - "`obj`, because `f` remembers the object it came from"
+      - "`f` itself, because a plain call binds `this` to the function"
+      - "The class constructor, because the method belongs to the class"
+    explain: "Copying the method detaches it. `f()` is a plain call with nothing before a dot, and in strict mode, which covers every class body, that sets `this` to `undefined`."
   - id: e-tpm-call-apply
     question: "How do `call` and `apply` differ?"
     options:
-      - text: "`call` takes the arguments one by one; `apply` takes them as a single array"
+      - text: "In how they take arguments, because `call` takes them one by one and `apply` takes them as a single array"
         correct: true
-      - "`call` sets `this`, `apply` does not"
-      - "`apply` returns a new function, `call` runs it"
-      - "They are identical"
-    explain: "Both invoke the function immediately with an explicit `this`. The only difference is argument shape: `fn.call(obj, a, b)` versus `fn.apply(obj, [a, b])`."
+      - "In whether they set `this`, because only `call` sets it"
+      - "In when they run, because `apply` returns a new function and `call` runs it"
+      - "They do not differ, because both are names for the same method"
+    explain: "Both call the function at once with an explicit `this`. The only difference is the shape of the arguments, `fn.call(obj, a, b)` against `fn.apply(obj, [a, b])`."
   - id: e-tpm-bind
     question: "What does `fn.bind(obj)` return?"
     options:
-      - text: "A new function whose `this` is permanently `obj`, for every later call"
+      - text: "A new function, because `bind` returns a function whose `this` is `obj` on every later call"
         correct: true
-      - "The result of calling `fn` once with `obj`"
-      - "`obj` with `fn` attached as a method"
-      - "`undefined`; `bind` mutates `fn` in place"
-    explain: "`bind` does not call the function. It produces a new function with `this` locked to `obj`, the standard fix for passing a method somewhere that would strip its `this`."
+      - "The result of `fn`, because `bind` calls it once with `obj`"
+      - "`obj`, because `bind` attaches `fn` to it as a method"
+      - "`undefined`, because `bind` changes `fn` in place"
+    explain: "`bind` does not call the function. It produces a new function with `this` fixed to `obj`, which is the usual fix when you pass a method somewhere that would lose its `this`."
   - id: e-tpm-new
     question: "When you call a constructor with `new`, what is `this` inside it?"
     options:
-      - text: "A fresh, newly created object that the constructor initializes"
+      - text: "A newly created object, because `new` creates it and the constructor initializes it"
         correct: true
-      - "The global object"
-      - "`undefined`"
-      - "The class's prototype object"
-    explain: "The `new` binding rule creates a brand-new object and binds `this` to it; the constructor sets it up, and (absent an explicit return) that object is the result."
+      - "The global object, because a constructor is called without a dot"
+      - "`undefined`, because constructors run in strict mode"
+      - "The prototype of the class, because instances share it"
+    explain: "The `new` rule creates a new object and binds `this` to it. The constructor sets the object up, and unless the constructor returns another object, that new object is the result."
   - id: e-tpm-this-param
     question: "A function declares `function f(this: { id: string }) {...}` and is then called with no object. What happens?"
     options:
-      - text: "`TS2684` at compile time: the call's `this` is not the required type"
+      - text: "`TS2684` at compile time, because the `this` of the call is not the required type"
         correct: true
-      - "It runs, and `this` is the global object"
-      - "`TS2683`"
-      - "Nothing; the `this` parameter is a real first argument"
-    explain: "A `this` parameter is a type-only, erased pseudo-parameter. Calling with an incompatible `this` is `TS2684`, pointing at the call site where `this` is decided."
+      - "It runs, because `this` falls back to the global object"
+      - "`TS2683`, because `this` has an implicit `any` type"
+      - "Nothing, because the `this` parameter is a real first argument"
+    explain: "A `this` parameter exists only in the types and is erased at compile time. Calling the function with an incompatible `this` is `TS2684`, which points at the call site where `this` is decided."
   - id: e-tpm-arrow-capture
     question: "What is `this` inside an arrow function?"
     options:
-      - text: "The `this` of the surrounding scope where the arrow was written, fixed at definition"
+      - text: "The `this` of the surrounding scope, because an arrow function has no `this` of its own"
         correct: true
-      - "A fresh `this` chosen by the call site"
-      - "Always `undefined`"
-      - "The arrow function object itself"
-    explain: "An arrow has no `this` binding of its own. A mention of `this` inside it resolves lexically to the enclosing scope's `this`, and no call can change it."
+      - "A new `this` from the call site, because every call sets `this`"
+      - "Always `undefined`, because arrow functions run in strict mode"
+      - "The arrow function itself, because a function is its own receiver"
+    explain: "An arrow function has no `this` binding of its own. A `this` inside it resolves lexically to the `this` of the enclosing scope, and no call can change it."
   - id: e-tpm-ts2683
-    question: "Under `strict`, a regular-function callback inside a method writes `this.count`. The compiler reports `TS2683`. What does it mean?"
+    question: "Under `strict`, a callback written with `function` inside a method writes `this.count`. The compiler reports `TS2683`. What does it mean?"
     options:
-      - text: "`this` implicitly has type `any` because the callback has its own untyped `this`"
+      - text: "`this` implicitly has the type `any`, because the callback has its own `this` with no type"
         correct: true
-      - "`this` is read before it is assigned"
-      - "The method is missing a `this` parameter"
-      - "`count` does not exist"
-    explain: "`noImplicitThis` (part of `strict`) flags the callback's own `this`, which TypeScript cannot type. Writing the callback as an arrow, which captures the method's `this`, fixes it."
+      - "`this` is read before it is assigned, because the callback runs first"
+      - "The method is missing a `this` parameter, because every method needs one"
+      - "`count` does not exist, because the class never declares it"
+    explain: "`noImplicitThis`, which `strict` turns on, reports the callback's own `this`, which TypeScript cannot type. Writing the callback as an arrow function, which uses the method's `this`, fixes it."
   - id: e-tpm-field-arrow
-    question: "A class-field arrow method (`handle = () => ...`) differs from an ordinary method how?"
+    question: "How does a method written as a field arrow function (`handle = () => ...`) differ from an ordinary method?"
     options:
-      - text: "It is built per instance and stays bound when detached; an ordinary method lives once on the prototype and loses `this` when detached"
+      - text: "It stays bound when detached, because each instance gets its own copy with `this` captured, while an ordinary method lives once on the prototype"
         correct: true
-      - "It cannot read `this`"
-      - "It is shared on the prototype like any method"
-      - "It cannot take arguments"
-    explain: "A field arrow is created in each instance's construction with `this` captured, so a detached reference still works, at the cost of one copy per instance and no prototype override."
+      - "It cannot read `this`, because arrow functions have no `this`"
+      - "It is shared on the prototype, because every method is"
+      - "It cannot take arguments, because a field holds a value"
+    explain: "A field arrow function is created for each instance when it is constructed, with `this` captured, so a detached reference still works. It costs one copy per instance, and a subclass cannot override it with a method."
   - id: e-tpm-arrow-method-pitfall
-    question: "Why is an arrow a poor choice for an object literal method that needs `this`? `const o = { n: 1, get: () => this.n }`"
+    question: "Why is an arrow function a poor choice for an object literal method that needs `this`? `const o = { n: 1, get: () => this.n }`"
     options:
-      - text: "The arrow captures the *outer* `this`, not `o`, so `this.n` does not read `o.n`"
+      - text: "`this.n` does not read `o.n`, because the arrow function captures the outer `this`, not `o`"
         correct: true
-      - "Arrows cannot be object properties"
-      - "`this.n` would be the global `n`"
-      - "It works fine; arrows bind to the object"
-    explain: "An arrow has no own `this`; in an object literal it captures whatever `this` surrounds the literal, not the object. A method that must see its object should be a regular function."
+      - "Arrow functions cannot be object properties, because only methods can"
+      - "`this.n` reads a global `n`, because arrow functions always use the global object"
+      - "It works, because arrow functions bind to the object that holds them"
+    explain: "An arrow function has no `this` of its own. In an object literal, it captures whatever `this` surrounds the literal, not the object. A method that must see its object should be an ordinary method."
   - id: e-tpm-chain-lookup
-    question: "Reading `obj.x` when `x` is not an own property does what?"
+    question: "What does reading `obj.x` do when `x` is not an own property?"
     options:
-      - text: "Walks up the prototype chain, checking each prototype until it finds `x` or reaches `null`"
+      - text: "It walks up the prototype chain, because lookup checks each prototype until it finds `x` or reaches `null`"
         correct: true
-      - "Returns `undefined` immediately"
-      - "Throws a `ReferenceError`"
-      - "Copies `x` from the prototype onto `obj`"
-    explain: "Property lookup is a chain walk: the object, then its prototype, then that object's prototype, up to `null`. The first `x` found wins; if none, the result is `undefined`."
+      - "It returns `undefined` at once, because only own properties are read"
+      - "It throws a `ReferenceError`, because the property is missing"
+      - "It copies `x` from the prototype onto `obj`, because reads cache inherited values"
+    explain: "Property lookup walks the chain, from the object to its prototype and then to that object's prototype, up to `null`. The first `x` found wins, and if there is none, the result is `undefined`."
   - id: e-tpm-inherited-this
-    question: "`dog`'s prototype is `animal`, which has `describe()` reading `this.legs`. What is `this` when you call `dog.describe()`?"
+    question: "The prototype of `dog` is `animal`, which has a `describe()` that reads `this.legs`. What is `this` when you call `dog.describe()`?"
     options:
-      - text: "`dog`: an inherited method still binds `this` to the object it was called on"
+      - text: "`dog`, because an inherited method still binds `this` to the object it was called on"
         correct: true
-      - "`animal`, where the method is defined"
-      - "`undefined`"
-      - "The prototype chain as an array"
-    explain: "The method rule looks at the call site: `dog.describe()` binds `this` to `dog`. Where the method lives on the chain does not change `this`; the property reads inside it then walk the chain themselves."
+      - "`animal`, because that is where the method is defined"
+      - "`undefined`, because the method is not an own property of `dog`"
+      - "The prototype chain as an array, because the method was found by walking it"
+    explain: "The method rule looks at the call site, so `dog.describe()` binds `this` to `dog`. Where the method lives on the chain does not change `this`, and the property reads inside it then walk the chain on their own."
   - id: e-tpm-hasown
     question: "`dog` inherits `legs` from its prototype and has its own `name`. What does `dog.hasOwnProperty('legs')` return?"
     options:
-      - text: "`false`: `legs` is inherited, not an own property of `dog`"
+      - text: "`false`, because `legs` is inherited, not an own property of `dog`"
         correct: true
-      - "`true`: any reachable property is own"
-      - "`undefined`"
-      - "It throws"
-    explain: "`hasOwnProperty` is `true` only for properties directly on the object. `legs` lives on the prototype, so it is `false`, even though `dog.legs` reads successfully through the chain."
+      - "`true`, because any property that `dog` can reach counts as its own"
+      - "`undefined`, because `legs` is not on `dog`"
+      - "Nothing, because the call throws for an inherited property"
+    explain: "`hasOwnProperty` is `true` only for properties directly on the object. `legs` lives on the prototype, so it is `false`, even though `dog.legs` reads it through the chain."
   - id: e-tpm-top
-    question: "A plain object literal's prototype chain ends where?"
+    question: "Where does the prototype chain of a plain object literal end?"
     options:
-      - text: "At `Object.prototype`, whose own prototype is `null`"
+      - text: "At `Object.prototype`, because its own prototype is `null`"
         correct: true
-      - "At `globalThis`"
-      - "At the object itself, in a loop"
-      - "At `Function.prototype`"
-    explain: "`{}`'s prototype is `Object.prototype` (source of `toString`, `hasOwnProperty`, …), and its prototype is `null`. `null` ends every chain."
+      - "At `globalThis`, because every object inherits from the global object"
+      - "At the object itself, because the chain loops back"
+      - "At `Function.prototype`, because objects are made by functions"
+    explain: "The prototype of `{}` is `Object.prototype`, which supplies `toString`, `hasOwnProperty` and the other shared methods, and its prototype is `null`. `null` ends every chain."
   - id: e-tpm-bare
     question: "What does `Object.create(null)` produce?"
     options:
-      - text: "An object with no prototype, so it inherits nothing: `obj.toString` is `undefined`"
+      - text: "An object with no prototype, because `null` leaves it nothing to inherit, so `obj.toString` is `undefined`"
         correct: true
-      - "An empty object with the normal `Object.prototype`"
-      - "`null`"
-      - "A frozen object"
-    explain: "A prototype-less object has no chain to walk, so none of `Object.prototype`'s methods are reachable. It is useful as a clean dictionary, but `hasOwnProperty` is also absent. Use `Object.hasOwn`."
+      - "An empty object, because `Object.create` always links to `Object.prototype`"
+      - "`null`, because `Object.create` returns its argument"
+      - "A frozen object, because an object with no prototype cannot change"
+    explain: "An object with no prototype has no chain to walk, so none of the methods of `Object.prototype` can be reached. It is useful as a dictionary, but `hasOwnProperty` is missing too, so use `Object.hasOwn`."
   - id: e-tpm-methods-shared
     question: "1,000 instances of a class with a normal `render()` method hold how many copies of `render`?"
     options:
-      - text: "One: on `Class.prototype`, shared through every instance's prototype link"
+      - text: "One, because `render` lives on `Class.prototype` and every instance reaches it through its prototype link"
         correct: true
-      - "1,000: one per instance"
-      - "1,001"
-      - "Zero until called"
-    explain: "An ordinary method is defined once on the class prototype; `instance.hasOwnProperty('render')` is `false`. Only a class-field arrow is per-instance."
+      - "1,000, because each instance gets its own copy"
+      - "1,001, because there is one for each instance plus one on the class"
+      - "None, because the function is created only when it is called"
+    explain: "An ordinary method is defined once on the prototype of the class, so `instance.hasOwnProperty('render')` is `false`. Only a field arrow function exists once per instance."
   - id: e-tpm-proto-equals
     question: "For `const r = new Dog()`, which is true?"
     options:
-      - text: "`Object.getPrototypeOf(r) === Dog.prototype`"
+      - text: "`Object.getPrototypeOf(r) === Dog.prototype`, because the prototype link of an instance points at `Class.prototype`"
         correct: true
-      - "`Object.getPrototypeOf(r) === Dog`"
-      - "`r.prototype === Dog.prototype`"
-      - "`r === Dog.prototype`"
-    explain: "An instance's hidden prototype link points at `Class.prototype`. (`.prototype` is a property of the constructor function, not of instances: `r.prototype` is `undefined`.)"
+      - "`Object.getPrototypeOf(r) === Dog`, because an instance links to its class"
+      - "`r.prototype === Dog.prototype`, because every instance has a `prototype` property"
+      - "`r === Dog.prototype`, because `new` returns the prototype"
+    explain: "The hidden prototype link of an instance points at `Class.prototype`. `.prototype` is a property of the constructor function, not of instances, so `r.prototype` is `undefined`."
   - id: e-tpm-instanceof
-    question: "`class Dog extends Animal {}`, `r = new Dog()`. Why is `r instanceof Animal` true?"
+    question: "`class Dog extends Animal {}` and `r = new Dog()`. Why is `r instanceof Animal` true?"
     options:
-      - text: "`instanceof` searches `r`'s prototype chain, and `extends` put `Animal.prototype` on it"
+      - text: "`instanceof` searches the prototype chain of `r`, and `extends` put `Animal.prototype` on it"
         correct: true
-      - "`instanceof` compares class names as text"
-      - "Every object is an instance of every class"
-      - "`r` was built by `Animal`'s constructor"
-    explain: "`x instanceof C` asks whether `C.prototype` is anywhere on `x`'s chain. `extends` links `Dog.prototype` up to `Animal.prototype`, so both `instanceof` checks succeed."
+      - "The names match, because `instanceof` compares class names as text"
+      - "Every object passes, because every object is an instance of every class"
+      - "`r` came from `Animal`, because `new Dog()` runs only the `Animal` constructor"
+    explain: "`x instanceof C` asks whether `C.prototype` is anywhere on the chain of `x`. `extends` links `Dog.prototype` up to `Animal.prototype`, so both `instanceof` checks succeed."
   - id: e-tpm-static-where
-    question: "A class has `static species = 'canine'`. Where is it readable?"
+    question: "A class has `static species = 'canine'`. Where can you read it?"
     options:
-      - text: "On the class: `ClassName.species`; it is `undefined` through an instance"
+      - text: "On the class as `ClassName.species`, because a static lives on the constructor, and through an instance it is `undefined`"
         correct: true
-      - "On every instance: `instance.species`"
-      - "On both the class and instances"
-      - "Only inside the constructor"
-    explain: "A static member lives on the constructor function, not on instances. Reaching it through an instance returns `undefined` (and in typed code is `TS2576`)."
+      - "On every instance as `instance.species`, because instances inherit statics"
+      - "On both the class and its instances, because a static is copied to each"
+      - "Only inside the constructor, because statics are private to it"
+    explain: "A static member lives on the constructor function, not on instances. Reading it through an instance gives `undefined` at runtime and `TS2576` in `tsc`."
   - id: e-tpm-constructor-type
     question: "What does `type Constructor<T = {}> = new (...args: any[]) => T` describe?"
     options:
-      - text: "Anything callable with `new` and any arguments, producing a `T`: a class/constructor"
+      - text: "A class or constructor function, because it matches anything you can call with `new` and any arguments to produce a `T`"
         correct: true
-      - "An instance of `T`"
-      - "A plain function returning `T`"
-      - "The `constructor` property of an object"
-    explain: "`new (...args: any[]) => T` is a construct signature. A mixin takes a `Constructor` as its base parameter so it can `extend` it and return a new class."
+      - "An instance of `T`, because `T` is what the signature returns"
+      - "A plain function returning `T`, because the arrow describes an ordinary call"
+      - "The `constructor` property of an object, because the type is named `Constructor`"
+    explain: "`new (...args: any[]) => T` is a construct signature. A mixin takes a `Constructor` as its base parameter so that it can `extend` it and return a new class."
   - id: e-tpm-mixin-shape
     question: "What is the shape of a mixin in the TypeScript pattern?"
     options:
-      - text: "A function `<TBase extends Constructor>(Base: TBase) => class extends Base { ... }`"
+      - text: "A function `<TBase extends Constructor>(Base: TBase) => class extends Base { ... }`, because it turns a base class into a subclass with extra members"
         correct: true
-      - "An interface the class implements"
-      - "A decorator applied to a class"
-      - "A second class the target `extends`"
-    explain: "A mixin is a function from a base class to an anonymous subclass with extra members. Feeding one mixin's output into the next stacks them, which single inheritance cannot do."
+      - "An interface the class implements, because interfaces add members"
+      - "A decorator applied to a class, because decorators change classes"
+      - "A second class the target `extends`, because a class can have two parents"
+    explain: "A mixin is a function from a base class to an anonymous subclass with extra members. Passing the output of one mixin into the next stacks them, which single inheritance cannot do."
   - id: e-tpm-mixin-constraint
-    question: "A mixin reads `this.name` from its base and must reject a base lacking `name`. The fix, and the error on misuse?"
+    question: "A mixin reads `this.name` from its base and must reject a base without `name`. What is the fix, and what is the error on misuse?"
     options:
-      - text: "Constrain the base to `Constructor<{ name: string }>`; misuse is `TS2345` at the call site"
+      - text: "Constrain the base to `Constructor<{ name: string }>`, and misuse is `TS2345` at the call site"
         correct: true
-      - "Cast `this` to `any`; there is no error"
-      - "Add a runtime check; the compiler cannot help"
-      - "Use `Constructor<any>`; misuse is `TS2339`"
-    explain: "Constraining the base to `Constructor<{ name: string }>` makes the requirement part of the signature. Applying it to a base without `name` is `TS2345` where the mixin is called."
+      - "Cast `this` to `any`, and misuse gives no error"
+      - "Add a runtime check, because the compiler cannot help"
+      - "Use `Constructor<any>`, and misuse is `TS2339`"
+    explain: "Constraining the base to `Constructor<{ name: string }>` makes the requirement part of the signature. Applying the mixin to a base without `name` is `TS2345` where the mixin is called."
   - id: e-tpm-this-return
-    question: "A base method is typed `add(): this`. Called on a subclass instance, it returns what type, and why does that matter?"
+    question: "A base method is typed `add(): this`. Called on a subclass instance, what type does it return, and why does that matter?"
     options:
-      - text: "The subclass type, so subclass-only methods stay available in a fluent chain"
+      - text: "The subclass type, so methods that only the subclass has stay available in a fluent chain"
         correct: true
-      - "The base type, so only base methods chain"
-      - "`void`"
-      - "A union of base and subclass"
-    explain: "`this` as a return type is the receiver's type at the call site. Returning `this` from a base method preserves the subtype through a chain; hard-coding the base type would drop subclass methods."
+      - "The base type, so only base methods can follow in the chain"
+      - "`void`, so the call cannot be chained"
+      - "A union of the base and the subclass, so the chain needs a type check"
+    explain: "`this` as a return type is the type of the object that receives the call. Returning `this` from a base method keeps the subtype through a chain, and writing the base type instead would drop the subclass methods."
   - id: e-tpm-fixed-return
-    question: "If a chainable base method returns the concrete base type instead of `this`, chaining a subclass method afterward gives which error?"
+    question: "If a chainable base method returns the concrete base type instead of `this`, which error does chaining a subclass method after it give?"
     options:
-      - text: "`TS2339`: the property does not exist on the base type the chain narrowed to"
+      - text: "`TS2339`, because the property does not exist on the base type that the chain widened to"
         correct: true
-      - "`TS2345`"
-      - "`TS2511`"
-      - "No error; the runtime object is still the subclass"
-    explain: "Returning `: Box` narrows the static type to `Box` after the call, even though the runtime object is the subclass. The subclass method is then unknown on `Box`, so `TS2339` fires."
+      - "`TS2345`, because the argument has the wrong type"
+      - "`TS2511`, because the base class is abstract"
+      - "No error, because the runtime object is still the subclass"
+    explain: "Returning `: Box` widens the static type to `Box` after the call, even though the runtime object is the subclass. The subclass method is then unknown on `Box`, so `TS2339` appears."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will combine the module's ideas in one file: a
-    fluent base class whose methods return `this`, a mixin that adds a
-    capability, and a check that the mixed class is still linked to the base
-    through the prototype chain. The grader runs it with `tsx` and checks the
-    output.
+    file from nothing. You write a fluent base class whose methods return
+    `this`, a mixin that adds a capability and a check that the mixed class
+    is still linked to the base through the prototype chain. The program
+    must type-check under `strict`, and the grader checks the helper type,
+    the `return this`, the mixin and the two printed lines.
   tasks:
     - id: p-tpm-pipeline
       title: A fluent, mixed-in pipeline
       goal: |
-        Work in `~/lab/exam-this`. Write `pipeline.ts` with:
+        Work in `~/lab/exam-this`. Write `pipeline.ts` with five parts:
 
-        - the helper `type Constructor<T = {}> = new (...args: any[]) => T`,
-        - a base class `Pipeline` with `protected steps: string[] = []`, a
-          method `add(step: string): this` that pushes `step` and returns
-          `this`, and a `run(): string` that returns `steps.join(" -> ")`,
-        - a mixin `Named` (unconstrained) that adds a field `name = "pipeline"`
-          and a method `label(): string` returning `this.name + ": "`,
-        - a mixed class `const NamedPipeline = Named(Pipeline)`.
-
-        Then make a `NamedPipeline`, set its `name` to `"etl"`, chain
-        `.add("extract").add("transform").add("load")`, and print
-        `label() + run()` on one line, then whether the instance
-        `instanceof Pipeline` on the next:
+        - The helper `type Constructor<T = {}> = new (...args: any[]) => T`.
+        - A base class `Pipeline` with a field `protected steps: string[] = []`,
+          a method `add(step: string): this` that pushes `step` and returns
+          `this`, and a method `run(): string` that returns
+          `this.steps.join(" -> ")`.
+        - An unconstrained mixin `Named` that adds a field `name = "pipeline"`
+          and a method `label(): string` that returns `this.name + ": "`.
+        - A mixed class, `const NamedPipeline = Named(Pipeline)`.
+        - A `NamedPipeline` instance `p` with its `name` set to `"etl"`, the
+          chain `p.add("extract").add("transform").add("load")` stored in
+          `result`, and two `console.log` calls:
 
         ```
         console.log(p.label() + result.run())
         console.log(p instanceof Pipeline)
         ```
 
-        The file must type-check under `--strict`, and the output run with
-        `tsx` must be exactly:
+        `pipeline.ts` must type-check under `strict`. The check looks for
+        `new (...args`, `return this` and `extends Base`, and the output of
+        `tsx pipeline.ts` must be exactly:
 
         ```
         etl: extract -> transform -> load
@@ -287,14 +287,14 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-this
       hints:
-        - 'The `add` method must be typed `: this` and `return this` so the chain keeps the mixed type.'
-        - 'A mixin is `function Named<TBase extends Constructor>(Base: TBase) { return class extends Base { name = "pipeline"; label() { return this.name + ": " } } }`.'
-        - 'Chaining `.add(...)` returns the same object, so `result` is the `p` you set `name` on; `p instanceof Pipeline` is `true` because the mixin extends `Pipeline`.'
+        - 'The `add` method must be typed `: this` and `return this`, so that the chain keeps the mixed type.'
+        - 'The mixin is `function Named<TBase extends Constructor>(Base: TBase) { return class extends Base { name = "pipeline"; label() { return this.name + ": " } } }`.'
+        - 'Chaining `.add(...)` returns the same object, so `result` is the `p` whose `name` you set. `p instanceof Pipeline` is `true` because the mixin extends `Pipeline`.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-this && tsc --noEmit --strict pipeline.ts && echo clean
           expect: clean
-        - name: It uses a Constructor helper, a this-returning method, and a mixin
+        - name: It uses a Constructor helper, a method that returns this and a mixin
           run: cd /home/learner/lab/exam-this && grep -qE 'new \(\.\.\.args' pipeline.ts && grep -qE 'return this' pipeline.ts && grep -qE 'extends Base' pipeline.ts && echo ok
           expect: ok
         - name: Running it prints the fluent result and the prototype link

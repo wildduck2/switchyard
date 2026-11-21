@@ -1,20 +1,20 @@
 ---
 id: dual-browser-and-node
 title: "Code that runs in both"
-summary: "A lot of TypeScript has to run in two places (the browser and Node) and the two differ: the browser has `window` and `document`, Node has `process`, and the type for each comes from a different place (the DOM library for `window`, `@types/node` for `process`). This lesson writes a runtime check that works in both, shows that `window`-and-`process` code type-checks only when both the DOM lib and the Node types are in scope, and uses web-standard globals like `fetch` and `TextDecoder` that now exist in both runtimes so a single typed function runs everywhere."
+summary: "A lot of TypeScript has to run in two places, the browser and Node, and the two differ. The browser has `window` and `document`, Node has `process`, and the types for each come from a different place. `window` comes from the DOM library, and `process` comes from `@types/node`. This lesson writes a runtime check that works in both and shows that code using `window` and `process` type-checks only when both the DOM lib and the Node types are in scope. It then uses web-standard globals such as `fetch` and `TextDecoder`, which exist in both runtimes, so that a single typed function runs everywhere."
 minutes: 25
 objectives:
   - "Detect the current runtime by feature-checking globals"
   - "Explain that `window` comes from the DOM lib and `process` from `@types/node`"
   - "See the `TS2591` error when Node globals are used without the Node types"
-  - "Guard a possibly-absent global with `typeof` and optional chaining"
-  - "Prefer web-standard globals like `fetch` and `TextDecoder` for code that runs everywhere"
+  - "Guard a global that may be missing with `typeof` and optional chaining"
+  - "Prefer web-standard globals such as `fetch` and `TextDecoder` for code that runs everywhere"
 sources:
   - title: "Node.js: process.versions"
     url: https://nodejs.org/api/process.html#processversions
   - title: "MDN: globalThis"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/globalThis
-  - title: "TypeScript: the lib compiler option"
+  - title: "TSConfig Reference: lib"
     url: https://www.typescriptlang.org/tsconfig/#lib
 resources:
   - title: "MDN: fetch()"
@@ -29,7 +29,7 @@ resources:
 
 ## Two runtimes, different globals
 
-The same TypeScript file might be bundled into a web page and also run under Node: a validation function, a date formatter, a shared data model. The two runtimes do not offer the same globals. The browser has `window` and `document`; Node has `process` and `Buffer`. Code that wants to work in both asks, at runtime, where it is:
+The same TypeScript file might be bundled into a web page and also run under Node. A validation function, a date formatter and a shared data model are common examples. The two runtimes do not offer the same globals. The browser has `window` and `document`, and Node has `process` and `Buffer`. Code that wants to work in both asks at runtime where it is:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-node/dual
@@ -38,6 +38,8 @@ $ cd ~/lab/typing-node/dual
 
 $ npm install --save-dev @types/node
 ```
+
+As in the earlier lessons, npm installs `@types/node` into `~/lab`, or reports that it is `up to date` when an earlier lesson already installed it.
 
 ```console runnable
 $ cat > where.ts <<'EOF'
@@ -56,11 +58,11 @@ runtime: node
 has fetch: function
 ```
 
-Run under Node, there is no `window`, but `process.versions.node` is set, so the function returns `"node"`. The checks are deliberately `typeof x !== "undefined"` rather than just `if (window)`. Reading an undeclared global throws a `ReferenceError`, but `typeof` on a missing name is safe and returns `"undefined"`. The second line shows `fetch` is a `function` here: it is now a global in Node too, not just the browser.
+Under Node, there is no `window`, but `process.versions.node` is set, so the function returns `"node"`. The checks use `typeof x !== "undefined"` on purpose, rather than `if (window)`. Reading an undeclared global throws a `ReferenceError`, but `typeof` on a missing name is safe and returns `"undefined"`. The second line shows that `fetch` is a `function` here, because it is a global in Node as well as in the browser.
 
-## Each global's type has a home
+## The types for each global have a home
 
-Here is the part that trips people up. That function references `window` *and* `process` in the same file. For it to type-check, the compiler needs the types for both, and they live in different places. `window` and `document` come from the built-in **DOM library**, which the default `lib` setting includes. `process` comes from **`@types/node`**, and only when `node` is in the `types` list, exactly as the Node types lesson showed. Leave the Node types out and the compiler cannot find `process`:
+This part trips people up. That function references `window` and `process` in the same file. For it to type-check, the compiler needs the types for both, and they live in different places. `window` and `document` come from the built-in DOM library, which the default `lib` setting includes. `process` comes from `@types/node`, and only when `node` is in the `types` list, as the first lesson of this module showed. Leave the Node types out, and the compiler cannot find `process`:
 
 ```console runnable
 $ tsc --noEmit where.ts
@@ -68,30 +70,30 @@ where.ts(3,14): error TS2591: Cannot find name 'process'. Do you need to install
 where.ts(3,41): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
 ```
 
-`window` and `document` raised no error (the DOM lib is in scope by default) but `process` is `TS2591`, twice, because nothing pulled in the Node types. Add them and it compiles:
+Both errors are on line 3. Column 14 is the `process` after `typeof`, and column 41 is the `process` in `process.versions`. `window` and `document` raised no error, because the DOM lib is in scope by default. `process` is `TS2591` twice, because nothing pulled in the Node types. The message even tells you which package to install. Add the Node types, and it compiles:
 
 ```console runnable
 $ tsc --noEmit --types node where.ts && echo "type-checks"
 type-checks
 ```
 
-So an isomorphic file needs both type sources in scope: the DOM lib for the browser globals and `@types/node` for the Node ones. In a real project you set this once in `tsconfig.json` with `"lib": ["ES2023", "DOM"]` and `"types": ["node"]`, instead of passing flags each time.
+`tsc` prints `type-checks` only when it reports no errors. So a file that runs in both places needs both type sources in scope, the DOM lib for the browser globals and `@types/node` for the Node ones. In a real project, you set this once in `tsconfig.json` with `"lib": ["ES2023", "DOM"]` and `"types": ["node"]`, instead of passing flags each time.
 
 ```quiz
 id: dbn-type-homes
 question: "A file references both `window` and `process`. Where do their types come from?"
 options:
-  - text: "`window` from the built-in DOM library (in the default `lib`), `process` from `@types/node` (only when `node` is in `types`)"
+  - text: "From two places, because `window` is in the default DOM lib and `process` needs `node` in `types`"
     correct: true
-  - "Both from `@types/node`"
-  - "Both are built into every tsconfig with no setup"
-  - "`window` from `@types/node`, `process` from the DOM library"
-explain: "Browser globals like `window` and `document` are declared in the DOM library, part of the default `lib`. Node globals like `process` and `Buffer` come from `@types/node`, and TypeScript 7 includes them only when `node` is listed in the `types` field."
+  - "From `@types/node` alone, because it declares the browser globals too"
+  - "From nowhere extra, because every tsconfig has both with no setup"
+  - "From swapped places, because `window` is in `@types/node` and `process` is in the DOM lib"
+explain: "Browser globals such as `window` and `document` are declared in the DOM library, which is part of the default `lib`. Node globals such as `process` and `Buffer` come from `@types/node`, and TypeScript 7 includes them only when `node` is listed in the `types` field."
 ```
 
 ## Prefer the globals both runtimes share
 
-Rather than branch on the runtime everywhere, lean on the globals that are now standard in both. `fetch` is one. `TextDecoder`, which turns bytes into text, is another, and unlike Node's `Buffer` it exists in the browser too, so a function built on it runs in either place unchanged:
+Rather than branch on the runtime everywhere, lean on the globals that are standard in both. `fetch` is one. `TextDecoder`, which turns bytes into text, is another. Unlike the `Buffer` of Node, it exists in the browser too, so a function built on it runs in either place unchanged:
 
 ```console runnable
 $ cat > decode.ts <<'EOF'
@@ -106,25 +108,25 @@ decoded: TS
 has TextDecoder: function
 ```
 
-The bytes `84` and `83` decode to `TS`, and `TextDecoder` is a `function` under Node. The same code would decode the same bytes in a browser. `TextDecoder`, `TextEncoder`, `fetch`, `URL`, `structuredClone` and `AbortController` are all web-standard globals that modern Node provides, and they are typed by the DOM lib, so one typed function covers both runtimes. Reach for a runtime check only for the genuinely platform-specific parts, like reading a file (`process`/`fs` in Node) or touching the page (`document` in the browser).
+The bytes `84` and `83` decode to `TS`, and `TextDecoder` is a `function` under Node. The same code would decode the same bytes in a browser. `TextDecoder`, `TextEncoder`, `fetch`, `URL`, `structuredClone` and `AbortController` are all web-standard globals that modern Node provides. The DOM lib types them, so one typed function covers both runtimes. Use a runtime check only for the parts that belong to one platform, such as reading a file with `fs` in Node or changing the page with `document` in the browser.
 
 ```quiz
 id: dbn-shared-globals
-question: "Why prefer `TextDecoder` over Node's `Buffer` for turning bytes into text in isomorphic code?"
+question: "Why prefer `TextDecoder` over the `Buffer` of Node for turning bytes into text in code that runs in both places?"
 options:
-  - text: "`TextDecoder` is a web standard available in both the browser and Node, so the same code runs in either; `Buffer` is Node-only"
+  - text: "Portability, because `TextDecoder` exists in the browser and in Node, and `Buffer` exists only in Node"
     correct: true
-  - "`Buffer` cannot decode UTF-8"
-  - "`TextDecoder` is faster in every case"
-  - "`Buffer` is not typed by `@types/node`"
-explain: "`TextDecoder` is a web-standard global present in browsers and modern Node, typed by the DOM lib. `Buffer` exists only in Node, so code that uses it will not run in a browser. For code meant for both runtimes, the shared standard global is the portable choice."
+  - "Correctness, because `Buffer` cannot decode UTF-8"
+  - "Speed, because `TextDecoder` is faster in every case"
+  - "Typing, because `@types/node` does not declare `Buffer`"
+explain: "`TextDecoder` is a web-standard global in browsers and modern Node, and the DOM lib types it. `Buffer` exists only in Node, so code that uses it will not run in a browser. For code meant for both runtimes, the shared standard global is the portable choice."
 ```
 
 ```mistakes
 - **Reading a global without a `typeof` guard.** `if (window)` throws `ReferenceError` in Node, where `window` is undeclared. Use `typeof window !== "undefined"`.
-- **Expecting `process` to type-check with only the DOM lib.** Browser globals come from the DOM lib; Node globals need `@types/node` in the `types` field. A file using both needs both in scope.
-- **Reaching for `Buffer` in code meant for the browser.** It is Node-only. Use `Uint8Array`, `TextDecoder`/`TextEncoder` and other web standards for portable code.
-- **Branching on the runtime for things both now support.** `fetch`, `URL` and `structuredClone` are globals in both. A runtime check there is dead weight; just call them.
+- **Expecting `process` to type-check with only the DOM lib.** Browser globals come from the DOM lib, and Node globals need `@types/node` in the `types` field. A file that uses both needs both in scope.
+- **Reaching for `Buffer` in code meant for the browser.** It exists only in Node. Use `Uint8Array`, `TextDecoder`, `TextEncoder` and other web standards for portable code.
+- **Branching on the runtime for things both support.** `fetch`, `URL` and `structuredClone` are globals in both. A runtime check there does nothing useful, so call them directly.
 ```
 
 ## Practice
@@ -133,13 +135,13 @@ explain: "`TextDecoder` is a web-standard global present in browsers and modern 
 id: dbn-detect
 title: Report the runtime
 goal: |
-  Work in `~/lab/typing-node/dual-practice`. Write `report.ts` with a function `runtimeName(): string` that returns `"node"` when `process.versions.node` is set and `"other"` otherwise, then prints `running on: <name>`. Under Node it must print:
+  Work in `~/lab/typing-node/dual-practice`. Write `report.ts` with a function `runtimeName(): string` that returns `"node"` when `process.versions.node` is set and `"other"` otherwise. The file prints `running on:` followed by the name.
+
+  One check runs `tsc --noEmit --types node report.ts`, which must report no errors. Another runs `node report.ts`, which must print exactly:
 
   ```
   running on: node
   ```
-
-  The file must also type-check with the Node types in scope.
 setup: |
   mkdir -p /home/learner/lab/typing-node/dual-practice
   cd /home/learner/lab/typing-node/dual-practice
@@ -173,11 +175,15 @@ solution: |
 id: dbn-portable-decode
 title: Decode bytes the portable way
 goal: |
-  Still in `~/lab/typing-node/dual-practice`, write `portable.ts` that decodes the byte array `[104, 105]` to text with `TextDecoder` (not `Buffer`, so it would work in a browser too) and prints it:
+  Work in `~/lab/typing-node/dual-practice`. Write `portable.ts` that decodes the byte array `[104, 105]` to text with `TextDecoder` and prints it. Do not use `Buffer`, so that the code would work in a browser too.
+
+  One check runs `node portable.ts`, which must print exactly:
 
   ```
   text: hi
   ```
+
+  Another looks for `TextDecoder` in `portable.ts` and makes sure that `Buffer` does not appear.
 setup: |
   mkdir -p /home/learner/lab/typing-node/dual-practice
   cd /home/learner/lab/typing-node/dual-practice

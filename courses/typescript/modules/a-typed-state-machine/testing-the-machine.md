@@ -1,14 +1,14 @@
 ---
 id: testing-the-machine
 title: "Testing the machine"
-summary: "A state machine deserves two kinds of test, and this capstone writes both against the finished document-review machine. Runtime tests in Vitest drive the interpreter and assert that legal events move it, an eventless state stays put, a guard blocks, and an action updates the context. Type-level tests use `@ts-expect-error` over the typed transition table to assert that illegal transitions do not compile (a thing no runtime test can check), and the lesson proves those type tests actually fire by making one illegal transition legal and watching `tsc` report the now-unused directive. The result is a project where `vitest run` and `tsc --noEmit` together cover behaviour and the machine's whole type-level promise."
+summary: "A state machine deserves two kinds of test, and this capstone writes both against the finished document-review machine. Tests in Vitest drive the interpreter at runtime and assert that legal events move it, that an event with no rule leaves it in place, that a guard blocks and that an action updates the context. Type-level tests put `@ts-expect-error` over calls to the typed transition table to assert that illegal transitions do not compile, which no test at runtime can check. The lesson proves that those type tests fire by making one illegal transition legal and watching `tsc` report the directive that is now unused. The result is a project in which `vitest run` and `tsc --noEmit` together cover the behavior and the whole promise that the types make."
 minutes: 28
 objectives:
-  - "Lay out a project with a tsconfig, the typed table, and the runtime interpreter"
-  - "Write Vitest tests for legal moves, no-op events, blocked guards, and actions"
-  - "Assert illegal transitions do not compile with `@ts-expect-error`"
-  - "Run `tsc --noEmit` as a type-level test alongside `vitest run`"
-  - "Prove a type test fires by making an illegal transition legal and reading TS2578"
+  - "Lay out a project with a tsconfig, the typed table and the interpreter"
+  - "Write Vitest tests for legal moves, events with no rule, blocked guards and actions"
+  - "Assert with `@ts-expect-error` that illegal transitions do not compile"
+  - "Run `tsc --noEmit` as a type-level test beside `vitest run`"
+  - "Prove that a type test fires by making an illegal transition legal and reading TS2578"
 sources:
   - title: "Vitest: Getting Started"
     url: https://vitest.dev/guide/
@@ -20,22 +20,22 @@ resources:
   - title: "Vitest: expect"
     url: https://vitest.dev/api/expect.html
     kind: reference
-    note: "The assertion methods the behaviour tests use (`toBe` for the state and context values after a transition)."
+    note: "The assertion methods that the behavior tests use, such as `toBe` for the state and the context after a transition."
   - title: "TSConfig Reference: noEmit"
     url: https://www.typescriptlang.org/tsconfig/#noEmit
     kind: reference
-    note: "Why `tsc --noEmit` is the right command for a type-level test; it checks types and reports errors without producing any JavaScript."
+    note: "Why `tsc --noEmit` is the right command for a type-level test. It checks types and reports errors without writing any JavaScript."
 ---
 
 ## Two kinds of test
 
-The machine makes two kinds of promise, so it takes two kinds of test. The first is about **behaviour**: submitting a draft moves it to review, a guard with an empty title blocks approval, the revise action bumps the count. That is ordinary runtime testing (construct a machine, send an event, assert on the result) and Vitest does it, as `[[testing]]` covers.
+The machine makes two kinds of promise, so it takes two kinds of test. The first is about behavior. Submitting a draft moves it to review, a guard blocks the approval of an empty title, and the revise action adds one to the count. That is ordinary testing at runtime, where you build a machine, send an event and assert on the result, and Vitest does it, as [[testing]] covers.
 
-The second promise is the one this whole module was built for: an **illegal transition does not compile**. No runtime test can check that, because code that fails to compile never runs. The tool that checks it is the compiler itself, and `@ts-expect-error` turns "this line must be a type error" into an assertion `tsc` enforces. A finished machine wants both: `vitest run` for behaviour, `tsc --noEmit` for the type-level invariant.
+The second promise is the one that this whole module was built for, that an illegal transition does not compile. No test at runtime can check that, because code that fails to compile never runs. The tool that checks it is the compiler itself, and `@ts-expect-error` turns the claim that a line must be a type error into an assertion that `tsc` enforces. A finished machine wants both, `vitest run` for the behavior and `tsc --noEmit` for the promise about types.
 
 ## The project
 
-We assemble the pieces from the earlier lessons into one folder: the typed transition table (for the type-level tests) and the runtime interpreter (for the behaviour tests), under a `tsconfig.json` so a bare `tsc` checks the whole project at once.
+The pieces from the earlier lessons go into one folder. The typed transition table serves the type-level tests, and the interpreter serves the behavior tests. A `tsconfig.json` lets a bare `tsc` check the whole project at once.
 
 ```console runnable
 $ mkdir -p ~/lab/state-machine/app
@@ -55,8 +55,8 @@ $ cat > tsconfig.json <<'EOF'
 EOF
 
 $ cat > graph.ts <<'EOF'
-// The legal transitions, encoded in a type: for each state, the events it
-// accepts and the state each one leads to.
+// The legal transitions, encoded in a type. For each state, the events that
+// it accepts and the state that each one leads to.
 export type Graph = {
   draft: { submit: "inReview" }
   inReview: { approve: "approved"; reject: "rejected" }
@@ -143,11 +143,17 @@ export function send(machine: Machine, event: MachineEvent): Machine {
 EOF
 ```
 
-The `tsconfig.json` is what lets `tsc --noEmit` check every file in the folder in one pass, reading `.ts` imports because of `allowImportingTsExtensions`. `graph.ts` is the type-level table and `machine.ts` the runtime interpreter, two representations of the same machine, which is exactly what makes both test strategies available.
+These commands print nothing.
 
-## Behaviour tests with Vitest
+- `tsconfig.json` lets `tsc --noEmit` check every file in the folder in one pass. `allowImportingTsExtensions` lets the files import each other with a `.ts` extension. It needs `noEmit` beside it, or `tsc` refuses the tsconfig with TS5096.
+- `graph.ts` is the table as a type, with the generic `go` that reads it, the same pattern as `send` in the lesson on encoding allowed transitions.
+- `machine.ts` is the interpreter with its guards and actions, from the lesson on guards and actions.
 
-The behaviour tests drive `send` and assert on the machine it returns. Each test names the property it checks:
+The two files are two representations of the same machine, which is exactly what makes both kinds of test possible.
+
+## Behavior tests with Vitest
+
+The behavior tests drive `send` and assert on the machine that it returns. Each test names the property that it checks.
 
 ```console runnable
 $ cat > machine.test.ts <<'EOF'
@@ -200,12 +206,14 @@ test("the happy path runs to published", () => {
 EOF
 ```
 
-Run them with Vitest's verbose reporter so each test prints by name:
+This command prints nothing. The verbose reporter of Vitest prints each test by name.
 
 ```console
 $ vitest run --reporter=verbose
+
  RUN  v4.1.12 /home/learner/lab/state-machine/app
- ✓ machine.test.ts > a legal event moves the machine 2ms
+
+ ✓ machine.test.ts > a legal event moves the machine 1ms
  ✓ machine.test.ts > an event with no rule leaves the machine unchanged 0ms
  ✓ machine.test.ts > a guard blocks a transition when its condition is false 0ms
  ✓ machine.test.ts > an action updates the context 0ms
@@ -213,22 +221,32 @@ $ vitest run --reporter=verbose
 
  Test Files  1 passed (1)
       Tests  5 passed (5)
+   Start at  20:12:35
+   Duration  90ms (transform 24ms, setup 0ms, import 29ms, tests 1ms, environment 0ms)
 ```
 
-Five green checks. Each test covers one piece of the interpreter: a legal move, the no-op for an event with no rule, a guard blocking an empty-title approval (and leaving `approvedBy` null), an action incrementing `revisions`, and the full draft-to-published path. These are the behaviours a refactor of `send` must not break. `[[testing]]` is where the Vitest patterns come from.
+Read it from the top.
+
+- `RUN  v4.1.12` names the version of Vitest, and the path after it is the folder where it looks for test files.
+- Each `✓` line is one test that passed. It names the file, then `>` and the name of the test, which is the first argument of its `test` call, and ends with the time that the test took.
+- `Test Files  1 passed (1)` counts files, and `Tests  5 passed (5)` counts tests.
+- `Start at` and `Duration` change on every run, so never assert on them.
+
+Each test covers one piece of the interpreter. They check a legal move, the no-op for an event with no rule, a guard blocking the approval of an empty title while `approvedBy` stays `null`, an action adding one to `revisions` and the full path from draft to published. These are the behaviors that a refactor of `send` must not break.
 
 ## Type-level tests with `@ts-expect-error`
 
-Behaviour tests cannot express "this transition must not compile," because an uncompilable line cannot be put in a test that runs. The assertion lives in a comment instead. `@ts-expect-error` tells the compiler the **next line is expected to have an error**: if it does, the directive is satisfied and `tsc` stays quiet; if the next line is actually fine, `tsc` reports the directive as unused. So a file of illegal transitions, each under a directive, is a test that passes exactly when every transition is still illegal:
+Behavior tests cannot express that a transition must not compile, because a line that does not compile cannot sit in a test that runs. The assertion lives in a comment instead. `@ts-expect-error` tells the compiler that the next line is expected to have an error. If it does, the directive is satisfied and `tsc` stays quiet. If the next line is fine, `tsc` reports the directive as unused. So a file of illegal transitions, each under a directive, is a test that passes exactly when every transition is still illegal.
+
+`illegal.ts` holds three illegal calls and two legal ones.
 
 ```console runnable
 $ cat > illegal.ts <<'EOF'
 import { go } from "./graph.ts"
 
-// Each line below is an ILLEGAL transition. The @ts-expect-error says "the
-// next line must not compile" — so `tsc` passes only if every one is really
-// a type error. Add the transition to Graph and the matching check here
-// starts failing, which is exactly what you want a test to do.
+// Each call below is an illegal transition, and the directive above it says
+// that the next line must not compile. tsc passes only while every one of
+// them is still a type error.
 
 // @ts-expect-error published accepts no events
 go("published", "submit")
@@ -239,65 +257,94 @@ go("draft", "publish")
 // @ts-expect-error "approve" belongs to inReview, not draft
 go("draft", "approve")
 
-// These are legal, so they must compile with no directive.
+// These calls are legal, so they compile with no directive.
 const a: "inReview" = go("draft", "submit")
 const b: "approved" = go("inReview", "approve")
-void a
-void b
 EOF
-```
 
-Now a plain type-check is the type-level test. Because the folder has a `tsconfig.json`, `tsc --noEmit` checks every file (`graph.ts`, `machine.ts`, the test file, and `illegal.ts`):
-
-```console
 $ tsc --noEmit
 ```
 
-No output: every `@ts-expect-error` found the error it expected, and the two legal calls at the bottom compiled with the exact literal types `"inReview"` and `"approved"`. The type-level test passes. In a real project you run both commands (`vitest run` and `tsc --noEmit`) and a change is good only when both are green.
+These commands print nothing. The folder has a `tsconfig.json`, so `tsc --noEmit` checks every file in it, `graph.ts`, `machine.ts`, the test file and `illegal.ts`. Every `@ts-expect-error` found the error that it expected, and the two legal calls at the bottom compiled with the exact literal types `"inReview"` and `"approved"`. The type-level test passes. In a real project you run both `vitest run` and `tsc --noEmit`, and a change is good only when both pass.
 
 ## Proving the type test fires
 
-A test you have never seen fail is not yet a test. The way to trust `illegal.ts` is to make one of its illegal transitions *legal* and watch the check break. Suppose you add `publish` to the `draft` state (in both the `Graph` type and the `graph` value) so that `go("draft", "publish")` now compiles. The directive above it has nothing left to catch:
+A test that you have never seen fail is not yet a test. The way to trust `illegal.ts` is to make one of its illegal transitions legal and watch the check break. The commands below save `graph.ts`, write a version that adds `publish` to the `draft` state in both the `Graph` type and the `graph` value, run the check and then put the original back.
 
-```console
+```console runnable
+$ cp graph.ts graph.ts.bak
+
+$ cat > graph.ts <<'EOF'
+// The legal transitions, encoded in a type. For each state, the events that
+// it accepts and the state that each one leads to.
+export type Graph = {
+  draft: { submit: "inReview"; publish: "published" }
+  inReview: { approve: "approved"; reject: "rejected" }
+  approved: { publish: "published" }
+  rejected: { revise: "draft" }
+  published: {}
+}
+
+export const graph: Graph = {
+  draft: { submit: "inReview", publish: "published" },
+  inReview: { approve: "approved", reject: "rejected" },
+  approved: { publish: "published" },
+  rejected: { revise: "draft" },
+  published: {},
+}
+
+export function go<S extends keyof Graph, E extends keyof Graph[S]>(
+  state: S,
+  event: E,
+): Graph[S][E] {
+  return graph[state][event]
+}
+EOF
+
 $ tsc --noEmit
-illegal.ts(11,1): error TS2578: Unused '@ts-expect-error' directive.
+illegal.ts(10,1): error TS2578: Unused '@ts-expect-error' directive.
+
+$ mv graph.ts.bak graph.ts
+
+$ tsc --noEmit
 ```
 
-**TS2578** points at line 11, the `// @ts-expect-error draft has no "publish" event` directive, and says it is unused. The transition it was guarding became legal, so the type-level test failed, loudly and at the exact line. That is the whole value of `@ts-expect-error` over a plain comment: a comment that says "this should not compile" is a wish, while the directive is checked on every build. Undo the change and `tsc --noEmit` is silent again.
+With `publish` in the table, `go("draft", "publish")` compiles, so the directive above it has nothing left to catch. TS2578 points at line 10, column 1, the directive `// @ts-expect-error draft has no "publish" event`, and says that it is unused. The transition that it guarded became legal, so the type-level test failed, loudly and at the exact line. `mv` puts the original `graph.ts` back, and the last `tsc --noEmit` prints nothing again.
+
+That is the whole value of `@ts-expect-error` over a plain comment. A comment that says a line should not compile is a wish, while the directive is checked on every build.
 
 ```quiz
 id: tm-two-commands
 question: "Why does a finished state machine need both `vitest run` and `tsc --noEmit` in its test suite?"
 options:
-  - text: "`vitest run` checks runtime behaviour (that events move the machine and guards and actions work), while `tsc --noEmit` checks the type-level invariant that illegal transitions do not compile, which no runtime test can verify"
+  - text: "Each covers a different promise, because `vitest run` checks the behavior at runtime, that events move the machine and that guards and actions work, while `tsc --noEmit` checks that illegal transitions do not compile, which no test at runtime can verify"
     correct: true
-  - "They are the same check run twice for redundancy"
-  - "`vitest run` cannot import `.ts` files, so `tsc` is needed to compile first"
-  - "`tsc --noEmit` runs the tests faster than Vitest"
-explain: "The two commands cover different promises. Vitest exercises the code that runs; `tsc --noEmit` exercises the types, including the `@ts-expect-error` assertions that illegal transitions are rejected. Code that fails to compile never runs, so only the compiler can test the type-level guarantee."
+  - "They are the same check run twice, because redundancy catches flaky tests"
+  - "`vitest run` cannot import `.ts` files, because it needs `tsc` to compile them first"
+  - "`tsc --noEmit` runs the tests faster, because it skips Vitest"
+explain: "The two commands cover different promises. Vitest exercises the code that runs. `tsc --noEmit` exercises the types, including the `@ts-expect-error` assertions that illegal transitions are rejected. Code that fails to compile never runs, so only the compiler can test that guarantee."
 ```
 
 ```quiz
 id: tm-ts2578
-question: "An `@ts-expect-error` sits above a transition that used to be illegal. You change the machine so that transition is now legal. What happens on the next `tsc --noEmit`?"
+question: "An `@ts-expect-error` sits above a transition that used to be illegal. You change the machine, so that transition is now legal. What happens on the next `tsc --noEmit`?"
 options:
-  - text: "`tsc` reports TS2578 'Unused @ts-expect-error directive' at the directive's line, because the line below it no longer has an error for the directive to catch, so the type-level test fails"
+  - text: "`tsc` reports TS2578, `Unused '@ts-expect-error' directive`, on the line of the directive, because the line below it no longer has an error to catch, so the type-level test fails"
     correct: true
-  - "Nothing: the directive silently allows the now-legal line"
-  - "`tsc` deletes the directive automatically"
-  - "The behaviour tests fail instead"
-explain: "`@ts-expect-error` requires the next line to be an error. When that line becomes valid, the directive has nothing to suppress and `tsc` flags it as unused (TS2578). That is what makes the directive a real test: it fails when the illegal transition it guards becomes legal."
+  - "Nothing happens, because the directive silently allows the line that is now legal"
+  - "`tsc` deletes the directive, because an unused directive is cleaned up automatically"
+  - "The behavior tests fail instead, because Vitest reads the directives"
+explain: "`@ts-expect-error` requires the next line to be an error. When that line becomes valid, the directive has nothing to suppress, and `tsc` flags it as unused with TS2578. That is what makes the directive a real test, because it fails when the illegal transition that it guards becomes legal."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Relying only on runtime tests.** They cannot check that an illegal transition fails to compile: the code would not build. Add `tsc --noEmit` over a file of `@ts-expect-error` assertions and run it in CI next to the unit tests.
-- **Using `@ts-ignore` instead of `@ts-expect-error`.** `@ts-ignore` suppresses an error if there is one and says nothing if there is not, so it never fails. `@ts-expect-error` fails when the expected error disappears: it is the one that works as a test.
-- **Putting the directive on the wrong line.** `@ts-expect-error` applies to the single line immediately below it. A blank line or a comment in between moves it off the target, and the directive reports as unused. Keep it directly above the line it guards.
-- **Writing the illegal call so it has a different error than intended.** A typo can make a line fail for an unrelated reason, so the directive passes while testing nothing. Keep each illegal line minimal (a single clearly-illegal transition) and add a legal call nearby to confirm the legal case still compiles.
-- **Forgetting to run the type-check at all.** `vitest run` passing feels like done, but it leaves the type-level invariant unchecked. The machine is only fully tested when `tsc --noEmit` is green too.
+- **Relying only on tests at runtime.** They cannot check that an illegal transition fails to compile, because that code would not build. Add `tsc --noEmit` over a file of `@ts-expect-error` assertions, and run it in CI next to the unit tests.
+- **Using `@ts-ignore` instead of `@ts-expect-error`.** `@ts-ignore` suppresses an error when there is one and says nothing when there is not, so it never fails. `@ts-expect-error` fails when the expected error disappears, so it is the one that works as a test.
+- **Putting code between the directive and its target.** `@ts-expect-error` skips blank lines and comment lines, and applies to the next line of code. Put any other statement in between, and the directive lands on that statement instead. `tsc` then reports TS2578 for the directive and the real error on the illegal line. Keep the directive directly above the line that it guards.
+- **Writing an illegal call that fails for a different reason than intended.** A typo can make a line fail for an unrelated reason, so the directive passes while testing nothing. Keep each illegal line to one clearly illegal transition, and add a legal call nearby to confirm that the legal case still compiles.
+- **Forgetting to run the type-check at all.** A passing `vitest run` feels like done, but it leaves the promise about types unchecked. The machine is fully tested only when `tsc --noEmit` passes too.
 ```
 
 ## Practice
@@ -306,25 +353,33 @@ explain: "`@ts-expect-error` requires the next line to be an error. When that li
 id: tm-lamp-both
 title: Test a lamp with runtime and type-level tests
 goal: |
-  Work in `~/lab/state-machine/app-lamp`. Build and test a two-state lamp with
-  both kinds of test.
+  Work in `~/lab/state-machine/app-lamp`. Build a lamp with two states, and
+  test it with both kinds of test.
 
-  - `tsconfig.json` with `strict`, `module: "nodenext"`, `target: "esnext"`,
-    `allowImportingTsExtensions: true`, and `noEmit: true`.
-  - `lamp.ts` exporting a `Graph` type and value where `off` accepts
-    `toggle` -> `"on"` and `on` accepts `toggle` -> `"off"`, plus a generic
+  - `tsconfig.json` sets `strict`, `module: "nodenext"`,
+    `target: "esnext"`, `allowImportingTsExtensions: true` and
+    `noEmit: true`.
+  - `lamp.ts` exports a `Graph` type and a value of it, in which `off`
+    accepts `toggle`, leading to `"on"`, and `on` accepts `toggle`, leading
+    to `"off"`. It also exports a generic
     `go<S extends keyof Graph, E extends keyof Graph[S]>(state, event): Graph[S][E]`.
-  - `lamp.test.ts`, a Vitest file with two tests: `go("off", "toggle")` is
-    `"on"`, and `go("on", "toggle")` is `"off"`.
-  - `illegal.ts`: import `go`, then put `// @ts-expect-error` above a line
-    `go("off", "flip")` (there is no `flip` event), asserting it does not
-    compile.
+  - `lamp.test.ts` is a Vitest file with two tests, that
+    `go("off", "toggle")` is `"on"` and that `go("on", "toggle")` is
+    `"off"`.
+  - `illegal.ts` imports `go` and puts `// @ts-expect-error` above the line
+    `go("off", "flip")`. That asserts that the call does not compile,
+    because there is no `flip` event.
+
+  The first check runs `vitest run` and prints `pass` when the output
+  contains `2 passed`. The second runs `tsc --noEmit` in the folder and
+  prints `clean` when the output has no `error TS` line. The third checks
+  that `illegal.ts` contains `@ts-expect-error`.
 setup: |
   mkdir -p /home/learner/lab/state-machine/app-lamp
 hints:
   - 'The `Graph` is `{ off: { toggle: "on" }; on: { toggle: "off" } }`, with a matching value annotated `: Graph`.'
   - 'A Vitest test reads `expect(go("off", "toggle")).toBe("on")`.'
-  - 'With a tsconfig present, run the type-level test as a bare `tsc --noEmit`, which checks every file including `illegal.ts`.'
+  - 'With a tsconfig present, run the type-level test as a bare `tsc --noEmit`, which checks every file in the folder, `illegal.ts` included.'
 checks:
   - name: The runtime tests pass under Vitest
     run: 'cd /home/learner/lab/state-machine/app-lamp && NO_COLOR=1 vitest run 2>&1 | grep -q "2 passed" && echo pass || echo fail'

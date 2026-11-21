@@ -1,7 +1,7 @@
 ---
 id: call-apply-and-bind
 title: call, apply and bind
-summary: "Every function carries three methods for controlling `this` and its arguments by hand. `call` invokes the function with a `this` you name and the arguments listed one by one; `apply` is the same but takes the arguments as an array; and `bind` returns a *new* function with `this` locked in, to call later. This lesson runs all three against a function with a typed `this` parameter (so the compiler checks that the `this` you supply actually fits) and shows the one place `apply` still earns its keep against the spread operator that has mostly replaced it."
+summary: "Every function has three methods for setting `this` and its arguments by hand. `call` runs the function with a `this` you choose and the arguments listed one by one. `apply` does the same but takes the arguments as an array. `bind` returns a new function with `this` fixed, to call later. This lesson runs all three on a function with a typed `this` parameter, so the compiler checks that the `this` you pass fits. It also compares `apply` with the spread syntax that has mostly replaced it, and shows where it still reads well."
 minutes: 20
 objectives:
   - "Invoke a function with an explicit `this` and listed arguments using `.call`"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Declaring this in a Function"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#declaring-this-in-a-function
     kind: docs
-    note: "The `this` parameter from the previous lesson is what makes `call`, `apply` and `bind` type-checked here, the compiler matches the `this` you pass against it."
+    note: "The `this` parameter from the previous lesson is what lets the compiler check `call`, `apply` and `bind` here. It matches the `this` you pass against it."
   - title: "MDN: Spread syntax"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax
     kind: reference
-    note: "The `...arr` that spreads an array into separate arguments, and the modern replacement for most uses of `.apply`."
+    note: "The `...arr` syntax that spreads an array into separate arguments. It replaces most uses of `.apply`."
 ---
 
 ## Three ways to set this
 
-A `this` parameter declares what `this` should be; `call`, `apply` and `bind` are how you actually set it. Every function has all three. `call` takes the `this` value first, then the arguments listed individually. `apply` takes the `this` value first, then the arguments as a single array. `bind` takes the `this` value and returns a brand-new function with that `this` baked in, which you call later:
+A `this` parameter declares what `this` should be, and `call`, `apply` and `bind` are how you set it. Every function has all three. `call` takes the `this` value first, then the arguments one by one. `apply` takes the `this` value first, then the arguments as a single array. `bind` takes the `this` value and returns a new function with that `this` fixed, which you call later:
 
 ```console runnable
 $ mkdir -p ~/lab/functions/cab
@@ -53,23 +53,23 @@ Hi, Ada
 Hey, Ada
 ```
 
-All three set `this` to `user`, so `this.name` is `"Ada"` every time. The difference is purely in how you hand over the pieces. `greet.call(user, "Hello")` passes the greeting directly. `greet.apply(user, ["Hi"])` passes it inside an array, handy when you already *have* an array. `greet.bind(user)` sets `this` and hands back a new function `hey` that remembers it, so `hey("Hey")` supplies only the greeting. Because `greet` declared `this: { name: string }`, the compiler checked that `user` fits that shape on every one of these calls: pass an object without a `name` and it would be an error.
+All three set `this` to `user`, so `this.name` is `"Ada"` every time. They differ only in how you pass the arguments. `greet.call(user, "Hello")` passes the greeting directly. `greet.apply(user, ["Hi"])` passes it inside an array, which is handy when you already have one. `greet.bind(user)` sets `this` and returns a new function, `hey`, that remembers it, so `hey("Hey")` supplies only the greeting. Because `greet` declared `this: { name: string }`, the compiler checks that `user` fits that shape on each of these calls. Pass an object without a `name` and it is an error.
 
 ```quiz
 id: cab-three-methods
 question: "What is the difference between `fn.call` and `fn.bind`?"
 options:
-  - text: "`call` invokes the function now with the given `this`; `bind` returns a new function with `this` locked in, to invoke later"
+  - text: "`call` runs the function now, while `bind` returns a new function with `this` fixed, to run later"
     correct: true
-  - "They are identical"
-  - "`call` takes an array of arguments; `bind` takes them individually"
-  - "`bind` invokes immediately; `call` returns a new function"
-explain: "`call` (and `apply`) invoke the function immediately. `bind` does not invoke it. It produces a new function with `this` (and optionally some leading arguments) fixed, which you store and call whenever you want. `apply` is the array-argument sibling of `call`."
+  - "They are identical: `bind` is the older name for `call`"
+  - "`call` takes an array of arguments, while `bind` takes them one by one"
+  - "`bind` runs the function now, while `call` returns a new function to run later"
+explain: "`call` and `apply` run the function immediately. `bind` does not run it. It returns a new function with `this` fixed, and optionally some leading arguments too, which you can store and call later. `apply` is the same as `call` except that it takes the arguments as an array."
 ```
 
 ## apply versus spread
 
-`apply`'s array form once had a unique use: spreading an array of values into a function that expects separate arguments. The classic example is `Math.max`, which takes any number of numbers but not an array. Modern code does this with the **spread** operator `...` instead, and the two give the same result:
+`apply` once had a use nothing else covered: passing an array of values to a function that expects separate arguments. The usual example is `Math.max`, which takes any number of numbers but not an array. Modern code does this with the spread syntax `...` instead, and the two give the same result:
 
 ```console runnable
 $ cat > maxapply.ts <<'EOF'
@@ -83,13 +83,13 @@ $ node maxapply.ts
 9
 ```
 
-`Math.max.apply(null, nums)` spreads the array through `apply` (`null` for `this`, since `Math.max` does not use it) and `Math.max(...nums)` spreads it with `...`. Both find `9`. The spread form is clearer and does not require a throwaway `this`, so it is the one to write. `apply` still wins in the rare case where you must forward *both* an unknown `this` and an unknown argument array together (passing a call straight through to another function), but for spreading a known array, use `...`. The deeper story of `this` across methods, prototypes and mixins is the subject of [[this-prototypes-and-mixins]].
+`Math.max.apply(null, nums)` spreads the array through `apply`, with `null` for `this` because `Math.max` does not use it. `Math.max(...nums)` spreads it with `...`. Both find `9`. The spread form is clearer and needs no placeholder `this`, so it is the one to write. `apply` still reads well in a wrapper that forwards both its `this` and its arguments to another function, as in `fn.apply(this, args)`, although `fn.call(this, ...args)` does the same. For spreading a known array, use `...`. [[this-prototypes-and-mixins]] covers `this` across methods, prototypes and mixins in depth.
 
 ```mistakes
-- **Confusing `call` and `apply`.** `call` takes arguments one by one; `apply` takes them in an array. `fn.call(obj, 1, 2)` equals `fn.apply(obj, [1, 2])`.
-- **Expecting `bind` to call the function.** `bind` only returns a new function. You still have to call the result. `const g = f.bind(obj)` then `g()`.
-- **Reaching for `apply` to spread an array.** Use `Math.max(...nums)`, not `Math.max.apply(null, nums)`. Spread is clearer and needs no dummy `this`.
-- **Passing a `this` that does not fit.** With a typed `this` parameter, `fn.call(wrongObj, ...)` is a compile error when `wrongObj` lacks the required shape. That check is the whole point of declaring `this`.
+- **Confusing `call` and `apply`.** `call` takes arguments one by one, and `apply` takes them in an array. `fn.call(obj, 1, 2)` does the same as `fn.apply(obj, [1, 2])`.
+- **Expecting `bind` to call the function.** `bind` only returns a new function. You still have to call the result, as in `const g = f.bind(obj)` followed by `g()`.
+- **Using `apply` to spread an array.** Write `Math.max(...nums)`, not `Math.max.apply(null, nums)`. Spread is clearer and needs no placeholder `this`.
+- **Passing a `this` that does not fit.** With a typed `this` parameter, `fn.call(wrongObj, ...)` is a compile error when `wrongObj` lacks the required shape. That check is why you declare `this` at all.
 ```
 
 ## Practice

@@ -1,17 +1,17 @@
 ---
 id: symbols-as-keys
 title: "Symbols as keys"
-summary: "A symbol can be an object's property key, and because every symbol is unique it is a key that cannot collide with any other, ideal for attaching metadata to an object you do not own without risking a clash with its real properties or another library's. This lesson stores a value under a symbol key, shows that symbol keys are skipped by `Object.keys`, `for...in` and `JSON.stringify`, retrieves them with `Object.getOwnPropertySymbols`, and uses two independent symbol keys to prove they never collide."
+summary: "A symbol can be a property key, and because every symbol is unique, it is a key that cannot collide with any other. That makes it a good way to attach extra data to an object you do not own, with no risk of a clash with the object's own properties or with another library's keys. This lesson stores a value under a symbol key and shows that `Object.keys`, `for...in` and `JSON.stringify` all skip symbol keys. It lists them with `Object.getOwnPropertySymbols`, and shows that two separate symbol keys never collide."
 minutes: 24
 objectives:
   - "Use a symbol as a computed property key with `[sym]` syntax"
   - "Read and write a value stored under a symbol key"
   - "Explain why symbol keys are skipped by `Object.keys`, `for...in` and `JSON.stringify`"
   - "Retrieve symbol keys with `Object.getOwnPropertySymbols`"
-  - "See that two independent symbol keys never collide"
+  - "See that two separate symbol keys never collide"
 sources:
-  - title: "MDN: Symbol (Using symbols as object properties)"
-    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol#using_symbols_as_keys_in_weakmaps
+  - title: "MDN: Symbol (Finding Symbol Properties on Objects)"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol#finding_symbol_properties_on_objects
   - title: "MDN: Object.getOwnPropertySymbols()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertySymbols
   - title: "MDN: Enumerability and ownership of properties"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: Object.keys()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/keys
     kind: docs
-    note: "Returns an array of a target's own string-keyed enumerable property names, and never its symbol keys. This is the behaviour that makes a symbol key invisible to ordinary iteration, which this lesson relies on."
+    note: "Returns an array of the own enumerable string-keyed property names of an object, and never its symbol keys. This lesson relies on that behavior to keep a symbol key out of ordinary iteration."
   - title: "MDN: JSON.stringify()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify
     kind: reference
-    note: "Serializes string-keyed properties only; symbol keys are dropped entirely. The reason symbol-keyed metadata survives in memory but never leaks into a serialized payload."
+    note: "The reference for converting a value to JSON. Its description says that all symbol-keyed properties are ignored, even when you pass a `replacer`, which is why data under a symbol key stays on the object but never appears in the JSON output."
 ---
 
 ## A key that cannot clash
 
-The last lesson made symbols. Their first real job is as **property keys**. Any symbol can be a key on an object, written with computed-key brackets, `[sym]`. Because the symbol is unique, the key it creates is unique too: no string property, and no other symbol, can ever be the same key. That makes a symbol the safe way to hang a value on an object without fear of overwriting something:
+The creating-symbols lesson made symbols. Their first use is as property keys. Any symbol can be a key on an object, written in the brackets of a computed key, `[sym]`. Because the symbol is unique, the key it creates is unique too, so no string property and no other symbol can ever be the same key. That makes a symbol a safe way to put a value on an object without the risk of overwriting something:
 
 ```console runnable
 $ mkdir -p ~/lab/symbols-and-well-known-symbols/keys
@@ -57,25 +57,27 @@ $ node keys.ts
 enumerated: name
 ```
 
-Read those five lines against the object `{ name: "Ada", [id]: 42 }`. Reading the symbol key back with `user[id]` gives `42`: storing and retrieving works exactly like a string key. After that, the symbol key goes quiet. `Object.keys(user)` is `[ 'name' ]`. The symbol key is not listed. `JSON.stringify(user)` is `{"name":"Ada"}`. The symbol key is dropped from the serialized output entirely. The `for...in` loop prints only `name`. Yet `Object.getOwnPropertySymbols(user).length` is `1`, proving the symbol key is really there: it is just invisible to every *string*-based way of walking an object.
+Read those five lines against the object `{ name: "Ada", [id]: 42 }`. Reading the symbol key back with `user[id]` gives `42`, so storing and reading a value works the same as with a string key. After that, the symbol key stays out of sight. `Object.keys(user)` is `[ 'name' ]`, with no symbol key listed. `JSON.stringify(user)` is `{"name":"Ada"}`, with the symbol key left out of the JSON. The `for...in` loop prints only `name`. Yet `Object.getOwnPropertySymbols(user).length` is `1`, which shows that the symbol key is there. It is hidden from every way of walking an object that works with string keys.
 
-This invisibility is the feature. A symbol key is present when you ask for it by symbol, and absent from the ordinary iteration, enumeration and serialization that the rest of your program (and `JSON`) uses. Metadata you attach this way does not leak.
+The type annotation `{ name: string; [id]: number }` uses the same brackets. Because `id` is a `const`, TypeScript can use it as a property name in a type, which the unique-symbol-types lesson explains.
+
+Being hidden is the useful part. A symbol key is there when you ask for it by symbol, and absent from the ordinary listing, looping and JSON output that the rest of your program uses. Data you attach this way stays out of all of them.
 
 ```quiz
 id: sak-invisible
 question: "Which of these includes a symbol-keyed property?"
 options:
-  - text: "`Object.getOwnPropertySymbols(obj)`"
+  - text: "`Object.getOwnPropertySymbols(obj)`, because it lists only the symbol keys of an object"
     correct: true
-  - "`Object.keys(obj)`"
-  - "`JSON.stringify(obj)`"
-  - "A `for...in` loop over `obj`"
-explain: "`Object.keys`, `for...in` and `JSON.stringify` all walk only string-keyed enumerable properties, so a symbol key is skipped by every one of them. The dedicated `Object.getOwnPropertySymbols` is the way to list an object's symbol keys."
+  - "`Object.keys(obj)`, because it lists every own key"
+  - "`JSON.stringify(obj)`, because it writes out every property"
+  - "A `for...in` loop over `obj`, because it visits every enumerable key"
+explain: "`Object.keys`, `for...in` and `JSON.stringify` all walk only string-keyed properties, so each of them skips a symbol key. `Object.getOwnPropertySymbols` is the method made for listing the symbol keys of an object."
 ```
 
 ## Two symbols never collide
 
-The reason to reach for a symbol key instead of a string is collision safety. Imagine two unrelated pieces of code (a cache layer and an auth layer) each wanting to tag the same object. If both used a string key like `"meta"`, the second would clobber the first. With a symbol each, both tags coexist, because the two symbols are different keys even if their descriptions match:
+The reason to use a symbol key instead of a string is that it cannot collide. Imagine two unrelated pieces of code, a cache layer and an auth layer, that each want to tag the same object. If both used a string key such as `"meta"`, the second would overwrite the first. With a symbol each, both tags live side by side, because two symbols are different keys even when their descriptions match:
 
 ```console runnable
 $ cat > nocollide.ts <<'EOF'
@@ -97,25 +99,25 @@ admin
 [ 'cache', 'auth' ]
 ```
 
-Both tags survive: `record[cacheKey]` is `"hit"` and `record[authKey]` is `"admin"`, side by side on the same object, with the plain `id` property untouched. The final line lists both symbol keys by description, `[ 'cache', 'auth' ]`. Neither layer had to know about the other or agree on a name. This is exactly how real libraries attach private state to objects they hand back to you, and the pattern the well-known symbols (later in this module) are built on.
+Both tags survive. `record[cacheKey]` is `"hit"` and `record[authKey]` is `"admin"`, side by side on the same object, and the plain `id` property is untouched. The last line lists both symbol keys by their descriptions, `[ 'cache', 'auth' ]`. Neither layer had to know about the other or agree on a name. The `record` is typed `any` here so that the two layers can add keys freely. The well-known-symbols lesson shows the same idea in the language itself, which uses symbol keys such as `Symbol.iterator` so that its own methods never clash with yours.
 
 ```quiz
 id: sak-collision
 question: "Why can a cache layer and an auth layer both tag the same object with a symbol key without clashing?"
 options:
-  - text: "Each uses its own unique symbol, which is a distinct key even if the descriptions match"
+  - text: "Each uses its own unique symbol, because two symbols are different keys even when their descriptions match"
     correct: true
-  - "Symbol keys are stored in a separate hidden object"
-  - "The second write is silently ignored"
-  - "Symbols can only be written once per object"
-explain: "Two symbols are always distinct keys, regardless of description, so `obj[cacheKey]` and `obj[authKey]` are different slots. A string key like `\"meta\"` used by both layers would collide; unique symbols never do."
+  - "Symbol keys go into a separate hidden object, because each layer gets its own storage"
+  - "The second write is ignored, because a symbol key can be set only once"
+  - "Each object can hold only one symbol per layer, because symbols are grouped by caller"
+explain: "Two symbols are always different keys, whatever their descriptions, so `obj[cacheKey]` and `obj[authKey]` are separate properties. A string key such as `\"meta\"` used by both layers would collide, and unique symbols never do."
 ```
 
 ```mistakes
-- **Expecting symbol keys in `Object.keys` or JSON.** They are skipped by every string-based walk. Use `Object.getOwnPropertySymbols` to see them, and know they vanish from `JSON.stringify`.
-- **Reaching for a symbol key when a string key is fine.** Symbols buy collision safety and invisibility. For an object's own ordinary data, a plain string key is clearer.
-- **Assuming symbol-keyed data is truly private.** It is hidden from iteration, not secret: `Object.getOwnPropertySymbols` and `Reflect.ownKeys` still reveal it. For real privacy use a `#private` field or a `WeakMap`.
-- **Relying on symbol keys surviving serialization.** They do not. If you need the data in a JSON payload, use a string key or add a `toJSON` method.
+- **Expecting symbol keys in `Object.keys` or JSON.** Every walk over string keys skips them. Use `Object.getOwnPropertySymbols` to see them, and expect them to be missing from `JSON.stringify` output.
+- **Using a symbol key when a string key is fine.** A symbol gives you a key that cannot collide and stays out of listings. For the ordinary data of an object, a plain string key is clearer.
+- **Assuming that data under a symbol key is private.** It is hidden from listings, not secret, because `Object.getOwnPropertySymbols` and `Reflect.ownKeys` still show it. For real privacy, use a `#private` field or a `WeakMap`.
+- **Expecting symbol keys to survive `JSON.stringify`.** They do not. If you need the data in JSON, use a string key or add a `toJSON` method.
 ```
 
 ## Practice
@@ -124,9 +126,13 @@ explain: "Two symbols are always distinct keys, regardless of description, so `o
 id: sak-store
 title: Store and hide a value under a symbol key
 goal: |
-  Work in `~/lab/symbols-and-well-known-symbols/keys`. Write `tag.ts` that makes a symbol `const meta = Symbol("meta")`, builds an object `const doc: any = { title: "Spec" }`, stores `"v2"` under `doc[meta]`, then prints `doc[meta]`, then prints `Object.keys(doc)`.
+  Work in `~/lab/symbols-and-well-known-symbols/keys`. Write `tag.ts` with three parts:
 
-  The output must be exactly:
+  - A symbol `const meta = Symbol("meta")`.
+  - An object `const doc: any = { title: "Spec" }`, with `"v2"` stored under `doc[meta]`.
+  - Two `console.log` calls that print `doc[meta]` and then `Object.keys(doc)`.
+
+  The output of `node tag.ts` must be exactly:
 
   ```
   v2
@@ -139,7 +145,7 @@ hints:
   - 'Read it back with `doc[meta]`.'
   - '`Object.keys` lists only the string key `title`.'
 checks:
-  - name: The symbol value reads back but is absent from Object.keys
+  - name: The symbol value reads back but is missing from Object.keys
     run: cd /home/learner/lab/symbols-and-well-known-symbols/keys && node tag.ts
     expect: |
       v2
@@ -160,9 +166,13 @@ solution: |
 id: sak-two-keys
 title: Prove two symbol keys coexist
 goal: |
-  Still in `~/lab/symbols-and-well-known-symbols/keys`, write `both.ts` with two symbols `a = Symbol("a")` and `b = Symbol("b")`, an object `obj: any = {}`, store `1` under `a` and `2` under `b`, then print the count of symbol keys with `Object.getOwnPropertySymbols(obj).length`.
+  Work in `~/lab/symbols-and-well-known-symbols/keys`. Write `both.ts` with three parts:
 
-  The output must be exactly:
+  - Two symbols, `const a = Symbol("a")` and `const b = Symbol("b")`.
+  - An object `const obj: any = {}`, with `1` stored under `a` and `2` under `b`.
+  - A `console.log` that prints the number of symbol keys, `Object.getOwnPropertySymbols(obj).length`.
+
+  The output of `node both.ts` must be exactly:
 
   ```
   2

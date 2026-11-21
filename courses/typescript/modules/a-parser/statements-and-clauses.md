@@ -1,13 +1,13 @@
 ---
 id: statements-and-clauses
 title: "Statements and clauses"
-summary: "With the expression parser in place, the `SELECT` rule becomes short: parse the columns, demand `FROM` and a table, and, only if the keyword is there, parse a `WHERE` expression. This lesson assembles the whole `parseSelect`, handles the optional clause so an absent `WHERE` leaves no `where` key on the node at all, exposes a clean top-level `parse(tokens)` as the module's public surface, and reads back the complete tree for a real query."
+summary: "With the expression parser in place, the `SELECT` rule becomes short. Parse the columns, demand `FROM` and a table and, only if the keyword is there, parse a `WHERE` expression. This lesson assembles the whole `parseSelect`, handles the optional clause so that an absent `WHERE` leaves no `where` key on the node at all, proves the difference between an absent key and a key that holds `undefined` and reads back the complete tree for a real query."
 minutes: 25
 objectives:
-  - "Assemble `parseSelect` from the column, table, and optional `WHERE` pieces"
+  - "Assemble `parseSelect` from the columns, the table and the optional `WHERE`"
   - "Handle the optional `WHERE` clause with `match` and a guarded build"
   - "Keep the `where` key absent, not `undefined`, when there is no clause"
-  - "Expose a top-level `parse(tokens): SelectStatement` that hides the cursor"
+  - "Keep the `Parser` class private behind the exported functions"
   - "Read the full AST for a `SELECT` with every clause present"
 sources:
   - title: "PostgreSQL: SELECT syntax"
@@ -20,81 +20,181 @@ resources:
   - title: "TypeScript: exactOptionalPropertyTypes"
     url: https://www.typescriptlang.org/tsconfig/#exactOptionalPropertyTypes
     kind: reference
-    note: "The compiler option that makes `where?: Expr` and `where: undefined` genuinely different. Background for why this lesson keeps the key absent rather than setting it to undefined."
+    note: "The compiler option that makes `where?: Expr` and `where: undefined` truly different, and the background for why this lesson keeps the key absent instead of setting it to `undefined`."
   - title: "MDN: Conditional (ternary) operator"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Conditional_operator
     kind: reference
-    note: "The ternary used to build the node with or without the `where` key. A refresher on its two branches and when each is evaluated."
+    note: "The ternary that builds the node with or without the `where` key. A refresher on its two branches and when each one is evaluated."
 ---
 
 ## The whole statement
 
-The `select` rule drives everything else: `"SELECT" columns "FROM" Ident ( "WHERE" expr )?`. The pieces are all built now (`parseColumns` from the recursive-descent lesson, the expression functions from the precedence lesson), so `parseSelect` just calls them in order and adds the one new piece, the optional `WHERE`:
+The `select` rule drives everything else, `"SELECT" columns "FROM" Ident ( "WHERE" expr )?`. All the pieces are built now. `parseColumns` comes from the lesson on recursive descent, and the functions for expressions come from the lesson on precedence. So `parseSelect` calls them in order and adds the one new piece, the optional `WHERE`.
 
 ```ts
-parseSelect(): SelectStatement {
-  this.expect("Select", "SELECT")
-  const columns = this.parseColumns()
-  this.expect("From", "FROM")
-  const from = this.expect("Ident", "a table name").text
-  let where: Expr | undefined
-  if (this.match("Where")) {
-    where = this.parseExpr()
+  parseSelect(): SelectStatement {
+    this.expect("Select", "SELECT")
+    const columns = this.parseColumns()
+    this.expect("From", "FROM")
+    const from = this.expect("Ident", "a table name").text
+    let where: Expr | undefined
+    if (this.match("Where")) {
+      where = this.parseExpr()
+    }
+    return where === undefined
+      ? { kind: "Select", columns, from }
+      : { kind: "Select", columns, from, where }
   }
-  return where === undefined
-    ? { kind: "Select", columns, from }
-    : { kind: "Select", columns, from, where }
+```
+
+The required parts read as a direct transcription of the rule. `expect` the `SELECT` keyword, call `parseColumns` for the list of columns, `expect` the `FROM` keyword and `expect` an identifier for the table, taking its `.text`. The only judgment is the optional clause, and `match` is exactly the tool for an optional token. `this.match("Where")` consumes the `WHERE` keyword and returns `true` if it was there, and `false` if it was not. Only on `true` does the parser go on to `parseExpr`, which consumes the whole condition and returns its tree.
+
+Rewrite `parser.ts` with this `parseSelect`. Everything else in the file is the same as in the last lesson.
+
+```console runnable
+$ mkdir -p ~/lab/a-parser
+
+$ cd ~/lab/a-parser
+
+$ cat > parser.ts <<'EOF'
+import type { Token, TokenType } from "./tokens.ts"
+import type { SelectStatement, Column, Expr, BinaryOp } from "./ast.ts"
+
+const COMPARE_OPS: Partial<Record<TokenType, BinaryOp>> = {
+  Eq: "=", NotEq: "!=", Lt: "<", Gt: ">", LtEq: "<=", GtEq: ">=",
 }
-```
 
-The required parts read as a direct transcription of the rule: `expect` the `SELECT` keyword, `parseColumns` for the column list, `expect` the `FROM` keyword, `expect` an identifier for the table and take its `.text`. The only judgement is the optional clause, and `match` is exactly the tool for an optional token: `match("Where")` consumes the `WHERE` keyword and returns `true` if it was there, `false` if not. Only on `true` does the parser go on to `parseExpr`, which consumes the whole condition tree.
+class Parser {
+  tokens: Token[]
+  pos: number
 
-## Absent, not undefined
+  constructor(tokens: Token[]) {
+    this.tokens = tokens
+    this.pos = 0
+  }
 
-The return is a ternary, and it is deliberate. The AST types the `where` as optional, `where?: Expr`, which means a `SelectStatement` may **omit** the key entirely. There is a real difference between a node with no `where` key and a node whose `where` key holds `undefined`, and the clean representation of "no clause" is the missing key.
+  peek(): Token {
+    return this.tokens[this.pos]
+  }
 
-```ts
-let where: Expr | undefined
-if (this.match("Where")) {
-  where = this.parseExpr()
+  advance(): Token {
+    const t = this.tokens[this.pos]
+    if (t.type !== "EOF") this.pos++
+    return t
+  }
+
+  check(type: TokenType): boolean {
+    return this.peek().type === type
+  }
+
+  match(type: TokenType): boolean {
+    if (this.check(type)) {
+      this.advance()
+      return true
+    }
+    return false
+  }
+
+  expect(type: TokenType, what: string): Token {
+    if (this.check(type)) return this.advance()
+    const t = this.peek()
+    throw new Error(`Expected ${what} but found "${t.text || "end of input"}"`)
+  }
+
+  parseColumns(): Column[] {
+    if (this.match("Star")) return [{ kind: "Star" }]
+    const columns: Column[] = [{ kind: "Named", name: this.expect("Ident", "a column name").text }]
+    while (this.match("Comma")) {
+      columns.push({ kind: "Named", name: this.expect("Ident", "a column name").text })
+    }
+    return columns
+  }
+
+  parseExpr(): Expr {
+    return this.parseOr()
+  }
+
+  parseOr(): Expr {
+    let left = this.parseAnd()
+    while (this.match("Or")) {
+      const right = this.parseAnd()
+      left = { kind: "Binary", op: "OR", left, right }
+    }
+    return left
+  }
+
+  parseAnd(): Expr {
+    let left = this.parseCompare()
+    while (this.match("And")) {
+      const right = this.parseCompare()
+      left = { kind: "Binary", op: "AND", left, right }
+    }
+    return left
+  }
+
+  parseCompare(): Expr {
+    const left = this.parsePrimary()
+    const op = COMPARE_OPS[this.peek().type]
+    if (op !== undefined) {
+      this.advance()
+      const right = this.parsePrimary()
+      return { kind: "Binary", op, left, right }
+    }
+    return left
+  }
+
+  parsePrimary(): Expr {
+    const t = this.peek()
+    if (t.type === "Ident") { this.advance(); return { kind: "Column", name: t.text } }
+    if (t.type === "Number") { this.advance(); return { kind: "Number", value: Number(t.text) } }
+    if (t.type === "String") { this.advance(); return { kind: "String", value: t.text } }
+    if (t.type === "LParen") {
+      this.advance()
+      const inner = this.parseExpr()
+      this.expect("RParen", "a closing )")
+      return inner
+    }
+    throw new Error(`Expected a value but found "${t.text || "end of input"}"`)
+  }
+
+  parseSelect(): SelectStatement {
+    this.expect("Select", "SELECT")
+    const columns = this.parseColumns()
+    this.expect("From", "FROM")
+    const from = this.expect("Ident", "a table name").text
+    let where: Expr | undefined
+    if (this.match("Where")) {
+      where = this.parseExpr()
+    }
+    return where === undefined
+      ? { kind: "Select", columns, from }
+      : { kind: "Select", columns, from, where }
+  }
 }
-return where === undefined
-  ? { kind: "Select", columns, from }       // no where key at all
-  : { kind: "Select", columns, from, where } // where key present
-```
 
-If instead you wrote `return { kind: "Select", columns, from, where }` unconditionally, a `WHERE`-less query would carry `where: undefined`, a key that is present but empty. Under the `exactOptionalPropertyTypes` compiler option that is even a type error, because `where?: Expr` promises the key is either absent or a real `Expr`, never literally `undefined`. The ternary builds the node both ways and keeps the output honest: a query with no condition produces a tree with no `where`. You can see the difference when the tree is printed: the key simply is not there.
-
-```quiz
-id: sac-optional-clause
-question: "Why is the `WHERE` clause parsed with `if (this.match(\"Where\"))` rather than `this.expect(\"Where\", ...)`?"
-options:
-  - text: "`WHERE` is optional in the grammar, so the parser consumes it only if present; `expect` would throw on every query that has no condition"
-    correct: true
-  - "`match` is faster than `expect`"
-  - "`expect` cannot consume keyword tokens"
-  - "`match` also parses the expression after `WHERE` automatically"
-explain: "The grammar marks `( \"WHERE\" expr )?` optional. `match` tests-and-consumes, returning whether the keyword was there, which is exactly how you parse an optional clause. `expect` demands the token and throws if it is missing, so it would reject `SELECT * FROM users`."
-```
-
-## A public parse function
-
-The `Parser` class is an implementation detail: callers should hand over tokens and get a tree, never touch `pos` or `peek`. A thin top-level function is the module's whole public surface:
-
-```ts
 export function parse(tokens: Token[]): SelectStatement {
   return new Parser(tokens).parseSelect()
 }
+
+export function parseExpression(tokens: Token[]): Expr {
+  return new Parser(tokens).parseExpr()
+}
+EOF
 ```
 
-`Parser` is not exported; `parse` is. This is the boundary idea from [[design-and-composition]]: the one function is the contract, and the cursor, the helpers, and the per-rule methods stay private behind it. A caller writes `parse(lex(sql))` and depends only on `SelectStatement` coming back.
+These commands print nothing.
 
 ## Reading the full tree
 
-With every clause wired up, a complete query parses end to end. `SELECT id, name FROM users WHERE age >= 18` has named columns, a table, and a condition:
+With every clause wired up, a complete query parses from end to end. `SELECT id, name FROM users WHERE age >= 18` has named columns, a table and a condition.
 
 ```console runnable
-$ cd ~/lab/a-parser
+$ cat > demo.ts <<'EOF'
+import { lex } from "./lex.ts"
+import { parse } from "./parser.ts"
+
+console.log(JSON.stringify(parse(lex("SELECT id, name FROM users WHERE age >= 18")), null, 2))
+EOF
 
 $ tsx demo.ts
 {
@@ -125,9 +225,26 @@ $ tsx demo.ts
 }
 ```
 
-Every grammar rule left its mark: `columns` is the two-element array, `from` is the table string, and `where` is the comparison tree the expression functions built. Now drop the condition, `SELECT * FROM users`, and the `where` key vanishes rather than showing up as `undefined`:
+Every grammar rule left its mark. `columns` is the array of two `Named` nodes, `from` is the table as a string, and `where` is the tree of the comparison that the functions for expressions built, a `Binary` node with the op `>=`, the column `age` on the left and the number `18` on the right.
+
+## Absent, not undefined
+
+The return of `parseSelect` is a ternary, and it is deliberate. The AST types `where` as optional, `where?: Expr`, which means that a `SelectStatement` may leave the key out entirely. A node with no `where` key and a node whose `where` key holds `undefined` are different values, and the clean way to say that there is no clause is the missing key.
+
+Writing `return { kind: "Select", columns, from, where }` without the ternary would give a query with no `WHERE` a node with `where: undefined`, a key that is present but empty. The ternary builds the node one way or the other, so a query with no condition produces a tree with no `where`.
+
+Printing the tree as JSON cannot show the difference, because `JSON.stringify` leaves out every key whose value is `undefined`. The `in` operator can, because it asks whether the key exists at all. This program parses `SELECT * FROM users`, prints the tree and then asks.
 
 ```console runnable
+$ cat > small.ts <<'EOF'
+import { lex } from "./lex.ts"
+import { parse } from "./parser.ts"
+
+const stmt = parse(lex("SELECT * FROM users"))
+console.log(JSON.stringify(stmt, null, 2))
+console.log("where" in stmt)
+EOF
+
 $ tsx small.ts
 {
   "kind": "Select",
@@ -138,30 +255,91 @@ $ tsx small.ts
   ],
   "from": "users"
 }
+false
 ```
 
-A single `Star` column, the table, and no `where` at all. The tree says exactly what the query said and nothing more, which is what the next module, [[evaluating-the-ast]], needs when it walks this tree to run the query.
+The tree has a single `Star` column, the table and no `where`, and `"where" in stmt` prints `false`, because `parseSelect` never put the key on the node. Now build the other form by hand, a node whose `where` key holds `undefined`.
+
+```console runnable
+$ cat > loose.ts <<'EOF'
+import type { SelectStatement } from "./ast.ts"
+
+const stmt: SelectStatement = { kind: "Select", columns: [{ kind: "Star" }], from: "users", where: undefined }
+console.log("where" in stmt)
+console.log(stmt)
+EOF
+
+$ tsc --noEmit loose.ts && echo "type-checks"
+type-checks
+
+$ tsx loose.ts
+true
+{
+  kind: 'Select',
+  columns: [ { kind: 'Star' } ],
+  from: 'users',
+  where: undefined
+}
+```
+
+By default, `tsc` accepts it, because an optional key also accepts `undefined`. At runtime the key is there. `"where" in stmt` is `true`, and `console.log`, which prints objects in its own format instead of JSON, shows `where: undefined`. Code that walks the tree with `in`, or with `Object.keys`, sees a clause that is not there.
+
+The compiler option `exactOptionalPropertyTypes` closes that gap. With it, `where?: Expr` means that the key is either absent or a real `Expr`, never `undefined`.
+
+```console runnable
+$ tsc --noEmit --exactOptionalPropertyTypes loose.ts
+loose.ts(3,7): error TS2375: Type '{ kind: "Select"; columns: { kind: "Star"; }[]; from: string; where: undefined; }' is not assignable to type 'SelectStatement' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Types of property 'where' are incompatible.
+    Type 'undefined' is not assignable to type 'Expr'.
+```
+
+TS2375 points at line 3, column 7, the name `stmt`. The two indented lines narrow it down to the property `where`, whose `undefined` is not an `Expr`. The ternary in `parseSelect` type-checks under this option too, because neither of its branches ever writes `where: undefined`.
+
+```quiz
+id: sac-optional-clause
+question: "Why is the `WHERE` clause parsed with `if (this.match(\"Where\"))` instead of `this.expect(\"Where\", ...)`?"
+options:
+  - text: "The parser consumes `WHERE` only when it is there, because the clause is optional in the grammar and `expect` would throw on every query that has no condition"
+    correct: true
+  - "`match` is faster than `expect`, because it does not build an error message"
+  - "`expect` cannot consume keyword tokens, because it only accepts identifiers"
+  - "`match` also parses the expression after `WHERE`, because it calls `parseExpr` itself"
+explain: "The grammar marks `( \"WHERE\" expr )?` as optional. `match` tests and consumes, and returns whether the keyword was there, which is exactly how you parse an optional clause. `expect` demands the token and throws when it is missing, so it would reject `SELECT * FROM users`."
+```
+
+## The public surface
+
+The `Parser` class is a detail of the implementation. Callers should hand over tokens and get a tree back, and never touch `pos` or `peek`. The class is not exported. The module exports two thin functions instead, `parse` for a whole statement, which has been the entry point since the lesson on recursive descent, and `parseExpression` for a condition on its own, from the last lesson.
+
+```ts
+export function parse(tokens: Token[]): SelectStatement {
+  return new Parser(tokens).parseSelect()
+}
+```
+
+This is the idea of a boundary from [[design-and-composition]]. The exported functions are the contract, and the cursor, the helpers and the methods for each rule stay private behind them. A caller writes `parse(lex(sql))` and depends only on the `SelectStatement` that comes back. That is what the next module, [[evaluating-the-ast]], needs when it walks this tree to run the query.
 
 ```quiz
 id: sac-why-export-parse
 question: "The module exports `parse` but not the `Parser` class. What does that boundary buy you?"
 options:
-  - text: "Callers depend only on `parse(tokens): SelectStatement`, so the cursor and per-rule methods can change freely without breaking anyone"
+  - text: "The cursor and the methods for each rule can change freely without breaking anyone, because callers depend only on `parse(tokens): SelectStatement`"
     correct: true
-  - "It makes parsing faster at runtime"
-  - "It is required; classes cannot be exported in TypeScript"
-  - "It prevents the parser from being recursive"
-explain: "Exporting only `parse` keeps the public surface to one function and one return type. The `Parser` internals (field names, helper methods, how `pos` advances) are free to change because nothing outside the module can reference them. That is the module-boundary principle applied to the parser."
+  - "Parsing runs faster, because a private class is optimized at runtime"
+  - "Nothing else is possible, because classes cannot be exported in TypeScript"
+  - "The parser cannot recurse, because a private class has no access to itself"
+explain: "Exporting only the functions keeps the public surface to a function and its return type. The insides of `Parser`, such as its field names, its helper methods and how `pos` advances, are free to change, because nothing outside the module can refer to them. That is the principle of a module boundary applied to the parser."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Setting `where` to `undefined` unconditionally.** `{ ..., where }` when `where` is `undefined` puts an empty key on the node, which prints as `"where": undefined`-shaped noise and is a type error under `exactOptionalPropertyTypes`. Build the node without the key when there is no clause.
-- **Using `expect` for the optional `WHERE`.** That throws on every query without a condition. Optional clauses use `match`; required tokens use `expect`.
-- **Exporting the `Parser` class.** Once callers reach into `pos` or call `parseColumns` directly, you can never refactor the cursor. Keep the class private and export only `parse`.
-- **Parsing the condition before checking for `WHERE`.** Call `parseExpr` only inside the `if (match("Where"))`. Calling it unconditionally tries to parse an expression out of `EOF` and throws on a perfectly valid clause-less query.
-- **Forgetting that a complete parse should consume all input.** `parseSelect` as written stops after the clauses; it does not yet reject trailing tokens like `SELECT * FROM users garbage`. The next lesson adds that guard along with real error reporting.
+- **Setting `where` without the ternary.** `{ ..., where }` when `where` is `undefined` puts an empty key on the node. `"where" in stmt` is `true`, `console.log` shows `where: undefined` and `exactOptionalPropertyTypes` rejects it with TS2375. Build the node without the key when there is no clause.
+- **Trusting JSON to show a missing key.** `JSON.stringify` drops keys whose value is `undefined`, so a node with `where: undefined` and a node with no `where` print the same JSON. Check with `in` when the difference matters.
+- **Using `expect` for the optional `WHERE`.** That throws on every query without a condition. Optional clauses use `match`, and required tokens use `expect`.
+- **Exporting the `Parser` class.** Once callers reach into `pos` or call `parseColumns` directly, you can never refactor the cursor. Keep the class private and export only the entry points.
+- **Parsing the condition before checking for `WHERE`.** Call `parseExpr` only inside `if (this.match("Where"))`. Calling it every time tries to parse an expression out of `EOF`, and `parsePrimary` throws `Expected a value but found "end of input"` on a valid query with no clause.
+- **Forgetting that a complete parse should consume all the input.** `parseSelect` as written stops after the clauses, so it does not yet reject trailing tokens, as in `SELECT * FROM users garbage`. The next lesson adds that guard, along with real error reporting.
 ```
 
 ## Practice
@@ -170,9 +348,9 @@ explain: "Exporting only `parse` keeps the public surface to one function and on
 id: sac-optional-where
 title: Wire up the optional WHERE clause
 goal: |
-  Work in `~/lab/a-parser`. The setup provides a parser whose `parseSelect` parses the columns, `FROM`, and table but **ignores** any `WHERE`: it never sets `where`. Fix `parseSelect` so that when a `WHERE` keyword follows the table, it parses the condition with `parseExpr` and includes it on the node; when there is no `WHERE`, the node must have no `where` key.
+  Work in `~/lab/a-parser`. The setup writes a parser whose `parseSelect` parses the columns, `FROM` and the table, but ignores any `WHERE` and never sets `where`. Fix `parseSelect`, so that when a `WHERE` keyword follows the table, it parses the condition with `parseExpr` and puts it on the node. When there is no `WHERE`, the node must have no `where` key.
 
-  `tsx run.ts` (provided) parses two queries and prints one line each: the `where` kind for `SELECT * FROM t WHERE a = 1` (must be `Binary`) and the word `none` for `SELECT * FROM t`.
+  `run.ts` parses `SELECT * FROM t WHERE a = 1` and `SELECT * FROM t` and prints the `kind` of each `where`, or `none` when there is none. The first check runs `tsx run.ts` and expects `Binary` and then `none`. The second prints `ok` when `parser.ts` contains `match("Where")`.
 setup: |
   mkdir -p /home/learner/lab/a-parser
   cd /home/learner/lab/a-parser
@@ -285,7 +463,7 @@ setup: |
 hints:
   - 'Declare `let where: Expr | undefined` before the return.'
   - 'Guard with `if (this.match("Where")) { where = this.parseExpr() }`.'
-  - 'Return the node with the key only when `where` is set: a ternary on `where === undefined`.'
+  - 'Return the node with the key only when `where` is set, with a ternary on `where === undefined`.'
 checks:
   - name: WHERE is parsed and absent-WHERE stays none
     run: 'cd /home/learner/lab/a-parser && tsx run.ts'

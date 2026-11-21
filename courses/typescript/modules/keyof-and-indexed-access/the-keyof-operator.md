@@ -1,14 +1,14 @@
 ---
 id: the-keyof-operator
 title: "The keyof operator"
-summary: "The `keyof` operator takes a type and hands back the union of its keys as string-literal types, so `keyof { x: number; y: number }` is `\"x\" | \"y\"`. It is the bridge from a type to the set of names you are allowed to index it by, and it is what makes a generic `get(obj, key)` reject a key the object does not have. This lesson applies `keyof` to object types, reads the union it produces, and shows the one display quirk that trips people up: the compiler prints a named alias back as `keyof User` to stay short, and only expands the members when you apply `keyof` to a shape written inline."
+summary: "The `keyof` operator takes a type and gives the union of its keys as string literal types, so `keyof { x: number; y: number }` is `\"x\" | \"y\"`. It turns a type into the set of names you may index it by, and it is what lets a generic `get(obj, key)` reject a key the object does not have. This lesson applies `keyof` to object types, reads the union it produces and shows how the compiler prints it. The keys of a named type print as `keyof User`, and the members appear only when `keyof` is applied to a shape written inline."
 minutes: 22
 objectives:
   - "Get the union of a type's keys with `keyof`"
-  - "Read the key union the compiler produces, and know it is sorted"
-  - "Force the compiler to print the expanded members instead of an alias name"
-  - "Name the result `keyof any` and why it includes `symbol`"
-  - "Separate a type's keys from the runtime strings `Object.keys` returns"
+  - "Read the key union the compiler prints and know that it is sorted"
+  - "Make the compiler list the members instead of printing `keyof User`"
+  - "Know what `keyof any` is and why it includes `number` and `symbol`"
+  - "Tell a type's keys apart from the runtime strings `Object.keys` returns"
 sources:
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
@@ -20,7 +20,7 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: reference
-    note: "`keyof` earns its keep inside a generic, where `K extends keyof T` ties a key parameter to a type parameter. The module [[generics]] is the background; here you only produce the key union itself."
+    note: "`keyof` is most useful inside a generic, where `K extends keyof T` ties a key parameter to a type parameter. [[generics]] covers the background, and this lesson only produces the key union itself."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
@@ -29,7 +29,7 @@ resources:
 
 ## A type's keys as a union
 
-Every object type has a set of property names. The `keyof` operator turns that set into a type: specifically, the **union of the keys as string-literal types**. So the keys of `{ x: number; y: number }` become the type `"x" | "y"`, a value that is allowed to be the string `"x"` or the string `"y"` and nothing else.
+Every object type has a set of property names. The `keyof` operator turns that set into a type, the union of the keys as string literal types. The keys of `{ x: number; y: number }` become the type `"x" | "y"`, and a value of that type can be the string `"x"` or the string `"y"` and nothing else.
 
 You cannot see a type at runtime, so to read what `keyof` produced you ask the compiler. The quickest way is to assign a value the union cannot hold and let the error print the union back:
 
@@ -46,23 +46,23 @@ $ tsc --noEmit keys.ts
 keys.ts(1,7): error TS2322: Type '"z"' is not assignable to type '"x" | "y"'.
 ```
 
-The compiler expected `"x" | "y"` and got `"z"`, so it reported `TS2322` and, in doing so, printed the exact union `keyof` built. The keys are string literals joined by `|`: a value typed `keyof { x: number; y: number }` is one of those two strings, checked at compile time.
+The compiler expected `"x" | "y"` and got `"z"`, so it reported `TS2322`, and the message shows the exact union `keyof` built. The keys are string literals joined by `|`, so a value typed `keyof { x: number; y: number }` must be one of those two strings, and the compiler checks that before the code runs.
 
 ```quiz
 id: keyof-what
 question: "What is `keyof { a: number; b: string }`?"
 options:
-  - text: "`\"a\" | \"b\"`: the union of the keys as string literals"
+  - text: "`\"a\" | \"b\"`, the union of the keys as string literals"
     correct: true
-  - "`number | string`: the union of the value types"
-  - "`{ a: number; b: string }`: the type unchanged"
-  - "`string[]`: an array of key names"
-explain: "`keyof` produces the union of a type's keys, each as a string-literal type. The value types are what you get from indexed access (`T[K]`), covered in the next lesson."
+  - "`number | string`, the union of the value types"
+  - "`{ a: number; b: string }`, the type unchanged"
+  - "`string[]`, an array of key names"
+explain: "`keyof` produces the union of a type's keys, each as a string literal type. The value types come from an indexed access such as `T[K]`, which the next lesson covers."
 ```
 
 ## The keys come back sorted
 
-Add more keys and the shape of the result does not change (it is still a union of string literals), but notice the order. Write the keys in one order and the compiler prints them in another:
+With more keys the result is still a union of string literals, but look at the order. The keys are written in one order and the compiler prints them in another:
 
 ```console runnable
 $ cat > sorted.ts <<'EOF'
@@ -73,11 +73,11 @@ $ tsc --noEmit sorted.ts
 sorted.ts(1,7): error TS2322: Type '"email"' is not assignable to type '"admin" | "id" | "name"'.
 ```
 
-The type was written `id`, `name`, `admin`, but the union printed `"admin" | "id" | "name"`: alphabetical. The compiler sorts a union of string-literal keys when it displays it, so do not read anything into the order; `keyof` is a set of names, and a set has no order of its own.
+The type was written `id`, `name`, `admin`, but the union prints as `"admin" | "id" | "name"`, in alphabetical order. The compiler sorts a union of string literal keys when it displays it, so the order means nothing. `keyof` is a set of names, and a set has no order of its own.
 
-## A named alias prints its name, not its members
+## keyof of a named type prints as a name
 
-There is a display quirk worth knowing before it confuses you. When the key union has a name, the compiler prints the name instead of expanding it. It is trying to keep messages short:
+When `keyof` is applied to a named type, the compiler prints `keyof` and the name instead of listing the keys, which keeps messages short:
 
 ```console runnable
 $ cat > named.ts <<'EOF'
@@ -90,11 +90,11 @@ $ tsc --noEmit named.ts
 named.ts(3,7): error TS2322: Type '"email"' is not assignable to type 'keyof User'.
 ```
 
-Same mistake, but this time the message says `keyof User`, not `"admin" | "id" | "name"`. The union is identical: the compiler just chose the shorter name to print. The lesson for reading errors: when you see `keyof Something` in a message, mentally expand it to that type's keys. To make the compiler show the members, apply `keyof` to the shape written inline, as the first two examples did.
+It is the same mistake, but this time the message says `keyof User` and not `"admin" | "id" | "name"`. The union is the same, and the compiler printed the shorter form. The alias name `UserKey` does not appear either, because the compiler prints the union in the form it was built from, `keyof User`. When an error says `keyof Something`, read it as the keys of that type. To make the compiler list the members, apply `keyof` to the shape written inline, as the first two examples did.
 
-## keyof any, and the symbol key
+## keyof any and the symbol key
 
-Object keys in JavaScript are not only strings. A key can be a `number` or a `symbol` too, and `keyof` reflects that. The widest possible key type is `keyof any`:
+Object keys are not only strings. A key can be a `symbol`, and TypeScript also tracks `number` keys, such as array indexes, even though JavaScript turns them into strings. The widest possible key type is `keyof any`:
 
 ```console runnable
 $ cat > anykey.ts <<'EOF'
@@ -105,23 +105,23 @@ $ tsc --noEmit anykey.ts
 anykey.ts(1,7): error TS2322: Type 'boolean' is not assignable to type 'string | number | symbol'.
 ```
 
-`keyof any` is `string | number | symbol`, the three kinds of value JavaScript allows as a property key. Most object types you write have only string keys, so their `keyof` is a union of string literals; but when you see `string | number | symbol`, that is `keyof` of a type too loose to pin the keys down.
+`keyof any` is `string | number | symbol`, the three kinds of value TypeScript accepts as a property key, and the standard library names this union `PropertyKey`. Most object types you write have only string keys, so their `keyof` is a union of string literals. When you see `string | number | symbol`, it is the `keyof` of a type too loose to list its keys.
 
 ```quiz
 id: keyof-any
 question: "What is `keyof any`?"
 options:
-  - text: "`string | number | symbol`: the three kinds of value usable as a property key"
+  - text: "`string | number | symbol`, the three kinds of value usable as a property key"
     correct: true
-  - "`string`: keys are always strings"
-  - "`never`: `any` has no keys"
-  - "`unknown`"
-explain: "A JavaScript property key can be a string, a number, or a symbol, so `keyof any` is the union of all three. A specific object type narrows this to its actual keys."
+  - "`string`, because keys are always strings"
+  - "`never`, because `any` has no keys"
+  - "`unknown`, because an `any` value could be anything"
+explain: "A property key can be a string, a number or a symbol, so `keyof any` is the union of all three. A specific object type narrows this to its own keys."
 ```
 
 ## keyof is not Object.keys
 
-One trap, because the names are so similar. `keyof T` is a **compile-time type**, the exact set of a type's keys. `Object.keys(obj)` is a **runtime function** that returns an array, and TypeScript types that array as `string[]`, not `(keyof T)[]`. The two do not line up:
+The names are similar, but the two are different things. `keyof T` is a compile-time type, the exact set of a type's keys. `Object.keys(obj)` is a runtime function that returns an array, and TypeScript types that array as `string[]`, not `(keyof T)[]`. The two do not line up:
 
 ```console runnable
 $ cat > runtime.ts <<'EOF'
@@ -134,12 +134,12 @@ $ tsc --noEmit runtime.ts
 runtime.ts(3,7): error TS2322: Type 'string' is not assignable to type 'keyof User'.
 ```
 
-`Object.keys(u)[0]` is a plain `string`, and a plain `string` is wider than `keyof User`, so the assignment is rejected. This is deliberate: an object at runtime can carry extra keys that its type never declared, so the standard library refuses to promise that `Object.keys` returns only the declared keys. When you need the typed keys, you assert or write a typed helper, but never assume `Object.keys` already gives you `keyof T`.
+`Object.keys(u)[0]` is a plain `string`, and a plain `string` is wider than `keyof User`, so the assignment is rejected. This is deliberate. An object at runtime can carry extra keys that its type never declared, so the standard library does not promise that `Object.keys` returns only the declared keys. When you need typed keys, a type assertion or a typed helper can give them to you, but either one makes the promise the standard library refused to make.
 
 ```mistakes
-- **Thinking `keyof T` gives the value types.** It gives the *keys*. `keyof { a: number }` is `"a"`, not `number`. The value types come from indexed access, `T["a"]`, in the next lesson.
-- **Reading meaning into the key order.** The compiler sorts the union alphabetically when it prints it. The written order of the properties is lost; `keyof` is an unordered set of names.
-- **Expecting a named alias to print its members.** The compiler prints `keyof User` to stay short. Apply `keyof` to the shape inline when you want to see the literal union.
+- **Thinking `keyof T` gives the value types.** It gives the keys. `keyof { a: number }` is `"a"`, not `number`. The value types come from an indexed access, `T["a"]`, which the next lesson covers.
+- **Reading meaning into the key order.** The compiler sorts the union alphabetically when it prints it. The order the properties were written in is not kept, because `keyof` is a set of names with no order.
+- **Expecting `keyof` of a named type to print its members.** The compiler prints `keyof User` to keep the message short. Apply `keyof` to the shape inline when you want to see the literal union.
 - **Assuming `Object.keys(obj)` is `(keyof T)[]`.** It is typed `string[]`, because an object can hold keys beyond those its type declares. The two are not interchangeable.
 ```
 
@@ -149,9 +149,9 @@ runtime.ts(3,7): error TS2322: Type 'string' is not assignable to type 'keyof Us
 id: keyof-build-union
 title: Read the key union of a type
 goal: |
-  Work in `~/lab/keyof-and-indexed-access`. Write `shape.ts` with a type `Config = { host: string; port: number; secure: boolean }`, then a line `const k: keyof { host: string; port: number; secure: boolean } = "timeout"` that deliberately uses a key the shape does not have.
+  Work in `~/lab/keyof-and-indexed-access`. Write `shape.ts` with a type `Config = { host: string; port: number; secure: boolean }`. Then add a line that applies `keyof` to the same shape written inline and assigns a key the shape does not have, `const k: keyof { host: string; port: number; secure: boolean } = "timeout"`.
 
-  Run `tsc --noEmit shape.ts` and confirm the error prints the full, sorted key union, proof you can read what `keyof` produced:
+  Run `tsc --noEmit shape.ts` and confirm that the error prints the whole key union, sorted:
 
   ```
   shape.ts(2,7): error TS2322: Type '"timeout"' is not assignable to type '"host" | "port" | "secure"'.
@@ -179,7 +179,7 @@ solution: |
 id: keyof-valid-keys
 title: Accept only real keys
 goal: |
-  Still in `~/lab/keyof-and-indexed-access`, write `valid.ts` with a type `Point = { x: number; y: number }` and a function `move(axis: keyof Point): string` that returns `"moving " + axis`. Call it with a real key and print the result, then confirm a wrong key is rejected.
+  Still in `~/lab/keyof-and-indexed-access`, write `valid.ts` with a type `Point = { x: number; y: number }` and a function `move(axis: keyof Point): string` that returns `"moving " + axis`. Call it with a real key and print the result. A wrong key such as `move("z")` fails to compile, so leave any such call out of the final file.
 
   Running it must print exactly:
 
@@ -187,7 +187,7 @@ goal: |
   moving x
   ```
 
-  And `tsc --noEmit valid.ts` must be clean (the file only ever calls `move` with a real key).
+  And `tsc --noEmit valid.ts` must be clean.
 setup: |
   mkdir -p /home/learner/lab/keyof-and-indexed-access
 hints:

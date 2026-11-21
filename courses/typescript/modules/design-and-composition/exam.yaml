@@ -2,282 +2,298 @@ id: design-and-composition-exam
 title: "Exam: [[design-and-composition]]"
 intro: |
   Six lessons on structuring TypeScript code well. Composition over
-  inheritance: building behaviour from small functions and injected
-  collaborators instead of deep class trees, and why structural typing makes
-  that cheap. Dependency injection: naming a dependency as a small port and
-  passing an implementation in by parameter or constructor, so a test can swap
-  a real collaborator for a fake. Functional patterns: `readonly` and
-  `as const` that make the compiler reject mutation, pure functions, and a
-  `Result` type that returns failure as a value. Modeling with types: making
-  illegal states unrepresentable with a discriminated union, narrowing on the
-  discriminant, and a `never` check that turns a forgotten case into a compile
-  error. Interfaces and boundaries: a module's exports as its contract,
-  `import type` under `verbatimModuleSyntax`, and hiding internals behind a
-  narrow return type. And avoiding over-abstraction: keeping a generic only
-  when its type parameter appears twice and relates input to output.
+  inheritance builds behavior from small functions and injected collaborators
+  instead of deep class trees, and structural typing makes that cheap.
+  Dependency injection names a dependency as a small port and passes an
+  implementation in by parameter or constructor, so that a test can swap a
+  real collaborator for a fake. Functional patterns cover `readonly` and
+  `as const`, which make the compiler reject mutation, pure functions and a
+  `Result` type that returns failure as a value. Modeling with types makes
+  illegal states unrepresentable with a discriminated union, narrows on the
+  discriminant and adds a `never` check that turns a forgotten case into a
+  compile error. Interfaces and boundaries treat the exports of a module as
+  its contract, mark type imports with `import type` under
+  `verbatimModuleSyntax` and hide internals behind a narrow return type. The
+  last lesson avoids over-abstraction by keeping a generic only when its type
+  parameter appears twice and relates input to output.
 
   The questions check that you can predict what the compiler accepts or
-  rejects and choose the proportionate design. The practical gives you a
-  sandbox: replace a flag model with a discriminated union, prove its
-  exhaustiveness check catches a missing case, and inject a port so a function
-  is deterministic.
+  rejects, and choose the design that fits the problem. The practical gives
+  you a sandbox. You replace a flag model with a discriminated union, prove
+  that its exhaustiveness check catches a missing case and inject a port so
+  that a function always gives the same output.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: dc-q-inherit-cost
-    question: "What is the main cost of a deep inheritance chain like `GuideDog extends Dog extends Animal`?"
+    question: "What is the main cost of a deep inheritance chain such as `GuideDog extends Dog extends Animal`?"
     options:
-      - text: "A subclass is coupled to its whole ancestry and inherits every method whether it fits or not, so a cross-cutting or recombined behaviour has nowhere natural to live"
+      - text: "A behavior that cuts across the tree, or that recombines its parts, has nowhere natural to live, because a subclass is coupled to its whole ancestry and inherits every method whether it fits or not"
         correct: true
-      - "It is slower at runtime than composition because method lookup walks the chain"
-      - "TypeScript forbids chains deeper than two levels"
-      - "The subclass cannot add methods of its own"
-    explain: "Inheritance is permanent and total: `extends` welds a class to everything above it, and a class can belong to only one chain. That rigidity is what makes a deep tree hard to change, not runtime speed."
+      - "It runs slower than composition, because method lookup walks the chain"
+      - "It does not compile, because TypeScript forbids chains deeper than two levels"
+      - "The subclass is frozen, because it cannot add methods of its own"
+    explain: "Inheritance is permanent and total. `extends` welds a class to everything above it, and a class can belong to only one chain. That rigidity is what makes a deep tree hard to change, not runtime speed."
   - id: dc-q-structural
-    question: "Why does an object literal `{ log: (m) => console.log(m) }` satisfy an interface `Logger` without writing `implements Logger`?"
+    question: "Why does an object literal `{ log: (m) => console.log(m) }` satisfy an interface `Logger` without `implements Logger`?"
     options:
-      - text: "TypeScript is structurally typed: a value fits a type when it has the right shape, regardless of declared kinship"
+      - text: "A value fits a type when it has the right shape, whatever its declared kinship, because TypeScript is structurally typed"
         correct: true
-      - "Object literals implicitly implement every interface in scope"
-      - "`console.log` is a special case the compiler recognises"
-      - "The `Logger` interface was declared with `structural: true`"
-    explain: "In a structural system, matching is by shape. An object with a `log(string): void` member is a `Logger`, no `implements` clause needed, which is what makes composition cheap in TypeScript specifically."
+      - "Object literals implement every interface in scope, because they have no class"
+      - "The compiler treats `console.log` as a special case, because it is built in"
+      - "`Logger` was declared with `structural: true`, because interfaces are nominal by default"
+    explain: "In a structural system, matching is by shape. An object with a `log` method that takes a `string` and returns `void` is a `Logger`, with no `implements` clause needed, which is what makes composition cheap in TypeScript in particular."
   - id: dc-q-decorator
     question: "A function `withTimestamp(inner: Logger): Logger` returns a logger that prefixes each message and then calls `inner`. What design shape is this?"
     options:
-      - text: "A decorator: a behaviour wrapped around another of the same type, adding one concern"
+      - text: "A decorator, because it wraps a behavior around another of the same type and adds one concern"
         correct: true
-      - "An abstract base class"
-      - "A singleton"
-      - "A type guard"
-    explain: "Taking a type and returning the same type, with added behaviour that delegates to the original, is the decorator shape. It stacks and composes without any subclassing."
+      - "An abstract base class, because it shares behavior"
+      - "A singleton, because it returns one logger"
+      - "A type guard, because it checks the logger"
+    explain: "Taking a type and returning the same type, with added behavior that delegates to the original, is the decorator shape. It stacks and composes without any subclassing."
   - id: dc-q-when-inherit
     question: "When is inheritance still the right tool over composition?"
     options:
-      - text: "When the relationship is a true, stable *is-a* and the tree is shallow, e.g. extending a framework's `abstract` base once"
+      - text: "When the relationship is a true, stable *is-a* and the tree is shallow, because then a single `extends`, such as of an `abstract` base from a framework, carries no hidden cost"
         correct: true
-      - "Whenever two classes share any method"
-      - "Never: inheritance is always wrong in TypeScript"
-      - "Only for classes with no fields"
-    explain: "\"Favour composition\" is a default, not a ban. A shallow, genuine *is-a* relationship (a single `extends` of an abstract base, an `Error` subclass) is a fine use. The warning signs are depth and reuse-by-accident."
+      - "Whenever two classes share any method, because inheritance is how code is reused"
+      - "Never, because inheritance is always wrong in TypeScript"
+      - "Only for classes with no fields, because fields cannot be inherited"
+    explain: "Preferring composition is a default, not a ban. A shallow, genuine *is-a* relationship, such as a single `extends` of an abstract base or an `Error` subclass, is a fine use. The warning signs are depth and reuse by accident."
   - id: dc-q-di-purpose
-    question: "A function calls `Date.now()` directly inside its body. Why does injecting a `Clock` port instead make it better?"
+    question: "A function calls `Date.now()` directly inside its body. Why does injecting a `Clock` port make it better?"
     options:
-      - text: "The caller chooses the time source, so a test can pass a fixed clock and the function's output becomes fully determined by its arguments"
+      - text: "A test can pass a fixed clock, so the output of the function is fully decided by its arguments, because the caller chooses the source of time"
         correct: true
-      - "Injection makes the function run faster"
-      - "It removes the need to type-check the function"
-      - "`Date.now()` is deprecated"
-    explain: "Dependency injection inverts control of the dependency: the function depends on the `Clock` interface, and the caller supplies a real or fixed clock. That makes the function testable and its behaviour predictable."
+      - "The function runs faster, because injection caches the clock"
+      - "The function no longer needs type-checking, because ports are untyped"
+      - "The code avoids a deprecated API, because `Date.now()` is deprecated"
+    explain: "Dependency injection inverts control of the dependency. The function depends on the `Clock` interface, and the caller supplies a real or fixed clock. That makes the function testable and its behavior predictable."
   - id: dc-q-narrow-port
-    question: "You inject a clock. Why type the port as `{ now: () => number }` rather than the whole `Date` object?"
+    question: "You inject a clock. Why type the port as `{ now: () => number }` rather than as the whole `Date` object?"
     options:
-      - text: "A narrow port describes just the capability the code uses, so it is trivial to fake and documents exactly what the code depends on"
+      - text: "A narrow port is trivial to fake and documents exactly what the code depends on, because it describes only the capability that the code uses"
         correct: true
-      - "A wide port would be a runtime error"
-      - "`Date` cannot be passed as an argument"
-      - "Narrow ports compile faster"
-    explain: "Depend on the narrowest interface that covers what you use. A one-method `Clock` is easy to implement for a test and makes the dependency explicit; injecting the full `Date` API forces every fake to implement surface it never calls."
+      - "A wide port would fail at runtime, because `Date` has too many methods"
+      - "`Date` cannot be passed as an argument, because it is a global"
+      - "A narrow port compiles faster, because it has fewer members"
+    explain: "Depend on the narrowest interface that covers what you use. A `Clock` with one method is easy to implement for a test and makes the dependency explicit. Injecting the full `Date` API forces every fake to implement methods that it never calls."
   - id: dc-q-param-property
     question: "In `class Session { constructor(private clock: Clock) {} }`, what does the `private` modifier on the parameter do?"
     options:
-      - text: "It is a parameter property: it declares a private `clock` field and assigns the argument to it, in one line"
+      - text: "It declares a private `clock` field and assigns the argument to it in one line, because a modifier on a constructor parameter makes a parameter property"
         correct: true
-      - "It makes the constructor itself private"
-      - "It prevents the `Session` from being injected"
-      - "It is only a documentation hint with no effect"
-    explain: "A visibility (or `readonly`) modifier on a constructor parameter is TypeScript's parameter-property shorthand: it both declares the field and performs `this.clock = clock`, so an injected collaborator is stored without extra boilerplate."
+      - "It makes the constructor itself private, because the modifier applies to the constructor"
+      - "It prevents `Session` from being injected, because private parameters are hidden"
+      - "Nothing, because the modifier is only a hint for readers"
+    explain: "A visibility or `readonly` modifier on a constructor parameter is the TypeScript shorthand for a parameter property. It both declares the field and performs `this.clock = clock`, so an injected collaborator is stored without extra boilerplate."
   - id: dc-q-spy
-    question: "In a test you inject a mailer whose `send` pushes each call into an array instead of sending. What is this kind of fake called, and what does it enable?"
+    question: "In a test, you inject a mailer whose `send` pushes each call into an array instead of sending. What is this kind of fake called, and what does it enable?"
     options:
-      - text: "A spy: it records the calls so the test can assert the code asked to send the right message, with nothing leaving the machine"
+      - text: "A spy, because it records the calls, so the test can assert that the code asked to send the right message with nothing leaving the machine"
         correct: true
-      - "A mock server that opens a real SMTP connection"
-      - "A stub that must return a real network response"
-      - "A proxy that forwards to the real mailer"
+      - "A mock server, because it opens a real SMTP connection"
+      - "A stub, because it must return a real network response"
+      - "A proxy, because it forwards each call to the real mailer"
     explain: "A fake that records what it was asked to do is a spy. Because the mailer is injected as a port, the real sender is swapped for the recording fake, and the test asserts on the recorded calls without real I/O."
   - id: dc-q-readonly
-    question: "`type Point = { readonly x: number }` and you try `p.x = 9`. What happens, and what does `readonly` guarantee?"
+    question: "Given `type Point = { readonly x: number }`, you try `p.x = 9`. What happens, and what does `readonly` guarantee?"
     options:
-      - text: "The compiler rejects it (TS2540); `readonly` is a compile-time guarantee only and is erased at runtime"
+      - text: "The compiler rejects it with TS2540, because `readonly` is a guarantee at compile time only, and it is erased at runtime"
         correct: true
-      - "It is allowed; `readonly` only affects the declaration"
-      - "It throws a runtime error because the object is frozen"
-      - "It silently ignores the assignment at runtime"
-    explain: "`readonly` makes reassignment a type error (TS2540) within type-checked code, but it disappears from the emitted JavaScript. It protects your typed code, not the running bytes. Untyped code or a cast can still mutate."
+      - "The assignment is allowed, because `readonly` only affects the declaration"
+      - "It throws at runtime, because the object is frozen"
+      - "The assignment is silently ignored at runtime, because the field is locked"
+    explain: "`readonly` makes reassignment a type error, TS2540, within type-checked code, but it disappears from the emitted JavaScript. It protects your typed code, not the running program. Untyped code or a cast can still mutate the object."
   - id: dc-q-roarray
     question: "Why does `xs.push(4)` fail on a value typed `readonly number[]`?"
     options:
-      - text: "A `readonly number[]` has no mutating methods, `push` does not exist on it (TS2339), leaving only non-mutating ones like `map` and `slice`"
+      - text: "`push` does not exist on it, which is TS2339, because a `readonly number[]` has no mutating methods and keeps only the ones that do not mutate, such as `map` and `slice`"
         correct: true
-      - "`push` exists but is renamed on readonly arrays"
-      - "The array is empty"
-      - "`push` requires a second argument on readonly arrays"
-    explain: "The read-only array type simply omits the mutating methods, so `push` is not a property of it (TS2339). The methods that remain (`map`, `filter`, `slice`) all return a new array and never touch the original."
+      - "`push` is renamed, because read-only arrays use different names"
+      - "The array is empty, because read-only arrays start empty"
+      - "`push` needs a second argument, because read-only arrays require an index"
+    explain: "The read-only array type leaves out the mutating methods, so `push` is not a property of it. The methods that remain, such as `map`, `filter` and `slice`, all return a new array and never touch the original."
   - id: dc-q-as-const
     question: "What does `as const` do to `const routes = [\"home\", \"about\"]`?"
     options:
-      - text: "Makes it a `readonly` tuple of literal types, so `typeof routes[number]` is the union `\"about\" | \"home\"` instead of `string`"
+      - text: "It makes `routes` a read-only tuple of literal types, so `typeof routes[number]` is the union `\"about\" | \"home\"` instead of `string`, because `as const` narrows each element"
         correct: true
-      - "Converts it to an enum at runtime"
-      - "Makes the array mutable but length-fixed"
-      - "Has no effect on the type, only on runtime"
-    explain: "`as const` freezes the value (every element read-only) and narrows each to its literal type. The array becomes a tuple of string literals, and indexing it with `[number]` yields the union of those literals, usable as a constraint."
+      - "It turns the array into an enum at runtime, because `as const` compiles to an enum"
+      - "It makes the array mutable but fixed in length, because only the length is frozen"
+      - "It has no effect on the type, because `as const` only affects runtime"
+    explain: "`as const` freezes the value, so every element is read-only, and narrows each element to its literal type. The array becomes a tuple of string literals, and indexing it with `[number]` gives the union of those literals, which can serve as a constraint."
   - id: dc-q-result
-    question: "A function returns `Result<number, string>` where `Result<T,E> = { ok: true; value: T } | { ok: false; error: E }`. Why can't the caller read `r.value` directly?"
+    question: "A function returns `Result<number, string>`, where `Result<T, E> = { ok: true; value: T } | { ok: false; error: E }`. Why can't the caller read `r.value` directly?"
     options:
-      - text: "`value` exists only on the success arm, so the caller must first check `r.ok` to narrow to that arm: failure is a value the type forces them to handle"
+      - text: "`value` exists only on the success member, so the caller must check `r.ok` first, because failure is a value that the type forces them to handle"
         correct: true
-      - "`value` is private until the function finishes"
-      - "`Result` erases its fields at runtime"
-      - "`r.ok` must be `false` to read `value`"
-    explain: "`Result` is a discriminated union. `value` is on the `{ ok: true }` arm only, so it is unreachable until `if (r.ok)` narrows `r` to success. That is the whole point: the type makes the caller handle the failure arm instead of letting a throw escape unseen."
+      - "`value` is private until the function finishes, because results are sealed"
+      - "`Result` erases its fields at runtime, because it is a type"
+      - "`r.ok` must be `false` to read `value`, because `value` belongs to the failure"
+    explain: "`Result` is a discriminated union. `value` is only on the `{ ok: true }` member, so it is out of reach until `if (r.ok)` narrows `r` to success. The type makes the caller handle the failure instead of letting a throw escape unseen."
   - id: dc-q-illegal-states
-    question: "Modelling a request as `{ loading: boolean; error?: string; data?: string }` is criticised because…"
+    question: "Why is modeling a request as `{ loading: boolean; error?: string; data?: string }` a poor design?"
     options:
-      - text: "It lets contradictory states compile (loading and errored and done at once) because the fields vary independently"
+      - text: "Contradictory states compile, such as loading, errored and done at once, because the fields vary independently"
         correct: true
-      - "Optional fields are a runtime error"
-      - "Booleans cannot be type-checked"
-      - "It uses too much memory"
-    explain: "Three independent fields allow eight combinations, but the domain has three real states. The other five (including loading-and-errored-and-done) are nonsense the type invited in, which every reader then has to defend against."
+      - "Optional fields fail at runtime, because they are `undefined`"
+      - "Booleans cannot be type-checked, because they have only two values"
+      - "It uses too much memory, because each flag is stored separately"
+    explain: "Three independent fields allow eight combinations, but the domain has three real states. The other five, including loading, errored and done at once, are nonsense that the type invited in, and every reader then has to defend against them."
   - id: dc-q-discriminant
-    question: "In `{ status: \"loading\" } | { status: \"ok\"; data: string }`, what makes the `status` field able to narrow the union in a `switch`?"
+    question: "In `{ status: \"loading\" } | { status: \"ok\"; data: string }`, what lets the `status` field narrow the union in a `switch`?"
     options:
-      - text: "It is a literal type that differs in every arm, so testing it singles out exactly one arm"
+      - text: "Testing `status` singles out exactly one member, because it is a literal type that differs in every member"
         correct: true
-      - "It is the first property declared"
-      - "It is marked with a special `discriminant` keyword"
-      - "It is a `string`, which is always narrowable"
-    explain: "A discriminant must be a literal (here `\"loading\"` vs `\"ok\"`) that is distinct across arms. Because each arm has a different literal for `status`, checking it tells the compiler which single shape you hold. A plain `string` field could not do this."
+      - "It is the first property declared, because the compiler narrows on the first field"
+      - "It is marked as a discriminant, because there is a `discriminant` keyword"
+      - "It is a `string`, because strings can always be narrowed"
+    explain: "A discriminant must be a literal, here `\"loading\"` or `\"ok\"`, that is distinct across members. Because each member has a different literal for `status`, checking it tells the compiler which single shape you hold. A plain `string` field could not do this."
   - id: dc-q-never-exhaustive
     question: "An exhaustive `switch` has a `default` branch with `const _exhaustive: never = r`. What does this achieve?"
     options:
-      - text: "If every case is handled, `r` is `never` in `default` and the assignment is fine; if a case is missing, the leftover variant won't fit `never` and the compile fails"
+      - text: "A missing case fails to compile, because when every case is handled, `r` is `never` in `default` and the assignment is fine, and a leftover variant does not fit `never`"
         correct: true
-      - "It throws a runtime error for unknown cases"
-      - "It makes the switch run faster"
-      - "It silently ignores unhandled cases"
-    explain: "`never` is the type with no values. In an exhaustive switch, control cannot reach `default`, so `r` there is `never` and assigns cleanly. A forgotten case leaves a real variant flowing into `default`, which is not assignable to `never`, a compile error that names the missing state."
+      - "Unknown cases throw at runtime, because the assignment checks the value"
+      - "The switch runs faster, because `default` short-circuits it"
+      - "Unhandled cases are silently ignored, because `never` swallows them"
+    explain: "`never` is the type with no values. In an exhaustive switch, control cannot reach `default`, so `r` there is `never` and assigns cleanly. A forgotten case leaves a real variant flowing into `default`, which cannot be assigned to `never`, and the compile error names the missing state."
   - id: dc-q-add-variant
-    question: "You add a fourth variant `{ status: \"cancelled\" }` to a union handled by a `switch` with a `never` exhaustiveness check but no `cancelled` case. What does `tsc` do?"
+    question: "You add a fourth variant, `{ status: \"cancelled\" }`, to a union handled by a `switch` with a `never` exhaustiveness check but no `cancelled` case. What does `tsc` do?"
     options:
-      - text: "Reports TS2322 at the `never` assignment, naming `{ status: \"cancelled\" }` as the unhandled variant, so it walks you to the switch that needs updating"
+      - text: "It reports TS2322 at the `never` assignment and names `{ status: \"cancelled\"; }`, because the new variant now reaches `default`, so it walks you to the switch that needs updating"
         correct: true
-      - "Silently returns `undefined` for the cancelled case"
-      - "Automatically handles the new case"
-      - "Nothing: the union change is invisible to the switch"
-    explain: "The new variant now reaches `default` and fails the `never` assignment with TS2322, which names the forgotten state. That is the payoff: adding a legal state becomes a guided edit, and `tsc` points at every switch that forgot it."
+      - "It compiles, and the switch returns `undefined` for the cancelled case, because `default` returns nothing"
+      - "It handles the new case for you, because the compiler fills in missing cases"
+      - "Nothing, because a change to the union is invisible to the switch"
+    explain: "The new variant reaches `default` and fails the `never` assignment with TS2322, which names the forgotten state. Adding a legal state becomes a guided edit, and `tsc` points at every switch that forgot it."
   - id: dc-q-field-on-union
     question: "Why is reading `r.data` an error on the bare union `{ status: \"loading\" } | { status: \"ok\"; data: string }`?"
     options:
-      - text: "A property is only accessible on a union if every member has it; `data` is absent from the loading arm, so you must narrow first (TS2339)"
+      - text: "`data` is missing from the loading member, so you must narrow first, which is TS2339, because a property is readable on a union only if every member has it"
         correct: true
-      - "`data` is reserved word"
-      - "Unions cannot have any accessible properties"
-      - "`data` must be read before `status`"
-    explain: "On a union, only properties present on all members are directly accessible. `data` is on the `ok` arm but not `loading`, so it is unreachable until `status` is checked and `r` narrows to the arm that has it."
+      - "`data` is a reserved word, because it names the payload"
+      - "No property of a union can be read, because unions hide their fields"
+      - "`data` must be read before `status`, because of a syntax rule"
+    explain: "On a union, only the properties that are present on every member can be read directly. `data` is on the `ok` member but not on `loading`, so it is out of reach until `status` is checked and `r` narrows to the member that has it."
   - id: dc-q-export-contract
-    question: "Why keep a module's export list small?"
+    question: "Why keep the export list of a module small?"
     options:
-      - text: "Every export is part of the public contract that callers can depend on; the smaller the surface, the more freely you can change the inside"
+      - text: "The smaller the surface, the more freely you can change the inside, because every export is part of the public contract that callers can depend on"
         correct: true
-      - "A long export list is a syntax error"
-      - "Exports are slow to resolve at runtime"
-      - "Unexported code cannot be tested"
-    explain: "Anything exported is something another file can rename-break or shape-break you over. The inside of a module is yours to rearrange; a small, deliberate boundary is what preserves that freedom."
+      - "A long export list does not compile, because there is a limit on exports"
+      - "Exports are slow to resolve at runtime, because each one is looked up"
+      - "Fewer exports mean fewer tests, because code that is not exported cannot be tested"
+    explain: "Another file can depend on anything that you export, so renaming it or changing its shape breaks that file. The inside of a module is yours to rearrange, and a small, deliberate boundary is what keeps that freedom."
   - id: dc-q-import-type
-    question: "Under `verbatimModuleSyntax`, why must you write `import type { User }` for a type-only import?"
+    question: "Under `verbatimModuleSyntax`, why must you write `import type { User }` for an import that is only a type?"
     options:
-      - text: "It emits import/export statements verbatim without eliding type-only names, so a single-file transpiler (which can't see that `User` is a type) needs the explicit marker"
+      - text: "Import statements are emitted as written, with no type-only names dropped, because a tool that compiles one file at a time cannot see that `User` is a type, so it needs the marker"
         correct: true
-      - "`import type` loads the module faster"
-      - "Plain imports are banned entirely under that flag"
-      - "It turns `User` into a runtime value"
-    explain: "The flag keeps your imports as written rather than analysing and dropping type-only ones. A transpiler compiling the file alone cannot know `User` is type-only, so you declare it with `import type`, and that import is erased from the output."
+      - "`import type` loads the module faster, because it skips the cache"
+      - "Plain imports are banned entirely under that flag, because every import must say its channel"
+      - "`import type` turns `User` into a runtime value, because it creates one"
+    explain: "The flag keeps your imports as written rather than working out and dropping the type-only ones. A tool that compiles the file alone, such as the type stripping in Node, cannot know that `User` is only a type, so you declare it with `import type`, and that import is erased from the output."
   - id: dc-q-narrow-return
-    question: "A function takes a full `Account` with `id` and `balance` but is typed to return `{ id: string }`. What can a caller do with the result's `balance`?"
+    question: "A function takes a full `Account` with `id` and `balance`, but it is typed to return `{ id: string }`. What can a caller do with `balance` on the result?"
     options:
-      - text: "Nothing: the field exists at runtime but the narrow return type hides it, so `result.balance` is a compile error (TS2339)"
+      - text: "Nothing in type-checked code, because the field exists at runtime but the narrow return type hides it, so `result.balance` is error TS2339"
         correct: true
-      - "Read it normally; return types don't hide fields"
-      - "Read it only after a cast to `any`, which is the recommended way"
-      - "Mutate it but not read it"
-    explain: "The return type is the contract and can expose less than the implementation holds. Returning the whole `Account` is allowed, but the caller sees `{ id: string }`, so reaching for `balance` fails type-checking. That is information hiding done with types."
+      - "Read it normally, because return types do not hide fields"
+      - "Read it after a cast to `any`, because that is the recommended way"
+      - "Change it but not read it, because hidden fields are write-only"
+    explain: "The return type is the contract, and it can expose less than the implementation holds. Returning the whole `Account` is allowed, but the caller sees `{ id: string }`, so reaching for `balance` fails type-checking. That is information hiding done with types."
   - id: dc-q-depend-interface
-    question: "A consumer needs storage. Why depend on a `Store` interface rather than importing the concrete `RedisStore` class?"
+    question: "A consumer needs storage. Why depend on a `Store` interface rather than import the concrete `RedisStore` class?"
     options:
-      - text: "The interface is a fixed contract in the middle, so the implementation and the consumer can each change independently as long as the interface holds"
+      - text: "The implementation and the consumer can each change on their own as long as the interface holds, because the interface is a fixed contract in the middle"
         correct: true
-      - "Classes cannot be imported across modules"
-      - "`RedisStore` is slower to import"
-      - "Interfaces are required for any import"
-    explain: "Depending on the interface decouples the two sides. A `MemoryStore` and a `RedisStore` both satisfy `Store` (structurally, no `implements` needed), and either can be swapped in without disturbing the consumer."
+      - "Classes cannot be imported across modules, because only types can be"
+      - "`RedisStore` is slower to import, because classes carry more code"
+      - "Every import must be an interface, because the compiler requires it"
+    explain: "Depending on the interface decouples the two sides. A `MemoryStore` and a `RedisStore` both satisfy `Store` by their shape, with no `implements` needed, and either can be swapped in without disturbing the consumer."
   - id: dc-q-generic-twice
-    question: "By the handbook's guideline, when is a type parameter `<T>` worth adding to a function?"
+    question: "By the guideline in the handbook, when is a type parameter `<T>` worth adding to a function?"
     options:
-      - text: "When it appears at least twice and relates positions (e.g. links an argument to the return) rather than appearing once where a plain type would do"
+      - text: "When it appears at least twice, such as linking an argument to the return, because a type parameter that appears once relates nothing and a plain type would do"
         correct: true
-      - "Whenever the function takes an object"
-      - "Only when the function returns `void`"
-      - "Always: every function should be generic"
-    explain: "A type parameter exists to relate things. `firstOf<T>(xs: T[]): T | undefined` earns `T` because it ties input to output. `logLength<T extends {length:number}>(x: T): void` does not. `T` appears once, so a plain `x: {length:number}` is identical and simpler."
+      - "Whenever the function takes an object, because objects need generics"
+      - "Only when the function returns `void`, because then the return cannot carry a type"
+      - "Always, because every function should be generic"
+    explain: "A type parameter exists to relate things. `firstOf<T>(xs: T[]): T | undefined` earns `T`, because it ties input to output. `logLength<T extends { length: number }>(x: T): void` does not, because `T` appears once, so a plain `x: { length: number }` is identical and simpler."
   - id: dc-q-unknown-cost
-    question: "Rewriting `firstOf<T>(xs: T[]): T | undefined` as `firstOf(xs: unknown[]): unknown` to avoid the generic has what effect on callers?"
+    question: "Rewriting `firstOf<T>(xs: T[]): T | undefined` as `firstOf(xs: unknown[]): unknown`, to avoid the generic, has what effect on callers?"
     options:
-      - text: "They lose the input-to-output type link: the result is `unknown`, so using it (e.g. `n.toFixed(2)`) is an error until they re-check the type"
+      - text: "Using the result, such as `n.toFixed(2)`, is an error until they check the type again, because the result is `unknown` and the link from input to output is lost"
         correct: true
-      - "No effect; `unknown` and the generic are equivalent for callers"
-      - "Callers get better autocomplete"
-      - "It makes the function reject arrays"
-    explain: "Over-generalising to `unknown` throws away the relationship the generic carried. The caller no longer knows a number array yields a number, so every use needs a fresh check (TS18046). The generic was the proportionate amount of abstraction."
+      - "No effect, because `unknown` and the generic are the same for callers"
+      - "Callers get better autocomplete, because `unknown` is more general"
+      - "The function rejects arrays, because `unknown[]` is not an array type"
+    explain: "Over-generalizing to `unknown` throws away the relationship that the generic carried. The caller no longer knows that an array of numbers gives a number, so every use needs a fresh check, TS18046. The generic was the right amount of abstraction."
   - id: dc-q-rule-of-three
-    question: "What does the \"rule of three\" advise about extracting a shared abstraction?"
+    question: "What does the rule of three advise about extracting a shared abstraction?"
     options:
-      - text: "Write the concrete thing twice (duplicated), and only extract the abstraction on the third real occurrence, when the true axis of variation is visible"
+      - text: "Write the concrete thing twice, duplicated, and extract the abstraction only on the third real occurrence, because only then is the true axis of variation visible"
         correct: true
-      - "Always abstract on the second occurrence"
-      - "Never extract abstractions; duplication is always better"
-      - "Extract after exactly ten occurrences"
-    explain: "Two cases rarely reveal what actually varies, so an abstraction guessed from them is usually fitted to the wrong axis and hard to remove. Waiting for the third costs a little duplication; abstracting early costs a wrong abstraction every future case must bend to."
+      - "Always abstract on the second occurrence, because duplication is the worst cost"
+      - "Never extract abstractions, because duplication is always better"
+      - "Extract after exactly ten occurrences, because that is when the pattern is proven"
+    explain: "Two cases rarely reveal what actually varies, so an abstraction guessed from them usually fits the wrong axis and is hard to remove. Waiting for the third costs a little duplication, while abstracting early costs a wrong abstraction that every future case must bend to."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
-    files from nothing. You will replace a flag-based model with a
-    discriminated union and wire a `never` exhaustiveness check that a missing
-    case trips, then inject a port so a function's output is fully determined
-    by its arguments. `tsc` and `tsx` are on your `PATH`.
+    files from nothing. You replace a model built from flags with a
+    discriminated union and add a `never` exhaustiveness check that a missing
+    case trips. Then you inject a port, so that the output of a function is
+    fully decided by its arguments. `tsc` and `tsx` are on your `PATH`.
   tasks:
     - id: p-model-exhaustive
       title: A discriminated union with an exhaustiveness check
       goal: |
-        Work in `~/lab/exam-design`. A job is modelled badly as
+        Work in `~/lab/exam-design`. A job is modeled badly as
         `{ queued: boolean; running: boolean; exitCode?: number }`, which lets
         `queued` and `running` both be true. Replace it.
 
-        In `job.ts`, define a discriminated union `type Job` of exactly three
-        states, discriminated by a `status` field: `"queued"` (no extra data),
-        `"running"` (carries `pid: number`), and `"done"` (carries
-        `code: number`). Write `function summarize(job: Job): string` with a
-        `switch (job.status)` returning `"queued"` for queued, `"pid " + pid`
-        for running, and `"exit " + code` for done, plus a `default` branch
-        that assigns `job` to `const _exhaustive: never` and returns it. Log
-        `summarize` of a running job with `pid: 7` and a done job with
+        In `job.ts`, define a discriminated union, `type Job`, of exactly three
+        states, told apart by a `status` field.
+
+        - `"queued"`, with no extra data.
+        - `"running"`, which carries `pid: number`.
+        - `"done"`, which carries `code: number`.
+
+        Write `function summarize(job: Job): string` with a
+        `switch (job.status)`. It returns `"queued"` for queued, `"pid " + pid`
+        for running and `"exit " + code` for done, and a `default` branch
+        assigns `job` to `const _exhaustive: never` and returns it. Log
+        `summarize` of a running job with `pid: 7`, then of a done job with
         `code: 0`.
 
-        Then, in `missing.ts`, copy the same `type Job` and `summarize` but
-        DELETE the `done` case, so the exhaustiveness check should reject it.
+        Then, in `missing.ts`, copy the same `type Job` and `summarize`, but
+        delete the `done` case, so that the exhaustiveness check rejects it.
 
-        `job.ts` must type-check clean and print `pid 7` then `exit 0`;
-        `missing.ts` must fail `tsc` with a `never` error (TS2322).
+        One check runs `tsx job.ts`, and must print exactly:
+
+        ```
+        pid 7
+        exit 0
+        ```
+
+        The other checks print one word each. `tsc --noEmit job.ts` must find
+        no errors, which prints `clean`. The word `boolean` must appear nowhere
+        in `job.ts`, which prints `clean`, and the `: never = job` assignment
+        must be there, which prints `ok`. `tsc --noEmit missing.ts` must report
+        `error TS2322`, which prints `ok`. Last, no line of `missing.ts` may
+        contain `exit `, so a count of those lines prints `0`.
       folder: /home/learner/lab/exam-design
       setup: |
         mkdir -p /home/learner/lab/exam-design
       hints:
-        - 'Each arm is `{ status: "..."; ...its own fields }`, joined with `|`. Only `running` has `pid`; only `done` has `code`.'
-        - 'The `default` branch is `const _exhaustive: never = job; return _exhaustive`, an exhaustive switch never reaches it.'
-        - 'In `missing.ts`, removing the `done` case leaves `{ status: "done"; code: number }` flowing into `default`, which won''t fit `never`. That failure is the point.'
+        - 'Each member is `{ status: "..."; ...its own fields }`, and the members are joined with `|`. Only `running` has `pid`, and only `done` has `code`.'
+        - 'The `default` branch is `const _exhaustive: never = job`, then `return _exhaustive`, and an exhaustive switch never reaches it.'
+        - 'In `missing.ts`, removing the `done` case leaves `{ status: "done"; code: number }` flowing into `default`, and it does not fit `never`. That failure is the point.'
       checks:
         - name: job.ts type-checks clean
           run: 'cd /home/learner/lab/exam-design && tsc --noEmit job.ts 2>&1 | grep -qE "error TS" && echo errors || echo clean'
@@ -351,21 +367,31 @@ practical:
       title: Inject a port so a function is deterministic
       goal: |
         Work in `~/lab/exam-design-di`. In `audit.ts`, define
-        `type Clock = { now: () => number }`. Write
-        `function record(clock: Clock, event: string): string` that returns
-        `event + "@" + clock.now()`. It must NOT call `Date.now()` itself.
-        Then inject a fake clock that always returns `100`, and log
+        `type Clock = { now: () => number }`, and write
+        `function record(clock: Clock, event: string): string`, which returns
+        `event + "@" + clock.now()`. It must not call `Date.now()` itself.
+        Then inject a fake clock, `fake`, that always returns `100`, and log
         `record(fake, "login")` and `record(fake, "logout")`.
 
-        `audit.ts` must type-check clean and print `login@100` then
-        `logout@100`.
+        One check confirms that `record` takes the clock as its first
+        parameter, `clock: Clock`, and prints `ok`. One checks that the file
+        never calls `Date.now`, and prints `clean`. One runs `tsx audit.ts`,
+        and must print exactly:
+
+        ```
+        login@100
+        logout@100
+        ```
+
+        The last runs `tsc --noEmit audit.ts`, finds no errors, and prints
+        `clean`.
       folder: /home/learner/lab/exam-design-di
       setup: |
         mkdir -p /home/learner/lab/exam-design-di
       hints:
-        - 'The clock is a parameter, not something `record` constructs. The fake is `{ now: () => 100 }` typed as `Clock`.'
+        - 'The clock is a parameter, not something that `record` constructs. The fake is `{ now: () => 100 }`, typed as `Clock`.'
         - 'Build the string with `event + "@" + clock.now()`.'
-        - 'Both calls use the same fake, so both timestamps are `100`. That determinism is the whole point of injecting the port.'
+        - 'Both calls use the same fake, so both timestamps are `100`. Output that is the same on every run is the reason for injecting the port.'
       checks:
         - name: record depends on the injected clock
           run: 'cd /home/learner/lab/exam-design-di && grep -qE "record\s*\(\s*clock\s*:\s*Clock" audit.ts && echo ok'

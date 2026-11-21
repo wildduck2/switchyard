@@ -1,7 +1,7 @@
 ---
 id: awaited-and-promises
 title: "Awaited and promises"
-summary: "`Awaited<T>` is the type you get when you `await` a value. It unwraps a `Promise<T>` to its `T`, recurses through a promise of a promise, and leaves a non-promise type untouched. Paired with `ReturnType<typeof asyncFn>`, which gives the `Promise<...>` an async function returns, it names the *resolved* value so you can type the thing you actually hold after the `await`. This lesson reads `Awaited<ReturnType<typeof load>>` from a declaration file, proves it is the unwrapped object with a deliberate error, shows the recursion and the non-promise passthrough, and runs an async function whose resolved value is typed this way."
+summary: "`Awaited<T>` is the type of the value you get when you `await` something. It unwraps a `Promise<T>` to its `T`, unwraps a promise of a promise all the way down and leaves a type that is not a promise unchanged. Combined with `ReturnType<typeof asyncFn>`, which gives the `Promise<...>` that an async function returns, it names the resolved value, the type of what you hold after the `await`. This lesson reads `Awaited<ReturnType<typeof load>>` from a declaration file, shows with a deliberate error that it is the unwrapped object, shows the recursion and the pass-through for other types and runs an async function whose resolved value is typed this way."
 minutes: 25
 objectives:
   - "Unwrap a promise's value type with `Awaited<T>`"
@@ -15,19 +15,19 @@ sources:
   - title: "TypeScript 4.5 release notes: The Awaited Type"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-5.html
 resources:
-  - title: "TypeScript source: lib.es5.d.ts"
-    url: https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts
+  - title: "TypeScript Source: lib.es5.d.ts"
+    url: https://github.com/microsoft/typescript-go/blob/main/internal/bundled/libs/lib.es5.d.ts
     kind: reference
-    note: "`Awaited` is a recursive conditional type that pulls the value out of anything with a `.then`, not just `Promise`. It is the type-level model of what `await` does at runtime, which is why `Promise.all` and an `async` function's return are typed with it."
+    note: "The standard library file that defines `Awaited` as a recursive conditional type. It unwraps any object with a callable `then` method, not only a `Promise`, and the declaration of `Promise.all` uses it to type the resolved values."
   - title: "MDN: await"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await
     kind: docs
-    note: "The runtime side. `await p` evaluates to the resolved value, flattening nested promises, exactly the transformation `Awaited` performs in the type system."
+    note: "The reference for `await`, which evaluates to the resolved value of a promise. `Awaited` describes the same step in the type system."
 ---
 
 ## The type after await
 
-An `async` function returns a `Promise`, but the value you work with is what the promise resolves to. `Awaited<T>` is that resolved type: give it `Promise<string>` and you get `string`. The usual way to reach for it is over an async function's return, pairing it with the `ReturnType<typeof fn>` helper from earlier in this module:
+An `async` function returns a `Promise`, but the value you work with is what the promise resolves to. `Awaited<T>` is that resolved type. Give it `Promise<string>`, and you get `string`. You usually apply it to the return type of an async function, with the `ReturnType<typeof fn>` helper from the function-helpers lesson:
 
 ```console runnable
 $ mkdir -p ~/lab/utility-types
@@ -53,7 +53,7 @@ type Loaded = Awaited<ReturnType<typeof load>>;
 declare const u: Loaded;
 ```
 
-`ReturnType<typeof load>` is `Promise<{ id: number; name: string }>`: the whole promise. Wrapping it in `Awaited` strips the promise and leaves the object. To see that it really is the resolved object and not the promise, assign an empty one and read the error:
+The declaration shows that `load` returns `Promise<{ id: number; name: string; }>`, so `ReturnType<typeof load>` is the whole promise. Wrapping it in `Awaited` removes the promise and leaves the object. The alias is printed as written, so to see that `Loaded` is the resolved object and not the promise, assign an empty object and read the error:
 
 ```console runnable
 $ cat > probe.ts <<'EOF'
@@ -68,23 +68,23 @@ $ tsc --noEmit probe.ts
 probe.ts(5,7): error TS2739: Type '{}' is missing the following properties from type '{ id: number; name: string; }': id, name
 ```
 
-`Loaded` is `{ id: number; name: string }`, no `Promise` in sight. The error lists the object's own required properties, which is the proof that `Awaited` unwrapped the promise down to its value.
+`Loaded` is `{ id: number; name: string; }`, with no `Promise` around it. The error lists the required properties of the object itself, `id` and `name`, which shows that `Awaited` unwrapped the promise to its value.
 
 ```quiz
 id: ut-awaited-vs-returntype
 question: "`load` is `async` and returns a user object. What is the difference between `ReturnType<typeof load>` and `Awaited<ReturnType<typeof load>>`?"
 options:
-  - text: "`ReturnType` is `Promise<User>`; `Awaited<ReturnType<...>>` is `User`, the resolved value"
+  - text: "`ReturnType` gives `Promise<User>`, and `Awaited<ReturnType<...>>` gives `User`, the resolved value"
     correct: true
-  - "They are the same for async functions"
-  - "`Awaited` makes it a `Promise`; `ReturnType` removes the promise"
-  - "`Awaited` only works on `string`"
-explain: "An async function's return type is a `Promise`. `ReturnType` reads that `Promise<User>`; `Awaited` unwraps it to `User`, the type you get after `await`."
+  - "They are the same, because an async function returns its value directly"
+  - "`Awaited` wraps the type in a `Promise`, and `ReturnType` removes the promise"
+  - "`Awaited` only works on `string`, so the second form is an error"
+explain: "An async function's return type is a `Promise`. `ReturnType` reads that `Promise<User>`, and `Awaited` unwraps it to `User`, the type you get after `await`."
 ```
 
-## Unwrapping, recursion, and passthrough
+## Unwrapping, recursion and pass-through
 
-Three behaviors are worth seeing directly. First the basic unwrap. `Awaited<Promise<string>>` is `string`:
+Three behaviors are worth seeing in the compiler's own output. The first is the basic unwrap. `Awaited<Promise<string>>` is `string`:
 
 ```console runnable
 $ cat > one.ts <<'EOF'
@@ -95,7 +95,7 @@ $ tsc --noEmit one.ts
 one.ts(1,7): error TS2322: Type 'number' is not assignable to type 'string'.
 ```
 
-Second, it recurses. A promise of a promise collapses all the way to the inner value. `Awaited<Promise<Promise<number>>>` is `number`, not `Promise<number>`:
+The second is recursion. A promise of a promise unwraps all the way to the inner value, so `Awaited<Promise<Promise<number>>>` is `number`, not `Promise<number>`:
 
 ```console runnable
 $ cat > nested.ts <<'EOF'
@@ -106,7 +106,7 @@ $ tsc --noEmit nested.ts
 nested.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-Third, a type that is not a promise passes through unchanged. `Awaited<number>` is just `number`, so applying it to an already-resolved type is harmless:
+The third is the pass-through. A type that is not a promise stays as it is, so `Awaited<number>` is `number`, and applying `Awaited` to a type that is already resolved changes nothing:
 
 ```console runnable
 $ cat > plain.ts <<'EOF'
@@ -117,23 +117,23 @@ $ tsc --noEmit plain.ts
 plain.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
 
-The error in each case names the type on the right of the assignment (`string`, `number`, `number`), which is exactly what `Awaited` reduced each input to. The passthrough is what lets you write `Awaited<ReturnType<typeof fn>>` without first checking whether `fn` is async: if it is not, `Awaited` does nothing.
+Each error ends with the target type, `string`, `number` and `number`, which is what `Awaited` reduced each input to. The pass-through lets you write `Awaited<ReturnType<typeof fn>>` without first checking whether `fn` is async, because if it is not, `Awaited` changes nothing.
 
 ```quiz
 id: ut-awaited-recursion
 question: "What is `Awaited<Promise<Promise<string>>>`?"
 options:
-  - text: "`string`: `Awaited` recurses through nested promises"
+  - text: "`string`, because `Awaited` recurses through nested promises"
     correct: true
-  - "`Promise<string>`"
-  - "`Promise<Promise<string>>`"
-  - "`unknown`"
-explain: "`Awaited` is recursive: it keeps unwrapping promise layers until it reaches a non-promise, so a promise of a promise of a string reduces to `string`."
+  - "`Promise<string>`, because `Awaited` removes only the outer promise"
+  - "`Promise<Promise<string>>`, because nested promises are left alone"
+  - "`unknown`, because a nested promise cannot be resolved"
+explain: "`Awaited` is recursive. It keeps unwrapping promise layers until it reaches a type that is not a promise, so a promise of a promise of a string reduces to `string`."
 ```
 
-## Using it on real async code
+## Using it in async code
 
-Put it together with a value you hold after `await`. The resolved type is derived from the function, so changing what `load` returns updates `Loaded` with nothing to edit:
+Now use it for a value that you hold after `await`. The resolved type is derived from the function, so when the return type of `load` changes, `Loaded` changes with it:
 
 ```console runnable
 $ cat > run.ts <<'EOF'
@@ -152,13 +152,13 @@ $ node run.ts
 Ada
 ```
 
-`await load()` resolves to a `{ id: number; name: string }`, and `Loaded` is annotated to match, so `u.name` is a known `string` and prints `Ada`. The annotation is not strictly required here (the compiler infers it from `await`), but naming the resolved type with `Awaited<ReturnType<typeof load>>` lets you reuse it elsewhere, for example as a function parameter that takes an already-resolved user.
+`await load()` resolves to `{ id: number; name: string }`, which matches the annotation `Loaded`, so `u.name` is a `string`, and the program prints `Ada`. The annotation is optional here, because the compiler infers the type of `u` from the `await`. A named resolved type is useful elsewhere, for example as the type of a parameter that takes a user that has already been loaded, as in the second task.
 
 ```mistakes
-- **Typing a held value as the `Promise`.** After `const u = await load()`, `u` is the resolved object, not `Promise<User>`. If you need to name its type, it is `Awaited<ReturnType<typeof load>>`, not `ReturnType<typeof load>`.
-- **Reaching for a property through the promise.** `ReturnType<typeof load>["name"]` is an error, because a `Promise` has no `name`. Unwrap first: `Awaited<ReturnType<typeof load>>["name"]`.
-- **Thinking `Awaited` needs a promise.** It does not. `Awaited<number>` is `number`. That passthrough is deliberate, so you can apply it to a return type without knowing in advance whether the function is async.
-- **Forgetting `Awaited` only models the value type.** It does nothing at runtime: you still write `await` to get the value. `Awaited` is purely how the *type* of that value is named.
+- **Typing an awaited value as the `Promise`.** After `const u = await load()`, `u` is the resolved object, not `Promise<User>`. To name its type, write `Awaited<ReturnType<typeof load>>`, not `ReturnType<typeof load>`.
+- **Reading a property type through the promise.** `ReturnType<typeof load>["name"]` fails with `TS2339: Property 'name' does not exist on type 'Promise<{ id: number; name: string; }>'`. Unwrap the promise first, as in `Awaited<ReturnType<typeof load>>["name"]`.
+- **Thinking that `Awaited` needs a promise.** It does not. `Awaited<number>` is `number`. The pass-through is deliberate, so you can apply `Awaited` to a return type without knowing whether the function is async.
+- **Forgetting that `Awaited` only names a type.** It does nothing at runtime, so you still write `await` to get the value. `Awaited` only names the type of that value.
 ```
 
 ## Practice
@@ -167,9 +167,9 @@ Ada
 id: ut-awaited-config
 title: Name an async function's resolved type
 goal: |
-  Work in `~/lab/utility-types`. Write `config.ts` with an `async function fetchConfig(): Promise<{ debug: boolean; retries: number }>` that returns `{ debug: true, retries: 3 }`, a `type Config = Awaited<ReturnType<typeof fetchConfig>>`, and an async `main` that does `const c: Config = await fetchConfig()` and prints `c.retries`.
+  Work in `~/lab/utility-types`. Write `config.ts` with an async function `fetchConfig(): Promise<{ debug: boolean; retries: number }>` that returns `{ debug: true, retries: 3 }`, a type `Config = Awaited<ReturnType<typeof fetchConfig>>` and an async function `main` that runs `const c: Config = await fetchConfig()` and prints `c.retries`. Call `main()` at the end of the file.
 
-  `Config` must be the resolved object, not the promise. It must type-check cleanly under strict, and running it must print exactly:
+  `Config` is the resolved object, not the promise. The file must type-check under `strict`, and the output must be exactly:
 
   ```
   3
@@ -178,7 +178,7 @@ setup: |
   mkdir -p /home/learner/lab/utility-types
 hints:
   - 'The derived type is `Awaited<ReturnType<typeof fetchConfig>>`.'
-  - 'Annotate the awaited value: `const c: Config = await fetchConfig()`.'
+  - 'Annotate the awaited value, as in `const c: Config = await fetchConfig()`.'
   - 'Call `main()` at the end so it runs.'
 checks:
   - name: The file type-checks cleanly under strict
@@ -211,9 +211,9 @@ solution: |
 id: ut-awaited-parameter
 title: Consume a resolved value in a parameter
 goal: |
-  Still in `~/lab/utility-types`, write `greet.ts` with an `async function getUser(): Promise<{ name: string; age: number }>` that returns `{ name: "Ada", age: 36 }`, and a synchronous `function greet(u: Awaited<ReturnType<typeof getUser>>): string` that returns `"Hi " + u.name`. In an async `main`, call `greet(await getUser())` and print the result.
+  Still in `~/lab/utility-types`, write `greet.ts` with an async function `getUser(): Promise<{ name: string; age: number }>` that returns `{ name: "Ada", age: 36 }` and a synchronous function `greet(u: Awaited<ReturnType<typeof getUser>>): string` that returns `"Hi " + u.name`. In an async function `main`, call `greet(await getUser())` and print the result, and call `main()` at the end of the file.
 
-  The parameter must be typed as the *resolved* user, so `greet` takes a plain object, not a promise. It must type-check cleanly under strict, and running it must print exactly:
+  The parameter has the type of the resolved user, so `greet` takes a plain object, not a promise. The file must type-check under `strict`, and the output must be exactly:
 
   ```
   Hi Ada
@@ -222,7 +222,7 @@ setup: |
   mkdir -p /home/learner/lab/utility-types
 hints:
   - 'The parameter type is `Awaited<ReturnType<typeof getUser>>`.'
-  - '`greet` is synchronous: it takes the already-resolved value.'
+  - '`greet` is synchronous, because it takes the value after it has been resolved.'
   - 'Pass `await getUser()` into `greet` from inside `main`.'
 checks:
   - name: The file type-checks cleanly under strict

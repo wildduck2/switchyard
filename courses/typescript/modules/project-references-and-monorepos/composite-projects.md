@@ -1,7 +1,7 @@
 ---
 id: composite-projects
 title: "Composite projects"
-summary: "A project reference lets one `tsconfig.json` depend on another, so the compiler checks a large codebase as a graph of smaller projects instead of one monolith. The referenced project must set `composite: true`, which makes it emit declarations and track its inputs, and the depending project lists it in a `references` array. This lesson splits a codebase into a `core` project and an `app` that references it, turns on `composite`, builds them with `tsc --build`, reads the declaration and `.tsbuildinfo` the build produces, and sees the error the compiler gives when a referenced project is not composite."
+summary: "A project reference lets one `tsconfig.json` depend on another, so that the compiler checks a large codebase as a graph of smaller projects instead of one large program. The referenced project must set `composite: true`, which makes it emit declarations and track its inputs, and the project that depends on it lists it in a `references` array. This lesson splits a codebase into a `core` project and an `app` that references it, builds them with `tsc --build`, reads the declaration and the `.tsbuildinfo` that the build produces, and sees the error that the compiler gives when a referenced project is not composite."
 minutes: 25
 objectives:
   - "Explain what a project reference is and why a large codebase uses them"
@@ -18,30 +18,30 @@ resources:
   - title: "TSConfig Reference: references"
     url: https://www.typescriptlang.org/tsconfig/#references
     kind: reference
-    note: "The field that lists the projects a project depends on, each as an object with a `path` to the referenced project's folder or `tsconfig.json`. The reference is what makes the compiler build the dependency first and resolve its declarations."
+    note: "The field that lists the projects that a project depends on. Each entry is an object with a `path` to the folder or the `tsconfig.json` of the referenced project. Under `tsc --build`, the reference makes the compiler build the dependency first, and it points the checker at the declarations of that project."
   - title: "TSConfig Reference: declaration"
     url: https://www.typescriptlang.org/tsconfig/#declaration
     kind: reference
-    note: "A composite project emits declarations whether or not you set this, because the projects that reference it type-check against those `.d.ts` files, never the source. The reference for what a declaration is and what it contains."
+    note: "A composite project emits declarations whether you set this or not, because the projects that reference it type-check against those `.d.ts` files, not the source. It is the reference for what a declaration file is and what it contains."
 ---
 
 ## One codebase, many projects
 
-A single `tsconfig.json` can compile a whole codebase: point `include` at the source and the compiler checks every file together. That works until the codebase is large. Then every edit re-checks everything, the type-checker holds the entire program in memory at once, and there is no way to say "the `cli` depends on `core`, but `core` must not reach back into the `cli`". The compiler sees one flat pile of files with no internal boundaries.
+A single `tsconfig.json` can compile a whole codebase. Point `include` at the source, and the compiler checks every file together. That works until the codebase is large. Then every edit checks everything again, the type checker holds the whole program in memory at once, and there is no way to say that the `cli` depends on `core` but `core` must not reach back into the `cli`. The compiler sees one flat set of files with no boundaries inside it.
 
-**Project references** draw those boundaries. You split the codebase into several projects, each with its own `tsconfig.json`, and a project that depends on another names it in a `references` array. The compiler then treats the codebase as a graph: it builds each project separately, in dependency order, and a project is type-checked against its dependencies' emitted **declarations**, not their source. An edit inside `core` only forces the projects that reference `core` to re-check, and the boundary is enforced: `core` cannot import from a project that is not among its references.
+*Project references* draw those boundaries. You split the codebase into several projects, each with its own `tsconfig.json`, and a project that depends on another names it in a `references` array. The compiler then treats the codebase as a graph. It builds each project separately, in dependency order, and it checks a project against the emitted declarations of its dependencies, not their source. An edit inside `core` makes only `core` and the projects that reference it build again. The boundary also holds, because a composite project compiles only the files that its own `include` lists, so `core` cannot pull in a source file from another project.
 
-A "project" here is just a directory with a `tsconfig.json`. The smallest useful reference setup is two of them: a `core` project that exports something, and an `app` project that uses it.
+A project here is a folder with a `tsconfig.json`. The smallest useful setup has two of them, a `core` project that exports something and an `app` project that uses it.
 
 ## Turning on composite
 
-A project that is going to be *referenced* must opt in with `composite: true`. That one setting changes how the project behaves:
+A project that other projects reference must opt in with `composite: true`. That one setting changes how the project behaves.
 
-- It **emits declarations** (a `.d.ts` beside every `.js`) because a project that references it type-checks against those files. (You get this even without setting `declaration` yourself.)
-- It is **incremental**: the compiler writes a `.tsbuildinfo` file recording what it built, so a later build can tell what is already up to date.
-- It must know **every input file up front**, through `include` or `files`, so the compiler can decide whether the project is out of date without scanning the disk.
+- It emits declarations, a `.d.ts` beside every `.js`, because a project that references it type-checks against those files. You get them even without setting `declaration` yourself.
+- It is incremental. The compiler writes a `.tsbuildinfo` file that records what it built, so that a later build can tell what is already up to date.
+- Every source file that it compiles must match its `include` or `files`. A `.ts` file that the project reaches only through an import fails with `TS6307`, `is not listed within the file list of project`. So the compiler knows the full list of inputs without following imports.
 
-Here is the `core` project. It sets `composite`, and the standard `rootDir`/`outDir` split so source in `src` compiles to `dist`:
+Start with the `core` project. It sets `composite`, and it uses `rootDir` and `outDir` so that the source in `src` compiles to `dist`.
 
 ```console runnable
 $ mkdir -p ~/lab/project-references-and-monorepos/refs/packages/core/src
@@ -67,9 +67,11 @@ export function greet(name: string): string {
 EOF
 ```
 
+These commands print nothing. They make the folders and write the config and the source of `core`.
+
 ## Referencing it
 
-Now the `app` project. Its `references` array holds one entry, an object whose `path` points at the `core` folder. And its source imports `greet` by a path that resolves to `core`'s *output*, because a referenced project is consumed through what it emits:
+Now the `app` project. Its `references` array holds one entry, an object whose `path` points at the `core` folder. Its source imports `greet` by a path that leads to the output of `core`, because one project uses another through what it emits.
 
 ```console runnable
 $ mkdir -p packages/app/src
@@ -93,22 +95,20 @@ console.log(greet("refs"))
 EOF
 ```
 
-Two things are worth noticing. `app` itself does not set `composite`: only a project that is *referenced by* another has to, and nothing references `app`. And the import names `../../core/dist/index.js`, the compiled output, not `../../core/src/index.ts`. The reference tells the compiler that when `app` imports from `core`'s `dist`, it should look at `core`'s declarations and, under a build, make sure `core` is built first.
+These commands print nothing either. Two things are worth noticing. `app` itself does not set `composite`, because only a project that another project references needs it, and nothing references `app`. The import names `../../core/dist/index.js`, the compiled output, not `../../core/src/index.ts`. When `app` imports from the `dist` folder of `core`, the reference tells the compiler to use the declarations of `core`, and under `tsc --build`, to build `core` first.
 
 ## Building the graph
 
-A referenced project is not built with a plain `tsc`. You use **build mode**, `tsc --build` (short form `tsc -b`), pointed at the project you want. It walks the references, builds each dependency that is out of date, then builds the target:
+You do not build a referenced project with a plain `tsc`. You use build mode, `tsc --build`, or `tsc -b` for short, pointed at the project that you want. It walks the references, builds each dependency that is out of date and then builds the target.
 
 ```console runnable
 $ tsc --build packages/app
 ```
 
-It printed nothing and exited cleanly: a successful build is silent. Look at what it produced:
+`tsc --build` prints nothing when the build succeeds. List what it produced.
 
 ```console runnable
 $ find packages -type f | sort
-```
-```text
 packages/app/dist/index.js
 packages/app/src/index.ts
 packages/app/tsconfig.json
@@ -120,37 +120,37 @@ packages/core/tsconfig.json
 packages/core/tsconfig.tsbuildinfo
 ```
 
-`core` was built first, even though you asked for `app`. It emitted `dist/index.js` **and** `dist/index.d.ts`: the declaration is there because `core` is composite. Both projects have a `tsconfig.tsbuildinfo`, the record build mode uses to skip work next time. The declaration is the file `app` was actually type-checked against:
+`core` was built first, even though you asked for `app`. It emitted `dist/index.js` and `dist/index.d.ts`, and the declaration is there because `core` is composite. `app` has no `.d.ts`, because it is not composite and does not set `declaration`. Both projects have a `tsconfig.tsbuildinfo`, the record that build mode uses to skip work next time. Build mode writes one even for `app`, which does not set `incremental`. The declaration is the file that `app` was type-checked against.
 
 ```console runnable
 $ cat packages/core/dist/index.d.ts
-```
-```text
 export declare function greet(name: string): string;
 ```
 
-That is the entire contract `app` sees: a function `greet` taking a `string` and returning a `string`, with no implementation. And because `core`'s output is real JavaScript, the built `app` runs:
+That is the whole contract that `app` sees, a function `greet` that takes a `string` and returns a `string`, with no body. `declare` marks it as a declaration only. The output of `core` is real JavaScript, so the built `app` runs.
 
 ```console runnable
 $ node packages/app/dist/index.js
 hello, refs
 ```
 
+`app` calls `greet("refs")`, and `greet` returns `hello, refs`, which `app` prints.
+
 ```quiz
 id: cp-composite-emits
 question: "What does setting `composite: true` on a project force it to do?"
 options:
-  - text: "Emit declarations and track its inputs in a `.tsbuildinfo`, so projects that reference it can type-check against its `.d.ts` and the build can tell when it is up to date"
+  - text: "Emit declarations and track its inputs in a `.tsbuildinfo`, because projects that reference it check against its `.d.ts`, and the build must tell when it is up to date"
     correct: true
-  - "Bundle the project's output into a single file"
-  - "Compile the project faster by skipping type-checking"
-  - "Allow the project to import from any other project without a reference"
-explain: "`composite` makes a project referenceable: it emits a `.d.ts` beside each `.js` (the surface a referencing project checks against), writes a `.tsbuildinfo` so build mode can skip up-to-date work, and requires the input files be known up front. It does not bundle, and it does not weaken checking."
+  - "Bundle its output into a single file, because a reference needs one file"
+  - "Skip the type check to compile faster, because the declarations are trusted"
+  - "Import from any project without a reference, because composite opens the boundary"
+explain: "`composite` makes a project referenceable. It emits a `.d.ts` beside each `.js`, which is the surface that a referencing project checks against. It writes a `.tsbuildinfo`, so that build mode can skip work that is up to date, and it requires every source file to match `include` or `files`. It does not bundle, and it does not weaken checking."
 ```
 
 ## A referenced project must be composite
 
-The reference only works if the project on the other end opted in. Drop `composite` from `core`'s config and the compiler refuses the build:
+The reference works only if the project on the other end opted in. Drop `composite` from the config of `core`, and build again.
 
 ```console runnable
 $ cat > packages/core/tsconfig.json <<'EOF'
@@ -165,10 +165,19 @@ $ cat > packages/core/tsconfig.json <<'EOF'
 EOF
 
 $ tsc --build packages/app
+
+$ echo "exit $?"
+exit 0
+```
+
+There is no error, and the exit status is 0. Build mode decides from timestamps and the `.tsbuildinfo` files what to rebuild. The config of `core` changed, so it rebuilt `core`. It then found `app` up to date against the `.d.ts` that `core` emitted last time, which is still in `dist`, so it never checked the reference again. `--force` makes build mode rebuild every project in the graph, whatever its cache says.
+
+```console runnable
+$ tsc --build packages/app --force
 packages/app/tsconfig.json(7,18): error TS6306: Referenced project '/home/learner/lab/project-references-and-monorepos/refs/packages/core' must have setting "composite": true.
 ```
 
-`TS6306` names the exact project that is missing the setting and points at the `references` entry that mentions it. The fix is to add `composite: true` back to `core`, which is what the rest of this module assumes every referenced project does. Put it back and the build is clean again:
+The error points at line 7, column 18 of the config of `app`, the `{` that opens the reference entry. `TS6306` gives the full path of the project that lacks the setting, and says which setting it must have. A project that was never composite fails the same way on a plain `tsc --build`, with no `--force`, because nothing is cached yet. The fix is to add `composite: true` back to `core`, and the rest of this module assumes that every referenced project sets it. Put it back, and the build is clean again.
 
 ```console runnable
 $ cat > packages/core/tsconfig.json <<'EOF'
@@ -189,11 +198,13 @@ $ echo "exit $?"
 exit 0
 ```
 
+`tsc` prints nothing, and `echo` prints `exit 0`. Build mode rebuilt `core`, because its config changed again, and rebuilt `app`, because the last build of `app` ended in an error.
+
 ```mistakes
-- **Forgetting `composite` on the referenced project.** The project you point a reference at must set `composite: true`, or the build fails with `TS6306`. The project doing the referencing does not need it unless something references *it* in turn.
-- **Importing a referenced project's source instead of its output.** `app` imports `../../core/dist/index.js`, the compiled path, not `../../core/src/index.ts`. A reference connects a project to another's declarations, which live beside the output.
-- **Building a referenced project with plain `tsc`.** `tsc -p app` does not walk references or build dependencies. Use `tsc --build`, which exists precisely to build a graph of projects in order.
-- **Leaving `include`/`files` off a composite project.** A composite project must know all its inputs up front. Without `include` or `files` the compiler cannot decide whether it is up to date, and build mode needs that.
+- **Forgetting `composite` on the referenced project.** The project that a reference points at must set `composite: true`, or the build fails with `TS6306`. Build mode can skip that check when its cache says the projects are up to date, so rebuild with `--force` after you change a config by hand. The project that holds the reference does not need `composite` unless something references it in turn.
+- **Importing the source of a referenced project instead of its output.** `app` imports `../../core/dist/index.js`, the compiled path, not `../../core/src/index.ts`. A reference connects a project to the declarations of another, which sit beside the output.
+- **Building a referenced project with plain `tsc`.** `tsc -p packages/app` does not build dependencies. It reads the declarations of `core` from `dist`, so if `core` was never built, the import fails with `TS2307`, `Cannot find module`. Use `tsc --build`, which builds a graph of projects in order.
+- **Importing a `.ts` file from outside the `include` of a composite project.** A composite project compiles only the files that its `include` or `files` lists, and a relative import of a source file in another folder fails with `TS6307`. Reach another project through a reference and its output instead.
 ```
 
 ## Practice
@@ -202,9 +213,9 @@ exit 0
 id: cp-two-projects
 title: Reference one project from another
 goal: |
-  Work in `~/lab/project-references-and-monorepos/refs-task`. Build two projects. `packages/math` is a composite project (`composite: true`, `rootDir` `src`, `outDir` `dist`) whose `src/index.ts` exports `add(a: number, b: number): number`. `packages/calc` references `packages/math`, and its `src/index.ts` imports `add` from `../../math/dist/index.js` and prints `add(2, 3)`.
+  Work in `~/lab/project-references-and-monorepos/refs-task`. Build two projects. `packages/math` is a composite project with `composite: true`, `rootDir` set to `src` and `outDir` set to `dist`, and its `src/index.ts` exports `add(a: number, b: number): number`. `packages/calc` references `packages/math`, and its `src/index.ts` imports `add` from `../../math/dist/index.js` and prints `add(2, 3)`. Build with `tsc --build packages/calc`.
 
-  Build with `tsc --build packages/calc`, then run `node packages/calc/dist/index.js`. It must print:
+  One check builds, tests that `packages/math/dist/index.d.ts` exists and prints `ok`. Another looks for `function add` in that declaration and prints `ok`. The last runs `node packages/calc/dist/index.js`, which must print exactly:
 
   ```
   5
@@ -212,9 +223,9 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/project-references-and-monorepos/refs-task/packages/math/src /home/learner/lab/project-references-and-monorepos/refs-task/packages/calc/src
 hints:
-  - "`packages/math` sets `\"composite\": true` in `compilerOptions`; `packages/calc` lists `{ \"path\": \"../math\" }` in a `references` array."
-  - "`calc` imports from `../../math/dist/index.js` (the output path), not from the source."
-  - "Build with `tsc --build packages/calc` (not plain `tsc`), which builds `math` first."
+  - "`packages/math` sets `\"composite\": true` in `compilerOptions`, and `packages/calc` lists `{ \"path\": \"../math\" }` in a `references` array."
+  - "`calc` imports from `../../math/dist/index.js`, the output path, not from the source."
+  - "Build with `tsc --build packages/calc`, not plain `tsc`, so that `math` is built first."
 checks:
   - name: The composite project emits a declaration
     run: cd /home/learner/lab/project-references-and-monorepos/refs-task && tsc --build packages/calc && test -f packages/math/dist/index.d.ts && echo ok
@@ -267,13 +278,17 @@ solution: |
 id: cp-composite-required
 title: See TS6306 and fix it
 goal: |
-  Still in `~/lab/project-references-and-monorepos/refs-task`, open `packages/math/tsconfig.json` and remove the `"composite": true` line, then run `tsc --build packages/calc` and watch it fail with `TS6306`. Confirm the failure, then add `"composite": true` back so the build is clean again.
+  Work in `~/lab/project-references-and-monorepos/refs-task`, which still holds the projects from the last task. Remove the `"composite": true` line from `packages/math/tsconfig.json`, then run `tsc --build packages/calc --force` and watch it fail with `TS6306`. A plain `tsc --build` may print nothing, because its cache says that the projects are up to date. Then add `"composite": true` back, so that the build is clean again.
 
-  The point is to recognize the error a reference to a non-composite project produces, and that restoring `composite` is the fix.
+  One check tests that `packages/math/tsconfig.json` sets `"composite": true` again, runs `tsc --build packages/calc --force` and must print exactly:
+
+  ```
+  ok
+  ```
 hints:
-  - "Removing `composite` from `math` makes the reference from `calc` invalid: `TS6306`."
-  - "A failing `tsc --build` exits non-zero; a clean one exits 0 and prints nothing."
-  - "Put the `composite` setting back into `math`'s `compilerOptions`, set to `true`."
+  - "Removing `composite` from `math` makes the reference from `calc` invalid, so the build fails with `TS6306`."
+  - "Without `--force`, build mode trusts its cache and can skip the check. A failing build exits with status 2, and a clean one exits 0 and prints nothing."
+  - "Put `\"composite\": true` back into the `compilerOptions` of `math`."
 checks:
   - name: With composite restored, the build is clean
     run: 'cd /home/learner/lab/project-references-and-monorepos/refs-task && grep -q ''"composite": true'' packages/math/tsconfig.json && tsc --build packages/calc --force && echo ok'

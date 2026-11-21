@@ -1,7 +1,7 @@
 ---
 id: optional-chaining
 title: Optional chaining
-summary: "Optional chaining, written `?.`, reaches into a value that might be absent without crashing: if the thing on the left is `null` or `undefined`, the whole access short-circuits and evaluates to `undefined` instead of throwing. It works on property access, on method calls with `?.()`, and on index access with `?.[]`. In the type system it adds `undefined` to the result, which is exactly the signal to finish the job with `??` or a check. This lesson shows all three forms, what they return, and how they pair with the nullish operator from the previous lesson."
+summary: "Optional chaining, written `?.`, reaches into a value that might be absent without crashing. If the thing on the left is `null` or `undefined`, the whole access short-circuits and evaluates to `undefined` instead of throwing. It works on property access, on method calls with `?.()`, and on index access with `?.[]`. When the left side can be missing, the type system adds `undefined` to the result, which tells you to finish the job with `??` or a check. This lesson shows all three forms, what they return, and how they pair with the nullish operator from the previous lesson."
 minutes: 20
 objectives:
   - "Reach into possibly-absent values with `?.` without a crash"
@@ -20,16 +20,16 @@ resources:
   - title: "MDN: Nullish coalescing (??)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing
     kind: reference
-    note: "The partner operator: `?.` produces `undefined` on a missing value, and `??` turns that `undefined` into a default. The two are written together constantly."
+    note: "The partner operator. `?.` produces `undefined` on a missing value, and `??` turns that `undefined` into a default, so the two are often written together."
   - title: "MDN: Optional chaining with function calls"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining#optional_chaining_with_function_calls
     kind: docs
-    note: "The `?.()` form for calling a method that may not exist, the exact case of an optional callback or a feature-detected API. Worth reading for the one gotcha: it checks for null/undefined, not for \"is it callable.\""
+    note: "The `?.()` form for calling a method that may not exist, such as an optional callback or a feature-detected API. Read it for the one gotcha. It checks for null/undefined, not whether the value is callable."
 ---
 
 ## Reaching into what might be missing
 
-When a value might be absent, reading a property of it is a classic crash: `user.addr.city` throws if `addr` is undefined. The old guard was `user.addr && user.addr.city`. Optional chaining replaces that with `?.`, which checks the left side and short-circuits to `undefined` if it is `null` or `undefined`:
+When a value might be absent, reading a property of it is a common crash. `user.addr.city` throws if `addr` is undefined. The old guard was `user.addr && user.addr.city`. Optional chaining replaces that with `?.`, which checks the left side and short-circuits to `undefined` if it is `null` or `undefined`:
 
 ```console runnable
 $ mkdir -p ~/lab/variables-and-operators/chaining
@@ -49,11 +49,11 @@ Lovelace
 undefined
 ```
 
-`a.addr?.city` reads `"Lovelace"` because `a.addr` is present. `b.addr?.city` is `undefined`: `b` has no `addr`, so `?.` stops there and returns `undefined` instead of throwing "cannot read properties of undefined." The `?` sits on the side that might be missing: `a.addr?.city` means "if `addr` exists, read its `city`."
+`a.addr?.city` reads `"Lovelace"` because `a.addr` is present. `b.addr?.city` is `undefined`. `b` has no `addr`, so `?.` stops there and returns `undefined` instead of throwing "cannot read properties of undefined". The `?` sits on the side that might be missing, so `a.addr?.city` means "if `addr` exists, read its `city`".
 
 ## Three forms: property, call and index
 
-`?.` comes in three shapes. You have seen property access. **Optional call** `?.()` calls a function only if it exists, the right tool for an optional callback:
+`?.` comes in three shapes. You have seen property access. *Optional call*, `?.()`, calls a function only if it exists, which suits an optional callback:
 
 ```console runnable
 $ cat > call.ts <<'EOF'
@@ -70,7 +70,7 @@ LOG hi
 done
 ```
 
-`loud.log?.("hi")` calls the function and prints `LOG hi`. `silent.log?.("nope")` does nothing at all: `log` is undefined, so `?.()` short-circuits and never calls it, which is why `"nope"` never appears. **Optional index** `?.[]` does the same for bracket access:
+`loud.log?.("hi")` calls the function and prints `LOG hi`. `silent.log?.("nope")` does nothing at all. `log` is undefined, so `?.()` short-circuits and never calls it, which is why `"nope"` never appears. *Optional index*, `?.[]`, does the same for bracket access:
 
 ```console runnable
 $ cat > index.ts <<'EOF'
@@ -82,23 +82,23 @@ $ node index.ts
 undefined
 ```
 
-`rows?.[0]` would throw if you wrote `rows[0]` on an undefined `rows`; with `?.[` it quietly yields `undefined`. All three forms follow the same rule: check the left, and if it is nullish, stop and produce `undefined`.
+Writing `rows[0]` on an undefined `rows` would throw, but `rows?.[0]` yields `undefined`. All three forms follow the same rule: check the left, and if it is nullish, stop and produce `undefined`.
 
 ```quiz
 id: oc-short-circuit
 question: "`b` has no `addr` property. What does `b.addr?.city` evaluate to?"
 options:
-  - text: "`undefined`: `?.` short-circuits the whole access when the left side is nullish"
+  - text: "`undefined`"
     correct: true
   - "It throws a TypeError"
   - "`null`"
   - "An empty string"
-explain: "Optional chaining checks the value on its left; because `b.addr` is `undefined`, the chain stops and the whole expression is `undefined`, with no crash. That is the difference from a plain `b.addr.city`, which would throw."
+explain: "Optional chaining checks the value on its left. Because `b.addr` is `undefined`, the chain stops and the whole expression is `undefined`, with no crash. That is the difference from a plain `b.addr.city`, which would throw."
 ```
 
 ## The type becomes T | undefined
 
-Because `?.` can produce `undefined`, the type of the whole expression gains `undefined`. The compiler makes this explicit. Emit a declaration file and read the inferred return type:
+When the left side of `?.` can be `null` or `undefined`, the type of the whole expression gains `undefined`. The compiler makes this explicit. Emit a declaration file and read the inferred return type:
 
 ```console runnable
 $ cat > typed.ts <<'EOF'
@@ -117,11 +117,11 @@ declare function cityOf(u: {
 }): string | undefined;
 ```
 
-`city` is a `string`, but `cityOf` returns `string | undefined`, because the `?.` might short-circuit. That `| undefined` is not noise: it is the compiler telling you the value may be missing, so you must handle that case before using it as a `string`. Trying to use the result directly as a `string` would be a type error, the kind [[narrowing]] teaches you to resolve.
+`city` is a `string`, but `cityOf` returns `string | undefined`, because the `?.` might short-circuit. That `| undefined` is the compiler telling you the value may be missing, so you must handle that case before using it as a `string`. Using the result directly as a `string` would be a type error, the kind [[narrowing]] teaches you to resolve.
 
 ## Finishing the chain with ??
 
-The natural partner is `??` from the previous lesson. An optional chain produces `undefined` when something is missing; `??` turns that `undefined` into a real default, and the result is a plain value again, no `| undefined` left to handle:
+The natural partner is `??` from the previous lesson. An optional chain produces `undefined` when something is missing, and `??` turns that `undefined` into a real default, so the result is a plain value again with no `| undefined` left to handle:
 
 ```console runnable
 $ cat > fallback.ts <<'EOF'
@@ -138,13 +138,13 @@ unknown
 Paris
 ```
 
-`cityOr({})` is `"unknown"`: `?.` yields `undefined`, then `??` supplies the default. `cityOr({ addr: { city: "Paris" } })` is `"Paris"`: the chain succeeds, so `??` keeps it. `value?.deep?.path ?? fallback` is one of the most common lines you will write. Reach safely, then default.
+`cityOr({})` is `"unknown"`, because `?.` yields `undefined` and then `??` supplies the default. `cityOr({ addr: { city: "Paris" } })` is `"Paris"`, because the chain succeeds and `??` keeps the value. You will write `value?.deep?.path ?? fallback` often: reach safely, then supply a default.
 
 ```mistakes
-- **Using `?.` everywhere "to be safe".** Only put it where a value genuinely can be nullish. On a value the type says is always present, `?.` adds a spurious `| undefined` to the result and hides real mistakes.
-- **Forgetting the result is now `T | undefined`.** The compiler adds `undefined` to the type. Supply a default with `?? ` or narrow it; do not assume the chain succeeded.
-- **Thinking `?.()` checks \"is it a function\".** It only checks for `null`/`undefined`. If the property exists but is not callable, `?.()` still throws. It guards absence, not type.
-- **Reaching for `&&` guards out of habit.** `a && a.b && a.b.c` works but is noisy. `a?.b?.c` says the same thing and reads better.
+- **Using `?.` everywhere "to be safe".** Use it only where a value can be nullish. On a value the type says is always present, `?.` changes nothing, and it misleads the reader into thinking the value might be missing.
+- **Forgetting the result is now `T | undefined`.** The compiler adds `undefined` to the type. Supply a default with `?? ` or narrow it, and do not assume the chain succeeded.
+- **Thinking `?.()` checks "is it a function".** It only checks for `null`/`undefined`. If the property exists but is not callable, `?.()` still throws, because it guards against absence, not against the wrong type.
+- **Reaching for `&&` guards out of habit.** `a && a.b && a.b.c` works, but `a?.b?.c` says the same thing and reads better.
 ```
 
 ## Practice
@@ -210,7 +210,7 @@ setup: |
 hints:
   - 'The parameter is optional: `onDone?: () => void`.'
   - 'Invoke it with `onDone?.()` so a missing callback is skipped.'
-  - 'The first `run()` prints only `working`; the second also runs the callback.'
+  - 'The first `run()` prints only `working`, and the second also runs the callback.'
 checks:
   - name: The callback runs only when supplied
     run: cd /home/learner/lab/variables-and-operators/chaining && node notify.ts

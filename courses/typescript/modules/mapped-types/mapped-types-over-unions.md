@@ -1,7 +1,7 @@
 ---
 id: mapped-types-over-unions
 title: "Mapped types over unions"
-summary: "The source a mapped type loops over does not have to be `keyof T`. It can be a union of string literals written directly (`{ [K in \"a\" | \"b\"]: ... }`), which is how `Record` builds a type from a set of keys. And when a mapped type written over `keyof T` is applied to a type parameter that turns out to be a union, it *distributes*: the map runs once per union member and the results are unioned back together. This lesson maps over a literal key union, then watches a homomorphic mapped type distribute over a union of object types, read back from the error the distribution produces."
+summary: "The source a mapped type loops over does not have to be `keyof T`. It can be a union of string literals written out, as in `{ [K in \"a\" | \"b\"]: ... }`, which is how `Record` builds a type from a set of keys. And when a mapped type over `keyof T` gets a union as its `T`, it *distributes*: the map runs once for each union member, and the results are joined back into a union. This lesson maps over a literal key union, then watches a homomorphic mapped type distribute over a union of object types and reads the result back from the error the distribution produces."
 minutes: 23
 objectives:
   - "Map over a literal union of keys, not only `keyof T`"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Union Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types
     kind: docs
-    note: "Distribution turns a map over a union into a union of maps. If union types or why a union exposes only shared members is unfamiliar, this is the chapter, with [[narrowing]] for how you recover a single member."
+    note: "Distribution turns a map over a union into a union of maps. This chapter explains union types and why a union exposes only its shared members, and [[narrowing]] covers how you recover a single member."
   - title: "TypeScript Handbook: keyof Type Operator"
     url: https://www.typescriptlang.org/docs/handbook/2/keyof-types.html
     kind: reference
-    note: "Distribution only happens for a *homomorphic* mapped type, one written as `[K in keyof T]` over a naked `T`. The `keyof T` form is what makes the map follow the union apart."
+    note: "Distribution happens only for a homomorphic mapped type, one written as `[K in keyof T]` over a bare type parameter `T`. The `keyof T` form is what makes the map split the union."
 ---
 
 ## Mapping over a literal key union
 
-A mapped type iterates whatever key union you give it. Usually that is `keyof T`, but it can be a union of string literals written out directly. Each literal becomes a key in the result:
+A mapped type iterates over the key union you give it. Usually that is `keyof T`, but it can be a union of string literals written out by hand. Each literal becomes a key in the result:
 
 ```console runnable
 $ mkdir -p ~/lab/mapped-types
@@ -50,23 +50,23 @@ type Flags = {
 declare const f: Flags;
 ```
 
-`Flags` has exactly three boolean members: `read`, `write`, and `exec`. This is the exact shape of the built-in `Record<Keys, Value>`: `Record<"read" | "write" | "exec", boolean>` is this same mapped type. Whenever you build an object type from a known set of keys and one value type, you are mapping over a literal union.
+`Flags` has exactly three boolean members: `read`, `write` and `exec`. The built-in `Record<Keys, Value>` builds the same shape, so `Record<"read" | "write" | "exec", boolean>` is this mapped type. Whenever you build an object type from a known set of keys and one value type, you are mapping over a literal union.
 
 ```quiz
 id: mt-union-record
 question: "What is `{ [K in \"a\" | \"b\"]: number }` equivalent to?"
 options:
-  - text: "`Record<\"a\" | \"b\", number>`: an object with keys `a` and `b`, both `number`"
+  - text: "`Record<\"a\" | \"b\", number>`, an object with keys `a` and `b`, both `number`"
     correct: true
-  - "`number[]`: an array of numbers"
-  - "`{ a: \"a\"; b: \"b\" }`: the keys as values"
-  - "`\"a\" | \"b\"`, just the union of keys"
-explain: "Mapping over a literal key union produces one member per literal, each with the given value type. That is precisely what `Record<Keys, Value>` does."
+  - "`number[]`, an array of numbers"
+  - "`{ a: \"a\"; b: \"b\" }`, with the keys as values"
+  - "`\"a\" | \"b\"`, the union of keys"
+explain: "Mapping over a literal key union produces one member for each literal, each with the given value type. That is what `Record<Keys, Value>` does."
 ```
 
 ## Distribution over a union of objects
 
-A mapped type written as `[K in keyof T]` over a naked type parameter `T` is called **homomorphic**. It follows the structure of `T`. When such a map is applied to a type that is itself a union, it *distributes*: the map runs separately on each union member, and the results are unioned. Apply a `Partialize` to a union of two object types:
+A mapped type written as `[K in keyof T]` over a bare type parameter `T` is called *homomorphic*, because it follows the structure of `T`. When such a map gets a union as `T`, it *distributes*: the map runs separately on each union member, and the results are joined into a union. Apply a `Partialize` to a union of two object types:
 
 ```console runnable
 $ cat > shapes.ts <<'EOF'
@@ -92,9 +92,10 @@ type Partialize<T> = {
 };
 type Shape = Circle | Square;
 type MaybeShape = Partialize<Shape>;
+declare const s: MaybeShape;
 ```
 
-`MaybeShape` is not one flat object with `radius` and `side` both optional. The map distributed: it is `Partialize<Circle> | Partialize<Square>`, i.e. `{ radius?: number } | { side?: number }`. See the distribution by reaching for a member that lives on only one branch:
+The last line declares `s` as `MaybeShape` and does not expand the alias. `MaybeShape` is not one flat object with `radius` and `side` both optional. The map distributed, so `MaybeShape` is `Partialize<Circle> | Partialize<Square>`, which is `{ radius?: number } | { side?: number }`. You can see the distribution by reading a member that exists on only one branch:
 
 ```console runnable
 $ cat > shapes.ts <<'EOF'
@@ -112,13 +113,13 @@ shapes.ts(7,13): error TS2339: Property 'radius' does not exist on type 'MaybeSh
   Property 'radius' does not exist on type 'Partialize<Square>'.
 ```
 
-The second line of the error gives it away: `MaybeShape` includes `Partialize<Square>`, which has no `radius`. Because the result is a union, only members present on *every* branch are reachable without narrowing, exactly the rule from [[narrowing]]. The map ran once per union member and kept them apart.
+The second line of the error shows the distribution: `MaybeShape` includes `Partialize<Square>`, which has no `radius`. Because the result is a union, only members present on every branch are reachable without narrowing, the rule [[narrowing]] covers. The map ran once for each union member and kept the results apart.
 
 ```mistakes
-- **Expecting a map over a union to merge the members.** A homomorphic map distributes; `Partialize<A | B>` is `Partialize<A> | Partialize<B>`, a union, not one object with everyone's keys. To reach a branch-specific member you must narrow first.
-- **Thinking every mapped type distributes.** Only a homomorphic map (`[K in keyof T]` over a naked `T`) follows a union apart. A map over an explicit `[K in keyof (A | B)]` computed in place uses the union's shared keys instead.
-- **Confusing a literal-union map with `keyof`.** `{ [K in \"a\" | \"b\"]: V }` maps over keys you wrote by hand; `{ [K in keyof T]: V }` maps over a type's own keys. Both are mapped types; the source differs.
-- **Forgetting `Record` is just this.** Reaching for a hand-written `{ [K in Keys]: V }` when `Record<Keys, V>` says the same thing more clearly. Use `Record` unless you are also transforming the value or key.
+- **Expecting a map over a union to merge the members.** A homomorphic map distributes, so `Partialize<A | B>` is `Partialize<A> | Partialize<B>`, a union, not one object with the keys of both. To reach a member that only one branch has, narrow first.
+- **Thinking every mapped type distributes.** Only a homomorphic map, `[K in keyof T]` over a bare `T`, splits a union. A map written in place as `[K in keyof (A | B)]` uses only the keys the union members share.
+- **Confusing a literal-union map with `keyof`.** `{ [K in "a" | "b"]: V }` maps over keys you wrote by hand, and `{ [K in keyof T]: V }` maps over a type's own keys. Both are mapped types with different key sources.
+- **Forgetting that `Record` is this map.** A hand-written `{ [K in Keys]: V }` means the same as `Record<Keys, V>` but is harder to read. Use `Record` unless you are also transforming the value or the key.
 ```
 
 ## Practice
@@ -127,7 +128,7 @@ The second line of the error gives it away: `MaybeShape` includes `Partialize<Sq
 id: mt-union-record-build
 title: Build a Record from a key union
 goal: |
-  Work in `~/lab/mapped-types`. Write `perms.ts` with a mapped type `Perms<K extends string> = { [P in K]: boolean }`, apply it as `type FilePerms = Perms<"read" | "write">`, and build a value with both keys. Print `value.read` and `value.write`, one per line.
+  Work in `~/lab/mapped-types`. Write `perms.ts` with a mapped type `Perms<K extends string> = { [P in K]: boolean }` and apply it as `type FilePerms = Perms<"read" | "write">`. Then build a `value` with both keys, and print `value.read` and `value.write` on separate lines.
 
   It must type-check cleanly under strict, and running it must print exactly:
 
@@ -170,9 +171,9 @@ solution: |
 id: mt-union-distribute
 title: Watch a map distribute over a union
 goal: |
-  Still in `~/lab/mapped-types`, write `distribute.ts` that reproduces the distribution: a `type Dog = { bark: string }`, a `type Cat = { meow: string }`, a homomorphic `type Optionalize<T> = { [K in keyof T]?: T[K] }`, a `type Pet = Dog | Cat`, a `type MaybePet = Optionalize<Pet>`, a `declare const p: MaybePet`, and a final line `const b = p.bark` that reaches for a member on only one branch.
+  Still in `~/lab/mapped-types`, write `distribute.ts` that reproduces the distribution. It needs a `type Dog = { bark: string }`, a `type Cat = { meow: string }`, a homomorphic `type Optionalize<T> = { [K in keyof T]?: T[K] }`, a `type Pet = Dog | Cat`, a `type MaybePet = Optionalize<Pet>`, a `declare const p: MaybePet` and a final line `const b = p.bark` that reads a member found on only one branch.
 
-  Run `tsc --noEmit --strict distribute.ts` and confirm the error shows the distributed union. That `bark` does not exist on `Optionalize<Cat>`:
+  Run `tsc --noEmit --strict distribute.ts` and confirm that the error shows the distributed union, with `bark` missing from `Optionalize<Cat>`:
 
   ```
   distribute.ts(7,13): error TS2339: Property 'bark' does not exist on type 'MaybePet'.
@@ -182,7 +183,7 @@ setup: |
   mkdir -p /home/learner/lab/mapped-types
 hints:
   - 'The homomorphic `[K in keyof T]` map distributes over the union `Dog | Cat`.'
-  - '`bark` lives only on `Dog`, so it is missing from the `Cat` branch.'
+  - '`bark` exists only on `Dog`, so it is missing from the `Cat` branch.'
   - 'The error names the branch that lacks the member.'
 checks:
   - name: The error shows bark missing from the Cat branch

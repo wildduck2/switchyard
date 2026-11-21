@@ -1,13 +1,13 @@
 ---
 id: if-else-and-blocks
 title: if, else and blocks
-summary: "The `if`/`else` statement branches a program on a condition, and a pair of braces makes a block, a scope of its own, where a `const` or `let` lives and dies. TypeScript watches those branches: inside an `if` that tests a value, it narrows the value's type, so a `string | number` becomes just `string` where you checked for one. This lesson writes the branches, shows that block scope keeps names local, and shows the compiler following your condition to a narrower type."
+summary: "The `if`/`else` statement branches a program on a condition, and a pair of braces makes a block, a scope of its own where a `const` or `let` exists. TypeScript follows those branches. Inside an `if` that tests a value, it narrows the value's type, so a `string | number` becomes `string` where you checked for a string. This lesson writes the branches, shows that block scope keeps names local, and shows the compiler following your condition to a narrower type."
 minutes: 20
 objectives:
   - "Branch with `if`, `else if` and `else`"
   - "Use a block `{ }` as a scope, and see a `const` stay local to it"
   - "Read how a condition narrows a union type inside its branch"
-  - "Know that a value is unusable as the narrow type until you check it"
+  - "Know that you cannot use a union value as one of its members until you check it"
 sources:
   - title: "MDN: if...else"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/if...else
@@ -19,11 +19,11 @@ resources:
   - title: "TypeScript Handbook: typeof narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#typeof-type-guards
     kind: docs
-    note: "How a `typeof` test inside an `if` tells the compiler which member of a union you have. The mechanism behind the narrowing in this lesson, covered in full in its own module."
+    note: "How a `typeof` test inside an `if` tells the compiler which member of a union you have. It is the mechanism behind the narrowing in this lesson, and its own module covers it in full."
   - title: "MDN: Scope"
     url: https://developer.mozilla.org/en-US/docs/Glossary/Scope
     kind: reference
-    note: "What a scope is and why a name declared in a block does not leak out of it. The backdrop for block-scoped `const` and `let`."
+    note: "What a scope is and why a name declared in a block does not leak out of it, which is what makes `const` and `let` block-scoped."
 ---
 
 ## Branching with if and else
@@ -56,11 +56,11 @@ B
 C or below
 ```
 
-`grade(95)` takes the first branch; `grade(85)` fails the first test (`85 >= 90` is false) and takes the second; `grade(70)` fails both and lands in `else`. Order matters: because the branches are checked in sequence, a `score` of `95` never reaches the `>= 80` test. It already returned. The condition in the parentheses is coerced to a boolean exactly as truthiness describes, so `if (name)` tests whether `name` is a non-empty string, not whether it exists.
+`grade(95)` takes the first branch. `grade(85)` fails the first test, because `85 >= 90` is false, and takes the second. `grade(70)` fails both and lands in `else`. Order matters. The branches are checked in sequence, so a `score` of `95` never reaches the `>= 80` test, because the function has already returned. The condition in the parentheses is converted to a boolean by the truthiness rules, so for a string, `if (name)` tests whether `name` is non-empty, not whether it exists.
 
 ## A block is a scope
 
-The braces after an `if` are a **block**, and a block is a scope: a `const` or `let` declared inside it is invisible outside. Try to read such a name after the block closes and the compiler stops you before the program ever runs:
+The braces after an `if` are a *block*, and a block is a scope. A `const` or `let` declared inside it cannot be seen outside. Read such a name after the block closes and the compiler stops you before the program runs:
 
 ```console runnable
 $ cat > blockscope.ts <<'EOF'
@@ -74,11 +74,11 @@ $ tsc --noEmit blockscope.ts
 blockscope.ts(4,13): error TS2304: Cannot find name 'secret'.
 ```
 
-`secret` exists only between the braces. By line 4 it is gone, so `TS2304: Cannot find name 'secret'` is the compiler telling you the name is out of scope. This is why `const` and `let` are called block-scoped: their life is the nearest enclosing `{ }`. Blocks can also stand on their own, with no `if` in front, purely to bound a scope, but you will mostly meet them as the bodies of `if`, loops and functions.
+`secret` exists only between the braces. By line 4 it is gone, so the compiler reports `TS2304: Cannot find name 'secret'`, meaning the name is out of scope. This is why `const` and `let` are called block-scoped. They live until the end of the nearest enclosing `{ }`. A block can also stand on its own, with no `if` in front, to limit a scope, but you will mostly meet blocks as the bodies of `if` statements, loops and functions.
 
 ## A condition narrows a type
 
-Here is what makes `if` more than control flow in TypeScript. When a condition tests what type a value is, the compiler **narrows** the value inside the branch: it knows, in that branch, which member of a union you are holding. Without the test, the union's shared surface is all you get:
+In TypeScript, an `if` does more than control flow. When a condition tests what type a value is, the compiler *narrows* the value inside the branch, which means it knows which member of a union you are holding there. Without the test, you can use only what every member of the union has in common:
 
 ```console runnable
 $ cat > nonarrow.ts <<'EOF'
@@ -92,7 +92,7 @@ nonarrow.ts(2,12): error TS2339: Property 'length' does not exist on type 'strin
   Property 'length' does not exist on type 'number'.
 ```
 
-`x` could be a `string` or a `number`, and only `string` has `.length`, so reaching for it on the union is `TS2339`. The error even spells out the problem member: `.length` does not exist on `number`. Now guard the access with a `typeof` test, and inside the branch the type shrinks to `string`:
+`x` could be a `string` or a `number`, and only `string` has `.length`, so using it on the union is `TS2339`. The second line of the error names the member that lacks it: `.length` does not exist on `number`. Now guard the access with a `typeof` test, and inside the branch the type narrows to `string`:
 
 ```console runnable
 $ cat > narrow.ts <<'EOF'
@@ -111,36 +111,36 @@ text of length 4
 number 3.0
 ```
 
-Inside the `if`, `x` is a `string`, so `x.length` is allowed. After the `if` returns, the only possibility left is `number`, so `x.toFixed(1)` (a number method) is allowed there without any further test. The compiler tracked the branches and knew exactly what `x` was in each. This is the heart of a whole module, [[narrowing]]; here, just notice that an ordinary `if` is also a type-level tool.
+Inside the `if`, `x` is a `string`, so `x.length` is allowed. After the `if` returns, the only possibility left is `number`, so `x.toFixed(1)`, a number method, is allowed there without another test. The compiler followed the branches and knew what `x` was in each one. [[narrowing]] covers this in depth. For now, notice that an ordinary `if` also works on types.
 
 ```quiz
 id: cf-ib-narrow-type
 question: "Inside `if (typeof x === \"string\") { ... }` where `x` is typed `string | number`, what is the type of `x` in that block?"
 options:
-  - text: "`string`: the condition narrowed the union to the member it tested for"
+  - text: "`string`, because the test narrowed the union to that member"
     correct: true
-  - "`string | number`, unchanged"
-  - "`number`"
-  - "`any`"
-explain: "A `typeof` test inside an `if` narrows the value in that branch. Having proven `x` is a string, the compiler types it `string` there, so string-only members like `.length` become available."
+  - "`string | number`, because a declared type never changes"
+  - "`number`, because the test removes the member it names"
+  - "`any`, because the compiler stops checking inside a type test"
+explain: "A `typeof` test inside an `if` narrows the value in that branch. Once the test proves `x` is a string, the compiler types it `string` there, so string-only members like `.length` become available."
 ```
 
 ```quiz
 id: cf-ib-scope
 question: "A `const` is declared inside an `if` block. Where can you use it?"
 options:
-  - text: "Only inside that block: `const` and `let` are block-scoped"
+  - text: "Only inside that block, because `const` and `let` are block-scoped"
     correct: true
-  - "Anywhere in the function"
-  - "Anywhere in the file"
-  - "Only after the `if` ends"
-explain: "Braces make a scope. A `const` or `let` declared in a block lives only until the closing brace; using the name outside is `TS2304: Cannot find name`."
+  - "Anywhere in the function, like a parameter"
+  - "Anywhere in the file, because a block does not create a scope"
+  - "Only after the `if` ends, once its value is set"
+explain: "Braces make a scope. A `const` or `let` declared in a block lives only until the closing brace, and using the name outside is `TS2304: Cannot find name`."
 ```
 
 ```mistakes
 - **Reading a block-scoped name outside its block.** A `const` inside an `if` is gone after the closing brace. Declare it in the outer scope if you need it later.
 - **Ordering `if`/`else if` wrong.** The first truthy branch wins, so put the most specific test first. A broad test above a narrow one makes the narrow one unreachable.
-- **Using a union member before you check it.** `x.length` on a `string | number` is `TS2339`. Narrow with a `typeof` (or other) test first.
+- **Using a union member before you check it.** `x.length` on a `string | number` is `TS2339`. Narrow it with a `typeof` test, or another check, first.
 - **Relying on truthiness when you mean a specific value.** `if (count)` is false for `0`. If `0` is valid, test `if (count !== undefined)` or similar.
 ```
 
@@ -161,7 +161,7 @@ setup: |
   mkdir -p /home/learner/lab/control-flow/if-else
 hints:
   - 'Test the highest threshold first: `if (score >= 90)`.'
-  - 'The `else if (score >= 80)` branch only runs when the first failed.'
+  - 'The `else if (score >= 80)` branch only runs when the first test failed.'
   - 'The final `else` needs no condition.'
 checks:
   - name: The three scores map to the three grades

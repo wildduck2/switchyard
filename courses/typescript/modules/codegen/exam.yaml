@@ -1,255 +1,264 @@
 id: codegen-exam
 title: "Exam: [[codegen]]"
 intro: |
-  Six lessons on generating TypeScript from a schema instead of writing it by
-  hand. Why codegen beats hand-written types when a server already describes its
-  shapes and endpoints: a hand-written type is a second copy of a truth that
-  lives elsewhere, and every copy drifts the moment the schema changes, and
-  when it is overkill. Reading a schema safely: `JSON.parse` hands you `any`, so
-  you validate the untrusted text against a Zod model first, using `z.lazy` for
-  the recursive type node, and report problems from a `safeParse` result's
-  issues rather than letting a throw escape. Emitting types: map each type node
-  to a TypeScript expression, fold `integer` into `number`, resolve a `$ref` to
-  its name, render an array as `T[]`, and mark a property optional with `?` when
-  it is not in `required`, then type-check the output to prove it is real
-  TypeScript. Emitting a client: each endpoint becomes an async method whose
-  parameters come from `params` and `body`, whose URL interpolates `{id}`
-  placeholders, and whose return is `Promise<T>` from the response node, checked
-  end to end against a consumer. Keeping it in sync: a `--check` mode that
-  re-emits and compares against the committed file, exiting non-zero on drift so
-  CI catches a stale file. And generated versus hand-written: generated files
-  are outputs you never edit, ergonomics go in hand-written files beside them,
-  and a real syntax tree through the compiler's factory is the step past string
-  templating.
+  This module has six lessons on generating TypeScript from a schema
+  instead of writing it by hand. A hand-written type is a second copy of a
+  truth that lives in the schema, and every copy drifts when the schema
+  changes. Generation derives the types and the client from that one
+  source, and it is overkill only on a surface so small that the generator
+  costs more than it saves. Reading a schema safely means validating the
+  untrusted JSON against a Zod model first, with `z.lazy` for the
+  recursive type node, and reporting each problem from the issues of a
+  `safeParse` result. Emitting types maps each type node to TypeScript. It
+  folds `integer` into `number`, resolves a `$ref` to its name, renders an
+  array as `T[]` and marks a property optional when it is not in
+  `required`, and `tsc` then proves that the output is real TypeScript.
+  Emitting a client turns each endpoint into an async method whose
+  parameters come from `params` and `body`, whose URL interpolates the
+  `{id}` placeholders and whose return type is `Promise<T>` from the
+  response node, and a consumer type-checks against it end to end. A
+  `--check` mode emits again, compares with the committed file and exits
+  with a non-zero status on drift, so CI catches a stale file. Generated
+  files are outputs that nobody edits, ergonomics go in hand-written files
+  beside them, and a syntax tree built through the factory of the
+  compiler is the step past string templates.
 
-  The questions check that you can predict what a schema emits and choose the
-  right tool. The practical gives you two sandboxes: emit interfaces from a
-  schema, and wire a generator with a drift check.
+  The questions check that you can predict what a schema emits and choose
+  the right tool. The practical gives you two sandboxes, one to emit
+  interfaces from a schema and one to wire a generator with a drift check.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-cg-drift
-    question: "What problem does generating types and a client from a schema solve that hand-writing them does not?"
+    question: "What problem does generating types and a client from a schema solve that writing them by hand does not?"
     options:
-      - text: "The types and client are derived from the same schema the server honors, so a schema change re-derives them and the compiler catches the mismatch, where a hand-written copy silently drifts"
+      - text: "The types and the client are derived from the same schema that the server follows, because a schema change then derives them again and the compiler catches the mismatch, where a hand-written copy drifts silently"
         correct: true
-      - "Generated code runs faster at runtime than hand-written code"
-      - "Generated code does not need to be type-checked"
-      - "A schema can express shapes that TypeScript types cannot"
+      - "Generated code runs faster at runtime, because a generator optimizes what it writes"
+      - "Generated code needs no type check, because the generator already knows the types"
+      - "A schema can express shapes that TypeScript types cannot, because JSON Schema is the larger language"
     explain: "A hand-written type is a second copy of a truth that lives in the schema. Generation keeps one source and derives the rest, so the copies cannot fall out of step unnoticed."
   - id: e-cg-overkill
-    question: "When is adding a code generator NOT worth it?"
+    question: "When is adding a code generator not worth it?"
     options:
-      - text: "When the API is a couple of stable endpoints with one shape: hand-writing the type costs less than a generator, a build step, and a no-edit file"
+      - text: "When the API is a couple of stable endpoints with one shape, because writing the type by hand costs less than a generator, a build step and a file that nobody may edit"
         correct: true
-      - "Whenever the project already has a build step"
-      - "Whenever the API returns JSON"
-      - "Whenever more than one client consumes the API"
-    explain: "Codegen pays off on large, evolving, or shared schemas. For a tiny stable surface its machinery costs more than the hand-written types it replaces."
+      - "Whenever the project already has a build step, because a second step slows every build"
+      - "Whenever the API returns JSON, because JSON needs no types"
+      - "Whenever more than one client uses the API, because each client needs its own types"
+    explain: "Codegen pays off on schemas that are large, changing or shared. For a tiny surface that never changes, its machinery costs more than the hand-written types that it replaces."
   - id: e-cg-outputs
     question: "How should a generated file be treated once it is in the repository?"
     options:
-      - text: "As a build output: committed so consumers and the type-checker see it, but never hand-edited, because the next regeneration overwrites it"
+      - text: "As a build output, committed so that consumers and the type checker see it but never edited by hand, because the next regeneration overwrites it"
         correct: true
-      - "As an ordinary source file that anyone can edit"
-      - "As a temporary file that should not be committed at all"
-      - "As documentation that the compiler ignores"
-    explain: "A generated file has the status of compiled output. Editing it loses the change on the next run; the banner warns against exactly that. Add anything you need in a hand-written file beside it."
+      - "As an ordinary source file that anyone can edit, because it lives in the repository like other code"
+      - "As a temporary file that should not be in the repository at all, because it can always be generated again"
+      - "As documentation that the compiler ignores, because it only describes the schema"
+    explain: "A generated file has the status of compiled output. Editing it loses the change on the next run, and the banner warns against exactly that. Add anything that you need in a hand-written file beside it."
   - id: e-cg-lazy
     question: "Why does the `TypeNode` schema use `z.lazy(() => ...)`?"
     options:
-      - text: "A type node is recursive (an array's `items` is itself a type node), and `z.lazy` defers building the inner schema so the definition can refer to itself"
+      - text: "A type node is recursive, because the `items` of an array is itself a type node, and `z.lazy` builds the inner schema later so that the definition can refer to itself"
         correct: true
-      - "`z.lazy` makes validation faster by caching results"
-      - "`z.lazy` is required whenever a schema uses `z.union`"
-      - "`z.lazy` lets the schema be used before zod is imported"
-    explain: "A self-referential schema cannot be built eagerly. It would need itself before it exists. `z.lazy` wraps it in a thunk evaluated only when a value is validated, breaking the cycle."
+      - "`z.lazy` makes validation faster, because it caches each result"
+      - "`z.lazy` is required whenever a schema uses `z.union`, because a union is built in two passes"
+      - "`z.lazy` lets the schema run before Zod is imported, because it delays the import"
+    explain: "A schema that refers to itself cannot be built eagerly, because it would need itself before it exists. `z.lazy` wraps it in a function that runs only when a value is checked, which breaks the cycle."
   - id: e-cg-safeparse
     question: "Why does the top-level schema loader use `safeParse` rather than `.parse`?"
     options:
-      - text: "`safeParse` returns a result object instead of throwing, so the loader can read `result.error.issues`, print a readable location for each, and exit cleanly"
+      - text: "`safeParse` returns a result object instead of throwing, because the loader can then read `result.error.issues`, print a readable location for each and exit cleanly"
         correct: true
-      - "`safeParse` validates more strictly than `.parse`"
-      - "`safeParse` is faster because it skips building the typed value"
-      - "`.parse` cannot validate a recursive schema"
-    explain: "Both validate identically. `.parse` throws a `ZodError`; `safeParse` returns `{ success: false, error }`, which lets a generator fail with a clear message and a non-zero exit instead of an unhandled stack trace."
+      - "`safeParse` validates more strictly than `.parse`, because it also checks the types"
+      - "`safeParse` is faster, because it skips building the typed value"
+      - "`.parse` cannot validate a recursive schema, because it builds every branch eagerly"
+    explain: "Both validate in the same way. `.parse` throws a `ZodError`, and `safeParse` returns `{ success: false, error }`. The result object lets a generator fail with a clear message and a non-zero exit instead of an unhandled stack trace."
   - id: e-cg-json-any
-    question: "After `JSON.parse(readFileSync(...))`, what does TypeScript know about the schema's shape?"
+    question: "After `JSON.parse(readFileSync(...))`, what does TypeScript know about the shape of the schema?"
     options:
-      - text: "Nothing: `JSON.parse` returns `any`, so a typo or wrong type reaches the emitter unchecked unless you validate the value against a model first"
+      - text: "Nothing, because `JSON.parse` returns `any`, so a typo or a wrong type reaches the emitter unchecked unless you validate the value against a model first"
         correct: true
-      - "The full shape, inferred from the JSON structure"
-      - "That it is an object, but not its properties"
-      - "A `Record<string, string>`, since JSON keys are strings"
-    explain: "`JSON.parse` returns `any`: valid JSON, unknown shape. Validating at the boundary is what turns it into a typed `SchemaDoc` and rejects a malformed file loudly."
+      - "The full shape, because TypeScript infers it from the JSON structure"
+      - "That it is an object without known properties, because JSON text starts with a brace"
+      - "A `Record<string, string>`, because JSON keys are strings"
+    explain: "`JSON.parse` returns `any`, which is valid JSON of unknown shape. Validating at the boundary is what turns it into a typed `SchemaDoc` and rejects a malformed file loudly."
   - id: e-cg-issue-path
     question: "A failed parse reports an issue with `path` `[\"$defs\", \"User\", \"properties\", \"id\"]`. What is that `path` for?"
     options:
-      - text: "It locates the offending value from the root; joined with dots it reads `$defs.User.properties.id`, a location a human can jump to"
+      - text: "It locates the bad value from the root, because joined with dots it reads `$defs.User.properties.id`, a location that a person can find"
         correct: true
-      - "It lists the valid alternatives the value could have been"
-      - "It is the source line and column in the schema file"
-      - "It is the stack trace of the validation call"
-    explain: "Each issue's `path` is the sequence of keys and indices from the root to the bad value. Printed raw it is noise; joined with dots it is a readable location."
+      - "It lists the valid alternatives for the value, because Zod suggests a fix"
+      - "It is the line and column in the schema file, because Zod reads the file position"
+      - "It is the stack trace of the validation call, because Zod records where it was called"
+    explain: "The `path` of each issue is the sequence of keys and indices from the root to the bad value. Printed raw it is noise, and joined with dots it is a readable location."
   - id: e-cg-tstype-array
     question: "What does `tsType` return for the node `{ \"type\": \"array\", \"items\": { \"$ref\": \"#/$defs/User\" } }`?"
     options:
-      - text: "`User[]`: the array branch recurses into `items`, resolves the `$ref` to `User`, and appends `[]`"
+      - text: "`User[]`, because the array branch recurses into `items`, resolves the `$ref` to `User` and appends `[]`"
         correct: true
-      - "`Array<User>`"
-      - "`#/$defs/User[]`, using the `$ref` as-is"
-      - "`object[]`"
-    explain: "`tsType` sees `type: \"array\"`, recurses on `items` (a `$ref` that reduces to `User`), and wraps it with `[]`."
+      - "`Array<User>`, because `tsType` writes every array in the generic form"
+      - "`#/$defs/User[]`, because the `$ref` is used as it is"
+      - "`object[]`, because the items of an array are always objects"
+    explain: "`tsType` sees `type: \"array\"`, recurses on `items`, which is a `$ref` that reduces to `User`, and appends `[]`."
   - id: e-cg-integer
     question: "Why does the emitter render a `{ \"type\": \"integer\" }` property as `number`?"
     options:
-      - text: "TypeScript has no `integer` type (it is all `number`) so `tsType` folds `integer` and `number` together"
+      - text: "TypeScript has no `integer` type, because every number is a `number`, so `tsType` folds `integer` and `number` together"
         correct: true
-      - "Because `integer` is a reserved word in TypeScript"
-      - "To make the generated code shorter"
-      - "Because zod rewrites `integer` to `number` during parsing"
-    explain: "JSON Schema distinguishes `integer` from `number`; TypeScript does not. A distinction the target language cannot express has to be collapsed on the way out, or the output names an unknown type."
+      - "`integer` is a reserved word in TypeScript, because it names a built-in type"
+      - "It makes the generated code shorter, because `number` is the shorter word"
+      - "Zod rewrites `integer` to `number` during parsing, because the model converts the leaf types"
+    explain: "JSON Schema tells `integer` apart from `number`, and TypeScript does not. A distinction that the target language cannot express has to be collapsed on the way out, or the output names a type that does not exist, which `tsc` reports as TS2304."
   - id: e-cg-optional
     question: "Why does `email` become `email?: string` while `id` becomes `id: number`?"
     options:
-      - text: "`emitTypes` adds `?` to any property not in the entity's `required` array; `id` is required and `email` is not"
+      - text: "`id` is in the `required` array of the entity and `email` is not, because `emitTypes` adds `?` to every property missing from `required`"
         correct: true
-      - "`?` is added to every `string` property automatically"
-      - "zod flags optional fields and the emitter reads that flag"
-      - "`email` is optional because it is listed last"
-    explain: "The optional marker comes straight from the schema's `required` list: `def.required.includes(field)` decides whether the member gets a `?`."
+      - "Every `string` property gets a `?`, because strings can be empty"
+      - "Zod flags the optional fields, because the emitter reads a flag that Zod sets"
+      - "`email` comes last in the properties, because the emitter makes the last property optional"
+    explain: "The `?` comes straight from the `required` list of the schema. `def.required.includes(field)` decides whether the member gets one."
   - id: e-cg-typecheck-output
     question: "Why type-check the generated file as part of generating it?"
     options:
-      - text: "Emitted text can look right and still be invalid TypeScript (a duplicate field, a missing type, a keyword collision) and only the compiler proves it compiles"
+      - text: "Emitted text can look right and still be invalid TypeScript, because a duplicate field, a missing type or a name that needs quotes is caught only by the compiler"
         correct: true
-      - "Type-checking makes the generated code run faster"
-      - "The compiler rewrites the generated file to fix mistakes"
-      - "It is required before the file can be committed"
-    explain: "Generated output that parses as JSON and reads as TypeScript can still be broken. Running `tsc` over it in the same build turns a bad schema into a failed build instead of a broken import."
+      - "Type-checking makes the generated code run faster, because `tsc` optimizes it"
+      - "The compiler rewrites the generated file to fix mistakes, because `tsc` repairs what it checks"
+      - "It is required before the file can be committed, because git runs `tsc` on every commit"
+    explain: "Generated output that reads as TypeScript can still be broken. Running `tsc` over it in the same build turns a bad schema into a failed build instead of a broken import."
   - id: e-cg-path-interp
     question: "The `getUser` endpoint has `\"path\": \"/users/{id}\"`. What does the emitter produce for its fetch URL?"
     options:
-      - text: "A template literal ``${base}/users/${id}``: each `{name}` placeholder is rewritten to a `${name}` interpolation"
+      - text: "A template literal ``${base}/users/${id}``, because each `{name}` placeholder is rewritten to a `${name}` interpolation"
         correct: true
-      - "The literal string `\"/users/{id}\"` with `{id}` unchanged"
-      - "`base + \"/users/\" + id` by string concatenation only"
-      - "A call to a runtime path-building helper"
-    explain: "`path.replace(/\\{(\\w+)\\}/g, \"${$1}\")` turns `{id}` into `${id}`, and the whole path is wrapped in backticks against `base`, so the method interpolates its argument."
+      - "The literal string `\"/users/{id}\"`, because the path is copied as it is"
+      - "`base + \"/users/\" + id`, because the emitter builds every URL by concatenation"
+      - "A call to a runtime path helper, because the generated file cannot build strings itself"
+    explain: "`path.replace(/\\{(\\w+)\\}/g, \"${$1}\")` turns `{id}` into `${id}`, and the whole path is wrapped in backticks after `${base}`, so the method interpolates its argument."
   - id: e-cg-return-type
     question: "Why does `listUsers` return `Promise<User[]>` while `getUser` returns `Promise<User>`?"
     options:
-      - text: "The return is `Promise<tsType(response)>`; `listUsers`'s response is an array of `User`, `getUser`'s is a single `User`"
+      - text: "The return type is `Promise<tsType(response)>`, because the emitter reads it from the response node, which is an array of `User` for `listUsers` and a single `User` for `getUser`"
         correct: true
-      - "List methods always return arrays by naming convention"
-      - "A method name ending in `s` is treated as an array"
-      - "`getUser` takes a parameter, so its result is unwrapped"
-    explain: "The emitter wraps `Promise<>` around `tsType(ep.response)`. An `array`/`items` response renders as `User[]`; a `$ref` response renders as `User`."
+      - "List methods always return arrays, because the generator follows a naming convention"
+      - "A method name that ends in `s` returns an array, because the emitter reads the plural"
+      - "`getUser` takes a parameter, because a parameter unwraps the array in the return type"
+    explain: "The emitter wraps `Promise<...>` around `tsType(ep.response)`. An `array` response with `items` renders as `User[]`, and a `$ref` response renders as `User`."
   - id: e-cg-method-params
-    question: "Where do a generated client method's parameters come from?"
+    question: "Where do the parameters of a generated client method come from?"
     options:
-      - text: "From the endpoint's `params` (each a typed argument) and its `body` (one more argument), run through the same `tsType` used for the interfaces"
+      - text: "From the `params` and the `body` of the endpoint, because the emitter turns each param into a typed argument and the body into one more, with the same `tsType` that the interfaces use"
         correct: true
-      - "From the response shape, reversed into inputs"
-      - "From the HTTP method name alone"
-      - "They are always a single `options` object regardless of the endpoint"
-    explain: "The emitter reads `params` and `body` off the endpoint and renders each as `name: tsType(node)`, so the arguments a method takes are exactly what the schema says the operation needs."
+      - "From the response shape, because the inputs mirror the outputs"
+      - "From the HTTP method alone, because a GET takes no arguments"
+      - "They are always one `options` object, because every endpoint takes the same shape"
+    explain: "The emitter reads `params` and `body` off the endpoint and renders each as `name: tsType(node)`, so the arguments of a method are exactly what the schema says the operation needs."
   - id: e-cg-cast
     question: "A generated method ends with `return (await res.json()) as User`. What does that cast guarantee?"
     options:
-      - text: "Nothing at runtime: it tells the compiler to treat the body as `User`, but does not check the server actually sent one; untrusted responses still need validation"
+      - text: "Nothing at runtime, because it only tells the compiler to treat the body as a `User` without checking that the server sent one, so untrusted responses still need validation"
         correct: true
-      - "That the response was validated against the schema before returning"
-      - "That the JSON was parsed more strictly than `JSON.parse`"
-      - "That a wrong-shaped response throws automatically"
-    explain: "`res.json()` is `any`; the cast asserts a type without verifying it. The generated types are only as true as the server's conformance, so for untrusted data you validate the parsed body with Zod before trusting it."
+      - "That the response was validated against the schema, because the generator added the check"
+      - "That the JSON was parsed more strictly than `JSON.parse`, because a cast changes the parser"
+      - "That a response of the wrong shape throws, because the cast checks the value"
+    explain: "`res.json()` returns `any`, and the cast asserts a type without checking it. The generated types are only as true as the server is to the schema, so for untrusted data you validate the parsed body with Zod before trusting it."
   - id: e-cg-check-mode
     question: "What does `generate.ts --check` do differently from the plain generator?"
     options:
-      - text: "It re-emits the output in memory, compares it to the committed file, prints a drift message and exits non-zero when they differ, and writes nothing"
+      - text: "It emits the output in memory and compares it with the committed file, and on a difference it prints a drift message and exits with a non-zero status, because check mode reads and reports but never writes"
         correct: true
-      - "It regenerates the file and runs the type-checker over it"
-      - "It writes the file only if it does not already exist"
-      - "It validates the schema but skips emitting"
-    explain: "Check mode builds the same output, reads the existing file, and compares. Equal → `up to date`, exit 0. Different → a drift message, exit 1. It never writes, so CI can run it read-only."
+      - "It regenerates the file and runs the type checker over it, because a check must prove that the file compiles"
+      - "It writes the file only if it does not exist yet, because an existing file is assumed to be current"
+      - "It validates the schema and skips emitting, because the schema is the only source of truth"
+    explain: "Check mode builds the same output, reads the existing file and compares them. Equal strings print `up to date` and exit with `0`. Different strings print a drift message and exit with `1`. It never writes, so CI can run it without changing the checkout."
   - id: e-cg-ci
     question: "Why run the drift check in CI even though developers can run the generator locally?"
     options:
-      - text: "A local step can be forgotten or skipped; the CI check fails the pipeline when the committed file is stale, so a drift cannot merge"
+      - text: "A local step can be forgotten or skipped, because it depends on a person, while the CI check fails the pipeline when the committed file is stale, so a drift cannot merge"
         correct: true
-      - "CI generates the file faster than a developer's machine"
-      - "The check validates the schema, which the generator does not"
-      - "CI needs the file regenerated on every run to build"
-    explain: "A committed generated file is only trustworthy if something guarantees it matches the schema. A remembered manual step does not; a CI check that exits non-zero on drift does, like a failing test blocking a merge."
+      - "CI generates the file faster, because CI runners are larger than the machine of a developer"
+      - "The check validates the schema, because the plain generator does not parse it"
+      - "CI needs the file regenerated on every run, because a build cannot use a committed file"
+    explain: "A committed generated file is trustworthy only if something guarantees that it matches the schema. A step that someone has to remember does not. A CI check that exits with a non-zero status on drift does, like a failing test that blocks a merge."
   - id: e-cg-exit-code
     question: "How does the drift check make a build fail?"
     options:
-      - text: "`main` returns a status number that `process.exit` passes to the shell; drift returns a non-zero code the CI step reads as a failure"
+      - text: "`main` returns a status number that `process.exit` passes to the shell, because a CI step reads a non-zero status as a failure"
         correct: true
-      - "It throws an uncaught exception that crashes the runner"
-      - "It deletes the stale file so the build cannot find it"
-      - "It prints to stderr, which CI treats as an error"
-    explain: "The exit code is the signal. Returning `1` on drift and passing it to `process.exit` is what turns a stale generated file into a red pipeline."
+      - "It throws an uncaught exception, because a crash is the only signal that CI reads"
+      - "It deletes the stale file, because the build then cannot find it"
+      - "It prints to stderr, because CI treats any output on stderr as an error"
+    explain: "The exit status is the signal. Returning `1` on drift and passing it to `process.exit` is what turns a stale generated file into a red pipeline."
   - id: e-cg-extend
     question: "The UI needs a `displayName` on the generated `User` type. Where does it belong?"
     options:
-      - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }`: the generated file stays untouched and regeneration-safe"
+      - text: "In a hand-written file that imports `User` and defines `UserView = User & { displayName: string }`, because the generated file then stays untouched and safe to regenerate"
         correct: true
-      - "Added directly to the generated interface, since it is small"
-      - "In the schema, as a new property on the User definition"
-      - "Nowhere: generated types cannot be extended"
-    explain: "`displayName` is a frontend concern, not part of the API contract, so it does not belong in the schema, and editing the generated file loses it on the next run. A hand-written intersection beside the output survives regeneration and tracks the base type."
+      - "Added straight to the generated interface, because it is a small change"
+      - "In the schema, as a new property of `User`, because every field belongs in the schema"
+      - "Nowhere, because a generated type cannot be extended"
+    explain: "`displayName` is a concern of the frontend and not part of the API contract, so it does not belong in the schema, and editing the generated file loses it on the next run. A hand-written intersection beside the output survives regeneration and follows the base type."
   - id: e-cg-factory
     question: "What do you gain by building output with `ts.factory` and a printer instead of concatenating strings?"
     options:
-      - text: "The compiler owns formatting and escaping (indentation, semicolons, reserved words, quoted strings) so you describe what the code is, not how it is spelled"
+      - text: "The printer owns the formatting, such as the indentation, the semicolons and the escaping inside string literals, because you describe what the code is and not how it is spelled"
         correct: true
-      - "The factory runs faster than string concatenation"
-      - "The factory validates the generated code against the schema automatically"
-      - "String templates cannot produce valid TypeScript at all"
-    explain: "String emission makes you responsible for every character, which breaks on edge cases like reserved-word field names or quotes in defaults. The factory builds an AST and the printer renders canonical source, at the cost of more verbose construction."
+      - "The factory runs faster than string concatenation, because it skips parsing"
+      - "The factory checks the generated code against the schema, because it reads the schema too"
+      - "String templates cannot produce valid TypeScript, because only the compiler can write TypeScript"
+    explain: "String emission makes you responsible for every character, which breaks down on cases such as a quote inside a default string. The factory builds a syntax tree and the printer renders it in the canonical style of the compiler, at the cost of longer construction code."
   - id: e-cg-line
     question: "Where should you draw the line between what to generate and what to write by hand?"
     options:
-      - text: "Generate what the schema is the truth for (types, models, raw client methods); hand-write the ergonomics whose truth is your application (convenience helpers, view models, retries, response validation)"
+      - text: "Generate what the schema holds the truth for, such as types, models and raw client methods, and write by hand the ergonomics whose truth is your application, because a generator can derive only what the schema describes"
         correct: true
-      - "Generate everything, including application-specific helpers, to avoid writing code"
-      - "Hand-write everything and use the schema only as documentation"
-      - "Generate only the types and always hand-write the client"
-    explain: "Ask where the truth lives. API shapes and operations are the server's truth: generate them. Ergonomics are your application's truth: write them in hand files beside the output."
+      - "Generate everything, including helpers for the application, because then nobody writes code"
+      - "Write everything by hand and keep the schema as documentation, because generated code cannot be trusted"
+      - "Generate only the types and always write the client by hand, because a client cannot be generated"
+    explain: "Ask where the truth lives. API shapes and operations are the truth of the server, so generate them. Ergonomics are the truth of your application, so write them in files beside the output."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
-    files from nothing. Zod is installed, so you import it with
-    `import { z } from "zod"`, and you run files with `tsx`. The first task
-    emits TypeScript interfaces from a schema; the second wires a generator with
-    a `--check` drift mode.
+    files from nothing. Zod is installed, so `import { z } from "zod"`
+    works, and you run files with `tsx`. The first task emits TypeScript
+    interfaces from a schema, and the second wires a generator with a
+    `--check` drift mode.
   tasks:
     - id: p-cg-emit-types
       title: Emit interfaces from a schema
       goal: |
-        Work in `~/lab/exam-codegen-emit`. Write `gen.ts` that exports two
-        functions:
+        Work in `~/lab/exam-codegen-emit`. Write `gen.ts` with two exports.
 
-        - `tsType(node)`, given a type node that is `{ $ref: string }`,
-          `{ type: "array"; items: <node> }`, or
-          `{ type: "integer" | "number" | "string" | "boolean" }`, return the
-          TypeScript type as a string: a `$ref` becomes its last `/`-separated
-          segment, an array becomes `tsType(items) + "[]"`, `integer` and
-          `number` both become `"number"`, and `string`/`boolean` pass through.
-        - `emitFromJson(text)`: `JSON.parse` the `text` (shape
-          `{ "$defs": Record<string, { required?: string[]; properties: Record<string, node> }> }`),
-          and return one `export interface` block per entity, joined by a blank
-          line, with each member rendered `  name: type` and a `?` before the
-          colon on any property not listed in that entity's `required`.
+        - `tsType(node)` takes a type node that is `{ $ref: string }`,
+          `{ type: "array"; items: <node> }` or
+          `{ type: "integer" | "number" | "string" | "boolean" }`, and
+          returns the TypeScript type as a string. A `$ref` becomes its
+          last segment after a `/`, an array becomes `tsType(items) + "[]"`,
+          `integer` and `number` both become `"number"`, and `string` and
+          `boolean` pass through.
+        - `emitFromJson(text)` runs `JSON.parse` on `text`, which has the
+          shape
+          `{ "$defs": Record<string, { required?: string[]; properties: Record<string, node> }> }`.
+          It returns one `export interface` block for each entity, joined
+          by a blank line, with each member rendered as `  name: type` and
+          a `?` before the colon on any property that is not in the
+          `required` list of that entity.
+
+        Each check writes a probe and runs it with `tsx`. The first prints
+        `tsType` of an array of `User` refs and expects `User[]`. The
+        second emits a `User` with a required `id` and an optional
+        `email`, and prints `true` when the output contains `id: number`
+        and `email?: string`.
       folder: /home/learner/lab/exam-codegen-emit
       setup: |
         mkdir -p /home/learner/lab/exam-codegen-emit
       hints:
         - '`tsType` is a chain of checks in order: `"$ref" in node`, then `node.type === "array"`, then the integer-ish pair, then `return node.type`.'
         - 'Resolve a `$ref` with `node.$ref.split("/").pop()`.'
-        - 'In `emitFromJson`, for each entity: `const req = def.required ?? []`, then per property `const opt = req.includes(field) ? "" : "?"` and push `  ${field}${opt}: ${tsType(node)}`; join blocks with `"\n\n"`.'
+        - 'In `emitFromJson`, start each entity with `const req = def.required ?? []`. For each property, set `const opt = req.includes(field) ? "" : "?"` and push `  ${field}${opt}: ${tsType(node)}`. Join the blocks with `"\n\n"`.'
       checks:
         - name: an array of refs renders as User[]
           run: 'cd /home/learner/lab/exam-codegen-emit && printf ''import { tsType } from "./gen.ts"\nconsole.log(tsType({ type: "array", items: { $ref: "#/$defs/User" } }))\n'' > _probe.ts && tsx _probe.ts'
@@ -299,18 +308,24 @@ practical:
     - id: p-cg-drift
       title: Generate with a drift check
       goal: |
-        Work in `~/lab/exam-codegen-sync`. A `codegen.ts` (exporting
-        `parseSchema` and `emit`) and an `api.schema.json` are already there.
-        Write `generate.ts` that:
+        Work in `~/lab/exam-codegen-sync`. The setup writes a `codegen.ts`
+        that exports `parseSchema` and `emit`, and an `api.schema.json`.
+        Write `generate.ts` with three behaviors.
 
-        - reads `api.schema.json`, parses it with `parseSchema`, and builds the
-          output with `emit`;
-        - with no arguments, creates the `generated` directory, writes the
-          output to `generated/api.ts`, and prints `wrote generated/api.ts`;
-        - with `--check` in `process.argv`, reads the existing
-          `generated/api.ts` (treat a missing file as an empty string), compares
-          it to the freshly emitted output, prints `up to date` when they match
-          and `drift` when they do not, and exits non-zero on drift.
+        - It reads `api.schema.json`, parses it with `parseSchema` and
+          builds the output with `emit`.
+        - With no arguments, it creates the `generated` folder, writes the
+          output to `generated/api.ts` and prints `wrote generated/api.ts`.
+        - With `--check` in `process.argv`, it reads the existing
+          `generated/api.ts`, treating a missing file as an empty string,
+          and compares it with the fresh output. It prints `up to date`
+          when they match and `drift` when they differ, and it exits with
+          a non-zero status on drift.
+
+        The first check runs `tsx generate.ts` and then
+        `tsx generate.ts --check`, and expects `up to date`. The second
+        regenerates, appends a newline to `generated/api.ts`, runs the
+        check again and expects `drift`.
       folder: /home/learner/lab/exam-codegen-sync
       setup: |
         mkdir -p /home/learner/lab/exam-codegen-sync
@@ -342,8 +357,8 @@ practical:
         EOF
       hints:
         - 'Build `output = emit(parseSchema(readFileSync("api.schema.json", "utf8")))` once, then branch on `process.argv.includes("--check")`.'
-        - 'In check mode, wrap the `readFileSync` of `generated/api.ts` in try/catch and fall back to `""` so a missing file reads as drift.'
-        - 'Exit non-zero on drift with `process.exit(1)`, or return the code and pass it to `process.exit`.'
+        - 'In check mode, read `generated/api.ts` inside a `try` block and fall back to `""` in the `catch`, so that a missing file reads as drift.'
+        - 'Exit with a non-zero status on drift with `process.exit(1)`, or return the code from `main` and pass it to `process.exit`.'
       checks:
         - name: a freshly generated file is up to date
           run: 'cd /home/learner/lab/exam-codegen-sync && tsx generate.ts >/dev/null && tsx generate.ts --check'

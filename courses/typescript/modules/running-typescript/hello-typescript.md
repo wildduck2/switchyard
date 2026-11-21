@@ -1,7 +1,7 @@
 ---
 id: hello-typescript
 title: Hello, TypeScript
-summary: "Confirm the toolchain is there, write a one-line program with a type on it, and compile it to JavaScript with tsc. Then read the JavaScript that came out, run it with node, and see the compiler catch a mistake the moment you make one, while still writing the file anyway, which is the first surprising thing about how tsc works."
+summary: "Confirm the toolchain is there, write a short program with a type on it, and compile it to JavaScript with tsc. Then read the JavaScript that came out, run it with node, and watch the compiler catch a mistake and still write the file."
 minutes: 25
 objectives:
   - Check that node and tsc are installed and read what each version string means
@@ -30,9 +30,9 @@ resources:
 
 ## What is already installed
 
-TypeScript is a language that compiles to JavaScript. You write `.ts` files, a compiler called `tsc` reads them, reports anything that does not add up, and writes out `.js` files that a JavaScript runtime (here, Node.js) actually runs. Nothing runs TypeScript directly in production: the types are checked and then erased, and JavaScript is what executes.
+TypeScript is a language that compiles to JavaScript. You write `.ts` files, a compiler called `tsc` reads them, reports anything that does not add up, and writes `.js` files for a JavaScript runtime (here, Node.js) to run. The types are checked and then erased, so what finally runs is always JavaScript.
 
-This sandbox already has the whole toolchain. Confirm it, because every later lesson assumes these three commands answer:
+The sandbox already has the whole toolchain. Check that these three commands answer, because every later lesson relies on them:
 
 ```console runnable
 $ node --version
@@ -45,13 +45,13 @@ $ tsc --version
 Version 7.0.2
 ```
 
-`node` is the runtime: a JavaScript engine (V8, the same one in Chrome) wrapped in a standard library for files, networking and processes. `npm` is the package manager that came with it, and it is how `tsc` was installed. `tsc` is the TypeScript compiler itself, and `Version 7.0.2` is the one this course is built on. It is the first release of TypeScript 7, whose compiler was rewritten in Go and is several times faster than the 5.x line, though the language it checks is the same.
+`node` is the runtime: a JavaScript engine (V8, the same one in Chrome) wrapped in a standard library for files, networking and processes. `npm` is the package manager that came with it, and it is how `tsc` was installed. `tsc` is the TypeScript compiler, and `Version 7.0.2` is the release this course is built on. It belongs to TypeScript 7, whose compiler was rewritten in Go and runs several times faster than the JavaScript-based compilers before it. The language it checks is the same.
 
-The version strings are worth reading once. **`v24.22.2`** is Node's, in the usual `major.minor.patch` shape: major 24 is an even number, which is how Node marks a long-term-support line. **`11.19.1`** is npm's, versioned on its own schedule. **`Version 7.0.2`** is the compiler's. If any of these fails with *command not found*, the sandbox has not finished installing its tools; wait a moment and try again.
+Each version string tells you something. `v24.22.2` is Node's, in the usual `major.minor.patch` shape. Its major version, 24, is even, and Node gives long-term support only to even-numbered lines. `11.19.1` is npm's, which has its own release schedule. `Version 7.0.2` is the compiler's. If any of the three fails with *command not found*, the sandbox has not finished installing its tools. Wait a moment and try again.
 
 ## A program with a type on it
 
-Make a directory to work in and write one file. The `.ts` extension is what marks a file as TypeScript:
+Make a directory to work in and write one file. The `.ts` extension marks a file as TypeScript:
 
 ```console runnable
 $ mkdir -p ~/lab/running-typescript/hello-typescript
@@ -68,7 +68,7 @@ const user: string = "Ada"
 console.log(`Hello, ${user}!`)
 ```
 
-Two lines. `const user: string = "Ada"` declares a constant named `user` and annotates it with a type: the `: string` says this name holds a string, and nothing else. `console.log(`Hello, ${user}!`)` prints a line, building the string with a template literal (backticks, with `${...}` for the value to drop in). The `: string` is the only part that is not also plain JavaScript; everything else would run in a browser unchanged.
+The file has two lines. `const user: string = "Ada"` declares a constant named `user` and annotates it with a type. The `: string` says this name holds a string and nothing else. ``console.log(`Hello, ${user}!`)`` prints a line, building the string with a template literal (backticks, with `${...}` for the value to drop in). The `: string` is the only part that is not plain JavaScript. Everything else would run in a browser unchanged.
 
 Now compile it. `tsc` with a filename reads that file and writes a `.js` beside it:
 
@@ -88,7 +88,7 @@ const user = "Ada";
 console.log(`Hello, ${user}!`);
 ```
 
-This is the JavaScript. Three things changed from the source. The `: string` **is gone**. Types are a compile-time idea, checked and then erased, so they never reach the runtime. A `"use strict";` line **was added** at the top, which opts the file into JavaScript's stricter rules for things like undeclared variables; tsc adds it to emitted files by default. And **semicolons** were added at the ends of statements. The `const`, the template literal and the structure are otherwise untouched, because the runtime already understands them.
+Three things changed from the source. The `: string` is gone: types are checked at compile time and then erased, so they never reach the runtime. A `"use strict";` line was added at the top. It opts the file into JavaScript's stricter rules, such as refusing to assign to an undeclared variable, and tsc adds it to emitted files by default. Semicolons were added at the ends of statements. Everything else, the `const`, the template literal and the structure, is untouched, because the runtime already understands it.
 
 Run the JavaScript with node:
 
@@ -97,7 +97,7 @@ $ node hello.js
 Hello, Ada!
 ```
 
-That is the whole loop: write `.ts`, compile with `tsc`, run the `.js` with `node`. The next lesson pulls the two halves apart and shows why keeping them separate matters.
+So the loop is: write `.ts`, compile with `tsc`, run the `.js` with `node`. The next lesson looks at the compiler and the runtime separately, and at why it helps to keep them apart.
 
 ```quiz
 id: hello-what-tsc-does
@@ -108,12 +108,12 @@ options:
     correct: true
   - A compiled binary that node loads
   - Nothing; tsc only checks the file
-explain: "`tsc` is a source-to-source compiler: TypeScript in, JavaScript out. It writes `hello.js` beside the source, with the type annotations removed. Running that output is a separate step, done by node. tsc never produces a binary: the thing that runs is ordinary JavaScript text."
+explain: "`tsc` is a source-to-source compiler. It reads TypeScript and writes JavaScript, here `hello.js` beside the source, with the type annotations removed. Running that file is a separate step, done by node. tsc never produces a binary, and what runs is ordinary JavaScript text."
 ```
 
 ## The first type error
 
-The point of the `: string` annotation is that the compiler will hold you to it. Add a line that breaks the promise and compile again:
+The compiler holds you to an annotation like `: string`. Write a file that breaks one and compile it:
 
 ```console runnable
 $ cat > count.ts <<'EOF'
@@ -129,7 +129,7 @@ $ echo "exit status $?"
 exit status 2
 ```
 
-This is a type error, and reading it is a skill you will use constantly. The message has four parts. **`count.ts(2,1)`** is the location: file `count.ts`, line 2, column 1, the start of `count = "three"`. **`error TS2322`** is the kind: `TS2322` is the stable code for *not assignable*, the same across every version, so you can search for it and it never changes even as the wording does. **`Type 'string' is not assignable to type 'number'`** is the explanation: you declared `count` a `number`, and `"three"` is a `string`, so the assignment is refused. And **`exit status 2`** is what the shell saw: a non-zero status, which is how a build script or CI job learns the compile failed. `$?` is the shell's variable for the last command's exit status.
+You will read messages like this one constantly, so take it apart. It has four parts. `count.ts(2,1)` is the location: file `count.ts`, line 2, column 1, the start of `count = "three"`. `error TS2322` is the kind of error. `TS2322` is the code for *not assignable*, and codes stay the same from version to version even when the wording changes, so the code is what you search for. `Type 'string' is not assignable to type 'number'` is the explanation: you declared `count` a `number`, and `"three"` is a `string`, so the assignment is refused. Last, `exit status 2` is what the shell saw. A non-zero status is how a build script or CI job learns that the compile failed. `$?` is the shell's variable for the last command's exit status.
 
 Here is the surprising part. Look at whether a `.js` file was written anyway:
 
@@ -144,7 +144,7 @@ count = "three";
 console.log(count);
 ```
 
-**`tsc` emitted `count.js` even though the type check failed.** This catches everyone once. By default, type errors do not stop the compiler from writing output. TypeScript's view is that the type system is advisory, and the underlying JavaScript (`count = "three"`) is perfectly valid code that will run. The error is a warning to *you*, not a veto on the build. You can make errors stop emit with the `noEmitOnError` option, which real projects turn on and which [[tsconfig-in-depth]] covers; and most of the time you will not run `tsc` to emit at all, but to *check*, with the output thrown away. The next lessons get to both. For now the lesson is just: a red error in the terminal does not mean no file came out.
+`tsc` wrote `count.js` even though the type check failed. Many people expect the opposite. By default, type errors do not stop the compiler from writing output. TypeScript treats the type system as advice: `count = "three"` is valid JavaScript and will run, so the compiler reports the error and emits the file anyway. The `noEmitOnError` option makes errors block the output. Real projects turn it on, and [[tsconfig-in-depth]] covers it. Most of the time you will not run `tsc` to emit at all, only to check, and the next lessons show both uses. For now, remember that an error in the terminal does not mean no file came out.
 
 ```quiz
 id: hello-emit-on-error
@@ -155,7 +155,7 @@ options:
     correct: true
   - "count.ts and an empty count.js"
   - "count.ts and a count.js.error file"
-explain: "By default tsc separates type-checking from emit: it reports the error for you to see, but still writes the JavaScript, because the code is runnable JavaScript regardless of the type mismatch. The `noEmitOnError` compiler option changes this, and most projects set it. The non-zero exit status is how automation notices the failure even though a file was written."
+explain: "By default tsc keeps type-checking and emitting apart. It reports the error, and it still writes the JavaScript, because the code is valid JavaScript whatever its types say. The `noEmitOnError` compiler option changes this, and most projects set it. The non-zero exit status is how automation notices the failure even though a file was written."
 ```
 
 ## Why a type caught this and JavaScript would not
@@ -167,11 +167,11 @@ $ node count.js
 three
 ```
 
-JavaScript did exactly what the code said: it put the string `"three"` into `count` and printed it. No error, no complaint. In plain JavaScript a variable has no fixed type, so reassigning a number variable to a string is allowed, and a bug like this surfaces only later, when something does arithmetic on `count`, gets `NaN`, and you spend an afternoon tracing where a number turned into text. The `: number` annotation moved that discovery from runtime, far from the cause, to compile time, at the exact line. That trade (a moment of strictness now against a mystery later) is the whole reason the language exists.
+JavaScript did what the code said. It put the string `"three"` into `count` and printed it, with no error. In plain JavaScript a variable has no fixed type, so assigning a string to a variable that held a number is allowed. A bug like this shows up only later, when something does arithmetic on `count`, gets `NaN`, and you spend an afternoon finding where a number turned into text. The `: number` annotation moved that discovery from run time, far from the cause, to compile time, at the exact line. Catching mistakes where they are made is the reason TypeScript exists.
 
 ## A name that is already taken
 
-One name is worth steering clear of for a first variable, and the way it fails says something about what `tsc` checks a file against. Call the constant `name` and compile:
+One name is best avoided for a first variable, and the way it fails shows what `tsc` checks a file against. Call the constant `name` and compile:
 
 ```console runnable
 $ cat > taken.ts <<'EOF'
@@ -206,7 +206,7 @@ Errors  Files
      1  ../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts:43468
 ```
 
-This is the long form `tsc` prints into a terminal. Each error names its place as `file:line:column`, quotes the line, and underlines the culprit with `~~~~`; an indented line under it points at a second place involved in the same error, and the table at the end counts errors per file. The one-line form earlier in this lesson, `count.ts(2,1): error TS2322: ...`, is the same report as `tsc` writes it into a pipe or a file, which is how this course shows most errors. `tsc --pretty false taken.ts` asks for the one-line form in a terminal too:
+This is the long form `tsc` prints into a terminal. Each error names its place as `file:line:column`, quotes the line, and underlines the culprit with `~~~~`. An indented line under it points at a second place involved in the same error, and the table at the end counts errors per file. The one-line form earlier in this lesson, `count.ts(2,1): error TS2322: ...`, is the same report as `tsc` writes it into a pipe or a file, and most errors in this course are shown that way. `tsc --pretty false taken.ts` asks for the one-line form in a terminal too:
 
 ```console runnable
 $ tsc --pretty false taken.ts
@@ -214,9 +214,9 @@ taken.ts(1,7): error TS2451: Cannot redeclare block-scoped variable 'name'.
 ../../../../../usr/local/lib/node_modules/typescript/node_modules/@typescript/typescript-linux-x64/lib/lib.dom.d.ts(43468,15): error TS2451: Cannot redeclare block-scoped variable 'name'.
 ```
 
-Both forms say one thing twice. **`TS2451`** is *Cannot redeclare block-scoped variable*: a `const` or `let` declared a second time in the same scope. The first error points at your `name`, line 1, column 7. The second place is line 43468 of **`lib.dom.d.ts`**, a file inside the TypeScript install that describes the globals a browser page has. A browser window has a `name` property that a page can read as a plain global, `name`, and that file declares it, as `void` so that using it by accident is an error. The second error is the same clash reported from the library's side, which is why one mistake counts as 2 errors in 2 files. The path starts with `../../../../../` only because `tsc` writes it relative to the folder you ran it in.
+Both forms report the same clash, twice. `TS2451` is *Cannot redeclare block-scoped variable*: a `const` or `let` declared a second time in the same scope. The first error points at your `name`, line 1, column 7. The second place is line 43468 of `lib.dom.d.ts`, a file inside the TypeScript install that describes the globals a browser page has. A browser window has a `name` property, which a page can read as a plain global `name`. That file declares it with the type `void`, so that using it by accident is an error. The second error is the same clash reported from the library's side, which is why one mistake counts as 2 errors in 2 files. The path starts with `../../../../../` only because `tsc` writes it relative to the folder you ran it in.
 
-Why does your file share a scope with the browser's globals at all? A `.ts` file with no `import` and no `export` is a **script**, and every name declared at the top of a script is global, in the same namespace as those built-in declarations. `tsc` given just a file name checks it against the browser's globals as well as JavaScript's own, so `name`, `status`, `top`, `length`, `event` and a few dozen other ordinary words are already taken. [[ambient-and-global-types]] comes back to scripts and the global scope, and the ways out of it. For a first program, the way out is another name:
+Why does your file share a scope with the browser's globals at all? A `.ts` file with no `import` and no `export` is a *script*, and every name declared at the top of a script is global, in the same namespace as those built-in declarations. `tsc` given just a file name checks it against the browser's globals as well as JavaScript's own, so `name`, `status`, `top`, `length`, `event` and a few dozen other ordinary words are already taken. [[ambient-and-global-types]] comes back to scripts and the global scope, and the ways out of it. For a first program, the way out is another name:
 
 ```console runnable
 $ cat > taken.ts <<'EOF'
@@ -233,10 +233,10 @@ Hi, Ada!
 No output from `tsc` means no errors: it wrote `taken.js` and had nothing to report.
 
 ```mistakes
-- **Thinking a type error stopped the build.** By default `tsc` still writes the `.js`. The non-zero exit status is the real signal; the file being present is not a sign of success. Turn on `noEmitOnError` when you want errors to block output.
-- **Looking for the types in the output.** They are gone on purpose. `: string` and `: number` exist only while the compiler runs; the emitted JavaScript has no trace of them.
-- **Running the `.ts` file with the wrong tool and blaming the file.** `node hello.js` runs the compiled output; the source is `hello.ts`. The next lesson shows how to run the `.ts` directly, which is different again.
-- **Reading only the message and not the code.** `TS2322` is stable and searchable; the English wording changes between releases. When you look an error up, look up the code.
+- **Thinking a type error stopped the build.** By default `tsc` still writes the `.js`. The non-zero exit status is the signal to trust. A file on disk is not a sign of success. Turn on `noEmitOnError` when you want errors to block output.
+- **Looking for the types in the output.** They are gone on purpose. `: string` and `: number` exist only while the compiler runs. The emitted JavaScript has no trace of them.
+- **Editing the source and running stale output.** `node hello.js` runs the compiled output, not `hello.ts`. After changing the `.ts`, compile again before you run, or node runs the old JavaScript. The next lesson shows how to run a `.ts` file directly.
+- **Reading only the message and not the code.** `TS2322` is stable and searchable, while the English wording changes between releases. When you look an error up, look up the code.
 - **Calling a top-level constant `name`.** In a file with no `import` or `export` it clashes with the browser's global `name`, and `tsc` reports `TS2451` against `lib.dom.d.ts`, a file you never wrote. Pick another name, such as `learner`.
 ```
 
@@ -303,7 +303,7 @@ checks:
   - name: error.txt captured a TS2322 not-assignable error
     run: cd /home/learner/lab/running-typescript/hello-typescript && grep -q 'TS2322' error.txt && grep -q 'not assignable' error.txt && echo ok
     expect: ok
-  - name: The error really is this file's error, reproduced now
+  - name: The error comes from wrong.ts as it is now
     run: cd /home/learner/lab/running-typescript/hello-typescript && tsc wrong.ts 2>&1 | grep -c 'error TS2322'
     expect: "1"
 solution: |

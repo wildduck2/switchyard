@@ -2,261 +2,271 @@ id: linting-and-formatting-exam
 title: "Exam: [[linting-and-formatting]]"
 intro: |
   Six lessons about keeping a TypeScript codebase consistent and safe with a
-  linter and a formatter. ESLint with typescript-eslint, and the hard fact
-  that the current typescript-eslint refuses to run against TypeScript 7, so
-  the linter runs against a pinned TypeScript 6 installed beside it, with a
-  flat `eslint.config.mjs`. Type-aware rules that read the type-checker's
-  program to catch a floating promise or a function that never awaits, and the
-  speed they cost. The three shared rule sets (recommended, strict, and
-  stylistic) and how to tune a single rule's severity instead of taking a set
-  whole. A formatter, Biome, that owns layout so the linter can own
-  correctness, and why the two jobs stay separate. Per-path rules with a
-  `files` glob, silencing one line with an inline disable comment, and a small
-  custom rule that walks the syntax tree. And wiring all of it into the editor,
-  a pre-commit hook, and CI so nobody has to remember to run it.
+  linter and a formatter. ESLint with typescript-eslint comes first, along with
+  the hard fact that the current typescript-eslint refuses to run against
+  TypeScript 7, so the linter parses with a pinned TypeScript 6 installed
+  beside it and reads a flat `eslint.config.mjs`. Type-aware rules read the
+  program of the type checker to catch a floating promise or a function that
+  never awaits, and they cost speed. The three shared rule sets are
+  recommended, strict and stylistic, and you can tune the severity of a single
+  rule instead of taking a set whole. A formatter, Biome, owns layout so that
+  the linter can own correctness, and the two jobs stay separate. Rules can
+  differ by path with a `files` glob, one line can be silenced with an inline
+  disable comment, and a small custom rule can walk the syntax tree. Finally,
+  the editor, a pre-commit hook and CI run all of it, so nobody has to
+  remember to.
 
   The questions check that you can predict what each tool reports and why the
-  pieces are arranged the way they are. The practical gives you a sandbox:
-  install the linter, write a flat config that enables two rules, and watch
-  ESLint flag a file that breaks them.
+  pieces are arranged the way they are. The practical gives you a sandbox
+  where you install the linter, write a flat config that enables two rules and
+  watch ESLint flag a file that breaks them.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-lf-ts7-hard-error
-    question: "What happens when the current typescript-eslint is pointed at a project using TypeScript 7?"
+    question: "What happens when the current typescript-eslint is pointed at a project that uses TypeScript 7?"
     options:
-      - text: "It hard-errors with `typescript-eslint does not support TS 7.0` and refuses to run"
+      - text: "It stops with `typescript-eslint does not support TS 7.0`, because it checks the version of `typescript` that it loads and refuses 7.x"
         correct: true
-      - "It lints normally: TypeScript 7 is fully supported"
-      - "It silently falls back to JavaScript-only rules"
-      - "It rewrites the project to TypeScript 6"
-    explain: "typescript-eslint pins a supported range of the TypeScript compiler. The current release does not support TS 7, so it stops with a hard error rather than risk parsing against an API it does not understand. You run the linter against a pinned TypeScript 6 instead."
+      - "It lints normally, because TypeScript 7 is fully supported"
+      - "It quietly falls back to the JavaScript rules, because it cannot read the types"
+      - "It rewrites the project to TypeScript 6, because it needs a version that it supports"
+    explain: "typescript-eslint declares a supported range of the TypeScript compiler, and the current release stops below 6.1.0. npm refuses the install with `ERESOLVE`, and a forced install makes every run end with that error and exit status 2 rather than parse against an API that it does not understand. You run the linter against a pinned TypeScript 6 instead."
   - id: e-lf-pin-ts6
     question: "Given that constraint, how do you lint a codebase that ships on TypeScript 7?"
     options:
-      - text: "Install a pinned TypeScript 6 locally beside ESLint for the linter to parse with, separate from the TS 7 you build with"
+      - text: "Install a pinned TypeScript 6 beside ESLint for the linter to parse with, because it stays separate from the TypeScript 7 that builds the app"
         correct: true
-      - "Downgrade the whole project to TypeScript 6"
-      - "Disable every type-aware rule so the compiler version stops mattering"
-      - "There is no way; you cannot lint a TypeScript 7 project at all"
-    explain: "The linter needs a TypeScript version it supports to parse your code. Installing `typescript@6` locally as a dev dependency gives typescript-eslint a compiler it accepts, while your build and editor keep using TypeScript 7. The two coexist."
+      - "Downgrade the whole project to TypeScript 6, because one project can hold only one compiler"
+      - "Disable every type-aware rule, because then the compiler version stops mattering"
+      - "Give up on linting, because a TypeScript 7 project cannot be linted at all"
+    explain: "The linter needs a TypeScript version that it supports to parse your code. Installing `typescript@6` as a dev dependency of the linting project gives typescript-eslint a compiler that it accepts, while your build and editor keep using TypeScript 7. The two coexist."
   - id: e-lf-flat-config-file
     question: "What file holds a modern ESLint configuration, and what module system does it use?"
     options:
-      - text: "`eslint.config.mjs`: a flat config written as an ES module with `import`/`export`"
+      - text: "`eslint.config.mjs`, because flat config is written as an ES module with `import` and `export`"
         correct: true
-      - "`.eslintrc.json`: a JSON file with an `extends` array"
-      - "`eslint.config.js` using CommonJS `require` only"
-      - "`tsconfig.json` under an `eslint` key"
-    explain: "The flat config is an array of config objects exported from `eslint.config.{js,mjs,ts}`. Because it uses `import`/`export`, the `.mjs` extension (or `\"type\": \"module\"`) makes Node treat it as an ES module. The older `.eslintrc` format is legacy."
+      - "`.eslintrc.json`, because ESLint reads a JSON file with an `extends` array"
+      - "`eslint.config.js` with CommonJS `require`, because ESLint loads its config with `require`"
+      - "`tsconfig.json` under an `eslint` key, because the linter reads the compiler settings"
+    explain: "The flat config is an array of config objects exported from `eslint.config.js`, `.mjs` or `.ts`. It uses `import` and `export`, so the `.mjs` extension, or `\"type\": \"module\"` in `package.json`, makes Node load it as an ES module. ESLint 10 no longer reads the old `.eslintrc` files at all, and with only one of those, it stops with `ESLint couldn't find an eslint.config.* file.`"
   - id: e-lf-no-unused-vars
     question: "What does the `@typescript-eslint/no-unused-vars` rule report?"
     options:
-      - text: "A variable, import, or parameter that is declared but never read"
+      - text: "A variable, import or parameter that is declared but never read, because unused bindings are dead code"
         correct: true
-      - "A variable whose type is `any`"
-      - "A variable declared with `var` instead of `const`"
-      - "A promise that is never awaited"
-    explain: "`no-unused-vars` flags bindings that are introduced and then never used: dead code and, often, a sign of a typo or a forgotten cleanup. It is one of the first rules a recommended set turns on."
+      - "A variable whose type is `any`, because an unchecked value is unused by the type checker"
+      - "A variable declared with `var` instead of `const`, because `var` is the old way"
+      - "A promise that is never awaited, because its result is never used"
+    explain: "`no-unused-vars` flags bindings that are introduced and then never used. That is dead code, and often a sign of a typo or a forgotten cleanup. It is one of the rules in the `recommended` set."
   - id: e-lf-type-aware-needs
-    question: "A type-aware rule like `no-floating-promises` needs more than the syntax of a file. What enables it in the flat config?"
+    question: "A type-aware rule such as `no-floating-promises` needs more than the syntax of a file. What enables it in the flat config?"
     options:
-      - text: "`languageOptions.parserOptions` with `projectService: true` and `tsconfigRootDir`, so the parser builds the type-checker's program"
+      - text: "`languageOptions.parserOptions` with `projectService: true` and `tsconfigRootDir`, because then the parser builds the program of the type checker"
         correct: true
-      - "Nothing extra: every rule can see types by default"
-      - "Setting `\"strict\": true` in `tsconfig.json`"
-      - "Installing a second copy of ESLint"
-    explain: "Type-aware rules ask the TypeScript type-checker about values, so the parser must construct a full program. Turning on `projectService` and pointing `tsconfigRootDir` at the project gives typescript-eslint the type information those rules depend on."
+      - "Nothing extra, because every rule can see types by default"
+      - "Setting `\"strict\": true` in `tsconfig.json`, because strict mode exposes the types"
+      - "Installing a second copy of ESLint, because typed rules need their own engine"
+    explain: "Type-aware rules ask the TypeScript type checker about values, so the parser must build a full program. Turning on `projectService` and pointing `tsconfigRootDir` at the project gives typescript-eslint the type information that those rules depend on. Without it, the run stops with `You have used a rule which requires type information` and exits with 2."
   - id: e-lf-floating-promises
     question: "What does `@typescript-eslint/no-floating-promises` catch?"
     options:
-      - text: "A promise that is never awaited or handled, so a rejection would go unnoticed"
+      - text: "A promise that is never awaited or handled, because a rejection would then go unnoticed"
         correct: true
-      - "A function that is declared `async` but never calls `await`"
-      - "A variable assigned but never read"
-      - "A non-null assertion with `!`"
-    explain: "A 'floating' promise is one whose result is discarded, not awaited, not `.then`/`.catch`-ed, not returned. If it rejects, nothing catches it. The rule forces you to handle the promise, which is why it needs type information to know a value is a promise."
+      - "A function that is declared `async` but never uses `await`, because the `async` is misleading"
+      - "A variable that is assigned but never read, because it floats unused"
+      - "A non-null assertion with `!`, because it hides a possible null"
+    explain: "A floating promise is one whose result is thrown away. Nothing awaits it, chains a `.catch` or a `.then` with a rejection handler, or returns it. If it rejects, nothing catches the error. The rule needs type information to know that a value is a promise at all. The second option describes `require-await`."
   - id: e-lf-require-await
     question: "What does `@typescript-eslint/require-await` flag?"
     options:
-      - text: "An `async` function that contains no `await`: the `async` is pointless"
+      - text: "An `async` function that contains no `await`, because then the `async` keyword is misleading"
         correct: true
-      - "An `await` used outside an `async` function"
-      - "A promise that is never handled"
-      - "A function that returns `void`"
-    explain: "If a function is marked `async` but never awaits anything, the `async` adds a promise wrapper for no reason. The rule tells you to drop `async` or to actually await something, keeping intent and implementation in step."
+      - "An `await` used outside an `async` function, because that is a syntax error"
+      - "A promise that is never handled, because its rejection is lost"
+      - "A function that returns `void`, because it should return a promise"
+    explain: "If a function is marked `async` but never awaits anything, the `async` wraps the result in a promise for no reason. The rule tells you to drop `async` or to actually await something, so that intent and implementation match."
   - id: e-lf-type-aware-cost
     question: "Why are type-aware rules slower than ordinary ones?"
     options:
-      - text: "They make the parser build the full type-checker program, which is far more work than reading one file's syntax"
+      - text: "They make the parser build the full program of the type checker, because answering a type question needs every file that the tsconfig includes"
         correct: true
-      - "They run every rule twice"
-      - "They re-download typescript-eslint on each run"
-      - "They are not slower; the cost is the same"
-    explain: "An ordinary rule walks the syntax tree of a single file. A type-aware rule needs answers from the type-checker, so typescript-eslint builds a program across the project. That is real work, which is the trade-off you accept knowingly for the extra bugs it catches."
+      - "They run every rule twice, because each typed rule checks its own result"
+      - "They download typescript-eslint again on each run, because the type data is not cached"
+      - "They are not slower, because the cost is the same"
+    explain: "An ordinary rule walks the syntax tree of a single file. A type-aware rule needs answers from the type checker, so typescript-eslint builds a program across the project first. That is real work, and you accept it on purpose for the extra bugs that it catches."
   - id: e-lf-recommended-vs-strict
     question: "How does the `strict` shared config differ from `recommended`?"
     options:
-      - text: "`strict` is a superset that adds more opinionated rules (things like forbidding a non-null assertion) that catch more but flag more"
+      - text: "`strict` contains all of `recommended` and adds more opinionated rules, such as a ban on the non-null assertion, because it trades more noise for more caught bugs"
         correct: true
-      - "`strict` has fewer rules than `recommended`"
-      - "`strict` only changes the error message colours"
-      - "`strict` disables type-aware rules"
-    explain: "`recommended` is the widely-agreed baseline; `strict` layers additional, more opinionated rules on top. It finds more, at the cost of flagging patterns some teams accept. You opt into it deliberately and tune from there."
+      - "`strict` has fewer rules than `recommended`, because strict means narrow"
+      - "`strict` only changes the colors of the messages, because the rules are the same"
+      - "`strict` disables the type-aware rules, because they are too slow for a strict set"
+    explain: "`recommended` is the widely agreed baseline, and `strict` layers more opinionated rules on top. It finds more, at the cost of flagging patterns that some teams accept. You opt into it on purpose and tune from there."
   - id: e-lf-non-null-assertion
     question: "A rule in the `strict` set reports `Forbidden non-null assertion`. What syntax triggered it?"
     options:
-      - text: "A trailing `!`, like `user!.name`, that tells the compiler a value is not null"
+      - text: "A postfix `!` such as `user!.name`, because it tells the compiler that a value is not null or undefined"
         correct: true
-      - "A `!==` comparison"
-      - "A boolean negation `!ready`"
-      - "A definite-assignment `!` on a class field"
-    explain: "`@typescript-eslint/no-non-null-assertion` forbids the postfix `!` that overrides the compiler's null check. The set treats it as a risk because it silences the very check that catches null-dereference bugs; it asks you to narrow the type honestly instead."
+      - "A `!==` comparison, because it contains a `!`"
+      - "A boolean negation such as `!ready`, because it asserts that a value is false"
+      - "A definite assignment `!` on a class field, because it skips the initialization check"
+    explain: "`@typescript-eslint/no-non-null-assertion` forbids the postfix `!` that overrides the null check of the compiler. The set treats it as a risk because it silences the very check that catches bugs from reading null. It asks you to narrow the type honestly instead."
   - id: e-lf-tune-severity
-    question: "You take the `strict` set but one rule is too noisy for your team right now. What is the least disruptive fix?"
+    question: "You take the `strict` set, but one rule is too noisy for your team right now. What is the least disruptive fix?"
     options:
-      - text: "Add a config block after the set that sets just that rule to `\"warn\"` or `\"off\"`, keeping the rest of the set"
+      - text: "Add a config object after the set that sets just that rule to `\"warn\"` or `\"off\"`, because later objects win and the rest of the set stays"
         correct: true
-      - "Stop using the `strict` set entirely"
-      - "Delete the rule from typescript-eslint's source"
-      - "Rewrite every file that trips the rule before you can lint"
-    explain: "A flat config is composable: spread the shared set, then add an object that overrides a single rule's severity. Later objects win, so you keep the whole set and only dial down the one rule: `\"error\"`, `\"warn\"`, or `\"off\"`."
+      - "Stop using the `strict` set entirely, because one noisy rule spoils the set"
+      - "Delete the rule from the source of typescript-eslint, because the set always reads it"
+      - "Rewrite every file that trips the rule first, because ESLint will not run otherwise"
+    explain: "A flat config is composable. List the shared set, then add an object that overrides the severity of a single rule. Later objects win, so you keep the whole set and turn down only the one rule, to `\"warn\"` or `\"off\"`."
   - id: e-lf-stylistic
     question: "What kind of rules live in the `stylistic` shared set?"
     options:
-      - text: "Consistent-style preferences that do not affect correctness (like how a type is written), distinct from whitespace, which a formatter handles"
+      - text: "Preferences for a consistent style that do not affect correctness, such as how a type is written, because whitespace is the job of a formatter"
         correct: true
-      - "Whitespace, indentation, and line-length rules that replace a formatter"
-      - "Type-aware correctness rules like `no-floating-promises`"
-      - "Rules that only run in the editor"
-    explain: "The `stylistic` set enforces consistent code style choices, conventions with no bearing on whether the code is correct. It is not a formatter: layout such as spacing and line breaks is left to Biome or Prettier, keeping the two concerns apart."
+      - "Whitespace, indentation and line-length rules, because the set replaces a formatter"
+      - "Type-aware correctness rules such as `no-floating-promises`, because style includes safety"
+      - "Rules that only run in the editor, because style matters only while you type"
+    explain: "The `stylistic` set enforces consistent choices of code style, conventions with no bearing on whether the code is correct, such as `interface` over `type` for object shapes. It is not a formatter. Layout such as spacing and line breaks is left to Biome or Prettier, which keeps the two concerns apart."
   - id: e-lf-lint-vs-format
-    question: "What is the division of labour between a linter and a formatter?"
+    question: "How do a linter and a formatter divide the work?"
     options:
-      - text: "The linter enforces correctness and catches bugs; the formatter owns layout: spacing, quotes, semicolons"
+      - text: "The linter enforces correctness and catches bugs, and the formatter owns layout, because those are different questions about the code"
         correct: true
-      - "They do the same job; you only need one"
-      - "The formatter catches bugs; the linter handles whitespace"
-      - "The linter compiles the code; the formatter runs the tests"
-    explain: "A linter reasons about what the code does and flags risky patterns. A formatter only rewrites how the code looks, deterministically. Keeping layout out of the linter means no arguments over whitespace in review and no slow formatting rules."
+      - "They do the same job, because both read the source, so you need only one"
+      - "The formatter catches bugs and the linter handles whitespace, because the formatter parses deeper"
+      - "The linter compiles the code and the formatter runs the tests, because each owns one step of the build"
+    explain: "A linter reasons about what the code does and flags risky patterns. A formatter only rewrites how the code looks, the same way every time, such as spacing, quotes and semicolons. Keeping layout out of the linter means no arguments over whitespace in review and no slow formatting rules."
   - id: e-lf-biome-check
     question: "What does `biome check` do, and how does it differ from `biome format --write`?"
     options:
-      - text: "`biome check` reports both lint and format problems without changing files; `biome format --write` rewrites files into canonical layout"
+      - text: "`biome check` reports lint and format problems without changing files, and `biome format --write` rewrites files into the canonical layout, because only `--write` saves anything"
         correct: true
-      - "`biome check` rewrites files; `biome format --write` only reports"
-      - "They are aliases for the same command"
-      - "`biome check` runs the TypeScript compiler"
-    explain: "`biome check` is the read-only gate. It lints and checks formatting and exits non-zero on a problem, touching nothing. `biome format --write` actually applies the formatter's layout to the files. One reports; the other fixes."
+      - "`biome check` rewrites files and `biome format --write` only reports, because check means fix"
+      - "They are aliases for the same command, because both run the formatter"
+      - "`biome check` runs the TypeScript compiler, because it checks types"
+    explain: "Without `--write`, `biome check` is a gate that writes nothing. It lints, checks the formatting and exits with 1 on a formatting problem or a lint error. `biome format --write` applies the layout of the formatter to the files. One reports and the other fixes, and `biome check --write` does both, skipping fixes that Biome marks unsafe."
   - id: e-lf-why-separate
-    question: "Why not just use ESLint rules to enforce formatting too?"
+    question: "Why not use ESLint rules to enforce formatting too?"
     options:
-      - text: "Formatting rules in a linter are slow and contentious; a dedicated formatter rewrites layout deterministically, and typescript-eslint deprecated its own formatting rules"
+      - text: "Formatting rules in a linter are slow and contentious, because a dedicated formatter rewrites layout the same way every time, and typescript-eslint has dropped its own formatting rules"
         correct: true
-      - "ESLint cannot read whitespace at all"
-      - "A formatter cannot be run in CI"
-      - "There is no reason; formatting belongs in the linter"
-    explain: "Layout rules make a linter slower and turn review into whitespace debates. A formatter settles layout by fiat, the same way every time. The ecosystem moved formatting out of the linter: typescript-eslint deprecated its stylistic/whitespace rules in favour of a formatter."
+      - "ESLint cannot read whitespace at all, because it sees only the syntax tree"
+      - "A formatter cannot run in CI, because it needs an editor"
+      - "There is no reason, because formatting belongs in the linter"
+    explain: "Layout rules make a linter slower and turn review into debates about whitespace. A formatter settles layout by decree, the same way every time. The ecosystem moved formatting out of the linter, and typescript-eslint 8 no longer ships rules such as `indent` or `semi`."
   - id: e-lf-files-glob
-    question: "In a flat config, how do you apply a different rule to one directory, like turning `no-console` off under `scripts/`?"
+    question: "In a flat config, how do you apply a different rule to one folder, such as turning `no-console` off under `scripts/`?"
     options:
-      - text: "Add a config object with `files: [\"scripts/**/*.ts\"]` after the broad block, setting that rule to `\"off\"`"
+      - text: "Add a config object with `files: [\"scripts/**/*.ts\"]` after the broad block that sets the rule to `\"off\"`, because a `files` glob limits an object to the matching paths"
         correct: true
-      - "Create a separate `.eslintrc` inside `scripts/`"
-      - "Pass `--ignore scripts` on the command line"
-      - "You cannot scope a rule to a path in flat config"
-    explain: "Each object in the flat-config array can carry a `files` glob that limits it to matching paths. A path-scoped block that comes after the broad one narrows it for just those files."
+      - "Create a separate `.eslintrc` inside `scripts/`, because each folder can hold its own config"
+      - "Pass `--ignore scripts` on the command line, because that turns off one rule for a folder"
+      - "You cannot, because flat config applies every rule to every file"
+    explain: "Each object in the flat config array can carry a `files` glob that limits it to the matching paths. An object scoped to a path that comes after the broad one narrows it for just those files."
   - id: e-lf-order-matters
-    question: "You put a `files: [\"scripts/**\"]` block that turns a rule off BEFORE the broad block that turns it on for all files. What happens under `scripts/`?"
+    question: "You put a `files: [\"scripts/**\"]` block that turns a rule off before the broad block that turns it on for all files. What happens under `scripts/`?"
     options:
-      - text: "The rule is on: flat config applies objects in order and the later broad block re-enables it"
+      - text: "The rule is on, because flat config applies objects in order and the later broad block turns it back on"
         correct: true
-      - "The rule is off: the path-specific block always wins"
-      - "ESLint errors on the conflicting blocks"
-      - "The rule is on everywhere except the config file"
-    explain: "Flat config is last-match-wins. A path override must come AFTER the block it narrows, or the broad block re-applies afterward and the override is lost. Order is the whole mechanism."
+      - "The rule is off, because a block for a specific path always wins"
+      - "ESLint stops with an error, because the two blocks conflict"
+      - "The rule is on everywhere except the config file, because the config file is always exempt"
+    explain: "In flat config, the last match wins. An override for a path must come after the block that it narrows, or the broad block applies again afterward and the override is lost. Order is the whole mechanism."
   - id: e-lf-disable-next-line
     question: "What is the right way to silence one rule on a single line?"
     options:
-      - text: "`// eslint-disable-next-line <rule-name>` just above the line, naming the specific rule"
+      - text: "`// eslint-disable-next-line <rule-name>` just above the line, because naming the rule keeps the exception narrow"
         correct: true
-      - "A bare `// eslint-disable-next-line` with no rule named"
-      - "Delete the rule from the config"
-      - "Wrap the line in a `try/catch`"
-    explain: "The inline comment suppresses the next line, and naming the one rule keeps the exception narrow. A bare disable silences every rule on that line and can hide a real problem. Leaving a reason in the comment helps the next reader."
+      - "A bare `// eslint-disable-next-line` with no rule named, because it covers whatever fires"
+      - "Delete the rule from the config, because then it never fires"
+      - "Wrap the line in a `try` and `catch`, because that handles the finding"
+    explain: "The inline comment suppresses the next line, and naming the one rule keeps the exception narrow. A bare disable silences every rule on that line and can hide a real problem. A reason in the comment helps the next reader, and ESLint warns with `Unused eslint-disable directive` once the comment stops suppressing anything."
   - id: e-lf-custom-rule-create
-    question: "A custom ESLint rule's `create` function returns an object. What are its keys and values?"
+    question: "The `create` function of a custom ESLint rule returns an object. What are its keys and values?"
     options:
-      - text: "Keys are node selectors; values are visitor functions ESLint calls on each matching node, which call `context.report` to flag one"
+      - text: "Keys are node selectors and values are visitor functions, because ESLint calls each visitor on the matching nodes, and the visitor calls `context.report` to flag one"
         correct: true
-      - "Keys are file paths; values are the rules to apply there"
-      - "Keys are severities; values are messages"
-      - "It returns a formatted string of the whole file"
-    explain: "`create` returns visitors keyed by the kind of syntax node they handle. ESLint walks the tree and calls your visitor on each match; you call `context.report({ node, messageId })` to raise a finding. That is the core of every custom rule."
+      - "Keys are file paths and values are the rules to apply there, because a rule chooses its own files"
+      - "Keys are severities and values are messages, because a rule reports at several levels"
+      - "It returns the whole file as a formatted string, because rules rewrite code"
+    explain: "`create` returns visitors keyed by the kind of syntax node that they handle. ESLint walks the tree and calls your visitor on each match, and you call `context.report({ node, messageId })` to raise a finding. That is the core of every custom rule."
   - id: e-lf-selector
-    question: "In a custom rule, what does a key like `\"MemberExpression[property.name='only']\"` do?"
+    question: "In a custom rule, what does a key such as `\"MemberExpression[property.name='only']\"` do?"
     options:
-      - text: "It is an AST selector: the visitor fires only on member accesses whose property is named `only`, such as `test.only`"
+      - text: "It is an AST selector, because the visitor then fires only on member accesses whose property is named `only`, such as `test.only`"
         correct: true
-      - "It is a file glob matching files named `only`"
-      - "It is a CSS selector for the editor's styling"
-      - "It renames the `only` property"
-    explain: "Selectors are a query language over the syntax tree. The visitor keyed by that selector runs only on nodes matching the exact shape (here, a `something.only` member access), so the rule targets precisely the pattern it cares about and nothing else."
+      - "It is a file glob, because it matches files named `only`"
+      - "It is a CSS selector, because the editor styles the matching code"
+      - "It renames the `only` property, because selectors rewrite the tree"
+    explain: "Selectors are a query language over the syntax tree. The visitor keyed by that selector runs only on nodes with that exact shape, here a member access `something.only`, so the rule targets precisely the pattern that it cares about and nothing else."
   - id: e-lf-pre-commit
     question: "How does a Git pre-commit hook stop an unclean commit?"
     options:
-      - text: "It runs a check (like `biome check`) and exits non-zero on a problem, which makes Git abort the commit"
+      - text: "It runs a check such as `biome check` and exits with a status other than 0 on a problem, because Git refuses the commit when the hook fails"
         correct: true
-      - "It deletes the staged files"
-      - "It emails the author a warning but lets the commit through"
-      - "It rewrites the commit message"
-    explain: "Git runs the `pre-commit` hook before recording a commit and aborts if the hook exits non-zero. So a hook that runs the linter or formatter and propagates a failing exit code blocks the commit until the code is clean."
+      - "It deletes the staged files, because then there is nothing to commit"
+      - "It emails the author a warning, because the commit still goes through"
+      - "It rewrites the commit message, because the message marks the commit as unclean"
+    explain: "Git runs the `pre-commit` hook before it records a commit and refuses the commit if the hook exits with a status other than 0. A hook that runs the linter or formatter and passes on a failing exit status blocks the commit until the code is clean. Git prints nothing of its own, so the hook should print a hint."
   - id: e-lf-ci-backstop
     question: "A hook can be skipped with `git commit --no-verify`. What makes CI the real backstop?"
     options:
-      - text: "CI runs on the server where nobody can bypass it, so the same lint and format commands there gate every push and pull request"
+      - text: "CI runs on a server where nobody can bypass it, because the same lint and format commands there gate every push and pull request"
         correct: true
-      - "CI is faster than a local hook"
-      - "CI formats the code automatically so no check is needed"
-      - "Nothing: a hook and CI are equally skippable"
-    explain: "A local hook is a convenience the author can skip. CI runs independently of the author's machine, so running `biome check` and `eslint` there is the check no one can `--no-verify` past. The hook catches early; CI catches for certain."
+      - "CI is faster than a local hook, because servers are faster"
+      - "CI formats the code automatically, because then no check is needed"
+      - "Nothing, because a hook and CI are equally easy to skip"
+    explain: "A local hook is a convenience that the author can skip. CI runs apart from the machine of the author, so running `biome check` or `biome ci` and `eslint` there is the check that nobody can `--no-verify` past. The hook catches problems early, and CI catches them for certain."
   - id: e-lf-format-on-save
     question: "What does turning on format-on-save with Biome as the default formatter give you?"
     options:
-      - text: "Every save rewrites the file into canonical layout automatically, so formatting stops being something you think about"
+      - text: "Every save rewrites the file into the canonical layout, because the editor runs the default formatter on each save"
         correct: true
-      - "It type-checks the file on each save"
-      - "It commits the file to Git on each save"
-      - "It replaces the linter"
-    explain: "`editor.formatOnSave` runs the configured formatter on each save. With Biome as the default formatter, the file is canonical the moment you save it: layout is handled, and the linter still runs alongside for correctness."
+      - "A type-check of the file on each save, because the formatter runs the compiler"
+      - "A Git commit on each save, because the editor records each change"
+      - "No more linter, because Biome replaces it"
+    explain: "`editor.formatOnSave` runs the configured formatter on each save. With Biome as the default formatter, the file is canonical the moment you save it. Layout is handled, and the linter still runs beside it for correctness."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task installs the
-    linter from nothing. You will install ESLint, typescript-eslint, and a
+    linter from nothing. You will install ESLint, typescript-eslint and a
     pinned TypeScript 6, write a flat `eslint.config.mjs` that enables two
-    rules, and write a file that breaks both, then watch ESLint flag them. The
-    grader checks that your config is a flat `.mjs`, and that ESLint reports
-    each rule on the offending file.
+    rules and write a file that breaks both, then watch ESLint flag them. The
+    grader checks that your config is a flat `.mjs` file and that ESLint
+    reports each rule on the offending file.
   tasks:
     - id: p-lf-config-and-flag
       title: A flat config that flags an unused variable and a console call
       goal: |
         Work in `~/lab/exam-linting-and-formatting`. The setup runs `npm
-        install` for `eslint`, `typescript-eslint`, and `typescript@6`, so the
-        linter has a TypeScript it supports. Do two things:
+        install` for `eslint`, `typescript-eslint` and `typescript@6`, so the
+        linter has a TypeScript that it supports. Do two things.
 
         - Write `eslint.config.mjs` as a flat config that lints `**/*.ts` with
-          `tseslint.parser`, registers the typescript-eslint plugin, and turns
-          on two rules as errors: `@typescript-eslint/no-unused-vars` and
+          `tseslint.parser`, registers the typescript-eslint plugin and turns
+          on two rules as errors, `@typescript-eslint/no-unused-vars` and
           `no-console`.
-        - Write `bad.ts` containing a declared-but-unused variable and a
+        - Write `bad.ts` with a variable that is declared but never used and a
           `console.log` call.
 
-        Run `npx eslint bad.ts` and confirm it reports both rules: a
+        Run `npx eslint bad.ts`, and confirm that it reports both rules, a
         `no-unused-vars` finding for the dead variable and a `no-console`
-        finding for the log. A passing run leaves that config and file in place
-        so the grader sees both findings.
+        finding for the log. Leave the config and the file in place, so that
+        the grader sees both findings.
+
+        One check confirms that `eslint.config.mjs` exists, and prints `ok`.
+        One runs `npx eslint bad.ts`, looks for `no-unused-vars`, and prints
+        `flagged`. The last looks for `no-console` in the same report, and must
+        print exactly:
+
+        ```
+        flagged
+        ```
       folder: /home/learner/lab/exam-linting-and-formatting
       setup: |
         mkdir -p /home/learner/lab/exam-linting-and-formatting
@@ -264,9 +274,9 @@ practical:
         npm init -y >/dev/null 2>&1
         npm install --save-dev --no-fund --no-audit eslint typescript-eslint typescript@6 >/dev/null 2>&1
       hints:
-        - 'Flat config is ESM: `import tseslint from "typescript-eslint"` and `export default tseslint.config({ ... })`.'
-        - 'The config object needs `files: ["**/*.ts"]`, `languageOptions: { parser: tseslint.parser }`, `plugins: { "@typescript-eslint": tseslint.plugin }`, and the two rules.'
-        - 'In `bad.ts`, one line like `const spare = 42` (never read) trips no-unused-vars and `console.log("hi")` trips no-console.'
+        - 'Flat config is an ES module, so write `import tseslint from "typescript-eslint"` and `export default tseslint.config({ ... })`.'
+        - 'The config object needs `files: ["**/*.ts"]`, `languageOptions: { parser: tseslint.parser }`, `plugins: { "@typescript-eslint": tseslint.plugin }` and the two rules.'
+        - 'In `bad.ts`, a line such as `const spare = 42`, never read, trips `no-unused-vars`, and `console.log("hi")` trips `no-console`.'
       checks:
         - name: The config is a flat .mjs file
           run: 'cd /home/learner/lab/exam-linting-and-formatting && test -f eslint.config.mjs && echo ok'

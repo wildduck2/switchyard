@@ -1,26 +1,26 @@
 id: template-literal-types-exam
 title: "Exam: [[template-literal-types]]"
 intro: |
-  Six lessons about string types you build and take apart at compile time. The
-  template literal syntax `` `Hello, ${string}` ``, where a placeholder either
-  accepts any string or, holding a union, produces the cross product of every
-  combination. The four intrinsic case helpers (`Uppercase`, `Lowercase`,
-  `Capitalize` and `Uncapitalize`), built into the compiler, with no TypeScript
-  source, and distinct from the runtime methods like `toUpperCase`. Using
-  `infer` inside a template to match a pattern and capture the pieces, where the
-  match stops at the first delimiter and the false branch returns the whole
-  string. Building names your program already cares about: event names from two
-  unions, handler names from `keyof` and `Capitalize`, one-level dotted paths.
-  Generating the keys of a mapped type in an `as` clause, where the template
-  computes the new name and the value type `T[K]` is preserved. And the limits:
-  a union that multiplies past `TS2590`, recursion that stops near fifty with
-  `TS2589`, and why an open `${string}` stays a cheap pattern instead of
-  exploding.
+  Six lessons on string types that you build and take apart at compile time.
+  The template literal syntax, where a `${string}` placeholder accepts any
+  string and a union placeholder produces the cross product of every
+  combination. The four intrinsic case helpers, `Uppercase`, `Lowercase`,
+  `Capitalize` and `Uncapitalize`, which the compiler implements and which
+  are separate from runtime methods such as `toUpperCase`. Pattern matching
+  with `infer` inside a template, where a capture stops at the first
+  delimiter and the false branch returns the whole string. Names that a
+  program depends on, such as event names from two unions, handler names
+  from `keyof` and `Capitalize` and one-level dotted paths. Key names
+  computed in a mapped type's `as` clause, where the value type `T[K]` stays
+  the same. And the limits: a union that multiplies past `TS2590`, recursion
+  that stops near fifty levels with `TS2589` and an open `${string}` that
+  stays a cheap pattern.
 
-  The questions check that you can predict a template type's resolved union, the
-  literal a helper or a capture produces, and where the compiler's budget runs
-  out. The practical gives you a sandbox: write a mapped type whose keys are
-  generated getter names, build an object that satisfies it, and run it.
+  The questions ask you to predict the union that a template type resolves
+  to, the literal that a helper or a capture produces and the point where
+  the compiler's budget runs out. The practical gives you a sandbox: write a
+  mapped type whose keys are generated getter names, build an object that
+  satisfies it and run it.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -28,129 +28,129 @@ questions:
   - id: e-tlt-any-string
     question: "What does the type `` `Hello, ${string}` `` accept?"
     options:
-      - text: "Any string that starts with `Hello, `: the `${string}` slot matches any text"
+      - text: "Any string that starts with `Hello, `, because the `${string}` slot matches any text"
         correct: true
-      - "Only the exact string `\"Hello, string\"`"
-      - "Any string at all"
-      - "Only strings with no spaces"
-    explain: "A `${string}` placeholder accepts any string in that position, so the type is every string beginning with the literal prefix `Hello, `. It is a pattern, not a fixed value."
+      - "Only the exact string `\"Hello, string\"`, because `string` is read as text"
+      - "Any string at all, because `${string}` makes the whole type `string`"
+      - "Only strings with no spaces, because a placeholder stops at a space"
+    explain: "A `${string}` placeholder accepts any string in that position, so the type is every string that begins with the literal prefix `Hello, `. It is a pattern, not a fixed value."
   - id: e-tlt-cross-product
     question: "`` type T = `${\"sm\" | \"lg\"}-${\"red\" | \"blue\"}` ``. How many members does `T` have?"
     options:
-      - text: "Four: every combination of the two unions"
+      - text: "Four, one for every combination of the two unions"
         correct: true
-      - "Two: the unions line up pairwise"
-      - "One: a single pattern"
-      - "Eight: each union is counted twice"
-    explain: "Two union placeholders produce the cross product: `2 × 2 = 4` members (`sm-red`, `sm-blue`, `lg-red`, `lg-blue`). Each added union placeholder multiplies the count."
+      - "Two, because the unions line up in pairs"
+      - "One, because the template is a single pattern"
+      - "Eight, because each union is counted twice"
+    explain: "Two union placeholders produce the cross product, so `T` has `2 × 2 = 4` members: `sm-red`, `sm-blue`, `lg-red` and `lg-blue`. Each added union placeholder multiplies the count."
   - id: e-tlt-number-slot
     question: "What does `` `localhost:${number}` `` describe?"
     options:
-      - text: "Any string of `localhost:` followed by a numeric literal, like `\"localhost:8080\"`"
+      - text: "Any string made of `localhost:` followed by a number, such as `\"localhost:8080\"`"
         correct: true
-      - "The number 8080 only"
-      - "A number, not a string"
+      - "Only the number 8080, because that is the usual port"
+      - "A number, because the placeholder is `number`"
       - "Any string, because `number` widens it"
-    explain: "The `${number}` placeholder accepts a numeric literal in string form, so the type matches `localhost:` followed by any number. The result is still a string type."
+    explain: "The `${number}` placeholder accepts text that reads as a number, so the type matches `localhost:` followed by any number. The result is still a string type."
   - id: e-tlt-reveal
-    question: "Why assign a non-matching value to read a computed template type's union?"
+    question: "Why do you assign a value that does not match when you want to read a computed template type?"
     options:
-      - text: "A computed type has no runtime form; the assignability error prints the resolved union"
+      - text: "A computed type has no runtime form, and the assignability error prints the resolved union"
         correct: true
       - "It makes the type evaluate faster"
       - "Assignment is required to define a type alias"
       - "The type only resolves once a value is assigned"
-    explain: "Template types are erased before runtime, so you cannot print them. Assigning a deliberately wrong value makes the compiler report `TS2322` and list the exact type it expected, which is the reveal."
+    explain: "Template types are erased before runtime, so you cannot print them. Assigning a value that is wrong on purpose makes the compiler report `TS2322` and list the exact type it expected, which is the reveal."
   - id: e-tlt-capitalize
     question: "What is `Capitalize<\"hello world\">`?"
     options:
-      - text: "`\"Hello world\"`: only the first character changes"
+      - text: "`\"Hello world\"`, because only the first character changes"
         correct: true
-      - "`\"HELLO WORLD\"`"
-      - "`\"Hello World\"`"
-      - "`string`"
-    explain: "`Capitalize` upper-cases the first character and leaves the rest. Upper-casing everything is `Uppercase`; there is no built-in that title-cases each word."
+      - "`\"HELLO WORLD\"`, because every letter is upper-cased"
+      - "`\"Hello World\"`, because every word is capitalized"
+      - "`string`, because the helper widens the literal"
+    explain: "`Capitalize` upper-cases the first character and leaves the rest unchanged. `Uppercase` upper-cases everything, and no built-in type title-cases each word."
   - id: e-tlt-uppercase
     question: "What is `Uppercase<\"database_url\">`?"
     options:
-      - text: "`\"DATABASE_URL\"`: every letter upper-cased, the underscore unchanged"
+      - text: "`\"DATABASE_URL\"`, with every letter upper-cased and the underscore unchanged"
         correct: true
-      - "`\"Database_url\"`"
-      - "`\"database_url\"`"
-      - "`\"DATABASEURL\"`"
-    explain: "`Uppercase` upper-cases every character of the literal. Non-letters like the underscore are unaffected, and nothing is removed."
+      - "`\"Database_url\"`, because only the first letter changes"
+      - "`\"database_url\"`, because the underscore blocks the change"
+      - "`\"DATABASEURL\"`, because the underscore is removed"
+    explain: "`Uppercase` upper-cases every character of the literal. Characters that are not letters, such as the underscore, stay as they are, and nothing is removed."
   - id: e-tlt-uncapitalize
     question: "What is `Uncapitalize<\"GetName\">`?"
     options:
-      - text: "`\"getName\"`: only the first character is lower-cased"
+      - text: "`\"getName\"`, because only the first character is lower-cased"
         correct: true
-      - "`\"getname\"`"
-      - "`\"GETNAME\"`"
+      - "`\"getname\"`, because every letter is lower-cased"
+      - "`\"GETNAME\"`, because the helper upper-cases the rest"
       - "`\"GetName\"`, unchanged"
-    explain: "`Uncapitalize` lower-cases the first character only, the mirror of `Capitalize`. The rest of the string, including the capital `N`, is left alone."
+    explain: "`Uncapitalize` lower-cases only the first character, the opposite of `Capitalize`. The rest of the string, including the capital `N`, stays as it is."
   - id: e-tlt-intrinsic
-    question: "Why can you not open the source of `Uppercase` the way you can `Partial`?"
+    question: "Why can you not read a definition of `Uppercase` the way you can read the one for `Partial`?"
     options:
-      - text: "The four case helpers are intrinsic: built into the compiler, with no TypeScript definition"
+      - text: "The four case helpers are intrinsic, so the compiler implements them and their declarations say only `intrinsic`"
         correct: true
       - "Its source is in a separate npm package"
       - "It is written in TypeScript but marked private"
       - "`Uppercase` is a runtime function, not a type"
-    explain: "String-case transformation cannot be expressed in the type system's own rules, so `Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize` are implemented in the compiler. `Partial` and `Pick`, by contrast, are ordinary TypeScript."
+    explain: "`Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize` are implemented inside the compiler, which applies JavaScript's own string functions to the literal. Their declarations in the standard library say only `intrinsic`. `Partial` and `Pick`, in contrast, are ordinary TypeScript definitions."
   - id: e-tlt-type-vs-runtime
-    question: "How do you upper-case a string *value* at runtime?"
+    question: "How do you upper-case a string value at runtime?"
     options:
-      - text: "`value.toUpperCase()`: a runtime String method"
+      - text: "`value.toUpperCase()`, a runtime String method"
         correct: true
-      - "`Uppercase(value)`"
-      - "`Uppercase<typeof value>`"
-      - "You cannot; only types can be upper-cased"
-    explain: "`Uppercase<T>` is type-level and has no runtime form. Transforming a value uses the String method `toUpperCase()`. The two operate on different layers and never substitute for each other."
+      - "`Uppercase(value)`, a call to the intrinsic helper"
+      - "`Uppercase<typeof value>`, because it transforms the value too"
+      - "You cannot, because only types can be upper-cased"
+    explain: "`Uppercase<T>` is a type operator and has no runtime form. To transform a value, you call the String method `toUpperCase()`. The two work at different layers, and neither can replace the other."
   - id: e-tlt-on-click
     question: "What is `` `on${Capitalize<\"click\">}` ``?"
     options:
-      - text: "`\"onClick\"`: the slot is capitalized, then prefixed"
+      - text: "`\"onClick\"`, because the slot is capitalized and then prefixed"
         correct: true
-      - "`\"onclick\"`"
-      - "`\"onClick\" | \"click\"`"
-      - "`\"on click\"`"
-    explain: "`Capitalize<\"click\">` is `\"Click\"`, and the literal `on` prefixes it, giving the single literal `\"onClick\"`."
+      - "`\"onclick\"`, because the template keeps the original case"
+      - "`\"onClick\" | \"click\"`, because the template keeps the original name too"
+      - "`\"on click\"`, because a placeholder adds a space"
+    explain: "`Capitalize<\"click\">` is `\"Click\"`, and the literal `on` goes in front of it, which gives the single literal `\"onClick\"`."
   - id: e-tlt-infer-capture
     question: "In `` S extends `${infer A}-${infer B}` ? [A, B] : [S] ``, what does `infer A` capture for `S = \"2024-11\"`?"
     options:
-      - text: "`\"2024\"`: the text before the dash, as an exact literal"
+      - text: "`\"2024\"`, the text before the dash, as an exact literal"
         correct: true
-      - "`\"2024-11\"`: the whole string"
-      - "`\"11\"`: the text after the dash"
-      - "`string`: a placeholder cannot capture a literal"
-    explain: "`${infer A}` captures whatever fills its slot. Against the pattern, `A` binds `\"2024\"` and `B` binds `\"11\"`, both exact literal types, not the wide `string`."
+      - "`\"2024-11\"`, the whole string"
+      - "`\"11\"`, the text after the dash"
+      - "`string`, because a placeholder cannot capture a literal"
+    explain: "`${infer A}` captures whatever fills its slot. When the pattern matches, `A` binds `\"2024\"` and `B` binds `\"11\"`. Both are exact literal types, not the wide `string`."
   - id: e-tlt-first-delim
     question: "For `` S extends `${infer A}.${infer _B}` ? A : S `` with `S = \"a.b.c\"`, what is `A`?"
     options:
-      - text: "`\"a\"`: the capture stops at the first dot"
+      - text: "`\"a\"`, because the capture stops at the first dot"
         correct: true
-      - "`\"a.b\"`: it stops at the last dot"
-      - "`\"a.b.c\"`: the whole string"
-      - "`\"c\"`: the last segment"
-    explain: "A capture followed by a fixed delimiter matches as little as possible, so `A` stops at the first dot and binds `\"a\"`. The rest, `\"b.c\"`, falls into `_B`. Reaching the last segment needs recursion."
+      - "`\"a.b\"`, because the capture stops at the last dot"
+      - "`\"a.b.c\"`, because the capture takes the whole string"
+      - "`\"c\"`, because the capture takes the last segment"
+    explain: "A capture followed by a fixed delimiter matches as little as possible, so `A` stops at the first dot and binds `\"a\"`. The rest, `\"b.c\"`, goes into `_B`. To reach the last segment, you need recursion."
   - id: e-tlt-false-branch
-    question: "In a splitter `` S extends `${infer A}-${infer B}` ? [A, B] : [S] ``, what does `Split<\"plain\">` give?"
+    question: "A splitter is written as `` type Split<S extends string> = S extends `${infer A}-${infer B}` ? [A, B] : [S] ``. What is `Split<\"plain\">`?"
     options:
-      - text: "`[\"plain\"]`: no dash, so the false branch returns the whole string"
+      - text: "`[\"plain\"]`, because there is no dash, so the false branch returns the whole string"
         correct: true
-      - "`[\"plain\", \"\"]`"
-      - "`never`"
-      - "`[\"p\", \"lain\"]`"
-    explain: "`\"plain\"` has no delimiter, so the pattern fails to match and the false branch `[S]` returns a one-element tuple of the original string. In a recursive splitter this branch is also the base case."
+      - "`[\"plain\", \"\"]`, because the missing part becomes an empty string"
+      - "`never`, because a failed match gives `never`"
+      - "`[\"p\", \"lain\"]`, because the first character is split off"
+    explain: "`\"plain\"` has no delimiter, so the pattern fails to match, and the false branch `[S]` returns a one-element tuple of the original string. In a recursive splitter, this branch is also the base case."
   - id: e-tlt-infer-compile-time
     question: "Does `infer` inside a template literal split a string at runtime?"
     options:
-      - text: "No: it is pure compile-time work; to split a value you call `string.split`"
+      - text: "No, because it is compile-time work only, and to split a value you call `split`"
         correct: true
-      - "Yes: it replaces `string.split`"
+      - "Yes, because it replaces `split`"
       - "Yes, but only under `--strict`"
       - "Only for string literals shorter than ten characters"
-    explain: "Pattern matching with `infer` happens entirely in the type system and is erased before the program runs. The matched type only describes a result; producing the pieces from a real value is `string.split`."
+    explain: "Pattern matching with `infer` happens entirely in the type system and is erased before the program runs. The matched type only describes a result. To produce the pieces from a real value, you call `split`."
   - id: e-tlt-event-names
     question: "Why type an event name as `` `${Subject}:${Verb}` `` instead of `string`?"
     options:
@@ -158,107 +158,106 @@ questions:
         correct: true
       - "It makes events fire faster"
       - "It lowercases the name automatically"
-      - "There is no difference"
-    explain: "The template type is the exact union of valid names, so a misspelled or nonexistent name fails to match and errors at compile time, where `string` would accept any value and defer the bug to runtime."
+      - "There is no difference, because both accept the same values"
+    explain: "The template type is the exact union of valid names, so a misspelled or nonexistent name fails to match and errors at compile time, where `string` would accept any value and leave the bug for runtime."
   - id: e-tlt-handler-from-keys
     question: "What is `` `on${Capitalize<string & keyof { save: 0; load: 0 }>}` ``?"
     options:
-      - text: "`\"onSave\" | \"onLoad\"`: each key capitalized and prefixed"
+      - text: "`\"onSave\" | \"onLoad\"`, with each key capitalized and prefixed"
         correct: true
-      - "`\"onSaveLoad\"`"
-      - "`\"onsave\" | \"onload\"`"
-      - "`string`"
-    explain: "`keyof` gives `\"save\" | \"load\"`, `& string` keeps the string members, `Capitalize` upper-cases each first letter, and the `on` prefix distributes over the union, yielding `\"onSave\" | \"onLoad\"`."
+      - "`\"onSaveLoad\"`, because the keys are joined together"
+      - "`\"onsave\" | \"onload\"`, because the keys stay lowercase"
+      - "`string`, because keys cannot be transformed"
+    explain: "`keyof` gives `\"save\" | \"load\"`, `& string` keeps the string members, `Capitalize` upper-cases the first letter of each, and the `on` prefix applies to each member of the union, which gives `\"onSave\" | \"onLoad\"`."
   - id: e-tlt-and-string
     question: "Why intersect with `string` in `` `on${Capitalize<string & keyof T>}` ``?"
     options:
-      - text: "Keys can be `string | number | symbol`, but `Capitalize` and interpolation need a string"
+      - text: "For a generic `T`, `keyof T` can include numbers and symbols, and `Capitalize` accepts only strings"
         correct: true
       - "To upper-case the whole key"
-      - "To drop the key from the result"
+      - "To drop the string keys from the result"
       - "It is decorative and can always be removed"
-    explain: "A key type is `string | number | symbol`. `Capitalize` only accepts a string, so `string & keyof T` narrows the keys to their string members before the template uses them."
+    explain: "For a generic `T`, `keyof T` is `string | number | symbol`. `Capitalize` accepts only strings, so `string & keyof T` keeps only the string keys before the template uses them. Without it, the type fails with `TS2344`."
   - id: e-tlt-path-one-level
-    question: "`` type DbPath = `db.${keyof Config[\"db\"] & string}` `` reaches how deep?"
+    question: "How deep does `` type DbPath = `db.${keyof Config[\"db\"] & string}` `` reach?"
     options:
-      - text: "One level: it names the leaves directly under `db`, not deeper paths"
+      - text: "One level, because it names only the keys directly under `db`"
         correct: true
-      - "Every level of `Config`, recursively"
-      - "Only the top-level keys of `Config`"
-      - "Nothing; nested access is not allowed in a template"
-    explain: "The template prefixes `db.` onto the keys of `Config[\"db\"]`, producing the one-level paths like `\"db.host\"`. Walking an arbitrarily nested object into full paths needs a recursive type."
+      - "Every level of `Config`, because the template recurses into nested objects"
+      - "Only the top-level keys of `Config`, because `keyof` reads the outer object"
+      - "Nowhere, because nested access is not allowed in a template"
+    explain: "The template puts `db.` in front of the keys of `Config[\"db\"]`, which gives one-level paths such as `\"db.host\"`. Walking an object of any depth into full paths needs a recursive type."
   - id: e-tlt-as-key
     question: "In `` { [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K] } ``, what does the `as` clause do?"
     options:
       - text: "Computes the new key name for each mapped key, keeping the value type `() => T[K]`"
         correct: true
       - "Casts the whole type to a getter type"
-      - "Filters out non-string keys"
+      - "Filters out keys whose values are not functions"
       - "Renames the type alias"
-    explain: "The `as` clause sets the output key for each input key. Here a template computes `get` plus the capitalized key, so each field maps to a getter-named property, while the value type after the colon is untouched."
+    explain: "The `as` clause sets the output key for each input key. Here a template computes `get` followed by the capitalized key, so each field maps to a getter-named property, while the value type after the colon stays the same."
   - id: e-tlt-value-preserved
     question: "In `` { [K in keyof T as `flag_${string & K}`]: T[K] } `` applied to `{ dark: boolean }`, what is the value type of `flag_dark`?"
     options:
-      - text: "`boolean`: the `as` clause renames the key only; `T[K]` is preserved"
+      - text: "`boolean`, because the `as` clause renames only the key and `T[K]` keeps the value type"
         correct: true
-      - "`\"flag_dark\"`"
-      - "`string`"
-      - "`never`"
+      - "`\"flag_dark\"`, because the value becomes the key name"
+      - "`string`, because the value is widened"
+      - "`never`, because renamed keys lose their values"
     explain: "The `as` clause changes the key, not the value. The value type `T[K]` stays as it was, so `flag_dark` keeps the original `boolean`."
   - id: e-tlt-explode
-    question: "Why does `` `${Digit}${Digit}${Digit}${Digit}${Digit}` `` (ten-member `Digit`) raise `TS2590`?"
+    question: "`Digit` is a union of ten members. Why does `` `${Digit}${Digit}${Digit}${Digit}${Digit}` `` raise `TS2590`?"
     options:
-      - text: "Each placeholder multiplies the union; five repeats of ten is 100,000 members, past the cap"
+      - text: "Each placeholder multiplies the union size, and five repeats of ten make 100,000 members, which reaches the limit"
         correct: true
-      - "Five placeholders is the hard maximum"
+      - "Five placeholders are the hard maximum"
       - "`Digit` is too large to interpolate even once"
       - "Odd numbers of placeholders are rejected"
-    explain: "A union placeholder produces the cross product. Ten digits four times is 10,000 members, which is fine; a fifth repeat makes 100,000, exceeding the limit on how large a union the checker will represent, so it raises `TS2590`."
+    explain: "A union placeholder produces the cross product. Ten digits four times make 10,000 members, which is fine. A fifth repeat makes 100,000, and the checker refuses to build a template literal union of 100,000 or more members, so it raises `TS2590`."
   - id: e-tlt-recursion-depth
     question: "A recursive template type walking a 100-character string raises `TS2589`. What does that mean?"
     options:
-      - text: "The recursion passed the compiler's depth ceiling (around 50), so it stopped rather than recurse forever"
+      - text: "The recursion went past the compiler's depth limit, so the compiler stopped instead of recursing forever"
         correct: true
       - "The string held an illegal character"
       - "The string is too long to store at runtime"
       - "Recursive template types are forbidden"
-    explain: "`TS2589`, 'excessively deep and possibly infinite', means the type recursed past the roughly fifty-level limit without terminating. A long string peeled one character per level trips it."
+    explain: "`TS2589`, 'excessively deep and possibly infinite', means the type recursed past the compiler's depth limit without terminating. A type that wraps each recursive call in a tuple reaches that limit near fifty levels, so a long string walked one character per level trips it."
   - id: e-tlt-pattern-cheap
-    question: "Why does an open `` `id-${string}` `` not explode like a large bounded union?"
+    question: "Why does the open pattern `` `id-${string}` `` not explode the way a large bounded union does?"
     options:
-      - text: "It is a pattern, stored as itself and matched by shape, not an enumerated union"
+      - text: "It is a pattern that the compiler stores as written and matches by shape, not a union of every value"
         correct: true
       - "It is capped at 100,000 generated members"
       - "The compiler silently truncates it"
       - "`${string}` is converted to a finite list of common strings"
-    explain: "An unbounded `${string}` or `${number}` is a pattern, checked by matching the fixed frame like a regular expression, so it costs nothing to build. The expensive case is the finite-but-huge enumeration, not the infinite patterned one."
+    explain: "An unbounded `${string}` or `${number}` is a pattern. The compiler checks a string against its fixed text, much as a regular expression does, so the pattern costs almost nothing to build. The expensive case is a finite union with a huge number of members, not an infinite pattern."
 practical:
   intro: |
-    Starting resets the sandbox and empties `~/lab`, so the task builds its file
-    from nothing. You will write one typed file that defines a mapped type whose
-    keys are generated getter names with a template literal, apply it to a small
-    object type, build a value that satisfies it, make the whole file type-check
-    under strict, and run it. The grader checks the mapped type, the template
-    helper, and the program's output.
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write a mapped type whose keys are getter
+    names built with a template literal, apply it to a small object type and
+    build a value that satisfies it. The grader checks that the file
+    type-checks under `strict`, that it maps over `keyof` with a `Capitalize`
+    template and that it prints the expected lines.
   tasks:
     - id: p-tlt-getters
       title: Generate getter names in a mapped type
       goal: |
-        Work in `~/lab/exam-template-literal-types`. Write `getters.ts` that
-        does the following, printing three lines in order:
+        Work in `~/lab/exam-template-literal-types`. Write `getters.ts` with
+        three parts:
 
-        - Define `type User = { name: string; age: number }`.
-        - Define a mapped type
-          `Getters<T> = { [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K] }`
-          whose keys are `get` plus the capitalized field name and whose values
-          are functions returning the field.
-        - Build a `const api: Getters<User>` where `getName` returns `"Ada"` and
-          `getAge` returns `30`.
-        - Print `api.getName()`, then `api.getAge()`, then
-          `Object.keys(api).length`.
+        - An object type `type User = { name: string; age: number }`.
+        - A mapped type
+          `` type Getters<T> = { [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K] } ``,
+          whose keys are `get` followed by the capitalized field name and whose
+          values are functions that return the field.
+        - A constant `const api: Getters<User>` where `getName` returns `"Ada"`
+          and `getAge` returns `30`.
 
-        The whole file must type-check under `strict`. The output must be
-        exactly:
+        Then print `api.getName()`, `api.getAge()` and `Object.keys(api).length`,
+        in that order. The file must type-check under `strict`, and the output
+        must be exactly:
 
         ```
         Ada
@@ -270,8 +269,8 @@ practical:
         mkdir -p /home/learner/lab/exam-template-literal-types
       hints:
         - 'The generated keys are `getName` and `getAge`. Spell them exactly in the object.'
-        - 'The `as` clause computes the key: `` `get${Capitalize<string & K>}` ``.'
-        - 'Print `api.getName()`, `api.getAge()`, then `Object.keys(api).length`.'
+        - 'The `as` clause computes the key with `` `get${Capitalize<string & K>}` ``.'
+        - 'Print `api.getName()`, `api.getAge()` and then `Object.keys(api).length`.'
       checks:
         - name: The file type-checks cleanly under strict
           run: cd /home/learner/lab/exam-template-literal-types && tsc --noEmit --strict getters.ts && echo clean

@@ -1,35 +1,35 @@
 ---
 id: result-and-option-types
 title: "Result and option types"
-summary: "Instead of throwing, a function can return its failure as a value: a `Result<T, E>` discriminated union that is either a success carrying a value or a failure carrying an error, and an `Option<T>` that is either some value or none. This lesson builds both, shows the compiler forcing you to check the `ok` tag before touching `value` (that is the whole point: a `TS2339` if you skip it), and contrasts this value-level failure with the thrown errors of the earlier lessons."
+summary: "Instead of throwing, a function can return its failure as a value. A `Result<T, E>` is a discriminated union that is either a success carrying a value or a failure carrying an error, and an `Option<T>` is either some value or none. This lesson builds both and shows the compiler making you check the `ok` tag before you read `value`, which is the main benefit, because skipping the check is `TS2339`. It also compares this kind of failure with the thrown errors of the earlier lessons."
 minutes: 26
 objectives:
-  - "Model success-or-failure as a `Result<T, E>` discriminated union"
+  - "Model success or failure as a `Result<T, E>` discriminated union"
   - "Narrow a `Result` on its `ok` tag before reading `value` or `error`"
   - "See `TS2339` when you read `value` without checking `ok`"
-  - "Model presence-or-absence as an `Option<T>`"
+  - "Model presence or absence as an `Option<T>`"
   - "Unwrap an `Option` with a fallback"
 sources:
-  - title: "TypeScript Handbook: Discriminated unions"
+  - title: "TypeScript Handbook: Narrowing (Discriminated Unions)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
-  - title: "TypeScript Handbook: Union types"
+  - title: "TypeScript Handbook: Everyday Types (Union Types)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types
 resources:
-  - title: "TypeScript Handbook: Object types"
+  - title: "TypeScript Handbook: Object Types"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
     kind: docs
-    note: "The object-type syntax the two variants of a `Result` are built from, each a small object with a tag and a payload."
-  - title: "MDN: Array.prototype.find"
+    note: "The object type syntax that the two variants of a `Result` are built from, each a small object with a tag and a payload."
+  - title: "MDN: Array.prototype.find()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/find
     kind: reference
-    note: "A standard-library function that already returns presence-or-absence as `T | undefined`, the lightweight cousin of the `Option` type this lesson builds."
+    note: "A standard library method that already reports presence or absence, by returning the first matching element or `undefined`, which TypeScript types as `T | undefined`."
 ---
 
 ## Failure as a value
 
-Throwing is not the only way to report failure. A function can *return* it, as a value the type system tracks. The tool is a **discriminated union** (the pattern from the [[unions-and-literals]] module) with one variant for success and one for failure, told apart by a shared tag. The conventional name is `Result<T, E>`: a success carrying a `T`, or a failure carrying an `E`.
+Throwing is not the only way to report failure. A function can return it, as a value that the type system tracks. The tool is a discriminated union, the pattern from [[unions-and-literals]], with one variant for success and one for failure, told apart by a shared tag. The usual name is `Result<T, E>`, which is either a success carrying a `T` or a failure carrying an `E`.
 
 ```console runnable
 $ mkdir -p ~/lab/errors-and-result-types/result
@@ -68,11 +68,11 @@ err: not a number: duck
 err: negative age: -3
 ```
 
-`parseAge` never throws. It returns a `Result`: `{ ok: true, value }` when the parse works, `{ ok: false, error }` when it does not. The caller checks `r.ok`, and inside each branch the union is narrowed: `r.value` exists in the `true` branch, `r.error` in the `false` branch. The failure is now part of the return type, visible in the signature, impossible to forget at a glance. A reader sees `Result<number, string>` and knows this can fail.
+`parseAge` never throws. It returns a `Result`, `{ ok: true, value }` when the parse works and `{ ok: false, error }` when it does not. `"42"` gives `ok: 42`, `"duck"` fails the `NaN` check and `"-3"` fails the negative check. The caller checks `r.ok`, and inside each branch the union is narrowed, so `r.value` exists in the `true` branch and `r.error` in the `false` branch. The failure is now part of the return type and visible in the signature. A reader sees `Result<number, string>` and knows the call can fail.
 
 ## The compiler makes you check
 
-The reason to prefer a `Result` over a thrown error, in the cases where it fits, is that the compiler *enforces* the check. A thrown error is invisible in the type signature and easy to ignore; a `Result`'s `value` does not exist until you have proven `ok` is `true`. Skip the check and you get a compile error:
+Where a `Result` fits, the reason to prefer it over a thrown error is that the compiler enforces the check. A thrown error does not appear in the type signature and is easy to ignore. The `value` of a `Result` does not exist until you have proven that `ok` is `true`. Skip the check and you get a compile error:
 
 ```console runnable
 $ cat > resulterr.ts <<'EOF'
@@ -93,7 +93,7 @@ resulterr.ts(10,15): error TS2339: Property 'value' does not exist on type 'Resu
   Property 'value' does not exist on type '{ ok: false; error: string; }'.
 ```
 
-`TS2339`: `value` does not exist on the whole union, because the `{ ok: false }` variant has no `value`. The compiler will not let you read it until you narrow with `if (r.ok)`. That is the safety: a forgotten error case is a red squiggle at compile time, not a crash at runtime. A thrown error offers no such guarantee; nothing makes a caller wrap the call in `try`/`catch`.
+The position `(10,15)` points at `value` in `r.value`. `TS2339` says that `value` does not exist on the whole union, and the second line names the reason, the `{ ok: false }` variant, which has no `value`. The compiler will not let you read it until you narrow with `if (r.ok)`. That is the safety. A forgotten error case is a compile error, not a crash at runtime. A thrown error gives no such guarantee, because nothing makes a caller wrap the call in `try` and `catch`.
 
 ```quiz
 id: rot-must-check
@@ -101,15 +101,15 @@ question: "With `r: Result<string, string>`, why is `r.value` a `TS2339` error b
 options:
   - text: "`value` exists only on the `{ ok: true }` variant, not on the whole union, so you must narrow on `ok` first"
     correct: true
-  - "`Result` is not a real type"
-  - "`value` is private"
-  - "`r` is possibly null"
+  - "`Result` is not a real type, because a type alias disappears at runtime"
+  - "`value` is private, because only the function that built the `Result` may read it"
+  - "`r` is possibly `null`, because a function result can always be `null`"
 explain: "On a discriminated union, a property that is not in every variant is not accessible until you narrow to the variant that has it. Checking `if (r.ok)` narrows to the success variant, where `value` exists."
 ```
 
-## Option: presence or absence
+## `Option` for presence or absence
 
-When the only failure is "there is nothing here" (a lookup that misses, a list that is empty), you do not need a full error payload. An **`Option<T>`** (also called `Maybe`) is the two-variant union for that: `some` carrying a value, or `none`.
+When the only failure is that there is nothing there, such as a lookup that misses or a list that is empty, you do not need an error payload. An `Option<T>`, also called `Maybe`, is the union with two variants for that case, `some` carrying a value or `none`.
 
 ```console runnable
 $ cat > option.ts <<'EOF'
@@ -140,25 +140,25 @@ $ node option.ts
 -1
 ```
 
-`first` returns `some(items[0])` for a non-empty array and `none` for an empty one. `unwrapOr` narrows on `kind` and returns the value or the fallback. The non-empty list yields `10`; the empty list yields the fallback `-1`. This is a more explicit cousin of JavaScript's own `T | undefined` convention (`Array.prototype.find` returns exactly that), but a tagged `Option` cannot be confused with a real `undefined` *value*, and it forces the same narrowing a `Result` does.
+`first` returns `some(items[0])` for a non-empty array and `none` for an empty one. `unwrapOr` narrows on `kind` and returns the value or the fallback. The non-empty list gives `10`, and the empty list gives the fallback `-1`. The `none` constant is typed `Option<never>`, and because `never` is assignable to every type, the same `none` value works as an `Option` of any type. JavaScript's own convention for absence is `T | undefined`, which `Array.prototype.find` returns. A tagged `Option` is more explicit. It cannot be confused with an element whose value is `undefined`, and it requires the same narrowing as a `Result`.
 
 ```quiz
 id: rot-option-vs-result
 question: "When is an `Option<T>` the better fit than a `Result<T, E>`?"
 options:
-  - text: "When the only failure is absence, so there is no error detail worth carrying"
+  - text: "When the only failure is absence, because then there is no error detail worth carrying"
     correct: true
-  - "When you need to attach a rich error message to the failure"
-  - "When the function cannot fail at all"
-  - "`Option` and `Result` are interchangeable in every case"
-explain: "`Option` models presence or absence with no error payload (a missed lookup, an empty list). When the failure carries information worth reporting (a message, a code), reach for `Result`, whose failure variant holds an `E`."
+  - "When you need to attach a detailed error message, because `none` can carry one"
+  - "When the function cannot fail at all, because `some` is the only variant used"
+  - "Always, because `Option` and `Result` are interchangeable"
+explain: "`Option` models presence or absence with no error payload, such as a missed lookup or an empty list. When the failure carries information worth reporting, such as a message or a code, use `Result`, whose failure variant holds an `E`."
 ```
 
 ```mistakes
-- **Reading `.value` before checking the tag.** It is `TS2339`. Narrow with `if (r.ok)` (or `opt.kind === \"some\"`) first: the enforced check is the whole benefit.
-- **Giving both variants the same shape.** Without a distinguishing tag (`ok`, `kind`) the union is not discriminated and will not narrow. Keep the literal tag on every variant.
-- **Using a `Result` for a bug you cannot handle.** A programming error (an impossible state, a broken invariant) is better thrown. `Result` is for expected, recoverable failures a caller will act on.
-- **Returning `null` instead of an `Option`.** `null`/`undefined` work, but they do not force a check the way a tagged union does, and they collide with a real `null` value. The next lesson weighs these choices.
+- **Reading `.value` before checking the tag.** It is `TS2339`. Narrow with `if (r.ok)` or `opt.kind === "some"` first, because the enforced check is the main benefit.
+- **Leaving out the tag.** Without a literal tag such as `ok` or `kind` on every variant, the union is not discriminated, and checking a property does not narrow it. Keep the literal tag on every variant.
+- **Using a `Result` for a bug that no caller can handle.** A programming error, such as an impossible state or a broken invariant, is better thrown. `Result` is for expected failures that a caller can recover from.
+- **Returning `null` and assuming it works like an `Option`.** Under `strict` the compiler does make you check for `null` before using the value. But `null` carries no reason and cannot tell absence apart from a stored `null`. The next lesson, errors-vs-results, weighs these choices.
 ```
 
 ## Practice
@@ -167,22 +167,28 @@ explain: "`Option` models presence or absence with no error payload (a missed lo
 id: rot-divide-result
 title: A division that returns a Result
 goal: |
-  Work in `~/lab/errors-and-result-types/result`. Write `divide.ts` with a `Result<T, E>` type and a function `divide(a: number, b: number): Result<number, string>` that returns `{ ok: false, error: "divide by zero" }` when `b` is `0` and `{ ok: true, value: a / b }` otherwise. For each of `divide(10, 2)` and `divide(1, 0)`, print `ok: ` + the value or `err: ` + the error.
+  Work in `~/lab/errors-and-result-types/result`. Write `divide.ts` with three parts:
 
-  The output must be exactly:
+  - A type `Result<T, E>` with the variants `{ ok: true; value: T }` and `{ ok: false; error: E }`.
+  - A function `divide(a: number, b: number): Result<number, string>` that returns `{ ok: false, error: "divide by zero" }` when `b` is `0` and `{ ok: true, value: a / b }` otherwise.
+  - Code that calls `divide(10, 2)` and `divide(1, 0)` and prints `ok: ` followed by the value or `err: ` followed by the error.
+
+  The output of `node divide.ts` must be exactly:
 
   ```
   ok: 5
   err: divide by zero
   ```
+
+  A second check looks for `ok: false` in `divide.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/result
 hints:
   - 'Define `type Result<T, E> = { ok: true; value: T } | { ok: false; error: E }`.'
-  - 'Return the failure variant when `b === 0`, the success variant otherwise.'
+  - 'Return the failure variant when `b === 0`, and the success variant otherwise.'
   - 'Narrow with `if (r.ok)` before reading `r.value`.'
 checks:
-  - name: It prints the success then the failure
+  - name: It prints the success and then the failure
     run: cd /home/learner/lab/errors-and-result-types/result && node divide.ts
     expect: |
       ok: 5
@@ -220,18 +226,25 @@ solution: |
 id: rot-option-unwrap
 title: Unwrap an Option with a fallback
 goal: |
-  Still in `~/lab/errors-and-result-types/result`, write `lookup.ts` with an `Option<T>` type (`{ kind: "some"; value: T } | { kind: "none" }`) and a function `lookup(key: string): Option<number>` that returns `some` for `"a"` (value `1`) and `"b"` (value `2`), and `none` for anything else. Write `unwrapOr(opt, fallback)` and print `unwrapOr(lookup("b"), 0)` then `unwrapOr(lookup("z"), 0)`.
+  Work in `~/lab/errors-and-result-types/result`. Write `lookup.ts` with four parts:
 
-  The output must be exactly:
+  - A type `Option<T>` with the variants `{ kind: "some"; value: T }` and `{ kind: "none" }`.
+  - A function `lookup(key: string): Option<number>` that returns `some` with the value `1` for `"a"` and `2` for `"b"`, and `none` for any other key.
+  - A function `unwrapOr<T>(opt: Option<T>, fallback: T): T` that returns the value or the fallback.
+  - Two `console.log` calls that print `unwrapOr(lookup("b"), 0)` and then `unwrapOr(lookup("z"), 0)`.
+
+  The output of `node lookup.ts` must be exactly:
 
   ```
   2
   0
   ```
+
+  A second check looks for `kind: "none"` in `lookup.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/result
 hints:
-  - 'The `none` variant has only `kind`, no `value`.'
+  - 'The `none` variant has only `kind` and no `value`.'
   - 'In `unwrapOr`, narrow with `opt.kind === "some"` before reading `opt.value`.'
   - 'Return the fallback for the `none` case.'
 checks:

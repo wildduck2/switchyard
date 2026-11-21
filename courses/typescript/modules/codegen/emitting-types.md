@@ -1,14 +1,14 @@
 ---
 id: emitting-types
 title: "Emitting types"
-summary: "With the schema parsed into a typed model, generating the TypeScript interfaces is a walk over it: map each JSON-Schema type node to a TypeScript type expression, turn each entity's properties into interface members with a `?` on the ones that are not required, and join the blocks into a string you can write to a file; this lesson builds that emitter one function at a time (the node-to-type mapping, then the interface printer) and type-checks the output it produces so you can see the generated file is real, valid TypeScript rather than text that merely looks right."
+summary: "With the schema parsed into a typed model, generating the TypeScript interfaces is a walk over that model. Each JSON Schema type node maps to a TypeScript type. Each property of an entity becomes a member, with a `?` when it is not required. The blocks are joined into one string that can be written to a file. This lesson builds that emitter one function at a time, first the mapping from a node to a type and then the interface printer. Then it type-checks the output, to show that the generated file is real TypeScript and not text that only looks right."
 minutes: 26
 objectives:
-  - "Map a JSON-Schema type node to a TypeScript type expression, resolving `$ref` to the definition name"
+  - "Map a JSON Schema type node to a TypeScript type, resolving a `$ref` to the name of its definition"
   - "Translate `integer` and `number` to `number`, and render an array as `T[]`"
-  - "Turn an object definition into an interface, marking non-required members optional with `?`"
-  - "Assemble the emitted interfaces into one string with blank lines between blocks"
-  - "Type-check the generated output to prove it is valid TypeScript, not just plausible text"
+  - "Turn an object definition into an interface, with `?` on each member that is not required"
+  - "Join the emitted interfaces into one string, with a blank line between blocks"
+  - "Type-check the generated output to prove that it is valid TypeScript"
 sources:
   - title: "TypeScript: object types and optional properties"
     url: https://www.typescriptlang.org/docs/handbook/2/objects.html
@@ -20,18 +20,23 @@ resources:
   - title: "openapi-typescript: how it emits types"
     url: https://openapi-ts.dev/introduction
     kind: reference
-    note: "A production generator that turns a whole OpenAPI document into one `.d.ts`. The emitter here is the same idea at a smaller scale: walk the schema, print type text."
+    note: "A production generator that turns a whole OpenAPI document into one `.d.ts` file. The emitter here is the same idea at a smaller scale. It walks the schema and prints type text."
   - title: "TypeScript: the Utility Types reference"
     url: https://www.typescriptlang.org/docs/handbook/utility-types.html
     kind: reference
-    note: "When you later want generated types a caller can reshape (`Partial<User>`, `Omit<User, \"id\">`), these are the building blocks the generated interfaces plug into."
+    note: "When you later want generated types that a caller can reshape, such as `Partial<User>` or `Omit<User, \"id\">`, these are the building blocks that the generated interfaces plug into."
 ---
 
 ## From a type node to a type expression
 
-Every property, array element, and response in the schema is a *type node*. Emitting a type for one is a small recursive function: resolve a `$ref` to the name it points at, render an array as its element type followed by `[]`, collapse `integer` and `number` to TypeScript's single `number`, and pass `string` and `boolean` through unchanged.
+Every property, array element and response in the schema is a type node. Emitting the type for one is a small recursive function with four rules.
 
-The `$ref` values look like `"#/$defs/User"`; the TypeScript type is just the last path segment, `User`. A tiny helper pulls that out.
+- A `$ref` becomes the name that it points at.
+- An array becomes its element type followed by `[]`.
+- `integer` and `number` both become `number`, because TypeScript has one type for numbers.
+- `string` and `boolean` are TypeScript types already, so they pass through.
+
+A `$ref` value looks like `"#/$defs/User"`, and the TypeScript type is the last segment of that path, `User`. A small helper, `refName`, pulls it out. `codegen.ts` is the model from the last lesson plus `refName`, `tsType` and `emitTypes`.
 
 ```console runnable
 $ mkdir -p ~/lab/codegen/emitting-types
@@ -84,7 +89,7 @@ function refName(ref: string): string {
   return parts[parts.length - 1]
 }
 
-// Map one JSON-Schema type node to a TypeScript type expression.
+// Map one JSON Schema type node to a TypeScript type expression.
 export function tsType(node: TypeNode): string {
   if ("$ref" in node) return refName(node.$ref)
   if (node.type === "array") return `${tsType(node.items)}[]`
@@ -106,15 +111,17 @@ export function emitTypes(doc: SchemaDoc): string {
   return blocks.join("\n\n")
 }
 EOF
+
+$ tsc --noEmit codegen.ts
 ```
 
-`tsType` is four lines of decisions in order: a `$ref` becomes its name, an array recurses into its `items` and appends `[]`, the two integer-ish types fold to `number`, and the remaining leaf types (`string`, `boolean`) are already valid TypeScript, so the node's own `type` string is returned. Because it recurses through `items`, a node for an array of users renders as `User[]`, and an array of arrays would render as `User[][]`: the structure falls out of the recursion for free.
+These commands print nothing, so the emitter type-checks. `tsType` applies the four rules in order. A `$ref` becomes its name. An array recurses into its `items` and appends `[]`. The two number types fold to `number`. The remaining leaf types, `string` and `boolean`, are valid TypeScript already, so the function returns the `type` string of the node. Because it recurses through `items`, a node for an array of users renders as `User[]`, and an array of arrays would render as `User[][]`. The nesting comes out of the recursion with no extra code.
 
 ## Printing an interface
 
-`emitTypes` walks the `$defs`. For each entity it opens an `export interface Name {` line, then one line per property: the field name, a `?` when the field is *not* in the entity's `required` list, a colon, and the type from `tsType`. It closes the brace and joins the blocks with a blank line between them. The optional marker is the one piece of real logic: it is what makes `email?: string` optional while `id: number` is required, straight from the schema's `required` array.
+`emitTypes` walks the `$defs`. For each entity it opens an `export interface Name {` line and writes one line for each property. That line holds the field name, then a `?` when the field is not in the `required` list of the entity, then a colon and the type from `tsType`. The function closes the brace and joins the blocks with a blank line between them. The `?` is the one piece of real logic. It is what makes `email?: string` optional while `id: number` is required, straight from the `required` array of the schema.
 
-Write a small driver that parses the schema and prints the emitted types:
+`show.ts` parses the schema and prints the emitted types.
 
 ```console runnable
 $ cat > api.schema.json <<'EOF'
@@ -151,11 +158,7 @@ import { parseSchema, emitTypes } from "./codegen.ts"
 const doc = parseSchema(readFileSync("api.schema.json", "utf8"))
 console.log(emitTypes(doc))
 EOF
-```
 
-Run it and the two interfaces come out, with the integers rendered as `number` and the fields outside `required` (`email`, `published`) carrying a `?`:
-
-```console
 $ tsx show.ts
 export interface User {
   id: number
@@ -171,61 +174,88 @@ export interface Post {
 }
 ```
 
+The two interfaces come out in the order of the schema.
+
+- `id` and `authorId` are `"integer"` in the schema and `number` in the output.
+- `email` and `published` are missing from their `required` lists, so they carry a `?`.
+- `name` and `title` are required, so they have no `?`.
+- The blank line between the two blocks comes from joining them with `"\n\n"`.
+
 ## Prove it is real TypeScript
 
-Emitted text can look right and still be wrong: a stray comma, an unresolved reference, a reserved word as a field name. The only way to be sure the generated file is valid is to hand it to the compiler. Redirect the emitter's output into a `.ts` file and type-check it with `tsc --noEmit`, which checks without producing JavaScript:
+Emitted text can look right and still be wrong. It might have a stray comma, a reference to a type that does not exist or a field name that needs quotes. The only way to be sure that the generated file is valid is to give it to the compiler. Redirect the output of the emitter into a `.ts` file and type-check it with `tsc --noEmit`, which checks without writing JavaScript.
 
-```console
+```console runnable
 $ tsx show.ts > types.ts
 
 $ tsc --noEmit types.ts
-$ echo "exit: $?"
-exit: 0
+
+$ echo "exit $?"
+exit 0
 ```
 
-No output and a zero exit: the compiler accepted every line. This step is not optional ceremony: it is the contract. A generator you trust is one whose output you type-check in the same build, so a schema that would emit broken TypeScript fails the build instead of shipping. The next lesson extends the emitter to the endpoints, where the generated code is a real client that *uses* these types, and type-checking catches far more than a stray comma.
+The first two commands print nothing, and `exit 0` means that the compiler accepted every line. This step is the contract, not ceremony. A generator you can trust is one whose output you type-check in the same build, so a schema that would emit broken TypeScript fails the build instead of shipping. The next lesson extends the emitter to the endpoints, where the generated code is a real client that uses these types, and the type check catches far more than a stray comma.
 
 ```quiz
 id: emit-types-tstype
 question: "The schema has a response node `{ \"type\": \"array\", \"items\": { \"$ref\": \"#/$defs/User\" } }`. What does `tsType` return for it?"
 options:
-  - text: "`User[]`: the array branch recurses into `items`, which resolves the `$ref` to `User`, and appends `[]`"
+  - text: "`User[]`, because the array branch recurses into `items`, which resolves the `$ref` to `User`, and appends `[]`"
     correct: true
-  - "`Array<User>`"
-  - "`#/$defs/User[]`: the `$ref` is used as-is"
-  - "`object[]`"
-explain: "`tsType` sees `type: \"array\"`, recurses on `items` (a `$ref` that `refName` reduces to `User`), and wraps the result with `[]`, giving `User[]`."
+  - "`Array<User>`, because `tsType` writes every array in the generic form"
+  - "`#/$defs/User[]`, because the `$ref` is used as it is"
+  - "`object[]`, because the items of an array are always objects"
+explain: "`tsType` sees `type: \"array\"`, recurses on `items`, which is a `$ref` that `refName` reduces to `User`, and appends `[]` to the result, giving `User[]`."
 ```
 
 ```quiz
 id: emit-types-optional
 question: "Why does `email` become `email?: string` while `id` becomes `id: number`?"
 options:
-  - text: "`emitTypes` adds `?` to any property not listed in the entity's `required` array; `id` is required and `email` is not"
+  - text: "`emitTypes` adds `?` to any property that is not in the `required` array of the entity, and `id` is required while `email` is not"
     correct: true
-  - "`?` is added to every `string` property automatically"
-  - "zod marks optional fields during parsing and emitTypes reads that flag"
-  - "`email` is optional because it appears last in the properties"
-explain: "The optional marker comes straight from the schema's `required` list: `def.required.includes(field)` decides whether the member gets a `?`. `id` and `name` are in `required`; `email` is not."
+  - "Every `string` property gets a `?`, because strings can be empty"
+  - "Zod marks the optional fields during parsing, because `emitTypes` reads a flag that Zod sets"
+  - "`email` is optional because it comes last in the properties, and the last property is always optional"
+explain: "The `?` comes straight from the `required` list of the schema. `def.required.includes(field)` decides whether the member gets one. `id` and `name` are in `required`, and `email` is not."
 ```
 
 ```mistakes
-- **Emitting `integer` as a TypeScript type.** TypeScript has no `integer` type. It is all `number`. `tsType` folds `integer` and `number` together; forget that and the compiler rejects `id: integer` as an unknown type name. JSON-Schema distinctions that TypeScript cannot express have to be collapsed on the way out.
-- **Using the whole `$ref` string as the type.** `"#/$defs/User"` is a pointer, not a type name. Emit it verbatim and you get `id: #/$defs/User`, a syntax error. Reduce the ref to its last segment first.
-- **Skipping the type-check of the output.** Generated text that parses as JSON and reads as TypeScript can still be invalid: a duplicate field, a missing type, a keyword collision. If the build does not run `tsc` over the generated file, the first person to learn it is broken is whoever imports it. Type-check the output as part of generating it.
-- **Hand-tuning the generated interfaces.** It is tempting to open the output and fix one awkward name. Don't. The fix evaporates on the next run. If an interface comes out wrong, the bug is in the schema or the emitter; fix it there so every regeneration carries the fix.
+- **Emitting `integer` as a TypeScript type.** TypeScript has no `integer` type, because every number is a `number`. `tsType` folds `integer` and `number` together. Forget that and `tsc` rejects `id: integer` with TS2304, `Cannot find name 'integer'`. A JSON Schema distinction that TypeScript cannot express has to be collapsed on the way out.
+- **Using the whole `$ref` string as the type.** `"#/$defs/User"` is a pointer, not a type name. Emit it as it is and you get `author: #/$defs/User`, which `tsc` rejects at the `#` with TS1127, `Invalid character`. Reduce the ref to its last segment first.
+- **Skipping the type check of the output.** Generated text that reads as TypeScript can still be invalid, with a duplicate field, a missing type or a name such as `first-name` that needs quotes. If the build does not run `tsc` over the generated file, the first person to learn that it is broken is whoever imports it. Type-check the output as part of generating it.
+- **Hand-tuning the generated interfaces.** Opening the output to fix one awkward name is tempting. Do not do it, because the fix disappears on the next run. If an interface comes out wrong, the bug is in the schema or the emitter. Fix it there, and every regeneration carries the fix.
 ```
+
+## Practice
 
 ```task
 id: emit-types-builder
 title: Build the type emitter
 goal: |
-  Work in `~/lab/codegen/emitting-types-task`. Create `emit.ts` that exports two functions:
+  Work in `~/lab/codegen/emitting-types-task`. Write `emit.ts` with two
+  exports.
 
-  - `tsType(node)`, given a type node that is either `{ $ref: string }`, `{ type: "array"; items: <node> }`, or `{ type: "integer" | "number" | "string" | "boolean" }`, returns the TypeScript type expression as a string: a `$ref` becomes its last path segment, an array becomes `tsType(items) + "[]"`, `integer` and `number` both become `"number"`, and `string`/`boolean` pass through.
-  - `emitInterface(name, def)`: given an entity name and a `def` with `required: string[]` and `properties: Record<string, node>`, returns an `export interface` block, one member per property, with a `?` before the colon on any property not in `required`.
+  - `tsType(node)` takes a type node that is `{ $ref: string }`,
+    `{ type: "array"; items: <node> }` or
+    `{ type: "integer" | "number" | "string" | "boolean" }`, and returns
+    the TypeScript type as a string. A `$ref` becomes its last path
+    segment, an array becomes `tsType(items) + "[]"`, `integer` and
+    `number` both become `"number"`, and `string` and `boolean` pass
+    through.
+  - `emitInterface(name, def)` takes an entity name and a `def` with
+    `required: string[]` and `properties: Record<string, node>`. It
+    returns an `export interface` block with one member for each
+    property, and a `?` before the colon on any property that is not in
+    `required`.
 
-  Type the node however you like (a union type, or a loose `any` for the exercise): the behaviour is what the checks look at.
+  Type the node however you like, with a union type or a loose `any` for
+  the exercise, because the checks look only at the behavior.
+
+  Each check writes a probe and runs it with `tsx`. The first prints
+  `tsType` of an array of `User` refs and expects `User[]`. The second
+  emits a `User` with a required `id` and an optional `email`, and prints
+  `true` when the output contains `id: number` and `email?: string`.
 setup: |
   mkdir -p /home/learner/lab/codegen/emitting-types-task
 hints:

@@ -1,12 +1,12 @@
 ---
 id: the-extends-constraint
 title: "The extends constraint"
-summary: "A bare type parameter `T` could be anything, so the compiler lets you do almost nothing with it, not even read `.length`, because not every type has one. A constraint fixes that: `T extends { length: number }` promises every `T` has a `length`, so the body can read it, and inference still keeps the exact type each call passes in. This lesson writes a constrained generic, reads the signature the compiler records, and watches a call that breaks the promise fail at the call site with `TS2345`, while a bad explicit type argument fails with `TS2344`."
+summary: "A bare type parameter `T` could be any type, so the compiler lets you do almost nothing with it, not even read `.length`, because not every type has one. A constraint fixes that. `T extends { length: number }` promises that every `T` has a `length`, so the body can read it, and inference still keeps the exact type each call passes in. This lesson writes a constrained generic, reads the signature the compiler records and shows the two errors for breaking a constraint, `TS2345` for a bad argument and `TS2344` for a bad explicit type argument."
 minutes: 25
 objectives:
   - "Explain why an unconstrained type parameter exposes almost no members"
   - "Bound a type parameter with `T extends Shape` so the body can use that shape"
-  - "Keep the precise per-call type that inference still provides under a constraint"
+  - "Keep the exact type that inference provides at each call under a constraint"
   - "Read the constraint in an emitted declaration file"
   - "Tell the call-site error `TS2345` from the type-argument error `TS2344`"
 sources:
@@ -18,16 +18,16 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "The chapter this module extends. Read the first half for type parameters and inference; this lesson picks up at the constraint, the `extends` clause that bounds what a parameter can be."
+    note: "The chapter this module builds on. Its first half covers type parameters and inference, and this lesson picks up at constraints, the `extends` clause that limits what a parameter can be."
   - title: "MDN: length (String)"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length
     kind: reference
-    note: "The runtime property the examples read. Strings and arrays both carry a numeric `length`, which is exactly the shape the constraint `{ length: number }` names."
+    note: "The runtime property the examples read. Strings and arrays both have a numeric `length`, which is the shape the constraint `{ length: number }` names."
 ---
 
 ## A free type parameter can do almost nothing
 
-A type parameter with no bound is a promise that the value could be *any* type at all: a string, a number, a function, `null`. The compiler holds you to that promise: inside the function it lets you use only what *every* possible type supports. That is very little. The moment you reach for a member, the compiler stops you, because it cannot know the member exists.
+A type parameter with no bound means the value could be any type at all, such as a string, a number, a function or `null`. Inside the function, the compiler lets you use only what every one of those types supports, which is very little. Read a member and the compiler stops you, because it cannot know the member exists:
 
 ```console runnable
 $ mkdir -p ~/lab/generic-constraints-and-defaults/extends
@@ -42,11 +42,11 @@ nocon.ts(2,12): error TS2339: Property 'length' does not exist on type 'T'.
 nocon.ts(2,24): error TS2339: Property 'length' does not exist on type 'T'.
 ```
 
-`TS2339` twice, once for each `.length`. The body wants to compare lengths, but `T` is unbounded: a caller could pass a `number`, and numbers have no `length`. The compiler is not being fussy. It is refusing a read that would be a runtime `undefined` for some of the types `T` allows. An unconstrained parameter is maximally flexible and therefore maximally useless inside the body.
+There is one `TS2339` for each `.length`. The body compares lengths, but `T` has no bound, so a caller could pass a `number`, which has no `length`, or `null`, where reading any property throws. A type parameter with no bound accepts every type, so the body can do almost nothing with it.
 
 ## extends names the shape you need
 
-A **constraint** narrows what `T` is allowed to be. You write it with `extends` right after the parameter name: `T extends Shape` means "`T` can be any type, as long as it is assignable to `Shape`." Now the compiler knows every `T` has at least that shape, so the body may use it.
+A *constraint* limits what `T` is allowed to be. You write it with `extends` after the parameter name, and `T extends Shape` means that `T` can be any type assignable to `Shape`. The compiler then knows every `T` has at least that shape, so the body can use it:
 
 ```console runnable
 $ cat > con.ts <<'EOF'
@@ -61,13 +61,13 @@ hello
 [ 1, 2, 3 ]
 ```
 
-`T extends { length: number }` is the whole fix. Inside the body, `a.length` and `b.length` are now legal, because every allowed `T` is guaranteed to have a numeric `length`. At the two calls, `T` is inferred as `string` for the first and `number[]` for the second. Both satisfy the constraint, both run, and `"hello"` (length 5) and `[1, 2, 3]` (length 3) win their comparisons.
+Adding `extends { length: number }` is the whole fix. In the body, `a.length` and `b.length` are now legal, because every allowed `T` has a numeric `length`. At the two calls, `T` is inferred as `string` for the first and `number[]` for the second. Both satisfy the constraint, so both run, and `"hello"`, with length 5, and `[1, 2, 3]`, with length 3, win their comparisons.
 
-Note what the constraint did **not** cost you. It did not flatten the argument to `{ length: number }`. The next section proves that.
+The constraint did not flatten the argument to `{ length: number }`, as the next section shows.
 
-## The constraint bounds, inference still sharpens
+## Inference still picks the exact type
 
-A constraint is a floor, not a ceiling. It says `T` is *at least* `{ length: number }`; inference is still free to pin `T` to the exact type each call passes. Emit a declaration file and read both facts at once:
+A constraint says what every `T` must provide, a `length` here, and inference is still free to set `T` to the exact type each call passes. A declaration file shows both at once:
 
 ```console runnable
 $ cat > sharp.ts <<'EOF'
@@ -86,23 +86,23 @@ declare const s: string;
 declare const arr: number[];
 ```
 
-The signature records the bound: `T extends { length: number }`. But `s` is typed `string`, not `{ length: number }`, and `arr` is `number[]`. Because the return type is `T` and `T` was inferred as the caller's real type, the full type survives the round trip. This is the point of a constraint over a plain parameter type: `function longest(a: { length: number })` would also compile, but it would return `{ length: number }` and you would lose `.toUpperCase()` on the result. The generic keeps the link between what goes in and what comes out.
+The signature records the constraint, `T extends { length: number }`. But `s` is typed `string`, not `{ length: number }`, and `arr` is `number[]`. The return type is `T`, and `T` was inferred as the type the caller passed, so that full type comes back out. `s` is `string` and not `"hello" | "hi"` because two different literals widen to `string`. A plain parameter type would lose all this. `function longest(a: { length: number }, b: { length: number })` also compiles, but it returns `{ length: number }`, so `.toUpperCase()` on the result would fail. The generic keeps the link between what goes in and what comes out.
 
 ```quiz
 id: gc-why-constrain
 question: "Why does `function f<T>(x: T) { return x.length }` fail to compile?"
 options:
-  - text: "`T` is unconstrained, so it could be a type with no `length`; the compiler only allows members every possible `T` has"
+  - text: "`T` is unconstrained, so it could be a type with no `length`, and the compiler only allows members every possible `T` has"
     correct: true
-  - "`length` is a reserved word in a generic"
+  - "The function has no return type annotation"
   - "Generic functions cannot read properties at all"
   - "`T` must be written `<T extends any>` to read any member"
-explain: "An unbounded `T` admits every type, including ones with no `length`, so reading `.length` would be unsafe for some of them. A constraint `T extends { length: number }` promises the member exists and unlocks it."
+explain: "An unbounded `T` admits every type, including ones with no `length`, so reading `.length` would be unsafe for some of them. A constraint `T extends { length: number }` promises the member exists, so the read is allowed."
 ```
 
 ## Two different errors: TS2345 and TS2344
 
-Break the constraint and the compiler complains, but *where* and *which error* depends on how you break it. Pass a value whose type does not fit, and the error lands at the **argument**, as `TS2345`:
+Break the constraint and the compiler reports an error, but where it lands and which code it has depend on how you broke it. Pass a value whose type does not fit, and the error lands on the argument, as `TS2345`:
 
 ```console runnable
 $ cat > badcall.ts <<'EOF'
@@ -115,9 +115,9 @@ $ tsc --noEmit badcall.ts
 badcall.ts(4,9): error TS2345: Argument of type 'number' is not assignable to parameter of type '{ length: number; }'.
 ```
 
-`3` is a `number`, numbers have no `length`, so the argument does not match what the constraint requires of the parameter: `TS2345`, the ordinary argument-mismatch error, pointing at the `3`.
+`3` is a `number`, which has no `length`, so the argument does not match what the constraint requires. The error is `TS2345`, the ordinary argument mismatch, pointing at the `3`. When the arguments break the constraint, the compiler uses the constraint itself for `T`, which is why the message names the parameter type as `{ length: number; }`.
 
-A different error appears when you name the type yourself with an **explicit type argument** on a generic that has a constraint. Here the compiler checks the type you wrote directly against the bound, and a mismatch is `TS2344`:
+A different error appears when you write the type argument yourself for a constrained generic. The compiler checks the type you wrote directly against the constraint, and a mismatch is `TS2344`:
 
 ```console runnable
 $ cat > badarg.ts <<'EOF'
@@ -131,7 +131,7 @@ $ tsc --noEmit badarg.ts
 badarg.ts(5,16): error TS2344: Type 'number' does not satisfy the constraint '{ length: number; }'.
 ```
 
-`Box<string>` is fine. `string` has a `length`. `Box<number>` is `TS2344`: the explicit type argument `number` *does not satisfy the constraint*. Read the two errors as a pair: `TS2345` is "this **value** does not fit the parameter," `TS2344` is "this **type** does not satisfy the constraint." Same underlying rule, reported at the value or at the type depending on which one you supplied.
+`Box<string>` is fine, because `string` has a `length`. `Box<number>` is `TS2344`, because the type argument `number` does not satisfy the constraint. The two errors come from the same rule. `TS2345` says a value does not fit the parameter, and `TS2344` says a type does not satisfy the constraint, depending on whether you supplied a value or a type.
 
 ```quiz
 id: gc-2344-vs-2345
@@ -140,16 +140,16 @@ options:
   - text: "An explicit type argument, like `Box<number>`, where `Box`'s parameter is constrained"
     correct: true
   - "A call passing a `number` value to a constrained parameter"
-  - "A return type that is too wide"
+  - "A function body that reads a member the constraint does not list"
   - "A missing `extends` clause"
-explain: "`TS2344` is the type-argument error: a type you named explicitly fails the constraint. The value-level version, where an argument's type does not fit the parameter, is `TS2345`."
+explain: "`TS2344` is the type-argument error, raised when a type you wrote fails the constraint. The value-level version, where an argument's type does not fit the parameter, is `TS2345`."
 ```
 
 ```mistakes
 - **Leaving a parameter unconstrained and then using its members.** `x.length` on a bare `T` is `TS2339`. Add `T extends { length: number }` so the member is guaranteed.
 - **Replacing the generic with the constraint type.** `function f(x: { length: number })` compiles but returns the wide shape and throws away the caller's real type. Keep `<T extends ...>` when the return depends on the input.
-- **Confusing `TS2344` with `TS2345`.** `TS2344` is a bad explicit type argument; `TS2345` is a bad value argument. The fix is the same idea, satisfy the constraint, but you look at the type or the value accordingly.
-- **Thinking a constraint narrows the inferred type.** It is only a lower bound. `T extends { length: number }` still infers `string` or `number[]` per call; it does not collapse `T` to `{ length: number }`.
+- **Confusing `TS2344` with `TS2345`.** `TS2344` is a bad explicit type argument, and `TS2345` is a bad value argument. Either way the fix is to satisfy the constraint, by changing the type you wrote or the value you passed.
+- **Thinking a constraint replaces the inferred type.** A constraint only says what `T` must provide. `T extends { length: number }` still infers `string` or `number[]` at each call and does not collapse `T` to `{ length: number }`.
 ```
 
 ## Practice
@@ -169,7 +169,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/generic-constraints-and-defaults/extends
 hints:
-  - 'The bound goes right after the name: `<T extends { length: number }>`.'
+  - 'The constraint goes right after the name, as in `<T extends { length: number }>`.'
   - 'Inside the body, `x.length` is legal because the constraint guarantees it.'
   - 'Both a string and an array satisfy `{ length: number }`.'
 checks:
@@ -197,15 +197,15 @@ solution: |
 id: gc-watch-2345
 title: Watch a broken constraint fail at the call
 goal: |
-  Still in `~/lab/generic-constraints-and-defaults/extends`, write `fail.ts` with the same `describe<T extends { length: number }>(x: T): string` function, then call it once on the number `42`. Confirm the compiler rejects the call with `TS2345`: the value does not fit the constrained parameter.
+  Still in `~/lab/generic-constraints-and-defaults/extends`, write `fail.ts` with the same `describe<T extends { length: number }>(x: T): string` function, then call it once on the number `42`. The compiler should reject the call with `TS2345`, because the value does not fit the constrained parameter.
 
-  Run `tsc --noEmit fail.ts` and capture the error.
+  Run `tsc --noEmit fail.ts` and read the error.
 setup: |
   mkdir -p /home/learner/lab/generic-constraints-and-defaults/extends
 hints:
   - 'A `number` has no `length`, so `describe(42)` breaks the constraint.'
   - 'The error is `TS2345`, reported at the argument, not `TS2344`.'
-  - 'Capture the compiler output to a file or read it directly.'
+  - 'Run `tsc --noEmit fail.ts` and look for `TS2345` in its output.'
 checks:
   - name: The call is rejected with TS2345
     run: cd /home/learner/lab/generic-constraints-and-defaults/extends && tsc --noEmit fail.ts 2>&1 | grep -q 'TS2345' && echo ok

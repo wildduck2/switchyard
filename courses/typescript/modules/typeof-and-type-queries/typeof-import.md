@@ -1,12 +1,12 @@
 ---
 id: typeof-import
 title: "typeof import"
-summary: "`typeof import(\"./module\")` is the type of a whole module's exports, read without importing the module at runtime. Index it (`typeof import(\"./m\")[\"name\"]`) to get the type of one export, and use the plain `import(\"./m\").SomeType` form to reach an exported *type*. It is the way to depend on a module's shape without a runtime dependency on the module itself. This lesson reads a module's exported value, function and type through an import type, all at the type level, nothing loaded."
+summary: "`typeof import(\"./module\")` is the type of a whole module's value exports, read without importing the module at runtime. Index it, as in `typeof import(\"./m\")[\"name\"]`, to get the type of one export, and use the plain `import(\"./m\").SomeType` form to reach an exported type. It lets you depend on a module's shape without a runtime dependency on the module itself. This lesson reads a module's exported value, function and type through import types, all at the type level, with nothing loaded."
 minutes: 23
 objectives:
   - "Get a module's export types with `typeof import(\"./module\")`"
   - "Read one export's type by indexing the import type"
-  - "Reach an exported *type* with the `import(\"./module\").Name` form"
+  - "Reach an exported type with the `import(\"./module\").Name` form"
   - "Explain that an import type adds no runtime import"
   - "Know that the type-level import type accepts a `.ts` path a runtime import would not"
 sources:
@@ -18,7 +18,7 @@ resources:
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
     kind: docs
-    note: "Named and default exports, the thing an import type reads. The module [[modules]] is the fuller treatment; this lesson only queries an existing module's types."
+    note: "Named and default exports, which are what an import type reads. [[modules]] covers them in full, and this lesson only queries an existing module's types."
   - title: "TypeScript Handbook: Modules reference"
     url: https://www.typescriptlang.org/docs/handbook/modules/reference.html
     kind: reference
@@ -27,7 +27,7 @@ resources:
 
 ## A module's type, without importing it
 
-An **import type** is written `import("./path")` in a type position. On its own it is the type of the module's namespace: every export as a member. Wrap it in `typeof` and you have the type of the module's *value* exports, the ones that exist at runtime. The crucial property: this adds **no runtime import**. The module is not loaded; you have only borrowed its types.
+An import type is written `import("./path")` in a type position, and it has two forms. `import("./path").Name` reaches a type that the module exports. `typeof import("./path")` is the type of the module's value exports, the ones that exist at runtime. A bare `import("./path")` is not a type on its own, and the compiler rejects it with `TS1340`. Neither form adds a runtime import. The module is not loaded, and you only use its types.
 
 Set up a small module and read one of its exports' types:
 
@@ -54,25 +54,25 @@ $ tsc --noEmit read.ts
 read.ts(2,7): error TS2322: Type '42' is not assignable to type '"1.4.0"'.
 ```
 
-`Settings` is `typeof import("./settings.ts")`: the type of everything `settings.ts` exports as a value. Indexing it, `Settings["VERSION"]`, is the type of the `VERSION` export, which is the literal `"1.4.0"` (an exported `const` keeps its literal type). Assigning `42` fails, and the error prints the member type. Nothing from `settings.ts` ran; `read.ts` never imported it at runtime.
+`Settings` is `typeof import("./settings.ts")`, the type of everything `settings.ts` exports as a value. `Settings["VERSION"]` is the type of the `VERSION` export, the literal `"1.4.0"`, because an exported `const` keeps its literal type. Assigning `42` fails, and the error prints the member type. Nothing from `settings.ts` ran, because `read.ts` never imported it at runtime.
 
-Notice also the path: `"./settings.ts"`, with the extension. A runtime `import ... from "./settings.ts"` would be rejected unless the project enables importing `.ts` extensions, but the **type-level** import type accepts it. That is one practical difference between the two.
+Notice also the path, `"./settings.ts"`, with the extension. A runtime `import ... from "./settings.ts"` fails with `TS5097` unless the project enables `allowImportingTsExtensions`, but the import type accepts it. That is one practical difference between the two.
 
 ```quiz
 id: ti-no-runtime
 question: "What does `typeof import(\"./m\")` do at runtime?"
 options:
-  - text: "Nothing: it is a type; the module is not loaded"
+  - text: "Nothing, because it is a type and the module is not loaded"
     correct: true
   - "Loads the module and returns its exports object"
   - "Runs the module's top-level code once"
   - "Throws unless the module is also imported normally"
-explain: "An import type is erased like any other type. It lets you reference a module's shape with no runtime dependency on it: the module is never loaded on account of the import type alone."
+explain: "An import type is erased like any other type. It lets you refer to a module's shape with no runtime dependency on it, so the import type alone never loads the module."
 ```
 
 ## Reaching any export
 
-Index the import type by any export name to get that export's type. A value, a number, a function. Each comes back as its own type:
+Index the import type by any export name to get that export's type. A number constant and a function each come back as their own type:
 
 ```console runnable
 $ cat > members.ts <<'EOF'
@@ -86,11 +86,11 @@ members.ts(2,7): error TS2322: Type '"x"' is not assignable to type '3'.
 members.ts(3,7): error TS2322: Type 'string' is not assignable to type '(times: number) => string'.
 ```
 
-`Settings["MAX_RETRIES"]` is the literal `3`, and `Settings["retry"]` is the function type `(times: number) => string`. Each error prints the member's exact type. This is the same indexed access you saw on ordinary object types: an import type is just another object type, keyed by export name.
+`Settings["MAX_RETRIES"]` is the literal `3`, and `Settings["retry"]` is the function type `(times: number) => string`. Each error prints the member's exact type. This is the same indexed access you saw on ordinary object types, because `typeof import(...)` is an object type keyed by export name.
 
 ## Reaching an exported type
 
-`typeof import(...)` gives the *value* side of a module. An exported **type** is not a value, so it is not a member there. To reach an exported type, drop the `typeof` and use the import type with a dotted name:
+`typeof import(...)` gives the value side of a module. An exported type is not a value, so it is not a member there. To reach an exported type, drop the `typeof` and use the import type with a dotted name:
 
 ```console runnable
 $ cat > level.ts <<'EOF'
@@ -101,25 +101,25 @@ $ tsc --noEmit level.ts
 level.ts(1,7): error TS2322: Type '"debug"' is not assignable to type 'Level'.
 ```
 
-`import("./settings.ts").Level` is the exported `Level` type, `"info" | "warn" | "error"`. The value `"debug"` is not one of those, so it is rejected. Use `import("./m").SomeType` for a type export, and `typeof import("./m")["someValue"]` for a value export: the `typeof` is the switch between the two sides of the module.
+`import("./settings.ts").Level` is the exported `Level` type, `"info" | "warn" | "error"`. The value `"debug"` is not one of those, so it is rejected. Use `import("./m").SomeType` for a type export and `typeof import("./m")["someValue"]` for a value export. The `typeof` switches between the two sides of the module.
 
 ```quiz
 id: ti-type-vs-value
-question: "How do you reach an *exported type* `Level` from module `m` as an import type?"
+question: "How do you reach an exported type `Level` from module `m` as an import type?"
 options:
-  - text: "`import(\"./m\").Level`: without `typeof`"
+  - text: "`import(\"./m\").Level`, without `typeof`"
     correct: true
-  - "`typeof import(\"./m\")[\"Level\"]`: with `typeof`"
-  - "`typeof import(\"./m\").Level`"
-  - "`keyof import(\"./m\")`"
-explain: "A type export is not part of the module's value namespace, so `typeof import(...)` (the value side) does not include it. The plain `import(\"./m\").Level` form reads the type side. `typeof` + indexing is for value exports."
+  - "`typeof import(\"./m\")[\"Level\"]`, because indexing reaches every export"
+  - "`typeof import(\"./m\").Level`, because `typeof` reaches every export"
+  - "`keyof import(\"./m\")`, which lists the module's exports"
+explain: "A type export is not part of the module's value side, so `typeof import(...)` does not include it, and indexing it for `Level` is `TS2339`. The plain `import(\"./m\").Level` form reads the type side. `typeof` with indexing is for value exports."
 ```
 
 ```mistakes
 - **Expecting an import type to load the module.** It does not. If you also need the module's values at runtime, write a normal `import` as well.
-- **Indexing `typeof import(...)` for a type export.** Type exports live on the plain `import(\"./m\").Name` form, not on the `typeof` value side.
-- **Assuming a runtime import accepts the same `.ts` path.** The type-level import type is more lenient; a runtime `import ... from "./m.ts"` may need `allowImportingTsExtensions`. The module [[modules]] covers the runtime rules.
-- **Reaching for an import type when a normal import would do.** If the module is already imported, use `typeof` on the imported binding directly. Import types shine when you want the shape *without* the runtime dependency.
+- **Indexing `typeof import(...)` for a type export.** Type exports live on the plain `import("./m").Name` form, not on the `typeof` value side.
+- **Assuming a runtime import accepts the same `.ts` path.** The import type is more lenient, and a runtime `import ... from "./m.ts"` fails with `TS5097` unless `allowImportingTsExtensions` is on. [[modules]] covers the runtime rules.
+- **Using an import type when a normal import would do.** If the module is already imported, use `typeof` on the imported binding directly. Import types are for when you want the shape without the runtime dependency.
 ```
 
 ## Practice
@@ -128,9 +128,9 @@ explain: "A type export is not part of the module's value namespace, so `typeof 
 id: ti-read-export
 title: Type a value against a module export
 goal: |
-  Work in `~/lab/typeof-and-type-queries`. Create two files. First `limits.ts` exporting `export const TIMEOUT = 5000` and `export const RETRIES = 3`. Then `use.ts` with a line that types a value against the module export: `const t: typeof import("./limits.ts")["TIMEOUT"] = 5000`.
+  Work in `~/lab/typeof-and-type-queries`. Create two files. First write `limits.ts` with `export const TIMEOUT = 5000` and `export const RETRIES = 3`. Then write `use.ts` with a line that types a value against the module export: `const t: typeof import("./limits.ts")["TIMEOUT"] = 5000`.
 
-  `tsc --noEmit use.ts` must be clean: the value `5000` matches the literal type of `TIMEOUT`.
+  `tsc --noEmit use.ts` must be clean, because the value `5000` matches the literal type of `TIMEOUT`.
 setup: |
   mkdir -p /home/learner/lab/typeof-and-type-queries
 hints:
@@ -160,9 +160,9 @@ solution: |
 id: ti-reveal-member
 title: Reveal a function export's type
 goal: |
-  Still in `~/lab/typeof-and-type-queries`, create `api.ts` exporting `export function send(body: string): boolean { return body.length > 0 }`, then `probe.ts` with `const bad: typeof import("./api.ts")["send"] = 5` that misuses the function's type.
+  Still in `~/lab/typeof-and-type-queries`, create `api.ts` with `export function send(body: string): boolean { return body.length > 0 }`. Then create `probe.ts` with `const bad: typeof import("./api.ts")["send"] = 5`, a line that misuses the function's type.
 
-  Run `tsc --noEmit probe.ts` and confirm the error prints the function type:
+  Run `tsc --noEmit probe.ts` and confirm that the error prints the function type:
 
   ```
   probe.ts(1,7): error TS2322: Type 'number' is not assignable to type '(body: string) => boolean'.

@@ -1,260 +1,268 @@
 id: a-typed-sdk-client-exam
 title: "Exam: [[a-typed-sdk-client]]"
 intro: |
-  Six lessons that build one typed HTTP SDK, from the surface a caller sees
-  down to the package others install. The surface designed first: named,
-  typed methods that hide the URL, the verb, and the status code, so a caller
-  asks for an operation, not a request. One generic `request<T>` wrapper behind
-  every method, turning a non-2xx response into a thrown error instead of a
-  silent bad value. Endpoints described as one type and the client's method
-  signatures derived from it with a mapped type and indexed access, so adding
-  an endpoint is a single entry. The response cast replaced by a Zod schema
-  that validates at runtime and gives the static type through `z.infer`, so the
-  `Promise<User>` is a promise the data keeps. A typed `ApiError` a `catch`
-  narrows with `instanceof`, bearer auth set once in the client's options, and
-  a bounded retry of the failures worth retrying. And the package itself,
-  compiled JavaScript plus the `.d.ts` declarations, wired through `exports` so
-  the types reach the consumer.
+  This module has six lessons that build one typed HTTP SDK, from the
+  surface that a caller sees down to the package that others install. The
+  surface comes first, with named, typed methods that hide the URL, the
+  verb and the status code, so that a caller asks for an operation and
+  not a request. One generic `request<T>` wrapper sits behind every method
+  and turns a status outside 2xx into a thrown error instead of a silent
+  bad value. The endpoints are described as one type, and the method
+  signatures of the client are derived from it with a mapped type and
+  indexed access, so adding an endpoint is a single entry. A Zod schema
+  replaces the cast on the response. It validates at runtime and gives the
+  static type through `z.infer`, so the `Promise<User>` is a promise that
+  the data keeps. A typed `ApiError` is narrowed in a `catch` with
+  `instanceof`, bearer auth is set once in the options of the client, and
+  a bounded loop retries the failures that are worth retrying. The package
+  itself is compiled JavaScript plus the `.d.ts` declarations, wired
+  through `exports` so that the types reach the consumer.
 
-  The questions check that you can predict what the compiler accepts, rejects,
-  and infers, and how the pieces fit. The practical gives you a sandbox: build
-  a validated, typed client method that rejects bad data and raises a typed
-  error, and package a small library so its types ship.
+  The questions check that you can predict what the compiler accepts,
+  rejects and infers, and how the pieces fit. The practical gives you a
+  sandbox, where you build a validated, typed client method that rejects
+  bad data and raises a typed error, and package a small library so that
+  its types ship.
 passPercent: 80
 minutes: 25
 draw: 15
 questions:
   - id: e-sdk-loose-any
-    question: "A client method typed `Promise<any>` lets `user.nmae` (a typo) and a misspelled path both slip through. Why?"
+    question: "A client method typed `Promise<any>` lets the typo `user.nmae` and a misspelled path both slip through. Why?"
     options:
-      - text: "`any` opts out of type checking: every property access on an `any` value is allowed, and a `string` path accepts any string, so neither mistake is compared against a real shape"
+      - text: "Every property access on an `any` value is allowed and a `string` path accepts any string, because `any` opts out of type checking, so neither mistake is compared against a real shape"
         correct: true
-      - "`any` disables checking only at runtime, not compile time"
-      - "The typo is caught, but only when `strict` is enabled"
-      - "`Promise` erases its element type, so the result is always unchecked"
-    explain: "`any` is the escape hatch from the type system: reading any property off it is permitted, and a `string` argument is any string. Returning a concrete type like `User` is what makes `nmae` an error."
+      - "`any` turns off checking only at runtime, because the compiler still checks every read"
+      - "The typo is caught only when `strict` is on, because strict mode checks reads off `any`"
+      - "`Promise` erases the type of its value, because a promise resolves later, so the result is never checked"
+    explain: "`any` is the escape hatch from the type system. Reading any property off it is allowed, and a `string` argument can be any string. Returning a concrete type such as `User` is what makes `nmae` TS2339."
   - id: e-sdk-surface-hides
-    question: "In a well-designed SDK surface, where does an endpoint's URL path live?"
+    question: "In a well-designed SDK surface, where does the URL path of an endpoint live?"
     options:
-      - text: "Inside the SDK, hidden from callers: a method like `getUser(id)` names the operation and builds the URL internally"
+      - text: "Inside the SDK, hidden from callers, because a method such as `getUser(id)` names the operation and builds the URL itself"
         correct: true
-      - "In every call site, passed as a string argument"
-      - "In the return type of each method"
-      - "In a global the caller sets before each call"
-    explain: "The surface exposes operations, not transport. Hiding the URL means a path change is a one-line edit inside the SDK, not a breaking change for every caller."
+      - "At every call site, because each caller passes it as a string argument"
+      - "In the return type of each method, because the type records where the data came from"
+      - "In a global variable, because the caller sets it before each call"
+    explain: "The surface exposes operations, not transport. Hiding the URL means that a change of path is a one-line edit inside the SDK, not a breaking change for every caller."
   - id: e-sdk-request-generic
     question: "Why does the shared wrapper `request<T>(baseUrl, path)` take a type parameter instead of returning a fixed type?"
     options:
-      - text: "One wrapper serves every endpoint, each with a different response shape; the caller supplies `T` so the result is typed per call"
+      - text: "Each call supplies its own `T`, because one wrapper serves every endpoint, each with a different shape of response"
         correct: true
-      - "A type parameter makes the request faster"
-      - "`fetch` requires a type parameter to compile"
-      - "It validates the response at runtime"
-    explain: "The wrapper is shared by every method, so it cannot hard-code one response type. `<T>` lets each call name its own shape. It does not validate anything. That is a separate, runtime step."
+      - "A type parameter makes the request faster, because the compiler optimizes generic functions"
+      - "`fetch` requires a type parameter, because its return type is generic"
+      - "It validates the response at runtime, because `T` is checked against the JSON"
+    explain: "The wrapper is shared by every method, so it cannot hard-code one type of response. `<T>` lets each call name its own shape. It validates nothing, because types are erased before the code runs, and checking the data is a separate step at runtime."
   - id: e-sdk-res-ok
     question: "What does `if (!res.ok) throw ...` accomplish inside the wrapper?"
     options:
-      - text: "It turns a non-2xx response into a thrown error at the call site, instead of parsing an error body as if it were the expected type"
+      - text: "It turns a status outside 2xx into an error thrown at the call site, because otherwise the error body would be parsed as if it were the expected type"
         correct: true
-      - "It retries the request until it succeeds"
-      - "It checks that the body is valid JSON"
-      - "It is required for `res.json()` to work"
-    explain: "`res.ok` is `true` only for a 2xx status. `fetch` does not reject on a 404 or 500, so without the check the error body would be parsed and cast to `T`, producing a bad value far from its cause."
+      - "It retries the request until it succeeds, because a failed status means a busy server"
+      - "It checks that the body is valid JSON, because `ok` is false for a body that does not parse"
+      - "It is required for `res.json()` to work, because `json()` reads `ok` first"
+    explain: "`res.ok` is `true` only for a 2xx status. `fetch` does not reject on a 404 or a 500, so without the check the error body would be parsed and cast to `T`, which gives a bad value far from its cause."
   - id: e-sdk-fetch-no-reject
     question: "A request gets a `500` back. What does `await fetch(url)` do?"
     options:
-      - text: "It resolves with a `Response` whose `ok` is `false` and `status` is `500`: `fetch` only rejects on a network failure, not an HTTP error status"
+      - text: "It resolves with a `Response` whose `ok` is `false` and whose `status` is `500`, because `fetch` rejects only when the request fails to complete, not on an HTTP error status"
         correct: true
-      - "It throws, so the `await` rejects"
-      - "It returns `undefined`"
-      - "It retries automatically"
-    explain: "`fetch` resolves for any completed HTTP exchange, including 4xx and 5xx. Only a network-level failure rejects. That is exactly why the wrapper must check `res.ok` itself."
+      - "It throws, because a 5xx status rejects the promise"
+      - "It returns `undefined`, because a failed response has no value"
+      - "It retries on its own, because `fetch` repeats a 5xx"
+    explain: "`fetch` resolves for any HTTP exchange that completes, including a 4xx or a 5xx. It rejects only when the request itself fails, such as on a network error. That is why the wrapper must check `res.ok` itself."
   - id: e-sdk-mapped-type
     question: "In `type Client<E> = { [K in keyof E]: ... }`, what does `[K in keyof E]` do?"
     options:
-      - text: "It is a mapped type: it walks every key of `E` and produces one property per key, at the type level, with no runtime code"
+      - text: "It walks every key of `E` and produces one property for each key, because it is a mapped type, which works at the type level with no code at runtime"
         correct: true
-      - "It declares a single property literally named `K`"
-      - "It restricts `E` to exactly one key"
-      - "It iterates the object at startup"
-    explain: "A mapped type `[K in keyof E]` iterates the keys of `E` and builds a property for each. It is purely type-level; here it turns each endpoint entry into a method signature."
+      - "It declares a single property named `K`, because `K` is written inside the brackets"
+      - "It restricts `E` to exactly one key, because `K` stands for a single key"
+      - "It iterates the object at startup, because `in` is the JavaScript loop keyword"
+    explain: "A mapped type `[K in keyof E]` iterates the keys of `E` and builds a property for each. It exists only in the types. Here it turns each entry of the endpoint map into a method signature."
   - id: e-sdk-indexed-access
     question: "In the derived method `(params: E[K][\"params\"]) => Promise<E[K][\"response\"]>`, what is `E[K][\"response\"]`?"
     options:
-      - text: "Indexed access: it reads the `response` type out of the endpoint entry `E[K]`, so each method returns exactly that endpoint's response type"
+      - text: "The `response` type read out of the endpoint entry `E[K]`, because indexed access works on types like a property read, so each method returns exactly the response type of its endpoint"
         correct: true
-      - "A runtime property lookup on each call"
-      - "A default used when the response is missing"
-      - "The string literal `\"response\"`"
-    explain: "`E[K]` is one endpoint's type; `[\"response\"]` indexes into it to read the `response` member's type. It is the type-level equivalent of reading a property."
+      - "A property lookup on each call, because the brackets run when the method is called"
+      - "A default for a missing response, because the brackets supply a fallback"
+      - "The string literal `\"response\"`, because the key is written in quotes"
+    explain: "`E[K]` is the type of one endpoint, and `[\"response\"]` indexes into it to read the type of its `response` member. It is the type-level version of reading a property."
   - id: e-sdk-type-not-interface
     question: "The endpoint map must be a `type` alias, not an `interface`, to satisfy `E extends Record<string, Endpoint>`. Why?"
     options:
-      - text: "An `interface` has no implicit index signature (it is open to later extension), so it does not structurally satisfy `Record<string, Endpoint>`; a `type` alias is closed and does"
+      - text: "An `interface` has no implicit index signature, because later declarations can add members to it, so it does not satisfy `Record<string, Endpoint>`, while a closed `type` alias does"
         correct: true
-      - "An `interface` cannot contain method signatures"
-      - "A `type` alias compiles faster"
-      - "`interface` is not allowed as a generic argument"
-    explain: "Because an interface can be reopened and extended, TypeScript will not assume it is indexable by an arbitrary string. A closed `type` alias satisfies the `Record` constraint; an interface gives TS2344."
+      - "An `interface` cannot contain method signatures, because interfaces describe only data"
+      - "A `type` alias compiles faster, because the compiler caches aliases"
+      - "An `interface` cannot be a generic argument, because generics accept only aliases"
+    explain: "An interface can be reopened and extended, so TypeScript does not assume that it can be indexed by any string. A closed `type` alias satisfies the `Record` constraint, and an interface gives TS2344."
   - id: e-sdk-derive-drift
-    question: "What is the main benefit of deriving the client's method signatures from an endpoint map instead of hand-writing each one?"
+    question: "What is the main benefit of deriving the method signatures of the client from an endpoint map instead of writing each one by hand?"
     options:
-      - text: "Adding or changing an endpoint is one edit to the map, and every signature follows from it: the method types cannot drift away from the described endpoints"
+      - text: "Adding or changing an endpoint is one edit to the map, because every signature follows from it, so the method types cannot drift away from the endpoints"
         correct: true
-      - "The derived methods run faster than hand-written ones"
-      - "It removes the need to implement the methods"
-      - "It makes the response types `any`, which is more flexible"
-    explain: "A hand-written signature can silently disagree with the real endpoint. Deriving from one description keeps the signatures in lockstep with it: the map is the single source of truth."
+      - "The derived methods run faster, because the compiler inlines them"
+      - "It removes the need to implement the methods, because the type generates the code"
+      - "It makes the response types `any`, because a derived type is more flexible"
+    explain: "A hand-written signature can silently disagree with the real endpoint. Deriving the signatures from one description keeps them in step with it, so the map is the single source of truth."
   - id: e-sdk-as-t-unsafe
     question: "Why is `return (await res.json()) as T` unsafe even though it type-checks?"
     options:
-      - text: "`as T` asserts the type without checking the value; the parsed JSON is `any`, so a missing or wrong-typed field passes through typed as if it were correct"
+      - text: "`as T` asserts the type without checking the value, because the parsed JSON is `any`, so a missing field or a field of the wrong type passes through typed as if it were correct"
         correct: true
-      - "`res.json()` is always slower than validating"
-      - "A cast mutates the value at runtime"
-      - "`as T` only works when `strict` is off"
-    explain: "A type assertion is a compile-time claim with no runtime effect. The parsed JSON is `any`, so the cast is believed unconditionally. Only a runtime check makes the type true."
+      - "`res.json()` is slower than validating, because it parses the body twice"
+      - "A cast changes the value at runtime, because it converts the JSON to `T`"
+      - "`as T` works only when `strict` is off, because strict mode forbids assertions"
+    explain: "A type assertion is a claim at compile time with no effect at runtime. The parsed JSON is `any`, so the cast is believed without question. Only a check at runtime makes the type true."
   - id: e-sdk-zinfer
-    question: "What does `type User = z.infer<typeof User>` (where `User` is a `z.object`) give you?"
+    question: "What does `type User = z.infer<typeof User>` give you, when `User` is a `z.object`?"
     options:
-      - text: "The static type the schema validates: derived from the schema itself, so the type and the runtime check share one definition and cannot drift apart"
+      - text: "The static type that the schema validates, because it is derived from the schema itself, so the type and the runtime check share one definition and cannot drift apart"
         correct: true
-      - "A second, independent type you keep in sync by hand"
-      - "A runtime function that validates the value"
-      - "Nothing: `z.infer` is valid only inside Zod's source"
-    explain: "`z.infer<typeof Schema>` extracts the TypeScript type a schema describes. Defining the schema once and inferring the type means a schema change updates the type automatically."
+      - "A second, independent type, because you must keep it in sync with the schema by hand"
+      - "A function that validates the value, because `z.infer` runs at runtime"
+      - "Nothing, because `z.infer` is valid only inside the source of Zod"
+    explain: "`z.infer<typeof Schema>` extracts the TypeScript type that a schema describes. Defining the schema once and inferring the type means that a change to the schema updates the type automatically."
   - id: e-sdk-parse-vs-safeparse
     question: "What is the difference between `schema.parse(data)` and `schema.safeParse(data)`?"
     options:
-      - text: "`parse` returns the typed value or throws a `ZodError`; `safeParse` never throws: it returns a result object with a `success` flag you narrow on"
+      - text: "`parse` returns the typed value or throws a `ZodError`, while `safeParse` never throws, because it returns a result object with a `success` flag that you narrow on"
         correct: true
-      - "`parse` checks the value but `safeParse` does not"
-      - "`safeParse` is only for arrays"
-      - "They are identical; `safeParse` is a deprecated alias"
-    explain: "Use `parse` when a bad value is exceptional and throwing is right. Use `safeParse` when a failure is expected and you want to inspect it: check `result.success`, then read `.data` or `.error`."
+      - "`parse` checks the value and `safeParse` does not, because `safeParse` only reads the type"
+      - "`safeParse` works only on arrays, because it checks each element safely"
+      - "They are identical, because `safeParse` is a deprecated alias of `parse`"
+    explain: "Use `parse` when a bad value is exceptional and throwing is right. Use `safeParse` when a failure is expected and you want to inspect it. Check `result.success`, and then read `.data` or `.error`."
   - id: e-sdk-safeparse-narrow
-    question: "On a `safeParse` result, when can you read `.data`?"
+    question: "On a `safeParse` result, where does `.data` have the type of the schema, with no `undefined`?"
     options:
-      - text: "Only inside the `result.success === true` branch: `success` is a discriminant, so `.data` exists on the success arm and `.error` on the failure arm"
+      - text: "Inside the branch where `result.success` is `true`, because `success` is the discriminant that narrows the result to its success member"
         correct: true
-      - "Always: `.data` is present whether or not validation passed"
-      - "Only after calling `.parse` as well"
-      - "Never: `safeParse` returns only the error"
-    explain: "The result is a discriminated union on `success`. TypeScript makes `.data` reachable only when `success` is `true` and `.error` only when it is `false`, so you must check the flag first."
+      - "Everywhere, because `.data` holds the value whether or not validation passed"
+      - "Only after a call to `.parse` as well, because `safeParse` does not fill `.data`"
+      - "Nowhere, because `safeParse` returns only the error"
+    explain: "The result is a discriminated union on `success`. Before the check, `.data` is the parsed type or `undefined`, so reading a field of it is TS18048. Where `success` is `true`, `.data` is the parsed type, and where it is `false`, `.error` holds the `ZodError`."
   - id: e-sdk-catch-unknown
     question: "Why must you write `if (err instanceof ApiError)` before reading `err.status` in a `catch`?"
     options:
-      - text: "A `catch` binding has type `unknown`, since any value can be thrown; narrowing with `instanceof` is what gives `err` a type that has `.status`"
+      - text: "A `catch` binding has the type `unknown`, because any value can be thrown, so narrowing with `instanceof` is what gives `err` a type that has `.status`"
         correct: true
-      - "`instanceof` is only needed when `strict` is off"
-      - "`err.status` works without it, but `instanceof` is faster"
-      - "The binding is `any`, so the check is purely stylistic"
-    explain: "TypeScript types a caught error as `unknown` because a throw can carry anything. Reading a property off `unknown` is TS18046; narrowing with `instanceof ApiError` is what makes `.status` accessible."
+      - "`instanceof` is needed only when `strict` is off, because strict mode types the binding for you"
+      - "`err.status` works without it, because `instanceof` only makes the read faster"
+      - "The check is only style, because the binding is `any`"
+    explain: "TypeScript types a caught error as `unknown`, because a throw can carry anything. Reading a property off `unknown` is TS18046, and narrowing with `instanceof ApiError` is what makes `.status` reachable."
   - id: e-sdk-retry-predicate
     question: "A retry loop repeats on `res.status === 429 || res.status >= 500`. Why does it exclude a `404`?"
     options:
-      - text: "A `404` is a problem with the request itself (the resource is not there), so retrying sends the same failing call again and it fails the same way"
+      - text: "A `404` is a problem with the request itself, because the resource is not there, so a retry sends the same failing call and fails the same way"
         correct: true
-      - "A `404` is not a real HTTP status"
-      - "A `404` body cannot be read with `res.text()`"
-      - "Retrying a `404` would succeed, so it is pointless"
-    explain: "`429` and `5xx` are transient; the server is overloaded or faltering and may recover. A `4xx` reflects the request; a missing resource stays missing on a retry."
+      - "A `404` is not a real HTTP status, because only 2xx and 5xx are defined"
+      - "A `404` body cannot be read with `res.text()`, because it has no body"
+      - "A retry of a `404` always succeeds, because servers recover from a 404 at once"
+    explain: "A `429` or a `5xx` is often temporary, because the server is overloaded or failing and may recover. A `4xx` reflects the request, and a missing resource stays missing on a retry."
   - id: e-sdk-auth-once
-    question: "Where should the auth token live so every call sends it?"
+    question: "Where should the auth token live so that every call sends it?"
     options:
-      - text: "In the client's options, set once when the client is created; the request function reads it and adds the `Authorization` header"
+      - text: "In the options of the client, set once when the client is created, because the request function reads it from there and adds the `Authorization` header"
         correct: true
-      - "As an argument to every method call"
-      - "In a global variable each method reads"
-      - "In the URL path of each endpoint"
-    explain: "A token repeated on every call is noise and a place to forget it. It is a property of the client: set it once in the options, and the request function injects the header."
+      - "In an argument to every method call, because each call needs its own token"
+      - "In a global variable that each method reads, because a global is shared by every client"
+      - "In the URL path of each endpoint, because the server reads the token from the path"
+    explain: "A token repeated on every call is noise and a place to forget it. It is a property of the client. Set it once in the options, and the request function adds the header."
   - id: e-sdk-typed-error
-    question: "Why throw a typed `ApiError` carrying `status` and `body` rather than a plain `Error` or a string?"
+    question: "Why throw a typed `ApiError` that carries `status` and `body`, rather than a plain `Error` or a string?"
     options:
-      - text: "A typed error lets the caller narrow with `instanceof` and branch on `.status` and `.body`, instead of parsing a message string for the information"
+      - text: "The caller can narrow with `instanceof` and branch on `.status` and `.body`, because the fields carry the information, instead of parsing it out of a message"
         correct: true
-      - "A typed error is caught automatically without a `try`"
-      - "A string cannot be thrown in TypeScript"
-      - "A plain `Error` is slower to construct"
-    explain: "The failure needs structure the caller can act on. `ApiError` with fields exposes the status and body directly; a bare string forces the caller to reverse-engineer a message."
+      - "A typed error is caught without a `try`, because TypeScript handles typed errors itself"
+      - "A string cannot be thrown in TypeScript, because `throw` accepts only an `Error`"
+      - "A plain `Error` is slower to construct, because it records a longer stack"
+    explain: "The failure needs structure that the caller can act on. An `ApiError` with fields exposes the status and the body directly, and a bare string forces the caller to pick a message apart."
   - id: e-sdk-ships-dts
-    question: "A consumer installs the SDK and every call is typed `any`, though the code runs. What is the most likely cause?"
+    question: "A consumer installs the SDK, and every call is typed `any`, though the code runs. What is the most likely cause?"
     options:
-      - text: "The package shipped no `.d.ts` files (or `package.json` does not point at them), so the compiler has no declarations and falls back to `any`"
+      - text: "The package shipped no `.d.ts` files, or `package.json` does not point at them, because without declarations the compiler falls back to `any`"
         correct: true
-      - "The consumer is on the wrong Node version"
-      - "The SDK's functions are not exported"
-      - "`strict` is off in the SDK"
-    explain: "Types reach a consumer only through `.d.ts` files the manifest points at via `types`/`exports`. If `declaration` was off, or the manifest does not name them, imports resolve to `any` even though the JavaScript runs."
+      - "The consumer uses the wrong version of Node, because Node decides the types of an import"
+      - "The functions of the SDK are not exported, because an export is what gives a value its type"
+      - "`strict` is off in the SDK, because the settings of the SDK carry over to the consumer"
+    explain: "Types reach a consumer only through `.d.ts` files that the manifest points at through `types` or `exports`. If `declaration` was off, or the manifest does not name them, imports resolve to `any`, even though the JavaScript runs."
   - id: e-sdk-pack-dry-run
     question: "What does `npm pack --dry-run` report?"
     options:
-      - text: "The exact list of files that would be published, without creating a tarball or contacting the registry"
+      - text: "The exact list of files that would be published, because it applies the `files` allowlist without creating a tarball or contacting the registry"
         correct: true
-      - "Whether the package name is already taken on npm"
-      - "The TypeScript errors in the package"
-      - "The package's download count"
-    explain: "`npm pack --dry-run` resolves the `files` allowlist and lists the tarball's contents locally. It is the pre-flight check that your `dist` (with its `.d.ts`) ships and your source does not."
+      - "Whether the name of the package is already taken on npm, because it asks the registry first"
+      - "The TypeScript errors in the package, because it runs `tsc` before packing"
+      - "The download count of the package, because it reads the statistics of the registry"
+    explain: "`npm pack --dry-run` applies the `files` allowlist and lists the contents of the tarball locally. It is the check before a publish that your `dist` and its `.d.ts` ship and that your source does not."
   - id: e-sdk-exports-order
-    question: "In an `exports` entry, why must the `types` condition come before `import`/`require`?"
+    question: "In an `exports` entry, why should the `types` condition come before `import`?"
     options:
-      - text: "Conditions are matched top to bottom; if `import` matches first the compiler never reads `types`, so `types` has to be listed first to win"
+      - text: "So that TypeScript reads the declaration that `types` names, because it tries the conditions in order, and with `import` first it takes any `.d.ts` that sits beside the `.js`"
         correct: true
-      - "`types` must be last so the runtime conditions resolve first"
-      - "The order does not matter; npm sorts them"
-      - "`types` and `import` must point at the same file"
-    explain: "Export conditions resolve in order. TypeScript's `types` condition must be matched before a runtime condition claims the entry, so it goes first in every `.` sub-entry."
+      - "It should come last, because the runtime conditions have to resolve first"
+      - "The order does not matter, because npm sorts the conditions when it packs"
+      - "It must point at the same file as `import`, because both conditions describe one entry"
+    explain: "TypeScript tries the conditions from top to bottom. With `import` first, it looks for a `.d.ts` beside the `.js` and falls through to `types` only when there is none, so a stale declaration there wins. Listing `types` first makes the declaration that you named the one that it reads."
   - id: e-sdk-declaration
-    question: "Which tsconfig option makes `tsc` emit the `.d.ts` files a package needs to ship its types?"
+    question: "Which option in `tsconfig.json` makes `tsc` emit the `.d.ts` files that a package needs to ship its types?"
     options:
-      - text: "`declaration: true`: it emits a `.d.ts` beside each `.js`"
+      - text: "`declaration: true`, because it emits a `.d.ts` beside each `.js`"
         correct: true
-      - "`strict: true`"
-      - "`noEmit: true`"
-      - "`allowJs: true`"
-    explain: "`declaration: true` turns on declaration emit. Without it `tsc` produces only JavaScript, so the package has no types to ship and consumers get `any`."
+      - "`strict: true`, because strict mode writes the types out"
+      - "`noEmit: true`, because it emits only the types"
+      - "`allowJs: true`, because it lets the JavaScript carry its types"
+    explain: "`declaration: true` turns on declaration emit. Without it, `tsc` produces only JavaScript, so the package has no types to ship, and an import of it is `any`, or TS7016 under `strict`."
   - id: e-sdk-files-allowlist
     question: "What does `\"files\": [\"dist\"]` in `package.json` do?"
     options:
-      - text: "It allowlists what gets packed: only `dist` ships, keeping `src`, tests, and configs out of the tarball"
+      - text: "It allowlists what gets packed, because only the folders that it names ship, so `src`, the tests and the configs stay out of the tarball"
         correct: true
-      - "It tells TypeScript where the source is"
-      - "It lists the files to delete before building"
-      - "It is required for `npm install` to work"
-    explain: "`files` is the publish allowlist. Set to `[\"dist\"]`, only the build output is published; confirm with `npm pack --dry-run` that the source stayed out and the `.d.ts` went in."
+      - "It tells TypeScript where the source is, because `files` replaces `include`"
+      - "It lists the files to delete before a build, because `npm` cleans them first"
+      - "It is required for `npm install` to work, because install reads only `files`"
+    explain: "`files` is the allowlist for publishing. Set to `[\"dist\"]`, it publishes only the build output, plus `package.json`, which npm always adds. Confirm with `npm pack --dry-run` that the source stayed out and the `.d.ts` went in."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
-    files from nothing. You will build two things: a validated, typed client
-    method that parses good data, rejects bad data, and raises a typed error on
-    a failed status; and a small library packaged so its types ship. The grader
-    checks the types, the output you leave behind, and the tarball contents.
+    files from nothing. You build two things, a validated, typed client
+    method that parses good data, rejects bad data and raises a typed error
+    on a failed status, and a small library packaged so that its types ship.
+    The grader checks the types, the output that you leave behind and the
+    contents of the tarball.
   tasks:
     - id: p-sdk-validated-client
       title: A validated, typed client method
       goal: |
-        Work in `~/lab/exam-sdk-client`. In `client.ts`:
+        Work in `~/lab/exam-sdk-client`. Write `client.ts` with these parts.
 
-        - Import `z` from `zod`. Define
+        - It imports `z` from `zod`, and it exports
           `const Widget = z.object({ id: z.string(), size: z.number() })`
           and `type Widget = z.infer<typeof Widget>`.
-        - Define `class ApiError extends Error` with a `readonly status: number`
-          field; its constructor takes `status` and calls `super("HTTP " + status)`.
-        - Export `async function getWidget(baseUrl: string, id: string): Promise<Widget>`
-          that fetches `` `${baseUrl}/widgets/${id}` ``, throws `new ApiError(res.status)`
-          when `res.ok` is false, and otherwise returns `Widget.parse(await res.json())`.
+        - It exports `class ApiError extends Error` with a
+          `readonly status: number` field. The constructor takes `status`
+          and calls `super("HTTP " + status)`.
+        - It exports
+          `async function getWidget(baseUrl: string, id: string): Promise<Widget>`,
+          which fetches `` `${baseUrl}/widgets/${id}` ``, throws
+          `new ApiError(res.status)` when `res.ok` is false and otherwise
+          returns `Widget.parse(await res.json())`.
 
-        Three probes drive it against a mocked `fetch`: a `200` with
-        `{ "id": "w1", "size": 5 }` must resolve and print `5`; a `200` with
-        `{ "id": "w1", "size": "big" }` must make `parse` throw, printing
-        `rejected`; a `404` must throw an `ApiError` the caller narrows with
-        `instanceof` to print `status 404`.
+        The first check runs `tsc --noEmit client.ts` and prints `clean`. The
+        other three write probes that mock `fetch` and run them with `tsx`.
+        A 200 with `{ "id": "w1", "size": 5 }` must print `5`. A 200 with
+        `{ "id": "w1", "size": "big" }` must make `parse` throw, so the probe
+        prints `rejected`. A 404 must throw an `ApiError`, which the probe
+        narrows with `instanceof` to print `status 404`.
       folder: /home/learner/lab/exam-sdk-client
       setup: |
         mkdir -p /home/learner/lab/exam-sdk-client
       hints:
         - 'The type comes from the schema: `export type Widget = z.infer<typeof Widget>`.'
-        - 'End `getWidget` with `return Widget.parse(await res.json())`, no `as`.'
+        - 'End `getWidget` with `return Widget.parse(await res.json())`, with no `as`.'
         - 'Each probe wraps its `await` in an `async function main() { ... }` and calls `main()`, so there is no top-level await.'
       checks:
         - name: It type-checks cleanly
@@ -298,25 +306,29 @@ practical:
     - id: p-sdk-package-types
       title: Package a library so its types ship
       goal: |
-        Work in `~/lab/exam-sdk-package`. Build a publishable library:
+        Work in `~/lab/exam-sdk-package`. Build a library that can be
+        published, with three files.
 
-        - `src/index.ts` exports `function format(n: number): string`
-          (return `` `#${n}` `` or any string; the body does not matter).
-        - `tsconfig.json` with `"declaration": true`, `"outDir": "dist"`,
-          `"rootDir": "src"`, and `"include": ["src"]`.
-        - `package.json` with `name`, `version`, `"type": "module"`,
-          `"files": ["dist"]`, `"types": "./dist/index.d.ts"`, and an `exports`
-          map whose `.` entry lists a `types` condition first.
+        - `src/index.ts`, which exports `function format(n: number): string`.
+          Return `` `#${n}` `` or any other string, because the body does
+          not matter.
+        - `tsconfig.json`, with `"declaration": true`, `"outDir": "dist"`,
+          `"rootDir": "src"` and `"include": ["src"]`.
+        - `package.json`, with `name`, `version`, `"type": "module"`,
+          `"files": ["dist"]`, `"types": "./dist/index.d.ts"` and an
+          `exports` map whose `.` entry lists a `types` condition first.
 
-        Building with `tsc` must emit `dist/index.d.ts` declaring `format`, and
-        `npm pack --dry-run` must list `dist/index.d.ts` among the files shipped.
+        The first check builds with `tsc -p tsconfig.json` and prints
+        `emitted` when `dist/index.d.ts` exists and declares `format`. The
+        second builds again and prints `packed` when `npm pack --dry-run`
+        lists `dist/index.d.ts`.
       folder: /home/learner/lab/exam-sdk-package
       setup: |
         mkdir -p /home/learner/lab/exam-sdk-package/src
       hints:
-        - '`tsconfig.json` needs `"declaration": true`, `"outDir": "dist"`, `"rootDir": "src"`, `"include": ["src"]`.'
-        - 'Build with `tsc -p tsconfig.json`; the declaration lands at `dist/index.d.ts`.'
-        - '`"files": ["dist"]` ships only the build; the `exports` `.` entry points its `types` condition at `./dist/index.d.ts`.'
+        - '`tsconfig.json` needs `"declaration": true`, `"outDir": "dist"`, `"rootDir": "src"` and `"include": ["src"]`.'
+        - 'Build with `tsc -p tsconfig.json`. The declaration lands at `dist/index.d.ts`.'
+        - '`"files": ["dist"]` ships only the build, and the `exports` `.` entry points its `types` condition at `./dist/index.d.ts`.'
       checks:
         - name: The build emits a declaration that includes the export
           run: cd /home/learner/lab/exam-sdk-package && tsc -p tsconfig.json && test -f dist/index.d.ts && grep -q format dist/index.d.ts && echo emitted

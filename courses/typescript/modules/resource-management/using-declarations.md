@@ -1,35 +1,35 @@
 ---
 id: using-declarations
 title: "using declarations"
-summary: "The `using` keyword turns a `Disposable` into a resource the language cleans up for you: declare `using x = resource()` and when the enclosing block ends (by reaching the bottom, by `return`, or by a thrown error) the runtime calls `x[Symbol.dispose]()` automatically. This lesson replaces hand-written cleanup with `using`, watches disposal happen in reverse declaration order, and proves it still runs when the block exits early or throws."
+summary: "The `using` keyword turns a `Disposable` into a resource that the language cleans up for you. Declare `using x = resource()`, and when the enclosing block ends, the runtime calls `x[Symbol.dispose]()`. The block can end at its last line, at a `return` or with a thrown error. This lesson replaces cleanup by hand with `using`, watches disposal run in reverse order of declaration and shows that it still runs when the block returns early or throws."
 minutes: 25
 objectives:
-  - "Declare a resource with `using` and let the block dispose it"
-  - "See disposal run in reverse declaration order (LIFO)"
-  - "Confirm disposal happens on an early `return` and on a thrown error"
-  - "Know that `using` binds a block-scoped, `const`-like name"
+  - "Declare a resource with `using` and let the block dispose of it"
+  - "See disposal run in reverse order of declaration"
+  - "Confirm that disposal happens on an early `return` and on a thrown error"
+  - "Know that a `using` name is scoped to its block and cannot be reassigned, like a `const`"
   - "Read `TS2850` when a `using` initializer is not disposable"
 sources:
-  - title: "TypeScript 5.2 release notes: using declarations"
+  - title: "TypeScript 5.2 Release Notes (Using Declarations)"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html#using-declarations-and-explicit-resource-management
   - title: "MDN: using"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using
-  - title: "TC39: Explicit Resource Management (semantics)"
+  - title: "TC39: Explicit Resource Management Proposal (Semantics)"
     url: https://github.com/tc39/proposal-explicit-resource-management#semantics
 resources:
-  - title: "MDN: block statement"
+  - title: "MDN: Block Statement"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/block
     kind: docs
-    note: "A `using` name is scoped to the nearest enclosing block, like `let`/`const`. Disposal is tied to that block's exit, which is why a bare `{ ... }` block is a useful way to bound a resource's lifetime."
-  - title: "TypeScript 5.2 release notes"
-    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-2.html
-    kind: reference
-    note: "The full write-up of the feature, including the down-level transform the compiler emits for older targets and the exact disposal order."
+    note: "A `using` name is scoped to the nearest enclosing block, like a `let` or a `const`. Disposal happens when that block ends, so a bare `{ ... }` block sets how long a resource lives."
+  - title: "MDN: JavaScript Resource Management"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Resource_management
+    kind: docs
+    note: "A guide to the whole feature, with `using`, `await using`, `DisposableStack` and the way that errors combine during cleanup. The rest of this module covers the same ground."
 ---
 
 ## Let the block do the cleanup
 
-In the previous lesson we called `[Symbol.dispose]()` by hand. That is fragile: forget the call, or exit the function on a path that skips it, and the resource leaks. The `using` keyword removes the call entirely. Declare a resource with `using` instead of `const`, and the runtime disposes it automatically when the enclosing block ends:
+The first lesson of this module called `[Symbol.dispose]()` by hand. A call by hand is easy to get wrong. Forget it, or leave the function on a path that skips it, and the resource leaks. The `using` keyword removes the call. Declare a resource with `using` instead of `const`, and the runtime disposes of it when the enclosing block ends:
 
 ```console runnable
 $ mkdir -p ~/lab/resource-management/using
@@ -65,36 +65,36 @@ close a.txt
 done
 ```
 
-Read the order carefully. The two handles open top to bottom: `a` then `b`. At the closing brace, both are disposed, but in **reverse**: `close b.txt` before `close a.txt`. Disposal is **LIFO** (last declared, first disposed) because a later resource may depend on an earlier one, so the later one must be torn down first. This is the same discipline as nested `try`/`finally`, but you get it from one keyword and no indentation.
+The two handles open from top to bottom, `a` and then `b`. At the closing brace both are disposed in reverse order, so `close b.txt` prints before `close a.txt`. The resource declared last is the first one disposed. A later resource may depend on an earlier one, so the later one must be cleaned up first. Nested `try` and `finally` blocks give the same order, and `using` gives it with one keyword and no extra nesting.
 
-Notice too that `done` prints *after* both closes. The disposers run at the block's closing brace, before control moves past it. The bare `{ ... }` block here is deliberate: a `using` name is block-scoped like `const`, so wrapping the resource in its own block bounds its lifetime exactly.
+`done` prints after both `close` lines. The disposers run at the closing brace of the block, before the program moves past it. The bare `{ ... }` block is there on purpose. A `using` name is scoped to its block like a `const`, so a block of its own sets exactly how long the resource lives.
 
 ```quiz
 id: rm-using-order
 question: "Two resources are declared `using a` then `using b` in the same block. In what order are they disposed at the end?"
 options:
-  - text: "`b` first, then `a`: reverse declaration order (LIFO)"
+  - text: "`b` first and then `a`, because disposal runs in reverse order of declaration"
     correct: true
-  - "`a` first, then `b`: declaration order"
-  - "In parallel, order unspecified"
-  - "Only `b`; `a` is disposed by the garbage collector"
-explain: "Disposal runs last-in-first-out: the most recently declared resource is disposed first. A later resource may depend on an earlier one, so tearing down in reverse keeps dependencies valid during cleanup."
+  - "`a` first and then `b`, because disposal follows the order of declaration"
+  - "Both at once in no fixed order, because the disposers run in parallel"
+  - "Only `b`, because the garbage collector disposes of `a` later"
+explain: "Disposal runs from the last declaration to the first, so the resource declared last is disposed first. A later resource may depend on an earlier one, and the reverse order keeps each dependency valid while the later resource cleans up."
 ```
 
-## It runs on every exit, including early and thrown
+## It runs on every way out of the block
 
-The reason `using` is safer than a manual call is that the runtime disposes on *every* way out of the block, not just the happy path. Take an early `return`: the resource is still disposed before the function hands back its value.
+`using` is safer than a call by hand because the runtime disposes of the resource on every way out of the block, not only at its last line. An early `return` still disposes of the resource before the function returns its value.
 
 ```console runnable
 $ cat > early.ts <<'EOF'
-class Lock {
+class Mutex {
   [Symbol.dispose]() {
     console.log("release lock")
   }
 }
 
 function withLock(fail: boolean): string {
-  using lock = new Lock()
+  using lock = new Mutex()
   console.log("acquired lock")
   if (fail) {
     return "early exit"
@@ -115,18 +115,18 @@ release lock
 normal exit
 ```
 
-Both calls release the lock: `release lock` prints before the returned string in each case, on the early path and the normal one alike. A thrown error is covered too. The disposer runs as the exception unwinds, before any `catch` higher up sees it:
+Both calls release the lock. In each case `release lock` prints before the returned string, on the early path and on the normal one. A thrown error is covered too. The disposer runs as the error leaves the block, before a `catch` further up receives it:
 
 ```console runnable
 $ cat > throws.ts <<'EOF'
-class Lock {
+class Mutex {
   [Symbol.dispose]() {
     console.log("release lock")
   }
 }
 
 function risky() {
-  using lock = new Lock()
+  using lock = new Mutex()
   console.log("have lock")
   throw new Error("boom")
 }
@@ -144,11 +144,33 @@ release lock
 caught: boom
 ```
 
-`release lock` lands between `have lock` and `caught: boom`: the lock is freed as the stack unwinds, then the error propagates. This is the whole promise of `using`: the cleanup is attached to the resource's scope, so no exit path, however abrupt, can skip it.
+`release lock` prints between `have lock` and `caught: boom`. The lock is released first, and then the error reaches the `catch`. The cleanup belongs to the scope of the resource, so no way out of the block can skip it.
 
-## A const-like binding, and what it accepts
+The class is named `Mutex` and not `Lock` because the `dom` library, which this module adds for `console`, already declares a global `Lock` for the Web Locks API. A `class Lock` checked with `--lib esnext,dom` gives `TS2300: Duplicate identifier 'Lock'`.
 
-A `using` name behaves like `const`: it is block-scoped and you cannot reassign it. Its initializer must be disposable (an object with a `[Symbol.dispose]()` method) or else `null` or `undefined` (a convenient no-op for an optional resource). Anything else is rejected before it runs:
+## A `const`-like name and what it accepts
+
+A `using` name behaves like a `const`. It is scoped to its block, and you cannot assign to it again:
+
+```console runnable
+$ cat > reassign.ts <<'EOF'
+class Mutex {
+  [Symbol.dispose]() {}
+}
+
+{
+  using lock = new Mutex()
+  lock = new Mutex()
+}
+EOF
+
+$ tsc --lib esnext,dom --noEmit reassign.ts
+reassign.ts(7,3): error TS2588: Cannot assign to 'lock' because it is a constant.
+```
+
+The position `(7,3)` points at `lock` on the line that assigns to it. `TS2588` is the error that a `const` gives, so the resource that the block disposes of is always the one that the declaration created.
+
+The initializer must be disposable, which means an object with a `[Symbol.dispose]()` method, or else `null` or `undefined`. A `null` or `undefined` is allowed so that a resource can be optional. Anything else is rejected before it runs:
 
 ```console runnable
 $ cat > bad.ts <<'EOF'
@@ -159,25 +181,26 @@ $ tsc --lib esnext,dom --noEmit bad.ts
 bad.ts(1,11): error TS2850: The initializer of a 'using' declaration must be either an object with a '[Symbol.dispose]()' method, or be 'null' or 'undefined'.
 ```
 
-`TS2850` is specific to `using`: it checks the initializer at the declaration, not at some later use, and spells out the two things it accepts. The `null`/`undefined` allowance matters in practice: `using maybe = condition ? openThing() : undefined` is legal, and disposing `undefined` simply does nothing.
+The position `(1,11)` points at `42`. `TS2850` is specific to `using`. It checks the initializer at the declaration, not at a later use, and it names the two things that it accepts. The allowance for `null` and `undefined` is useful in practice. `using maybe = condition ? openThing() : undefined` is legal, and when the value is `undefined`, nothing is disposed.
 
 ```quiz
 id: rm-using-exit
 question: "A function declares `using r = open()` and then hits a `throw` before the block ends. What happens to `r`?"
 options:
-  - text: "`r[Symbol.dispose]()` runs as the error unwinds, before any outer `catch`"
+  - text: "`r[Symbol.dispose]()` runs before any outer `catch`, because `using` disposes of `r` on every way out of the block"
     correct: true
-  - "`r` leaks: disposal only happens on a normal return"
-  - "Disposal is skipped and logged as a warning"
-  - "The throw is swallowed so disposal can finish"
-explain: "`using` disposes on every exit from the block, including a thrown error. The disposer runs during unwinding, before the exception reaches an outer handler, exactly like a `finally`."
+  - "`r` leaks, because disposal happens only on a normal return"
+  - "Disposal is skipped and logged as a warning, because a thrown error cancels the cleanup"
+  - "The error is discarded, because the disposer replaces it with its own result"
+explain: "`using` disposes on every way out of the block, including a thrown error. The disposer runs before the error reaches an outer handler, in the same way as a `finally` block."
 ```
 
 ```mistakes
-- **Reaching for a manual `[Symbol.dispose]()` call next to a `using`.** The keyword already calls it at block exit. Calling it yourself disposes twice.
-- **Expecting declaration-order disposal.** It is reverse order: the last `using` is disposed first. Order your declarations so dependents come after what they depend on.
-- **Putting a resource in too wide a block.** A `using` lives until its block ends. If you want it freed sooner, give it a narrower `{ ... }` block.
-- **Passing a non-disposable to `using`.** `using x = 42` is `TS2850`. The initializer must have a `[Symbol.dispose]()` method, or be `null`/`undefined`.
+- **Calling `[Symbol.dispose]()` by hand on a `using` resource.** The keyword already calls it when the block ends, so a call by hand disposes of the resource twice.
+- **Expecting disposal in the order of declaration.** The order is reversed, so the last `using` is disposed first. Declare each resource after the resources that it depends on.
+- **Putting a resource in a block that is too wide.** A `using` resource lives until its block ends. To release it sooner, give it a smaller `{ ... }` block of its own.
+- **Giving `using` a value that is not disposable.** `using x = 42` gives `TS2850`. The initializer must have a `[Symbol.dispose]()` method, or be `null` or `undefined`.
+- **Naming a class `Lock` and checking with `dom`.** The `dom` library declares a global `Lock`, so the class gives `TS2300: Duplicate identifier 'Lock'`. Pick another name, such as `Mutex`.
 ```
 
 ## Practice
@@ -186,9 +209,12 @@ explain: "`using` disposes on every exit from the block, including a thrown erro
 id: rm-using-two
 title: Dispose two resources in order
 goal: |
-  Work in `~/lab/resource-management/using`. Write `pair.ts` with a class `Res` that takes a `name: string`, prints `enter <name>` in its constructor, and prints `exit <name>` in its `[Symbol.dispose]()`. Inside a bare block, declare `using first = new Res("first")` then `using second = new Res("second")`, and print `body` between them and the block end.
+  Work in `~/lab/resource-management/using`. Write `pair.ts` with two parts, in this order:
 
-  The output must be exactly:
+  - A class `Res` whose constructor takes a `name: string`, stores it and prints `enter` and the name, with a `[Symbol.dispose]()` method that prints `exit` and the name.
+  - A bare `{ ... }` block that declares `using first = new Res("first")` and then `using second = new Res("second")`, and then prints `body`.
+
+  The output of `node pair.ts` must be exactly:
 
   ```
   enter first
@@ -200,11 +226,11 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/resource-management/using
 hints:
-  - 'Wrap the two `using` declarations in a `{ ... }` block so disposal happens at the closing brace.'
-  - 'Disposal is reverse order: `second` exits before `first`.'
-  - 'Print `body` after the two declarations but still inside the block.'
+  - 'Wrap the two `using` declarations in a `{ ... }` block so that disposal happens at the closing brace.'
+  - 'Disposal runs in reverse order, so `second` exits before `first`.'
+  - 'Print `body` after the two declarations, still inside the block.'
 checks:
-  - name: Running it shows LIFO disposal
+  - name: It disposes of the two resources in reverse order
     run: cd /home/learner/lab/resource-management/using && node pair.ts
     expect: |
       enter first
@@ -239,9 +265,13 @@ solution: |
 id: rm-using-throw
 title: Prove cleanup survives a throw
 goal: |
-  Still in `~/lab/resource-management/using`, write `safe.ts` with a class `Gate` whose `[Symbol.dispose]()` prints `closed`. Write a function that declares `using g = new Gate()`, prints `open`, then throws `new Error("fail")`. Call it inside a `try`/`catch` that prints `handled: <message>`.
+  Work in `~/lab/resource-management/using`. Write `safe.ts` with three parts, in this order:
 
-  The output must be exactly:
+  - A class `Gate` whose `[Symbol.dispose]()` method prints `closed`.
+  - A function that declares `using g = new Gate()`, prints `open` and then throws `new Error("fail")`.
+  - A `try` block that calls the function, and a `catch` block that prints `handled: ` followed by the message of the error.
+
+  The output of `node safe.ts` must be exactly:
 
   ```
   open
@@ -251,9 +281,9 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/resource-management/using
 hints:
-  - 'The disposer runs as the error unwinds, so `closed` prints before the catch.'
-  - 'In the catch, read the message with `(e as Error).message`.'
-  - 'Order matters: open, then closed, then handled.'
+  - 'The disposer runs as the error leaves the function, so `closed` prints before the `catch` block runs.'
+  - 'In the `catch` block, read the message with `(e as Error).message`.'
+  - 'The lines print in the order `open`, `closed` and `handled: fail`.'
 checks:
   - name: Cleanup runs before the catch sees the error
     run: cd /home/learner/lab/resource-management/using && node safe.ts

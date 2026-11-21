@@ -1,7 +1,7 @@
 ---
 id: inference-sites-and-priority
 title: "Inference sites and priority"
-summary: "When you call a generic function without type arguments, the compiler works out each type parameter by looking at every place it appears. Each one is an inference *site*. With one site the answer is obvious; with several, the compiler combines or prioritises them, and the first argument's site can fix a literal type the later ones must then match. This lesson shows where inference sites come from, what happens when two sites agree or disagree, how a return-position annotation feeds inference from the outside, and what the compiler falls back to when there is no site at all."
+summary: "When you call a generic function without type arguments, the compiler works out each type parameter from every place where it appears. Each of those places is an inference site. With one site the answer is clear. With several, the compiler combines the candidates when it can, and when it cannot, the first candidate fixes the type and the other arguments must match it. This lesson shows where inference sites come from, what happens when two sites agree or disagree, how an annotation on the receiving variable feeds inference and what the compiler falls back to when there is no site at all."
 minutes: 24
 objectives:
   - "Identify the inference sites for a type parameter in a call"
@@ -18,22 +18,22 @@ resources:
   - title: "TypeScript Handbook: Contextual Typing"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html#contextual-typing
     kind: docs
-    note: "How a type flows inward from the surrounding context, the mechanism behind a return-position annotation acting as an inference site. This lesson uses it; the handbook section is the fuller account."
+    note: "How a type flows in from the surrounding context, which is how an annotation on the receiving variable becomes an inference site. This lesson uses it, and the handbook section explains it in full."
   - title: "TypeScript Handbook: Generic Constraints"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html#generic-constraints
     kind: reference
-    note: "When there is no inference site, a constrained parameter can fall back to its constraint. The module [[generic-constraints-and-defaults]] is the full treatment; here it is just the fallback."
+    note: "When there is no inference site, a constrained type parameter falls back to its constraint. [[generic-constraints-and-defaults]] covers constraints and defaults in full, and this lesson uses only the fallback."
 ---
 
 ## What an inference site is
 
-When you call `identity<T>(x)` as `identity("hi")` without writing `<string>`, the compiler has to discover `T` on its own. It does that by finding every position where `T` appears in the signature and reading a type off the matching argument. Each such position is an **inference site**. For `identity<T>(x: T)` there is one site, the parameter `x`, and the argument `"hi"` fixes `T`.
+When you call `identity<T>(x: T)` as `identity("hi")`, without a type argument, the compiler has to work out `T` itself. It finds every position where `T` appears in the signature and reads a type from the matching argument. Each such position is an *inference site*. For `identity<T>(x: T)` there is one site, the parameter `x`, and the argument `"hi"` fixes `T`.
 
-Most calls have exactly one site per parameter and the result is unsurprising. The interesting behaviour starts when a type parameter appears in more than one place, because then the compiler has several candidates to reconcile.
+Most calls have one site for each type parameter, and the result is what you expect. The behavior gets more interesting when a type parameter appears in more than one place, because then the compiler has several candidates to combine.
 
 ## Two sites that disagree
 
-Give a function two parameters of the same type `T` and you create two inference sites for one parameter. Pass arguments that disagree, and watch which site wins:
+Give a function two parameters of the same type `T` and you create two inference sites for one type parameter. Pass arguments that disagree and see which site wins:
 
 ```console runnable
 $ mkdir -p ~/lab/infer-and-inference
@@ -49,7 +49,7 @@ $ tsc --noEmit sites.ts
 sites.ts(2,21): error TS2345: Argument of type '1' is not assignable to parameter of type '"x"'.
 ```
 
-The error is the tell. The compiler read the **first** argument, fixed `T` to the literal type `"x"`, and then checked the second argument against it: `1` is not `"x"`, so `TS2345` points at the second argument, not the first. The first argument's site had priority and set `T`; the later site had to conform. Flip the arguments and the roles flip with them:
+The error shows what happened. The compiler collected a candidate from each site, `"x"` and `1`. The two have no common supertype, and the compiler does not join unrelated candidates into a union, so it took the first candidate and fixed `T` to the literal type `"x"`. It then checked each argument against `"x"`, and `1` does not match, so `TS2345` points at the second argument. Swap the arguments and the roles swap with them:
 
 ```console runnable
 $ cat > flip.ts <<'EOF'
@@ -61,40 +61,41 @@ $ tsc --noEmit flip.ts
 flip.ts(2,19): error TS2345: Argument of type '"x"' is not assignable to parameter of type '1'.
 ```
 
-Now `T` is fixed to `1` by the first argument, and `"x"` is the one rejected. The position of the sites in the argument list, not the types themselves, decided which won.
+Now the first argument fixes `T` to `1`, and `"x"` is rejected. The order of the arguments decided which candidate won, not the types themselves.
 
 ```quiz
 id: sites-priority
 question: "For `declare function pair<T>(a: T, b: T): T`, why does `pair(true, 0)` report the error on the second argument?"
 options:
-  - text: "The first argument fixes `T` to `true`, so the second must match it and `0` does not"
+  - text: "`true` and `0` have no common supertype, so `T` takes the first candidate, `true`, and `0` does not match it"
     correct: true
   - "The second argument is always checked more strictly"
   - "`0` is a falsy value and cannot be inferred"
   - "The compiler infers `T` as `never` and rejects everything"
-explain: "The first argument's inference site has priority and fixes `T` to the literal `true`. The second site must then conform, and `0` is not `true`, so the error lands on the second argument."
+explain: "The two candidates, `true` and `0`, have no common supertype, so the compiler takes the first one and fixes `T` to the literal `true`. Every argument is then checked against `true`, and `0` does not match, so the error lands on the second argument."
 ```
 
 ## When the sites agree
 
-When the two arguments are compatible, the compiler settles on a type both sites accept, and for two string literals, that is the widened type `string`:
+When the candidates share a base type, the compiler joins them into a union. Two string literals both have the base type `string`, so `T` becomes the union of the two literals:
 
 ```console runnable
 $ cat > agree.ts <<'EOF'
 declare function pair<T>(a: T, b: T): T
 const r = pair("x", "y")
-const bad: number = r
+const bad: "z" = r
 EOF
 
 $ tsc --noEmit agree.ts
-agree.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.
+agree.ts(3,7): error TS2322: Type '"x" | "y"' is not assignable to type '"z"'.
+  Type '"x"' is not assignable to type '"z"'.
 ```
 
-`pair("x", "y")` gives `T` as `string`, so `r` is `string`. The second line only exists to reveal it, and it does: `string` is not assignable to `number`. Two agreeing sites produced one clean type. (If you needed the literal types kept here, a `const` type parameter would do it, the subject of [[generic-constraints-and-defaults]].)
+`pair("x", "y")` gives `T` as `"x" | "y"`, so `r` has that type, and the last line exists only to reveal it. The second line of the error checks the first member of the union. The literal types survive because `T` is the whole return type. When `T` appears only inside the return type, as in `T[]`, or not in it at all, the compiler first widens each literal candidate, and the same call gives `T` as `string`.
 
 ## The return position as a site
 
-Arguments are not the only inference sites. When a type parameter appears in the return type, the annotation on the receiving variable feeds inference from the outside: the compiler reads the expected type and pushes it inward. A function with a type parameter only in its return position has no argument to learn from, so this outside context is the only site:
+Arguments are not the only inference sites. When a type parameter appears in the return type, the type annotation on the receiving variable also feeds inference: the compiler reads the expected type and uses it as a candidate. A function whose type parameter appears only in its return type has no argument to learn from, so this context is its only site:
 
 ```console runnable
 $ cat > context.ts <<'EOF'
@@ -108,25 +109,25 @@ $ tsc --noEmit context.ts
 context.ts(4,7): error TS2322: Type 'unknown' is not assignable to type 'never'.
 ```
 
-Two calls, two outcomes. `const n: number = create()` type-checks with no error: the annotation `number` is an inference site, so `T` becomes `number`. But `const s = create()` has no annotation and no argument, *no* inference site at all, so the compiler falls back, and `T` becomes `unknown`. The last line proves it: `s` is `unknown`, not `never`. A type parameter with no site to read from does not error; it resolves to its constraint, or to `unknown` when it is unconstrained.
+The two calls give different results. `const n: number = create()` type-checks with no error, because the annotation `number` is an inference site, so `T` becomes `number`. `const s = create()` has no annotation and no argument, so it has no inference site at all. The compiler falls back, and `T` becomes `unknown`, as the error on the last line shows. A type parameter with no site to read from is not an error. It resolves to its default if it has one, otherwise to its constraint, and to `unknown` when it has neither.
 
 ```quiz
 id: sites-fallback
 question: "For `declare function create<T>(): T`, what is the type of `const s = create()` with no annotation?"
 options:
-  - text: "`unknown`: there is no inference site, so an unconstrained `T` falls back to `unknown`"
+  - text: "`unknown`, because there is no inference site and an unconstrained `T` falls back to `unknown`"
     correct: true
-  - "`never`: nothing was inferred"
-  - "`any`: inference failed silently"
-  - "It is a compile error: `T` cannot be resolved"
-explain: "With no argument and no contextual annotation, `T` has no inference site. An unconstrained type parameter falls back to `unknown` rather than erroring. Giving the variable a type annotation supplies the missing site."
+  - "`never`, because nothing was inferred"
+  - "`any`, because inference failed silently"
+  - "It is a compile error, because `T` cannot be resolved"
+explain: "With no argument and no annotation, `T` has no inference site. A type parameter with no constraint and no default falls back to `unknown` instead of causing an error. A type annotation on the variable supplies the missing site."
 ```
 
 ```mistakes
-- **Assuming two sites always union.** For `pair<T>(a: T, b: T)` the first argument fixes `T` to a literal and the second must match it: a mismatch is `TS2345`, not a union. The sites are prioritised, not merged.
-- **Reading the error on the wrong argument.** When the first argument sets `T`, the error lands on the *later* argument that failed to match. The fix is often the first argument, not the one the error points at.
-- **Forgetting the return position is a site.** A variable's type annotation feeds inference inward. `const n: number = create()` works precisely because the annotation is an inference site.
-- **Expecting a missing site to error.** A type parameter with no site resolves to its constraint, or `unknown` when unconstrained, quietly. If you wanted a specific type, supply a site with an argument or an annotation.
+- **Assuming two sites always give a union.** For `pair<T>(a: T, b: T)`, candidates with different base types, such as `"x"` and `1`, are not joined. The first one fixes `T`, and the other argument fails with `TS2345`. Only candidates that share a base type, such as `"x"` and `"y"`, combine into a union.
+- **Reading the error on the wrong argument.** When the first argument sets `T`, the error lands on the later argument that failed to match. The fix is often in the first argument, not in the one the error points at.
+- **Forgetting that the return position is a site.** A variable's type annotation feeds inference. `const n: number = create()` works because the annotation is an inference site.
+- **Expecting a missing site to cause an error.** A type parameter with no site resolves silently to its default, its constraint or `unknown`. If you want a specific type, supply a site with an argument or an annotation.
 ```
 
 ## Practice
@@ -137,7 +138,7 @@ title: Watch the first argument fix the type
 goal: |
   Work in `~/lab/infer-and-inference`. Write `fix.ts` with `declare function same<T>(a: T, b: T): T` and a call `const r = same(10, "ten")` that passes two disagreeing arguments.
 
-  Run `tsc --noEmit fix.ts` and confirm the first argument fixed `T` to `10`, so the error lands on the second argument:
+  Run `tsc --noEmit fix.ts` and confirm that the first argument fixed `T` to `10`, so the error lands on the second argument:
 
   ```
   fix.ts(2,20): error TS2345: Argument of type '"ten"' is not assignable to parameter of type '10'.
@@ -145,7 +146,7 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/infer-and-inference
 hints:
-  - 'Both parameters share the type `T`, making two inference sites.'
+  - 'Both parameters have the type `T`, so the call has two inference sites.'
   - 'The first argument `10` fixes `T` to the literal `10`.'
   - 'The error points at the second argument, which must match.'
 checks:
@@ -165,7 +166,7 @@ solution: |
 id: sites-annotation
 title: Supply the site with an annotation
 goal: |
-  Still in `~/lab/infer-and-inference`, write `annotate.ts` with `declare function blank<T>(): T`. First show that an annotation supplies the inference site by writing `const ok: string = blank()`, which must type-check. Then add `const loose = blank()` and `const bad: never = loose` to prove that without a site the result is `unknown`.
+  Still in `~/lab/infer-and-inference`, write `annotate.ts` with `declare function blank<T>(): T`. First show that an annotation supplies the inference site by writing `const ok: string = blank()`, which must type-check. Then add `const loose = blank()` and `const bad: never = loose` to show that without a site the result is `unknown`.
 
   Running `tsc --noEmit annotate.ts` must report exactly one error, on the `never` line:
 
@@ -177,7 +178,7 @@ setup: |
 hints:
   - 'The annotation on `const ok: string` is the inference site that sets `T`.'
   - 'With no annotation and no argument, `T` falls back to `unknown`.'
-  - 'Only the `never` line should error; the `string` line is clean.'
+  - 'Only the `never` line should cause an error, and the `string` line is clean.'
 checks:
   - name: The annotated call is fine and the unannotated one is unknown
     run: cd /home/learner/lab/infer-and-inference && tsc --noEmit annotate.ts 2>&1 | grep -q "Type 'unknown' is not assignable to type 'never'" && echo ok

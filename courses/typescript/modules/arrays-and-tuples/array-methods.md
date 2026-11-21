@@ -1,7 +1,7 @@
 ---
 id: array-methods
 title: Array methods
-summary: "The four array methods you reach for daily (`map`, `filter`, `reduce` and `find`) each build a result without mutating the original, and each carries a precise type the compiler works out from your callback. This lesson runs all four, reads the type each returns (including why `find` gives `T | undefined`), and shows how `map` can change the element type while `filter` keeps it."
+summary: "`map`, `filter`, `reduce` and `find` are the four array methods you will use most. Each builds a result without changing the original, and the compiler works out the result's type from your callback. This lesson runs all four, reads the type each returns, including why `find` gives `T | undefined`, and shows how `map` can change the element type while `filter` can only keep it or narrow it."
 minutes: 25
 objectives:
   - "Transform every element with `map`, and see the element type change"
@@ -20,11 +20,11 @@ resources:
   - title: "MDN: Array.prototype.find"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/find
     kind: reference
-    note: "The method that returns the first match or `undefined`. Read it for the exact return contract, which is why TypeScript types the result `T | undefined`."
+    note: "The method that returns the first match or `undefined`. Its return contract is why TypeScript types the result `T | undefined`."
   - title: "MDN: Array instance methods"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array#instance_methods
     kind: docs
-    note: "The full catalogue (`some`, `every`, `flatMap`, `slice` and the rest). Keep it open; most array work is one of these methods away."
+    note: "The full catalogue, including `some`, `every`, `flatMap` and `slice`. Most array jobs already have a method on this page."
 ---
 
 ## Four methods, one array, no mutation
@@ -60,16 +60,19 @@ $ node four.ts
 undefined
 ```
 
-`map` doubled every element. `filter` kept the even ones. `reduce` added them up, starting from `0` (the second argument is the initial accumulator). `find` returned `3`, the first element over `2`, and on the last line, with nothing over `99`, it returned `undefined`. None of these changed `nums`; each returned something new.
+`map` doubled every element. `filter` kept the even ones. `reduce` added them up. Its second argument, `0`, is the accumulator's starting value. `find` returned `3`, the first element over `2`, and on the last line, with nothing over `99`, it returned `undefined`. None of these changed `nums`. Each returned something new.
 
-## map can change the type; filter cannot
+## map can change the type, filter can only narrow it
 
-The type a method returns is not guessed; the compiler computes it from your callback. `filter` always returns the same element type, because it only ever removes elements. `map` returns whatever your callback returns, which is often a *different* type:
+The compiler does not guess the type a method returns. It computes it from your callback. `map` returns an array of whatever the callback returns, which is often a different type. `filter` only removes elements, so its result keeps the element type, or a narrower one when the callback checks the type:
 
 ```console runnable
 $ cat > maptype.ts <<'EOF'
 const nums = [1, 2, 3]
 const labels = nums.map(n => `#${n}`)
+const evens = nums.filter(n => n % 2 === 0)
+const maybe = [1, undefined, 3]
+const present = maybe.filter(n => n !== undefined)
 EOF
 
 $ tsc --declaration --emitDeclarationOnly maptype.ts
@@ -77,25 +80,30 @@ $ tsc --declaration --emitDeclarationOnly maptype.ts
 $ cat maptype.d.ts
 declare const nums: number[];
 declare const labels: string[];
+declare const evens: number[];
+declare const maybe: (number | undefined)[];
+declare const present: number[];
 ```
 
-The callback `n => \`#${n}\`` returns a string, so `nums.map(...)` is typed `string[]` — a `number[]` went in, a `string[]` came out, and the compiler tracked the change with no annotation from you. This is the heart of why typed array methods are pleasant: the result type follows the data.
+The callback `` n => `#${n}` `` returns a string, so `nums.map(...)` is typed `string[]`. A `number[]` went in, a `string[]` came out, and the compiler tracked the change with no annotation from you. That is why typed array methods are pleasant to use: the result type follows the data.
+
+`evens` is still `number[]`, because removing elements cannot change what the rest are. `maybe` mixes numbers with `undefined`, so its type is `(number | undefined)[]`. The callback `n => n !== undefined` checks the type of each element, and since TypeScript 5.5 the compiler reads that check and types `present` as `number[]`. A callback that tests something else, like `n % 2 === 0`, says nothing about types, so the element type stays as it was.
 
 ```quiz
 id: am-map-type
 question: "`const out = [1, 2, 3].map(n => n > 1)`. What is the type of `out`?"
 options:
-  - text: "`boolean[]`: `map` returns an array of whatever the callback returns, and `n > 1` is a boolean"
+  - text: "`boolean[]`, because `map` collects whatever the callback returns, and `n > 1` is a boolean"
     correct: true
-  - "`number[]`, the type that went in"
-  - "`boolean`, a single value"
-  - "`(number | boolean)[]`"
-explain: "`map` produces an array of the callback's return type. The callback returns a `boolean`, so the result is `boolean[]`. `map` can change the element type; `filter` cannot."
+  - "`number[]`, because the method keeps the element type of the array it was called on"
+  - "`boolean`, because the comparison folds the array into one value"
+  - "`(number | boolean)[]`, because the result mixes the old and new element types"
+explain: "`map` produces an array of the callback's return type. The callback returns a `boolean`, so the result is `boolean[]`. `map` can change the element type, while `filter` can only keep it or narrow it."
 ```
 
 ## find returns T or undefined
 
-`find` is the one with a catch in its type. It returns a matching element, but if nothing matches, it returns `undefined`, so its type is `T | undefined`, and the compiler makes you deal with the missing case:
+`find` has a catch in its type. It returns a matching element, but when nothing matches it returns `undefined`. So its type is `T | undefined`, and the compiler makes you handle the missing case:
 
 ```console runnable
 $ cat > findtype.ts <<'EOF'
@@ -110,7 +118,7 @@ declare const nums: number[];
 declare const found: number | undefined;
 ```
 
-`found` is `number | undefined`, not `number`. Before you can treat it as a number (call a method on it, do arithmetic) you have to rule out the `undefined`, with an `if`, a `??` default, or the narrowing you will meet in a later module. That is the type system doing its job: `find` genuinely might not find anything, and the type says so.
+`found` is `number | undefined`, not `number`. Before you can treat it as a number, to call a method on it or do arithmetic, you have to rule out the `undefined` with an `if`, a `??` default or one of the other checks [[narrowing]] covers. The type is right to warn you, because `find` might come back empty.
 
 ```quiz
 id: am-find-undefined
@@ -118,21 +126,37 @@ question: "Why is the result of `arr.find(...)` typed `T | undefined`?"
 options:
   - text: "Because `find` returns `undefined` when no element matches, so the type must allow that case"
     correct: true
-  - "Because `find` is slow"
-  - "Because `find` mutates the array"
-  - "Because `find` always returns `undefined`"
+  - "Because `find` is slow, so its result may not be ready when you read it"
+  - "Because `find` mutates the array, so the matched element may be gone when you read it"
+  - "Because `find` always returns `undefined` and reports the match through its callback"
 explain: "`find` returns the first matching element, or `undefined` if there is none. The type `T | undefined` forces you to handle the not-found case before using the value as a `T`."
 ```
 
 ## Chaining, and why these beat a loop
 
-Because each method returns a new array, you can chain them (filter, then map, then reduce), reading the pipeline top to bottom. The methods say *what* you want (keep the evens, double them, sum them) rather than *how* to loop, and the types flow through each step. A hand-written `for` loop can do the same work, but it mutates an accumulator, is easy to get wrong at the boundaries, and tells the compiler less. Reach for `map`, `filter` and `reduce` first; drop to a loop only when you need to stop early or the logic does not fit.
+Because each method returns a new array, you can chain them and read the pipeline top to bottom. This one keeps the even numbers, doubles them and adds them up:
+
+```console runnable
+$ cat > chain.ts <<'EOF'
+const nums = [1, 2, 3, 4]
+const total = nums
+  .filter(n => n % 2 === 0)
+  .map(n => n * 2)
+  .reduce((acc, n) => acc + n, 0)
+console.log(total)
+EOF
+
+$ node chain.ts
+12
+```
+
+`filter` gives `[2, 4]`, `map` turns that into `[4, 8]`, and `reduce` adds those up to `12`. Each step says what you want rather than how to loop, and the types flow from one step to the next. A hand-written `for` loop can do the same work, but it mutates an accumulator, is easy to get wrong at the boundaries and tells the compiler less. Start with `map`, `filter` and `reduce`, and drop to a loop only when you need to stop early or the logic does not fit.
 
 ```mistakes
-- **Expecting `map`/`filter` to change the original.** They return a new array; the original is untouched. Assign the result, or it is lost.
-- **Forgetting `reduce`'s initial value.** `reduce((a, b) => a + b, 0)`: the `0` seeds the accumulator and sets its type. Omitting it changes the behaviour and the type.
-- **Using the result of `find` without checking.** It is `T | undefined`. Narrow it first, or the compiler stops you (and a runtime crash waits if you force it).
-- **Reaching for a `for` loop by habit.** For transform-and-collect work, the array methods are clearer and better typed. Save loops for early exit or genuinely imperative steps.
+- **Expecting `map` or `filter` to change the original.** They return a new array and leave the original untouched. Assign the result, or it is lost.
+- **Forgetting `reduce`'s initial value.** In `reduce((a, b) => a + b, 0)`, the `0` seeds the accumulator and sets its type. Without it, `reduce` starts from the first element, so an empty array throws a `TypeError` and the accumulator is stuck with the element type.
+- **Using the result of `find` without checking.** It is `T | undefined`. Narrow it first, or the compiler stops you. If you force it past the compiler, the crash comes at runtime instead.
+- **Writing a `for` loop by habit.** For transform-and-collect work, the array methods are clearer and better typed. Save loops for early exits and for steps that change state as they go.
 ```
 
 ## Practice
@@ -143,9 +167,9 @@ title: Filter, map and sum
 goal: |
   Work in `~/lab/arrays-and-tuples/methods`. Write `prices.ts` with a `const prices = [5, 12, 3, 20, 8]`. Print, one per line:
 
-  - the prices above `10`, as an array (use `filter`);
-  - every price with tax added (each multiplied by `2`) as an array (use `map`);
-  - the total of all prices (use `reduce` with an initial `0`).
+  - the prices above `10`, as an array, using `filter`
+  - every price multiplied by `2`, as an array, using `map`
+  - the total of all prices, using `reduce` with an initial `0`
 
   The output must be exactly:
 

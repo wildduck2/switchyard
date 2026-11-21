@@ -1,25 +1,25 @@
 id: iterators-and-generators-exam
 title: "Exam: [[iterators-and-generators]]"
 intro: |
-  Six lessons on producing and consuming sequences. The iterable protocol:
-  the single `[Symbol.iterator]` method that `for...of`, spread and
-  destructuring all call, and the `TS2488` a missing one gives. The iterator
-  protocol: a `next()` that returns `{ value, done }`, the two shapes of
-  `IteratorResult`, and a hand-built iterator inside a class. Generators:
-  `function*` and `yield`, the pause that interleaves a generator's code with
-  the consumer's, and endless sequences that stay safe because they are lazy.
-  Delegating and returning: `yield*` splicing one iterable into another, and
-  a `return` value that rides out on the `done: true` result but hides from a
-  loop. Consuming: `for...of`, spread, destructuring and `Array.from`, and
-  the sharp difference from `for...in`. And typing: the three parameters of
-  `Generator<Y, R, N>`, the `next()` channel, and the errors a wrong `yield`
-  raises.
+  This module covers producing and consuming sequences. A value is iterable
+  when it has a `[Symbol.iterator]` method, the one method that `for...of`,
+  spread and destructuring all call, and a value without it is `TS2488`. An
+  iterator has a `next()` that returns `{ value, done }`, `IteratorResult`
+  has two shapes, and a class can build its own iterator by hand. A
+  `function*` with `yield` pauses between values, so its code takes turns
+  with the consumer's code, and an endless generator stays safe because it
+  is lazy. `yield*` splices one iterable into another, and a `return` value
+  comes out on the `done: true` result but never reaches a loop. `for...of`,
+  spread, destructuring and `Array.from` all consume iterables, and
+  `for...in` walks keys instead. Finally, `Generator<Y, R, N>` has three
+  type parameters, the `next()` channel carries values back in and a `yield`
+  of the wrong type is `TS2322`.
 
-  The questions check that you can predict a `next()` result, tell an
-  iterable from an iterator, trace a generator's pauses, and read a
-  `Generator<...>` type. The practical gives you a sandbox: build a `take`
-  generator, an infinite `naturals`, and an iterable `Stack`, and prove they
-  compose.
+  The questions ask you to predict a `next()` result, to tell an iterable
+  from an iterator and to trace where a generator pauses. They also ask you
+  to read a `Generator<...>` type. The practical gives you a sandbox: you
+  build a `take` generator, an infinite `naturals` and an iterable `Stack`,
+  and prove that they type-check under `strict` and work together.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -27,225 +27,226 @@ questions:
   - id: e-ig-iterable-method
     question: "What single thing makes a value usable in a `for...of` loop?"
     options:
-      - text: "A `[Symbol.iterator]()` method that returns an iterator"
+      - text: "A `[Symbol.iterator]()` method that returns an iterator, because that method is what the loop calls"
         correct: true
-      - "A `.length` property and numeric indexes"
-      - "Being an instance of `Array`"
-      - "A `.next()` method directly on the value"
-    explain: "Iterability is one method: `[Symbol.iterator]`, keyed by the built-in symbol, returning an iterator. `for...of`, spread and destructuring all call it. A `.length` and indexes make a value array-like, not iterable; a `.next()` makes it an iterator, which is what that method must *return*."
+      - "A `.length` property and numeric indexes, because the loop counts through them"
+      - "Being an instance of `Array`, because only arrays can be looped"
+      - "A `.next()` method directly on the value, because the loop calls `next()` on it"
+    explain: "Iterability is one method, `[Symbol.iterator]`, keyed by the built-in symbol and returning an iterator. `for...of`, spread and destructuring all call it. A `.length` and indexes make a value array-like, not iterable, and a `.next()` makes it an iterator, which is what that method must return."
   - id: e-ig-ts2488
     question: "`for (const v of { x: 1 })` fails to compile with which error?"
     options:
-      - text: "`TS2488`: the type must have a `[Symbol.iterator]()` method that returns an iterator"
+      - text: "`TS2488`, because the type must have a `[Symbol.iterator]()` method that returns an iterator"
         correct: true
-      - "`TS2322`: type mismatch"
-      - "`TS2345`: argument not assignable"
-      - "No error; plain objects are iterable"
-    explain: "A plain object has no `[Symbol.iterator]`, so it cannot appear after `of`. `TS2488` states exactly that requirement. Push past it with `as any` and the runtime throws `is not iterable`."
+      - "`TS2322`, because the loop variable has the wrong type"
+      - "`TS2345`, because the object is passed as a wrong argument"
+      - "No error, because plain objects are iterable"
+    explain: "A plain object has no `[Symbol.iterator]`, so it cannot appear after `of`, and `TS2488` states that requirement. Get past it with `as any`, and the runtime throws `is not iterable`."
   - id: e-ig-iterator-vs-iterable
     question: "What is the difference between an iterable and an iterator?"
     options:
-      - text: "An iterable has `[Symbol.iterator]()` that returns an iterator; the iterator is the object with `next()` that walks the sequence"
+      - text: "An iterable has a `[Symbol.iterator]()` method that returns an iterator, and the iterator is the object with `next()` that walks the sequence"
         correct: true
-      - "They are two names for the same object"
-      - "An iterator has `[Symbol.iterator]`; an iterable has `next()`"
-      - "An iterable is always an array; an iterator is always a generator"
-    explain: "The iterable is the collection. It knows how to hand out a walker. The iterator is that walker. It holds the position and exposes `next()`. `[Symbol.iterator]()` is the method that turns the first into the second."
+      - "There is none, because they are two names for the same object"
+      - "An iterator has `[Symbol.iterator]` and an iterable has `next()`, because the names describe the caller"
+      - "An iterable is always an array and an iterator is always a generator, because those are the built-in kinds"
+    explain: "The iterable is the collection, and it knows how to produce a walker. The iterator is that walker. It holds the position and has `next()`. `[Symbol.iterator]()` is the method that gets the second from the first."
   - id: e-ig-next-shape
     question: "While a sequence still has items, what does the iterator's `next()` return?"
     options:
-      - text: "`{ value: <item>, done: false }`"
+      - text: "`{ value: <item>, done: false }`, because the result wraps the item with a flag that says more may follow"
         correct: true
-      - "The bare item"
-      - "`{ value: <item>, done: true }`"
-      - "`undefined`"
-    explain: "`next()` returns an `IteratorResult`: `{ value, done: false }` while items remain, then `{ value: undefined, done: true }` once exhausted. The consumer reads `value` and stops at `done: true`."
+      - "The bare item, because the consumer needs only the value"
+      - "`{ value: <item>, done: true }`, because each item is done once it is returned"
+      - "`undefined`, because values arrive only at the end"
+    explain: "`next()` returns an `IteratorResult`. It is `{ value, done: false }` while items remain, and `{ value: undefined, done: true }` once the sequence is used up. The consumer reads `value` and stops at `done: true`."
   - id: e-ig-done-flag
     question: "A `for...of` loop over your custom iterator never ends. What is the most likely cause?"
     options:
-      - text: "`next()` never returns `done: true`"
+      - text: "`next()` never returns `done: true`, because the loop stops only when it sees that flag"
         correct: true
-      - "`next()` returns the value without an object wrapper"
-      - "The iterable is missing a constructor"
-      - "`for...of` cannot loop custom iterators"
-    explain: "`for...of` stops only when it sees `done: true`. An iterator whose `next()` always reports `done: false` describes an endless sequence, so the loop runs forever. The terminal case must return `{ done: true }`."
+      - "`next()` returns the value without an object around it, because the loop keeps waiting for a result object"
+      - "The iterable has no constructor, because the loop cannot start without one"
+      - "`for...of` cannot loop over custom iterators, because it supports only built-in ones"
+    explain: "`for...of` stops only when it sees `done: true`. An iterator whose `next()` always reports `done: false` describes an endless sequence, so the loop runs forever. The final case must return `{ done: true }`."
   - id: e-ig-fresh-iterator
-    question: "Why should `[Symbol.iterator]()` build and return a *fresh* iterator each time it is called?"
+    question: "Why should `[Symbol.iterator]()` build and return a new iterator each time it is called?"
     options:
-      - text: "An iterator holds one position; reusing the same one means a second `for...of` finds it already exhausted"
+      - text: "An iterator holds one position, so if the same one is reused, a second `for...of` finds it already used up"
         correct: true
-      - "Fresh iterators are faster"
-      - "The language throws if you return the same iterator twice"
-      - "It is not necessary; one iterator can be shared"
-    explain: "Each iterator carries its own place in the sequence. If the method hands back a single shared iterator, the first loop drains it and the second gets nothing. Building a new iterator per call makes each `for...of` independent."
+      - "New iterators are faster, because they skip the earlier values"
+      - "The language throws if you return the same iterator twice, because it tracks iterators"
+      - "It is not necessary, because one iterator can be shared"
+    explain: "Each iterator carries its own place in the sequence. If the method returns one shared iterator, the first loop uses it up and the second gets nothing. Building a new iterator on each call makes each `for...of` independent."
   - id: e-ig-generator-call
     question: "What does calling a `function*` do?"
     options:
-      - text: "Returns a generator object and runs none of the body yet"
+      - text: "It returns a generator object and runs none of the body yet, because the body runs only as you pull values"
         correct: true
-      - "Runs the whole body and returns the last yielded value"
-      - "Returns an array of all yielded values"
-      - "Throws unless called with `new`"
-    explain: "Calling a generator function returns a paused generator object. The body advances only as you pull: each `next()` or `for...of` step runs to the next `yield`. That lazy execution is the defining difference from an ordinary function."
+      - "It runs the whole body and returns the last yielded value, because a call always runs the body"
+      - "It returns an array of all yielded values, because `yield` collects them"
+      - "It throws unless called with `new`, because a generator is a constructor"
+    explain: "Calling a generator function returns a paused generator object. The body moves on only as you pull, and each `next()` or `for...of` step runs it to the next `yield`. That lazy execution is what sets it apart from an ordinary function."
   - id: e-ig-yield-pause
     question: "What does `yield` do inside a generator?"
     options:
-      - text: "Produces one value to the consumer and pauses the function there, resuming on the next pull"
+      - text: "It gives one value to the consumer and pauses the function there, because the next pull resumes it"
         correct: true
-      - "Returns from the function permanently"
-      - "Collects all remaining values into an array"
-      - "Throws an exception the consumer catches"
-    explain: "`yield v` hands `v` out and suspends the generator at that point, keeping all local state. The next `next()` resumes execution on the following line. That pause-and-resume is how a generator's code interleaves with the consumer's."
+      - "It returns from the function for good, because it ends the call like `return`"
+      - "It collects all remaining values into an array, because it gathers the sequence"
+      - "It throws an exception for the consumer to catch, because that is how the value leaves"
+    explain: "`yield v` gives `v` to the consumer and suspends the generator at that point, keeping all local state. The next `next()` resumes it on the following line. That pause and resume is how a generator's code takes turns with the consumer's."
   - id: e-ig-lazy-infinite
     question: "Why is a generator with `while (true) { yield n; n++ }` safe to define?"
     options:
-      - text: "It is lazy: it produces one value per `next()` and pauses, so you take only as many as you want"
+      - text: "It is lazy, because it produces one value per `next()` and pauses, so you take only as many as you want"
         correct: true
-      - "The compiler caps it at 1000 values"
-      - "`yield` automatically stops after the array fills"
-      - "It is not safe; it always hangs"
-    explain: "A generator runs only when pulled. An endless `while (true)` yields one value per `next()` and freezes, costing nothing until asked. It hangs only if you consume all of it at once: spreading or a `break`-less loop."
+      - "The compiler caps it at 1000 values, because it detects `while (true)`"
+      - "`yield` stops after the array fills, because generators have a buffer"
+      - "It is not safe, because a `while (true)` loop always hangs"
+    explain: "A generator runs only when pulled. An endless `while (true)` yields one value per `next()` and pauses, so it costs nothing until asked. It hangs only if you consume all of it, by spreading it or by looping over it without a `break`."
   - id: e-ig-generator-is-iterable
-    question: "A generator object can be used with both `g.next()` and `for...of g`. Why?"
+    question: "A generator object works with both `g.next()` and `for...of`. Why?"
     options:
-      - text: "It is both an iterator (has `next()`) and iterable (its `[Symbol.iterator]` returns itself)"
+      - text: "It is both an iterator, because it has `next()`, and an iterable, because its `[Symbol.iterator]` returns itself"
         correct: true
-      - "`for...of` secretly converts it to an array first"
-      - "Only one of the two actually works"
-      - "It has a special `forEach` method"
-    explain: "A generator object implements the iterator protocol via `next()` and the iterable protocol via a `[Symbol.iterator]` that returns the generator itself. So every iterable consumer accepts it directly."
+      - "`for...of` converts it to an array first, because loops need arrays"
+      - "Only one of the two works, because a generator supports a single protocol"
+      - "It has a special `forEach` method, because `for...of` calls `forEach`"
+    explain: "A generator object follows the iterator protocol through `next()` and the iterable protocol through a `[Symbol.iterator]` that returns the generator itself. So every consumer of iterables accepts it directly."
   - id: e-ig-yield-star
     question: "With `xs` an array, how do `yield xs` and `yield* xs` differ?"
     options:
-      - text: "`yield xs` produces the array as one value; `yield* xs` produces each element in turn"
+      - text: "`yield xs` produces the array as one value, and `yield* xs` produces each element in turn, because the star delegates to the array's iterator"
         correct: true
-      - "They are identical"
-      - "`yield* xs` produces the array; `yield xs` produces each element"
-      - "`yield* xs` only works on generators"
+      - "They are the same, because the star is optional"
+      - "`yield* xs` produces the array and `yield xs` produces each element, because the star groups the values"
+      - "`yield* xs` fails on an array, because the star works only on generators"
     explain: "`yield xs` yields the single value `xs`. `yield* xs` delegates to the array's iterator and yields its elements one by one. `yield*` works on any iterable."
   - id: e-ig-yield-star-iterables
-    question: "Which can `yield*` delegate to?"
+    question: "Which values can `yield*` delegate to?"
     options:
-      - text: "Any iterable: a generator, an array, a string, a Map or Set"
+      - text: "Any iterable, such as a generator, an array, a string, a map or a set, because `yield*` uses the iterable protocol"
         correct: true
-      - "Only another generator"
-      - "Only arrays"
-      - "Only values with a `.next()` method"
-    explain: "`yield*` takes any iterable and splices in its values. Generators, arrays, strings, Maps and Sets all satisfy the iterable protocol, so all work. A non-iterable like a number throws."
+      - "Only another generator, because delegation passes control between generators"
+      - "Only arrays, because `yield*` reads indexes"
+      - "Only values with a `.next()` method, because `yield*` calls `next()` directly on its operand"
+    explain: "`yield*` takes any iterable and splices in its values. Generators, arrays, strings, maps and sets all satisfy the iterable protocol, so all of them work. A value that is not iterable, such as a number, is `TS2488` at compile time and throws at runtime."
   - id: e-ig-return-not-in-loop
     question: "A generator ends with `return 42`. Is `42` included in `[...gen()]`?"
     options:
-      - text: "No: spread and `for...of` stop at `done: true` and never take the return value"
+      - text: "No, because spread and `for...of` stop at `done: true` and never take the return value"
         correct: true
-      - "Yes, as the last element"
-      - "Yes, but only with `for...of`"
-      - "It throws: a generator cannot both yield and return"
-    explain: "The return value is the `value` of the `done: true` result. `for...of` and spread end the moment `done` is `true`, so they never collect it. You read a return via manual `next()` or by capturing a `yield*`."
+      - "Yes, because the return value is the last element"
+      - "Only with `for...of`, because spread skips the final result"
+      - "Neither, because the call throws when a generator both yields and returns"
+    explain: "The return value is the `value` of the `done: true` result. `for...of` and spread end as soon as `done` is `true`, so they never collect it. You read a return value with your own `next()` calls or by capturing a `yield*`."
   - id: e-ig-return-capture
-    question: "How do you read the value a delegated generator `return`s?"
+    question: "How do you read the value that a delegated generator returns?"
     options:
-      - text: "Capture the `yield*` expression: `const r = yield* inner()`"
+      - text: "Capture the `yield*` expression, as in `const r = yield* inner()`, because it evaluates to the return value"
         correct: true
-      - "It appears as the last yielded value automatically"
-      - "Read `inner.return`"
-      - "A generator's return cannot be read"
-    explain: "`yield*` passes the delegate's yielded values through and evaluates to its return value. Assigning `const r = yield* inner()` captures that return, a private channel between the inner generator and the delegating one."
+      - "Do nothing, because it appears as the last yielded value"
+      - "Read `inner.return`, because the return value is stored on the function"
+      - "You cannot, because a generator's return value is thrown away"
+    explain: "`yield*` passes the delegate's yielded values through and evaluates to its return value. Writing `const r = yield* inner()` captures that value, a private channel between the inner generator and the one that delegates to it."
   - id: e-ig-forin-forof
     question: "What does `for (const x in ['a', 'b'])` bind `x` to?"
     options:
-      - text: '`"0"` then `"1"`: the array''s index keys, as strings'
+      - text: '`"0"` and then `"1"`, because `for...in` walks the index keys of the array as strings'
         correct: true
-      - '`"a"` then `"b"`: the values'
-      - "`0` then `1`: the indexes as numbers"
-      - "It throws"
-    explain: "`for...in` enumerates an object's keys; an array's keys are its indexes, yielded as strings. For the values `\"a\"`, `\"b\"`, use `for...of`. Confusing the two is a classic array bug."
+      - '`"a"` and then `"b"`, because `for...in` walks the values'
+      - "`0` and then `1`, because array indexes are numbers"
+      - "Nothing, because `for...in` throws on an array"
+    explain: "`for...in` lists the keys of an object, and the keys of an array are its indexes as strings. For the values `\"a\"` and `\"b\"`, use `for...of`. Mixing the two up is a common bug with arrays."
   - id: e-ig-spread-call
-    question: "`Math.max(...mySet)` where `mySet` is a `Set<number>`. Why does it work?"
+    question: "`Math.max(...mySet)`, where `mySet` is a `Set<number>`. Why does it work?"
     options:
-      - text: "Spread drives the Set's iterator and passes its values as separate arguments"
+      - text: "Spread drives the iterator of the `Set` and passes its values as separate arguments"
         correct: true
-      - "`Math.max` has built-in Set support"
-      - "A Set is an array"
-      - "It does not work"
-    explain: "Spread in a call works on any iterable, passing its values as individual arguments. `Math.max` receives the numbers and compares them. Nothing about this is array-specific."
+      - "`Math.max` has built-in support for sets, because sets often hold numbers"
+      - "A `Set` is an array underneath, because it stores its values in order"
+      - "It does not work, because `Math.max` needs an array"
+    explain: "Spread in a call works on any iterable and passes its values as separate arguments. `Math.max` receives the numbers and compares them. Nothing about this needs an array."
   - id: e-ig-destructure-iterable
-    question: "`const [a, b] = gen()` where `gen` is a generator yielding three values. What happens?"
+    question: "`const [a, b] = gen()`, where `gen` is a generator that yields three values. What happens?"
     options:
-      - text: "It drives the iterator twice: `a` is the first value, `b` the second; the third is never pulled"
+      - text: "It drives the iterator twice, so `a` is the first value, `b` is the second and the third is never pulled"
         correct: true
-      - "It throws because a generator is not an array"
-      - "`a` and `b` both get the whole generator"
-      - "It collects all three into `a`"
-    explain: "Array destructuring is an iterable consumer. It calls the iterator and takes values positionally, pulling exactly as many as there are names (plus a rest element if present). A generator is iterable, so it works directly."
+      - "It throws, because a generator is not an array"
+      - "`a` and `b` both get the whole generator, because destructuring copies the object"
+      - "`a` gets all three values, because the first name collects the sequence"
+    explain: "Array destructuring is a consumer of iterables. It calls the iterator and takes values by position, pulling as many as there are names, plus the rest for a rest element. A generator is iterable, so it works directly."
   - id: e-ig-array-from-map
     question: "What does `Array.from(new Set([1, 2, 2]), (n) => n * 10)` produce?"
     options:
-      - text: "`[ 10, 20 ]`: dedupes via the Set, then maps each value as it collects"
+      - text: "`[ 10, 20 ]`, because the `Set` drops the duplicate and the map function runs on each value as it is collected"
         correct: true
-      - "`[ 1, 2 ]`: the map function is ignored"
-      - "`[ 10, 20, 20 ]`: the duplicate is kept"
-      - "`[ [1, 10], [2, 20] ]`"
-    explain: "`new Set([1, 2, 2])` drops the duplicate, leaving `1, 2`. `Array.from` collects them and applies the map function in the same pass, giving `[ 10, 20 ]`, no separate `.map` needed."
+      - "`[ 1, 2 ]`, because `Array.from` ignores the map function for a set"
+      - "`[ 10, 20, 20 ]`, because `Array.from` keeps the duplicate"
+      - "`[ [1, 10], [2, 20] ]`, because the map function pairs each value with its result"
+    explain: "`new Set([1, 2, 2])` drops the duplicate, leaving `1` and `2`. `Array.from` collects them and applies the map function in the same pass, giving `[ 10, 20 ]` with no separate `.map`."
   - id: e-ig-generator-type-params
     question: "In `Generator<Y, R, N>`, what does `N` represent?"
     options:
-      - text: "The type of the value passed to `next(x)`, which becomes the result of the `yield` expression"
+      - text: "The type of the value passed to `next(x)`, because that value becomes the result of the `yield` expression"
         correct: true
-      - "The number of values yielded"
-      - "The type of the next generator in a `yield*` chain"
-      - "Whether the generator is nullable"
-    explain: "`N` types the two-way channel: `const x = yield v` makes `x` whatever the consumer passed to `next(x)`. It defaults to `unknown` when the body never reads a `yield` result."
+      - "The number of values yielded, because `N` stands for a count"
+      - "The type of the next generator in a `yield*` chain, because `N` stands for next generator"
+      - "Whether the generator can be `null`, because `N` stands for nullable"
+    explain: "`N` types the channel back into the generator. `const x = yield v` makes `x` whatever the consumer passed to `next(x)`. The compiler infers `unknown` for it when the body never reads the result of a `yield`."
   - id: e-ig-infer-literal-union
-    question: "An unannotated generator's body is `yield 1; yield 2`. What yield type does the compiler infer?"
+    question: "The body of an unannotated generator is `yield 1; yield 2`. What yield type does the compiler infer?"
     options:
-      - text: "`1 | 2`: a union of the literal types yielded"
+      - text: "`1 | 2`, because the compiler builds a union of the literal types yielded"
         correct: true
-      - "`number`"
-      - "`unknown`"
-      - "`[1, 2]`"
-    explain: "The compiler infers the yield type from exactly what leaves the generator, as a union of literal types: `1 | 2`. The full inferred type is `Generator<1 | 2, void, unknown>`. It widens to `number` only if the yielded expressions are themselves typed `number`."
+      - "`number`, because numeric literals always widen to `number`"
+      - "`unknown`, because nothing annotates the generator"
+      - "`[1, 2]`, because the values come out in order"
+    explain: "The compiler infers the yield type from what leaves the generator, as a union of literal types, `1 | 2`. The full inferred type is `Generator<1 | 2, void, unknown>`. A `yield n` with `n: number` gives `number` instead."
   - id: e-ig-yield-type-error
-    question: "In a `function* nums(): Generator<number, void, unknown>`, the line `yield \"nope\"` gives which error?"
+    question: "In a `function* nums(): Generator<number, void, unknown>`, which error does the line `yield \"nope\"` give?"
     options:
-      - text: "`TS2322`: `string` is not assignable to `number`"
+      - text: "`TS2322`, because `string` is not assignable to `number`"
         correct: true
-      - "`TS2488`"
-      - "`TS2345`"
-      - "No error; `yield` accepts anything"
-    explain: "Annotating the yield type `number` makes the compiler check every `yield` against it. A yielded string is `TS2322`, the same assignability error seen for variables and returns, now guarding the yield channel."
+      - "`TS2488`, because a string has no iterator"
+      - "`TS2345`, because the string is a wrong argument"
+      - "No error, because `yield` accepts anything"
+    explain: "Annotating the yield type as `number` makes the compiler check every `yield` against it. A yielded string is `TS2322`, the same assignability error seen for variables and return values, now applied to each `yield`."
   - id: e-ig-param-property-node
-    question: "Why does a class that uses a `[Symbol.iterator]` run fine under `node file.ts`, but one with `constructor(private from: number)` does not?"
+    question: "Why does a class with a `[Symbol.iterator]` method run under `node file.ts`, while one with `constructor(private from: number)` does not?"
     options:
-      - text: "`[Symbol.iterator]` is ordinary erasable code; a parameter property is non-erasable, and `node`'s strip-only mode cannot synthesize the field and assignment"
+      - text: "A `[Symbol.iterator]` method is plain JavaScript, while a parameter property generates code that `node` cannot produce by removing types"
         correct: true
-      - "`node` cannot run any class"
-      - "`[Symbol.iterator]` is a type annotation"
-      - "Parameter properties are a newer syntax `node` has not implemented"
-    explain: "Node runs TypeScript by stripping types, not transforming. A `[Symbol.iterator]` method survives stripping untouched. A parameter property expands into a field declaration plus `this.from = from`, which stripping cannot produce, so `node` throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Use an explicit field, or run with `tsx`."
+      - "`node` cannot run any class, because classes need a compiler"
+      - "`[Symbol.iterator]` is a type annotation, because `node` removes it"
+      - "Parameter properties are newer syntax, because `node` has not implemented them yet"
+    explain: "Node runs TypeScript by removing types, not by transforming code. A `[Symbol.iterator]` method survives that untouched. A parameter property stands for a field declaration plus `this.from = from`, which removing types cannot produce, so `node` stops with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Use an explicit field, or run the file with `tsx`."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will assemble a small iteration toolkit that uses
-    the whole module at once: an infinite generator, a generator that takes a
-    bounded prefix of any iterable, and a class made iterable with a generator
-    method. The grader checks that it type-checks under strict and prints the
-    expected lines.
+    file from nothing. You write a small toolkit that uses the whole module
+    at once, with an infinite generator, a generator that takes the first
+    values of any iterable and a class made iterable with a generator
+    method. The program must type-check under `strict`, and the grader
+    checks the three definitions and the two printed lines.
   tasks:
     - id: p-ig-toolkit
       title: An iteration toolkit
       goal: |
-        Work in `~/lab/exam-iterators`. Write `toolkit.ts` with:
+        Work in `~/lab/exam-iterators`. Write `toolkit.ts` with four parts:
 
-        - an infinite generator `function* naturals(): Generator<number>` that
-          yields `1, 2, 3, ...` forever,
-        - a generic generator `function* take<T>(it: Iterable<T>, n: number): Generator<T>`
-          that yields the first `n` values of any iterable, then stops,
-        - a class `Stack<T>` with a private `items: T[]`, a `push(item: T): void`
-          method, and a generator method `*[Symbol.iterator](): Generator<T>`
-          that yields the items in last-in-first-out order.
-
-        Then print the first five naturals via `take`, and the contents of a
-        stack after pushing `"a"`, `"b"`, `"c"`:
+        - An infinite generator `function* naturals(): Generator<number>` that
+          yields `1`, `2`, `3` and so on, forever.
+        - A generic generator
+          `function* take<T>(it: Iterable<T>, n: number): Generator<T>` that
+          yields the first `n` values of any iterable and then stops.
+        - A class `Stack<T>` with a private `items: T[]`, a method
+          `push(item: T): void` and a generator method
+          `*[Symbol.iterator](): Generator<T>` that yields the items in last
+          in, first out order.
+        - Code that prints the first five naturals through `take`, and the
+          contents of a stack after pushing `"a"`, `"b"` and `"c"`:
 
         ```
         console.log([...take(naturals(), 5)])
@@ -254,8 +255,9 @@ practical:
         console.log([...s])
         ```
 
-        The file must type-check under `--strict`, and the output must be
-        exactly:
+        `toolkit.ts` must type-check under `strict`. The checks look for
+        `function* naturals`, `function* take` and `[Symbol.iterator]`, and
+        the output of `node toolkit.ts` must be exactly:
 
         ```
         [ 1, 2, 3, 4, 5 ]
@@ -265,20 +267,20 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-iterators
       hints:
-        - '`take` loops the iterable with `for...of` and `return`s once it has yielded `n` values.'
-        - 'Make `Stack` iterable with a generator method: `*[Symbol.iterator]() { ... }` yielding from the end of the array backwards.'
-        - 'Never spread `naturals()` directly: `take` is what bounds it.'
+        - '`take` loops over the iterable with `for...of` and returns once it has yielded `n` values.'
+        - 'Make `Stack` iterable with a generator method, `*[Symbol.iterator]() { ... }`, that yields from the end of the array backward.'
+        - 'Never spread `naturals()` directly. `take` is what limits it.'
       checks:
-        - name: It type-checks cleanly under strict
+        - name: It type-checks under strict
           run: cd /home/learner/lab/exam-iterators && tsc --noEmit --strict toolkit.ts && echo clean
           expect: clean
         - name: It defines an infinite generator and a generic take
           run: cd /home/learner/lab/exam-iterators && grep -qE 'function\* naturals' toolkit.ts && grep -qE 'function\* take' toolkit.ts && echo ok
           expect: ok
-        - name: The Stack is iterable via a Symbol.iterator method
+        - name: The Stack is iterable through a Symbol.iterator method
           run: cd /home/learner/lab/exam-iterators && grep -qE '\[Symbol.iterator\]' toolkit.ts && echo ok
           expect: ok
-        - name: Running it prints the first five naturals and the LIFO stack
+        - name: Running it prints the first five naturals and the stack in last in, first out order
           run: cd /home/learner/lab/exam-iterators && node toolkit.ts
           expect: |
             [ 1, 2, 3, 4, 5 ]

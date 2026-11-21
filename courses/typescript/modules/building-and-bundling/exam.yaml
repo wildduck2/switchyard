@@ -1,25 +1,26 @@
 id: building-and-bundling-exam
 title: "Exam: [[building-and-bundling]]"
 intro: |
-  Six lessons about turning TypeScript source into something you can run and
-  ship. `tsc` as a build tool: one file per module, no bundling, and the
-  three switches (`--noEmit`, the emit-on-error default, `noEmitOnError`) that
-  decide whether it writes anything. Bundlers, which do what `tsc` will not:
-  follow the imports into one file, tree-shake the dead code, minify, and
-  which strip types without checking them, so `tsc --noEmit` still has a job.
-  Dual ESM and CommonJS from one source, built twice and routed by an
-  `exports` map, with the dual-package hazard as the reason to think twice.
-  Emitting types: declaration maps, `emitDeclarationOnly`, and the
-  `isolatedDeclarations` mode that forces explicit types on every export.
-  Source maps, in separate and inline forms, and the judgement of who should
-  be allowed to see one. And making builds fast: the `.tsbuildinfo` cache,
-  `tsc --build`, `skipLibCheck`, splitting the check from the emit, and the
-  native TypeScript 7 compiler underneath it all.
+  Six lessons about turning TypeScript source into something that you can run
+  and ship. tsc as a build covers `tsc` as a build tool, with one file per
+  module and no bundling, and the three settings that decide whether it writes
+  anything, `--noEmit`, the default that emits on an error and
+  `noEmitOnError`. Bundlers covers what `tsc` does not do. A bundler follows
+  the imports into one file, tree-shakes the dead code and minifies, and
+  esbuild strips types without checking them, so `tsc --noEmit` still has a
+  job. Dual ESM and CJS covers building one source twice and routing callers
+  with an `exports` map, with the dual package hazard as the reason to think
+  twice. Emitting types covers declaration maps, `emitDeclarationOnly` and the
+  `isolatedDeclarations` mode that requires explicit types on exports. Source
+  maps covers the separate and inline forms, and who should be allowed to see
+  a map. Build performance covers the `.tsbuildinfo` cache, `tsc --build`,
+  `skipLibCheck`, splitting the check from the emit and the native TypeScript
+  7 compiler under all of it.
 
-  The questions check that you can predict what a build produces and choose the
-  right tool and flag for a goal. The practical gives you a sandbox: produce a
-  real build with declarations and a source map, and bundle an app into one
-  file.
+  The questions check that you can predict what a build produces and choose
+  the right tool and flag for a goal. The practical gives you a sandbox where
+  you produce a real build with declarations and a source map, and bundle an
+  app into one file.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -27,208 +28,229 @@ questions:
   - id: e-bb-no-bundle
     question: "You compile a project of several modules with `tsc`. What shape is the output?"
     options:
-      - text: "One output file per source file, with the imports between them left in place: `tsc` does not bundle"
+      - text: "One output file for each source file, with the imports between them left in place, because `tsc` does not bundle"
         correct: true
-      - "One bundled file with every module concatenated"
-      - "One minified file with imports inlined"
-      - "A single `.d.ts`, with the JavaScript bundled separately"
-    explain: "`tsc` emits one file per module and preserves the import/export statements. Combining modules into one file is bundling, which is a bundler's job, not the compiler's."
+      - "One bundled file with every module joined, because `tsc` follows the imports"
+      - "One minified file with the imports inlined, because `tsc` shrinks its output"
+      - "A single `.d.ts`, because `tsc` leaves the JavaScript to a bundler"
+    explain: "`tsc` emits one file for each module and keeps the `import` and `export` statements. Joining modules into one file is bundling, which is the job of a bundler, not of the compiler."
+
   - id: e-bb-noemit
     question: "What does `tsc --noEmit` do?"
     options:
-      - text: "Type-checks the project and writes no output files"
+      - text: "It type-checks the project and writes no output files, because `--noEmit` keeps only the check"
         correct: true
-      - "Emits JavaScript but skips type-checking"
-      - "Emits only declaration files"
-      - "Deletes any existing output"
-    explain: "`--noEmit` runs the full type-check and writes nothing. It is the CI type-check gate, separate from whatever produces the shippable code."
+      - "It emits JavaScript but skips the check, because `--noEmit` turns off type checking"
+      - "It emits only declaration files, because `--noEmit` skips the JavaScript"
+      - "It deletes the existing output, because `--noEmit` cleans the build"
+    explain: "`--noEmit` runs the full type check and writes nothing. It is the type check that CI runs, apart from whatever produces the code that ships."
+
   - id: e-bb-emit-on-error
-    question: "By default, `tsc` finds a type error and exits non-zero. What is in the output folder?"
+    question: "With the default settings, `tsc` finds a type error and exits with status 2. What is in the output folder?"
     options:
-      - text: "The emitted `.js`: the default emits even on a type error"
+      - text: "The emitted `.js`, because the default emits even on a type error"
         correct: true
-      - "Nothing; a type error always blocks emit"
-      - "Only a `.d.ts`, never the `.js`"
-      - "Nothing, because the non-zero exit deletes output"
-    explain: "By default `tsc` emits JavaScript even when type-checking fails. The error is reported and the exit code is non-zero, but the file is still written."
+      - "Nothing, because a type error always blocks the emit"
+      - "Only a `.d.ts`, because `tsc` skips the `.js` after an error"
+      - "Nothing, because a failing exit status deletes the output"
+    explain: "By default, `tsc` emits JavaScript even when the type check fails. It reports the error and exits with status 2, which means errors and files written, but it still writes the file."
+
   - id: e-bb-noemitonerror
-    question: "Which option makes a failed type-check stop `tsc` from writing any output?"
+    question: "Which option makes a failed type check stop `tsc` from writing any output?"
     options:
-      - text: "`noEmitOnError`"
+      - text: "`noEmitOnError`, because it holds the emit back only when the check fails"
         correct: true
-      - "`noEmit`"
-      - "`strict`"
-      - "`skipLibCheck`"
-    explain: "`noEmitOnError: true` holds the emit back when the check fails, so a broken build leaves no half-built JavaScript. `noEmit` writes nothing ever; this writes nothing only on an error."
+      - "`noEmit`, because it writes nothing only after an error"
+      - "`strict`, because it blocks the emit on any error"
+      - "`skipLibCheck`, because it skips the output of a failed check"
+    explain: "`noEmitOnError: true` holds the emit back when the check fails, so a broken build leaves no wrong JavaScript, and `tsc` exits with status 1. `noEmit` writes nothing ever, and `noEmitOnError` writes nothing only on an error."
+
   - id: e-bb-bundle-does
     question: "What does bundling do that compiling does not?"
     options:
-      - text: "Follows the imports and inlines every reachable module into one file"
+      - text: "It follows the imports and inlines every module that they reach into one file, because a bundler resolves imports at build time"
         correct: true
-      - "Type-checks the project more strictly"
-      - "Emits a `.d.ts` for each module"
-      - "Keeps every import so the runtime resolves them at load time"
+      - "It type-checks the project more strictly, because a bundler checks before it emits"
+      - "It emits a `.d.ts` for each module, because bundling produces declarations"
+      - "It keeps every import for the runtime, because a bundler resolves imports at load time"
     explain: "A bundler walks the import graph and combines modules into one file, resolving the imports at build time. The compiler keeps modules separate and leaves the imports for the runtime."
+
   - id: e-bb-esbuild-no-check
-    question: "esbuild bundles a file containing an obvious type error, with no warning. What follows?"
+    question: "esbuild bundles a file that contains an obvious type error, with no warning. What follows?"
     options:
-      - text: "esbuild only strips types; you still need `tsc --noEmit` to check them"
+      - text: "You still need `tsc --noEmit`, because esbuild only strips types and never checks them"
         correct: true
-      - "The type error was not real, since the bundle succeeded"
-      - "esbuild has a bug; bundlers normally type-check"
-      - "A bundler replaces the need for `tsc`"
-    explain: "esbuild deletes type annotations without checking them. A green bundle says nothing about type safety, so a separate `tsc --noEmit` pass still has to run."
+      - "The type error was not real, because the bundle succeeded"
+      - "esbuild has a bug, because bundlers normally type-check"
+      - "You no longer need `tsc`, because a bundler replaces it"
+    explain: "esbuild deletes type annotations without checking them. A bundle that builds says nothing about type safety, so a separate `tsc --noEmit` pass still has to run."
+
   - id: e-bb-tree-shake
-    question: "A module exports two functions; the entry point imports only one. What does a bundler do with the other?"
+    question: "A module exports two functions, and the entry point imports only one. What does a bundler do with the other?"
     options:
-      - text: "Drops it from the output: it is dead code, reached by no import"
+      - text: "It drops the function from the output, because no import reaches it, so it is dead code"
         correct: true
-      - "Includes it, since it is exported"
-      - "Moves it to a separate chunk"
-      - "Reports an error about the unused export"
-    explain: "Tree-shaking removes exports that nothing imports. Because the bundler sees the whole import graph, it keeps only what is reachable and leaves the rest out of the output."
+      - "It keeps the function, because it is exported"
+      - "It moves the function to a separate chunk, because unused code goes there"
+      - "It reports an error, because an unused export is a mistake"
+    explain: "Tree-shaking removes exports that nothing imports. The bundler sees the whole import graph, so it keeps only what the code reaches and leaves the rest out of the output."
+
   - id: e-bb-dont-bundle-lib
-    question: "Why is a library you publish to npm usually shipped unbundled?"
+    question: "Why is a library that you publish to npm usually shipped unbundled?"
     options:
-      - text: "The consumer's bundler tree-shakes best when it sees your separate modules; a pre-bundled library can make their app larger"
+      - text: "The bundler of the app that uses it tree-shakes best when it sees your separate modules, because a bundled library hides them and can make the app larger"
         correct: true
-      - "npm rejects bundled packages"
-      - "Bundled code cannot carry type declarations"
-      - "Libraries are not allowed to minify"
-    explain: "A consumer's bundler needs your module boundaries to tree-shake across them. Pre-bundling hides that structure and often bloats the final app. Bundle applications; ship libraries as per-module output."
+      - "npm rejects bundled packages, because the registry checks for them"
+      - "Bundled code cannot carry type declarations, because bundlers remove them"
+      - "Libraries may not be minified, because npm forbids it"
+    explain: "The bundler of an app needs your module boundaries to tree-shake across them. Bundling first hides that structure and often bloats the final app. Bundle applications, and ship libraries with one file per module."
+
   - id: e-bb-dual-module-option
     question: "To build the same source as both ESM and CommonJS, which compiler option differs between the two builds?"
     options:
-      - text: "`module`: `esnext` keeps import/export, `commonjs` rewrites to require/exports"
+      - text: "`module`, because `esnext` keeps `import` and `export`, and `commonjs` turns them into `require` and `exports`"
         correct: true
-      - "`target`"
-      - "`strict`"
-      - "`declaration`"
-    explain: "The emitted module format is set by `module`. Build once with `esnext` and once with `commonjs`, send each to its own `outDir`, and keep everything else the same."
+      - "`target`, because one build targets ES5"
+      - "`strict`, because CommonJS needs it off"
+      - "`declaration`, because only ESM can emit `.d.ts`"
+    explain: "`module` sets the emitted module format. Build once with `esnext` and once with `commonjs`, send each build to its own `outDir` and keep everything else the same."
+
   - id: e-bb-exports-conditions
-    question: "In a package's `exports` map, what decides whether a consumer gets the ESM file or the CommonJS file?"
+    question: "In the `exports` map of a package, what decides whether a caller gets the ESM file or the CommonJS file?"
     options:
-      - text: "The condition matched: `import` for an `import`, `require` for a `require`"
+      - text: "The condition that matches, because an `import` matches `import` and a `require` matches `require`"
         correct: true
-      - "The alphabetical order of the paths"
-      - "The file extension requested"
-      - "Whichever was built most recently"
-    explain: "`exports` conditions route by how the package is loaded. An `import` matches `import` and gets the ESM file; a `require` matches `require` and gets the CommonJS file; the compiler matches `types`."
+      - "The alphabetical order of the paths, because Node sorts the targets"
+      - "The file extension requested, because `.js` picks the ESM build"
+      - "The build that ran last, because Node prefers newer files"
+    explain: "`exports` conditions route by how the package is loaded. An `import` matches `import` and gets the ESM file, a `require` matches `require` and gets the CommonJS file, and the compiler matches `types`."
+
   - id: e-bb-folder-type
-    question: "Your CommonJS build is in `dist/cjs` but the root `package.json` has `\"type\": \"module\"`. What makes Node read those files as CommonJS?"
+    question: "Your CommonJS build is in `dist/cjs`, but the root `package.json` has `\"type\": \"module\"`. What makes Node read those files as CommonJS?"
     options:
-      - text: "A `package.json` in `dist/cjs` with `\"type\": \"commonjs\"`"
+      - text: "A `package.json` in `dist/cjs` with `\"type\": \"commonjs\"`, because Node reads the nearest `package.json`"
         correct: true
-      - "Renaming every file to `.cjs` by hand"
-      - "Nothing; Node reads them as CommonJS automatically"
-      - "Setting `module: commonjs` in the root tsconfig"
-    explain: "Node decides a `.js` file's format from the nearest `package.json` `type`. A `{ \"type\": \"commonjs\" }` inside `dist/cjs` overrides the root so those files load as CommonJS."
+      - "A `\"use strict\"` line at the top of each file, because it marks CommonJS"
+      - "Nothing, because Node detects CommonJS by itself"
+      - "`module: commonjs` in the root tsconfig, because Node reads the tsconfig"
+    explain: "Node decides the format of a `.js` file from the `type` field of the nearest `package.json`. A `{ \"type\": \"commonjs\" }` inside `dist/cjs` overrides the root, so those files load as CommonJS. `\"use strict\"` only turns on strict mode, and Node never reads the tsconfig."
+
   - id: e-bb-dual-hazard
-    question: "What is the dual-package hazard?"
+    question: "What is the dual package hazard?"
     options:
-      - text: "If one program loads both your ESM and CommonJS builds, it gets two copies of your module with two separate sets of state"
+      - text: "One program that loads both your ESM and CommonJS builds gets two copies of your module, because each format loads separately, with its own state"
         correct: true
-      - "A package that is too large to publish"
-      - "A type error that only appears in CommonJS"
-      - "A source map that leaks your code"
-    explain: "When both format builds load at once, module-level state exists twice and the copies disagree. It is the main reason to prefer ESM-only unless real CommonJS consumers force a dual build."
+      - "A package too large to publish, because it holds two builds"
+      - "A type error that appears only in CommonJS, because its types differ"
+      - "A source map that leaks your code, because two builds ship two maps"
+    explain: "When both builds load at once, state at module level exists twice, and the copies disagree. It is the main reason to prefer shipping ESM only, unless real CommonJS callers force you to build both."
+
   - id: e-bb-declarationmap
-    question: "What does `declarationMap: true` give a consumer of your package?"
+    question: "What does `declarationMap: true` give a project that installs your package?"
     options:
-      - text: "Go-to-definition that lands in your original `.ts` source rather than the `.d.ts`, if the source ships too"
+      - text: "Go to definition that lands in your original `.ts` source instead of the `.d.ts`, because the map links each declaration to its source, if the source ships too"
         correct: true
-      - "Smaller declaration files"
-      - "Runtime debugging of the JavaScript"
-      - "Automatic bundling of declarations"
-    explain: "A declaration map links each declaration back to its source, so an editor's go-to-definition reaches the real code. It needs the referenced source to be present in the package."
+      - "Smaller declaration files, because the map replaces part of the `.d.ts`"
+      - "Runtime debugging of the JavaScript, because the map covers the `.js`"
+      - "One bundled declaration file, because the map merges the `.d.ts` files"
+    explain: "A declaration map links each declaration back to its source, so go to definition in an editor reaches the real code. The source that it refers to must be in the package."
+
   - id: e-bb-emitdeconly
-    question: "A bundler is producing your JavaScript. How do you get `tsc` to emit only the declarations?"
+    question: "A bundler produces your JavaScript. How do you get `tsc` to emit only the declarations?"
     options:
-      - text: "`emitDeclarationOnly: true`, alongside `declaration`"
+      - text: "`emitDeclarationOnly: true` with `declaration`, because it skips the JavaScript and keeps the `.d.ts` output"
         correct: true
-      - "`noEmit: true`"
-      - "`skipLibCheck: true`"
-      - "`inlineSources: true`"
-    explain: "`emitDeclarationOnly` runs the declaration emit and skips the JavaScript. The bundler makes the runnable code; `tsc` makes the types to ship with it."
+      - "`noEmit: true`, because it skips the JavaScript"
+      - "`skipLibCheck: true`, because it skips the runtime output"
+      - "`inlineSources: true`, because it moves the JavaScript into the map"
+    explain: "`emitDeclarationOnly` runs the declaration output and skips the JavaScript. The bundler makes the code that runs, and `tsc` makes the types to ship with it. `noEmit` would write no declarations either."
+
   - id: e-bb-isolated
     question: "With `isolatedDeclarations` on, `tsc` rejects an exported function that has typed parameters but no return type. Why?"
     options:
-      - text: "A `.d.ts` must be producible from one file with no inference, so every export must state its types explicitly"
+      - text: "Exports must state their types, because a tool must be able to write the `.d.ts` from one file without inference"
         correct: true
-      - "The function body has a runtime bug"
-      - "Return types can never be inferred in TypeScript"
-      - "`isolatedDeclarations` turns off declaration emit"
-    explain: "Isolated declarations guarantee a declaration can be made from a single file without cross-file inference, which lets external tools emit declarations in parallel. An inferred return type breaks that, so it must be annotated."
+      - "The function body has a runtime bug, because the compiler found one"
+      - "TypeScript never infers return types, because every function needs one"
+      - "Declaration output is off, because `isolatedDeclarations` disables it"
+    explain: "Isolated declarations guarantee that a declaration can be written from a single file without inference, which lets other tools emit declarations in parallel. An inferred return type breaks that, so it must be annotated."
+
   - id: e-bb-bundle-dts
-    question: "`tsc` emits one `.d.ts` per module, but a published package often wants a single declaration file. What produces it?"
+    question: "`tsc` emits one `.d.ts` for each module, but a published package often wants a single declaration file. What produces it?"
     options:
-      - text: "A separate tool (API Extractor, `rollup-plugin-dts`, or tsup's `--dts`) that rolls the declarations into one"
+      - text: "A separate tool such as API Extractor, `rollup-plugin-dts` or the `--dts` flag of tsup, because `tsc` does not bundle declarations"
         correct: true
-      - "`tsc --bundleDeclarations`"
-      - "Setting `declaration: single` in tsconfig"
-      - "esbuild, with `--dts`"
-    explain: "Just as `tsc` does not bundle code, it does not bundle declarations. A dedicated tool flattens the per-file `.d.ts` output into the one file the `types` field points at."
+      - "`tsc --bundleDeclarations`, because `tsc` has a flag for it"
+      - "`declaration: single` in tsconfig, because the option takes a mode"
+      - "esbuild with `--dts`, because esbuild writes declarations"
+    explain: "`tsc` does not bundle code, and it does not bundle declarations either. A dedicated tool flattens the `.d.ts` output of each file into the one file that the `types` field points at. esbuild has no `--dts` flag, because it makes no declarations."
+
   - id: e-bb-sourcemap-links
     question: "A stack trace from minified, bundled output points at `bundle.js:1:4021`. What makes it name your `.ts` line instead?"
     options:
-      - text: "A source map, which links each output position back to the source position it came from"
+      - text: "A source map, because it links each output position back to the source position that it came from"
         correct: true
-      - "A declaration map (`.d.ts.map`)"
-      - "The `.d.ts` file"
-      - "Running `tsc --noEmit` before shipping"
-    explain: "A source map links compiled positions to source positions, so a debugger or stack trace can name the original line. A declaration map does the analogous thing for types and editor navigation, not runtime traces."
+      - "A declaration map, because it links the `.d.ts` to the source"
+      - "The `.d.ts` file, because it holds the signatures"
+      - "Running `tsc --noEmit` before shipping, because it checks the source"
+    explain: "A source map links compiled positions to source positions, so a debugger or stack trace can name the original line. A declaration map does the same for types and navigation in an editor, not for runtime traces."
+
   - id: e-bb-inline-prod
     question: "Why is `inlineSourceMap` with `inlineSources` wrong for production?"
     options:
-      - text: "It bakes the map and the full source into the shipped JavaScript, bloating it and exposing your code"
+      - text: "It puts the map and the full source into the JavaScript that ships, because both travel inside the `.js`, which bloats it and exposes your code"
         correct: true
-      - "It produces no usable map"
-      - "It only works with CommonJS"
-      - "It disables tree-shaking"
-    explain: "Inline maps carry the map (and with `inlineSources`, your source) inside the deployed `.js`. That bloats every file users download and ships your source. Inline maps are for development."
+      - "It produces no usable map, because inline maps are not read"
+      - "It works only with CommonJS, because ESM rejects data URIs"
+      - "It turns off tree-shaking, because the bundler keeps all code"
+    explain: "Inline maps carry the map inside the deployed `.js`, and with `inlineSources`, your source too. That bloats every file that users download and ships your source. Inline maps are for development."
+
   - id: e-bb-maps-responsibly
     question: "What is the responsible way to handle source maps for a public web app?"
     options:
-      - text: "Generate separate `.map` files and upload them to your error tracker, rather than serving them openly"
+      - text: "Generate separate `.map` files and upload them to your error tracker instead of serving them openly, because you need them but the public does not"
         correct: true
-      - "Never generate maps at all"
-      - "Always inline the maps and source into the bundle"
-      - "Serve the maps publicly so anyone can debug your site"
-    explain: "You want maps for your own debugging but not for public disclosure of your source. A separate `.map` can be uploaded to an error tracker or gated, where an inline one cannot be withheld."
+      - "Never generate maps, because any map leaks the source"
+      - "Inline the maps and source into the bundle, because one file is simpler"
+      - "Serve the maps publicly, because anyone may debug your site"
+    explain: "You want maps for your own debugging, but not to disclose your source to the public. A separate `.map` can be uploaded to an error tracker or put behind access control, and an inline one cannot be held back."
+
   - id: e-bb-tsbuildinfo
     question: "What is the `.tsbuildinfo` file?"
     options:
-      - text: "The incremental cache of what the last build checked, so a rebuild can skip unchanged files"
+      - text: "The incremental cache of what the last build checked, because a rebuild uses it to skip unchanged files"
         correct: true
-      - "The bundled output of the build"
-      - "A lockfile pinning dependency versions"
-      - "The project's stored type errors for the editor"
-    explain: "`incremental` and `tsc --build` write and read `.tsbuildinfo` to know what changed since last time, re-checking only what they must. Deleting it forces a cold full build."
+      - "The bundled output, because `tsc` writes the build into it"
+      - "A lockfile, because it pins dependency versions"
+      - "The stored type errors, because the editor reads them from it"
+    explain: "`incremental` and `tsc --build` write and read `.tsbuildinfo` to know what changed since last time, and they check again only what they must. Deleting it forces a cold full build."
+
   - id: e-bb-skiplibcheck
     question: "What does `skipLibCheck` do, and why do most projects use it?"
     options:
-      - text: "It skips type-checking dependency `.d.ts` files, which is a large build saving and sidesteps errors you cannot fix"
+      - text: "It skips type-checking every `.d.ts` file, because that saves a lot of build time and sidesteps errors in dependencies that you cannot fix"
         correct: true
-      - "It skips type-checking your own source"
-      - "It removes `.d.ts` files from the output"
-      - "It disables the standard library types"
-    explain: "By default `tsc` checks every dependency's declarations on each build. `skipLibCheck` tells it to trust them and check only your source. Faster, and it avoids errors inside a dependency's `.d.ts`. The small risk is a cross-dependency mismatch going unreported."
+      - "It skips type-checking your own source, because the source was checked before"
+      - "It removes `.d.ts` files from the output, because they are libraries"
+      - "It turns off the standard library types, because they are slow"
+    explain: "By default, `tsc` checks the declarations of every dependency on each build. `skipLibCheck` tells it to trust every declaration file and check only the `.ts` source. It is faster, and it avoids errors inside the `.d.ts` of a dependency. The small risk is that a mismatch between two dependencies goes unreported."
+
   - id: e-bb-native
-    question: "What is the single biggest build-performance change in TypeScript 7, needing no configuration?"
+    question: "What is the biggest change to build performance in TypeScript 7 that needs no configuration?"
     options:
-      - text: "`tsc` is now a native compiler, several times faster at the same work"
+      - text: "`tsc` is now a native compiler, because the TypeScript team ported it to Go, which makes the same work several times faster"
         correct: true
-      - "Bundling is built into `tsc`"
-      - "Type-checking is disabled by default"
-      - "`.tsbuildinfo` was removed"
-    explain: "TypeScript 7's `tsc` is a ground-up native port that type-checks and emits several times faster than the old JavaScript-based compiler, with the same command and config."
+      - "Bundling is built into `tsc`, because the compiler now joins modules"
+      - "Type checking is off by default, because it was the slow part"
+      - "`.tsbuildinfo` was removed, because the cache is no longer needed"
+    explain: "The `tsc` of TypeScript 7 is a native port of the compiler to Go. It type-checks and emits several times faster than the old compiler written in JavaScript, with the same command and config."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds from
-    nothing. You will produce a real build (compiled JavaScript with its
-    declarations and a source map) and then bundle an application into a
-    single file. The grader checks the files each build leaves behind and the
-    output when they run.
+    nothing. You will produce a real build, compiled JavaScript with its
+    declarations and a source map, and then bundle an application into a
+    single file. The grader checks the files that each build leaves behind and
+    the output when they run.
   tasks:
     - id: p-bb-shippable-build
       title: A shippable build with types and a map
@@ -236,12 +258,12 @@ practical:
         Work in `~/lab/exam-building-and-bundling/pkg`. Put
         `export function kebab(s: string): string` in `src/index.ts`. It
         lowercases the string and replaces runs of whitespace with a single
-        `-`. Write a `tsconfig.json` with `rootDir` `src`, `outDir` `dist`, and
-        `declaration`, `declarationMap`, and `sourceMap` all on. Build with
-        `tsc -p .`.
+        `-`. Write a `tsconfig.json` with `rootDir` set to `src`, `outDir` set
+        to `dist`, and `declaration`, `declarationMap` and `sourceMap` all on.
+        Build with `tsc -p .`.
 
-        After the build, `dist` must contain the runtime file, the
-        declaration, the declaration map, and the source map, four files:
+        After the build, `ls dist` lists four files, the runtime file, the
+        declaration, the declaration map and the source map:
 
         ```
         index.d.ts
@@ -249,13 +271,22 @@ practical:
         index.js
         index.js.map
         ```
+
+        One check builds and tests that `dist/index.js` and `dist/index.d.ts`
+        exist, and prints `ok`. Another tests that both maps exist and prints
+        `maps`. The last looks for `sourceMappingURL=index.js.map` in
+        `dist/index.js`, and must print exactly:
+
+        ```
+        mapped
+        ```
       folder: /home/learner/lab/exam-building-and-bundling/pkg
       setup: |
         mkdir -p /home/learner/lab/exam-building-and-bundling/pkg/src
       hints:
-        - 'Turn on `declaration`, `declarationMap`, and `sourceMap` together in `compilerOptions`.'
+        - 'Turn on `declaration`, `declarationMap` and `sourceMap` together in `compilerOptions`.'
         - 'Build the project with `tsc -p .`.'
-        - 'List `dist` and confirm all four files are there.'
+        - 'List `dist` and confirm that all four files are there.'
       checks:
         - name: The runtime file and declaration are emitted
           run: cd /home/learner/lab/exam-building-and-bundling/pkg && tsc -p . && test -f dist/index.js && test -f dist/index.d.ts && echo ok
@@ -294,13 +325,14 @@ practical:
       title: Bundle an app into one file
       goal: |
         Work in `~/lab/exam-building-and-bundling/app`. Put a helper in
-        `src/greet.ts` that exports `greet(who: string): string` returning
-        `"Hi, " + who`, and an entry `src/index.ts` that imports it and logs
-        `greet("exam")`. Install esbuild and bundle `src/index.ts` into
-        `dist/app.js` with `--bundle --format=esm`.
+        `src/greet.ts` that exports `greet(who: string): string`, which
+        returns `"Hi, " + who`, and an entry `src/index.ts` that imports it
+        and logs `greet("exam")`. The setup installs esbuild, so bundle
+        `src/index.ts` into `dist/app.js` with `--bundle --format=esm`.
 
-        The bundle must be one self-contained file (the helper inlined, no
-        live import left) that runs and prints:
+        One check tests that `dist/app.js` exists with no import from
+        `./greet` left in it, and prints `inlined`. Another runs
+        `node dist/app.js`, which must print exactly:
 
         ```
         Hi, exam
@@ -310,7 +342,7 @@ practical:
         mkdir -p /home/learner/lab/exam-building-and-bundling/app/src
         npm install -g esbuild@0.28.2 >/dev/null 2>&1
       hints:
-        - 'Install the bundler with `npm install -g esbuild@0.28.2`.'
+        - 'The setup installs esbuild 0.28.2. If `esbuild --version` fails, install it with `npm install -g esbuild@0.28.2`.'
         - 'Bundle with `esbuild src/index.ts --bundle --format=esm --outfile=dist/app.js`.'
         - 'Run the single file with `node dist/app.js`.'
       checks:

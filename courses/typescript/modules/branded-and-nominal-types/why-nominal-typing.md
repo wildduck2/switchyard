@@ -1,14 +1,14 @@
 ---
 id: why-nominal-typing
 title: "Why nominal typing"
-summary: "Structural typing treats two types with the same shape as the same type, which is usually what you want, but when two values are both `string` or both `number` and yet must never be mixed, like a user id and an order id, the compiler sees no difference and waves the swap through. This lesson shows the bug that compiles clean because a type alias is only a label on a shared shape, demonstrates the same trap with numeric units, and names what a nominal type system would do instead, the gap the rest of this module fills by hand."
+summary: "Structural typing treats two types with the same members as the same type, and most of the time that is what you want. Two values can share a primitive type and still mean different things, such as a user id and an order id, which are both `string`. The compiler sees no difference between them and accepts a swap. This lesson shows a bug that type-checks because a type alias is only a second name for a type. It shows the same mix-up with numeric units and describes what a nominal type system would do instead, which the rest of this module builds by hand."
 minutes: 22
 objectives:
-  - "Explain that a type alias is a label on a shape, not a distinct type"
-  - "See two differently-named aliases of `string` accept each other with no error"
-  - "Recognize the same mix-up risk across numeric units like meters and seconds"
+  - "Explain that a type alias is a second name for a type, not a new type"
+  - "See two aliases of `string` accept each other's values with no error"
+  - "See the same mix-up with numeric units such as meters and seconds"
   - "State what nominal typing would catch that structural typing does not"
-  - "Name the three places a mis-typed primitive tends to slip through"
+  - "Explain why `strict` does not catch a swap between two aliases"
 sources:
   - title: "TypeScript Handbook: Type Compatibility"
     url: https://www.typescriptlang.org/docs/handbook/type-compatibility.html
@@ -18,28 +18,28 @@ resources:
   - title: "TypeScript Handbook: Everyday Types (type aliases)"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-aliases
     kind: docs
-    note: "The reference for what a type alias is: a new name for a type, not a new type. This lesson's whole problem follows from that one fact, so read the alias section if the distinction feels slippery."
+    note: "The handbook section on type aliases. It says that an alias is only a name for a type and cannot create a distinct version of it, which is the fact that this whole lesson rests on."
   - title: "Wikipedia: Nominal type system"
     url: https://en.wikipedia.org/wiki/Nominal_type_system
     kind: reference
-    note: "Background on the nominal-versus-structural distinction across languages. TypeScript is structural; Java, C# and Rust are nominal for their named types. The contrast is what the rest of this module works around."
+    note: "Background on nominal and structural typing across languages. TypeScript is structural, and Java and C# are nominal, as is Rust for its structs and enums. The rest of this module works around that difference."
 ---
 
 ## A type alias is a label, not a new type
 
-You have seen `type` used to name a shape:
+You have seen `type` give a name to a type:
 
-```console
+```ts
 type UserId = string
 ```
 
-It is tempting to read that as "`UserId` is a new, distinct kind of string." It is not. A type alias creates a **name for an existing type**, and the name and the type are interchangeable everywhere. `UserId` *is* `string`: the alias is a label you can hang on the same shape for readability, nothing more. TypeScript's assignability is **structural**: two types are compatible when their shapes match, and the declared names play no part in the decision. So two aliases of `string` are, to the compiler, the same type.
+It is easy to read that line as "`UserId` is a new kind of string", but it is not. A *type alias* is a second name for an existing type, and the name and the type are interchangeable everywhere. `UserId` is `string`, and the alias only makes the code easier to read. TypeScript's assignability is structural. Two types are compatible when their members match, and the names that they were declared with play no part. To the compiler, two aliases of `string` are the same type.
 
-That is usually exactly what you want. But it means the compiler cannot tell a `UserId` from any other string, including strings that represent completely different things and must never be confused.
+Most of the time that is what you want. It also means that the compiler cannot tell a `UserId` from any other string, including strings that mean something else and must never be mixed up with it.
 
-## The bug that compiles clean
+## A wrong id that type-checks
 
-Here are two ids. Both are strings; both get their own alias to document intent. One function wants a user id. Watch what happens when an order id is handed to it instead:
+The file below has two ids. Both are strings, and each one gets its own alias that says what it holds. The function `lookupUser` takes a user id, and the last line passes it an order id instead:
 
 ```console runnable
 $ mkdir -p ~/lab/branded-and-nominal-types/why
@@ -64,30 +64,30 @@ $ echo "exit $?"
 exit 0
 ```
 
-`tsc` is silent and exits `0`. The call `lookupUser(order)` (passing an `OrderId` where a `UserId` is required) type-checks without a murmur, because `UserId` and `OrderId` are both just `string`, and a `string` is assignable to a `string`. The aliases documented intent to the *reader* but gave the *compiler* nothing to enforce. Run it and the wrong data flows straight through:
+`tsc` prints nothing, and `echo` shows its exit status, `0`. The call `lookupUser(order)` passes an `OrderId` where a `UserId` is required, and it type-checks, because `UserId` and `OrderId` are both `string`, and a `string` is assignable to a `string`. The aliases tell a reader what each value holds, but they give the compiler nothing to check. Run the file, and the order id goes through:
 
 ```console runnable
 $ node mixup.ts
 user record for order-991
 ```
 
-The program cheerfully looks up a "user" by an order id. In a real system that is a wrong database query, a leaked record, or a crash three layers down, and nothing warned you. This is the gap: structural typing cannot distinguish values that share a representation but not a meaning.
+The program looks up a user by an order id. In a real system, that could be a query for the wrong record, a record shown to the wrong person or a crash far from the call, and nothing warned you. This is the gap that the module is about. Structural typing cannot tell apart two values that are stored the same way but mean different things.
 
 ```quiz
 id: wnt-alias
 question: "What does `type UserId = string` create?"
 options:
-  - text: "A second name for the type `string`, interchangeable with it everywhere"
+  - text: "A second name for the type `string`, so the two are interchangeable everywhere"
     correct: true
-  - "A new, distinct type that `string` values cannot be assigned to"
-  - "A runtime wrapper object around the string"
-  - "A subtype of `string` that the compiler tracks separately"
-explain: "A type alias names an existing type. `UserId` and `string` are the same type to the compiler, so any string fits a `UserId` and vice versa. The alias aids reading; it does not create a distinct type."
+  - "A new type that `string` values cannot be assigned to, because each alias is a separate type"
+  - "A wrapper object around the string, because an alias exists at runtime"
+  - "A subtype of `string` that the compiler tracks separately, because the alias narrows the type"
+explain: "A type alias names an existing type. To the compiler, `UserId` and `string` are the same type, so any string fits a `UserId`, and a `UserId` fits anywhere that a `string` does. The alias helps a reader, but it does not create a new type."
 ```
 
-## The same trap with units
+## The same mix-up with units
 
-It is not only ids. Any two quantities that share a primitive are vulnerable. Here distance and time are both `number`, so the compiler lets a length stand in for a duration:
+The problem is not limited to ids. Any two quantities that share a primitive type can be swapped. In the next file, distance and time are both `number`, so the compiler lets a length stand in for a duration:
 
 ```console runnable
 $ cat > units.ts <<'EOF'
@@ -108,38 +108,38 @@ $ echo "exit $?"
 exit 0
 ```
 
-Clean again. `distanceSoFar(9, height)` passes a `Meters` as the `Seconds` argument, a meaningless computation, and the compiler sees two `number`s and approves. Run it:
+`tsc` accepts this file too. `distanceSoFar(9, height)` passes a `Meters` value as the `Seconds` argument, which makes no sense, but the compiler sees two `number` types and accepts the call. Run it:
 
 ```console runnable
 $ node units.ts
 900
 ```
 
-`900` of something. The famous real-world version of this is the 1999 Mars Climate Orbiter, lost because one component produced pound-seconds and another consumed newton-seconds, both plain numbers to the software. Structural typing gives you no wall between units that happen to share a representation.
+The output is `900`, which is 9 times 100, a speed multiplied by a height. The number means nothing, and nothing says so. A well-known real case is the Mars Climate Orbiter, which NASA lost in 1999. One piece of ground software wrote thruster data in pound-force seconds, and the navigation software read the same numbers as newton-seconds. To both programs, the values were plain numbers. Structural typing gives you no protection between units that are stored the same way.
 
 ## What nominal typing would do
 
-A **nominal** type system (Java, C#, Rust for its named types) decides compatibility by *identity*, not shape. A `UserId` there is assignable only to a `UserId`, because it was declared with that name; an `OrderId`, however identical its contents, is a different type and the swap is a compile error. That identity is exactly what would have caught both bugs above.
+A *nominal* type system decides compatibility by the declared name of a type, not by its members. Java and C# work this way, and so does Rust for its structs and enums. In such a system, a value declared as a `UserId` is assignable only to a `UserId`. An `OrderId` with the same contents is a different type, and passing it where a `UserId` is required is a compile error. That rule would have caught both bugs above.
 
-TypeScript does not offer nominal types directly. The structural rule is deep in the language and, for the common case, correct and convenient. What it offers instead is enough machinery to *simulate* a nominal type when you need one: attach a tag to a shape that nothing else reproduces by accident, so two "strings" stop being interchangeable. That technique is **branding**, and building it up (with intersections, then unique symbols, then validating constructors, then opaque modules) is the rest of this module. The module [[assignability-and-variance]] is the full account of the structural rule this lesson works against.
+TypeScript has no nominal types of its own. The structural rule runs through the whole language, and for most code it is the right rule. What TypeScript does offer is enough to imitate a nominal type when you need one. You attach a tag to a type, a tag that no other value has by accident, so that two kinds of string are no longer interchangeable. That technique is called *branding*. The rest of this module builds it up in steps, first with intersections, then with unique symbols, then with constructors that validate their input and finally with opaque types that hide the brand inside a module. [[assignability-and-variance]] covers the structural rule in full.
 
 ```quiz
 id: wnt-nominal
 question: "What distinguishes a nominal type system from TypeScript's structural one?"
 options:
-  - text: "A nominal system decides compatibility by a type's declared identity; a structural system decides by shape"
+  - text: "A nominal system compares the declared names of two types, and a structural system compares their members"
     correct: true
-  - "A nominal system has no type aliases"
-  - "A structural system checks types at runtime"
-  - "A nominal system allows any value to be assigned to any type"
-explain: "Nominal typing ties compatibility to the name a value was declared with, so two identically-shaped types are still distinct. Structural typing (TypeScript's rule) compares shapes and ignores names."
+  - "A nominal system has no type aliases, because every name it declares is a new type"
+  - "A structural system checks types at runtime, because members can only be compared on real values"
+  - "A nominal system allows any value to be assigned to any type, because it ignores members"
+explain: "Nominal typing ties compatibility to the name that a type was declared with, so two types with the same members are still different types. Structural typing, which is the TypeScript rule, compares members and ignores names."
 ```
 
 ```mistakes
-- **Reading a type alias as a new type.** `type UserId = string` is a label on `string`, not a distinct type. Every string is a `UserId` and every `UserId` is a string.
-- **Trusting aliases to prevent mix-ups.** Aliases document intent for humans; the compiler still treats `UserId` and `OrderId` as the same `string`. Only a brand makes them differ.
-- **Assuming numbers are safer than strings.** Units are the classic structural bug: meters, seconds, dollars, cents are all `number` and freely interchange. The risk is identical.
-- **Expecting `--strict` to catch it.** Strictness tightens null handling and inference; it does nothing about two aliases of the same primitive. This gap is structural typing working as designed.
+- **Reading a type alias as a new type.** `type UserId = string` is a second name for `string`, not a new type. Every string is a `UserId`, and every `UserId` is a string.
+- **Trusting aliases to prevent mix-ups.** Aliases tell a reader what a value holds, but the compiler still treats `UserId` and `OrderId` as the same `string`. Only a brand makes them different types.
+- **Assuming numbers are safer than strings.** Units are a common case of this bug. Meters, seconds, dollars and cents are all `number`, and the compiler lets you swap any of them for another. The risk is the same as with ids.
+- **Expecting `strict` to catch it.** `strict` turns on checks such as `strictNullChecks` and `noImplicitAny`, and none of them compares the names of aliases. No option makes two aliases of the same primitive different types, because this is structural typing working as designed.
 ```
 
 ## Practice
@@ -148,9 +148,9 @@ explain: "Nominal typing ties compatibility to the name a value was declared wit
 id: wnt-watch-it-pass
 title: Watch a wrong id type-check
 goal: |
-  Work in `~/lab/branded-and-nominal-types/why`. Write `swap.ts` with two aliases `type AccountId = string` and `type SessionId = string`, a function `closeAccount(id: AccountId): string` that returns `"closed " + id`, a `const session: SessionId = "sess-7"`, and a call `console.log(closeAccount(session))` that passes the session id into the account function.
+  Work in `~/lab/branded-and-nominal-types/why`. Write `swap.ts` with two aliases, `type AccountId = string` and `type SessionId = string`, a function `closeAccount(id: AccountId): string` that returns `"closed " + id`, a constant `const session: SessionId = "sess-7"` and a call `console.log(closeAccount(session))` that passes the session id to the account function.
 
-  Confirm the file type-checks with a bare `tsc --noEmit` (the wrong id is accepted), then run it. The output must be exactly:
+  The file must type-check with `tsc --noEmit`, which shows that the compiler accepts the wrong id, and the output must be exactly:
 
   ```
   closed sess-7
@@ -158,14 +158,14 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/why
 hints:
-  - 'Both aliases are just `string`, so no error is expected.'
-  - 'Pass the `SessionId` value straight into `closeAccount`.'
+  - 'Both aliases are `string`, so `tsc` reports no error.'
+  - 'Pass the `SessionId` value to `closeAccount` directly.'
   - 'Print with `console.log(closeAccount(session))`.'
 checks:
-  - name: The mismatched id type-checks cleanly
+  - name: The wrong id type-checks
     run: cd /home/learner/lab/branded-and-nominal-types/why && tsc --noEmit swap.ts && echo clean
     expect: clean
-  - name: Running it passes the session id through the account function
+  - name: Running it passes the session id to the account function
     run: cd /home/learner/lab/branded-and-nominal-types/why && node swap.ts
     expect: 'closed sess-7'
 solution: |
@@ -188,9 +188,9 @@ solution: |
 id: wnt-units
 title: Mix up two numeric units
 goal: |
-  Still in `~/lab/branded-and-nominal-types/why`, write `temp.ts` with `type Celsius = number` and `type Fahrenheit = number`, a function `isFreezing(t: Celsius): boolean` returning `t <= 0`, a `const reading: Fahrenheit = 50`, and `console.log(isFreezing(reading))`. The Fahrenheit value `50` (a mild day) is passed where Celsius is wanted.
+  Work in `~/lab/branded-and-nominal-types/why`. Write `temp.ts` with two aliases, `type Celsius = number` and `type Fahrenheit = number`, a function `isFreezing(t: Celsius): boolean` that returns `t <= 0`, a constant `const reading: Fahrenheit = 30` and a call `console.log(isFreezing(reading))`. The call passes a Fahrenheit reading where a Celsius value is required. 30 degrees Fahrenheit is below the freezing point of water, which is 32 degrees Fahrenheit, so the right answer would be `true`.
 
-  Confirm it compiles with `tsc --noEmit`, then run it. The wrong-unit value makes it print:
+  The file must type-check with `tsc --noEmit`, and the output must be exactly the wrong answer:
 
   ```
   false
@@ -199,7 +199,7 @@ setup: |
   mkdir -p /home/learner/lab/branded-and-nominal-types/why
 hints:
   - 'Both unit aliases are `number`, so the swap compiles.'
-  - '`50` as Celsius is above freezing, so `isFreezing` returns `false`, but it was really Fahrenheit.'
+  - '`isFreezing` reads `30` as 30 degrees Celsius, which is above `0`, so it returns `false`, although the reading was in Fahrenheit.'
   - 'Return `t <= 0` from `isFreezing`.'
 checks:
   - name: The wrong-unit call type-checks
@@ -218,7 +218,7 @@ solution: |
     return t <= 0
   }
 
-  const reading: Fahrenheit = 50
+  const reading: Fahrenheit = 30
   console.log(isFreezing(reading))
   EOF
   node temp.ts

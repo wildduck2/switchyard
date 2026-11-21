@@ -1,7 +1,7 @@
 ---
 id: custom-and-context-hooks
 title: Custom and context hooks
-summary: "A custom hook is a function that calls other hooks, and the compiler types it from what it returns, with `as const` turning a returned pair into a fixed `readonly` tuple so the two elements keep their own types. Context is the other half: `createContext<T | null>(null)` gives a typed context whose value is nullable until a provider supplies it, and a small `useContext` wrapper that throws on `null` hands the rest of your app a non-null value. This lesson types both, and watches the compiler force the null check that makes a context safe to use."
+summary: "A custom hook is a function that calls other hooks, and the compiler types it from what it returns. `as const` turns a returned pair into a fixed `readonly` tuple, so the two elements keep their own types. Context is the other half. `createContext<T | null>(null)` gives a typed context whose value is nullable until a provider supplies it, and a small `useContext` wrapper that throws on `null` hands the rest of your app a non-null value. This lesson types both and watches the compiler force the null check that makes a context safe to use."
 minutes: 26
 objectives:
   - "Write a custom hook and read its inferred return type"
@@ -10,7 +10,7 @@ objectives:
   - "Wrap `useContext` in a hook that narrows away the `null`"
   - "Watch the compiler reject using a context value without the null check"
 sources:
-  - title: "React docs: Reusing logic with custom Hooks"
+  - title: "React docs: Reusing Logic with Custom Hooks"
     url: https://react.dev/learn/reusing-logic-with-custom-hooks
   - title: "React docs: useContext"
     url: https://react.dev/reference/react/useContext
@@ -20,8 +20,8 @@ resources:
   - title: "React TypeScript Cheatsheet: Context"
     url: https://react-typescript-cheatsheet.netlify.app/docs/basic/getting-started/context
     kind: reference
-    note: "The null-default-plus-wrapper pattern for a typed context, which this lesson follows, with the alternatives laid out."
-  - title: "TypeScript Handbook: const assertions"
+    note: "The pattern of a `null` default with a wrapper hook for a typed context, which this lesson follows, with the alternatives laid out."
+  - title: "TypeScript 3.4 Release Notes: const assertions"
     url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-4.html#const-assertions
     kind: docs
     note: "The `as const` rule that keeps a returned pair a fixed `readonly` tuple instead of a widened array."
@@ -29,7 +29,7 @@ resources:
 
 ## A custom hook is typed by what it returns
 
-A custom hook is just a function whose name starts with `use` and which calls other hooks. There is no special type for it: the compiler infers its type from its body and its return, exactly like any function. The one subtlety is *how you return more than one value*. Return a bare array and the compiler widens it to a union array; add `as const` and it stays a fixed tuple, each slot keeping its own type:
+A custom hook is a function whose name starts with `use` and that calls other hooks. There is no special type for it, and the compiler infers its type from its body and its return, like any function. The one detail is how you return more than one value. Return a bare array, and the compiler widens it to an array of a union. Add `as const`, and it stays a fixed tuple, with each slot keeping its own type:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-react/customhooks
@@ -62,23 +62,23 @@ declare const result: readonly [boolean, () => void];
 export { useToggle, result };
 ```
 
-`useToggle` returns `readonly [boolean, () => void]`, a two-element tuple: the current flag, and a function that flips it. That is what the caller wants, so they can destructure `const [on, toggle] = useToggle(false)` and have `on` typed `boolean` and `toggle` typed `() => void`. Without `as const`, `[on, toggle]` would widen to `(boolean | (() => void))[]`: an array where each element is *either* type, and destructuring would give you the useless union on both. The `as const` from [[variables-and-operators]] is what makes a returned pair behave like `useState`'s tuple. Return an *object* instead (`{ on, toggle }`) and you get named fields with their own types for free. Either shape is fine; the tuple just needs the `as const`.
+The install prints `installed`, and `tsc` prints nothing and writes `customhook.d.ts`. `useToggle` returns `readonly [boolean, () => void]`, a tuple of two elements, the current flag and a function that switches it. That is what the caller wants. They can destructure `const [on, toggle] = useToggle(false)` and have `on` typed `boolean` and `toggle` typed `() => void`. Without `as const`, `[on, toggle]` would widen to `(boolean | (() => void))[]`, an array where each element can be either type, and destructuring would give you the useless union on both. `as const`, which [[variables-and-operators]] covers, is what makes a returned pair behave like the tuple from `useState`. Return an object instead, such as `{ on, toggle }`, and you get named fields with their own types at no cost. Either shape is fine, and the tuple only needs the `as const`.
 
 ```quiz
 id: tr-custom-asconst
 question: "Why does a custom hook that returns `[value, setter]` add `as const`?"
 options:
-  - text: "Without it the array widens to `(A | B)[]`; `as const` keeps it a fixed tuple so each slot keeps its own type"
+  - text: "To keep a fixed tuple, because without it the array widens to `(A | B)[]`"
     correct: true
-  - "`as const` makes the hook run only once"
-  - "It is required syntax for any hook"
-  - "It converts the array to an object"
-explain: "A plain returned array is inferred as an array of the union of its element types, so destructuring gives the union on every slot. `as const` makes it a `readonly` tuple, so slot 0 is the value's type and slot 1 is the setter's, the shape `useState` returns. Returning an object avoids the issue a different way."
+  - "To run the hook once, because `as const` freezes its result"
+  - "To satisfy the syntax, because every hook needs it"
+  - "To return an object, because `as const` converts the array"
+explain: "A plain returned array is inferred as an array of the union of its element types, so destructuring gives the union on every slot. `as const` makes it a `readonly` tuple, so slot 0 has the type of the value and slot 1 the type of the setter, the shape that `useState` returns. Returning an object avoids the issue in a different way."
 ```
 
 ## A typed context, nullable by default
 
-Context lets a value reach deep into the tree without being passed through every component. Typing it has one wrinkle: a context needs a *default*, but often there is no sensible value until a provider mounts. The standard answer is to type the context as `T | null` and default it to `null`:
+Context lets a value reach deep into the tree without being passed through every component. Typing it has one complication. A context needs a default, but often there is no sensible value until a provider mounts. The standard answer is to type the context as `T | null` and default it to `null`:
 
 ```console runnable
 $ cat > context.tsx <<'EOF'
@@ -110,11 +110,11 @@ declare function useTheme(): Theme;
 export { ThemeContext, useTheme };
 ```
 
-`ThemeContext` is `Context<Theme | null>`: its value is `Theme` once a provider supplies one, or `null` before that. Rather than make every consumer check for `null`, you write a small custom hook, `useTheme`, that does the check once: it reads the context, throws if it is `null` (which means someone forgot the provider), and otherwise returns a `Theme`. Read its declared type: `useTheme(): Theme`, with the `null` gone. Every component calls `useTheme()` and gets a guaranteed `Theme`; the nullability is handled in exactly one place.
+`ThemeContext` is `Context<Theme | null>`. Its value is a `Theme` once a provider supplies one, or `null` before that. Rather than make every component that reads it check for `null`, you write a small custom hook, `useTheme`, that does the check once. It reads the context, throws if the value is `null`, which means someone forgot the provider, and otherwise returns a `Theme`. Its declared type is `useTheme(): Theme`, with the `null` gone. Every component calls `useTheme()` and gets a guaranteed `Theme`, and the nullability is handled in one place.
 
 ## The compiler forces the null check
 
-The reason to wrap `useContext` is that the compiler will not let you skip the check. Read the raw context value and touch a property, and the `| null` stops you, the narrowing lesson [[narrowing]] in action:
+The reason to wrap `useContext` is that the compiler does not let you skip the check. Read the raw context value and use a property, and the `| null` stops you. [[narrowing]] covers the checks that remove it:
 
 ```console runnable
 $ cat > badcontext.tsx <<'EOF'
@@ -135,13 +135,13 @@ $ tsc --noEmit --jsx react-jsx badcontext.tsx
 badcontext.tsx(9,17): error TS18047: 'theme' is possibly 'null'.
 ```
 
-`TS18047`: `theme` is `Theme | null`, and reading `.color` on a possible `null` is exactly the runtime crash strict null checking exists to prevent. The fix is not `theme!` to assert the `null` away; it is the `useTheme` wrapper above, which checks once and hands back a non-null value. That is the whole payoff of the `T | null` context pattern: the type makes "did you wrap this in a provider?" a question the compiler asks for you.
+The error at `(9,17)`, the name `theme`, is `TS18047`. `theme` is `Theme | null`, and reading `.color` on a possible `null` is the runtime crash that strict null checking exists to prevent. The fix is not `theme!`, which asserts the `null` away. It is the `useTheme` wrapper above, which checks once and hands back a non-null value. That is what the `T | null` pattern for context gives you. The type makes "did you wrap this in a provider?" a question that the compiler asks for you.
 
 ```mistakes
 - **Returning a bare array from a hook.** `return [a, b]` widens to `(A | B)[]`. Add `as const`, or return an object with named fields.
-- **Defaulting a context to a fake object.** `createContext<Theme>({} as Theme)` hides the missing-provider bug behind an empty object. Default to `null` and check for it in a wrapper.
-- **Asserting the context non-null at every call.** `useContext(Ctx)!` repeats the lie everywhere. Narrow once in a `useX` hook that throws on `null`.
-- **Naming a context value something React already owns.** Keep hook and context names your own (`ThemeContext`, `useTheme`); a top-level `Event` or `Node` collides with a DOM global.
+- **Defaulting a context to a fake object.** `createContext<Theme>({} as Theme)` hides a missing provider behind an empty object. Default to `null`, and check for it in a wrapper.
+- **Asserting the context non-null at every call.** `useContext(Ctx)!` repeats the false promise everywhere. Narrow once in a `useX` hook that throws on `null`.
+- **Calling a hook outside a component.** The examples here call hooks at module scope only to read their types. React requires hooks to run inside a component or another hook, and the type checker does not enforce that rule.
 ```
 
 ## Practice
@@ -150,7 +150,9 @@ badcontext.tsx(9,17): error TS18047: 'theme' is possibly 'null'.
 id: tr-custom-hook
 title: Write a custom hook with a tuple return
 goal: |
-  Work in `~/lab/typing-react/ctx`. Write `useCounter.ts` exporting a hook `useCounter(start: number)` that holds a `useState(start)` and returns `[count, increment] as const`, where `increment` is a `() => void` that bumps the count. Emit a declaration and confirm the return type is `readonly [number, () => void]`.
+  Work in `~/lab/typing-react/ctx`. Write `useCounter.ts` that exports a hook `useCounter(start: number)`. It holds a `useState(start)` and returns `[count, increment] as const`, where `increment` is a `() => void` that adds one to the count.
+
+  One check runs `tsc --declaration --emitDeclarationOnly --jsx react-jsx useCounter.ts` and looks for the return type `readonly [number, () => void]` in `useCounter.d.ts`.
 setup: |
   mkdir -p /home/learner/lab/typing-react/ctx
   cd /home/learner/lab/typing-react/ctx
@@ -185,15 +187,17 @@ solution: |
 id: tr-custom-context
 title: A typed context forces the null check
 goal: |
-  Still in `~/lab/typing-react/ctx`, write `user.tsx` with `type User = { name: string }`, a `const UserContext = createContext<User | null>(null)`, and a component `Name()` that reads `useContext(UserContext)` and returns `<span>{user.name}</span>` **without** a null check. Confirm the compiler rejects it with `TS18047`.
+  Work in `~/lab/typing-react/ctx`. Write `user.tsx` with `type User = { name: string }` and a `const UserContext = createContext<User | null>(null)`. Add a component `Name()` that reads `useContext(UserContext)` and returns `<span>{user.name}</span>` with no null check.
+
+  The file is meant to fail the type check. One check runs `tsc --noEmit --jsx react-jsx user.tsx` and looks for `TS18047` in its output.
 setup: |
   mkdir -p /home/learner/lab/typing-react/ctx
   cd /home/learner/lab/typing-react/ctx
   npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1 || true
 hints:
-  - 'Type the context `createContext<User | null>(null)`.'
+  - 'Type the context as `createContext<User | null>(null)`.'
   - 'Read `user.name` directly, with no `if (user)` guard.'
-  - 'Check `tsc ... 2>&1` for `TS18047`.'
+  - 'The check searches the `tsc ... 2>&1` output for `TS18047`.'
 checks:
   - name: Using a nullable context value without a check is rejected
     run: cd /home/learner/lab/typing-react/ctx && tsc --noEmit --jsx react-jsx user.tsx 2>&1 | grep -q 'TS18047' && echo caught

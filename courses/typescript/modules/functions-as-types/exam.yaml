@@ -2,26 +2,27 @@ id: functions-as-types-exam
 title: "Exam: [[functions-as-types]]"
 intro: |
   Six lessons on typing every shape a function can take. Call signatures,
-  which move a function type into an object type so a value can be callable
-  and carry properties at once, where the arrow form has room for only the
-  call. Overloads, several caller-visible signatures above one hidden
-  implementation signature, tying each input shape to its own return type,
-  with the rule that the implementation signature is never callable from
-  outside. The `this` parameter: a fake first parameter that types `this`
-  so a detached method is caught with `TS2684`, the polymorphic `this`
-  return type that chains, and `.bind` to reattach a lost `this`. Construct
+  which move a function type into an object type so that a value can be
+  callable and carry properties, where the arrow form has room only for the
+  call. Overloads, several signatures that callers see above one hidden
+  implementation signature, which tie each input shape to its own return
+  type. The implementation signature cannot be called from outside, and the
+  compiler does not check the body against each overload. The `this`
+  parameter, a fake first parameter that types `this` so that a detached
+  method is caught with `TS2684`, the polymorphic `this` return type that
+  keeps a chain's type, and `.bind` to reattach a lost `this`. Construct
   signatures, `new (args) => T`, for passing a class as a value and building
   instances, and the `TS7009` you get from `new` on a value that lacks one.
   Generic functions, where a type parameter is inferred from the argument so
-  one function keeps the caller's exact type, and `TS2345` when an explicit
-  type argument conflicts with the value. And higher-order functions:
-  factories, generic composition, and the asymmetry that a callback may take
-  fewer parameters than its slot provides but never more.
+  that one function keeps the caller's type, and the `TS2345` when an
+  explicit type argument conflicts with the value. And higher-order
+  functions, with factories, generic composition and the rule that a
+  callback may take fewer parameters than its slot provides but never more.
 
-  The questions check that you can read the type a call produces, predict
-  which construct a situation needs, and name the error a mismatch raises.
-  The practical gives you a sandbox: assemble a small toolkit that uses a
-  call signature, overloads, a generic, and a higher-order function together.
+  The questions check that you can read the type a call produces, pick the
+  construct a situation needs and name the error a mismatch raises. The
+  practical gives you a sandbox: assemble a small toolkit that uses a call
+  signature, overloads, a generic and a higher-order function together.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -29,199 +30,199 @@ questions:
   - id: e-fat-callsig-purpose
     question: "Why move a function type into an object type as a call signature, like `{ (msg: string): void; level: string }`?"
     options:
-      - text: "So the value can be both callable and carry properties: the arrow form `(msg: string) => void` has no place for `level`"
+      - text: "Because the value can then be callable and carry properties, and the arrow form `(msg: string) => void` has no place for `level`"
         correct: true
-      - "Object types compile faster"
-      - "Call signatures are required under `strict`"
-      - "The arrow form cannot express a `void` return"
-    explain: "A call signature inside an object type lets a value be callable and hold ordinary members at the same time. The arrow form expresses only the call, so attaching a property to an arrow-typed value is a TS2339 error."
+      - "Because object types compile faster than arrow function types"
+      - "Because `strict` requires every function type to be a call signature"
+      - "Because the arrow form cannot express a `void` return type"
+    explain: "A call signature inside an object type makes a value callable and gives it ordinary members at the same time. The arrow form describes only the call, so attaching a property to an arrow-typed value is a `TS2339` error."
   - id: e-fat-callsig-arrow-prop
     question: "A value is typed `(msg: string) => void` and you write `log.level = \"debug\"`. What happens?"
     options:
-      - text: "`TS2339`: property `level` does not exist on that type"
+      - text: "`TS2339`, because the type has no property `level`"
         correct: true
-      - "It compiles; functions can hold any property"
-      - "`TS2345`: wrong argument type"
-      - "It silently adds the property with type `any`"
-    explain: "The arrow form describes a value that is only callable. There is no `level` in the type, so assigning it is the property-does-not-exist error, TS2339. Use a call signature in an object type to declare the property alongside the call."
+      - "It compiles, because a JavaScript function can hold any property"
+      - "`TS2345`, because `\"debug\"` is the wrong argument type for the call"
+      - "It compiles and adds `level` as `any`, because an arrow type is open to new properties"
+    explain: "The arrow form describes a value that is only callable. There is no `level` in the type, so assigning it is the property-does-not-exist error, `TS2339`. Use a call signature in an object type to declare the property next to the call."
   - id: e-fat-callsig-vs-method
     question: "What distinguishes a call signature from a method inside an object type?"
     options:
-      - text: "A call signature has no name, so the object itself is callable as `obj(...)`; a method has a name and is called as `obj.name(...)`"
+      - text: "A call signature has no name, so the object itself is called as `obj(...)`, while a method has a name and is called as `obj.name(...)`"
         correct: true
-      - "A method cannot have parameters"
-      - "A call signature must return `void`"
-      - "There is no difference"
-    explain: "The nameless `(args): ret` makes the object callable directly. Add a name and it becomes an ordinary method, invoked through that name."
+      - "A method cannot have parameters, so only a call signature can take arguments"
+      - "A call signature must return `void`, because it describes a side effect"
+      - "Nothing, because both compile to the same declaration"
+    explain: "The nameless `(args): ret` makes the object callable directly. Add a name and it becomes an ordinary method, called through that name."
   - id: e-fat-overload-return
     question: "What do overloads give you that a single signature `(x: string | number): string | number` cannot?"
     options:
-      - text: "A per-call link between the argument type and the return type, so a string argument returns `string` and a number argument returns `number`"
+      - text: "A per-call link between argument type and return type, so a string argument returns `string` and a number argument returns `number`"
         correct: true
-      - "Faster dispatch at runtime"
-      - "The ability to omit the implementation"
-      - "Automatic argument validation"
-    explain: "Overloads tie each input shape to its matching return. The union signature returns the whole union for every call, forcing the caller to narrow. Overloads keep input and output shapes aligned."
+      - "Faster dispatch at runtime, because each overload compiles to its own function"
+      - "Permission to omit the implementation, because the overloads describe the whole function"
+      - "Argument checks at runtime, because each overload validates its input"
+    explain: "Overloads tie each input shape to its matching return type. The union signature returns the whole union for every call and forces the caller to narrow."
   - id: e-fat-overload-impl-hidden
-    question: "An overloaded function has signatures `(x: string): number` and `(x: unknown[]): number` above an implementation `(x: string | unknown[]): number`. Can a caller write `len(42)`?"
+    question: "`len` has overloads `(x: string): number` and `(x: unknown[]): number` above an implementation `(x: string | unknown[]): number`. A caller has `const input: string | number[]` and writes `len(input)`. Does it compile?"
     options:
-      - text: "No: `TS2769`; callers see only the two overloads, and the implementation signature is not callable from outside"
+      - text: "No, it is `TS2769`, because each overload takes only one of the two shapes and callers cannot use the implementation signature"
         correct: true
-      - "Yes: `42` matches the implementation signature's union"
-      - "Yes: numbers are always allowed"
-      - "No, but the error is TS2345"
-    explain: "The implementation signature is invisible to callers. Only the overloads above it are callable, and `42` is neither a string nor an array, so no overload matches: TS2769."
+      - "Yes, because the implementation signature's `string | unknown[]` accepts the union"
+      - "Yes, because the compiler combines the two overloads, and together they cover the union"
+      - "No, and the error is `TS2345`, because the argument does not match the parameter type"
+    explain: "The implementation signature is invisible to callers, and only the overloads above it can be called. The union fits neither overload on its own, so no overload matches and the compiler reports `TS2769`. To accept the union, add an overload for it."
   - id: e-fat-overload-dts
     question: "What does the declaration file show for a function with two overloads and one implementation signature?"
     options:
-      - text: "The two overload signatures only; the implementation signature is omitted"
+      - text: "Only the two overload signatures, because the implementation signature is internal and not emitted"
         correct: true
-      - "All three signatures"
-      - "Only the implementation signature"
-      - "A single merged union signature"
+      - "All three signatures, because a declaration file keeps every signature it finds"
+      - "Only the implementation signature, because it is the one with a body"
+      - "One merged union signature, because the declaration file combines overloads"
     explain: "The overloads are the public contract and survive into the `.d.ts`. The implementation signature is internal and is not emitted."
   - id: e-fat-overload-order
     question: "Why write overload signatures from most specific to least specific?"
     options:
-      - text: "The compiler tries them top to bottom and picks the first match, so the tightest signature should be tried first"
+      - text: "Because the compiler tries them top to bottom and picks the first match, so the tightest signature should come first"
         correct: true
-      - "Alphabetical order is required"
-      - "The last overload is always ignored"
-      - "Ordering changes the runtime behaviour"
-    explain: "Overload resolution is first-match, top to bottom. Putting the most specific overload first ensures a call gets its tightest matching signature rather than a broader one."
+      - "Because overloads must be sorted alphabetically by parameter type"
+      - "Because the compiler ignores the last overload"
+      - "Because the order changes which body runs at runtime"
+    explain: "Overload resolution takes the first match, top to bottom. With the most specific overload first, a call gets its tightest matching signature and not a broader one."
   - id: e-fat-this-lost
     question: "A method `add(this: Box, item: string)` is copied with `const f = box.add` and called as `f(\"x\")`. Why is that `TS2684`?"
     options:
-      - text: "Calling `f` bare leaves `this` unbound (`void`), which is not the `Box` the `this` parameter requires"
+      - text: "Because calling `f` bare leaves `this` unbound, typed `void`, and `void` is not the `Box` the `this` parameter requires"
         correct: true
-      - "`f` is a different function from `box.add`"
-      - "The argument `\"x\"` has the wrong type"
-      - "`this` parameters forbid copying a method"
-    explain: "Detaching a method loses its `this` binding. The declared `this: Box` lets the compiler see the bare call would run with no `this`, so it reports TS2684 before the runtime crash."
+      - "Because `const f = box.add` makes a copy of the function, and the copy loses its type"
+      - "Because the argument `\"x\"` does not match the `item: string` parameter"
+      - "Because a method with a `this` parameter cannot be assigned to a variable"
+    explain: "Detaching a method loses its `this` binding. With `this: Box` declared, the compiler can see that the bare call would run with no `this`, so it reports `TS2684` before the runtime crash."
   - id: e-fat-this-param-real
     question: "Is a `this` parameter a real argument the caller passes?"
     options:
-      - text: "No: it is a compile-time-only annotation, erased at runtime, and does not count toward the parameter list"
+      - text: "No, it is a compile-time annotation that is erased at runtime and does not count as a parameter"
         correct: true
-      - "Yes: it is always the first argument"
-      - "Yes, but only under `strict`"
-      - "No, but it emits a runtime check"
+      - "Yes, because it is always passed as the first argument"
+      - "Yes, but only under `strict`, which turns it into a real parameter"
+      - "No, but it emits a runtime check that `this` has the right type"
     explain: "A `this` parameter types `this` for the compiler and disappears when types are erased. The caller never passes it, and it does not count as an ordinary parameter."
   - id: e-fat-this-return
-    question: "A method is typed to return `this` rather than the interface name. What does that buy you?"
+    question: "A method is typed to return `this` instead of the interface name. What does that give you?"
     options:
-      - text: "Chaining that preserves the caller's exact type down a subtype chain, instead of flattening it back to the base type"
+      - text: "Chaining that keeps the caller's own type, so a subtype does not fall back to the base type after the first call"
         correct: true
-      - "A runtime performance gain"
-      - "Automatic binding of `this`"
-      - "Nothing; `this` and the interface name are identical here"
-    explain: "The polymorphic `this` return type means each call returns the same object with its own precise type. Returning the base interface name would flatten a subtype back to the base, losing its extra members."
+      - "A faster method call, because returning `this` skips a lookup at runtime"
+      - "Automatic binding of `this`, so the method can be detached safely"
+      - "Nothing, because `this` and the interface name mean the same type here"
+    explain: "The polymorphic `this` return type means each call returns the same object with its own type. Returning the base interface name would make a subtype fall back to the base after the first call and lose its extra members."
   - id: e-fat-this-fix
     question: "You must pass a `this`-typed method to `setTimeout` as a standalone function. What restores its `this`?"
     options:
-      - text: "`method.bind(obj)`, which returns a new function permanently bound to `obj`"
+      - text: "`method.bind(obj)`, which returns a new function that is bound to `obj` for good"
         correct: true
-      - "Calling it twice"
-      - "Adding a second `this` parameter"
-      - "Casting it to `any`"
-    explain: "`.bind(obj)` produces a new function whose `this` is fixed to `obj`, satisfying the `this` requirement. An arrow that closes over the surrounding `this` is the other common fix."
+      - "A cast to `any`, which silences `TS2684` and so fixes the call"
+      - "A second `this` parameter, so the method has a fallback `this`"
+      - "Calling the method once on `obj` first, so it remembers `obj` as its `this`"
+    explain: "`.bind(obj)` returns a new function whose `this` is fixed to `obj`, which satisfies the `this` requirement. A cast to `any` only hides the error, and the call still crashes. In a class, an arrow-function field is the other common fix."
   - id: e-fat-construct-new
     question: "What does `new` express in `type Ctor = new (n: number) => Widget`?"
     options:
-      - text: "That the value is constructable: you call it with `new` to get a `Widget`"
+      - text: "That the value is constructable, so you call it with `new` to get a `Widget`"
         correct: true
-      - "That the type is new to this TypeScript version"
-      - "That it returns a fresh object each call, like any factory"
-      - "Nothing; `new` is decorative"
-    explain: "A construct signature uses `new` to mark the value as something you invoke with `new`. Without `new` it is a call signature describing a plain function call."
+      - "That the type is new in this TypeScript version, so older compilers reject it"
+      - "That every call returns a fresh object, so the result is never a shared value"
+      - "Nothing, because `new` in a type is decoration the compiler ignores"
+    explain: "A construct signature uses `new` to mark the value as something you call with `new`. Without `new` it is a call signature, which describes a plain function call."
   - id: e-fat-construct-class-value
     question: "In `build(Point, 2, 3)` where `build` takes `new (x: number, y: number) => Point`, what is `Point` in the argument position?"
     options:
-      - text: "The constructor *value*: a class name in a value position is the constructor, which satisfies the construct signature"
+      - text: "The constructor value, because a class name in a value position is the constructor, which satisfies the construct signature"
         correct: true
-      - "The instance type `{ x: number; y: number }`"
-      - "A string naming the class"
-      - "An instance created by `new Point()`"
+      - "The instance type `{ x: number; y: number }`, because `Point` names the instance shape"
+      - "A string with the class name, because the call looks the class up by name"
+      - "An instance created with `new Point()`, because passing a class creates one"
     explain: "A class name means the constructor in a value position and the instance type in a type position. Passed as an argument, `Point` is the constructor value that the construct signature accepts."
   - id: e-fat-construct-ts7009
     question: "You write `new make(1)` where `make` is typed `(n: number) => { n: number }`. What error, and why?"
     options:
-      - text: "`TS7009`: the target of `new` lacks a construct signature, so the result would be `any`"
+      - text: "`TS7009`, because the target of `new` lacks a construct signature, so the result would be `any`"
         correct: true
-      - "`TS2769`: no overload matches"
-      - "`TS2345`: wrong argument type"
-      - "None; any function can be constructed"
-    explain: "`make` is a plain call signature with no `new`. Constructing it gives TS7009, because the type promises nothing about `new`. Type it `new (n: number) => ...` if you really mean to construct it."
+      - "`TS2769`, because no overload of `make` matches the call"
+      - "`TS2345`, because `1` is the wrong argument type"
+      - "None, because any function can be called with `new`"
+    explain: "`make` is a plain call signature with no `new`. Constructing it gives `TS7009`, because the type promises nothing about `new`. Type it `new (n: number) => ...` if you mean to construct it."
   - id: e-fat-construct-abstract
     question: "Does an `abstract class` satisfy a construct signature `new (...) => T`?"
     options:
-      - text: "No: an abstract class is not directly constructable, so it has no usable construct signature"
+      - text: "No, because you cannot `new` an abstract class, so passing one is a `TS2345` error"
         correct: true
-      - "Yes: all classes are constructable"
-      - "Yes, but only without arguments"
-      - "Only under `strict`"
-    explain: "You cannot `new` an abstract class, so it does not provide the construct signature a `new (...) => T` slot needs. Only concrete classes do."
+      - "Yes, because every class is constructable"
+      - "Yes, but only when the construct signature takes no arguments"
+      - "Only under `strict`, which treats abstract classes as concrete"
+    explain: "You cannot `new` an abstract class, so it does not provide the construct signature that a `new (...) => T` slot needs. The compiler reports `TS2345`, \"Cannot assign an abstract constructor type to a non-abstract constructor type\". Only concrete classes fit."
   - id: e-fat-generic-infer
     question: "In `const n = first([10, 20, 30])` with `first<T>(xs: T[]): T | undefined`, how does `T` become `number`?"
     options:
-      - text: "The compiler infers `T` from the argument: `[10, 20, 30]` is `number[]`, so `T` is `number`"
+      - text: "The compiler infers `T` from the argument, because `[10, 20, 30]` is `number[]` and the parameter is `T[]`"
         correct: true
-      - "`T` always defaults to `number`"
-      - "You must write `first<number>` or it fails"
-      - "`T` is `any` because it is not annotated"
+      - "`T` defaults to `number`, because a type parameter with no default starts as `number`"
+      - "You must write `first<number>`, because a generic call without a type argument fails"
+      - "`T` becomes `any`, because a type parameter that is not annotated is implicitly `any`"
     explain: "A type parameter is inferred from the value passed. The array is `number[]`, so `T` is `number` and the return is `number | undefined`."
   - id: e-fat-generic-why-not-unknown
     question: "Why type the parameter `T[]` instead of `unknown[]` in a first-element function?"
     options:
-      - text: "`T[]` carries the element type through to the return; `unknown[]` discards it, leaving the caller to narrow `unknown`"
+      - text: "Because `T[]` carries the element type through to the return, while `unknown[]` discards it and leaves the caller to narrow `unknown`"
         correct: true
-      - "`unknown[]` is a syntax error"
-      - "`T[]` is faster at runtime"
-      - "They behave identically"
-    explain: "The point of the generic is to keep the element type. `unknown[]` throws it away, returning `unknown` the caller must narrow before use."
+      - "Because `unknown[]` is a syntax error in a parameter"
+      - "Because `T[]` makes the function faster at runtime"
+      - "Because `unknown[]` rejects an array of numbers"
+    explain: "The generic keeps the element type. `unknown[]` throws it away and returns `unknown`, which the caller must narrow before use."
   - id: e-fat-generic-explicit-conflict
     question: "`identity<T>(x: T): T` is called as `identity<number>(\"duck\")`. What is the result?"
     options:
-      - text: "`TS2345`: once `T` is fixed to `number`, the string argument does not fit"
+      - text: "`TS2345`, because once `T` is fixed to `number`, the string argument does not fit"
         correct: true
-      - "It compiles; the explicit type is just a hint"
-      - "`T` becomes `string` anyway"
-      - "`TS7009`"
-    explain: "An explicit type argument is a claim the value must satisfy, not a cast. Fixing `T` to `number` makes `\"duck\"` a mismatch: TS2345. Inference would have chosen `string` and accepted it."
+      - "It compiles, because an explicit type argument is only a hint"
+      - "It compiles with `T` as `string`, because the argument's type wins over the type argument"
+      - "`TS7009`, because the call has no construct signature"
+    explain: "An explicit type argument does not work like an `as` assertion. Fixing `T` to `number` makes `\"duck\"` a mismatch, `TS2345`. Without `<number>`, inference would have made `T` the literal type `\"duck\"` and accepted the call."
   - id: e-fat-hof-fewer-params
     question: "Why does `[1, 2, 3].map(n => n + 1)` type-check even though `map` calls the callback with three arguments?"
     options:
-      - text: "A callback may take fewer parameters than its slot provides; the extra arguments are ignored, which is always safe"
+      - text: "Because a callback may take fewer parameters than its slot provides, and ignoring the extra arguments is always safe"
         correct: true
-      - "`map` only passes one argument"
-      - "The extra arguments become `any`"
-      - "It only works for number arrays"
+      - "Because `map` passes only one argument to its callback"
+      - "Because the extra arguments are typed `any` and so match anything"
+      - "Because the rule applies only to arrays of numbers"
     explain: "A function that uses fewer arguments than it is given is safe, so the compiler allows a callback with fewer parameters than the slot. Requiring more than the slot provides is the error."
   - id: e-fat-hof-more-params
     question: "A slot is `(value: number) => void` and you pass a callback `(value: number, index: number) => void`. What error?"
     options:
-      - text: "`TS2345`: the callback requires more arguments than the slot provides (\"too few arguments\" in the message)"
+      - text: "`TS2345`, because the callback requires more arguments than the slot provides, and the message says \"too few arguments\""
         correct: true
-      - "None; extra parameters are always fine"
-      - "`TS2769`: no overload matches"
-      - "`TS2339`: property does not exist"
-    explain: "The slot passes one argument; the callback demands two, so `index` would be undefined. The compiler rejects it with TS2345, reporting that the target signature provides too few arguments."
+      - "None, because extra parameters are always fine"
+      - "`TS2769`, because no overload of the slot matches"
+      - "`TS2339`, because `index` does not exist on the slot's type"
+    explain: "The slot passes one argument and the callback demands two, so `index` would be `undefined`. The compiler rejects it with `TS2345` and reports that the target signature provides too few arguments."
   - id: e-fat-hof-compose-seam
     question: "In `compose<A, B, C>(f: (b: B) => C, g: (a: A) => B): (a: A) => C`, what does sharing `B` enforce?"
     options:
-      - text: "That `g`'s output type equals `f`'s input type, so the two functions actually connect"
+      - text: "That `g`'s output type fits `f`'s input type, so the two functions connect"
         correct: true
-      - "That `A` and `C` are the same type"
-      - "That the result is always `unknown`"
-      - "That `f` and `g` take no arguments"
-    explain: "`B` is the seam: `g` produces a `B` and `f` consumes a `B`. One shared type parameter forces them to agree, which is what makes the composition type-safe."
+      - "That `A` and `C` are the same type, so the composed function returns its input type"
+      - "That the result is always `unknown`, so the caller must narrow it"
+      - "That `f` and `g` take no arguments, so they can run in any order"
+    explain: "`B` is where the two functions meet. `g` produces a `B` and `f` consumes a `B`. One shared type parameter forces them to agree, which is what makes the composition type-safe."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
     file from nothing. You will assemble a small typed toolkit that brings
-    the module together: a callable object with a property, an overloaded
-    formatter, and a generic higher-order function. The grader checks that it
-    type-checks under strict and prints the expected lines.
+    the module together, with a callable object that has a property, an
+    overloaded formatter and a generic higher-order function. The grader checks
+    that it type-checks under `strict` and prints the expected lines.
   tasks:
     - id: p-fat-toolkit
       title: A typed toolkit of function shapes
@@ -238,9 +239,9 @@ practical:
         - a generic higher-order function
           `mapAll<A, B>(xs: A[], fn: (a: A) => B): B[]` that returns `xs.map(fn)`.
 
-        Build an adder, add `3` then `4`, and print the total; then map
-        `[1, 2]` and `["a"]` through `label` (wrap each call in an arrow so the
-        generic infers cleanly) and print both arrays:
+        Build an adder, add `3` and then `4` and print the total. Then map
+        `[1, 2]` and `["a"]` through `label` and print both arrays. Wrap each
+        `label` call in an arrow, so that the generic infers its types cleanly:
 
         ```
         console.log(add.total)
@@ -259,14 +260,14 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-functions-as-types
       hints:
-        - 'The `Adder` call signature lives in an object type: `{ (n: number): number; total: number }`; attach `total` after creating the arrow with `as Adder`.'
+        - 'The `Adder` call signature lives in an object type, `{ (n: number): number; total: number }`. Inside `makeAdder`, create the arrow as a `const`, set its `total` to `0` and return it.'
         - 'The two `label` overloads sit above an implementation `(x: number | string): string` that branches on `typeof x`.'
-        - 'Pass an arrow to `mapAll`, like `(n) => label(n)`, so the generic infers `A` and `B` from the array without tripping over the overloads.'
+        - 'Pass an arrow to `mapAll`, like `(n) => label(n)`. Passing `label` itself makes the compiler infer from its last overload, `(x: string): string`, and then the numbers do not fit.'
       checks:
         - name: The toolkit type-checks cleanly under strict
           run: cd /home/learner/lab/exam-functions-as-types && tsc --noEmit --strict toolkit.ts && echo clean
           expect: clean
-        - name: It uses a call signature, overloads and a generic HOF
+        - name: It uses a call signature, overloads and a generic higher-order function
           run: cd /home/learner/lab/exam-functions-as-types && grep -Eq '\(n.*number\).*number' toolkit.ts && grep -c 'function label' toolkit.ts | grep -q 3 && grep -q 'mapAll<A, B>' toolkit.ts && echo ok
           expect: ok
         - name: Running it prints the total and both mapped arrays
@@ -284,7 +285,7 @@ practical:
           total: number
         }
         function makeAdder(): Adder {
-          const a = ((n: number) => (a.total += n)) as Adder
+          const a = (n: number) => (a.total += n)
           a.total = 0
           return a
         }

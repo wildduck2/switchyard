@@ -1,23 +1,25 @@
 id: utility-types-exam
 title: "Exam: [[utility-types]]"
 intro: |
-  Six lessons about the standard library's type-level helpers and how to build
-  your own. The object transformers: `Partial`, `Required` and `Readonly` to
-  loosen, tighten and freeze a shape; `Pick`, `Omit` and `Record` to select,
-  drop and construct one. The union filters: `Exclude`, `Extract` and
-  `NonNullable`. The four helpers that read a type out of a function or class
-  value: `Parameters`, `ReturnType`, `ConstructorParameters` and
-  `InstanceType`, each paired with `typeof`. The `Awaited` that unwraps a
-  promise to its resolved value, recursing through nested promises and leaving
-  a non-promise untouched. And the finish: writing your own utilities by
-  stripping a modifier with `-readonly`, composing `Omit`, `Pick` and
-  `Partial` into a `PartialBy`, and recursing a mapped type through a
-  conditional for a `DeepReadonly`.
+  Six lessons on the type-level helpers in the standard library and on
+  writing your own. The object helpers `Partial`, `Required` and `Readonly`,
+  which make every property optional, required or read-only. `Pick`, `Omit`
+  and `Record`, which keep some keys, drop some keys or build an object type
+  from a union of keys. The union helpers `Exclude`, `Extract` and
+  `NonNullable`, which filter the members of a union. The four helpers that
+  read a type from a function or a class, `Parameters`, `ReturnType`,
+  `ConstructorParameters` and `InstanceType`, each used with `typeof`.
+  `Awaited`, which unwraps a promise to its resolved value through nested
+  promises and leaves other types unchanged. Utilities of your own, such as
+  a `Mutable` that removes `readonly` and a `PartialBy` that makes only the
+  chosen keys optional. And a recursive `DeepReadonly`, which makes nested
+  objects read-only and keeps functions callable.
 
-  The questions check that you can predict a utility's resolved shape and the
-  error a wrong value produces. The practical gives you a sandbox: write one
-  file that derives a type from an async function, composes a custom utility,
-  and uses `Pick` and `Record`, then type-checks under strict and runs.
+  The questions ask you to predict the type that a utility produces and the
+  error that a wrong value causes. The practical gives you a sandbox: write
+  one file that derives a type from an async function, builds a `PartialBy`
+  utility and uses `Pick` and `Record`, and make it type-check under
+  `strict` and print three lines.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -25,222 +27,214 @@ questions:
   - id: e-ut-partial
     question: "What does `Partial<T>` do to `T`'s properties?"
     options:
-      - text: "Makes every property optional"
+      - text: "It makes every property optional"
         correct: true
-      - "Makes every property `readonly`"
-      - "Removes every property"
-      - "Makes every property required"
-    explain: "`Partial<T>` adds `?` to each property, so a value may supply any subset of them, the type you want for a patch or update object."
+      - "It makes every property `readonly`, so none of them can be assigned"
+      - "It removes every property, which leaves an empty object type"
+      - "It makes every property required, so each one must be present"
+    explain: "`Partial<T>` adds `?` to each property, so a value may supply any subset of them. That is the type of a patch or an update object."
   - id: e-ut-required
     question: "`type Options = { host?: string; port?: number }`. What does `Required<Options>` demand?"
     options:
       - text: "Both `host` and `port` must be present"
         correct: true
-      - "Both become optional"
-      - "Both become `readonly`"
-      - "Only `host` is required"
-    explain: "`Required<T>` strips the `?` from every property, so all of them must be provided. It is the inverse of `Partial`."
+      - "Both stay optional, because `Required` only affects properties without `?`"
+      - "Both become `readonly`, because `Required` locks the properties it touches"
+      - "Only `host` is required, because `Required` affects the first property"
+    explain: "`Required<T>` removes the `?` from every property, so all of them must be present. It is the opposite of `Partial`."
   - id: e-ut-readonly-error
     question: "You assign to a property of a `Readonly<T>` value. What happens?"
     options:
-      - text: "A compile error: cannot assign to a read-only property"
+      - text: "A compile error, `TS2540`, because the property is read-only"
         correct: true
-      - "It compiles and mutates the value"
-      - "It compiles but silently does nothing at runtime"
-      - "A runtime exception, but no compile error"
-    explain: "`Readonly<T>` marks each property `readonly`, so a reassignment is a compile-time error (TS2540). It is a type-level guard; nothing enforces it at runtime."
+      - "It compiles and changes the value, because `Readonly` is only a hint"
+      - "It compiles, and the assignment is ignored at runtime"
+      - "It compiles, and the assignment throws an exception at runtime"
+    explain: "`Readonly<T>` marks each property `readonly`, so an assignment is a compile-time error, `TS2540`. The check exists only in the type system, and nothing enforces it at runtime."
   - id: e-ut-partial-empty
     question: "With `type User = { id: number; name: string }`, which is accepted?"
     options:
-      - text: "`const u: Partial<User> = {}`"
+      - text: "`const u: Partial<User> = {}`, because both properties are optional"
         correct: true
-      - "`const u: User = {}`"
-      - "`const u: Required<User> = {}`"
-      - "`const u: Readonly<User> = {}`"
-    explain: "`Partial<User>` makes both properties optional, so an empty object satisfies it. A plain `User` (or `Readonly<User>`, which keeps the properties required) rejects `{}` with the missing-property error TS2739."
+      - "`const u: User = {}`, because an object type accepts an empty object"
+      - "`const u: Required<User> = {}`, because `Required` fills in default values"
+      - "`const u: Readonly<User> = {}`, because a read-only object never needs its properties"
+    explain: "`Partial<User>` makes both properties optional, so an empty object satisfies it. `User`, `Required<User>` and `Readonly<User>` all keep both properties required, so they reject `{}` with `TS2739`, the error for missing properties."
   - id: e-ut-pick
     question: "What is `Pick<{ id: number; name: string; age: number }, \"id\" | \"name\">`?"
     options:
-      - text: "`{ id: number; name: string }`"
+      - text: "`{ id: number; name: string }`, the object type with only the named keys"
         correct: true
-      - "`{ age: number }`"
-      - "`{ id: number; name: string; age: number }`"
-      - "`\"id\" | \"name\"`"
-    explain: "`Pick<T, K>` keeps only the named keys, so you get an object type with `id` and `name` and nothing else."
+      - "`{ age: number }`, the object type without the named keys"
+      - "`{ id: number; name: string; age: number }`, because `Pick` keeps every key"
+      - "`\"id\" | \"name\"`, the union of the named keys"
+    explain: "`Pick<T, K>` keeps only the named keys, so the result is an object type with `id` and `name` and nothing else."
   - id: e-ut-omit
     question: "What is `Omit<{ id: number; name: string; password: string }, \"password\">`?"
     options:
-      - text: "`{ id: number; name: string }`"
+      - text: "`{ id: number; name: string }`, the object type without `password`"
         correct: true
-      - "`{ password: string }`"
-      - "`{ id: number; name: string; password: string }`"
-      - "`never`"
-    explain: "`Omit<T, K>` drops the named keys and keeps the rest, giving `{ id, name }`, the usual way to publish a type without its secret fields."
+      - "`{ password: string }`, the object type with only `password`"
+      - "`{ id: number; name: string; password: string }`, because `Omit` ignores a key that exists"
+      - "`never`, because removing a key empties the type"
+    explain: "`Omit<T, K>` drops the named keys and keeps the rest, which gives `{ id: number; name: string }`. It is the usual way to publish a type without its secret fields."
   - id: e-ut-record
     question: "What does `Record<\"read\" | \"write\", boolean>` describe?"
     options:
       - text: "An object with keys `read` and `write`, each a `boolean`"
         correct: true
-      - "A tuple of two booleans"
-      - "A union `\"read\" | \"write\"`"
-      - "An object with a single `boolean` property"
+      - "A tuple of two booleans, one for each key"
+      - "The union `\"read\" | \"write\"`, because `Record` lists its keys"
+      - "An object with a single `boolean` property, because the keys form one union"
     explain: "`Record<K, V>` builds an object type with one property per key in `K`, each of type `V`, here `{ read: boolean; write: boolean }`."
   - id: e-ut-omit-footgun
-    question: "Why can `Omit<User, \"passwrd\">` (a typo) compile while `Pick<User, \"passwrd\">` does not?"
+    question: "`\"passwrd\"` is a typo. Why does `Omit<User, \"passwrd\">` compile while `Pick<User, \"passwrd\">` does not?"
     options:
-      - text: "`Omit`'s key parameter accepts any key, so a non-existent key is silently ignored; `Pick`'s is constrained to `keyof T`"
+      - text: "`Omit` accepts any property key and ignores a key that does not exist, while `Pick` constrains its key to `keyof T`"
         correct: true
-      - "`Omit` and `Pick` both reject unknown keys equally"
-      - "`Omit` fixes the typo automatically"
-      - "`Pick` ignores unknown keys; `Omit` rejects them"
-    explain: "`Omit<T, K extends keyof any>` lets its key be any property key, so a typo drops nothing and the full type survives. `Pick<T, K extends keyof T>` constrains the key, so a typo is a compile error (TS2344)."
+      - "Both reject unknown keys, so neither line compiles"
+      - "`Omit` corrects the typo to the closest existing key"
+      - "`Pick` ignores unknown keys, and `Omit` rejects them"
+    explain: "`Omit<T, K extends keyof any>` accepts any property key as `K`, so a typo drops nothing, and the full type remains. `Pick<T, K extends keyof T>` constrains the key, so a typo is a compile error, `TS2344`."
   - id: e-ut-exclude
     question: "What is `Exclude<\"red\" | \"green\" | \"blue\", \"green\">`?"
     options:
-      - text: "`\"red\" | \"blue\"`"
+      - text: "`\"red\" | \"blue\"`, the members that are not assignable to `\"green\"`"
         correct: true
-      - "`\"green\"`"
-      - "`\"red\" | \"green\" | \"blue\"`"
-      - "`never`"
-    explain: "`Exclude<U, E>` removes the members of `U` assignable to `E`, leaving `\"red\" | \"blue\"`."
+      - "`\"green\"`, the member that matches"
+      - "`\"red\" | \"green\" | \"blue\"`, because the union as a whole is not assignable to `\"green\"`"
+      - "`never`, because every member is compared with `\"green\"` and removed"
+    explain: "`Exclude<U, E>` removes the members of `U` that are assignable to `E` and leaves `\"red\" | \"blue\"`."
   - id: e-ut-extract
     question: "What is `Extract<\"click\" | \"scroll\" | \"key\", \"click\" | \"scroll\">`?"
     options:
-      - text: "`\"click\" | \"scroll\"`"
+      - text: "`\"click\" | \"scroll\"`, the members that are assignable to the second union"
         correct: true
-      - "`\"key\"`"
-      - "`never`"
-      - "`\"click\" | \"scroll\" | \"key\"`"
-    explain: "`Extract<U, M>` keeps the members of `U` assignable to `M` (the opposite of `Exclude`), so you are left with `\"click\" | \"scroll\"`."
+      - "`\"key\"`, the member that is not in the second union"
+      - "`never`, because the two unions are not equal"
+      - "`\"click\" | \"scroll\" | \"key\"`, because `Extract` keeps the whole union"
+    explain: "`Extract<U, M>` keeps the members of `U` that are assignable to `M`, the opposite of `Exclude`, so the result is `\"click\" | \"scroll\"`."
   - id: e-ut-nonnullable
     question: "What is `NonNullable<string | null | undefined>`?"
     options:
-      - text: "`string`"
+      - text: "`string`, because `null` and `undefined` are removed"
         correct: true
-      - "`string | null`"
-      - "`null | undefined`"
-      - "`never`"
-    explain: "`NonNullable<T>` removes `null` and `undefined` from the union, leaving `string`."
+      - "`string | null`, because only `undefined` is removed"
+      - "`null | undefined`, the members that `NonNullable` keeps"
+      - "`never`, because every member is removed"
+    explain: "`NonNullable<T>` is defined as `T & {}`, which removes `null` and `undefined` from the union and leaves `string`."
   - id: e-ut-parameters
     question: "`function makeUser(id: number, name: string) { ... }`. What is `Parameters<typeof makeUser>`?"
     options:
       - text: "The tuple `[id: number, name: string]`"
         correct: true
-      - "`{ id: number; name: string }`"
-      - "`number | string`"
-      - "The return type of `makeUser`"
+      - "`{ id: number; name: string }`, an object keyed by the parameter names"
+      - "`number | string`, the union of the parameter types"
+      - "The return type of `makeUser`, because `Parameters` reads the whole signature"
     explain: "`Parameters<F>` gives the argument list as a labeled tuple, in order, here `[id: number, name: string]`."
   - id: e-ut-returntype-inferred
-    question: "`function f() { return 42 }` has no return annotation. What is `ReturnType<typeof f>`?"
+    question: "`function f() { return 42 }` has no return type annotation. What is `ReturnType<typeof f>`?"
     options:
-      - text: "`number`: it reads the inferred return type"
+      - text: "`number`, because `ReturnType` reads the inferred return type"
         correct: true
-      - "`void`"
-      - "`any`"
-      - "`unknown`"
-    explain: "`ReturnType` reads the function's return type whether written or inferred. The inferred return here is `number`."
+      - "`void`, because no return type was written"
+      - "`any`, because the function has no annotation"
+      - "`unknown`, because `ReturnType` cannot see an inferred type"
+    explain: "`ReturnType` reads the function's return type, whether you wrote it or the compiler inferred it. Here the inferred return type is `number`."
   - id: e-ut-instancetype-typeof
     question: "To get the type of a `Point` instance from the class, what do you write?"
     options:
-      - text: "`InstanceType<typeof Point>`"
+      - text: "`InstanceType<typeof Point>`, because the helper needs the type of the class value"
         correct: true
-      - "`InstanceType<Point>`"
-      - "`InstanceType<new Point>`"
-      - "`InstanceType<keyof Point>`"
-    explain: "`Point` in type position already means the instance type, so `InstanceType` (which operates on the constructor) needs the class value, `typeof Point`. The same goes for `ConstructorParameters<typeof Point>`."
+      - "`InstanceType<Point>`, because `Point` names the class"
+      - "`InstanceType<new Point>`, because `new` creates the instance"
+      - "`InstanceType<keyof Point>`, because the keys describe the instance"
+    explain: "`Point` used as a type already means the instance type. `InstanceType` works on the type of the constructor, so it needs `typeof Point`. The same goes for `ConstructorParameters<typeof Point>`."
   - id: e-ut-awaited-basic
     question: "What is `Awaited<Promise<string>>`?"
     options:
-      - text: "`string`"
+      - text: "`string`, the resolved value of the promise"
         correct: true
-      - "`Promise<string>`"
-      - "`Promise<Awaited<string>>`"
-      - "`unknown`"
+      - "`Promise<string>`, because `Awaited` keeps the promise"
+      - "`Promise<Awaited<string>>`, because `Awaited` moves inside the promise"
+      - "`unknown`, because the value is known only at runtime"
     explain: "`Awaited<T>` unwraps a promise to its resolved value, so `Promise<string>` becomes `string`, the type you get after `await`."
   - id: e-ut-awaited-recursion
     question: "What is `Awaited<Promise<Promise<number>>>`?"
     options:
-      - text: "`number`: it recurses through nested promises"
+      - text: "`number`, because `Awaited` recurses through nested promises"
         correct: true
-      - "`Promise<number>`"
-      - "`Promise<Promise<number>>`"
-      - "`never`"
-    explain: "`Awaited` is recursive: it keeps unwrapping promise layers until it reaches a non-promise, so a promise of a promise of a number reduces to `number`."
+      - "`Promise<number>`, because `Awaited` removes only the outer promise"
+      - "`Promise<Promise<number>>`, because nested promises are left alone"
+      - "`never`, because a nested promise cannot be resolved"
+    explain: "`Awaited` is recursive. It keeps unwrapping promise layers until it reaches a type that is not a promise, so a promise of a promise of a number reduces to `number`."
   - id: e-ut-awaited-returntype
     question: "`load` is `async` and returns a user object. How do you name the resolved value's type?"
     options:
-      - text: "`Awaited<ReturnType<typeof load>>`"
+      - text: "`Awaited<ReturnType<typeof load>>`, the return type with the promise removed"
         correct: true
-      - "`ReturnType<typeof load>`"
-      - "`Parameters<typeof load>`"
-      - "`Awaited<typeof load>`"
-    explain: "`ReturnType<typeof load>` is the `Promise<User>`; wrapping it in `Awaited` unwraps that to `User`, the value you hold after `await`."
+      - "`ReturnType<typeof load>`, because an async function returns the user"
+      - "`Parameters<typeof load>`, because the parameters describe the value"
+      - "`Awaited<typeof load>`, because `Awaited` calls the function"
+    explain: "`ReturnType<typeof load>` is `Promise<User>`, and `Awaited` unwraps that to `User`, the type of the value you hold after `await`."
   - id: e-ut-awaited-passthrough
     question: "What is `Awaited<number>`?"
     options:
-      - text: "`number`: a non-promise type passes through unchanged"
+      - text: "`number`, because a type that is not a promise stays as it is"
         correct: true
-      - "`Promise<number>`"
-      - "`never`"
+      - "`Promise<number>`, because `Awaited` wraps a plain type in a promise"
+      - "`never`, because there is no promise to unwrap"
       - "A compile error, because `number` is not a promise"
-    explain: "`Awaited` leaves a non-promise type as it is. That passthrough is why you can wrap `ReturnType<typeof fn>` in `Awaited` without first checking whether `fn` is async."
+    explain: "`Awaited` leaves a type that is not a promise as it is. That pass-through is why you can wrap `ReturnType<typeof fn>` in `Awaited` without first checking whether `fn` is async."
   - id: e-ut-minus-readonly
     question: "What does `{ -readonly [K in keyof T]: T[K] }` produce?"
     options:
-      - text: "A copy of `T` with `readonly` stripped from every property"
+      - text: "A copy of `T` with `readonly` removed from every property"
         correct: true
-      - "A copy of `T` with `readonly` added to every property"
-      - "A copy of `T` with every property made optional"
-      - "The keys of `T` as a union"
-    explain: "In a mapped type `-` removes a modifier, so `-readonly` strips `readonly`, the inverse of `Readonly`, often named `Mutable<T>`. The matching `-?` strips optionality."
+      - "A copy of `T` with `readonly` added to every property, because `-` marks the modifier"
+      - "A copy of `T` with every property made optional, because `-` drops the requirement"
+      - "The keys of `T` as a union, because the type maps over `keyof T`"
+    explain: "In a mapped type, `-` removes a modifier, so `-readonly` removes `readonly`. The result is the opposite of `Readonly`, often named `Mutable<T>`. The matching `-?` removes the optional marker."
   - id: e-ut-partialby
     question: "Which definition makes only the keys in `K` optional, leaving the rest required?"
     options:
       - text: "`Omit<T, K> & Partial<Pick<T, K>>`"
         correct: true
-      - "`Partial<T>`"
-      - "`Pick<T, K> & Omit<T, K>`"
-      - "`Partial<Omit<T, K>>`"
-    explain: "`Omit<T, K>` keeps the untouched keys required, `Partial<Pick<T, K>>` makes the chosen keys optional, and `&` intersects them, a `PartialBy<T, K>`."
+      - "`Partial<T>`, because it makes the keys in `K` optional"
+      - "`Pick<T, K> & Omit<T, K>`, because it splits the keys into two groups"
+      - "`Partial<Omit<T, K>>`, because it makes the other keys optional"
+    explain: "`Omit<T, K>` keeps the other keys required, and `Partial<Pick<T, K>>` makes the chosen keys optional. The `&` joins them into the `PartialBy<T, K>` from the lesson. `Partial<T>` makes every key optional. `Pick<T, K> & Omit<T, K>` is the same as `T`. `Partial<Omit<T, K>>` makes the wrong keys optional and drops the keys in `K`."
   - id: e-ut-deepreadonly
-    question: "In `DeepReadonly<T>`, what makes the freeze reach a nested object's properties?"
+    question: "In `DeepReadonly<T>`, what makes `readonly` reach the properties of a nested object?"
     options:
-      - text: "The body applies `DeepReadonly` to a property whose value is an object: a recursive self-reference"
+      - text: "The body applies `DeepReadonly` again to a property whose value is an object"
         correct: true
-      - "`readonly` is deep by default"
-      - "An extra `Readonly<T>` wrapped around the result"
-      - "The `-readonly` modifier"
-    explain: "A conditional checks whether each property is an object and, if so, applies `DeepReadonly` to it. That self-reference carries the `readonly` modifier down every level, unlike the shallow `Readonly`."
+      - "`readonly` is deep by default, so no recursion is needed"
+      - "An extra `Readonly<T>` around the result, which reaches every level"
+      - "The `-readonly` modifier, which applies `readonly` at every level"
+    explain: "A conditional type checks whether each property's value is an object, and if it is, applies `DeepReadonly` to it. That self-reference carries the `readonly` modifier to every level, unlike the shallow `Readonly`."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will write one typed file that derives a type from
-    an async function with `Awaited` and `ReturnType`, composes a custom
-    `PartialBy` from `Omit`, `Pick` and `Partial`, and uses `Pick` and
-    `Record`, then makes the whole file type-check under strict and runs it.
-    The grader checks the derivations, the types, and the program's output.
+    file from nothing. You write one file that derives a type from an async
+    function with `Awaited` and `ReturnType`, builds a `PartialBy` utility
+    from `Omit`, `Pick` and `Partial` and uses `Pick` and `Record`. The file
+    must type-check under `strict`, and the grader checks the derived types
+    and the program's output.
   tasks:
     - id: p-ut-user-service
       title: Derive and compose utility types
       goal: |
-        Work in `~/lab/exam-utility-types`. Write `users.ts` that does the
-        following, printing three lines in order:
+        Work in `~/lab/exam-utility-types`. Write `users.ts` with six parts:
 
-        - Define an `async function fetchUser(): Promise<{ id: number; name: string; email: string }>`
-          that returns `{ id: 1, name: "Ada", email: "ada@example.com" }`.
-        - Derive `type User = Awaited<ReturnType<typeof fetchUser>>`: the
-          resolved object, not the promise.
-        - Define `type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>`
-          and `type Draft = PartialBy<User, "email">`, then build a
-          `const draft: Draft = { id: 2, name: "Linus" }` with no `email`.
-        - Define `type Summary = Pick<User, "id" | "name">` and build a
-          `const summary: Summary = { id: 1, name: "Ada" }`.
-        - Build a `const roles: Record<string, boolean> = { admin: true, editor: false }`.
-        - Print `summary.name`, then `draft.email ?? "no email"`, then
-          `Object.keys(roles).length`.
+        - A function `async function fetchUser(): Promise<{ id: number; name: string; email: string }>` that returns `{ id: 1, name: "Ada", email: "ada@example.com" }`.
+        - A type `type User = Awaited<ReturnType<typeof fetchUser>>`, the resolved object, not the promise.
+        - A type `type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>`, a type `type Draft = PartialBy<User, "email">` and a constant `const draft: Draft = { id: 2, name: "Linus" }` with no `email`.
+        - A type `type Summary = Pick<User, "id" | "name">` and a constant `const summary: Summary = { id: 1, name: "Ada" }`.
+        - A constant `const roles: Record<string, boolean> = { admin: true, editor: false }`.
+        - Three `console.log` calls that print `summary.name`, `draft.email ?? "no email"` and `Object.keys(roles).length`, in that order.
 
-        The whole file must type-check under `strict`. The output must be
-        exactly:
+        The file must type-check under `strict`, and the output must be exactly:
 
         ```
         Ada
@@ -253,7 +247,7 @@ practical:
       hints:
         - 'The resolved type is `Awaited<ReturnType<typeof fetchUser>>`.'
         - 'The custom utility is `Omit<T, K> & Partial<Pick<T, K>>`.'
-        - 'A `Draft` with no `email` is valid; read it with `draft.email ?? "no email"`.'
+        - 'A `Draft` with no `email` is valid, so print it with `draft.email ?? "no email"`.'
       checks:
         - name: The file type-checks cleanly under strict
           run: cd /home/learner/lab/exam-utility-types && tsc --noEmit --strict users.ts && echo clean

@@ -1,36 +1,40 @@
 ---
 id: walking-the-ast
 title: "Walking the AST"
-summary: "The compiler turns source text into an abstract syntax tree (one node per construct, each tagged with a `SyntaxKind`) and the whole classic API for reading it is a handful of calls: `createSourceFile` parses a string into a tree, `forEachChild` walks it, and the `isX` type guards tell you what each node is while narrowing its TypeScript type so you can reach `node.name.text` safely; this lesson walks a small file and pulls out every declaration's name."
+summary: "The compiler turns source text into an abstract syntax tree, with one node for each construct and a `SyntaxKind` tag on every node. The classic API for reading that tree is a handful of calls. `createSourceFile` parses a string into a tree, and `forEachChild` walks it. The `isX` type guards tell you what each node is, and they narrow its TypeScript type, so that you can reach `node.name.text` safely. This lesson walks a small file and pulls out the name of every declaration."
 minutes: 24
 objectives:
   - "Parse a string into a `SourceFile` with `createSourceFile`"
   - "Walk the tree with `forEachChild` and recursion"
   - "Identify nodes with the `isX` type guards and read their fields"
-  - "Explain how `SyntaxKind` and the guards relate"
+  - "Explain how `SyntaxKind` and the guards relate, and why the kind numbers are not stable"
 sources:
-  - title: "Using the Compiler API (TypeScript wiki)"
+  - title: "TypeScript wiki: Using the Compiler API"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
   - title: "TypeScript AST Viewer"
     url: https://ts-ast-viewer.com/
 resources:
-  - title: "SyntaxKind enum (TypeScript source)"
+  - title: "The SyntaxKind enum in the TypeScript source"
     url: https://github.com/microsoft/TypeScript/blob/main/src/compiler/types.ts
     kind: reference
-    note: "The full list of node kinds. You rarely read it top to bottom; the AST Viewer shows you the kind of whatever you paste."
-  - title: "forEachChild vs. visitEachChild"
+    note: "The full list of node kinds. You rarely read it from top to bottom, because the AST Viewer shows the kind of whatever you paste."
+  - title: "TypeScript wiki: a little linter with forEachChild"
     url: https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API#traversing-the-ast-with-a-little-linter
     kind: article
-    note: "forEachChild reads the tree. visitEachChild (next two lessons) rebuilds it. Keep them straight: one walks, one transforms."
+    note: "`forEachChild` reads the tree. `visitEachChild`, which the transformers lesson of this module uses, rebuilds it. One walks and the other transforms."
 ---
 
 ## Source text becomes a tree
 
-The first thing the compiler does with a file is parse it into an **abstract syntax tree**: a tree of nodes where every construct in the language is a node. `const answer = 42` is a `VariableStatement` node, holding a `VariableDeclarationList`, holding a `VariableDeclaration`, whose `name` is an `Identifier` and whose `initializer` is a `NumericLiteral`. Every node carries a `kind`, a number from the `SyntaxKind` enum, that says what it is. Reading code with the compiler always comes down to walking this tree and asking each node what kind it is.
+The first thing that the compiler does with a file is parse it into an *abstract syntax tree*, a tree of nodes in which every construct of the language is a node. `const answer = 42` is a `VariableStatement` node. It holds a `VariableDeclarationList`, which holds a `VariableDeclaration`. The `name` of that declaration is an `Identifier`, and its `initializer` is a `NumericLiteral`. Every node carries a `kind`, a number from the `SyntaxKind` enum that says what the node is. Reading code with the compiler always comes down to walking this tree and asking each node what kind it is.
 
-You do not need a whole `Program` to get a tree. `createSourceFile` parses one string on its own, with no type information and no other files, perfect for reading or rewriting a single file's shape. Here it is pulling every declaration name out of a small file:
+You do not need a whole `Program` to get a tree. `createSourceFile` parses one string on its own, with no type information and no other files. That is the right tool for reading or rewriting the shape of a single file. `walk.ts` uses it to pull every declaration name out of a small file.
 
 ```console runnable
+$ mkdir -p ~/lab/the-compiler-api/ast
+
+$ cd ~/lab/the-compiler-api/ast
+
 $ cat > walk.ts <<'EOF'
 import ts from "typescript6"
 
@@ -61,90 +65,120 @@ walk(sf)
 
 console.log(names.join("\n"))
 EOF
+
 $ tsx walk.ts
 const answer
 function greet
 class Box
 ```
 
+The three names come out in source order, because the walk visits the nodes depth first, from the top of the file down.
+
 ## Reading the pieces
 
-`createSourceFile` takes four arguments: a file name (any string, since it is a label on the node, not a path to read), the source text, a language-version target, and a `setParentNodes` flag. That last `true` makes the parser set each node's `parent` pointer, which you need the moment you want to walk *up* the tree; leave it `false` and `node.parent` is `undefined`. The call returns a `SourceFile`, which is itself a node, the root of the tree.
+`createSourceFile` takes four arguments.
 
-`forEachChild(node, callback)` calls the callback once for each *direct* child of `node`, and only the real syntax children: it skips punctuation tokens like commas and braces, which is usually what you want. It does not recurse; the recursion here is `walk` calling itself through `forEachChild`, so `walk` reaches every node in the tree depth-first.
+- A file name. It is any string, because it labels the tree and is never read from disk.
+- The source text.
+- A target language version, here `ts.ScriptTarget.Latest`.
+- The `setParentNodes` flag. With `true`, the parser sets the `parent` pointer of each node, which you need as soon as you want to walk up the tree. With `false`, `node.parent` is `undefined`.
 
-The three `isX` calls are the heart of it. `ts.isFunctionDeclaration(node)` returns a boolean, but it is typed as a **type guard** (`node is ts.FunctionDeclaration`), so inside the `if` the compiler knows `node` is a `FunctionDeclaration` and lets you read `node.name`, a field that only exists on that node type. Without the guard, `node` is the wide `ts.Node` type and `node.name` would not type-check. There is one guard per node kind, and the AST Viewer names the exact one for whatever you paste.
+The call returns a `SourceFile`, which is itself a node, the root of the tree.
 
-Notice `class Box<T>` came through as `class Box`: the guard read `node.name.text`, which is just the identifier, and ignored the type parameter. And `const answer = 40 + 2` matched `isVariableDeclaration`, not a statement guard, because the name lives on the declaration inside the statement, one level down. Walking the tree means knowing which level a thing lives on; the viewer is how you learn that without guessing.
+`forEachChild(node, callback)` calls the callback once for each direct child of `node`. It visits only the real syntax children and skips punctuation tokens such as commas and braces, which is usually what you want. It does not recurse on its own. The recursion here is `walk` calling itself through `forEachChild`, so `walk` reaches every node in the tree.
+
+The three `isX` calls are the heart of the script. `ts.isFunctionDeclaration(node)` returns a boolean, but it is typed as a *type guard*, `node is ts.FunctionDeclaration`. Inside the `if`, the compiler knows that `node` is a `FunctionDeclaration` and lets you read `node.name`, a field that only that node type has. Without the guard, `node` has the wide `ts.Node` type, and `node.name` does not type-check. There is one guard for each node kind. The AST Viewer shows the kind of whatever you paste, and the guard is `is` followed by that kind.
+
+Two details in the output show the levels of the tree.
+
+- `class Box<T>` came through as `class Box`, because the guard read `node.name.text`, which is the identifier alone, without the type parameter.
+- `const answer = 40 + 2` matched `isVariableDeclaration` and not a guard for the statement, because the name lives on the declaration inside the statement, one level down.
+
+Walking the tree means knowing which level a thing lives on, and the viewer is how you learn that without guessing.
 
 ## SyntaxKind and the guards are two views of the same thing
 
-Every guard is a check on `node.kind`. `ts.isIdentifier(node)` is `node.kind === ts.SyntaxKind.Identifier` with the type narrowing attached. You could write the `kind` comparison yourself, and sometimes you do (for kinds without a dedicated guard) but the guards are safer because they narrow the type too. The previous lesson's probe already touched this enum from the native side: `SyntaxKind.CallExpression` was `214`. The numbers are an implementation detail that shifts between versions; never hard-code one. Compare against `ts.SyntaxKind.CallExpression` by name, or use the guard.
+Every guard is a check on `node.kind`. `ts.isIdentifier(node)` is `node.kind === ts.SyntaxKind.Identifier` with the type narrowing attached. You can write the `kind` comparison yourself, and you sometimes do for a kind that has no guard of its own. The guards are safer, because they narrow the type too.
+
+The numbers behind the enum are an implementation detail. `kinds.ts` prints two of them from the classic API and from the native one that the last lesson probed.
+
+```console runnable
+$ cat > kinds.ts <<'EOF'
+import ts from "typescript6"
+import { SyntaxKind as NativeKind } from "typescript/unstable/ast"
+
+console.log("typescript6 CallExpression:", ts.SyntaxKind.CallExpression)
+console.log("native      CallExpression:", NativeKind.CallExpression)
+console.log("typescript6 Identifier:", ts.SyntaxKind.Identifier)
+console.log("native      Identifier:", NativeKind.Identifier)
+EOF
+
+$ tsx kinds.ts
+typescript6 CallExpression: 214
+native      CallExpression: 214
+typescript6 Identifier: 80
+native      Identifier: 79
+```
+
+`CallExpression` is `214` in both, but `Identifier` is `80` in TypeScript 6 and `79` in the native compiler. A check written as `node.kind === 80` would find identifiers with one compiler and miss them with the other. Never hard-code a kind number. Compare against `ts.SyntaxKind.Identifier` by name, or use the guard.
 
 ```quiz
 id: ca-ast-type-guard
-question: "Inside `if (ts.isFunctionDeclaration(node)) { ... }`, why can you write `node.name` even though `name` is not a field on the general `ts.Node` type?"
+question: "Inside `if (ts.isFunctionDeclaration(node)) { ... }`, why can you write `node.name` when `name` is not a field of the general `ts.Node` type?"
 options:
-  - text: "`isFunctionDeclaration` is a type guard (`node is ts.FunctionDeclaration`), so inside the `if` the compiler narrows `node` to `FunctionDeclaration`, which has `name`."
+  - text: "`isFunctionDeclaration` is a type guard, `node is ts.FunctionDeclaration`, because the compiler then narrows `node` to `FunctionDeclaration` inside the `if`, and that type has `name`"
     correct: true
-  - "`node.name` exists on every node; the guard is only for readability."
-  - "The guard copies `node` into a new typed variable behind the scenes."
-  - "`createSourceFile` adds a `name` field to every node when it parses."
-explain: "The `isX` functions are declared as type predicates. The boolean they return also tells the compiler the node's specific type for the rest of the block, which is what makes `node.name` type-check."
+  - "`node.name` exists on every node, because the guard is only there for readability"
+  - "The guard copies `node` into a new typed variable, because narrowing needs a fresh variable"
+  - "`createSourceFile` adds a `name` field to every node, because the parser fills in names"
+explain: "The `isX` functions are declared as type predicates. The boolean that one returns also tells the compiler the specific type of the node for the rest of the block, which is what makes `node.name` type-check."
 ```
 
 ```quiz
 id: ca-ast-setparent
-question: "What does the fourth argument to `createSourceFile` (`setParentNodes`) control?"
+question: "What does the fourth argument of `createSourceFile`, `setParentNodes`, control?"
 options:
-  - text: "Whether each node gets its `parent` pointer set, which you need to walk up the tree or ask a node for its enclosing function or class."
+  - text: "Whether each node gets its `parent` pointer, because you need that pointer to walk up the tree or to ask a node for its enclosing function or class"
     correct: true
-  - "Whether the parser reports syntax errors."
-  - "Whether the file is treated as a module or a script."
-  - "Whether type information is attached to each node."
-explain: "With `setParentNodes` false, `node.parent` is `undefined`. Pass `true` whenever you will navigate upward or need a node's context; it costs a little memory and is almost always worth it."
+  - "Whether the parser reports syntax errors, because errors need parent nodes"
+  - "Whether the file is treated as a module or a script, because a module has a parent"
+  - "Whether type information is attached to each node, because types live on the parents"
+explain: "With `setParentNodes` set to `false`, `node.parent` is `undefined`. Pass `true` whenever you will navigate upward or need the context of a node. It costs a little memory and is almost always worth it."
 ```
 
 ```mistakes
-- **Expecting `forEachChild` to recurse.** It visits direct children only. You recurse by having your callback call `forEachChild` again, as `walk` does.
-- **Hard-coding a `SyntaxKind` number.** `214` means `CallExpression` in one version and could shift in the next. Compare by name or use the guard.
-- **Forgetting `setParentNodes: true` and then reading `node.parent`.** It is `undefined` until you ask for it. Pass `true` when you parse.
-- **Reaching for `node.getText()` on a `createSourceFile` tree and getting surprised.** It works, but it re-reads from the source string the node remembers; on a detached or synthesized node it can throw. For a name, `node.name.text` is the direct read.
-- **Using `forEachChild` to rewrite.** It only reads. Rewriting the tree is `visitEachChild` with the factory, in the next lesson.
+- **Expecting `forEachChild` to recurse.** It visits the direct children only. You recurse by having your callback call `forEachChild` again, as `walk` does.
+- **Hard-coding a `SyntaxKind` number.** `Identifier` is `80` in TypeScript 6 and `79` in the native compiler. Compare by name or use the guard.
+- **Forgetting `setParentNodes` and then reading `node.parent`.** It is `undefined` until you ask for it. Pass `true` when you parse.
+- **Calling `node.getText()` on a tree without parent pointers.** `getText` walks up the parents to find the source file, so on a tree parsed with `setParentNodes` set to `false` it throws `Cannot read properties of undefined (reading 'text')`. Pass the source file, as in `node.getText(sf)`. For a name, `node.name.text` is the direct read and needs neither.
+- **Using `forEachChild` to rewrite.** It only reads. Rewriting the tree takes `visitEachChild` and the factory, which the transformers lesson of this module covers.
 ```
 
-## Exercise
+## Practice
 
 ```task
 id: ast-walk-collect-declarations
 title: Collect the names of every function and class
 goal: |
-  Work in `~/lab/the-compiler-api/walk`. Write `names.ts` that parses this
-  source string with `createSourceFile`:
+  Work in `~/lab/the-compiler-api/walk`. Write `names.ts` that parses a
+  source string with `createSourceFile`. The string holds four lines,
+  `function alpha() {}`, `const beta = 1`, `class Gamma {}` and
+  `function delta(x: number) { return x }`.
 
-  ```
-  function alpha() {}
-  const beta = 1
-  class Gamma {}
-  function delta(x: number) { return x }
-  ```
+  Walk the tree and print the name of every `FunctionDeclaration` and
+  every `ClassDeclaration`, one per line and in source order. Leave out
+  the variable.
 
-  Walk the tree and print, one per line and in source order, the name of every
-  `FunctionDeclaration` and `ClassDeclaration`, but not the variable. The
-  output must be exactly:
-
-  ```
-  alpha
-  Gamma
-  delta
-  ```
+  The first check looks for `createSourceFile` in `names.ts` and expects
+  `ok`. The second runs `tsx names.ts` and expects `alpha`, `Gamma` and
+  `delta` on three lines.
 folder: /home/learner/lab/the-compiler-api/walk
 setup: |
   mkdir -p /home/learner/lab/the-compiler-api/walk
 hints:
   - 'Parse with `ts.createSourceFile("src.ts", source, ts.ScriptTarget.Latest, true)`.'
   - 'Recurse with `ts.forEachChild(node, walk)` inside your own `walk` function.'
-  - 'Match with `ts.isFunctionDeclaration(node)` and `ts.isClassDeclaration(node)`, guard on `node.name`, and push `node.name.text`.'
+  - 'Match with `ts.isFunctionDeclaration(node)` and `ts.isClassDeclaration(node)`, check that `node.name` is set and push `node.name.text`.'
 checks:
   - name: It parses with the classic API
     run: cd /home/learner/lab/the-compiler-api/walk && grep -q 'createSourceFile' names.ts && echo ok

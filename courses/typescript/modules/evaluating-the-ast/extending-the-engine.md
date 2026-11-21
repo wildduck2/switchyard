@@ -1,13 +1,13 @@
 ---
 id: extending-the-engine
 title: "Extending the engine"
-summary: "Adding one SQL feature (the `LIKE` operator) touches every layer: the lexer must recognise the keyword, the parser must build a node for it, and the engine must evaluate it. This lesson walks that change end to end, leaning on the `never` exhaustiveness check to point out exactly which code the new operator breaks, then writing `likeMatch` to translate SQL's `%` and `_` wildcards into a regular expression, a worked example of how a typed pipeline makes a feature addition a guided edit rather than a hunt."
+summary: "Adding one feature to SQL, the `LIKE` operator, touches every layer. The lexer must recognize the keyword, the parser must build a node for it, and the engine must evaluate it. This lesson walks that change from end to end. It leans on the `never` check to point out exactly which code the new operator breaks, then writes `likeMatch`, which translates the `%` and `_` wildcards of SQL into a regular expression. It is a worked example of how a typed pipeline turns adding a feature into a guided edit instead of a hunt."
 minutes: 26
 objectives:
-  - "Name the three layers a new operator touches: lexer, parser, engine"
-  - "Add `LIKE` to `BinaryOp` and let the `never` check find every unhandled switch"
-  - "Translate SQL `%` and `_` wildcards into an anchored regular expression"
-  - "Guard `LIKE` so it rejects non-text operands with a `TypeMismatch`"
+  - "Name the three layers that a new operator touches, the lexer, the parser and the engine"
+  - "Add `LIKE` to `BinaryOp`, and let the `never` check find every `switch` that does not handle it"
+  - "Translate the SQL wildcards `%` and `_` into an anchored regular expression"
+  - "Guard `LIKE`, so that it rejects operands that are not text with a `TypeMismatch`"
   - "Run a `WHERE name LIKE 'A%'` query through the extended engine"
 sources:
   - title: "SQLite: The LIKE operator"
@@ -20,28 +20,26 @@ resources:
   - title: "TypeScript Handbook: Narrowing (exhaustiveness checking)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking
     kind: docs
-    note: "The `never` default that turns a new union member into a compile error in every switch that forgot it, the mechanism that makes this extension a guided edit."
+    note: "The `never` default that turns a new member of a union into a compile error in every `switch` that forgot it. It is the mechanism that makes this extension a guided edit."
   - title: "MDN: String.prototype.replace()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace
     kind: reference
-    note: "How `likeMatch` rewrites the pattern: one `replace` escapes regex metacharacters, two more turn `%` and `_` into `.*` and `.`."
+    note: "How `likeMatch` rewrites the pattern. One `replace` escapes the metacharacters of regular expressions, and two more turn `%` and `_` into `.*` and `.`."
 ---
 
 ## A feature crosses every layer
 
-An engine built in layers (text to tokens to a tree to a result) has the property that a new feature usually touches each one. Take SQL's `LIKE`, the pattern-match operator: `WHERE name LIKE 'A%'` keeps every row whose `name` starts with `A`. Adding it means three edits, one per layer:
+An engine built in layers, from text to tokens to a tree to a result, has the property that a new feature usually touches each layer. Take `LIKE`, the operator of SQL that matches patterns. `WHERE name LIKE 'A%'` keeps every row whose `name` starts with `A`. Adding it means three edits, one in each layer.
 
-```text
-lexer    recognise LIKE as a keyword token, not an identifier
-parser   build a Binary node with op "LIKE" at comparison level
-engine   evaluate the operator: match the value against the pattern
-```
+- The lexer recognizes `LIKE` as a keyword token, not as an identifier.
+- The parser builds a `Binary` node with the op `LIKE`, at the level of the comparisons.
+- The engine evaluates the operator, matching the value against the pattern.
 
-The first two are small and belong to the modules that built those stages. In the **lexer**, `LIKE` joins the keyword set, so the scanner emits a keyword token instead of treating the letters as a column name. In the **parser**, `LIKE` is just another comparison operator: it sits at the same precedence as `=` and `>`, and it builds the very same `Binary` node this engine already evaluates (`{ kind: "Binary", op: "LIKE", left, right }`). Because the parser produces a node shape the engine already understands, the real work is the third edit, and that is where this lesson lives. `[[a-lexer]]` and `[[a-parser]]` are where the first two land.
+The first two edits are small, and they belong to the modules that built those stages. In the lexer, `LIKE` joins the set of keywords, so the scanner emits a keyword token instead of treating the letters as a column name. In the parser, `LIKE` is one more comparison operator. It sits at the same precedence as `=` and `>`, and it builds the same `Binary` node that this engine already evaluates, `{ kind: "Binary", op: "LIKE", left, right }`. The parser produces a shape of node that the engine already understands, so the real work is the third edit, and that is where this lesson lives. [[a-lexer]] and [[a-parser]] cover the stages where the first two edits land.
 
 ## The compiler finds the work
 
-Start the engine edit with the type, not the logic. Add `"LIKE"` to the operator union and nothing else:
+Start the edit of the engine with the type, not the logic. `missing.ts` adds `"LIKE"` to the operator union and nothing else.
 
 ```console runnable
 $ mkdir -p ~/lab/evaluating-the-ast/extend
@@ -81,20 +79,20 @@ function evalBinary(op: BinaryOp, l: Value, r: Value): Result<Value> {
   }
 }
 EOF
-```
 
-```console
 $ tsc --noEmit missing.ts
-missing.ts(46,13): error TS2322: Type '"LIKE"' is not assignable to type 'never'.
+missing.ts(29,22): error TS2322: Type '"LIKE"' is not assignable to type 'never'.
 ```
 
-That is the `never` default from the module's first lesson earning its keep. Every operator the `switch` handles is stripped from `op`'s type by the time control reaches `default`; handle all of them and `op` is `never` there, and the assignment is fine. Leave `"LIKE"` unhandled and `op` is still `"LIKE"` at the default, which is not assignable to `never`, so the compiler points at line 46 and says, in effect, *you added an operator and forgot this switch*. The error is the to-do list. There is only one switch over `BinaryOp` here, so there is one error; in a larger engine the compiler would flag every place that needs the new case.
+That is the `never` default from the first lesson of this module at work. Every operator that the `switch` handles is removed from the type of `op` by the time control reaches `default`. Handle all of them, and `op` is `never` there, so the assignment is fine. Leave `"LIKE"` unhandled, and `op` is still `"LIKE"` at the default, which is not assignable to `never`.
+
+The compiler points at line 29, column 22, the name `_exhaustive` in the `default` branch of `evalBinary`, and says, in effect, that you added an operator and forgot this `switch`. The error is the to-do list. There is only one `switch` over `BinaryOp` here, so there is one error, and in a larger engine the compiler would flag every place that needs the new case.
 
 ## Evaluating LIKE
 
-Now fill in the case. `LIKE` compares a text value against a pattern, so it needs both operands to be strings: if either is not, that is a `TypeMismatch`, the same error channel the other operators use. The match itself is `likeMatch`, which turns the SQL pattern into a regular expression:
+Now fill in the case. `LIKE` compares a text value against a pattern, so it needs both operands to be strings. When either one is not, that is a `TypeMismatch`, the same channel for errors that the other operators use. The match itself is `likeMatch`, which turns the SQL pattern into a regular expression.
 
-```text
+```ts
 function likeMatch(value: string, pattern: string): boolean {
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const re = new RegExp("^" + escaped.replace(/%/g, ".*").replace(/_/g, ".") + "$")
@@ -102,9 +100,15 @@ function likeMatch(value: string, pattern: string): boolean {
 }
 ```
 
-It runs three replacements in order. The first escapes every regular-expression metacharacter in the pattern, so a literal `.` or `(` in the data stays literal and cannot act as a regex operator. The next two translate SQL's two wildcards: `%` becomes `.*` (any run of characters, including none) and `_` becomes `.` (exactly one character). `%` and `_` are not regex metacharacters, so they sail through the escape step untouched and are still there for the wildcard step to convert. Finally the pattern is wrapped in `^...$` so it must match the *whole* string, which is what SQL's `LIKE` means: `'A%'` is "starts with A," not "contains A." The `LIKE` case wires that in:
+It runs three replacements in order.
 
-```text
+1. The first escapes every metacharacter of regular expressions in the pattern, so a literal `.` or `(` in the pattern stays literal and cannot act as an operator of the regular expression.
+2. The second turns `%` into `.*`, any run of characters, including none.
+3. The third turns `_` into `.`, exactly one character.
+
+`%` and `_` are not metacharacters, so they pass through the escape step untouched and are still there for the wildcard steps to convert. Finally the pattern is wrapped in `^` and `$`, so it must match the whole string, which is what `LIKE` means in SQL. `'A%'` means that the value starts with `A`, not that it contains an `A`. The `LIKE` case wires that in.
+
+```ts
 case "LIKE": {
   if (typeof l !== "string" || typeof r !== "string")
     return err({ kind: "TypeMismatch", detail: "LIKE needs text on both sides" })
@@ -112,9 +116,11 @@ case "LIKE": {
 }
 ```
 
+The `typeof` test also narrows `l` and `r` from `Value` to `string` on the last line, which is what lets `likeMatch(l, r)` compile.
+
 ## Running it
 
-Here is the whole engine with `LIKE` added (the operator in the union, the `likeMatch` helper, and the case in `evalBinary`), running a pattern query:
+`like.ts` is the whole engine with `LIKE` added, the operator in the union, the `likeMatch` helper and the case in `evalBinary`. It runs one query, `SELECT name FROM users WHERE name LIKE 'A%'`, over three users.
 
 ```console runnable
 $ cat > like.ts <<'EOF'
@@ -243,35 +249,35 @@ const result = execute(
 )
 console.log(JSON.stringify(result))
 EOF
-```
 
-```console
 $ tsx like.ts
 {"ok":true,"value":[{"name":"Ada"},{"name":"Alan"}]}
 ```
 
-`'A%'` becomes the regex `^A.*$`, which matches `Ada` and `Alan` but not `Grace`, so two rows survive the `WHERE`, each projected to its `name`. Everything else (the `Result` threading, the error arms, projection) is exactly as the last lesson left it. That is the payoff of a typed pipeline: the addition was a contained edit the compiler scoped for you, and a feature that crosses three layers still lands one node, one case, one helper at a time. That is the loop you repeat for `IN`, for `BETWEEN`, for every operator the engine does not yet have.
+`'A%'` becomes the regular expression `^A.*$`, which matches `Ada` and `Alan` but not `Grace`, so two rows survive the `WHERE`, each projected to its `name`. The line is the whole `Result` as JSON. `ok` is `true`, and `value` holds the rows. Everything else, the threading of `Result`, the kinds of error and the projection, is exactly as the last lesson left it.
+
+That is the payoff of a typed pipeline. The addition was a contained edit that the compiler scoped for you, and a feature that crosses three layers still lands one node, one case and one helper at a time. That is the loop that you repeat for `IN`, for `BETWEEN` and for every other operator that the engine does not have yet.
 
 ```quiz
 id: ete-never-guides
-question: "After adding `\"LIKE\"` to `BinaryOp`, why does the compiler report an error on the `default` branch's `const _exhaustive: never = op`?"
+question: "After adding `\"LIKE\"` to `BinaryOp`, why does the compiler report an error on `const _exhaustive: never = op` in the `default` branch?"
 options:
-  - text: "Until a `case \"LIKE\"` is added, `op` can still be `\"LIKE\"` at the default, and `\"LIKE\"` is not assignable to `never`, so the error points at exactly the switch that needs updating"
+  - text: "Until a `case \"LIKE\"` exists, `op` can still be `\"LIKE\"` at the `default`, because each handled `case` removes only its own literal, and `\"LIKE\"` is not assignable to `never`"
     correct: true
-  - "Because `never` is not a real type and any assignment to it fails"
-  - "Because adding a union member always breaks every `switch`, handled or not"
-  - "Because `LIKE` must be listed before the `default` case alphabetically"
-explain: "Each handled `case` narrows `op` by removing that literal. Reach `default` with every operator handled and `op` is `never`, so `const _exhaustive: never = op` is fine. Leave `\"LIKE\"` unhandled and `op` is still `\"LIKE\"` there, which is not assignable to `never`, producing TS2322. Add the `case \"LIKE\"` and the error disappears, the check turns a forgotten branch into a compile error at the precise spot."
+  - "`never` is not a real type, because any assignment to it fails"
+  - "Adding a member to a union breaks every `switch`, because the compiler cannot tell which ones handle it"
+  - "`LIKE` must come before `default` in alphabetical order, because the cases are checked in order"
+explain: "Each handled `case` narrows `op` by removing its literal. Reach `default` with every operator handled, and `op` is `never`, so `const _exhaustive: never = op` is fine. Leave `\"LIKE\"` unhandled, and `op` is still `\"LIKE\"` there, which is not assignable to `never`, so the compiler reports TS2322. Add the `case \"LIKE\"`, and the error disappears. The check turns a forgotten branch into a compile error at the exact spot."
 ```
 
 ## Mistakes
 
 ```mistakes
-- **Translating the wildcards before escaping metacharacters.** If you turn `%` into `.*` first and then run the escape pass, the escape step escapes the `.` and `*` you just inserted, and the wildcard stops working. Escape the pattern first, then convert `%` and `_`.
-- **Forgetting to anchor the regex.** Without `^` and `$`, `RegExp.test` matches a substring, so `'A%'` would wrongly accept `Grace` (it contains an `a`). SQL `LIKE` matches the whole value; the anchors enforce that.
-- **Letting `LIKE` run on non-text operands.** `likeMatch` is typed for strings. Guard with `typeof l !== "string" || typeof r !== "string"` and return a `TypeMismatch`, or a numeric column silently coerces and the pattern match is meaningless.
-- **Adding the operator only to the engine.** A new operator the lexer does not tokenise or the parser does not accept never reaches `evalBinary`. The feature is only done when all three layers (lexer, parser, engine) know about it.
-- **Skipping the type edit and jumping to the logic.** Add `"LIKE"` to `BinaryOp` first and let the `never` check list the switches to update. Writing the case before the type means nothing guides you to the other places that need it.
+- **Translating the wildcards before escaping the metacharacters.** If you turn `%` into `.*` first and then run the escape step, it escapes the `.` and the `*` that you inserted, and the wildcard stops working. Escape the pattern first, then convert `%` and `_`.
+- **Forgetting to anchor the regular expression.** Without `^` and `$`, `RegExp.test` matches anywhere in the string, so `'%n'` becomes `.*n` and accepts `Linus`, because `Linus` contains an `n`. `LIKE` in SQL matches the whole value, and the anchors enforce that.
+- **Converting the operands instead of guarding them.** `likeMatch` takes strings, so `likeMatch(l, r)` on two `Value`s does not compile. `String(l)` would make it compile, but then `age LIKE '3%'` quietly matches numbers as text. Guard with `typeof l !== "string" || typeof r !== "string"` and return a `TypeMismatch`.
+- **Adding the operator only to the engine.** A new operator that the lexer does not tokenize or the parser does not accept never reaches `evalBinary`. The feature is done only when all three layers know about it.
+- **Skipping the type edit and jumping to the logic.** Add `"LIKE"` to `BinaryOp` first, and let the `never` check list the `switch` statements to update. Writing the case before the type means that nothing guides you to the other places that need it.
 ```
 
 ## Practice
@@ -280,31 +286,32 @@ explain: "Each handled `case` narrows `op` by removing that literal. Reach `defa
 id: ete-add-like
 title: Add the LIKE operator to the engine
 goal: |
-  Work in `~/lab/evaluating-the-ast/task-extend`. Start from the
-  `Result`-based engine of the previous lesson and extend it with `LIKE`:
+  Work in `~/lab/evaluating-the-ast/task-extend`. Start from the engine of the
+  previous lesson, which returns a `Result`, and extend it with `LIKE`.
 
   1. Add `"LIKE"` to the `BinaryOp` union.
-  2. Add the `likeMatch(value: string, pattern: string): boolean` helper
+  2. Add the helper `likeMatch(value: string, pattern: string): boolean`
      from the lesson.
-  3. Add a `case "LIKE"` to `evalBinary` that returns a `TypeMismatch` when
-     either operand is not a string, and otherwise `ok(likeMatch(l, r))`.
+  3. Add a `case "LIKE"` to `evalBinary`, which returns a `TypeMismatch` when
+     either operand is not a string, and `ok(likeMatch(l, r))` otherwise.
 
   Put it all in `run.ts`, with the `users` table
   `[{ name: "Ada", age: 36 }, { name: "Grace", age: 85 },
-  { name: "Alan", age: 41 }, { name: "Brian", age: 29 }]`, and run
+  { name: "Alan", age: 41 }, { name: "Brian", age: 29 }]`, run this query and
+  log `JSON.stringify(result)`.
 
       SELECT name FROM users WHERE name LIKE '%n'
 
-  logging `JSON.stringify(result)`. Two names end in `n` (Alan and Brian)
-  so the output must be exactly:
-
-      {"ok":true,"value":[{"name":"Alan"},{"name":"Brian"}]}
+  Two names end in `n`, Alan and Brian. The first check runs `tsx run.ts` and
+  expects `{"ok":true,"value":[{"name":"Alan"},{"name":"Brian"}]}`. The second
+  runs `tsc --noEmit run.ts` and prints `clean` when the output has no
+  `error TS` line.
 setup: |
   mkdir -p /home/learner/lab/evaluating-the-ast/task-extend
 hints:
   - 'The union line becomes `type BinaryOp = "=" | "!=" | "<" | ">" | "<=" | ">=" | "AND" | "OR" | "LIKE"`.'
-  - 'If you add `"LIKE"` to the union but forget the `case`, `tsc` flags the `never` default: that is the reminder to add it.'
-  - '`%n` becomes the regex `^.*n$`, which matches any string ending in `n`.'
+  - 'If you add `"LIKE"` to the union but forget the `case`, `tsc` flags the `never` default, and that error is the reminder to add it.'
+  - '`%n` becomes the regular expression `^.*n$`, which matches any string that ends in `n`.'
 checks:
   - name: The LIKE query returns the matching names
     run: 'cd /home/learner/lab/evaluating-the-ast/task-extend && tsx run.ts'

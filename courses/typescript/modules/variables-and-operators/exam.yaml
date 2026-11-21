@@ -1,24 +1,24 @@
 id: variables-and-operators-exam
 title: "Exam: [[variables-and-operators]]"
 intro: |
-  Six lessons on declaring values and operating on them. The two keywords
-  modern code uses (`const` by default, `let` when a binding must change)
-  and the three traps in the `var` they replaced: function scope, hoisting,
-  and redeclaration. The arithmetic operators, the `+` that concatenates the
-  moment a string is involved, and the comparison rule that matters most:
-  `===`, never `==`. The three operators that combine conditions (`&&`,
-  `||`, and the `??` that defaults only on null and undefined) and the
-  short-circuiting that makes them control flow. Optional chaining, `?.`,
-  which reaches into a missing value and yields `undefined` instead of a
-  crash. The compound and logical-assignment operators, including the
-  `??=` that fills a value in only when it is absent. And type assertions:
-  a compile-time promise, not a check, with `as const` the one that only
-  ever makes a type safer.
+  This exam covers the six lessons on declaring values and operating on
+  them. Modern code uses two keywords, `const` by default and `let` when a
+  binding must change, and avoids the `var` they replaced because of three
+  traps: function scope, hoisting and redeclaration. Among the arithmetic
+  operators, `+` concatenates as soon as a string is involved, and the
+  comparison rule that matters most is `===`, never `==`. Three operators
+  combine conditions, `&&`, `||` and `??`, and the last one defaults only
+  on null and undefined. Short-circuiting makes all three a form of control
+  flow. Optional chaining, `?.`, reaches into a missing value and yields
+  `undefined` instead of a crash. The compound and logical-assignment
+  operators include `??=`, which fills a value in only when it is absent.
+  A type assertion is a compile-time promise, not a check, and `as const`
+  is the one assertion that cannot lie.
 
   The questions check that you can predict a declaration's scope, an
-  expression's value, and an assertion's effect before you run anything.
-  The practical gives you a sandbox: write a typed function that leans on
-  `const`, `??`, `?.`, `??=`, and `as const` together.
+  expression's value and an assertion's effect before you run anything.
+  In the practical you write a typed function that uses `const`, `??`,
+  `?.`, `??=` and `as const` together.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -26,12 +26,12 @@ questions:
   - id: e-vo-const-default
     question: "What is the rule for choosing between `const` and `let`?"
     options:
-      - text: "Use `const` by default; use `let` only when the binding must be reassigned"
+      - text: "Use `const` by default, and `let` only when the binding must be reassigned"
         correct: true
-      - "Use `let` by default; `const` only for numbers"
-      - "Use `var` for anything that changes"
-      - "They behave identically; pick either"
-    explain: "`const` is enforced and signals that a binding never moves, which is true of most variables. `let` is for the ones that genuinely reassign."
+      - "Use `let` by default, and `const` only for numbers"
+      - "Use `var` for anything that changes, and `const` for the rest"
+      - "They behave identically, so pick either"
+    explain: "`const` is enforced by the compiler and signals that a binding never changes, which is true of most variables. `let` is for the ones that are reassigned."
   - id: e-vo-const-binding
     question: "`const u = { name: \"a\" }`. Which line is an error?"
     options:
@@ -40,25 +40,25 @@ questions:
       - "`u.name = \"b\"`: mutating a property"
       - "Both are errors"
       - "Neither is an error"
-    explain: "`const` fixes the binding, not the contents. Mutating `u.name` is fine; pointing `u` at a new object is `TS2588`."
+    explain: "`const` fixes the binding, not the contents. Mutating `u.name` is fine, but pointing `u` at a new object is `TS2588`."
   - id: e-vo-var-hoist
-    question: "You read a `var` before the line that declares it. What do you get?"
+    question: "At runtime, what do you get when you read a `var` before the line that declares it?"
     options:
       - text: "`undefined`: the declaration hoists but the assignment does not"
         correct: true
-      - "A compile error"
-      - "A runtime `ReferenceError`"
-      - "The value assigned later"
-    explain: "`var` hoists its declaration and leaves the value `undefined` until the assignment runs. `let`/`const` replace this silent behaviour with the temporal dead zone."
+      - "`null`: the variable is declared but still empty"
+      - "A `ReferenceError`: the name does not exist yet"
+      - "The value assigned later: the whole line is hoisted"
+    explain: "`var` hoists its declaration and leaves the value `undefined` until the assignment runs. `let` and `const` replace this silent behaviour with the temporal dead zone. With `strict` on, tsc also reports the early read as TS2454."
   - id: e-vo-tdz
     question: "Reading a `let` above its declaration line does what?"
     options:
-      - text: "Errors: it is the temporal dead zone, a `ReferenceError` at runtime and a compile error"
+      - text: "An error: the name is in the temporal dead zone"
         correct: true
-      - "Returns `undefined`"
-      - "Returns `null`"
-      - "Works fine; `let` hoists like `var`"
-    explain: "A `let` or `const` is reserved for its whole block but unusable before its declaration, the temporal dead zone. Reading it early is an error, not `undefined`."
+      - "`undefined`: `let` hoists like `var`"
+      - "`null`: the binding exists but is empty"
+      - "The value assigned later: the line is hoisted"
+    explain: "A `let` or `const` is reserved for its whole block but cannot be used before its declaration. That stretch is the temporal dead zone. Reading it early is a compile error, TS2448, and a `ReferenceError` at runtime, never `undefined`."
   - id: e-vo-block-scope
     question: "A `let` declared inside `{ }` is visible where?"
     options:
@@ -71,43 +71,43 @@ questions:
   - id: e-vo-division
     question: "What does `7 / 2` evaluate to?"
     options:
-      - text: "`3.5`: there is no integer division; every number is a float"
+      - text: "`3.5`"
         correct: true
       - "`3`"
       - "`4`"
       - "`3` with a remainder of `1`"
-    explain: "Division keeps the fraction because `number` is a 64-bit float. Use `Math.floor(7 / 2)` or `Math.trunc` for an integer; `7 % 2` gives the remainder."
+    explain: "Division keeps the fraction because `number` is a 64-bit float. Use `Math.floor(7 / 2)` or `Math.trunc` for an integer. `7 % 2` gives the remainder."
   - id: e-vo-plus-concat
     question: "What is `1 + \"2\"`?"
     options:
-      - text: "`\"12\"`: `+` concatenates when either side is a string"
+      - text: "`\"12\"`"
         correct: true
       - "`3`"
       - "`\"3\"`"
       - "A type error"
-    explain: "`+` is overloaded: with any string operand it coerces the other to a string and joins. Convert with `Number(x)` first if you meant to add."
+    explain: "`+` is overloaded. With a string on either side, it coerces the other operand to a string and joins them. Convert with `Number(x)` first if you meant to add."
   - id: e-vo-string-arith
     question: "`const x = \"5\" - 1` in TypeScript does what?"
     options:
-      - text: "A compile error (TS2362): only `+` works on strings; `-` needs a number"
+      - text: "A compile error: TS2362 says `-` needs a number"
         correct: true
-      - "Gives `4` silently"
-      - "Gives `\"4\"`"
-      - "Gives `NaN`"
+      - "`4` with no error: TypeScript coerces the string"
+      - "`\"4\"`: the result stays a string"
+      - "`NaN`: a string cannot be subtracted"
     explain: "Plain JavaScript would coerce and give `4`, but TypeScript rejects string arithmetic for every operator except `+`. Convert the string to a number first."
   - id: e-vo-strict-eq
     question: "Why prefer `===` over `==`?"
     options:
-      - text: "`==` coerces its operands first, so `0 == \"\"` is `true`; `===` does not"
+      - text: "`==` coerces its operands first, so `0 == \"\"` is `true`"
         correct: true
-      - "`===` runs faster"
-      - "`==` was removed in TypeScript 7"
-      - "They are the same"
+      - "`==` was removed in TypeScript 7 and no longer compiles"
+      - "`===` checks the static types again at runtime"
+      - "They are the same, and `===` is only a style choice"
     explain: "Loose `==` coerces and produces surprises. Strict `===` compares without coercion. Use `===`/`!==` everywhere."
   - id: e-vo-nan
     question: "How do you test whether `x` is `NaN`?"
     options:
-      - text: "`Number.isNaN(x)`, because `NaN === NaN` is `false`"
+      - text: "`Number.isNaN(x)`"
         correct: true
       - "`x === NaN`"
       - "`x == NaN`"
@@ -116,16 +116,16 @@ questions:
   - id: e-vo-object-is
     question: "What is `Object.is(-0, 0)`?"
     options:
-      - text: "`false`: `Object.is` keeps signed zeros distinct, unlike `===`"
+      - text: "`false`"
         correct: true
-      - "`true`, same as `===`"
+      - "`true`"
       - "A type error"
       - "`NaN`"
-    explain: "`-0 === 0` is `true`, but `Object.is(-0, 0)` is `false`. `Object.is` also treats `NaN` as equal to itself, which are the two places it differs from `===`."
+    explain: "`-0 === 0` is `true`, but `Object.is(-0, 0)` is `false`. `Object.is` also treats `NaN` as equal to itself. Those are the two cases where it differs from `===`."
   - id: e-vo-nullish-vs-or
     question: "What does `0 ?? 5` evaluate to?"
     options:
-      - text: "`0`: `??` falls back only on null or undefined"
+      - text: "`0`"
         correct: true
       - "`5`"
       - "`true`"
@@ -134,7 +134,7 @@ questions:
   - id: e-vo-returns-operand
     question: "What does `\"a\" && \"b\"` evaluate to?"
     options:
-      - text: "`\"b\"`: `&&` returns an operand, not a boolean"
+      - text: "`\"b\"`"
         correct: true
       - "`true`"
       - "`\"a\"`"
@@ -143,61 +143,61 @@ questions:
   - id: e-vo-short-circuit
     question: "In `false && work()`, is `work()` called?"
     options:
-      - text: "No: `&&` short-circuits on the falsy left side and never evaluates the right"
+      - text: "No: `&&` stops at the falsy left side"
         correct: true
-      - "Yes, always"
+      - "Yes: both sides are always evaluated"
       - "Only if `work` returns a boolean"
       - "Only in strict mode"
-    explain: "Logical operators are lazy: `&&` stops at the first falsy operand and `||` at the first truthy one, so the right-hand side can be skipped entirely."
+    explain: "Logical operators are lazy. `&&` stops at the first falsy operand and `||` at the first truthy one, so the right-hand side can be skipped entirely."
   - id: e-vo-mix-parens
     question: "Why does `a ?? b || c` fail to compile?"
     options:
       - text: "`??` cannot be mixed with `||` without parentheses"
         correct: true
-      - "`??` is not a real operator"
-      - "`a` must be boolean"
-      - "`c` is unreachable"
-    explain: "The precedence would be ambiguous, so the language requires parentheses, `(a ?? b) || c` or `a ?? (b || c)`. Until you add them, it is `TS5076`."
+      - "`??` is not a valid operator in TypeScript"
+      - "`a` must be a boolean before it can be compared"
+      - "`c` can never be reached, so it is dead code"
+    explain: "The precedence would be ambiguous, so the language requires parentheses, `(a ?? b) || c` or `a ?? (b || c)`. Until you add them, tsc reports `TS5076`."
   - id: e-vo-optional-chain
     question: "`b` has no `addr`. What is `b.addr?.city`?"
     options:
-      - text: "`undefined`: `?.` short-circuits the whole chain when the left side is nullish"
+      - text: "`undefined`"
         correct: true
       - "A TypeError"
       - "`null`"
       - "An empty string"
-    explain: "Optional chaining checks the left side; because `b.addr` is undefined, the chain stops and yields `undefined` with no crash."
+    explain: "Optional chaining checks the left side. Because `b.addr` is undefined, the chain stops and yields `undefined` with no crash."
   - id: e-vo-chain-type
-    question: "What type does `u.addr?.city` have, when `city` is a `string`?"
+    question: "`u` has an optional `addr` property whose `city` is a `string`. What is the type of `u.addr?.city`?"
     options:
-      - text: "`string | undefined`: `?.` can short-circuit, adding `undefined`"
+      - text: "`string | undefined`"
         correct: true
       - "`string`"
       - "`undefined`"
       - "`any`"
-    explain: "Because the chain may stop early, the result type gains `undefined`. That signals you to supply a default with `??` or narrow before using it as a string."
+    explain: "`addr` may be missing, so the chain may stop early and the result type gains `undefined`. Supply a default with `??` or narrow it before using it as a string."
   - id: e-vo-nullish-assign
     question: "After `let x = 0; x ??= 99;`, what is `x`?"
     options:
-      - text: "`0`: `??=` assigns only when the target is null or undefined"
+      - text: "`0`"
         correct: true
       - "`99`"
-      - "`0`, then `99`"
+      - "`null`"
       - "A type error"
     explain: "`??=` mirrors `??`. `0` is not nullish, so no assignment happens. `||=` would overwrite it to `99` because `0` is falsy."
   - id: e-vo-logical-assign-shortcircuit
     question: "In `cache ??= loadFromDisk()`, when is `loadFromDisk()` called?"
     options:
-      - text: "Only when `cache` is null or undefined: logical assignment short-circuits"
+      - text: "Only when `cache` is null or undefined"
         correct: true
       - "Every time, then the result is discarded"
       - "Never"
       - "Only the first time the file is parsed"
-    explain: "Logical-assignment operators evaluate the right side only when the assignment is needed. If `cache` already holds a value, the function is never called, unlike `cache = cache ?? loadFromDisk()`."
+    explain: "Logical-assignment operators evaluate the right side only when the assignment is needed. If `cache` already holds a value, the function is never called and nothing is assigned. The long form `cache = cache ?? loadFromDisk()` also skips the call, but it always assigns."
   - id: e-vo-assertion-runtime
     question: "What does `value as number` do at runtime?"
     options:
-      - text: "Nothing: it is erased; it only changes the compile-time type"
+      - text: "Nothing: it only changes the compile-time type"
         correct: true
       - "Converts the value with `Number(value)`"
       - "Checks the value is a number and throws otherwise"
@@ -206,12 +206,12 @@ questions:
   - id: e-vo-as-const
     question: "What does `as const` do to `{ x: 1 }`?"
     options:
-      - text: "Makes it `{ readonly x: 1 }`: readonly, with the literal type `1`, not `number`"
+      - text: "Its type becomes `{ readonly x: 1 }`"
         correct: true
-      - "Converts it to a frozen JSON string"
-      - "Nothing at runtime or compile time"
-      - "Widens `1` to `number`"
-    explain: "`as const` infers the narrowest type: literal types are kept and members become `readonly`. Unlike other assertions it can only make a type more specific, so it cannot lie."
+      - "It becomes a frozen JSON string"
+      - "Nothing, at runtime or at compile time"
+      - "Its type widens to `{ x: number }`"
+    explain: "`as const` infers the narrowest type, so literal types are kept and members become `readonly`. Unlike other assertions, it cannot lie, because the types it produces are the values you wrote."
   - id: e-vo-double-assert
     question: "`\"hello\" as number` is rejected with TS2352. How do you force it, if you must?"
     options:
@@ -220,14 +220,14 @@ questions:
       - "Use `Number(\"hello\")`"
       - "Add `!` after it"
       - "Wrap it in parentheses"
-    explain: "A direct assertion between non-overlapping types is blocked. `unknown` overlaps everything, so `as unknown as` chains two legal assertions, a loud signal you are overriding the checker entirely."
+    explain: "A direct assertion between non-overlapping types is blocked. `unknown` overlaps everything, so `as unknown as` chains two legal assertions. Writing it tells every reader that you are overriding the checker."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will write one typed function that combines the
-    operators from this module (`const`, a logical assignment, optional
-    chaining, the nullish operator, and an `as const` lookup), then runs it.
-    The grader checks that it type-checks under strict and prints the
+    file from nothing. You write one typed function that combines the
+    operators from this module: `const`, a logical assignment, optional
+    chaining, the nullish operator and an `as const` lookup. Then you run
+    it. The grader checks that it type-checks under strict and prints the
     expected lines.
   tasks:
     - id: p-vo-quote
@@ -238,9 +238,9 @@ practical:
         - a `const RATES = { standard: 1, express: 2 } as const` lookup,
         - a function `quote(speed, coupon?)` where `speed` is
           `"standard" | "express" | undefined` and `coupon` is an optional
-          `{ amount?: number }`. Inside: default a missing `speed` to
-          `"standard"` using `??=`; look the rate up in `RATES`; read the
-          discount with `coupon?.amount ?? 0`; and return `rate * 10 - discount`.
+          `{ amount?: number }`. Inside it, default a missing `speed` to
+          `"standard"` using `??=`, look the rate up in `RATES`, read the
+          discount with `coupon?.amount ?? 0`, and return `rate * 10 - discount`.
 
         Call it three times and print each result:
 
@@ -261,7 +261,7 @@ practical:
       setup: |
         mkdir -p /home/learner/lab/exam-variables-and-operators
       hints:
-        - 'Copy `speed` into a `let` so you can `??=` it: `let s = speed; s ??= "standard"`.'
+        - 'Copy `speed` into a `let` with `let s = speed; s ??= "standard"`. Using `??=` on the parameter itself works too.'
         - 'With `RATES` declared `as const`, `RATES[s]` is typed `1 | 2`.'
         - 'The discount line is `const discount = coupon?.amount ?? 0`.'
       checks:

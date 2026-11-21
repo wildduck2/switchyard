@@ -1,18 +1,18 @@
 ---
 id: exhaustiveness-checks
 title: "Exhaustiveness checks"
-summary: "The exhaustiveness check turns the backwards assignability of `never` into a compile-time guarantee that you handled every case of a union: in the default branch of a switch, assign the narrowed value to a `never` binding, and the day someone adds a new member the assignment fails with `TS2322` naming the case you forgot. This lesson builds the pattern on a discriminated union, watches it catch a missing case, packages it into a reusable `assertNever` helper, and explains why this is the single most valuable use of `never` in everyday code."
+summary: "An exhaustiveness check uses the assignability rule of `never` to prove at compile time that you handled every case of a union. In the `default` branch of a `switch`, you assign the narrowed value to a variable typed `never`. When someone adds a member to the union, the assignment fails with `TS2322`, and the error names the missing case. This lesson builds the pattern on a discriminated union, sees it catch a missing case and moves it into a reusable `assertNever` helper, which also throws on bad data at runtime."
 minutes: 25
 objectives:
   - "Build a switch over a discriminated union that handles every case"
-  - "Assign the default branch's value to `never` to force exhaustiveness"
-  - "Watch the check fail with `TS2322` when a union member is unhandled"
-  - "Package the pattern into a reusable `assertNever` helper"
-  - "Explain why the check fires at compile time, not runtime"
+  - "Assign the value in the `default` branch to `never` to force exhaustiveness"
+  - "See the check fail with `TS2322` when a union member is unhandled"
+  - "Move the pattern into a reusable `assertNever` helper"
+  - "Explain why the check fires at compile time, not at runtime"
 sources:
-  - title: "TypeScript Handbook: Exhaustiveness checking"
+  - title: "TypeScript Handbook: Narrowing (Exhaustiveness checking)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking
-  - title: "TypeScript Handbook: Discriminated unions"
+  - title: "TypeScript Handbook: Narrowing (Discriminated unions)"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions
   - title: "MDN: switch"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch
@@ -20,24 +20,59 @@ resources:
   - title: "TypeScript Handbook: Narrowing"
     url: https://www.typescriptlang.org/docs/handbook/2/narrowing.html
     kind: docs
-    note: "The full narrowing chapter. Discriminated unions and the `never`-in-default exhaustiveness pattern are both covered here, with the shape-area example."
+    note: "The handbook chapter on narrowing. It builds a `getArea` function over a `Shape` union of circles and squares, and then adds a `default` branch that assigns the shape to `never`, the same pattern as this lesson."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: docs
-    note: "Where unions and literal types are introduced, the `kind`-tagged shape the exhaustiveness check keeps complete."
+    note: "The handbook chapter that introduces union types and literal types, the two pieces that a discriminated union is built from."
 ---
 
 ## The problem: a new case that no one handles
 
-A discriminated union (a set of object types sharing a literal `kind` tag) is the backbone of modelling "one of these things" in TypeScript ([[unions-and-literals]] built them). You handle each member in a `switch`, and the compiler narrows `s` to the right member in each `case`. The danger is not today's code; it is six months from now, when someone adds a fourth member to the union and forgets one of the dozen switches that handle it. Nothing warns them, and that branch silently returns `undefined` at runtime.
-
-The exhaustiveness check closes that gap, and it is built entirely from the rule you just learned: nothing is assignable to `never`. Here is the pattern on a shape-area function:
+A discriminated union is a set of object types that share a literal tag such as `kind`, and [[unions-and-literals]] built them. It is the usual way to model a value that is one of several things in TypeScript. You handle each member in a `switch`, and the compiler narrows `s` to the right member in each `case`. The danger comes later, when someone adds a member to the union and forgets one of the many `switch` statements that handle it. Here the union has gained a `triangle`, and neither function handles it:
 
 ```console runnable
 $ mkdir -p ~/lab/the-top-and-bottom/exhaustive
 
 $ cd ~/lab/the-top-and-bottom/exhaustive
 
+$ cat > no-default.ts <<'EOF'
+type Shape =
+  | { kind: "circle"; r: number }
+  | { kind: "square"; side: number }
+  | { kind: "triangle"; base: number; height: number }
+
+function area(s: Shape): number {
+  switch (s.kind) {
+    case "circle":
+      return Math.PI * s.r ** 2
+    case "square":
+      return s.side * s.side
+  }
+}
+
+function log(s: Shape): void {
+  switch (s.kind) {
+    case "circle":
+      console.log("circle", s.r)
+      break
+    case "square":
+      console.log("square", s.side)
+      break
+  }
+}
+export { area, log }
+EOF
+
+$ tsc --noEmit no-default.ts
+no-default.ts(6,26): error TS2366: Function lacks ending return statement and return type does not include 'undefined'.
+```
+
+The position `(6,26)` points at the return type `number` of `area`. `TS2366` says that the end of the function can be reached, where it would return `undefined`, which `number` does not allow. So a missing case in a function that returns a value is already caught. `log` gets no error at all, because a `void` function may end without returning, and a `triangle` passes through its `switch` without being logged.
+
+The exhaustiveness check catches the missing case in both kinds of function. It is built from the rule in the never-the-bottom lesson, that nothing is assignable to `never`. This is the pattern on a shape-area function:
+
+```console runnable
 $ cat > area.ts <<'EOF'
 type Shape =
   | { kind: "circle"; r: number }
@@ -59,16 +94,21 @@ console.log(area({ kind: "circle", r: 1 }).toFixed(4))
 console.log(area({ kind: "square", side: 3 }))
 EOF
 
+$ tsc --noEmit area.ts
+
+$ echo "exit $?"
+exit 0
+
 $ node area.ts
 3.1416
 9
 ```
 
-It runs and prints the two areas. The interesting line is `const _exhaustive: never = s` in the `default`. By the time control reaches `default`, every known `kind` has been handled and returned, so the compiler has narrowed `s` down to `never`: there is no member left it could be. Assigning a `never` to a `never` binding is fine, so the file compiles. The default branch is unreachable today, and the compiler agrees it is unreachable by typing `s` as `never` there.
+`tsc` exits with `0`, and `node` prints the two areas. A circle with radius `1` has the area `Math.PI`, which `toFixed(4)` prints as `3.1416`, and a square with side `3` gives `9`. The line that matters is `const _exhaustive: never = s` in the `default` branch. By the time control reaches `default`, every known `kind` has been handled and returned, so the compiler has narrowed `s` to `never`, because no member is left. A `never` is assignable to a `never`, so the file compiles. The `default` branch cannot be reached today, and the compiler agrees by typing `s` as `never` there.
 
 ## The check catches the missing case
 
-Now play out the six-months-later scenario. Add a `triangle` member to the union, and do *not* add a `case` for it:
+Now add a `triangle` member to the union of the function with the check, and do not add a `case` for it:
 
 ```console runnable
 $ cat > area-miss.ts <<'EOF'
@@ -94,23 +134,23 @@ $ tsc --noEmit area-miss.ts
 area-miss.ts(13,13): error TS2322: Type '{ kind: "triangle"; base: number; height: number; }' is not assignable to type 'never'.
 ```
 
-There it is. Because `triangle` is now reachable in `default` (nothing handled it), `s` is narrowed only to `{ kind: "triangle"; ... }`, not to `never`. Assigning that to `const _exhaustive: never` is `TS2322`, and the error names the exact case you forgot. The compiler just turned "someone will forget a case someday" into a build failure that points straight at the omission. Add the `triangle` case and the error vanishes.
+The position `(13,13)` points at `_exhaustive`. `triangle` now reaches `default`, because no `case` handled it, so `s` is narrowed to `{ kind: "triangle"; ... }` there and not to `never`. Assigning that to `const _exhaustive: never` is `TS2322`, and the error names the case that you forgot. A case that someone might forget has become a build failure that points at the omission. Add the `triangle` case, and the error goes away.
 
 ```quiz
 id: exhaust-why-fails
 question: "Why does `const _exhaustive: never = s` in the default branch fail to compile when a union member is unhandled?"
 options:
-  - text: "The unhandled member reaches `default`, so `s` is that member there, not `never`, and nothing but `never` is assignable to `never`"
+  - text: "The unhandled member reaches `default`, so `s` has that member's type there, and only `never` is assignable to `never`"
     correct: true
-  - "`never` bindings are always a compile error"
-  - "A `default` branch is not allowed with `never`"
-  - "The switch is missing a `break`"
-explain: "Each handled case narrows `s` away. If every member is handled, `s` is `never` in `default` and the assignment is legal. An unhandled member still reaches `default`, so `s` is that member, and assigning it to `never` fails, naming the missing case."
+  - "A variable typed `never` is always a compile error, because no value can be stored in it"
+  - "A `default` branch cannot hold a `never` variable, because the branch is reachable"
+  - "The `switch` is missing a `break`, because every `case` needs one"
+explain: "Each handled case narrows `s` further. If every member is handled, `s` is `never` in `default`, and the assignment is legal. An unhandled member still reaches `default`, so `s` has that member's type, and assigning it to `never` fails with an error that names the missing case."
 ```
 
-## assertNever: the reusable form
+## `assertNever`, the reusable form
 
-Writing `const _exhaustive: never = s` inline works, but the idiomatic version is a tiny helper, conventionally named `assertNever`. It takes a `never`, throws at runtime, and returns `never` so it slots into the `default` of a function that must return a value:
+Writing `const _exhaustive: never = s` in every `switch` works, but the usual form is a small helper, by convention named `assertNever`. It takes a `never`, throws at runtime and returns `never`, so it fits into the `default` of a function that must return a value:
 
 ```console runnable
 $ cat > assert-never.ts <<'EOF'
@@ -140,29 +180,51 @@ $ node assert-never.ts
 16
 ```
 
-`assertNever` earns its keep two ways at once. At **compile time**, its parameter is `never`, so passing `s` to it is the same assignability check as before: an unhandled member makes `assertNever(s)` a `TS2322`, with the same case-naming error. At **runtime**, if a value the types said was impossible somehow arrives anyway (bad data cast past the type system, a value from an untyped boundary), it throws a loud, specific error instead of silently returning `undefined`. The parameter type gives you the static guarantee; the throw gives you the runtime backstop. One helper, reused in every switch over every discriminated union, keeps all of them exhaustive forever.
+`assertNever` helps in two ways. At compile time, its parameter is `never`, so passing `s` to it is the same assignability check as before. An unhandled member makes `assertNever(s)` the error `TS2345`, which says that the argument is not assignable to the parameter of type `never` and names the member. At runtime, it throws a clear error when a value that the types call impossible arrives anyway. Data from an untyped boundary can do that, because `JSON.parse` returns `any`:
+
+```console runnable
+$ cp assert-never.ts bad-data.ts
+
+$ cat >> bad-data.ts <<'EOF'
+const raw: Shape = JSON.parse('{ "kind": "hexagon", "side": 2 }')
+console.log(area(raw))
+EOF
+
+$ tsc --noEmit bad-data.ts
+
+$ echo "exit $?"
+exit 0
+
+$ node bad-data.ts
+```
+```text
+16
+Error: Unexpected shape: {"kind":"hexagon","side":2}
+```
+
+`tsc` exits with `0`, because the annotation `Shape` accepts the `any` from `JSON.parse` without a check. `node` prints `16` from the first call, and then the second call reaches `default` with a `hexagon`. `assertNever` throws, and Node prints the file name with line 6, the `throw` line with a caret, the error shown here and a stack trace through `assertNever` and `area`. With the inline `const _exhaustive: never = s` instead, `area` would return the hexagon object itself as a `number`, and the bug would show up somewhere else. One helper, used in every `switch` over a discriminated union, gives each of them the compile-time check and the runtime error.
 
 ```quiz
 id: exhaust-assertnever
 question: "What does the `never` parameter type of `assertNever(x: never)` buy you?"
 options:
-  - text: "Only a value the compiler has narrowed to `never` can be passed, so an unhandled case is a compile error at the call site"
+  - text: "Only a value that the compiler has narrowed to `never` can be passed, so an unhandled case is a compile error at the call"
     correct: true
-  - "It makes the function run faster"
-  - "It lets you pass any value, like `any`"
-  - "It converts the argument to a string"
-explain: "Because nothing but `never` is assignable to `never`, you can only call `assertNever(s)` when `s` has been narrowed to `never`, i.e. every case is handled. An unhandled member makes the argument a real type, and the call fails to compile."
+  - "Faster code, because the compiler skips checks for a `never` parameter"
+  - "Any value can be passed, because `never` behaves like `any` in a parameter"
+  - "The argument is converted to a string, because the helper prints it"
+explain: "Because only `never` is assignable to `never`, you can call `assertNever(s)` only when `s` has been narrowed to `never`, which means that every case is handled. An unhandled member gives the argument a real type, and the call fails with `TS2345`."
 ```
 
 ## Compile time, not runtime
 
-The thing that makes this pattern worth a lesson is *when* it fires. The check is not a runtime test that runs when the bad case happens to occur with the right input. It is a compile-time proof that the bad case cannot occur at all. The error appears the moment you add the union member, in the editor, before the code runs, pointing at every switch that is now incomplete. That is the difference between "we found the missing case when a production payload hit it" and "the build refused to compile until every case was handled." Pair every discriminated union with an `assertNever` default and the compiler maintains that proof for you as the union grows.
+What makes this pattern valuable is when it fires. The check is not a runtime test that runs only when the bad case happens to arrive. It is a compile-time proof that the bad case cannot arrive through typed code. The error appears as soon as you add the union member, in the editor and before the code runs, and it points at every `switch` that is now incomplete. Without the check, you find the missing case when a production payload hits it. With it, the build fails until every case is handled. Give every `switch` over a discriminated union an `assertNever` default, and the compiler keeps that proof up to date as the union grows.
 
 ```mistakes
-- **Omitting the `default` entirely.** With no `never` assignment, an unhandled case silently returns `undefined` at runtime. The whole point is the `default` branch that cannot compile when a case is missing.
-- **Typing the default binding as something other than `never`.** `const _: unknown = s` or `: Shape` compiles no matter what is left over. It must be `never` for the check to bite.
-- **Relying on `assertNever` only at runtime.** Its runtime throw is a backstop; the real value is the compile-time `TS2322`. If you disable the type check you lose the guarantee that matters.
-- **Forgetting it needs a discriminant.** The switch must narrow on a shared literal tag (`kind`, `type`, `status`). Without a discriminant, the cases do not narrow and `s` is never `never`.
+- **Leaving out the `default` branch.** A function that returns a value still gets `TS2366`, but a `void` function with a missing case compiles, and the case does nothing at runtime. A `default` branch with the `never` assignment catches both.
+- **Typing the `default` variable as something other than `never`.** `const _: unknown = s` or `const _: Shape = s` compiles whatever is left over. It must be `never` for the check to work.
+- **Treating `assertNever` as only a runtime check.** Its runtime throw is a backup, and the compile-time error is the main value. If you silence the type error, you lose the guarantee that matters.
+- **Switching on a value that does not narrow the union.** The `switch` must test the discriminant, such as `s.kind`, or the value of a literal union itself, as in the first task below. A `switch` on a computed value such as `String(s.kind)` narrows nothing, so `s` keeps its full type in `default`, and the assignment fails even when every case is handled.
 ```
 
 ## Practice
@@ -171,9 +233,9 @@ The thing that makes this pattern worth a lesson is *when* it fires. The check i
 id: exhaust-traffic-light
 title: An exhaustive switch over a literal union
 goal: |
-  Work in `~/lab/the-top-and-bottom/exhaustive`. Write `light.ts` with `type Light = "red" | "yellow" | "green"` and a function `next(l: Light): Light` that returns the next light in the cycle red to green to yellow to red, using a `switch` with a `default` that assigns `l` to a `const _exhaustive: never` before returning it. Print `next` of each colour.
+  Work in `~/lab/the-top-and-bottom/exhaustive`. Write `light.ts` with `type Light = "red" | "yellow" | "green"` and a function `next(l: Light): Light` that returns the next light in the cycle red, green, yellow, red. Use a `switch` with a `default` that assigns `l` to `const _exhaustive: never` and returns it. Print `next` of each color, in the order red, green, yellow.
 
-  The output must be exactly:
+  The check looks for the `never` assignment from `l`, and the output of `node light.ts` must be exactly:
 
   ```
   green
@@ -183,11 +245,11 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/exhaustive
 hints:
-  - 'Cases: red returns green, green returns yellow, yellow returns red.'
-  - 'In `default`, write `const _exhaustive: never = l` then `return _exhaustive`.'
-  - 'Print `next("red")`, `next("green")`, `next("yellow")` in that order.'
+  - 'In the cases, red returns green, green returns yellow and yellow returns red.'
+  - 'In `default`, write `const _exhaustive: never = l`, and then `return _exhaustive`.'
+  - 'Print `next("red")`, `next("green")` and `next("yellow")` in that order.'
 checks:
-  - name: The cycle prints in order and compiles
+  - name: The cycle prints in order
     run: cd /home/learner/lab/the-top-and-bottom/exhaustive && node light.ts
     expect: |
       green
@@ -224,14 +286,14 @@ solution: |
 id: exhaust-catches-miss
 title: Prove the check catches an unhandled case
 goal: |
-  Still in `~/lab/the-top-and-bottom/exhaustive`, write `event.ts` with a discriminated union `type Ev = { kind: "click"; x: number } | { kind: "key"; code: string } | { kind: "scroll"; dy: number }` and a function `describe(e: Ev): string` that handles ONLY `click` and `key` in a switch, with a `default` that assigns `e` to `const _exhaustive: never`. Confirm the compiler rejects it with `TS2322` because `scroll` is unhandled.
+  Work in `~/lab/the-top-and-bottom/exhaustive`. Write `event.ts` with the discriminated union `type Ev = { kind: "click"; x: number } | { kind: "key"; code: string } | { kind: "scroll"; dy: number }` and a function `describe(e: Ev): string`. It handles only `click` and `key` in a `switch`, with a `default` that assigns `e` to `const _exhaustive: never`. The compiler rejects the file, because `scroll` is unhandled.
 
-  Run `tsc --noEmit event.ts` and confirm it reports the error.
+  The check runs `tsc --noEmit event.ts`, and its output must mention `TS2322` and `scroll`.
 setup: |
   mkdir -p /home/learner/lab/the-top-and-bottom/exhaustive
 hints:
   - 'Give the union three members but write only two `case` branches.'
-  - 'The `default` assigns `e` to `const _exhaustive: never = e`.'
+  - 'In the `default`, write `const _exhaustive: never = e`.'
   - 'The leftover `scroll` member makes the assignment `TS2322`.'
 checks:
   - name: The unhandled case is caught with TS2322

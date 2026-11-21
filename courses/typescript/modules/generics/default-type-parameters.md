@@ -1,13 +1,13 @@
 ---
 id: default-type-parameters
 title: Default type parameters
-summary: "A type parameter can carry a default, written `<T = string>`, so a caller who omits the argument gets the default instead of an error. This is what lets `Array` be written `Array` as often as `Array<number>` in older code, and it is how a library offers a sensible fallback while still allowing an override. This lesson gives a default to an interface and a function, sees the default fill in when the argument is omitted, overrides it, and meets the ordering rule: a required type parameter may not follow one that has a default."
+summary: "A type parameter can carry a default, written `<T = string>`, so a use that leaves out the argument gets the default instead of an error. A library can offer a fallback this way and still allow an override, and it can add a type parameter to an existing type without breaking code that never wrote one. This lesson gives a default to an interface and a function, watches the default fill in and get overridden, shows that inference wins over a default, and covers the ordering rule that a required type parameter may not follow one with a default."
 minutes: 22
 objectives:
   - "Give a type parameter a default with `<T = SomeType>`"
   - "Omit the argument and get the default type"
   - "Override the default by supplying the argument"
-  - "Combine a default on an interface and on a function"
+  - "Know that a default applies only when inference has nothing to read"
   - "Order parameters so a required one never follows a defaulted one"
 sources:
   - title: "TypeScript Handbook: Generic Parameter Defaults"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Generics"
     url: https://www.typescriptlang.org/docs/handbook/2/generics.html
     kind: docs
-    note: "The generics chapter. Defaults sit alongside constraints, which the next part of the course covers in [[generic-constraints-and-defaults]]; a default and a constraint can be combined."
+    note: "The generics chapter. Defaults sit alongside constraints, which [[generic-constraints-and-defaults]] covers next, and the two can be combined."
   - title: "TypeScript Handbook: Everyday Types"
     url: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
     kind: reference
-    note: "Background on the built-in generic types like `Array<T>`. Many of them have no default, which is why you almost always write their argument."
+    note: "Background on built-in generic types like `Array<T>`. Most of them have no default, so you write their argument every time."
 ---
 
 ## A fallback for an omitted argument
 
-The previous lesson showed that referring to a generic type without its argument is an error. A **default** removes that error for the common case: give the type parameter a fallback with `= SomeType`, and a caller who omits the argument gets the default.
+The generic-interfaces-and-aliases lesson showed that referring to a generic type without its argument is an error. A *default* removes that error. Give the type parameter a fallback with `= SomeType`, and a use that leaves out the argument gets the default:
 
 ```console runnable
 $ mkdir -p ~/lab/generics
@@ -67,28 +67,75 @@ declare const nums: number[];
 declare const strs: string[];
 ```
 
-`Container<T = string>` has a default. `const a: Container` omits the argument and is accepted: `T` falls back to `string`, so `a.value` must be a string. `const b: Container<number>` overrides the default. The function `makeArray<T = number>()` does the same for a return-only parameter: `makeArray()` would otherwise be `unknown[]` (the previous lesson), but with a default it is `number[]`, and `makeArray<string>()` overrides to `string[]`. A default turns "you must name the argument" into "name it only when you want something other than the fallback."
+`Container<T = string>` has a default. `const a: Container` leaves out the argument and is accepted, with `T` falling back to `string`, so `a.value` must be a string. The declaration file keeps `Container` as the source wrote it, and the default still applies there. `const b: Container<number>` overrides the default. The function `makeArray<T = number>()` does the same for a return-only parameter. Without the default, `makeArray()` would be `unknown[]`, as the previous lesson showed, and with it the result is `number[]`. `makeArray<string>()` overrides the default and gets `string[]`. With a default, you name the argument only when you want something other than the fallback.
+
+Defaults also let a library add a type parameter without breaking anyone. `Uint8Array` gained one in TypeScript 5.7, `Uint8Array<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike>`, and because of the default every existing `Uint8Array` annotation kept compiling. `Array<T>` has no default, which is why a bare `Array` is `TS2314`.
 
 ```console runnable
 $ node defaults.ts
 duck 42
 ```
 
+A default fills a type parameter only when nothing else does. When the call has an argument to infer from, inference wins:
+
+```console runnable
+$ cat > wrapdefault.ts <<'EOF'
+function wrap<T = string>(value: T): T[] {
+  return [value]
+}
+
+const fromArg = wrap(1)
+EOF
+
+$ tsc --declaration --emitDeclarationOnly wrapdefault.ts
+
+$ cat wrapdefault.d.ts
+declare function wrap<T = string>(value: T): T[];
+declare const fromArg: number[];
+```
+
+`wrap(1)` infers `T` as `number` from the argument, so `fromArg` is `number[]` and the default `string` is never used.
+
 ```quiz
 id: dtp-fallback
 question: "With `interface Container<T = string>`, what is the type of `value` in `const a: Container = { value: \"duck\" }`?"
 options:
-  - text: "`string`: the argument is omitted, so `T` falls back to the default `string`"
+  - text: "`string`, because the argument is left out and `T` falls back to the default"
     correct: true
   - "`unknown`, because no argument was supplied"
-  - "`any`, because defaults disable checking"
-  - "It is an error: the argument is required"
+  - "`\"duck\"`, because `T` is inferred from the value"
+  - "An error, because a generic type always needs its argument"
 explain: "A default supplies the type when the caller omits the argument. `Container` with no argument uses `T = string`, so `value` is `string`. Without the default this would be the TS2314 'requires 1 type argument' error."
 ```
 
 ## A default that uses an earlier parameter
 
-A default can even refer to an earlier type parameter, which is useful when one type is usually derived from another. But that points at the one rule defaults impose on ordering: just like a function's optional parameters, a type parameter with a default may not be followed by one without. A required parameter after a defaulted one is an error:
+A default can refer to a type parameter declared before it, which helps when one type usually matches another:
+
+```console runnable
+$ cat > pairdefault.ts <<'EOF'
+interface Pair<K, V = K> {
+  key: K
+  value: V
+}
+
+const same: Pair<string> = { key: "id", value: "a1" }
+const mixed: Pair<string, number> = { key: "count", value: 3 }
+
+console.log(same, mixed)
+EOF
+
+$ tsc --noEmit pairdefault.ts
+
+$ node pairdefault.ts
+{ key: 'id', value: 'a1' } { key: 'count', value: 3 }
+```
+
+`Pair<string>` leaves out `V`, so `V` takes its default, `K`, which is `string` here. `Pair<string, number>` names both, so `value` is a number. A default can only refer to parameters declared before it, and `interface Pair<K = V, V = string>` is `TS2744`, which says type parameter defaults can only reference previously declared type parameters.
+
+## Required parameters come first
+
+Defaults also fix the order of type parameters. As with a function's optional parameters, a type parameter with a default may not be followed by one without:
 
 ```console runnable
 $ cat > order.ts <<'EOF'
@@ -99,25 +146,26 @@ $ tsc --noEmit order.ts
 order.ts(1,26): error TS2706: Required type parameters may not follow optional type parameters.
 ```
 
-`TS2706` is the ordering rule: once a parameter has a default it is "optional", and an optional parameter cannot be followed by a required one. The compiler could not tell which argument you meant if you supplied only some. The fix is to put the defaulted parameters last: `function ok<U, T = string>(a: T, b: U)`. Required first, defaulted after, exactly as with value parameters.
+A parameter with a default is optional, and an optional parameter cannot be followed by a required one, so the compiler reports `TS2706`. If you supplied only some of the type arguments, it could not tell which ones you meant. The fix is to put the defaulted parameters last, as in `function ok<U, T = string>(a: T, b: U)`, the same order value parameters follow.
 
 ```quiz
 id: dtp-order
 question: "Why does `function bad<T = string, U>(a: T, b: U)` fail with TS2706?"
 options:
-  - text: "A required type parameter (`U`) follows a defaulted one (`T`); defaulted parameters must come last"
+  - text: "A required type parameter, `U`, follows a defaulted one, `T`, and defaulted parameters must come last"
     correct: true
-  - "A function cannot have two type parameters"
-  - "`U` is missing a default"
-  - "`void` return types forbid generics"
-explain: "A type parameter with a default is optional, and an optional parameter may not be followed by a required one, the same rule as value parameters. Reorder so required parameters come first: `<U, T = string>`."
+  - "Defaults are allowed on interfaces and aliases but not on functions"
+  - "A default must name another type parameter, not a concrete type like `string`"
+  - "Each type parameter must appear in the return type"
+explain: "A type parameter with a default is optional, and an optional parameter may not be followed by a required one, the same rule as for value parameters. Reorder so required parameters come first, as in `<U, T = string>`, or give `U` a default too."
 ```
 
 ```mistakes
 - **Thinking a default removes the need to ever write the argument.** It only supplies a fallback. You still write `Container<number>` whenever you want something other than the default.
-- **Putting a defaulted parameter before a required one.** `<T = string, U>` is TS2706. Required parameters first, defaulted ones last.
-- **Defaulting to `any`.** `<T = any>` brings back everything `any` costs you. Default to a real type like `string` or `unknown`, not `any`.
-- **Confusing a default with a constraint.** `<T = string>` sets a fallback; it does not restrict what `T` can be. Restricting `T` is `extends`, the subject of the next part of the course.
+- **Putting a defaulted parameter before a required one.** `<T = string, U>` is TS2706. Put required parameters first and defaulted ones last.
+- **Expecting the default to beat inference.** A default fills a type parameter only when nothing else does. `wrap(1)` on `function wrap<T = string>(value: T): T[]` infers `number`.
+- **Defaulting to `any`.** `<T = any>` switches off checking wherever the default applies. Default to a real type such as `string`, or to `unknown`.
+- **Confusing a default with a constraint.** `<T = string>` sets a fallback and does not restrict what `T` can be. Restricting `T` is the job of `extends`, which [[generic-constraints-and-defaults]] covers.
 ```
 
 ## Practice
@@ -126,14 +174,14 @@ explain: "A type parameter with a default is optional, and an optional parameter
 id: dtp-default-used
 title: A function with a defaulted type parameter
 goal: |
-  Work in `~/lab/generics`. Write `makebag.ts` with `function makeBag<T = string>(): T[]` returning `[]`. Call it once with no argument (`const bag = makeBag()`), push `"hello"`, and print it; then call `makeBag<number>()`, push `1`, and print that:
+  Work in `~/lab/generics`. Write `makebag.ts` with `function makeBag<T = string>(): T[]` returning `[]`. Call it once with no type argument, as `const bag = makeBag()`, push `"hello"` and print it. Then call `makeBag<number>()`, push `1` and print that:
 
   ```
   [ 'hello' ]
   [ 1 ]
   ```
 
-  Then emit a declaration file and confirm `bag` is `string[]` (the default filled in) while the number call is `number[]`.
+  Then emit a declaration file and confirm that `bag` is `string[]`, filled in from the default, and that the number call is `number[]`.
 setup: |
   mkdir -p /home/learner/lab/generics
 hints:
@@ -172,7 +220,7 @@ solution: |
 id: dtp-bad-order
 title: Watch the ordering rule reject a required parameter
 goal: |
-  Still in `~/lab/generics`, write `shelf.ts` with an interface `Shelf<T = string, U>` that has `item: T` and `owner: U`. Confirm the compiler rejects it: a required type parameter (`U`) follows a defaulted one (`T`).
+  Still in `~/lab/generics`, write `shelf.ts` with an interface `Shelf<T = string, U>` that has `item: T` and `owner: U`. The compiler should reject it, because a required type parameter, `U`, follows a defaulted one, `T`.
 
   Run `tsc --noEmit shelf.ts` and confirm the error is `TS2706`.
 setup: |

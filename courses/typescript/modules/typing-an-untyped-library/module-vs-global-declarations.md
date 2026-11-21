@@ -1,44 +1,44 @@
 ---
 id: module-vs-global-declarations
 title: "Module versus global declarations"
-summary: "One rule decides whether a `.d.ts` adds globals or module exports: a file with any top-level `import` or `export` is a module, and its declarations are scoped to it; a file with none is a script, and its `declare` statements land in the global scope, reachable everywhere with no import. This lesson proves the rule by flipping one file across the line with a single `export {}` (watching a global `Analytics` that type-checked moments ago turn into `TS2304: Cannot find name`) and gives the test for choosing: global for a `<script>`-tag library, a module declaration for anything you import."
+summary: "One rule decides whether a `.d.ts` adds globals or module exports. A file with any top-level `import` or `export` is a module, and its declarations are scoped to it. A file with none is a script, and its `declare` statements land in the global scope, where every file can use them with no import. This lesson proves the rule by adding a single `export {}` to a file, which turns a working global `Analytics` into `TS2304: Cannot find name`. It ends with how to choose, a global declaration for a library loaded by a `<script>` tag and a module declaration for anything you import."
 minutes: 26
 objectives:
-  - "State the rule: a top-level `import`/`export` makes a `.d.ts` a module, otherwise it is a script"
-  - "Declare an ambient global with a script-mode `.d.ts` and use it without importing"
-  - "Turn a global declaration into a module with `export {}` and see the global disappear"
-  - "Recognize `TS2304: Cannot find name` as the symptom of a global that is actually module-scoped"
-  - "Choose a global declaration for script-tag libraries and a module declaration for imported ones"
+  - "State the rule that a top-level `import` or `export` makes a `.d.ts` a module, and that a file without one is a script"
+  - "Declare an ambient global in a script `.d.ts` and use it without an import"
+  - "Turn a global declaration into a module with `export {}` and watch the global disappear"
+  - "Recognize `TS2304: Cannot find name` as the sign of a declaration that is scoped to a module instead of global"
+  - "Choose a global declaration for a library loaded by a script tag and a module declaration for an imported one"
 sources:
-  - title: "TypeScript Handbook: Global .d.ts template"
+  - title: "TypeScript Handbook: Global .d.ts"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/templates/global-d-ts.html
-  - title: "TypeScript Handbook: Modules (Theory)"
+  - title: "TypeScript Modules: Theory"
     url: https://www.typescriptlang.org/docs/handbook/modules/theory.html
-  - title: "TypeScript Handbook: Declaration Files (Library Structures)"
+  - title: "TypeScript Handbook: Library Structures"
     url: https://www.typescriptlang.org/docs/handbook/declaration-files/library-structures.html
 resources:
   - title: "TypeScript Handbook: Modules"
     url: https://www.typescriptlang.org/docs/handbook/2/modules.html
     kind: reference
-    note: "The definition of a module as a file with a top-level `import` or `export`, and what being a module means for scope, the backdrop for the whole module-versus-global distinction."
-  - title: "MDN: The script element"
-    url: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script
+    note: "The definition of a module as a file with a top-level `import` or `export`, and what that means for the scope of its names."
+  - title: "MDN: The Script Element"
+    url: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script
     kind: docs
-    note: "How a `<script src=...>` library loads: it runs and attaches names to the global object, with no import. That is the runtime shape a global declaration describes."
+    note: "How a library loads from a `<script src=...>` tag. It runs and attaches names to the global object with no import, which is the runtime shape that a global declaration describes."
 ---
 
 ## The rule that decides scope
 
-A declaration file is in one of two modes, and the difference is mechanical: does the file have any top-level `import` or `export`?
+A declaration file is in one of two modes, and one question decides which. Does the file have any top-level `import` or `export`?
 
-- **No top-level `import`/`export` → a *script*.** Its `declare const`, `declare function`, `declare class` statements go into the **global** scope. Every file in the project can use those names with no import.
-- **Any top-level `import`/`export` → a *module*.** Its declarations are scoped to the module. Other files reach them only by importing.
+- A file with no top-level `import` or `export` is a *script*. Its `declare const`, `declare function` and `declare class` statements go into the global scope, and every file in the project can use those names with no import.
+- A file with any top-level `import` or `export` is a *module*. Its declarations are scoped to the module, and other files reach them only by importing.
 
-This is the same rule that governs `.ts` files, and it catches people off guard because adding a single `export` anywhere flips the whole file across the line. The rest of the lesson shows that flip happening.
+The same rule governs `.ts` files. It catches people off guard because a single `export` anywhere in the file changes the mode of the whole file. The rest of the lesson shows that change happening.
 
-## A global declaration: no import needed
+## A global declaration needs no import
 
-Some libraries load with a `<script>` tag and attach a name to the global object: think of an analytics snippet that leaves a global `Analytics` for you to call. Nothing is imported; the name is just *there*. A script-mode `.d.ts` describes exactly that:
+Some libraries load with a `<script>` tag and attach a name to the global object. An analytics snippet, for example, leaves a global `Analytics` for you to call. Nothing is imported, and the name is already there. A script `.d.ts` describes that shape:
 
 ```console runnable
 $ mkdir -p ~/lab/typing-an-untyped-library/module-vs-global
@@ -61,7 +61,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-`globals.d.ts` has no `import` or `export`, so it is a script, so `declare const Analytics` is a **global**. `use-analytics.ts` uses `Analytics` with no import at all and type-checks cleanly. The declaration is pulling its weight, too. A wrong call is caught:
+`globals.d.ts` has no `import` or `export`, so it is a script, and `declare const Analytics` is a global. `use-analytics.ts` uses `Analytics` with no import and type-checks cleanly. The declaration also checks calls, so a wrong call is caught:
 
 ```console runnable
 $ cat > bad-call.ts <<'EOF'
@@ -72,23 +72,32 @@ $ tsc --noEmit bad-call.ts globals.d.ts
 bad-call.ts(1,17): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 ```
 
-`track` is typed to take a `string`, so passing `42` is `TS2345`. The global is fully checked, exactly like an imported function would be.
+`track` takes a `string`, so passing `42` is `TS2345`, and the position `(1,17)` points at the `42`. The compiler checks the global the same way that it checks an imported function.
+
+The declaration is only a promise about types. Nothing in this lab defines `Analytics`, so running the file fails. The `grep` keeps the one line that names the error, out of the stack trace that Node prints:
+
+```console runnable
+$ tsx use-analytics.ts 2>&1 | grep Error
+ReferenceError: Analytics is not defined
+```
+
+In a page that loads the analytics `<script>` first, the same code would run.
 
 ```quiz
 id: mvg-script-mode
-question: "A `.d.ts` file contains `declare const Analytics: {...}` and nothing else, no `import`, no `export`. What scope is `Analytics` in?"
+question: "A `.d.ts` file contains `declare const Analytics: {...}` and nothing else, with no `import` and no `export`. What scope is `Analytics` in?"
 options:
-  - text: "Global: the file is a script, so its `declare` statements are global and usable anywhere without importing"
+  - text: "The global scope, because the file is a script, so its `declare` statements are usable anywhere without an import"
     correct: true
-  - "Module: you must `import { Analytics }` from the file to use it"
-  - "File-local: only that `.d.ts` can see it"
-  - "It is an error to `declare` a value in a `.d.ts` with no export"
-explain: "With no top-level `import`/`export`, a `.d.ts` is a script, and its `declare` statements populate the global scope. That is the right shape for a library loaded by a `<script>` tag that leaves a name on the global object."
+  - "The scope of the module, because you must `import { Analytics }` from the file to use it"
+  - "The scope of that file alone, because only the `.d.ts` itself can see the name"
+  - "None, because it is an error to `declare` a value in a `.d.ts` with no export"
+explain: "With no top-level `import` or `export`, a `.d.ts` is a script, and its `declare` statements go into the global scope. That is the right shape for a library that a `<script>` tag loads and that leaves a name on the global object."
 ```
 
 ## One export, and the global is gone
 
-Now add a single `export {}` to the declaration, a token export that names nothing. It changes no types on its own, but it flips the file from script to module, and the global vanishes:
+Now add a single `export {}` to the declaration. It exports nothing and changes no types on its own, but it turns the file from a script into a module, and the global disappears:
 
 ```console runnable
 $ cat > globals-module.d.ts <<'EOF'
@@ -103,23 +112,23 @@ $ tsc --noEmit use-analytics.ts globals-module.d.ts
 use-analytics.ts(1,1): error TS2304: Cannot find name 'Analytics'.
 ```
 
-`TS2304: Cannot find name 'Analytics'`: the same `use-analytics.ts` that compiled a moment ago now fails. The `export {}` made `globals-module.d.ts` a module, so `Analytics` is a module-scoped name that would have to be imported, not a global. This is the single most common declaration-file confusion: a stray `export` or `import` at the top of a file you meant as a global silently turns all its `declare` statements into module members, and every use of them becomes `TS2304`. When a global you declared cannot be found, check whether its file has an `export` that should not be there.
+The same `use-analytics.ts` that compiled a moment ago now fails with `TS2304: Cannot find name 'Analytics'`, at line 1, column 1. The `export {}` made `globals-module.d.ts` a module, so `Analytics` is a name inside that module that would have to be imported. It is no longer a global. This is the most common confusion with declaration files. A stray `export` or `import` at the top of a file meant for globals turns all its `declare` statements into module members with no warning, and every use of them becomes `TS2304`. When a global that you declared cannot be found, check whether its file has an `export` or `import` that should not be there.
 
 ```quiz
 id: mvg-ts2304
-question: "You wrote `declare const Config` in a `.d.ts` meaning it to be a global, but every file using `Config` now reports `TS2304: Cannot find name 'Config'`. What is the most likely cause?"
+question: "You wrote `declare const Config` in a `.d.ts` as a global, but every file that uses `Config` now reports `TS2304: Cannot find name 'Config'`. What is the most likely cause?"
 options:
-  - text: "The file has a top-level `import` or `export`, so it is a module and `Config` is module-scoped, not global"
+  - text: "The file has a top-level `import` or `export`, because that makes it a module and scopes `Config` to it"
     correct: true
-  - "`declare const` cannot create a global; you must use `var`"
-  - "The files using `Config` need to be recompiled"
-  - "`Config` must be written in uppercase to be global"
-explain: "Any top-level `import`/`export` makes the file a module, which pulls its `declare` statements out of global scope. The fix is to remove the stray `import`/`export`, or, if the file must be a module, use `declare global { ... }` to add the global from inside it."
+  - "`declare const` cannot create a global, because only `declare var` reaches the global scope"
+  - "The files that use `Config` are stale, because they were compiled before the declaration"
+  - "The name is in the wrong case, because a global must be all uppercase"
+explain: "Any top-level `import` or `export` makes the file a module, which takes its `declare` statements out of the global scope. The fix is to remove the stray `import` or `export`. If the file must stay a module, add the global from inside it with `declare global { ... }`."
 ```
 
-## A module declaration: imported, scoped
+## A module declaration is reached by import
 
-When the library is one you `import`, you want the opposite: a module declaration, so its names are scoped and reached through an import. A local module with a colocated `.d.ts` that uses `export =` is a module (it has a top-level export), and you import it to use it:
+When you `import` the library, you want the opposite, a module declaration whose names are reached through an import. A `.d.ts` beside a local module that uses `export =` has a top-level export, so it is a module, and you import it to use it:
 
 ```console runnable
 $ cat > metrics.js <<'EOF'
@@ -150,7 +159,7 @@ $ echo "exit $?"
 exit 0
 ```
 
-Here `metrics.record` is *not* a global: `report.ts` has to import it, and a file that did not import it could not see it. Run it and the import resolves at runtime too:
+Here `metrics.record` is not a global. `report.ts` has to import it, and a file that did not import it could not see it. Run it, and the import resolves at runtime too:
 
 ```console runnable
 $ tsx report.ts
@@ -159,18 +168,18 @@ CLICK
 
 ## Choosing between them
 
-The choice follows the library's runtime shape, not your preference:
+The choice follows how the library exists at runtime, not your preference:
 
-- **Global declaration** (script-mode `.d.ts`, no top-level `export`) for a library that is *present without importing*: a `<script>`-tag include that attaches to the global object, a polyfill, a runtime that injects a global, test framework globals like `describe` and `it`.
-- **Module declaration** (`declare module "name"`, or a colocated `.d.ts` with an `export`) for anything you reach with an `import`. This is the overwhelming majority of modern dependencies.
+- Use a global declaration, a script `.d.ts` with no top-level `export`, for a library that is present without an import. That includes a library loaded by a `<script>` tag, a polyfill, a runtime that injects a global, and test framework globals such as `describe` and `it`.
+- Use a module declaration, a `declare module "name"` block or a `.d.ts` with an `export` beside the file, for anything that you reach with an `import`. Most modern dependencies are in this group.
 
-When you need to add a global from *inside* a file that is already a module, you cannot just `declare const` at the top level: the file's module-ness would scope it. The tool for that is `declare global { ... }`, which [[ambient-and-global-types]] covers. For now the rule to carry: match the declaration's scope to how the library is actually loaded.
+To add a global from inside a file that is already a module, a top-level `declare const` does not work, because the module scopes it. The tool for that is `declare global { ... }`, which [[ambient-and-global-types]] covers. Until then, match the scope of the declaration to how the library is loaded.
 
 ```mistakes
-- **A stray `export`/`import` in a globals file.** It turns the whole `.d.ts` into a module and every global becomes `TS2304`. Keep a globals file free of top-level `import`/`export`, or add globals with `declare global` from inside the module.
-- **Declaring a global for a library you actually import.** Then the names are available without importing, which hides missing imports and misdescribes the library. Use a module declaration for anything consumed with `import`.
-- **Expecting `declare const X` inside a module to be global.** Inside a module file it is module-scoped. Globals come from script-mode files or from an explicit `declare global` block.
-- **Forgetting the runtime still has to provide the global.** A global declaration is a *type* promise; if no `<script>` or polyfill actually defines `Analytics` at runtime, the code type-checks and then throws `Analytics is not defined`.
+- **A stray `export` or `import` in a file of globals.** It turns the whole `.d.ts` into a module, and every use of a global becomes `TS2304`. Keep a file of globals free of top-level `import` and `export`, or add globals with `declare global` from inside the module.
+- **Declaring a global for a library that you import.** The names are then available without an import, which hides missing imports and describes the library wrongly. Use a module declaration for anything used through `import`.
+- **Expecting `declare const X` inside a module to be global.** Inside a module file, it is scoped to the module. Globals come from script files or from an explicit `declare global` block.
+- **Forgetting that the runtime still has to provide the global.** A global declaration is a promise about types. If no `<script>` or polyfill defines `Analytics` at runtime, the code type-checks and then throws `ReferenceError: Analytics is not defined`.
 ```
 
 ## Practice
@@ -179,13 +188,18 @@ When you need to add a global from *inside* a file that is already a module, you
 id: mvg-global
 title: Declare and use a global
 goal: |
-  Work in `~/lab/typing-an-untyped-library/module-vs-global`. Write a script-mode declaration `env.d.ts` (no `import`/`export`) declaring a global `const APP_VERSION: string`. Then `banner.ts` that uses `APP_VERSION` with no import, for example `const line: string = "v" + APP_VERSION`. Confirm `tsc --noEmit banner.ts env.d.ts` type-checks cleanly.
+  Work in `~/lab/typing-an-untyped-library/module-vs-global`. Write two files:
+
+  - `env.d.ts`, a script with no `import` or `export`, which declares a global `APP_VERSION` of type `string`.
+  - `banner.ts`, which uses `APP_VERSION` with no import, for example in `const line: string = "v" + APP_VERSION`.
+
+  One check runs `tsc --noEmit banner.ts env.d.ts`, which must report no errors. Another confirms that no line of `env.d.ts` starts with `export` or `import`.
 setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/module-vs-global
 hints:
   - 'Keep `env.d.ts` free of any top-level `import` or `export` so it stays a script.'
   - 'Write `declare const APP_VERSION: string`.'
-  - '`banner.ts` uses `APP_VERSION` directly, no import line.'
+  - '`banner.ts` uses `APP_VERSION` directly, with no import line.'
 checks:
   - name: The global is usable without importing
     run: cd /home/learner/lab/typing-an-untyped-library/module-vs-global && tsc --noEmit banner.ts env.d.ts && echo clean
@@ -209,13 +223,15 @@ solution: |
 id: mvg-break-it
 title: Break a global with one export
 goal: |
-  Still in `~/lab/typing-an-untyped-library/module-vs-global`, copy your working global into `env-broken.d.ts` but add a trailing `export {}` line. Confirm that `tsc --noEmit banner.ts env-broken.d.ts` now reports `TS2304` for `APP_VERSION`, proof the `export {}` turned the file into a module and pulled the global out of scope.
+  Work in `~/lab/typing-an-untyped-library/module-vs-global`, with the `banner.ts` from the previous task. Copy your working global into `env-broken.d.ts` and add an `export {}` line at the end.
+
+  The checks run `tsc --noEmit banner.ts env-broken.d.ts`. One looks for `TS2304` in the output, and the other looks for `Cannot find name 'APP_VERSION'`. Together they show that the `export {}` turned the file into a module and took the global out of scope.
 setup: |
   mkdir -p /home/learner/lab/typing-an-untyped-library/module-vs-global
 hints:
-  - 'The file is identical to the working one plus an `export {}` at the end.'
+  - 'The file is the working one with an `export {}` at the end.'
   - 'The error code is `TS2304: Cannot find name`.'
-  - 'Redirect stderr for the grep: `2>&1`.'
+  - 'Run `tsc --noEmit banner.ts env-broken.d.ts` yourself to read the message.'
 checks:
   - name: The stray export breaks the global
     run: cd /home/learner/lab/typing-an-untyped-library/module-vs-global && tsc --noEmit banner.ts env-broken.d.ts 2>&1 | grep -q "TS2304" && echo caught

@@ -1,28 +1,29 @@
 id: runtime-validation-exam
 title: "Exam: [[runtime-validation]]"
 intro: |
-  Six lessons on checking data where it crosses into your program. Why static
-  types cannot help at the boundary: they are erased before the program runs,
-  and `JSON.parse` hands you `any`, so a type-clean program crashes on data that
-  did not match its type; the fix starts with typing the boundary `unknown`
-  instead. The parse-don't-validate principle: a parser takes `unknown` and
-  returns a precise type or throws, so the proof of the check lives in the type
-  and cannot be skipped, where a boolean check leaves the caller holding the
-  loose type. Using Zod: declare a schema as a value, validate and narrow with
-  `.parse` or branch on `.safeParse`, and derive the static type from the same
-  schema with `z.infer`. Building a validator by hand from a `Validator<T>` type
-  predicate and composable combinators. Reporting failures usefully: reading a
-  `ZodError`'s `issues`, grouping with `flattenError`, drilling in with
-  `treeifyError`, or collecting `{ path, message }` yourself. And validating
-  config: every `process.env` value is `string | undefined`, so you coerce and
-  check at startup, fail fast with a readable message, dodge the
-  `z.coerce.boolean` trap with `z.stringbool`, and type `process.env` with
-  `@types/node`.
+  Six lessons on checking data where it crosses into your program. Static
+  types cannot help at the boundary, because they are erased before the
+  program runs, and `JSON.parse` hands you `any`, so a type-clean program
+  crashes on data that did not match its type. The fix starts with typing the
+  boundary as `unknown` instead. Then comes the principle of parse, don't
+  validate. A parser takes `unknown` and returns a precise type or throws, so
+  the proof of the check lives in the type and cannot be skipped, where a
+  boolean check leaves the caller holding the loose type. Zod lets you declare
+  a schema as a value, validate and narrow with `.parse` or branch on
+  `.safeParse`, and derive the static type from the same schema with
+  `z.infer`. You also build a validator by hand from a `Validator<T>` type
+  predicate and combinators that compose. Failures are reported usefully by
+  reading the `issues` of a `ZodError`, grouping them with `flattenError`,
+  following nested data with `treeifyError` or collecting `{ path, message }`
+  yourself. Last comes config. Every value in `process.env` is
+  `string | undefined`, so you coerce and check at startup, fail fast with a
+  readable message, avoid the `z.coerce.boolean` trap with `z.stringbool` and
+  type `process.env` with `@types/node`.
 
-  The questions check that you can predict what validates and what does not, and
-  pick the right tool. The practical gives you two sandboxes: validate an API
-  payload and report its bad fields, and validate startup configuration with
-  coercion that behaves.
+  The questions check that you can predict what validates and what does not,
+  and pick the right tool. The practical gives you two sandboxes. One
+  validates an API payload and reports its bad fields, and the other validates
+  startup configuration with coercion that behaves.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -30,226 +31,238 @@ questions:
   - id: e-rv-erased
     question: "A program annotates a `JSON.parse` result as `{ age: number }`, `tsc` reports no errors, and at runtime the field holds a string. How is that possible?"
     options:
-      - text: "Types are erased before the program runs, so the annotation is only checked against your code, never against the data; `JSON.parse` returns `any`, so the wrong-typed assignment compiles"
+      - text: "Types are erased before the program runs and `JSON.parse` returns `any`, because the compiler checks the annotation only against your code, never against the data"
         correct: true
-      - "`tsc` has a bug; a correct compiler would have caught it"
-      - "The annotation is checked at runtime but only in production builds"
-      - "`JSON.parse` returns `number` for numeric-looking fields"
-    explain: "The compiler checks your code against the types you wrote; it cannot check external data, which does not exist when it runs. `JSON.parse` returning `any` lets the typed assignment through, and at runtime the data wins."
+      - "`tsc` missed it, because the compiler has a bug with parsed values"
+      - "The annotation is checked only in production builds, because checks at runtime are slow"
+      - "The field is a number after all, because `JSON.parse` returns `number` for fields that look numeric"
+    explain: "The compiler checks your code against the types that you wrote. It cannot check external data, which does not exist when it runs. `JSON.parse` returns `any`, which lets the typed assignment through, and at runtime the data wins."
   - id: e-rv-any-unknown
-    question: "What is the difference between typing a boundary value `any` and typing it `unknown`?"
+    question: "What is the difference between typing a boundary value as `any` and as `unknown`?"
     options:
-      - text: "`any` turns off checking so you can use the value freely; `unknown` holds any value but forbids using it until you narrow it with a runtime check"
+      - text: "`any` turns checking off so you can use the value freely, and `unknown` forbids using it until you narrow it, because `unknown` demands a runtime check first"
         correct: true
-      - "They are the same; `unknown` is a newer alias for `any`"
-      - "`unknown` disables checking and `any` enforces it"
-      - "`any` can hold any value but `unknown` can only hold objects"
-    explain: "`any` is a hole: no proof required. `unknown` is a wall: it accepts any value but makes you prove its shape before you use it, which is exactly the check a boundary needs."
+      - "They are the same, because `unknown` is a newer alias for `any`"
+      - "`unknown` disables checking and `any` enforces it, because `any` is the stricter type"
+      - "`unknown` holds only objects, because `any` is the type for every value"
+    explain: "`any` is a hole that asks for no proof. `unknown` is a wall. It accepts any value but makes you prove its shape before you use it, which is exactly the check that a boundary needs."
   - id: e-rv-green-not-safe
     question: "Your code type-checks with no errors. What does that guarantee about data arriving from a network request?"
     options:
-      - text: "Nothing: `tsc` checks your code against your types, not external data against those types, so a green check and a runtime `TypeError` coexist"
+      - text: "Nothing, because `tsc` checks your code against your types, not the external data, so a clean check and a runtime `TypeError` can coexist"
         correct: true
-      - "The data matches the types you declared for it"
-      - "The data will be coerced to the declared types automatically"
-      - "Any mismatch will throw a compile error when the request runs"
-    explain: "A passing type-check says your code is internally consistent. It says nothing about whether a server sent what its docs promised. That gap is what runtime validation fills."
+      - "That the data matches the types, because the compiler checked the declarations"
+      - "That the data is converted to the declared types, because the compiler inserts coercion"
+      - "That a mismatch throws a compile error when the request runs, because types are checked again at runtime"
+    explain: "A passing type-check says that your code is consistent with itself. It says nothing about whether a server sent what its documentation promised. Runtime validation fills that gap."
   - id: e-rv-parse-principle
-    question: "What does `parse, don't validate` mean in practice?"
+    question: "What does parse, don't validate mean in practice?"
     options:
-      - text: "Write a function that returns the value at a narrower type (or throws), rather than one that returns a boolean, so the knowledge that the check passed is captured in the type"
+      - text: "Write a function that returns the value at a narrower type or throws, rather than one that returns a boolean, because the type then records that the check passed"
         correct: true
-      - "Always use `JSON.parse` instead of writing validation code"
-      - "Validate every value twice to be safe"
-      - "Parse values lazily, only when they are first used"
-    explain: "A boolean check is forgotten the moment it returns. A parser returns the value at a type that records the check, so downstream code cannot use it without having parsed first."
+      - "Use `JSON.parse` instead of writing validation code, because parsing already validates"
+      - "Validate every value twice, because one check can miss a problem"
+      - "Parse values lazily, only when they are first used, because early checks waste time"
+    explain: "A boolean check is forgotten the moment that it returns. A parser returns the value at a type that records the check, so later code cannot use the value without having parsed it first."
   - id: e-rv-parser-sig
-    question: "What is the signature of a parser in the parse-don't-validate style?"
+    question: "What is the signature of a parser in the parse, don't validate style?"
     options:
-      - text: "`(input: unknown) => T`: take the honest unchecked type and return a precise `T`, or throw"
+      - text: "`(input: unknown) => T`, because it takes the honest unchecked type and returns a precise `T` or throws"
         correct: true
-      - "`(input: T) => boolean`: return whether the value is valid"
-      - "`(input: any) => any`: leave checking to the caller"
-      - "`(input: unknown) => unknown`: narrowing is not the parser's job"
-    explain: "A parser accepts `unknown` and produces a trustworthy `T` (or throws). The result's type records that the check passed, so the boundary is crossed exactly once."
+      - "`(input: T) => boolean`, because it reports whether the value is valid"
+      - "`(input: any) => any`, because checking is left to the caller"
+      - "`(input: unknown) => unknown`, because narrowing is not the job of a parser"
+    explain: "A parser accepts `unknown` and produces a trustworthy `T`, or throws. The type of the result records that the check passed, so the boundary is crossed exactly once."
   - id: e-rv-boolean-loses
-    question: "Why does a `(x: string[]) => boolean` validator fail to help a function called later with the same array?"
+    question: "Why does a `(x: string[]) => boolean` validator fail to help a function that is called later with the same array?"
     options:
-      - text: "The boolean is not attached to the array's type, so after the check the array is still `string[]` and the later function has to check again"
+      - text: "After the check, the array is still `string[]`, so the later function has to check again, because the boolean is not attached to the type of the array"
         correct: true
-      - "Booleans cannot be passed between functions"
-      - "The validator mutates the array, corrupting it"
-      - "`boolean` return types are not allowed in strict mode"
-    explain: "A boolean records nothing in the type system. The array keeps its loose type, and any proof evaporates on return. A parser that returns a narrower type carries the proof with the value."
+      - "The boolean cannot reach the later function, because booleans cannot be passed between functions"
+      - "The array is corrupted, because the validator mutates it"
+      - "The code does not compile, because strict mode forbids a `boolean` return"
+    explain: "A boolean records nothing in the type system. The array keeps its loose type, and the proof is gone once the function returns. A parser that returns a narrower type carries the proof with the value."
   - id: e-rv-parse-vs-safeparse
     question: "How do `schema.parse(data)` and `schema.safeParse(data)` differ?"
     options:
-      - text: "`.parse` returns the typed value or throws a `ZodError`; `.safeParse` never throws and returns `{ success: true, data }` or `{ success: false, error }`"
+      - text: "`.parse` returns the typed value or throws a `ZodError`, and `.safeParse` never throws, because it returns `{ success: true, data }` or `{ success: false, error }` instead"
         correct: true
-      - "`.parse` runs at compile time; `.safeParse` runs at runtime"
-      - "`.safeParse` skips validation and is therefore faster"
-      - "`.parse` returns a boolean and `.safeParse` returns the value"
-    explain: "Both validate and narrow. `.parse` throws, which suits a boundary where bad data is exceptional. `.safeParse` returns a tagged result you branch on, which suits an expected failure handled as a value."
+      - "`.parse` runs at compile time and `.safeParse` at runtime, because only the safe version runs the schema"
+      - "`.safeParse` is faster, because it skips validation"
+      - "`.parse` returns a boolean and `.safeParse` returns the value, because parsing only answers yes or no"
+    explain: "Both validate and narrow. `.parse` throws, which suits a boundary where bad data is exceptional. `.safeParse` returns a tagged result that you branch on, which suits a failure that you expect and handle as a value."
   - id: e-rv-infer
-    question: "What does `type User = z.infer<typeof User>` give you, and why prefer it to a hand-written interface?"
+    question: "What does `type User = z.infer<typeof User>` give you, and why prefer it to an interface written by hand?"
     options:
-      - text: "The static type derived from the schema, so the schema is one source of truth for both the runtime check and the type, and they cannot drift apart"
+      - text: "The static type derived from the schema, because then one declaration drives both the runtime check and the type, and they cannot drift apart"
         correct: true
-      - "A faster runtime validator generated from the interface"
-      - "A separate type you must still keep in sync with the schema by hand"
-      - "Nothing at runtime; it also does nothing at compile time"
-    explain: "`z.infer` reads the type out of the schema, so changing a field updates both the check and the type at once. A hand-written interface is a second copy someone must remember to update."
+      - "A faster runtime validator, because the interface is compiled into checks"
+      - "A separate type that you keep in sync by hand, because `z.infer` copies the schema once"
+      - "Nothing at all, because `z.infer` has no effect at runtime or at compile time"
+    explain: "`z.infer` reads the type out of the schema, so changing a field updates both the check and the type at once. An interface written by hand is a second copy that someone must remember to update."
   - id: e-rv-schema-is-value
-    question: "A Zod schema like `z.object({ ... })` is best described as what?"
+    question: "How is a Zod schema such as `z.object({ ... })` best described?"
     options:
-      - text: "A runtime value you can pass around and call `.parse`/`.safeParse` on, from which `z.infer` can also derive a static type"
+      - text: "A runtime value that you can pass around and call `.parse` or `.safeParse` on, because the schema itself does the checking, and `z.infer` derives a static type from it"
         correct: true
-      - "A pure compile-time type with no runtime presence"
-      - "A TypeScript `interface` written in a different syntax"
-      - "A macro that the compiler expands into validation code"
-    explain: "The schema exists at runtime. That is what does the checking. Its only compile-time half is the type `z.infer` extracts from it. One declaration, two uses."
+      - "A type that exists only at compile time, because schemas are erased like annotations"
+      - "An `interface` in a different syntax, because both describe the shape of an object"
+      - "A macro that the compiler expands into validation code, because checks are generated at build time"
+    explain: "The schema exists at runtime, and that is what does the checking. Its only half at compile time is the type that `z.infer` extracts from it. One declaration has two uses."
   - id: e-rv-validator-predicate
-    question: "In a hand-written validator, what makes `type Validator<T> = (v: unknown) => v is T` able to narrow a value?"
+    question: "In a validator written by hand, what makes `type Validator<T> = (v: unknown) => v is T` able to narrow a value?"
     options:
-      - text: "The `v is T` return is a type predicate: when the function returns `true`, the compiler narrows the argument to `T` in the following branch"
+      - text: "The `v is T` return is a type predicate, because when the function returns `true`, the compiler narrows the argument to `T` in the branch that follows"
         correct: true
-      - "The `unknown` parameter is automatically treated as `T`"
-      - "Returning any `boolean` narrows the argument"
-      - "The generic `<T>` performs narrowing at runtime"
+      - "The `unknown` parameter, because it is treated as `T` on every call"
+      - "The `boolean` result, because any boolean return narrows the argument"
+      - "The generic `<T>`, because it performs the narrowing at runtime"
     explain: "A plain `boolean` tells the compiler nothing about the argument. The `v is T` predicate is what lets `if (isUser(x))` narrow `x` to `User` inside the branch."
   - id: e-rv-combinator
     question: "What is a combinator in a validator library?"
     options:
-      - text: "A function that takes one or more validators and returns a new validator, so you can build object and array validators out of primitive ones"
+      - text: "A function that takes one or more validators and returns a new one, because that is how object and array validators are built out of primitive ones"
         correct: true
-      - "A function that merges two values into one at runtime"
-      - "A built-in TypeScript operator for composing types"
-      - "A validator that only accepts intersection types"
-    explain: "`object(shape)` and `array(item)` take validators for the parts and return a validator for the whole. Composition is what lets a few primitives cover arbitrarily nested data."
+      - "A function that merges two values into one at runtime, because it combines data"
+      - "A built-in TypeScript operator for composing types, because composition needs syntax"
+      - "A validator for intersection types only, because those types combine others"
+    explain: "`object(shape)` and `array(item)` take validators for the parts and return a validator for the whole. Composition is what lets a few primitives cover data nested to any depth."
   - id: e-rv-typeof-null
-    question: "Why must an object validator check `v !== null` and not just `typeof v === \"object\"`?"
+    question: "Why must an object validator check `v !== null` and not only `typeof v === \"object\"`?"
     options:
-      - text: "`typeof null` is `\"object\"`, so without the null check a `null` passes as an object and then crashes when a property is read"
+      - text: "Without the check, a `null` passes as an object and then crashes when a property is read, because `typeof null` is `\"object\"`"
         correct: true
-      - "`null` is faster to validate when checked separately"
-      - "`typeof null` throws an error that must be caught"
-      - "`null` is the same as `undefined`, which the enum rejects"
-    explain: "`typeof null === \"object\"` is a long-standing JavaScript quirk. An object validator that forgets `v !== null` treats `null` as valid and then fails on the first property access."
+      - "A separate check is faster, because `null` is quick to compare"
+      - "`typeof null` throws an error, because `null` has no type"
+      - "`null` would slip past the enum, because it is the same as `undefined`"
+    explain: "`typeof null` returning `\"object\"` is a long-standing quirk of JavaScript. An object validator that forgets `v !== null` treats `null` as valid and then fails on the first property access."
   - id: e-rv-issue-shape
-    question: "What does each entry in a `ZodError`'s `issues` array carry?"
+    question: "What does each entry in the `issues` array of a `ZodError` carry?"
     options:
-      - text: "A `path` (array of keys/indices locating the value), a `message`, and a `code`"
+      - text: "A `path`, a `message` and a `code`, because the report has to say where the problem is, what it is for a person and what it is for code"
         correct: true
-      - "A boolean for whether that field passed"
-      - "The whole original input and nothing more"
-      - "A source-file line and column number"
-    explain: "`path` locates the bad value, such as `['tags', 1]`; `message` describes it; `code` is a stable tag. Joining `path` gives a readable location like `tags.1`."
+      - "A boolean for each field, because an issue only says whether that field passed"
+      - "The whole original input and nothing more, because the caller compares it to the schema"
+      - "A line and column in the source file, because the error points at the code"
+    explain: "`path` locates the bad value, such as `['tags', 1]`. `message` describes the problem, and `code` is a stable tag. Joining `path` gives a readable location such as `tags.1`."
   - id: e-rv-flatten-tree
     question: "When should you use `z.treeifyError` rather than `z.flattenError`?"
     options:
-      - text: "When the data is nested and each message must sit at its place in the structure; `flattenError` only groups by top-level field"
+      - text: "When the data is nested and each message must sit at its place in the structure, because `flattenError` groups only by top-level field"
         correct: true
-      - "When you want the errors as one string"
-      - "Always: `treeifyError` is simply the faster of the two"
-      - "Never; they return identical shapes"
-    explain: "`flattenError` gives a flat `fieldErrors` map keyed by top-level field. `treeifyError` mirrors the data's shape, so nested objects and arrays keep their structure."
+      - "When you want the errors as one string, because the tree is printed as text"
+      - "Always, because `treeifyError` is the faster of the two"
+      - "Never, because the two return identical shapes"
+    explain: "`flattenError` gives a flat `fieldErrors` map keyed by top-level field. `treeifyError` mirrors the shape of the data, so nested objects and arrays keep their structure. `z.prettifyError` is the one that returns a string."
   - id: e-rv-report-all
     question: "Why does Zod collect every problem into `issues` instead of stopping at the first?"
     options:
-      - text: "So a caller can fix all the problems at once; reporting only the first forces a fix-resubmit-discover-the-next loop"
+      - text: "So that a caller can fix all the problems at once, because reporting only the first forces a loop of fixing, submitting again and finding the next"
         correct: true
-      - "Because stopping at the first is impossible to implement"
-      - "To make validation slower and more thorough"
-      - "Because the first issue is usually a false positive"
+      - "Stopping at the first is impossible, because the schema checks fields in parallel"
+      - "Thoroughness needs it, because validation is meant to be slow"
+      - "The first issue is unreliable, because it is usually a false positive"
     explain: "One pass surfaces all the failures, which is kinder to whoever has to fix them. Reporting one at a time turns a single correction into many round trips."
   - id: e-rv-env-type
     question: "What is the static type of a value read from `process.env`?"
     options:
-      - text: "`string | undefined`: set variables are strings, unset ones are `undefined`, so numeric and boolean config must be coerced"
+      - text: "`string | undefined`, because a variable that is set is a string and one that is not is `undefined`, so numeric and boolean config must be coerced"
         correct: true
       - "`any`, because environment values are untyped"
-      - "`number` for numeric-looking values and `string` otherwise"
-      - "`unknown`, requiring a type guard before any use"
-    explain: "The environment holds text or nothing. `PORT` is the string `\"8080\"`, not the number `8080`, so you coerce with `z.coerce.number()` and validate the result."
+      - "`number` for values that look numeric and `string` otherwise, because Node converts them"
+      - "`unknown`, because a type guard is needed before any use"
+    explain: "The environment holds text or nothing. `PORT` is the string `\"8080\"`, not the number `8080`, so you coerce it with `z.coerce.number()` and validate the result."
   - id: e-rv-coerce-boolean
     question: "Why does `z.coerce.boolean()` turn `DEBUG=false` into `true`?"
     options:
-      - text: "It coerces with `Boolean(value)`, and every non-empty string is truthy, so `Boolean(\"false\")` is `true`; use `z.stringbool()` for env booleans"
+      - text: "It coerces with `Boolean(value)`, and `Boolean(\"false\")` is `true`, because every string that is not empty is truthy"
         correct: true
-      - "It reads only the first letter of the value"
-      - "`false` is parsed as the number 1"
-      - "It is a bug that inverts the boolean"
-    explain: "`z.coerce.boolean()` runs `Boolean(...)`, which is `true` for any non-empty string including `\"false\"`. `z.stringbool()` maps the known truthy/falsy strings to the right boolean."
+      - "It reads only the first letter of the value, because `f` is not one of its false values"
+      - "`false` is parsed as the number `1`, because it is a reserved word"
+      - "Zod inverts the boolean, because of a bug in coercion"
+    explain: "`z.coerce.boolean()` runs `Boolean(...)`, which is `true` for any string that is not empty, including `\"false\"`. `z.stringbool()` maps the known true and false strings to the right boolean, so use it for booleans from the environment."
   - id: e-rv-coerce-number
     question: "A config needs `PORT` as a positive integer. Which schema reads it correctly from the environment?"
     options:
-      - text: "`z.coerce.number().int().positive()`: coerce the string to a number, then check it is a positive integer"
+      - text: "`z.coerce.number().int().positive()`, because it turns the string into a number first and then checks that it is a positive integer"
         correct: true
-      - "`z.number().int().positive()`: the string is already a number"
-      - "`z.string().positive()`: ports are strings"
-      - "`z.int()` alone, since coercion is automatic"
-    explain: "`process.env.PORT` is a string, so you need `z.coerce.number()` to turn `\"8080\"` into `8080` before `.int().positive()` can validate it. A plain `z.number()` would reject the string outright."
+      - "`z.number().int().positive()`, because the value in the environment is already a number"
+      - "`z.string().positive()`, because ports are strings"
+      - "`z.int()` alone, because coercion is automatic"
+    explain: "`process.env.PORT` is a string, so you need `z.coerce.number()` to turn `\"8080\"` into `8080` before `.int().positive()` can validate it. A plain `z.number()` would reject the string outright, and so would `z.int()`."
   - id: e-rv-fail-fast
-    question: "What is the point of validating all configuration at startup and exiting non-zero on failure?"
+    question: "What is the point of validating all configuration at startup and exiting with a status other than 0 on failure?"
     options:
-      - text: "The program either runs with good config or does not run at all, so a bad value is caught immediately with a clear message instead of crashing later"
+      - text: "The program either runs with good config or does not run at all, because a bad value is then caught at once with a clear message instead of crashing later"
         correct: true
-      - "It makes the program start faster"
-      - "It lets the program repair invalid config automatically"
-      - "It is required for `z.infer` to work"
-    explain: "Fail fast means the bad port or misspelled mode stops the process at line one, with a readable error and a non-zero exit a supervisor can see, not three hours later on the first request."
+      - "The program starts faster, because validation warms up the runtime"
+      - "The program repairs invalid config, because the schema fills in good values"
+      - "`z.infer` needs it, because the type is computed at startup"
+    explain: "Failing fast means that the bad port or the misspelled mode stops the process at the top, with a readable error and an exit status that a supervisor can see, not three hours later on the first request."
   - id: e-rv-types-node
     question: "`tsc` reports `Cannot find name 'process'` on code that `tsx` runs fine. What is the fix?"
     options:
-      - text: "Install `@types/node` and include it (via `types`/tsconfig), so the compiler knows Node's globals; do not cast `process` to `any`"
+      - text: "Install `@types/node` and name it in the `types` setting of the tsconfig, because the compiler needs the declarations for the globals of Node"
         correct: true
-      - "Add `declare const process: any` to silence the error"
-      - "Switch from `tsc` to `tsx` for type-checking"
-      - "Nothing: `process` cannot be typed in TypeScript"
-    explain: "The runtime provides `process`, but the compiler needs the Node type definitions. `@types/node` declares them; casting to `any` would throw away the typing the schema depends on."
+      - "Add `declare const process: any`, because that silences the error"
+      - "Type-check with `tsx` instead of `tsc`, because `tsx` knows the globals"
+      - "Nothing, because `process` cannot be typed in TypeScript"
+    explain: "The runtime provides `process`, but the compiler needs the Node type definitions, and TypeScript 7 reads only the type packages that `types` names. Casting `process` to `any` would throw away the typing that the schema depends on."
   - id: e-rv-assertion-fn
     question: "What does a function typed `function assert(v: unknown): asserts v is T` do?"
     options:
-      - text: "It throws when `v` is not a `T`, and on a normal return the compiler narrows `v` to `T` in the calling code from that point on"
+      - text: "It throws when `v` is not a `T`, and after a normal return, the compiler narrows `v` to `T`, because that is what an assertion signature promises"
         correct: true
-      - "It returns a boolean saying whether `v` is a `T`"
-      - "It converts `v` into a `T` at runtime by coercion"
-      - "It asserts the type only at compile time and does nothing at runtime"
-    explain: "An assertion function either throws or returns; after a normal return the compiler treats the argument as `T`. It is the in-place cousin of a parser that returns a new value."
+      - "It returns a boolean that says whether `v` is a `T`, because it is a type predicate"
+      - "It converts `v` into a `T` at runtime, because assertion functions coerce"
+      - "It checks only at compile time, because an assertion does nothing at runtime"
+    explain: "An assertion function either throws or returns, and after a normal return, the compiler treats the argument as `T` for the rest of the code. It narrows in place, where a parser returns a new value."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so each task builds its
     files from nothing. Zod is already installed, so you import it with
-    `import { z } from "zod"` and run files with `tsx`. The first task validates
-    an API payload and reports which fields are wrong; the second validates
-    startup configuration, coercing strings into the types you actually want.
+    `import { z } from "zod"` and run files with `tsx`. The first task
+    validates an API payload and reports which fields are wrong, and the
+    second validates startup configuration, coercing strings into the types
+    that you actually want.
   tasks:
     - id: p-rv-order
       title: Validate a payload and report bad fields
       goal: |
         Work in `~/lab/exam-validation`. Write `order.ts` that imports `z` and
-        declares an `Order` schema with:
+        declares an `Order` schema with three fields.
 
-        - `id`: a non-empty string.
-        - `total`: a positive number.
-        - `items`: an array, with at least one element, of objects that each
-          have a `sku` (non-empty string) and a `qty` (positive integer).
+        - `id`, a string that is not empty.
+        - `total`, a positive number.
+        - `items`, an array with at least one element, of objects that each
+          have a `sku`, a string that is not empty, and a `qty`, a positive
+          integer.
 
-        Export the schema, export `type Order = z.infer<typeof Order>`, and
-        export two functions:
+        Export the schema, export `type Order = z.infer<typeof Order>` and
+        export two functions.
 
-        - `parseOrder(raw: unknown): Order`: returns the typed order, throwing
-          on invalid input (use `.parse`).
-        - `badFields(raw: unknown): string`: uses `.safeParse` and returns the
-          issue `path`s joined with `.`, deduplicated, sorted, and joined by a
-          comma; the empty string when the input is valid.
+        - `parseOrder(raw: unknown): Order` returns the typed order and throws
+          on invalid input, so use `.parse`.
+        - `badFields(raw: unknown): string` uses `.safeParse`, joins the
+          `path` of each issue with `.`, removes duplicates, sorts the paths
+          and joins them with a comma. For valid input, it returns the empty
+          string.
+
+        One check parses a valid order and prints its id, `A1`. One passes
+        the same order to `badFields`, wraps the result in brackets, and
+        prints `[]`. The last passes an order with an empty `id` and a
+        negative `total`, and must print exactly:
+
+        ```
+        id,total
+        ```
       folder: /home/learner/lab/exam-validation
       setup: |
         mkdir -p /home/learner/lab/exam-validation
       hints:
-        - '`z.string().min(1)` is non-empty; `z.number().positive()` is `> 0`; `z.number().int().positive()` is a positive integer.'
-        - 'An array with a minimum length: `z.array(...).min(1)`.'
-        - 'For `badFields`: `result.error.issues.map(i => i.path.join("."))`, then `[...new Set(paths)].sort().join(",")`.'
+        - '`z.string().min(1)` is a string that is not empty, `z.number().positive()` is a number above `0` and `z.number().int().positive()` is a positive integer.'
+        - 'An array with a minimum length is `z.array(...).min(1)`.'
+        - 'For `badFields`, map the issues with `result.error.issues.map(i => i.path.join("."))`, then write `[...new Set(paths)].sort().join(",")`.'
       checks:
         - name: a valid order parses and keeps its id
           run: 'cd /home/learner/lab/exam-validation && printf ''import { parseOrder } from "./order.ts"\nconsole.log(parseOrder({ id: "A1", total: 20, items: [{ sku: "x", qty: 2 }] }).id)\n'' > _probe.ts && tsx _probe.ts'
@@ -298,21 +311,32 @@ practical:
       title: Validate startup configuration
       goal: |
         Work in `~/lab/exam-config`. Write `boot.ts` that imports `z` and
-        declares an `Env` schema reading from `process.env`:
+        declares an `Env` schema that reads from `process.env`.
 
-        - `PORT`: coerced to a positive integer.
-        - `NODE_ENV`: one of `development`, `production`, `test`.
-        - `DEBUG`: a boolean read so that `DEBUG=false` is `false` (use
-          `z.stringbool()`), defaulting to `false` when unset.
+        - `PORT`, coerced to a positive integer.
+        - `NODE_ENV`, one of `development`, `production` and `test`.
+        - `DEBUG`, a boolean read so that `DEBUG=false` is `false`, with
+          `z.stringbool()`, and that defaults to `false` when it is not set.
 
         Export `loadConfig()`, which parses `process.env` and returns the typed
-        config, throwing on invalid input; and export `summary(): string`, which
-        returns `` `${PORT}:${NODE_ENV}:${DEBUG}` `` from the loaded config.
+        config, throwing on invalid input. Also export `summary(): string`,
+        which returns `` `${PORT}:${NODE_ENV}:${DEBUG}` `` from the loaded
+        config.
+
+        One check runs `summary()` with `PORT=9000`, `NODE_ENV=production` and
+        `DEBUG=false`, and prints `9000:production:false`. One runs it with
+        `DEBUG=true` and prints `9000:production:true`. The last calls
+        `loadConfig()` with `PORT=0` inside a `try` and `catch`, and must print
+        exactly:
+
+        ```
+        invalid
+        ```
       folder: /home/learner/lab/exam-config
       setup: |
         mkdir -p /home/learner/lab/exam-config
       hints:
-        - '`PORT`: `z.coerce.number().int().positive()`. `NODE_ENV`: `z.enum(["development", "production", "test"])`.'
+        - '`PORT` is `z.coerce.number().int().positive()`, and `NODE_ENV` is `z.enum(["development", "production", "test"])`.'
         - '`DEBUG`: `z.stringbool().default(false)`, not `z.coerce.boolean()`, which would make `"false"` true.'
         - '`summary` calls `loadConfig()` and builds the string from its fields.'
       checks:

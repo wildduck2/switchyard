@@ -1,11 +1,11 @@
 ---
 id: type-parameters
 title: Type parameters
-summary: "A type parameter is a variable that stands for a type: you write `<T>` after a function, interface, alias or class name, and the compiler fills `T` in with a real type at each use. This lesson treats the type parameter as a first-class thing, how you declare one, the scope it has across a whole signature and body, the conventional names like `T` and `K`, and the rule that makes it work at all: a type parameter is only a type, erased before the code runs, so you can never use it as a value."
+summary: "A type parameter is a name that stands for a type. You write `<T>` after the name of a function, interface, type alias or class, and the compiler fills `T` in with a real type at each use. This lesson covers how you declare one, where it is in scope, when an inferred literal widens, the conventional names such as `T` and `K`, and the rule that a type parameter is only a type, erased before the code runs, so you can never use it as a value."
 minutes: 24
 objectives:
-  - "Declare a type parameter with `<T>` and use it through a signature"
-  - "Let a call infer the type argument, and read the wide type it picks"
+  - "Declare a type parameter with `<T>` and use it across a signature"
+  - "Let a call infer the type argument, and tell when an inferred literal widens"
   - "Name several type parameters with descriptive names and know their scope"
   - "Follow the conventional single-letter names `T`, `U`, `K`, `V`, `E`"
   - "Explain that a type parameter is a type only, erased at runtime"
@@ -20,16 +20,16 @@ resources:
   - title: "TypeScript Handbook: Generic Functions"
     url: https://www.typescriptlang.org/docs/handbook/2/functions.html#generic-functions
     kind: docs
-    note: "The function-chapter view of the same idea. The module [[functions-as-types]] gave a first taste of a generic function; this lesson treats the type parameter itself, across functions, types and classes."
+    note: "The same idea from the functions chapter. [[functions-as-types]] showed a first generic function, and this lesson looks at the type parameter itself, across functions, types and classes."
   - title: "TypeScript Handbook: Type Inference"
     url: https://www.typescriptlang.org/docs/handbook/type-inference.html
     kind: reference
-    note: "How the compiler works out a type you did not write, the machinery that fills a type parameter in from the argument at a call site."
+    note: "How the compiler works out a type you did not write, which is also how it fills in a type parameter from the argument at a call site."
 ---
 
 ## A variable that holds a type
 
-You already write functions with parameters: a parameter is a name that stands for a value the caller supplies. A **type parameter** is the same idea one level up: a name that stands for a *type* the caller supplies. You declare it in angle brackets after the name, and from then on you can use it anywhere a type is allowed:
+A function parameter is a name that stands for a value the caller supplies. A *type parameter* is the same idea for types, a name that stands for a type the caller supplies. You declare it in angle brackets after the function's name, and from then on you can use it anywhere a type is allowed:
 
 ```console runnable
 $ mkdir -p ~/lab/generics
@@ -59,9 +59,9 @@ declare const user: {
 };
 ```
 
-`identity<T>` declares one type parameter, `T`. The parameter is typed `T` and the return is typed `T`, so whatever type goes in comes straight back out. Read the declaration file: you wrote `<T>` nowhere at the call site, yet `copy` is `number[]` and `user` is `{ id: number; name: string }`. The compiler **inferred** `T` from each argument: `number[]` for the array, the object shape for the object. That is the point of a type parameter: it keeps the link between what you pass and what you get, instead of flattening it to one fixed type.
+`identity<T>` declares one type parameter, `T`. Both the parameter and the return value have type `T`, so whatever type goes in comes back out. The declaration file shows what the compiler made of each call. Neither call writes `<T>`, yet `copy` is `number[]` and `user` is `{ id: number; name: string }`, because the compiler inferred `T` from each argument. That link between what you pass and what you get back is what a type parameter is for. If `value` had one fixed type such as `unknown`, every call would return `unknown` and the link would be lost.
 
-It is also a real value at runtime. The types are only a compile-time overlay:
+Node runs the same file with the types stripped out:
 
 ```console runnable
 $ node idclean.ts
@@ -69,23 +69,23 @@ $ node idclean.ts
 { id: 1, name: 'Ada' }
 ```
 
-The function is an ordinary identity function; `<T>` added no runtime behaviour at all. It only taught the compiler how the input type relates to the output type.
+At run time it is an ordinary identity function, and `<T>` adds no behavior. It only tells the compiler how the output type relates to the input type.
 
 ```quiz
 id: tp-inference-wide
 question: "Given `function identity<T>(value: T): T` and `const nums = [1, 2, 3]`, what type does `const copy = identity(nums)` get?"
 options:
-  - text: "`number[]`: `T` is inferred from `nums`, which is `number[]`"
+  - text: "`number[]`, because `T` is inferred from `nums`, which is `number[]`"
     correct: true
   - "`unknown[]`, because `T` is not written at the call"
   - "`any[]`, because generics erase to `any`"
   - "`T[]`, the literal text of the return type"
-explain: "The compiler infers the type argument from the value passed. `nums` is `number[]`, so `T` is `number[]` and the return `T` is `number[]`. Nothing is written in angle brackets at the call: inference fills it in."
+explain: "The compiler infers the type argument from the value passed. `nums` is `number[]`, so `T` is `number[]` and the return type is `number[]` too. The call writes nothing in angle brackets, because inference fills the type argument in."
 ```
 
 ## Scope and more than one parameter
 
-A type parameter is in scope for the whole declaration that introduces it: every parameter type, the return type, and the body. A function can declare several, each inferred on its own, and you are free to give them descriptive names:
+A type parameter is in scope across the whole declaration that introduces it, which covers every parameter type, the return type and the body. A function can declare several, each inferred on its own, and you can give them descriptive names:
 
 ```console runnable
 $ cat > scope.ts <<'EOF'
@@ -109,11 +109,32 @@ declare const w: {
 };
 ```
 
-`wrapPair<First, Second>` declares two type parameters. `First` is used in the parameter `a` and in the return; `Second` in `b` and in the return. The call `wrapPair("switchyard", 10)` infers `First` as `string` and `Second` as `number`, independently, and the result type is `{ first: string; second: number }`. The names are yours to choose: `First` and `Second` read better here than single letters.
+`wrapPair<First, Second>` declares two type parameters. `First` types the parameter `a` and the `first` property of the result, and `Second` does the same for `b` and `second`. The call `wrapPair("switchyard", 10)` infers `First` as `string` and `Second` as `number`, each from its own argument, so the result type is `{ first: string; second: number }`. The names are yours to choose, and `First` and `Second` read better here than single letters would.
+
+The argument `"switchyard"` was inferred as `string`, not as the literal type `"switchyard"`. When a type parameter sits inside the return type, as `First` sits inside the returned object, an inferred literal widens to its general type. When the return type is the type parameter itself, as in `identity`, a literal argument keeps its literal type:
+
+```console runnable
+$ cat > literal.ts <<'EOF'
+function identity<T>(value: T): T {
+  return value
+}
+const h = identity("hi")
+let l = identity("hi")
+EOF
+
+$ tsc --declaration --emitDeclarationOnly literal.ts
+
+$ cat literal.d.ts
+declare function identity<T>(value: T): T;
+declare const h = "hi";
+declare let l: string;
+```
+
+`T` is inferred as `"hi"`, so the `const` keeps that literal type. A declaration file writes a `const` with a literal type as `= "hi"`, which means the same as `: "hi"`. The `let` gets `string`, because a `let` can be reassigned and widens the literal itself. [[generic-constraints-and-defaults]] shows how to keep a literal even inside a return type, with a `const` type parameter.
 
 ## Conventional names
 
-Short single letters are a long-standing convention, and you will read them everywhere:
+Single letters are a long-standing convention, and you will see them in most TypeScript code:
 
 | Name | Conventional use |
 |------|------------------|
@@ -123,11 +144,11 @@ Short single letters are a long-standing convention, and you will read them ever
 | `V` | a value type |
 | `E` | an element type |
 
-They carry no special meaning to the compiler: `T` is just an identifier, and `Element` would work identically. Use a single letter when the type is truly general, and a descriptive name when it has a clear job. Clarity wins over tradition.
+The letters mean nothing special to the compiler. `T` is an ordinary identifier, and `Element` would work the same way. Use a single letter when the type is fully general and a descriptive name when it has a clear job.
 
 ## A type parameter is only a type
 
-This is the rule that makes generics possible: a type parameter exists only in the type system. It is erased before the program runs, exactly like every other type annotation. So you can use `T` in a type position, but never as a *value*. You cannot read a property off it, call it, or pass it anywhere a value is expected:
+A type parameter exists only in the type system. It is erased before the program runs, like every other type annotation, so you can use `T` where a type goes but never as a value. You cannot read a property off it, call it or pass it where a value is expected:
 
 ```console runnable
 $ cat > asvalue.ts <<'EOF'
@@ -140,25 +161,25 @@ $ tsc --noEmit asvalue.ts
 asvalue.ts(2,10): error TS2693: 'T' only refers to a type, but is being used as a value here.
 ```
 
-`TS2693` is the compiler stopping you from treating a type as a value. `T` has no `.length`, no runtime existence at all. By the time the code runs, `T` is gone and only the plain parameter `value` remains. If you want the length of the argument, read it off `value`, which *is* a value. This erasure is why a generic adds no runtime cost: it is pure compile-time bookkeeping that disappears in the output.
+`TS2693` says that `T` names a type but is being used as a value. `T` does not exist at run time, so there is no `.length` to read, and by the time the code runs only the parameter `value` is left. Reading `value.length` fails too, with `TS2339`, because the compiler knows nothing about an unconstrained `T`, not even that it has a `length`. A constraint such as `T extends { length: number }` tells it, and [[generic-constraints-and-defaults]] covers constraints. Because type parameters are erased, a generic costs nothing at run time.
 
 ```quiz
 id: tp-erased
 question: "Why does `return T.length` fail with TS2693 inside `function sizeOf<T>(value: T)`?"
 options:
-  - text: "`T` is a type, not a value: it is erased at runtime and has no properties to read"
+  - text: "`T` names a type, which is erased at run time and has no properties to read"
     correct: true
-  - "`T` has a `.length` but it is private"
-  - "You must write `T().length` to call it"
-  - "`length` is spelled wrong for type parameters"
-explain: "A type parameter lives only in the type system and is erased before the code runs. You can use `T` where a type is expected, but never as a value. To read a length, use the runtime parameter `value`, not the type `T`."
+  - "`T` is only in scope in the signature, not in the function body"
+  - "`T` is unconstrained, so the compiler does not know it has a `length`"
+  - "`T` holds the argument's type object, and that object has no `length`"
+explain: "A type parameter lives only in the type system and is erased before the code runs. You can use `T` where a type is expected but never as a value, and a constraint would not change that. A length has to come from the runtime parameter `value`, and reading it needs a constraint such as `T extends { length: number }`."
 ```
 
 ```mistakes
-- **Reaching for `<T>` when one concrete type would do.** A function that only ever takes a `string` does not need a type parameter. Generics earn their keep when the *same* code works over many types and must keep the caller's type.
-- **Using a type parameter as a value.** `T.length`, `new T()`, `T.name`, all TS2693. A type parameter is erased; read values off the real parameters instead.
-- **Over-naming with single letters.** `<T, U, S, V>` on one function is hard to read. Name a parameter for its job (`Key`, `Value`, `Element`) when a letter stops being obvious.
-- **Expecting inference to need a hint.** You rarely write the type argument. The compiler reads it from the values you pass; only reach for explicit `<...>` when it cannot.
+- **Adding `<T>` when one concrete type would do.** A function that only ever takes a `string` does not need a type parameter. A generic helps when the same code works over many types and must keep the caller's type.
+- **Using a type parameter as a value.** `T.length`, `new T()` and `T.name` are all TS2693. A type parameter is erased, so read values off the real parameters, with a constraint that says what they have.
+- **Using a row of single letters.** `<T, U, S, V>` on one function is hard to read. Name each parameter for its job, such as `Key`, `Value` or `Element`, once a letter stops being obvious.
+- **Writing the type argument at every call.** The compiler reads it from the values you pass, so you rarely need to. Write an explicit `<...>` only when it cannot.
 ```
 
 ## Practice
@@ -167,13 +188,13 @@ explain: "A type parameter lives only in the type system and is erased before th
 id: tp-two-parameters
 title: A function with two type parameters
 goal: |
-  Work in `~/lab/generics`. Write `entry.ts` with a generic function `entry<K, V>(key: K, value: V): [K, V]` that returns the pair `[key, value]`. Call it with `"id"` and `100`, assign the result to a `const`, and print it:
+  Work in `~/lab/generics`. Write `entry.ts` with a generic function `entry<K, V>(key: K, value: V): [K, V]` that returns the pair `[key, value]`. Call it with `"id"` and `100`, assign the result to a `const` and print it:
 
   ```
   [ 'id', 100 ]
   ```
 
-  Then emit a declaration file and confirm the compiler inferred the tuple type `[string, number]` for the result, proof both type parameters resolved independently.
+  Then emit a declaration file and confirm that the compiler inferred the tuple type `[string, number]` for the result. Each type parameter was inferred from its own argument, and both literals widened because `K` and `V` sit inside the returned tuple.
 setup: |
   mkdir -p /home/learner/lab/generics
 hints:
@@ -205,7 +226,7 @@ solution: |
 id: tp-type-only
 title: Prove a type parameter has no runtime value
 goal: |
-  Still in `~/lab/generics`, write `count.ts` with a function `count<T>(value: T): number` whose body tries to return `T.length`. Confirm the compiler rejects it: a type parameter is a type, not a value.
+  Still in `~/lab/generics`, write `count.ts` with a function `count<T>(value: T): number` whose body tries to return `T.length`. The compiler should reject it, because a type parameter is a type and has no value at run time.
 
   Run `tsc --noEmit count.ts` and confirm the error code is `TS2693`.
 setup: |
@@ -213,7 +234,7 @@ setup: |
 hints:
   - 'Write `function count<T>(value: T): number { return T.length }`.'
   - 'The error is TS2693: "only refers to a type, but is being used as a value".'
-  - 'The point is that `T` is erased and has no properties.'
+  - 'The error comes from `T` being erased, so at run time there is nothing to read `length` from.'
 checks:
   - name: Using the type parameter as a value is rejected
     run: cd /home/learner/lab/generics && tsc --noEmit count.ts 2>&1 | grep -q 'TS2693' && echo caught

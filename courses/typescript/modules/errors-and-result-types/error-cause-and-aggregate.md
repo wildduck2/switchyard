@@ -1,14 +1,14 @@
 ---
 id: error-cause-and-aggregate
 title: "Error cause and AggregateError"
-summary: "Modern JavaScript gives an error two ways to carry more than a message: the `cause` option chains a high-level error to the low-level one that triggered it, and `AggregateError` bundles many errors into one. This lesson throws a wrapped error with `new Error(msg, { cause })` and reads the chain back, builds an `AggregateError` from a list and iterates its `.errors`, and shows the standard-library source of one: a `Promise.any` where every input rejected."
+summary: "Modern JavaScript gives an error two ways to carry more than a message. The `cause` option links a high-level error to the low-level one that triggered it, and `AggregateError` bundles many errors into one. This lesson throws a wrapped error with `new Error(msg, { cause })` and reads the chain back, builds an `AggregateError` from a list and iterates over its `.errors`. It ends with the place where the standard library creates one, a `Promise.any` call where every input rejected."
 minutes: 24
 objectives:
   - "Chain a high-level error to its trigger with `{ cause }`"
   - "Read `err.cause` back and narrow it"
   - "Collect several errors into one `AggregateError`"
-  - "Iterate an `AggregateError`'s `.errors` array"
-  - "Recognise the `AggregateError` that `Promise.any` throws"
+  - "Iterate over the `.errors` array of an `AggregateError`"
+  - "Recognize the `AggregateError` that `Promise.any` rejects with"
 sources:
   - title: "MDN: Error.prototype.cause"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/cause
@@ -17,19 +17,19 @@ sources:
   - title: "MDN: Promise.any"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/any
 resources:
-  - title: "MDN: AggregateError() constructor"
+  - title: "MDN: AggregateError() Constructor"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/AggregateError/AggregateError
     kind: reference
-    note: "The exact constructor signature (an iterable of errors, then an optional message) used to build one by hand."
-  - title: "MDN: Promise.allSettled"
+    note: "The arguments for building one by hand, an iterable of errors, an optional message and an optional options object with a `cause`."
+  - title: "MDN: Promise.allSettled()"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled
     kind: docs
-    note: "The other way to collect many outcomes at once, covered in the promises module. It never throws, returning a status per entry instead."
+    note: "Another way to collect many outcomes at once. It never rejects, and it fulfills with an array that holds one status object for each input."
 ---
 
-## Chaining with cause
+## Linking errors with `cause`
 
-When a low-level failure forces a high-level one, you want to report the high-level error without throwing away the detail underneath. The `Error` constructor's second argument (an options object with a `cause`) does exactly that: it links this error to the one that triggered it, so a catcher can read both the summary and the root.
+When a low-level failure causes a high-level one, you want to report the high-level error without losing the detail underneath. The second argument of the `Error` constructor, an options object with a `cause`, does that. It links the new error to the one that triggered it, so the `catch` block can read both the summary and the original failure.
 
 ```console runnable
 $ mkdir -p ~/lab/errors-and-result-types/cause
@@ -62,23 +62,23 @@ top: could not start: config missing
 cause: ENOENT: no such file, open 'config.json'
 ```
 
-`readConfig` catches the low-level file error and re-throws a domain error that says what it means for the program ("could not start") while keeping the original as its `cause`. The outer catch prints the summary, then reaches into `err.cause` for the detail. Note that `cause` is typed `unknown` (anything can be a cause, just as anything can be thrown), so you narrow it with `instanceof Error` before reading `.message`. This is the clean alternative to stuffing the original message into a string: the structured link survives, and tools that print errors show the whole chain.
+`readConfig` catches the low-level file error and throws a new error that says what the failure means for the program, `could not start`, while keeping the original as its `cause`. The outer catch prints the summary and then reads `err.cause` for the detail. `cause` is typed `unknown`, because any value can be a cause, as any value can be thrown, so you narrow it with `instanceof Error` before reading `.message`. This is better than copying the original message into a string, because the structured link survives with its own stack. Node's `console.log` and its crash report print the whole chain, with the cause on a line that starts with `[cause]:`.
 
 ```quiz
 id: eca-cause-type
 question: "After `catch (err)` with `err` narrowed to `Error`, what is the type of `err.cause`?"
 options:
-  - text: "`unknown`: a cause can be any value, so you narrow it before use"
+  - text: "`unknown`, because a cause can be any value, so you narrow it before use"
     correct: true
-  - "`Error`: a cause is always an `Error`"
-  - "`string`"
-  - "`undefined` whenever no cause was set, and `Error` otherwise"
-explain: "`cause` is typed `unknown` because any value may be passed as a cause, exactly like a thrown value. Narrow it with `instanceof Error` (or another guard) before reading its members."
+  - "`Error`, because a cause is always an `Error`"
+  - "`string`, because the cause holds the original message"
+  - "`Error | undefined`, because the compiler tracks whether a cause was set"
+explain: "`cause` is typed `unknown` because any value may be passed as a cause, like a thrown value. Narrow it with `instanceof Error` or another check before reading its members."
 ```
 
-## Collecting many with AggregateError
+## Collecting many errors with `AggregateError`
 
-Sometimes a single operation fails in several ways at once (every mirror in a list is down, every validator rejects a form). `AggregateError` is the built-in for that: one error object whose `.errors` property is the array of underlying errors. Build one from a list and a summary message:
+Sometimes a single operation fails in several ways at once, such as when every mirror in a list is down or several validators reject a form. `AggregateError` is the built-in class for that. It is one error object whose `.errors` property is the array of underlying errors. Build one from a list and a summary message:
 
 ```console runnable
 $ cat > aggregate.ts <<'EOF'
@@ -101,11 +101,11 @@ all mirrors failed
 - mirror B down
 ```
 
-The constructor takes an iterable of errors first, then the optional summary message. `err.message` is the summary; `err.errors` is the array you iterate to report each failure. It is a normal `Error` subclass, so `err instanceof Error` is `true` and a generic handler still catches it, but a handler that knows to look checks `instanceof AggregateError` and walks `.errors`.
+The constructor takes an iterable of errors first and then the optional summary message. `err.message` is the summary, `all mirrors failed`, and `err.errors.length` is `2`. `err.errors` is the array you loop over to report each failure, and its type is `any[]`, so the `as Error` assertion only tells the compiler what the elements are. `AggregateError` is a normal `Error` subclass, so `err instanceof Error` is `true` and a general handler still catches it. A handler that expects several failures checks `instanceof AggregateError` and loops over `.errors`.
 
 ## Where the standard library throws one
 
-You do not only build `AggregateError`s; the runtime hands you one. `Promise.any` resolves with the first input that succeeds, but if *every* input rejects, there is no single error to report, so it rejects with an `AggregateError` holding them all:
+You do not only build an `AggregateError` yourself. The runtime can also give you one. `Promise.any` fulfills with the first input that succeeds, but if every input rejects, there is no single error to report, so it rejects with an `AggregateError` that holds them all:
 
 ```console runnable
 $ cat > promiseany.ts <<'EOF'
@@ -125,25 +125,25 @@ All promises were rejected
 A failed, B failed
 ```
 
-Both promises reject, so `Promise.any` gives up and rejects with an `AggregateError`. Its `.message` is the runtime's own `All promises were rejected`, and its `.errors` holds the two underlying failures in input order. This is the shape you handle whenever `Promise.any` can fail, the subject of the [[promises]] module's combinator lesson. (The `.catch` here is used instead of top-level `await`, which this script form does not allow.)
+Both promises reject, so `Promise.any` rejects with an `AggregateError`. `true` confirms the class. Its `.message` is the runtime's own text, `All promises were rejected`, and its `.errors` holds the two underlying failures in input order. You handle this shape whenever `Promise.any` can fail, and [[promises]] covers the combinators in full. The example uses `.catch` instead of `await`. `node` would run a top-level `await` here, but `tsc` reports `TS1375` for one in a file with no `import` or `export`.
 
 ```quiz
 id: eca-promise-any
 question: "`Promise.any([p1, p2])` where both `p1` and `p2` reject. What does the returned promise do?"
 options:
-  - text: "Rejects with an `AggregateError` whose `.errors` holds both rejection reasons"
+  - text: "It rejects with an `AggregateError` whose `.errors` holds both rejection reasons, because no input fulfilled"
     correct: true
-  - "Resolves with `undefined`"
-  - "Rejects with the first rejection reason only"
-  - "Never settles"
-explain: "`Promise.any` wants the first fulfilment. If every input rejects, it rejects with an `AggregateError` collecting all the reasons, the one place the standard library throws one at you."
+  - "It fulfills with `undefined`, because there was no value to return"
+  - "It rejects with the first rejection reason only, because the first failure ends the race"
+  - "It never settles, because it waits for one input to fulfill"
+explain: "`Promise.any` waits for the first fulfillment. If every input rejects, it rejects with an `AggregateError` that collects all the reasons. That is the one place in the JavaScript standard library that creates one for you."
 ```
 
 ```mistakes
-- **Putting the cause in the message string.** `new Error(\"failed: \" + low.message)` loses the structured link and the original stack. Pass `{ cause: low }` and keep both.
-- **Reading `err.cause.message` without narrowing.** `cause` is `unknown`. Guard it with `instanceof Error` first, or you get `TS18046`.
-- **Assuming `Promise.any` rejects with a single error.** It rejects with an `AggregateError`; the reasons are in `.errors`, not in `.message`.
-- **Reaching for `AggregateError` when one error will do.** It is for genuinely multiple failures. A single failure is a plain `Error` with a `cause`.
+- **Putting the cause in the message string.** `new Error("failed: " + low.message)` loses the structured link and the original stack. Pass `{ cause: low }` and keep both.
+- **Reading `err.cause.message` without narrowing.** `cause` is `unknown`, so the read is `TS18046`. Check it with `instanceof Error` first.
+- **Assuming `Promise.any` rejects with a single error.** It rejects with an `AggregateError`, and the reasons are in `.errors`, not in `.message`.
+- **Using `AggregateError` when one error is enough.** It is for several real failures. A single failure is a plain `Error`, with a `cause` if another error triggered it.
 ```
 
 ## Practice
@@ -152,20 +152,25 @@ explain: "`Promise.any` wants the first fulfilment. If every input rejects, it r
 id: eca-wrap-cause
 title: Wrap a low-level error as a cause
 goal: |
-  Work in `~/lab/errors-and-result-types/cause`. Write `wrap.ts` with a function `start()` that catches a low-level `new Error("port 80 in use")` and re-throws `new Error("server failed to start", { cause: low })`. Call it, catch the result, and print the top message, then (narrowing `cause` to `Error`) the cause message.
+  Work in `~/lab/errors-and-result-types/cause`. Write `wrap.ts` with two parts:
 
-  The output must be exactly:
+  - A function `start(): void` that throws `new Error("port 80 in use")` in a `try`, catches it as `low` and throws `new Error("server failed to start", { cause: low })`.
+  - A `try` block that calls `start()`, and a `catch` block that prints the top message and then, after narrowing `err.cause` to `Error`, the message of the cause.
+
+  The output of `node wrap.ts` must be exactly:
 
   ```
   server failed to start
   port 80 in use
   ```
+
+  A second check looks for `cause` in `wrap.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/cause
 hints:
-  - 'Throw the low-level error inside a `try`, catch it as `low`, then throw the wrapper with `{ cause: low }`.'
-  - 'Read `err.cause` only after `if (err.cause instanceof Error)`.'
-  - 'Both `err` and `err.cause` need an `instanceof Error` narrow.'
+  - 'Throw the low-level error inside a `try`, catch it as `low` and then throw the wrapper with `{ cause: low }`.'
+  - 'Read `err.cause.message` only inside `if (err.cause instanceof Error)`.'
+  - 'Both `err` and `err.cause` need an `instanceof Error` check.'
 checks:
   - name: It prints the top message then the cause message
     run: cd /home/learner/lab/errors-and-result-types/cause && node wrap.ts
@@ -204,9 +209,12 @@ solution: |
 id: eca-aggregate-build
 title: Bundle validation failures
 goal: |
-  Still in `~/lab/errors-and-result-types/cause`, write `bundle.ts` that builds an `AggregateError` from two errors (`new Error("name required")` and `new Error("age must be positive")`) with the summary `"validation failed"`. Print the summary, the count of errors, and each error's message prefixed with `- `.
+  Work in `~/lab/errors-and-result-types/cause`. Write `bundle.ts` with two parts:
 
-  The output must be exactly:
+  - An `AggregateError` built from `new Error("name required")` and `new Error("age must be positive")`, with the summary `"validation failed"`.
+  - Code that prints the summary, the number of errors and the message of each error after `- `.
+
+  The output of `node bundle.ts` must be exactly:
 
   ```
   validation failed
@@ -214,6 +222,8 @@ goal: |
   - name required
   - age must be positive
   ```
+
+  A second check looks for `new AggregateError` in `bundle.ts`.
 setup: |
   mkdir -p /home/learner/lab/errors-and-result-types/cause
 hints:
@@ -221,7 +231,7 @@ hints:
   - 'Read `.message` for the summary and `.errors.length` for the count.'
   - 'Loop `for (const e of agg.errors)` and print `"- " + (e as Error).message`.'
 checks:
-  - name: It prints the summary, count and each message
+  - name: It prints the summary, the count and each message
     run: cd /home/learner/lab/errors-and-result-types/cause && node bundle.ts
     expect: |
       validation failed

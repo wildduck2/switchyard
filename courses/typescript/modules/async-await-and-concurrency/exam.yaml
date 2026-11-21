@@ -1,26 +1,27 @@
 id: async-await-and-concurrency-exam
 title: "Exam: [[async-await-and-concurrency]]"
 intro: |
-  Six lessons on writing asynchronous code and running it concurrently. The
-  `async` function that always returns a `Promise<T>`, and the `await` that
-  unwraps a promise and passes a plain value straight through. Error handling:
-  a rejected `await` throws into an ordinary `try`/`catch`, the caught value is
-  `unknown` under strict until you narrow it, and a forgotten `await` leaves you
-  holding a `Promise` the compiler rejects, or a rejection that escapes the
-  `try` entirely. The difference between awaiting in sequence, which sums the
-  waits, and starting work together with `Promise.all`, which takes as long as
-  the slowest and returns results in input order. Cancellation with
-  `AbortController`: the `signal` you thread through, the `aborted` flag, the
-  `reason` that defaults to an `AbortError` reading "This operation was
-  aborted", and `throwIfAborted`. The three patterns that cover most needs: a
-  `Promise.race` timeout, a bounded retry, and a worker-pool concurrency cap.
-  And top-level `await`, legal only in a module, with the `TS1375` a script
-  earns and the `export {}` that fixes it.
+  This module covers asynchronous code and running it concurrently. An
+  `async` function always returns a `Promise<T>`, and `await` unwraps a
+  promise and passes any other value straight through. A rejected `await`
+  throws into an ordinary `try` and `catch`, and under `strict` the caught
+  value is `unknown` until you narrow it. A forgotten `await` leaves you
+  with a `Promise` that the compiler rejects, or with a rejection that
+  escapes the `try`. Awaiting in sequence adds the waits together, while
+  starting the work together with `Promise.all` takes as long as the slowest
+  job and returns the results in input order. Cancellation uses an
+  `AbortController`. You pass its `signal` to the work, and the signal has
+  an `aborted` flag, a `reason` that defaults to an `AbortError` and a
+  `throwIfAborted` method. Three patterns cover most needs: a timeout with
+  `Promise.race`, a retry with a limit and a pool of workers that limits
+  concurrency. Top-level `await` is allowed only in a module, and a script
+  gets `TS1375` until `export {}` makes it a module.
 
-  The questions check that you can predict a value, a type, or a program's
-  output before running it. The practical gives you a sandbox: start three
-  async loads together, await them with `Promise.all`, and print the results in
-  input order, all type-checking cleanly under strict.
+  The questions ask you to predict a value, a type or the output of a
+  program before running it. The practical gives you a sandbox: you start
+  three async loads together, await them with `Promise.all` and print the
+  results in input order, and prove that it type-checks under `strict` and
+  runs.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -28,215 +29,222 @@ questions:
   - id: e-aa-return-type
     question: "What is the return type of `async function f() { return 42 }`?"
     options:
-      - text: "`Promise<number>`: an `async` function always wraps its result in a promise"
+      - text: "`Promise<number>`, because an `async` function always wraps its result in a promise"
         correct: true
-      - "`number`"
-      - "`number | Promise<number>`"
-      - "`void`"
-    explain: "An `async` function always returns a `Promise`. A plain `return 42` resolves that promise with `42`, so the declared type is `Promise<number>`. You get the `number` out again only by awaiting the call."
+      - "`number`, because the function returns `42`"
+      - "`number | Promise<number>`, because the caller may or may not await it"
+      - "`void`, because an async function returns before its body finishes"
+    explain: "An `async` function always returns a `Promise`. A plain `return 42` resolves that promise with `42`, so the inferred type is `Promise<number>`. You get the `number` back only by awaiting the call."
   - id: e-aa-await-nonpromise
     question: "What does `await 7` evaluate to?"
     options:
-      - text: "`7`: `await` on a non-promise passes the value straight through"
+      - text: "`7`, because `await` passes a value that is not a promise straight through"
         correct: true
-      - "A `Promise<number>`"
-      - "A compile error: you can only `await` a promise"
-      - "`undefined`"
-    explain: "`await` unwraps a promise, but a non-promise value is passed through unchanged (after one microtask tick). So `await 7` is just `7`. This is why awaiting a value that might or might not be a promise is safe."
+      - "A `Promise<number>`, because `await` always produces a promise"
+      - "A compile error, because you can only `await` a promise"
+      - "`undefined`, because there is no promise to resolve"
+    explain: "`await` unwraps a promise, and a value that is not a promise comes back unchanged after one pass through the microtask queue. So `await 7` is `7`. This is why it is safe to await a value that may or may not be a promise."
   - id: e-aa-await-unwraps
     question: "Given `function load(): Promise<string>`, what is the type of `x` in `const x = await load()`?"
     options:
-      - text: "`string`: `await` unwraps the `Promise<string>`"
+      - text: "`string`, because `await` unwraps the `Promise<string>`"
         correct: true
-      - "`Promise<string>`"
-      - "`string | undefined`"
-      - "`unknown`"
+      - "`Promise<string>`, because `load` returns a promise"
+      - "`string | undefined`, because the promise might not resolve"
+      - "`unknown`, because the value arrives later"
     explain: "`await` removes one layer of `Promise`, so awaiting a `Promise<string>` gives a `string`. Without the `await` you would hold the `Promise<string>` itself."
   - id: e-aa-await-throws
-    question: "A promise you `await` rejects. How do you catch the error?"
+    question: "A promise that you `await` rejects. How do you catch the error?"
     options:
-      - text: "With an ordinary `try`/`catch` around the `await`"
+      - text: "With an ordinary `try` and `catch` around the `await`, because `await` throws the rejection reason"
         correct: true
-      - "With a `.catch()`: `try`/`catch` cannot see it"
-      - "You cannot catch a rejected await"
-      - "By checking the return value for an error object"
-    explain: "`await` turns a rejection into a thrown error, so a normal `try`/`catch` around the `await` catches it. That is the point of async/await: asynchronous failures are handled with the same syntax as synchronous ones."
+      - "With `.catch()` only, because `try` and `catch` cannot see a rejection"
+      - "You cannot, because a rejected `await` ends the function silently"
+      - "By checking the return value for an error object, because `await` returns the error"
+    explain: "`await` turns a rejection into a thrown error, so a normal `try` and `catch` around the `await` catches it. That is the main benefit of `async` and `await`, because asynchronous failures are handled with the same syntax as synchronous ones."
   - id: e-aa-catch-unknown
     question: "Under `strict`, what is the type of `err` in `catch (err)`?"
     options:
-      - text: "`unknown`: you must narrow it (e.g. `err instanceof Error`) before using it"
+      - text: "`unknown`, so you must narrow it, for example with `err instanceof Error`, before using it"
         correct: true
-      - "`Error`: catch always gives an `Error`"
-      - "`any`"
-      - "`string`"
-    explain: "A `throw` can throw any value, so under strict the caught binding is `unknown`. Reading `err.message` directly is a `TS18046` error until you narrow, typically with `err instanceof Error`."
+      - "`Error`, because only errors can be thrown"
+      - "`any`, because `strict` does not change catch variables"
+      - "`string`, because error messages are strings"
+    explain: "A `throw` can throw any value, so under `strict` the caught variable is `unknown`. Reading `err.message` directly is a `TS18046` error until you narrow it, usually with `err instanceof Error`."
   - id: e-aa-forgot-await-type
-    question: "You write `const n: number = getCount()` where `getCount` returns `Promise<number>`, no `await`. What happens?"
+    question: "You write `const n: number = getCount()`, where `getCount` returns `Promise<number>`, with no `await`. What happens?"
     options:
-      - text: "A compile error (`TS2322`): `Promise<number>` is not assignable to `number`"
+      - text: "A compile error, `TS2322`, because `Promise<number>` is not assignable to `number`"
         correct: true
-      - "It compiles, and `n` is `number`"
-      - "It compiles, and `n` is the resolved value at runtime"
-      - "A runtime error only"
-    explain: "Without `await`, the call's value is a `Promise<number>`, which is not a `number`. The annotation catches the missing `await` at compile time. Add the `await` to get the resolved value."
+      - "It compiles, and `n` is a `number`, because the annotation converts the value"
+      - "It compiles, and `n` holds the resolved value at runtime, because the call is awaited for you"
+      - "Only a runtime error, because the compiler does not check promises"
+    explain: "Without `await`, the value of the call is a `Promise<number>`, which is not a `number`. The annotation catches the missing `await` at compile time. Add the `await` to get the resolved value."
   - id: e-aa-forgot-await-try
-    question: "Why can a forgotten `await` cause a rejection to escape a surrounding `try`/`catch`?"
+    question: "Why can a forgotten `await` let a rejection escape a surrounding `try` and `catch`?"
     options:
       - text: "Without `await`, the `try` block finishes before the promise rejects, so the rejection happens outside it"
         correct: true
-      - "`try`/`catch` never works with promises"
-      - "The rejection is swallowed and lost silently with no effect"
-      - "`catch` only sees errors thrown with the `throw` keyword"
-    explain: "`try`/`catch` only catches what throws while the block runs. A promise without `await` is created and the block exits immediately; when it later rejects, the `try` is long gone: the rejection becomes unhandled. Awaiting keeps the block open until it settles."
+      - "`try` and `catch` never work with promises, because promises run on another thread"
+      - "The rejection is lost with no effect, because nothing awaits it"
+      - "`catch` sees only errors thrown with the `throw` keyword, because a rejection is not an error"
+    explain: "A `try` block catches only what throws while the block runs. Without `await`, the promise is created and the block exits at once. When the promise later rejects, the `try` has already finished and the rejection is unhandled. Awaiting keeps the block open until the promise settles."
   - id: e-aa-sequential-time
-    question: "Two awaits run back to back, each taking 100ms: `await a(); await b()`. Roughly how long in total?"
+    question: "You write `await a()` and then `await b()` on the next line, and each call takes 100 ms. Roughly how long is the total?"
     options:
-      - text: "~200ms: the second await does not start until the first finishes"
+      - text: "About 200 ms, because the second call does not start until the first finishes"
         correct: true
-      - "~100ms: they overlap"
-      - "~0ms: awaits are instant"
-      - "~300ms"
-    explain: "Awaiting in sequence runs each one only after the previous resolves, so the times add up. To overlap them, start both promises first and await with `Promise.all`."
+      - "About 100 ms, because the two calls overlap"
+      - "About 0 ms, because `await` does not wait"
+      - "About 300 ms, because each `await` adds a wait of its own"
+    explain: "Awaiting in sequence starts each call only after the previous one resolves, so the times add up. To overlap them, start both promises first and await them with `Promise.all`."
   - id: e-aa-all-time
-    question: "You start both promises first, then `await Promise.all([a, b])`, each taking 100ms. Roughly how long?"
+    question: "You start both promises first and then use `await Promise.all([a, b])`, and each takes 100 ms. Roughly how long is the total?"
     options:
-      - text: "~100ms: they run concurrently, so the total is the slowest, not the sum"
+      - text: "About 100 ms, because they run concurrently and the total is the slowest, not the sum"
         correct: true
-      - "~200ms: `Promise.all` still runs them one at a time"
-      - "~50ms"
-      - "~400ms"
-    explain: "Both promises are already in flight when you await them together, so `Promise.all` settles when the slowest does. Concurrent time is the max of the durations; sequential time is the sum."
+      - "About 200 ms, because `Promise.all` still runs them one at a time"
+      - "About 50 ms, because the work is split between them"
+      - "About 400 ms, because `Promise.all` waits twice for each promise"
+    explain: "Both promises are already running when you await them together, so `Promise.all` settles when the slowest one does. Concurrent time is the longest single duration, and sequential time is the sum."
   - id: e-aa-all-order
-    question: "`Promise.all([p0, p1, p2])` where `p1` resolves first. What order are the results in?"
+    question: "`Promise.all([p0, p1, p2])` runs, and `p1` resolves first. What order are the results in?"
     options:
-      - text: "Input order: `[r0, r1, r2]`, regardless of which settled first"
+      - text: "Input order, `[r0, r1, r2]`, whichever promise settled first"
         correct: true
-      - "Completion order: fastest result first"
-      - "Reverse input order"
-      - "Unspecified / random"
-    explain: "`Promise.all` preserves the order of the input array, not the order things finished in. So the result at index 1 is always `p1`'s value, even though `p1` resolved first."
+      - "Completion order, because each value is added when its promise settles"
+      - "Reverse input order, because the array is read from the end"
+      - "No fixed order, because concurrent work can finish in any order"
+    explain: "`Promise.all` keeps the order of the input array, not the order in which the promises finished. So the result at index 1 is always the value of `p1`, even though `p1` resolved first."
   - id: e-aa-await-in-loop
     question: "`for (const u of urls) { await fetchUser(u) }` is slow. Why, and what is the fix?"
     options:
-      - text: "Each `await` blocks the next iteration; start them together and `Promise.all` the array instead"
+      - text: "Each `await` holds back the next iteration, so start the requests together and pass them to `Promise.all`"
         correct: true
-      - "The loop itself is slow; use a `while` loop"
-      - "`fetchUser` must be marked `async` again inside the loop"
-      - "Nothing is wrong: this is already concurrent"
-    explain: "Awaiting inside the loop makes each request wait for the previous one, so the times add up. When the requests are independent, map them to promises and `await Promise.all(urls.map(fetchUser))` to run them concurrently."
+      - "The loop itself is slow, so use a `while` loop instead"
+      - "`fetchUser` must be marked `async` again inside the loop, because the loop drops the marker"
+      - "Nothing is wrong, because this loop already runs concurrently"
+    explain: "Awaiting inside the loop makes each request wait for the previous one, so the times add up. When the requests are independent, map them to promises and use `await Promise.all(urls.map(fetchUser))` to run them concurrently."
   - id: e-aa-abort-signal
     question: "How does an `AbortController` tell an operation to cancel?"
     options:
-      - text: "You pass `controller.signal` into the operation, and `controller.abort()` flips that signal to aborted"
+      - text: "You pass `controller.signal` into the operation, and `controller.abort()` marks that signal as aborted"
         correct: true
-      - "`controller.cancel()` stops every pending promise automatically"
-      - "The operation polls a global cancellation flag"
-      - "You throw the controller to unwind the stack"
-    explain: "An `AbortController` owns an `AbortSignal`. You thread `controller.signal` into the cancellable work; calling `controller.abort()` sets `signal.aborted` to `true` and fires the signal's `abort` event, which the operation watches for."
+      - "`controller.cancel()` stops every pending promise, because the controller tracks them all"
+      - "The operation polls a global cancellation flag, because signals are shared"
+      - "You throw the controller, because throwing stops the running work"
+    explain: "An `AbortController` owns an `AbortSignal`. You pass `controller.signal` into the cancellable work, and calling `controller.abort()` sets `signal.aborted` to `true` and fires the `abort` event of the signal, which the operation watches for."
   - id: e-aa-abort-default
     question: "After `controller.abort()` with no argument, what is `controller.signal.reason`?"
     options:
       - text: "An `AbortError` whose message is \"This operation was aborted\""
         correct: true
-      - "`undefined`"
-      - "The string `\"aborted\"`"
-      - "`true`"
-    explain: "With no argument, `abort()` sets `reason` to a `DOMException` named `AbortError` reading \"This operation was aborted\". Pass your own value, `abort(new Error(\"timed out\"))`, to make `reason` that instead."
+      - "`undefined`, because no reason was passed"
+      - "The string `\"aborted\"`, because the reason defaults to the state name"
+      - "`true`, because the reason mirrors `signal.aborted`"
+    explain: "With no argument, `abort()` sets `reason` to a `DOMException` named `AbortError` with the message \"This operation was aborted\". Pass your own value, such as `abort(new Error(\"timed out\"))`, to make `reason` that value instead."
   - id: e-aa-throwifaborted
     question: "What does `signal.throwIfAborted()` do?"
     options:
-      - text: "Throws `signal.reason` if the signal is already aborted, and does nothing otherwise"
+      - text: "It throws `signal.reason` if the signal has already aborted, and does nothing otherwise"
         correct: true
-      - "Aborts the signal"
-      - "Returns `true` when aborted instead of throwing"
-      - "Registers an abort listener"
-    explain: "`throwIfAborted()` is a guard: call it before or between steps, and if the signal has been aborted it throws the stored `reason`, bailing out early. If the signal is not aborted it returns normally and the work continues."
+      - "It aborts the signal, because it is a shortcut for `abort()`"
+      - "It returns `true` when the signal has aborted, because it only checks the state"
+      - "It registers an abort listener, because it runs when the signal aborts later"
+    explain: "`throwIfAborted()` is a guard. Call it before or between steps, and if the signal has aborted, it throws the stored `reason` and the work stops early. If the signal has not aborted, it returns normally and the work continues."
   - id: e-aa-race-timeout
     question: "`Promise.race([work, timeout(ms)])` is used as a deadline. What is true of `work` when the timeout wins?"
     options:
-      - text: "`work` keeps running in the background: `race` does not cancel the loser"
+      - text: "`work` keeps running in the background, because `race` does not cancel the loser"
         correct: true
-      - "`work` is cancelled automatically when the timer wins"
-      - "`work` never started"
-      - "`work`'s result replaces the timeout error"
-    explain: "`Promise.race` adopts the first settlement and ignores the rest, but it has no power to stop them. The losing `work` promise runs to completion in the background. To actually stop it, pair the timeout with an `AbortSignal`."
+      - "`work` is cancelled when the timer wins, because `race` stops the other inputs"
+      - "`work` never started, because `race` starts its inputs in order"
+      - "The result of `work` replaces the timeout error, because the real value takes priority"
+    explain: "`Promise.race` follows the first input to settle and ignores the rest, but it cannot stop them. The losing `work` promise runs to completion in the background. To stop it, pair the timeout with an `AbortSignal`."
   - id: e-aa-retry-rethrow
-    question: "In a bounded retry loop, when should the error be re-thrown?"
+    question: "In a retry loop with a limit, when should the error be thrown again?"
     options:
-      - text: "Only on the last attempt: earlier failures are caught and retried"
+      - text: "Only on the last attempt, because earlier failures are caught and retried"
         correct: true
-      - "On every failure, immediately"
-      - "Never: a retry loop always succeeds eventually"
-      - "Only on the first attempt"
-    explain: "A retry catches each failure and loops, but on the final attempt there is nothing left to try, so it re-throws to surface the error. Re-throwing only on the last attempt is what lets a genuinely dead operation fail instead of looping forever."
+      - "On every failure, because each failure must reach the caller"
+      - "Never, because a retry loop always succeeds in the end"
+      - "Only on the first attempt, because later attempts are expected to pass"
+    explain: "A retry catches each failure and loops. On the final attempt there is nothing left to try, so it throws the error again. Throwing on the last attempt makes an operation that never succeeds report its own error instead of losing it."
   - id: e-aa-concurrency-cap
-    question: "In a worker-pool `mapLimit`, what sets the maximum number of jobs running at once?"
+    question: "In a worker pool such as `mapLimit`, what sets the maximum number of jobs running at once?"
     options:
-      - text: "The number of workers started: each runs one job before pulling the next"
+      - text: "The number of workers started, because each one runs one job before taking the next"
         correct: true
-      - "`Promise.all` throttles automatically to the limit"
-      - "The length of the input array"
-      - "A `setTimeout` between jobs"
-    explain: "Concurrency equals the number of workers, because each worker awaits one job before taking the next index from the shared queue. Start `limit` workers and at most `limit` jobs are ever in flight at once."
+      - "`Promise.all`, because it limits itself to the given number"
+      - "The length of the input array, because each item gets its own worker"
+      - "A `setTimeout` between jobs, because the delay spaces them out"
+    explain: "The concurrency equals the number of workers, because each worker awaits one job before it takes the next index from the shared queue. Start `limit` workers and at most `limit` jobs are ever running at once."
   - id: e-aa-tla-script
     question: "`const x = await load()` at the top level of a file with no imports or exports gives `TS1375`. Why?"
     options:
-      - text: "The file is a script, not a module; top-level `await` is allowed only in a module"
+      - text: "The file is a script, not a module, and top-level `await` is allowed only in a module"
         correct: true
-      - "`load` is not marked `async`"
-      - "Top-level `await` is never allowed in TypeScript"
-      - "`await` cannot appear outside a `for` loop"
+      - "`load` is not marked `async`, because only async functions can be awaited"
+      - "Top-level `await` is never allowed in TypeScript, because `await` needs an async function"
+      - "`await` cannot appear outside a `for` loop, because only a loop can wait"
     explain: "Top-level `await` requires the file to be a module, and a file with no `import` or `export` is a script. The compiler rejects it and suggests adding `export {}` to turn the script into a module."
   - id: e-aa-export-empty
     question: "What does adding `export {}` to a file do?"
     options:
-      - text: "Makes the file a module (it now has an export), which enables top-level `await`"
+      - text: "It makes the file a module, because the file now has an export, and that allows top-level `await`"
         correct: true
-      - "Exports every top-level binding automatically"
-      - "Disables type checking for the file"
-      - "Imports the standard library"
-    explain: "`export {}` exports nothing, but its presence makes the file a module rather than a script. Any real `import` or `export` does the same; the empty form is just the minimal change when there is nothing else to export."
+      - "It exports every top-level binding, because an empty list means all"
+      - "It turns off type checking for the file, because the file is treated as external"
+      - "It imports the standard library, because modules load it automatically"
+    explain: "`export {}` exports nothing, but its presence makes the file a module instead of a script. Any real `import` or `export` does the same, and the empty form is the smallest change when there is nothing else to export."
   - id: e-aa-async-module-importers
-    question: "Module `db.ts` runs `const conn = await connect()` at the top level and exports `conn`. What does a module importing `conn` see?"
+    question: "Module `db.ts` runs `const conn = await connect()` at the top level and exports `conn`. What does a module that imports `conn` see?"
     options:
-      - text: "It waits for `db.ts`'s top-level await to finish, then gets the resolved `conn`"
+      - text: "It waits for the top-level await in `db.ts` to finish, and then gets the resolved `conn`"
         correct: true
-      - "A pending `Promise` it must await again"
-      - "An import error: modules cannot await"
-      - "`undefined`, because the import runs first"
-    explain: "A module with top-level await is an async module: its importers pause until its top-level awaits settle before they evaluate. So the importer sees the resolved `conn`, at the cost of waiting for the connection."
+      - "A pending `Promise` that it must await again, because exports are always promises"
+      - "An import error, because a module with top-level await cannot be imported"
+      - "`undefined`, because the import runs before `db.ts` finishes"
+    explain: "A module with top-level await is an async module, and its importers pause until its top-level awaits settle. So the importer sees the resolved `conn`, at the cost of waiting for the connection."
   - id: e-aa-async-always-promise
-    question: "`async function f(): Promise<number> { return Promise.resolve(5) }`, is the return type right?"
+    question: "Is the return type right in `async function f(): Promise<number> { return Promise.resolve(5) }`?"
     options:
-      - text: "Yes: `async` does not double-wrap; returning a `Promise<number>` still gives `Promise<number>`"
+      - text: "Yes, because `async` does not wrap twice, so returning a `Promise<number>` still gives `Promise<number>`"
         correct: true
-      - "No: it becomes `Promise<Promise<number>>`"
-      - "No: it must be `number`"
-      - "No: you cannot return a promise from an async function"
-    explain: "An `async` function flattens a returned promise rather than wrapping it again, so returning a `Promise<number>` (or a plain `number`) both yield `Promise<number>`. Promises never nest as `Promise<Promise<...>>`."
+      - "No, it becomes `Promise<Promise<number>>`, because `async` wraps whatever is returned"
+      - "No, it must be `number`, because the function returns a number"
+      - "No, because an async function cannot return a promise"
+    explain: "An `async` function flattens a returned promise instead of wrapping it again, so returning a `Promise<number>` or a plain `number` both give `Promise<number>`. A promise never fulfills with another promise, so `Promise<Promise<number>>` does not describe any real value."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will start three asynchronous loads together, await
-    them as a group with `Promise.all`, and print the results, proving that
-    concurrent work returns in input order and type-checks cleanly under strict.
+    file from nothing. You write `loads.ts`, which starts three loads
+    together and awaits them with one `Promise.all`. The program must
+    type-check under `strict`, and the grader checks that it uses
+    `Promise.all` and prints the results in input order and the count.
   tasks:
     - id: p-aa-concurrent-load
       title: Run three loads concurrently and print them in order
       goal: |
-        Work in `~/lab/exam-async-await-and-concurrency`. Write `loads.ts` that:
+        Work in `~/lab/exam-async-await-and-concurrency`. Write `loads.ts`
+        with four parts:
 
-        - Defines `sleep(ms)` returning a `Promise<void>` via `setTimeout`.
-        - Defines `async function load(label: string, ms: number): Promise<string>`
-          that sleeps `ms` then returns `label.toUpperCase()`.
-        - Starts three loads **together** (not awaited one at a time):
-          `load("alpha", 30)`, `load("beta", 10)`, `load("gamma", 20)`.
-        - Awaits them with a single `Promise.all` and prints the results array,
-          then prints `loaded` and the count on one line.
+        - A function `sleep(ms: number): Promise<void>` that resolves after
+          `ms` milliseconds with `setTimeout`.
+        - An async function `load(label: string, ms: number): Promise<string>`
+          that sleeps for `ms` and then returns `label.toUpperCase()`.
+        - An async function `main` that starts `load("alpha", 30)`,
+          `load("beta", 10)` and `load("gamma", 20)` together instead of
+          awaiting them one at a time. It awaits them with one `Promise.all`,
+          prints the results array and then prints `loaded` followed by the
+          count.
+        - A call to `main()`.
 
-        Because `Promise.all` keeps input order, the result must be in the order
-        the loads were listed, not the order they finished. The file must
-        type-check under `strict`. The output must be exactly:
+        `Promise.all` keeps input order, so the results must be in the order
+        in which the loads were listed, not the order in which they finished.
+        `loads.ts` must type-check under `strict`. A check looks for
+        `Promise.all` in `loads.ts`, and the output of `node loads.ts` must be
+        exactly:
 
         ```
         [ 'ALPHA', 'BETA', 'GAMMA' ]
@@ -247,10 +255,10 @@ practical:
         mkdir -p /home/learner/lab/exam-async-await-and-concurrency
       hints:
         - 'Put all three calls in the array you pass to `Promise.all`, so they start before any `await`.'
-        - 'Do not `await` each load on its own line: that would make them sequential.'
+        - 'Do not `await` each load on its own line, because that would run them in sequence.'
         - '`console.log("loaded", results.length)` prints the second line.'
       checks:
-        - name: The file type-checks cleanly under strict
+        - name: The file type-checks under strict
           run: cd /home/learner/lab/exam-async-await-and-concurrency && tsc --noEmit --strict loads.ts && echo clean
           expect: clean
         - name: It uses Promise.all

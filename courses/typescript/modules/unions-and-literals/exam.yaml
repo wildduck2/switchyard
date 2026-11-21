@@ -1,21 +1,22 @@
 id: unions-and-literals-exam
 title: "Exam: [[unions-and-literals]]"
 intro: |
-  Six lessons about combining types and pinning values. A union `|` says a
-  value is one of several types, and until you narrow it you may use only the
-  members every branch shares. A literal type has exactly one value, and a
-  union of literals names an exact set the compiler enforces. An intersection
-  `&` says a value is several types at once, requiring every member of every
-  part, and collapsing a clashing field to `never`. Inference widens a
-  literal to its primitive for a `let` and for an object property, which
-  `as const` stops. A discriminated union tags each member with a common
-  literal, so a switch narrows to one shape; and `never`, which vanishes from
-  a union, caps that switch so a forgotten case becomes a compile error.
+  Six lessons on combining types and limiting values. The union `|`, a value
+  that is one of several types, and the rule that until you narrow it you
+  may use only the members every branch shares. The literal type with
+  exactly one value, and the union of literals that names an exact set and
+  turns a typo into TS2322. The intersection `&`, a value that is several
+  types at once, which needs every member of every part and collapses a
+  clashing field to `never`. The widening that gives a `let` and an object
+  property the primitive type, and the `as const` that stops it. The
+  discriminated union, whose shared literal tag lets a switch narrow to one
+  shape. And `never`, which vanishes from a union and ends that switch, so a
+  forgotten case becomes a compile error.
 
   The questions check that you can predict a type and read a compiler error
   before running anything. The practical gives you a sandbox: build a
-  discriminated union, write an exhaustive switch capped with a `never`
-  check, make it type-check under strict, and run it.
+  discriminated union, write a switch that ends with a `never` check, make
+  it type-check under strict and run it.
 passPercent: 80
 minutes: 25
 draw: 15
@@ -23,191 +24,191 @@ questions:
   - id: e-ul-union-meaning
     question: "What does the type `string | number` describe?"
     options:
-      - text: "A value that is a string or a number: one of the two"
+      - text: "A value that is a string or a number, because `|` means or"
         correct: true
-      - "A value that is a string and a number at the same time"
-      - "A value that is neither a string nor a number"
-      - "An array holding a string and a number"
-    explain: "A union `A | B` means the value is one of its members. `string | number` is a string or a number. Reading `|` as 'and' is the classic mix-up. That is what `&` means."
+      - "A value that is a string and a number at the same time, because `|` joins the two types"
+      - "A value that is neither, because `|` excludes the types it lists"
+      - "An array holding a string and a number, because `|` lists the element types"
+    explain: "A union `A | B` means the value is one of its members, so `string | number` is a string or a number. Reading `|` as 'and' is a common mix-up, since 'and' is what `&` means."
   - id: e-ul-shared-only
     question: "A value is typed `string | number`. Before you narrow, what may you do with it?"
     options:
       - text: "Call `.toString()`, because both members have it"
         correct: true
-      - "Call `.toUpperCase()`, a string method"
-      - "Call `.toFixed(2)`, a number method"
-      - "Nothing at all until you narrow"
-    explain: "A union exposes only the members common to every branch. `toString()` exists on both, so it is allowed; `toUpperCase` and `toFixed` each belong to one member and need narrowing first."
+      - "Call `.toUpperCase()`, because the value might be a string"
+      - "Call `.toFixed(2)`, because the value might be a number"
+      - "Nothing at all, because a union must be narrowed before any use"
+    explain: "A union exposes only the members common to every branch. `toString()` exists on both, so it is allowed. `toUpperCase` and `toFixed` each belong to one member and need narrowing first."
   - id: e-ul-union-error
     question: "What does calling `x.toUpperCase()` on a `string | number` produce?"
     options:
-      - text: "A compile error, TS2339: `toUpperCase` does not exist on `number`"
+      - text: "A compile error, TS2339, because `toUpperCase` does not exist on `number`"
         correct: true
-      - "Nothing; it runs fine"
-      - "A runtime error only"
-      - "The number is converted to a string automatically"
+      - "No error, because the compiler trusts the call until runtime"
+      - "A runtime error only, because types are erased before the code runs"
+      - "A string conversion, because the compiler turns the number into a string for the call"
     explain: "`toUpperCase` is string-only, and the value might be a number, so the compiler rejects the call with TS2339 and names the failing member. Narrow with a `typeof` check first."
   - id: e-ul-literal-one-value
-    question: "What values inhabit the literal type `\"ready\"`?"
+    question: "What values does the literal type `\"ready\"` allow?"
     options:
-      - text: "Only the string `\"ready\"`"
+      - text: "Only the string `\"ready\"`, because a literal type has exactly one member"
         correct: true
-      - "Any string"
-      - "The strings `\"ready\"` and `\"Ready\"`"
-      - "Any non-empty string"
-    explain: "A string literal type has exactly one member: the string it names, character for character. It is a single-value slice of `string`, which is what makes a union of literals so precise."
+      - "Any string, because `\"ready\"` is a string"
+      - "The strings `\"ready\"` and `\"Ready\"`, because literal types ignore case"
+      - "Any non-empty string, because the literal stands for a non-empty string"
+    explain: "A string literal type has exactly one member, the string it names, character for character. It is a one-value slice of `string`, and that is what makes a union of literals so precise."
   - id: e-ul-literal-kinds
     question: "Which of these is a valid literal type?"
     options:
-      - text: "`true`: a boolean literal type"
+      - text: "`true`, because it is a boolean literal type"
         correct: true
-      - "`truthy`"
-      - "`anystring`"
-      - "`numeric`"
-    explain: "Literal types come in three kinds: string (`\"go\"`), number (`42`), and the two boolean literals `true` and `false`. `true` is the type whose only value is `true`."
+      - "`truthy`, because it names every truthy value"
+      - "`anystring`, because it is the literal for any string"
+      - "`numeric`, because it is the literal for any number"
+    explain: "Literal types come in three kinds, string (`\"go\"`), number (`42`) and the two boolean literals `true` and `false`. `true` is the type whose only value is `true`. The other three options are not TypeScript types at all."
   - id: e-ul-literal-reject
     question: "`let dir: \"left\" | \"right\"` then `dir = \"up\"`. What happens?"
     options:
-      - text: "A compile error, TS2322: `\"up\"` is not in the allowed set"
+      - text: "A compile error, TS2322, because `\"up\"` is not in the allowed set"
         correct: true
-      - "Nothing; `dir` becomes `\"up\"`"
-      - "`dir` widens to `string`"
-      - "A runtime error only"
-    explain: "The literal union allows exactly `\"left\"` and `\"right\"`. Assigning `\"up\"` is TS2322, naming the offending value. This is how a literal union turns a typo into a compile error."
+      - "No error, because `dir` is a `let` and can become `\"up\"`"
+      - "`dir` widens to `string`, because it is a `let`"
+      - "A runtime error only, because the check happens when the line runs"
+    explain: "The literal union allows exactly `\"left\"` and `\"right\"`. Assigning `\"up\"` is TS2322, and the error names the value. This is how a literal union turns a typo into a compile error."
   - id: e-ul-literal-vs-primitive
     question: "Why type a status as `\"active\" | \"archived\"` instead of `string`?"
     options:
-      - text: "It restricts the value to the two real states and makes a typo a compile error"
+      - text: "Because it restricts the value to the two real states and makes a typo a compile error"
         correct: true
-      - "It makes the program run faster"
-      - "`string` cannot hold those words"
-      - "It allows any string plus those two"
-    explain: "A literal union names the exact set of valid values. `string` would accept `\"activ\"` or anything else; the union accepts only the two real states, so mistakes are caught at compile time."
+      - "Because it makes the program run faster"
+      - "Because `string` cannot hold those words"
+      - "Because it allows any string plus those two"
+    explain: "A literal union names the exact set of valid values. `string` would accept `\"activ\"` or anything else. The union accepts only the two real states, so mistakes are caught at compile time."
   - id: e-ul-intersection-both
     question: "A value is typed `Named & Aged`, where `Named` has `name` and `Aged` has `age`. What must it have?"
     options:
-      - text: "Both `name` and `age`"
+      - text: "Both `name` and `age`, because an intersection needs every member of every part"
         correct: true
-      - "Either `name` or `age`"
-      - "Only the members they share"
-      - "Only `name`"
+      - "Either `name` or `age`, because `&` lets the value pick one part"
+      - "Only the members they share, because an intersection keeps what the parts have in common"
+      - "Only `name`, because the first part of an intersection wins"
     explain: "An intersection `A & B` requires every member of both parts, so a `Named & Aged` must have `name` and `age`. The 'either' case is a union, `Named | Aged`."
   - id: e-ul-and-vs-or
     question: "You need a value that is both draggable and resizable. Which operator composes those two shapes?"
     options:
-      - text: "`&`: an intersection, giving a value with every member of both"
+      - text: "`&`, because an intersection gives a value every member of both shapes"
         correct: true
-      - "`|`: a union"
-      - "`,`: a comma"
-      - "`+`: addition"
-    explain: "Read `&` as 'and': it combines shapes so the value satisfies all parts. `|` is 'or', a choice between members. 'Both at once' is an intersection."
+      - "`|`, because a union combines the two shapes"
+      - "`,`, because a comma lists both shapes"
+      - "`+`, because it adds one shape to the other"
+    explain: "Read `&` as 'and', since it combines shapes so the value satisfies all parts. `|` is 'or', a choice between members. A value that is both at once needs an intersection."
   - id: e-ul-intersection-missing
     question: "`type P = { id: number } & { name: string }`, then `const x: P = { id: 7 }`. What happens?"
     options:
-      - text: "A compile error, TS2322: `name` is missing but required"
+      - text: "A compile error, TS2322, because `name` is missing but required"
         correct: true
-      - "Nothing; `name` defaults to `undefined`"
-      - "`x` becomes a partial `P`"
-      - "A runtime error only"
+      - "No error, because `name` defaults to `undefined`"
+      - "`x` becomes a partial `P`, because the compiler fills in what it can"
+      - "A runtime error only, because the missing field is found when it is read"
     explain: "An intersection requires all members of all its parts. Leaving out `name` is TS2322, and the message names the part that required it. You cannot build a half-formed intersection value."
   - id: e-ul-conflict-never
     question: "What is the type of `x` in `type C = { x: number } & { x: string }`?"
     options:
-      - text: "`never`: no value can be both a number and a string"
+      - text: "`never`, because no value can be both a number and a string"
         correct: true
-      - "`number`"
-      - "`string`"
-      - "`number | string`"
-    explain: "An intersection asks the shared field to be both types at once. Since nothing is both a number and a string, `x` collapses to `never`, the empty type, a signal the two shapes disagree."
+      - "`number`, because the first part of the intersection wins"
+      - "`string`, because the last part of the intersection wins"
+      - "`number | string`, because the intersection merges the two field types"
+    explain: "An intersection asks the shared field to be both types at once. Nothing is both a number and a string, so `x` collapses to `never`, the empty type. That is a sign the two shapes disagree."
   - id: e-ul-const-literal
     question: "What type does the compiler infer for `const dir = \"left\"`?"
     options:
-      - text: "The literal type `\"left\"`"
+      - text: "The literal type `\"left\"`, because a `const` can never change"
         correct: true
-      - "`string`"
-      - "`\"left\" | string`"
-      - "`any`"
-    explain: "A `const` can never be reassigned, so the compiler infers the narrowest honest type, the literal `\"left\"`. A `let` would widen to `string`."
+      - "`string`, because string values always infer as `string`"
+      - "`\"left\" | string`, because the type must cover the value and its primitive"
+      - "`any`, because there is no annotation"
+    explain: "A `const` can never be reassigned, so the compiler infers the narrowest type, the literal `\"left\"`. A `let` would widen to `string`."
   - id: e-ul-let-widen
     question: "What type does the compiler infer for `let dir = \"left\"`?"
     options:
-      - text: "`string`"
+      - text: "`string`, because a `let` can be reassigned, so its type widens"
         correct: true
-      - "`\"left\"`"
-      - "`\"left\" | \"right\"`"
-      - "`any`"
+      - "`\"left\"`, because the compiler keeps the value it sees"
+      - "`\"left\" | \"right\"`, because the compiler looks ahead to later assignments"
+      - "`any`, because a `let` without an annotation is unchecked"
     explain: "A `let` can be reassigned to any string, so the compiler widens the inferred type to the primitive `string`. Only `const` keeps the literal type."
   - id: e-ul-obj-widen
     question: "In `const o = { dir: \"left\" }`, what type does `o.dir` have?"
     options:
-      - text: "`string`: an object property widens, even under `const`"
+      - text: "`string`, because an object property widens, even under `const`"
         correct: true
-      - "`\"left\"`"
-      - "`readonly \"left\"`"
-      - "`any`"
-    explain: "`const` fixes the binding, not the contents: `o.dir = \"right\"` is still legal, so the property widens to `string`. Use `as const` or an annotation to keep the literal."
+      - "`\"left\"`, because `o` is a `const`"
+      - "`readonly \"left\"`, because a `const` object is read-only"
+      - "`any`, because object literal properties are not inferred"
+    explain: "`const` fixes the binding and leaves the contents open. `o.dir = \"right\"` is still legal, so the property widens to `string`. Use `as const` or an annotation to keep the literal."
   - id: e-ul-widen-fix
     question: "`move` wants `\"left\" | \"right\"`, but `const c = { dir: \"left\" }; move(c.dir)` fails with TS2345. What fixes it?"
     options:
-      - text: "Write `const c = { dir: \"left\" } as const`"
+      - text: "Write `const c = { dir: \"left\" } as const`, because it stops `dir` from widening"
         correct: true
-      - "Change `const c` to `let c`"
-      - "Call `move(c.dir.toString())`"
-      - "Nothing: object properties can never be passed to literal parameters"
+      - "Change `const c` to `let c`, because then `c.dir` can be reassigned to a valid value"
+      - "Call `move(c.dir.toString())`, because it converts the value to a string literal"
+      - "Nothing, because object properties can never be passed to literal parameters"
     explain: "`c.dir` widened to `string` because it is an object property. `as const` stops the widening, keeping `dir` as `\"left\"`, which the parameter accepts. A direct annotation on `c` would also work."
   - id: e-ul-discriminant
     question: "What makes a union of object types a *discriminated* union?"
     options:
-      - text: "Every member shares a field set to a distinct literal type"
+      - text: "Every member shares a field set to a distinct literal type, so checking that field tells the members apart"
         correct: true
-      - "Every member has the same number of fields"
-      - "The members are all declared with `interface`"
-      - "The union has exactly two members"
-    explain: "A discriminated union shares one field (the discriminant), each member setting it to a different literal. Checking that field narrows the value to one member and unlocks its own fields."
+      - "Every member has the same number of fields, so the compiler can line them up"
+      - "The members are all declared with `interface`, because type aliases cannot be narrowed"
+      - "The union has exactly two members, because a check can only split a value two ways"
+    explain: "In a discriminated union every member has one shared field, the discriminant, set to a different literal in each. Checking that field narrows the value to one member, so its own fields become available."
   - id: e-ul-narrow-unlock
-    question: "Inside `case \"circle\"` of `switch (s.kind)`, for `s: Circle | Square`, what can you reach?"
+    question: "Inside `case \"circle\"` of `switch (s.kind)`, for `s: Circle | Square`, what can you use?"
     options:
       - text: "`Circle`'s own fields, because `s` is narrowed to `Circle` there"
         correct: true
-      - "Only the fields `Circle` and `Square` share"
-      - "Both `Circle` and `Square` fields"
-      - "Nothing, until you narrow again"
-    explain: "The tag check narrows `s` to `Circle` inside that branch, so its own fields become available. That narrowing is the whole benefit of tagging the union."
+      - "Only the fields `Circle` and `Square` share, because `s` is still the union"
+      - "Both `Circle` and `Square` fields, because the switch merges the members"
+      - "Nothing, because a `case` label does not narrow"
+    explain: "The tag check narrows `s` to `Circle` inside that branch, so its own fields become available. That narrowing is the reason to tag the union."
   - id: e-ul-wrong-member
     question: "After `if (s.kind === \"circle\")` narrows `s` to `Circle`, you read `s.side` (a `Square` field). What happens?"
     options:
-      - text: "A compile error, TS2339: `side` does not exist on `Circle`"
+      - text: "A compile error, TS2339, because `side` does not exist on `Circle`"
         correct: true
-      - "Nothing; `side` is `undefined`"
-      - "A runtime error only"
-      - "`s` widens back to the union"
-    explain: "Narrowing restricts you to the member you proved you hold. `Circle` has no `side`, so reading it is TS2339, the error names the narrowed type so you can see what the compiler thinks you have."
+      - "No error, because `side` is `undefined` on a circle"
+      - "A runtime error only, because the compiler cannot see inside an `if`"
+      - "`s` widens back to the union, because reading a missing field undoes the narrowing"
+    explain: "Narrowing restricts you to the member you proved you hold. `Circle` has no `side`, so reading it is TS2339. The error names the narrowed type, so you can see what the compiler thinks you have."
   - id: e-ul-never-empty
     question: "What is the type `string | never` equivalent to?"
     options:
-      - text: "`string`"
+      - text: "`string`, because `never` has no values to add"
         correct: true
-      - "`never`"
-      - "`string | undefined`"
-      - "`any`"
-    explain: "`never` is the empty type, so adding it to a union changes nothing: `string | never` reduces to `string`. (An intersection is the opposite: `string & never` is `never`.)"
+      - "`never`, because `never` absorbs every type it touches"
+      - "`string | undefined`, because `never` stands for a missing value"
+      - "`any`, because the compiler cannot reduce a union that contains `never`"
+    explain: "`never` is the empty type, so adding it to a union changes nothing, and `string | never` reduces to `string`. An intersection works the other way, so `string & never` is `never`."
   - id: e-ul-exhaustive
     question: "You add a third member to a union but a switch still handles only two, capped with `const x: never = value` in `default`. What happens?"
     options:
-      - text: "A compile error: the new member's type is not assignable to `never`"
+      - text: "A compile error, because the new member's type is not assignable to `never`"
         correct: true
-      - "Nothing; the switch silently ignores the new member"
-      - "A runtime crash when the new member is passed"
-      - "`default` handles the new member automatically"
-    explain: "With a case unhandled, `default` becomes reachable by the new member, so the value there is that member's type, not `never`. Assigning it to a `never` variable is TS2322, and the error names the value you forgot to handle."
+      - "Nothing, because `default` quietly takes the new member"
+      - "A runtime crash, because the `never` assignment throws when the new member arrives"
+      - "The `never` variable widens to the new member's type, because the compiler infers it from the value"
+    explain: "With a case unhandled, the new member can reach `default`, so the value there has that member's type instead of `never`. Assigning it to a `never` variable is TS2322, and the error names the value you forgot to handle."
 practical:
   intro: |
     Starting resets the sandbox and empties `~/lab`, so the task builds its
-    file from nothing. You will write one typed TypeScript file that models a
+    file from nothing. You will write one TypeScript file that models a
     discriminated union of two shapes, computes each shape's area in a switch
-    on the discriminant, and caps the switch with a `never` exhaustiveness
-    check so every member must be handled. Make it type-check under strict and
-    run it; the grader checks the types and the output you leave behind.
+    on the discriminant and ends the switch with a `never` check, so every
+    member must be handled. Make it type-check under strict and run it. The
+    grader checks the types and the output you leave behind.
   tasks:
     - id: p-ul-shapes
       title: A discriminated union with an exhaustive switch
@@ -219,7 +220,7 @@ practical:
           `type Square = { kind: "square"; side: number }`, and union them as
           `type Shape = Circle | Square`.
         - Write `area(s: Shape): number` that switches on `s.kind`: a circle's
-          area is `Math.PI * s.radius ** 2`, a square's is `s.side ** 2`. In
+          area is `Math.PI * s.radius ** 2`, and a square's is `s.side ** 2`. In
           the `default` branch, assign the leftover value to
           `const _exhaustive: never = s` and return it, so adding a shape
           later without a case becomes a compile error.

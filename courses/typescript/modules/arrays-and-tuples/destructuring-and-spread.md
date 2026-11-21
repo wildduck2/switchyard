@@ -1,7 +1,7 @@
 ---
 id: destructuring-and-spread
 title: Destructuring and spread
-summary: "Two pieces of syntax built on `...` and `[ ]` make arrays pleasant to work with: destructuring pulls elements out by position into named variables (with holes to skip, a rest to gather the tail, and defaults for missing slots), and spread expands an array back out, to copy it, merge two together, or pass its elements as separate arguments. This lesson uses both, and notes that a spread copy is shallow."
+summary: "Two pieces of syntax built on `...` and `[ ]` make arrays easier to work with. Destructuring pulls elements out by position into named variables, with holes to skip, a rest element to gather the tail and defaults for missing slots. Spread expands an array back out, to copy it, merge two together or pass its elements as separate arguments. This lesson uses both, and shows that a spread copy is shallow."
 minutes: 25
 objectives:
   - "Pull elements out by position with array destructuring"
@@ -20,11 +20,11 @@ resources:
   - title: "TypeScript Handbook: Destructuring"
     url: https://www.typescriptlang.org/docs/handbook/variable-declarations.html#destructuring
     kind: docs
-    note: "How TypeScript types a destructuring pattern, including the rest element and defaults. The reference for the types behind the runtime behaviour in this lesson."
+    note: "How TypeScript types a destructuring pattern, including the rest element and defaults, and the reference for the types behind the runtime behaviour in this lesson."
   - title: "MDN: Array.prototype.concat"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/concat
     kind: reference
-    note: "The method spread replaces for merging arrays. Worth knowing both; `concat` reads clearly when you are joining a known list of arrays."
+    note: "The method that spread replaces for merging arrays. It is worth knowing both, since `concat` reads clearly when you are joining a known list of arrays."
 ---
 
 ## Destructuring pulls elements out by position
@@ -45,7 +45,7 @@ $ node basic.ts
 10 20
 ```
 
-`first` takes the element at position `0`, `second` the one at position `1`. The names are yours; the positions do the matching. You can skip elements you do not want by leaving a hole, a comma with nothing before it:
+`first` takes the element at position `0`, and `second` the one at position `1`. You choose the names, and the positions do the matching. To skip elements you do not want, leave a hole, which is a comma with nothing before it:
 
 ```console runnable
 $ cat > skip.ts <<'EOF'
@@ -61,7 +61,7 @@ The two empty slots skip positions `0` and `2`, so `second` is `2` and `fourth` 
 
 ## A rest element gathers the tail
 
-A `...name` at the end of the pattern collects everything left over into a new array. The first elements go to the named variables; the rest lands in the rest array:
+A `...name` at the end of the pattern collects everything left over into a new array. The first elements go to the named variables, and everything else lands in the rest array:
 
 ```console runnable
 $ cat > rest.ts <<'EOF'
@@ -75,7 +75,7 @@ $ node rest.ts
 [ 2, 3, 4 ]
 ```
 
-`head` is `1`; `tail` is a brand-new `[2, 3, 4]`. The rest element is typed as an array of the element type (for a `number[]` source, `tail` is `number[]`):
+`head` is `1`, and `tail` is a new array, `[2, 3, 4]`. The rest element is typed as an array of the element type, so for a `number[]` source, `tail` is `number[]`:
 
 ```console runnable
 $ cat > resttype.ts <<'EOF'
@@ -90,11 +90,11 @@ declare const nums: number[];
 declare const head: number, tail: number[];
 ```
 
-(The compiler lists the names it finds; `head` is `number` and `tail` is `number[]`.) The rest element must come last: there is no way to gather a middle, since the compiler would not know where the tail ends.
+The declaration lists both names in one statement: `head` is `number` and `tail` is `number[]`. The rest element must come last, since it takes everything that remains.
 
 ## Defaults fill a missing slot
 
-If a position has no element (the array was shorter than the pattern), the variable is `undefined`. Give it a default with `=` to supply a value instead:
+If a position has no element, because the array is shorter than the pattern, the variable is `undefined`. Give it a default with `=` to supply a value instead:
 
 ```console runnable
 $ cat > default.ts <<'EOF'
@@ -106,23 +106,23 @@ $ node default.ts
 1 200
 ```
 
-`a` got the real element `1`; `b` had no element, so its default `200` applied. A default fires only when the slot is `undefined`, exactly the `??` rule from the operators module, in pattern form.
+`a` got the real element `1`. `b` had no element, so its default `200` applied. A default fires only when the slot is `undefined`. That is close to the `??` rule from [[variables-and-operators]], with one difference: `??` also replaces `null`, and a default does not.
 
 ```quiz
 id: ds-rest-position
 question: "Where must a rest element `...rest` appear in a destructuring pattern?"
 options:
-  - text: "Last: it gathers every remaining element, so nothing can follow it"
+  - text: "Last, because it gathers every remaining element, so nothing can follow it"
     correct: true
-  - "First, before the named variables"
-  - "Anywhere in the pattern"
-  - "It must be the only element"
-explain: "A rest element collects the tail, so it has to be last. Putting it earlier would leave the compiler unable to tell where the gathered run ends and the next named variable begins."
+  - "First, because the named variables pick from what the rest leaves behind"
+  - "Anywhere in the pattern, because the compiler matches the named variables around it"
+  - "Alone, because a rest element cannot share a pattern with named variables"
+explain: "A rest element collects whatever is left, so it has to be last. JavaScript rejects a pattern with anything after the rest, and tsc reports it as `TS2462`."
 ```
 
 ## Spread expands an array back out
 
-The same `...` used to gather in a pattern does the opposite in an expression: it **spreads** an array's elements out. Use it to merge arrays and to copy one:
+The same `...` that gathers in a pattern does the opposite in an expression. There it *spreads* an array's elements out. Use it to merge arrays and to copy one:
 
 ```console runnable
 $ cat > spread.ts <<'EOF'
@@ -142,7 +142,7 @@ $ node spread.ts
 [ 1, 2, 3, 4, 5 ]
 ```
 
-`[...low, ...high]` lays both arrays' elements into a new one, `[1, 2, 3, 4]`. `[...all]` makes a copy, and pushing `5` onto the copy leaves `all` unchanged, proving they are separate arrays. This is the idiomatic way to copy an array or add to it without mutating the original.
+`[...low, ...high]` lays both arrays' elements into a new one, `[1, 2, 3, 4]`. `[...all]` makes a copy, and pushing `5` onto the copy leaves `all` unchanged, which shows they are separate arrays. This is the usual way to copy an array, or to add to one without mutating the original.
 
 Spread also turns an array into separate arguments for a function that expects them, like `Math.max`, which takes numbers rather than an array:
 
@@ -158,7 +158,7 @@ $ node args.ts
 
 ## A spread copy is shallow
 
-The one thing to remember: a spread copy is **shallow**. It makes a new outer array, but the elements inside are the same references. If the elements are objects or nested arrays, both copies point at the same inner values:
+A spread copy is *shallow*. It makes a new outer array, but the elements inside are the same references. If the elements are objects or nested arrays, both copies point at the same inner values:
 
 ```console runnable
 $ cat > shallow.ts <<'EOF'
@@ -172,13 +172,13 @@ $ node shallow.ts
 [ 1, 99 ]
 ```
 
-Pushing into `copy[0]` also changed `nested[0]`, because both arrays hold the *same* inner `[1]`. Spread copies one level deep; for a fully independent copy of nested data, use `structuredClone`, covered in the standard-library module.
+Pushing into `copy[0]` also changed `nested[0]`, because both arrays hold the same inner `[1]`. Spread copies one level deep. For a fully independent copy of nested data, use `structuredClone`, which [[the-standard-library]] covers.
 
 ```mistakes
-- **Putting a rest element anywhere but last.** `[...rest, last]` is a syntax error. The rest gathers the tail, so it comes at the end.
+- **Putting a rest element anywhere but last.** `[...rest, last]` is a syntax error, and tsc reports it as `TS2462`. The rest gathers the tail, so it comes at the end.
 - **Expecting a spread copy to be deep.** `[...arr]` copies one level. Nested objects and arrays are shared. Use `structuredClone` for a deep copy.
-- **Confusing gather and spread.** `...` on the left of `=` (in a pattern) gathers; `...` in an expression spreads. Same symbol, opposite directions.
-- **Forgetting a default only fires on `undefined`.** `[a = 5] = [0]` gives `a === 0`, not `5`; `0` is present, so the default does not apply.
+- **Confusing gather and spread.** `...` in a pattern, on the left of `=`, gathers. `...` in an expression spreads. It is the same symbol working in opposite directions.
+- **Forgetting a default only fires on `undefined`.** `[a = 5] = [0]` gives `a === 0`, not `5`, because `0` is present and the default does not apply. A `null` element does not trigger it either.
 ```
 
 ## Practice

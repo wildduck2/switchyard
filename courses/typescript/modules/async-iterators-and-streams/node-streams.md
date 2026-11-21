@@ -1,12 +1,12 @@
 ---
 id: node-streams
 title: "Node streams"
-summary: "Node's own `stream` module predates web streams and is what the Node ecosystem is built on: files, sockets, HTTP bodies and `zlib` are all Node streams. The good news is that a Node `Readable` is async-iterable, so everything from the last three lessons applies: this lesson reads a `Readable` with `for await...of`, then composes a `Readable`, a `Transform` and a `Writable` with `stream.pipeline` from `node:stream/promises`, the promise-returning composer that wires stages together and reports completion or the first error."
+summary: "Node has its own `stream` module, older than web streams, and most of the Node ecosystem is built on it. Files, sockets, HTTP bodies and `zlib` are all Node streams. A Node `Readable` is async-iterable, so the last three lessons apply to it too. This lesson reads a `Readable` with `for await...of` and shows what `objectMode` changes. It then connects a `Readable`, a `Transform` and a `Writable` with the `pipeline` function from `node:stream/promises`, which returns a promise that settles when the whole chain finishes or a stage fails."
 minutes: 27
 objectives:
   - "Create a Node `Readable` and consume it with `for await...of`"
-  - "Explain `objectMode` and why a value stream needs it"
-  - "Compose a `Readable`, `Transform` and `Writable` with `stream.pipeline`"
+  - "Explain what `objectMode` changes and when a stream needs it"
+  - "Connect a `Readable`, a `Transform` and a `Writable` with `stream.pipeline`"
   - "Use the promise form of `pipeline` from `node:stream/promises`"
   - "Relate Node streams to the web streams of the previous lesson"
 sources:
@@ -17,23 +17,23 @@ sources:
   - title: "Node.js: Readable Streams"
     url: https://nodejs.org/api/stream.html#readable-streams
 resources:
-  - title: "Node.js: stream/promises API"
-    url: https://nodejs.org/api/stream.html#streampromisespipelinesource-transforms-destination-options
+  - title: "Node.js: Streams Promises API (stream.pipeline())"
+    url: https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options
     kind: reference
-    note: "The promise-returning `pipeline` this lesson uses. It resolves when the whole chain finishes and rejects on the first stage's error, destroying the rest."
+    note: "The `pipeline` function that returns a promise, which this lesson uses. The promise resolves when the whole chain finishes and rejects on the first error from any stage, and `pipeline` destroys the other stages."
   - title: "Node.js: Readable.from()"
     url: https://nodejs.org/api/stream.html#streamreadablefromiterable-options
     kind: docs
-    note: "Turns any iterable or async iterable into a Node `Readable`, the bridge that lets a generator feed a Node stream pipeline."
-  - title: "Node.js: Object mode"
+    note: "Turns any iterable or async iterable into a Node `Readable`, so a generator can feed a Node stream pipeline. It turns on object mode by default."
+  - title: "Node.js: Object Mode"
     url: https://nodejs.org/api/stream.html#object-mode
     kind: docs
-    note: "Why a stream carrying values other than bytes or strings needs `objectMode: true`, and how it changes what chunks the stream accepts."
+    note: "Why a stream that carries values other than strings, `Buffer` objects and typed arrays needs `objectMode: true`, and how it changes the chunks that the stream accepts."
 ---
 
 ## Node had streams first
 
-Web streams (the last lesson) are the newer, cross-platform API. But Node has carried its **own** stream module since its earliest days, and the whole Node ecosystem is built on it: `fs.createReadStream`, a TCP socket, an HTTP request and response, and `zlib` compressors are all Node streams. You cannot avoid them, and you do not need to. A Node `Readable` is **async-iterable**, so the `for await...of` you already know reads one directly.
+Web streams, which the last lesson covered, are the newer API that works on every platform. Node has had its own stream module since its early versions, and most of the Node ecosystem is built on it. A file read with `fs.createReadStream`, a TCP socket, the `zlib` compressors and the request and response of an HTTP server are all Node streams, so Node code meets them often. A Node `Readable` is async-iterable, so `for await...of` reads one directly.
 
 `Readable.from(iterable)` turns any iterable or async iterable into a Node `Readable`. Here it wraps an array, and `for await` reads the chunks:
 
@@ -54,20 +54,53 @@ main()
 EOF
 
 $ node nodestream.ts
+(node:32594) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/async-iterators-and-streams/nodestream.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 chunk a
 chunk b
 chunk c
 ```
 
-The `node:stream` specifier is the explicit way to import a built-in module: the `node:` prefix says "this is a core module, not a package named `stream`." `Readable.from(["a", "b", "c"])` builds a stream whose chunks are the array's elements, and because a `Readable` implements `[Symbol.asyncIterator]`, `for await (const chunk of readable)` consumes it exactly as it consumed a web `ReadableStream`. One async-iteration protocol, two stream libraries.
+The first four lines are a warning that Node writes to stderr, and the program prints the three `chunk` lines. The `package.json` in `~/lab` has no `type` field, and the `import` line is not valid CommonJS, so Node runs the file again as an ES module and warns that the second parse costs time. A `"type": "module"` field in that `package.json` would remove the warning, and [[typing-node]] covers that field.
+
+The `node:` prefix in `node:stream` marks the import as a module built into Node, not a package from npm. `Readable.from(["a", "b", "c"])` builds a stream whose chunks are the elements of the array. A `Readable` has a `[Symbol.asyncIterator]` method, so `for await (const chunk of readable)` consumes it in the same way that it consumed a web `ReadableStream`. The two stream libraries share one async iteration protocol.
 
 ## Object mode
 
-By default a Node stream carries **bytes**: `Buffer` or string chunks, the byte-oriented world of files and sockets. To carry arbitrary *values* (a stream of objects, numbers, parsed records) a stream must be in **object mode**, set with `objectMode: true`. `Readable.from` turns it on for you; a hand-built `Transform` or `Writable` that passes values rather than bytes must set it explicitly, or the stream will try to coerce each chunk to a `Buffer` and throw.
+By default a Node stream carries bytes. Its chunks are `Buffer` objects, strings or typed arrays, as they are for files and sockets. A stream that carries other values, such as numbers, objects or parsed records, must be in *object mode*, set with `objectMode: true`. `Readable.from` turns object mode on for you. A `Writable` or `Transform` that you build yourself starts in byte mode, and you can see what that does to string chunks:
+
+```console runnable
+$ cat > bytemode.ts <<'EOF'
+import { Readable, Writable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+
+async function main() {
+  const sink = new Writable({
+    write(chunk, _enc, cb) {
+      console.log("wrote", chunk)
+      cb()
+    },
+  })
+  await pipeline(Readable.from(["duck", "goose"]), sink)
+  console.log("piped")
+}
+
+main()
+EOF
+
+$ node bytemode.ts 2>/dev/null
+wrote <Buffer 64 75 63 6b>
+wrote <Buffer 67 6f 6f 73 65>
+piped
+```
+
+`2>/dev/null` hides the module type warning, so only the output of the program shows. The sink has no `objectMode`, so it converts each string chunk to a `Buffer` before `write` sees it. `<Buffer 64 75 63 6b>` is the four bytes of `duck` in hexadecimal, `64` for `d`, `75` for `u`, `63` for `c` and `6b` for `k`. A number is not a valid chunk for a byte stream at all. Fed `Readable.from([1, 2])`, the same sink makes `pipeline` reject with `The "chunk" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)`. With `objectMode: true`, the sink receives each value unchanged.
 
 ## Composing with pipeline
 
-The robust way to connect Node stages is **`stream.pipeline`**. It wires a source through any number of transforms into a destination, propagates errors, and destroys every stage if one fails, avoiding the leaks that manual `.pipe()` chains are prone to. Its promise form lives in `node:stream/promises` and resolves when the whole chain has finished:
+The safe way to connect Node stages is `stream.pipeline`. It connects a source through any number of transforms to a destination and passes errors along. If one stage fails, it destroys every stage, which avoids the leaks that chains of manual `.pipe()` calls are prone to. Its promise form is exported from `node:stream/promises` and resolves when the whole chain has finished:
 
 ```console runnable
 $ cat > pipeline.ts <<'EOF'
@@ -97,42 +130,52 @@ main()
 EOF
 
 $ node pipeline.ts
+(node:32596) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/learner/lab/async-iterators-and-streams/pipeline.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/learner/lab/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
 wrote DUCK
 wrote GOOSE
 piped
 ```
 
-Three stages. `source` is a `Readable` over two strings. `shout` is a `Transform` in object mode whose `transform(chunk, _enc, cb)` calls `cb(null, result)`: the Node callback convention, first argument the error (none) and second the transformed chunk. `sink` is a `Writable` in object mode whose `write(chunk, _enc, cb)` logs the chunk and calls `cb()` to signal it is ready for the next. `pipeline(source, shout, sink)` connects them and returns a promise; `await` it, and `piped` prints once every chunk has flowed through and the sink has finished. Both the transform and the sink set `objectMode: true` because they move strings-as-values, not raw bytes.
+The first four lines are the same warning, and the program prints the last three. The pipeline has three stages:
+
+- `source` is a `Readable` over two strings.
+- `shout` is a `Transform` in object mode. Its `transform(chunk, _enc, cb)` calls `cb(null, result)`, which follows the Node callback convention. The first argument is the error, `null` here, and the second is the transformed chunk.
+- `sink` is a `Writable` in object mode. Its `write(chunk, _enc, cb)` prints the chunk and calls `cb()` to signal that it is ready for the next one.
+
+`pipeline(source, shout, sink)` connects them and returns a promise. The `await` waits for that promise, so `piped` prints after every chunk has passed through and the sink has finished. The transform and the sink both set `objectMode: true`, so the strings pass through as strings and are not converted to `Buffer` objects.
 
 ```quiz
 id: ns-pipeline
 question: "Why use `stream.pipeline` instead of chaining `.pipe()` calls by hand?"
 options:
-  - text: "It propagates errors and destroys every stage if one fails, and its promise form reports when the whole chain finishes"
+  - text: "It handles errors for the whole chain, because it destroys every stage when one fails and its promise reports the result"
     correct: true
-  - "It is the only way to connect a Node `Readable` to a `Writable`"
-  - "It converts Node streams into web streams automatically"
-  - "It removes the need for `objectMode` on value streams"
-explain: "`pipeline` exists to fix the error-handling holes in manual `.pipe()` chains: one stage's failure tears down the rest, and the `node:stream/promises` form gives you a promise that resolves on completion or rejects on the first error. `objectMode` is still your responsibility per stage."
+  - "It is the only way to connect a Node `Readable` to a `Writable`, because `.pipe()` works only between web streams"
+  - "It converts Node streams into web streams, because `pipeline` runs on the web streams API"
+  - "It removes the need for `objectMode`, because `pipeline` converts each chunk to the right type"
+explain: "`pipeline` closes the gaps in error handling that manual `.pipe()` chains have. A failure in one stage destroys the rest, and the form from `node:stream/promises` returns a promise that resolves on completion or rejects on the first error. Each stage still sets its own `objectMode`."
 ```
 
 ```quiz
 id: ns-object-mode
-question: "A hand-built `Transform` passes string *values* (not byte buffers) and is missing `objectMode: true`. What goes wrong?"
+question: "A hand-built `Writable` has no `objectMode: true`, and `Readable.from([\"duck\"])` is piped into it. What does its `write` method receive?"
 options:
-  - text: "The stream treats chunks as bytes and tries to coerce each value to a `Buffer`, which fails for a non-buffer value"
+  - text: "A `Buffer` with the bytes of `duck`, because a stream in byte mode converts each string chunk to a `Buffer`"
     correct: true
-  - "Nothing: `objectMode` is always inferred"
-  - "The transform runs but silently drops every chunk"
-  - "It throws `TS2504` at compile time"
-explain: "Without `objectMode`, a Node stream is byte-oriented and expects `Buffer`/string chunks. Pushing arbitrary values through it makes it attempt a `Buffer` coercion that throws at runtime. `Readable.from` sets object mode for you; hand-built stages must opt in."
+  - "The string `duck`, because the stream takes its mode from the source"
+  - "Nothing, because the stream drops every chunk that is not a `Buffer`"
+  - "Nothing, because the compiler reports `TS2504` for the mismatched chunk type"
+explain: "Without `objectMode`, a Node stream works in bytes and converts each string chunk to a `Buffer` before `write` sees it. A chunk that is not a string, a `Buffer` or a typed array, such as a number, makes the stream throw instead. `Readable.from` sets object mode for you, and stages that you build yourself must set it."
 ```
 
 ```mistakes
-- **Importing `"stream"` without the `node:` prefix.** `import { Readable } from "node:stream"` is the explicit, unambiguous core-module specifier. Plain `"stream"` still resolves but the `node:` form is the current convention and cannot be shadowed by a package.
-- **Forgetting to call the callback.** A `Transform`'s or `Writable`'s `cb()` (or `callback()`) must be called once per chunk. It is how the stream learns the stage is done and backpressure is honored. Miss it and the stream stalls after one chunk.
-- **Dropping `objectMode` on a value stream.** A hand-built stage that carries non-byte values needs `objectMode: true` on every such stage, or it tries to turn each value into a `Buffer` and throws.
-- **Using the callback `pipeline` when you want a promise.** `pipeline` from `node:stream` takes a final callback; the one from `node:stream/promises` returns a promise to `await`. Import from the right module for the style you want.
+- **Importing `"stream"` without the `node:` prefix.** Plain `"stream"` still works in Node, but the `node:` prefix states that the module is built in. Some newer built-in modules, such as `node:test`, are available only with the prefix.
+- **Forgetting to call the callback.** The `transform` method of a `Transform` and the `write` method of a `Writable` must call their callback once per chunk. The callback tells the stream that the stage has finished with the chunk and can take the next one. Without it the stream stops after the first chunk and the `pipeline` promise never settles. Node then exits once nothing else is pending, without running the code after the `await`.
+- **Leaving out `objectMode` on a stream of values.** A stage that you build yourself and that carries values other than bytes needs `objectMode: true`. Without it, string chunks arrive as `Buffer` objects and other values throw.
+- **Using the callback `pipeline` when you want a promise.** The `pipeline` from `node:stream` takes a final callback, and the one from `node:stream/promises` returns a promise to `await`. Import from the module that matches the style you want.
 ```
 
 ## Practice
@@ -141,7 +184,13 @@ explain: "Without `objectMode`, a Node stream is byte-oriented and expects `Buff
 id: ns-read-node
 title: Read a Node Readable
 goal: |
-  Work in `~/lab/async-iterators-and-streams`. Write `fromarr.ts` that imports `Readable` from `node:stream`, builds a stream with `Readable.from(["x", "y", "z"])`, and consumes it with `for await...of`, printing `item <chunk>` for each:
+  Work in `~/lab/async-iterators-and-streams`. Write `fromarr.ts` with three parts, in this order:
+
+  - An import of `Readable` from `node:stream`.
+  - An `async function` that builds a stream with `Readable.from(["x", "y", "z"])`, loops over it with `for await...of` and prints `item` and the chunk for each one.
+  - A call to that function.
+
+  A second check looks for `node:stream` in `fromarr.ts`. The checks compare only standard output, so the module type warning does not count. The output of `node fromarr.ts` must be exactly:
 
   ```
   item x
@@ -152,7 +201,7 @@ setup: |
   mkdir -p /home/learner/lab/async-iterators-and-streams
 hints:
   - 'Import with `import { Readable } from "node:stream"`.'
-  - '`Readable.from([...])` builds the stream; it is async-iterable.'
+  - '`Readable.from([...])` builds the stream, and the stream is async-iterable.'
   - 'Loop with `for await (const chunk of readable)` inside an `async function`.'
 checks:
   - name: It reads each item from the Node stream
@@ -185,7 +234,14 @@ solution: |
 id: ns-pipeline-build
 title: Compose a pipeline
 goal: |
-  Still in `~/lab/async-iterators-and-streams`, write `compose.ts` that imports `Readable`, `Transform`, `Writable` from `node:stream` and `pipeline` from `node:stream/promises`. Build a `Readable.from(["one", "two"])`, a `Transform` in object mode that prefixes each chunk with `"got-"`, and a `Writable` in object mode whose `write` logs the chunk. Run them through `pipeline` and print `done` after:
+  Work in `~/lab/async-iterators-and-streams`. Write `compose.ts` that imports `Readable`, `Transform` and `Writable` from `node:stream` and `pipeline` from `node:stream/promises`. Add an `async function` that does four things, in this order, and a call to that function:
+
+  - Build `Readable.from(["one", "two"])`.
+  - Build a `Transform` in object mode that adds `"got-"` to the start of each chunk.
+  - Build a `Writable` in object mode whose `write` prints the chunk.
+  - Run the three through `pipeline`, await it and then print `done`.
+
+  A second check looks for `node:stream/promises` in `compose.ts`. The output of `node compose.ts` must be exactly:
 
   ```
   got-one
@@ -196,10 +252,10 @@ setup: |
   mkdir -p /home/learner/lab/async-iterators-and-streams
 hints:
   - 'Both the `Transform` and the `Writable` need `objectMode: true`.'
-  - 'The transform does `cb(null, "got-" + String(chunk))`; the sink does `console.log(chunk)` then `cb()`.'
-  - '`await pipeline(source, transform, sink)` then print `done`.'
+  - 'The transform calls `cb(null, "got-" + String(chunk))`, and the sink calls `console.log(chunk)` and then `cb()`.'
+  - 'Write `await pipeline(source, transform, sink)`, and then print `done`.'
 checks:
-  - name: The pipeline prefixes and writes each chunk, then finishes
+  - name: The pipeline prefixes and writes each chunk and then finishes
     run: cd /home/learner/lab/async-iterators-and-streams && node compose.ts
     expect: |
       got-one
