@@ -22,26 +22,26 @@ resources:
 ---
 
 Other languages clean up for you. A destructor runs when an object leaves scope, a
-`finally` block runs however the `try` exits, a `defer` statement queues work for the
-end of the function. C has none of these. When a function acquires something that
-must be released, a file, a lock, memory, and then hits an error, it has to release
-it by hand, on *that* path, and on every other path too. The idiom that makes this
-tractable, and that you will see throughout real C (the Linux kernel is full of it),
-is a forward **`goto`** to a chain of cleanup labels. `goto` has a bad reputation from
-its abuse as a general jump; this one disciplined use is the exception everyone
-agrees on.
+`finally` block runs however the `try` exits, and a `defer` statement queues work for
+the end of the function. C has none of these. When a function acquires something that
+must be released, such as a file, a lock or memory, and then hits an error, it has to
+release it by hand, on that path and on every other path too. The idiom that keeps this
+manageable, and that you will see throughout real C, the Linux kernel included, is a
+forward `goto` to a chain of cleanup labels. `goto` has a bad reputation from its use
+as a general jump, and this disciplined use is the widely accepted exception.
 
 ## The problem goto solves
 
 A function acquires A, then B, then C, and any acquisition can fail. If C fails, you
-must release B and A. If B fails, release A. If all succeed, release C, B, A. Writing
-that with nested `if`s duplicates the release calls and nests the real work so deep it
-is unreadable. The `goto` chain writes each release exactly once, in reverse order,
-and every error path jumps into the middle of the chain at the right spot.
+must release B and A. If B fails, you release A. If all succeed, you release C, B and
+A. Writing that with nested `if`s repeats the release calls and nests the real work so
+deep that it is hard to read. The `goto` chain writes each release once, in reverse
+order, and every error path jumps into the chain at the right place.
 
-To show the shape without a real resource (files and memory come in later modules),
-here is a pool of numbered slots: `acquire` hands out the next slot or returns `-1`,
-and `release` gives one back. The structure is identical to the real thing.
+To show the shape without a real resource, since files and memory come in later
+modules, here is a pool of numbered slots. `acquire` hands out the next slot or
+returns `-1`, and `release` gives one back. The structure is the same as with a real
+resource.
 
 ```c
 #include <stdio.h>
@@ -111,31 +111,31 @@ release A: slot 1
 in_use left: 0
 ```
 
-Read the three cases. When all succeed, the work runs and the releases happen C, B,
-A, the reverse of acquisition. When C fails, `goto release_b` skips the C release (C
-was never acquired) and runs B then A. When B fails, `goto release_a` runs only A.
-The last line, `in_use left: 0`, is the invariant that matters: every slot acquired on
-every path was handed back. That is what the chain buys you.
+Read the three cases. When all succeed, the work runs and the releases happen in the
+order C, B, A, the reverse of acquisition. When C fails, `goto release_b` skips the C
+release, since C was never acquired, and runs B then A. When B fails, `goto release_a`
+runs only A. The last line, `in_use left: 0`, is the invariant that matters. Every slot
+acquired on every path was handed back, which is what the chain is for.
 
 Three habits make the pattern reliable:
 
-- **One return.** The function returns in one place, `done:`. Every path reaches it.
-- **Reverse order.** Labels appear in reverse acquisition order, so falling through
-  them releases newest first, the order most resources expect.
-- **Jump past what you did not acquire.** A failed acquisition jumps to the label
-  *below* its own release, because there is nothing of its own to release.
+- One return. The function returns in one place, `done:`, and every path reaches it.
+- Reverse order. The labels appear in reverse order of acquisition, so falling through
+  them releases the newest first, the order most resources expect.
+- Jump past what you did not acquire. A failed acquisition jumps to the label below its
+  own release, because it has nothing of its own to release.
 
 ```tip Set the result pessimistically
 Start `rc` at the failure value and set it to success only after the work is done.
-Then every error path, which jumps straight to the releases, carries the failure
-value out without a line of its own to set it.
+Then every error path, which jumps straight to the releases, carries the failure value
+out without a line of its own to set it.
 ```
 
 ## goto also breaks nested loops
 
 `break` leaves only the innermost loop. To leave two loops at once, the clean tool is
-a forward `goto` to a label just past the outer loop, not a flag you test at every
-level. Here is a search for the first pair of factors of a number:
+a forward `goto` to a label just past the outer loop, instead of a flag you test at
+every level. Here is a search for the first pair of factors of a number:
 
 ```c
 #include <stdio.h>
@@ -162,8 +162,9 @@ $ gcc -std=c23 -Wall -Wextra grid.c -o grid && ./grid
 ```
 
 A `break` in the inner loop would leave only the inner loop, and the outer loop would
-keep going. The `goto found` leaves both. This is the other use of `goto` that stays
-readable: a single forward jump out of a structure, never a jump backward or into one.
+keep going. The `goto found` leaves both. That is the other use of `goto` that stays
+readable, a single forward jump out of a structure, never a jump backward or into
+one.
 
 ```quiz
 id: cleanup-order
@@ -171,14 +172,14 @@ question: "In the slot example, `run(0, 1)` makes acquiring C fail. Which releas
 options:
   - text: "B then A"
     correct: true
-    why: "`goto release_b` skips the C release (C was never acquired) and falls through B then A."
+    why: "`goto release_b` skips the C release, since C was never acquired, and falls through B then A."
   - text: "C then B then A"
     why: C was never acquired, so its release is skipped by jumping to `release_b`.
   - text: "A then B"
     why: "The labels fall through newest-first, so `release_b` runs B, then `release_a` runs A."
   - text: "None, because the function failed"
-    why: The whole point of the chain is that failure paths still release what was acquired; A and B were.
-explain: "The jump lands at `release_b`, releasing B, then falls through to `release_a`, releasing A. C is skipped because it was never acquired. Order is B, A: reverse of acquisition."
+    why: The chain exists so that failure paths still release what was acquired, and A and B were.
+explain: "The jump lands at `release_b`, releasing B, then falls through to `release_a`, releasing A. C is skipped because it was never acquired. The order is B, A, the reverse of acquisition."
 ```
 
 ```quiz
@@ -189,18 +190,19 @@ options:
     correct: true
     why: The failure value is already in place, so a jump to cleanup returns it unchanged.
   - text: "Because goto cannot be used in a function that returns a value"
-    why: "`goto` has nothing to do with the return type; the function returns an `int` fine."
+    why: "`goto` has nothing to do with the return type, and the function returns an `int` without trouble."
   - text: "Because C initializes all locals to -1 anyway"
-    why: C does not initialize locals; an uninitialized local holds an indeterminate value.
+    why: C does not initialize locals, and an uninitialized local holds an indeterminate value.
   - text: "To make the compiler skip the cleanup on success"
-    why: The cleanup runs on success too; the chain releases C, B, A after the work.
+    why: The cleanup runs on success too, and the chain releases C, B, A after the work.
 explain: "Starting at the failure value means each error path can jump to cleanup and return without setting `rc`. Only the success path overwrites it with 0."
 ```
 
 ## Keep a function's cleanup balanced
 
-A cleanup chain is correct when it releases everything it acquired on every path, and
-nothing it did not. The check for that is simple: the slot count returns to zero.
+A cleanup chain is correct when it releases everything it acquired, on every path, and
+nothing it did not. The check for that is simple, because the slot count must return
+to zero.
 
 ```task
 id: balanced-cleanup
@@ -213,8 +215,8 @@ goal: |
   success and -1 on any failure.
 hints:
   - "A failed acquisition should jump to the label just below its own release, not to `done`."
-  - "Releasing C's slot only makes sense when C was acquired; a C failure jumps past it."
-  - "The labels must fall through newest-first: release_b, then release_a."
+  - "Releasing C's slot only makes sense when C was acquired, so a C failure jumps past it."
+  - "The labels must fall through newest first, `release_b` and then `release_a`."
 folder: /home/learner/lab/expressions-control-and-functions/clean
 setup: |
   mkdir -p /home/learner/lab/expressions-control-and-functions/clean
@@ -299,8 +301,8 @@ solution: |
 
 ````mistakes
 A forward `goto` may jump over a declaration, but if it skips that variable's
-initializer and then uses it, the variable is read uninitialized. GCC compiles this
-quietly; Clang catches the dangerous path:
+initializer and then uses the variable, the variable is read uninitialized. GCC
+compiles this without a word, and Clang catches the dangerous path:
 
 ```console
 $ clang -std=c23 -Wall -Wextra gskip.c -o gskip
@@ -310,6 +312,9 @@ gskip.c:4:9: warning: variable 'limit' is used uninitialized whenever 'if' condi
 gskip.c:7:20: note: uninitialized use occurs here
     7 |     printf("%d\n", limit);
       |                    ^~~~~
+gskip.c:4:5: note: remove the 'if' if its condition is always false
+    4 |     if (ok) goto use;
+      |     ^~~~~~~~~~~~~~~~
 gskip.c:5:5: note: variable 'limit' is declared here
     5 |     int limit = 100;      // goto jumps over this initialization
       |     ^
@@ -317,8 +322,9 @@ gskip.c:5:5: note: variable 'limit' is declared here
 ```
 
 The `goto use` can jump past `int limit = 100;`, so on that path `limit` is read
-before it has a value. GCC prints a plausible number and says nothing; Clang names
-the path with `-Wsometimes-uninitialized`. Declare and initialize the variables a
-cleanup chain needs *before* the first `goto` that could skip them, so no jump can
+before it has a value. GCC says nothing, and what the program prints on that path can
+change with the optimization level, because reading an uninitialized variable has no
+defined result. Clang names the path with `-Wsometimes-uninitialized`. Declare and initialize the variables
+a cleanup chain needs before the first `goto` that could skip them, so that no jump can
 leave one unset.
 ````
