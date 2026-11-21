@@ -18,21 +18,22 @@ resources:
   - title: "realloc(3) manual page"
     url: https://man7.org/linux/man-pages/man3/realloc.3.html
     kind: reference
-    note: "The contract realloc must keep: preserve contents, and the old pointer is invalid after a move."
+    note: The contract realloc must keep, preserving the contents, with the old pointer invalid after a move.
 ---
 
-So far `my_realloc` has been honest but lazy: to grow a block it allocated a new one, copied the
+So far `my_realloc` has been honest but lazy. To grow a block it allocated a new one, copied the
 bytes, and freed the old. That always works, but it moves data that often need not move. When the
-block right after yours is free, you can grow into it and keep the same address, which matters for a
-buffer that grows repeatedly (a string builder, a parser's token array): without in-place growth,
-every doubling copies everything again. This lesson adds that fast path, and pins down the alignment
-rule the whole allocator has quietly kept.
+block right after yours is free, you can grow into it and keep the same address, which matters for
+a buffer that grows repeatedly, such as a string builder or a parser's token array. Without
+in-place growth, every doubling copies everything again. This lesson adds that fast path, and
+pins down the alignment rule the whole allocator has kept without saying so.
 
 ## Grow into the neighbour
 
 A grow request first checks whether the block after this one is free and big enough to make up the
-difference. If so, it absorbs that neighbour (unlinking it from the free list), splits off any
-remainder, and returns the original pointer unmoved:
+difference. If so, it absorbs that neighbour, unlinking it from the free list, splits off any
+remainder, and returns the original pointer unmoved. In outline, with the split left for the task
+below:
 
 ```c
 size_t have = bsize(b);
@@ -49,8 +50,27 @@ if (after < heap_end && !inuse(after) && have + bsize(after) >= need) {
 ```
 
 Only when the neighbour is in use, too small, or absent does `realloc` fall back to the copying
-path. The demo grows a block whose neighbour it has just freed, and the pointer stays put while the
-contents survive:
+path. The folder's `main.c` grows a block whose neighbour it has just freed:
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include "alloc.h"
+int main(void) {
+    char *buf = my_malloc(16);
+    strcpy(buf, "GET /");
+    void *neighbour = my_malloc(16);
+    my_free(neighbour);                       /* a free block sits right after buf */
+    char *grown = my_realloc(buf, 200);       /* grows into the neighbour, no move */
+    printf("grew in place: %s, text kept: %s\n",
+           grown == buf ? "yes" : "no", strcmp(grown, "GET /") == 0 ? "yes" : "no");
+    my_free(grown);
+    return 0;
+}
+```
+
+Freeing `neighbour` merges it with the free rest of the chunk behind it, so a 200-byte request fits.
+With the task below finished, the pointer stays put while the contents survive:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
@@ -59,15 +79,15 @@ grew in place: yes, text kept: yes
 
 ## Alignment is not optional
 
-Every pointer this allocator returns is a multiple of 16. That is not an accident of the arithmetic;
-it is a requirement. Each C type has an **alignment**, the address multiple it must sit on, and the
-widest requirement on this machine is `alignof(max_align_t)`, which is 16. A caller may store any
-type in the memory `malloc` returns, so the block must satisfy the strictest alignment, or a program
-that puts, say, a `long double` or an SIMD vector there performs a misaligned access, which is
-undefined behaviour and on some machines a hardware fault.
+Every pointer this allocator returns is a multiple of 16. That is not an accident of the
+arithmetic. It is a requirement. Each C type has an *alignment*, the address multiple it must sit
+on, and the widest requirement on this machine is `alignof(max_align_t)`, which is 16. A caller may
+store any type in the memory `malloc` returns, so the block must satisfy the strictest alignment,
+or a program that puts, say, a `long double` or a SIMD vector there performs a misaligned access,
+which is undefined behaviour and on some machines a hardware fault.
 
-This allocator keeps the guarantee structurally: the header is 16 bytes and every block size is a
-multiple of 16, so a payload (16 bytes past a block that starts 16-aligned) is always 16-aligned.
+This allocator keeps the guarantee by construction. The header is 16 bytes and every block size is
+a multiple of 16, so a payload, 16 bytes past a block that starts 16-aligned, is always 16-aligned.
 Nothing in `realloc` is allowed to break that, which is why `need` is rounded to a multiple of 16
 before anything else.
 
@@ -79,10 +99,10 @@ options:
     correct: true
     why: Absorbing a free following block grows p in place, so the data stays where it is and the pointer is unchanged.
   - text: Whenever the new size is larger than the old one.
-    why: A larger size needs more room; it can stay in place only if a free neighbour supplies that room.
+    why: A larger size needs more room, and it can stay in place only if a free neighbour supplies that room.
   - text: Only when the new size is smaller than the old.
     why: Shrinking can stay in place, but the interesting case here is growing into a free neighbour.
-  - text: Never; realloc must always allocate a new block.
+  - text: Never, because realloc must always allocate a new block.
     why: In-place growth is exactly the optimization this lesson adds for the common case.
 explain: If the following block is free and the two together are at least the requested size, realloc absorbs it and returns the same pointer, avoiding a copy. Otherwise it allocates, copies and frees.
 ```
@@ -95,11 +115,11 @@ options:
     correct: true
     why: malloc does not know the type, so it must satisfy the widest alignment, or some stored type is misaligned.
   - text: Because 16 is the cache line size.
-    why: A cache line is typically 64 bytes; 16 is the maximum scalar alignment, which is the actual requirement.
+    why: A cache line is 64 bytes on this machine and on most x86-64 ones, and 16 is the strictest type alignment, which is the real requirement.
   - text: So the header bits stay free for the in-use flag.
-    why: The flag works because sizes are multiples of 16, but the reason for 16 is the caller's alignment needs, not the flag.
+    why: The flag works because sizes are multiples of 16, but the reason for 16 is what the caller may store.
   - text: Only blocks larger than 16 bytes need to be aligned.
-    why: Every block must be aligned; a small block can still hold a type that needs 16-byte alignment.
+    why: Every block must be aligned, because a small block can still hold a type that needs 16-byte alignment.
 explain: A general allocator does not know what the caller will store, so it must return memory aligned for the most demanding type, alignof(max_align_t). Here that is 16 bytes, which the 16-byte header and 16-multiple sizes guarantee.
 ```
 
@@ -115,8 +135,8 @@ goal: |
   either split off a remainder of at least `MIN` bytes or use the whole merged block, then return the
   original pointer. Keep the allocate-copy-free path for every other case.
 hints:
-  - "`have` is `bsize(b)`; the following block is at `b + have`."
-  - "After absorbing, if `merged - need >= MIN`, carve the tail back out as a free block and re-list it; otherwise mark the whole thing in use."
+  - "`have` is `bsize(b)`, and the following block is at `b + have`."
+  - "After absorbing, if `merged - need >= MIN`, carve the tail back out as a free block and put it back on the list, and otherwise mark the whole thing in use."
   - "Return the same `ptr` on the in-place path so the caller's pointer stays valid."
 folder: /home/learner/lab/project-allocator/alloc
 setup: |
@@ -346,16 +366,43 @@ solution: |
 
 ````mistakes
 Alignment is the guarantee you only notice when it breaks. If an allocator handed back a block that
-was not aligned to the widest type, a caller storing a `long double` or a wide integer there would
-perform a misaligned access, and the sanitizer reports it the moment the store happens:
+was not aligned for the widest type, a caller storing a `long double` or a wide integer there would
+perform a misaligned access. `align.c` plays such an allocator, handing out a block 2 bytes off an
+8-byte boundary, and stores a `long` in it:
 
-```console
-align.c:5:8: runtime error: store to misaligned address 0x5641...0c2 for type 'long int', which requires 8 byte alignment
+```c
+#include <stdio.h>
+
+int main(void) {
+    static long store[4];
+    char *raw = (char *)store;
+    long *p = (long *)(raw + 2);        /* as if an allocator returned a block 2 bytes off */
+    *p = 42;
+    printf("%ld\n", *p);
+    return 0;
+}
 ```
 
-That is why the header is 16 bytes and every block size is rounded to a multiple of 16: so the
-payload is always 16-aligned without a single special case. When you add the in-place path, keep
-rounding `need` to the alignment first. A block that grows to an unaligned size would hand its
-*next* neighbour an unaligned start, and the fault would surface far from the `realloc` that caused
-it.
+```console
+$ gcc -std=c23 -g -fsanitize=undefined -Wall -Wextra align.c -o align
+$ ./align
+align.c:7:8: runtime error: store to misaligned address 0xaaaab17900a2 for type 'long int', which requires 8 byte alignment
+0xaaaab17900a2: note: pointer points here
+ 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00
+              ^
+align.c:8:5: runtime error: load of misaligned address 0xaaaab17900a2 for type 'long int', which requires 8 byte alignment
+0xaaaab17900a2: note: pointer points here
+ 00 00  00 00 2a 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00
+              ^
+42
+```
+
+The sanitizer reports the store and then the load, and the second note shows `2a`, the 42, now
+sitting at the odd address. Without `-fno-sanitize-recover` the program carries on and prints 42,
+because this Arm machine handles a plain misaligned access in hardware. The C standard promises no
+such thing, and some instructions and some machines fault outright. That is why the header is 16
+bytes and every block size is rounded to a multiple of 16, so the payload is always 16-aligned
+without a single special case. When you add the in-place path, keep rounding `need` to the
+alignment first. A block that grows to an unaligned size would hand its next neighbour an
+unaligned start, and the fault would surface far from the `realloc` that caused it.
 ````

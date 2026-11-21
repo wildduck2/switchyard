@@ -22,17 +22,18 @@ resources:
 ---
 
 A one-megabyte request carved out of the shared heap is a problem in two ways. It can force the heap
-to grow by a whole chunk, and when it is freed its hole is so large that small allocations dribble
+to grow by a megabyte, and when it is freed its hole is so large that small allocations dribble
 into it and leave slivers behind, the heap's worst fragmentation. Real allocators solve this with a
-threshold: requests above it get their own **mmap**, separate from the small-block heap, and are
-handed straight back to the kernel on free. glibc's `malloc` does exactly this, and so will yours.
+threshold. Requests above it get their own `mmap`, separate from the small-block heap, and are
+handed straight back to the kernel on free. glibc's `malloc` does exactly this, and so will
+yours.
 
 ## A mapping of its own
 
-Above `BIG` bytes, `my_malloc` calls `big_malloc`, which maps a fresh region sized to the request
-plus a header, rounded up to a page. The header still records the total size (so `free` knows how
-much to unmap), but a big block needs no footer and no free-list links, because it is never split,
-merged or scanned:
+From `BIG` bytes up, `my_malloc` calls `big_malloc`, which maps a fresh region sized to the request
+plus a header, rounded up to a page. The header still records the total size, so `free` knows how
+much to unmap, but a big block needs no footer and no free-list links, because it is never split,
+merged or scanned. The finished function reads:
 
 ```c
 static void *big_malloc(size_t size) {
@@ -51,15 +52,33 @@ difference from the small heap, whose reserved region is never returned.
 ## Which kind is this pointer?
 
 `free` and `realloc` must tell the two kinds apart, and the address answers it. The small heap lives
-inside the one reserved region; a big block was mapped separately, so it falls outside that range:
+inside the one reserved region, and a big block was mapped separately, so it falls outside that
+range:
 
 ```c
 static int is_big(unsigned char *b) { return !(b >= heap_base && b < heap_cap); }
 ```
 
-The kernel never places a new mapping inside an existing one, so a big block's address is always
-outside `[heap_base, heap_cap)`, and the test is exact. The demo allocates one megabyte and shows the
-small heap did not grow to serve it:
+The kernel never places a new mapping inside an existing one unless you force it with
+`MAP_FIXED`, so a big block's address is always outside `[heap_base, heap_cap)`, and the test is
+exact. The folder's `main.c` allocates one megabyte and checks whether the small heap grew to serve
+it:
+
+```c
+#include <stdio.h>
+#include "alloc.h"
+int main(void) {
+    void *small = my_malloc(64);
+    size_t heap_before = my_heap_bytes();
+    void *big = my_malloc(1 << 20);           /* 1 MiB: straight from mmap */
+    printf("big block allocated: %s\n", big ? "yes" : "no");
+    printf("small heap grew for it: %s\n", my_heap_bytes() == heap_before ? "no" : "yes");
+    my_free(big); my_free(small);
+    return 0;
+}
+```
+
+With the task below finished:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
@@ -68,22 +87,22 @@ small heap grew for it: no
 ```
 
 `my_heap_bytes` counts only the small-block heap, and it is unchanged, because the megabyte came
-from its own mapping. That is the whole point: big and small allocations no longer share, so neither
-fragments the other.
+from its own mapping. Big and small allocations no longer share, so neither fragments the
+other.
 
 ```quiz
 id: why-mmap-big
 question: Why serve a large request from its own mmap instead of the small-block heap?
 options:
-  - text: A big block in the shared heap can force the heap to grow and leaves a large hole that fragments; its own mapping can be returned to the kernel on free.
+  - text: A big block in the shared heap can force the heap to grow and leaves a large hole that fragments, while its own mapping can be returned to the kernel on free.
     correct: true
-    why: Separating big allocations keeps them from fragmenting the small heap and lets their pages be released immediately with munmap.
+    why: Separating big allocations keeps them from fragmenting the small heap, and munmap releases their pages immediately.
   - text: mmap is faster than carving from the heap for every request.
-    why: For small requests the heap is faster; mmap wins specifically for large, returnable allocations.
+    why: For small requests the heap is faster, and mmap wins only for large, returnable allocations.
   - text: The small heap cannot hold blocks larger than a page.
-    why: It could, by growing; the reason to use mmap is fragmentation and returning memory, not a size limit.
+    why: It could, by growing. The reasons to use mmap are fragmentation and returning memory.
   - text: Big blocks do not need to be aligned.
-    why: They are page-aligned by mmap; alignment is not the motivation.
+    why: mmap returns them page-aligned, and alignment is not the motivation.
 explain: A large allocation in the shared heap both grows it and, once freed, leaves a hole that small allocations fragment. Its own mapping sidesteps both and can be unmapped on free, giving pages back.
 ```
 
@@ -91,15 +110,15 @@ explain: A large allocation in the shared heap both grows it and, once freed, le
 id: big-vs-small-test
 question: How does `my_free` decide whether a pointer came from mmap or from the small-block heap?
 options:
-  - text: It checks whether the block's address lies outside the reserved heap region; a mapping made separately always does.
+  - text: It checks whether the block's address lies outside the reserved heap region, which a mapping made separately always does.
     correct: true
-    why: The small heap is one contiguous reserved region, and a separate mmap lands outside it, so the address is a reliable discriminator.
+    why: The small heap is one contiguous reserved region, and a separate mmap lands outside it, so the address tells them apart reliably.
   - text: It reads a flag the caller passes to free.
-    why: "`free` takes only the pointer; the allocator must decide for itself from the address."
+    why: "`free` takes only the pointer, so the allocator must decide for itself from the address."
   - text: It looks the pointer up in a list of big blocks.
-    why: No list is needed; the address alone tells the two apart, since big blocks are outside the heap region.
+    why: No list is needed, because the address alone tells the two apart, since big blocks are outside the heap region.
   - text: Big blocks are always at higher addresses than the heap.
-    why: Their position relative to the heap is not guaranteed; what holds is that they are outside the reserved range.
+    why: Their position relative to the heap is not guaranteed. What holds is that they are outside the reserved range.
 explain: The small-block heap is one reserved region. A big block is a separate mapping the kernel places outside that region, so testing whether the address falls in `[heap_base, heap_cap)` distinguishes them exactly.
 ```
 
@@ -116,13 +135,14 @@ goal: |
     size into the header, and returns the payload.
   - An `is_big(b)` test that is true when `b` is outside `[heap_base, heap_cap)`.
   - In `my_malloc`, send requests of `BIG` bytes or more to `big_malloc`. In `my_free` and
-    `my_realloc`, handle a big block (unmap it on free; copy to a fresh allocation on realloc).
+    `my_realloc`, handle a big block, unmapping it on free and copying it to a fresh allocation
+    on realloc.
 
   A big allocation must not change what `my_heap_bytes` reports.
 hints:
   - "`mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)` returns the mapping or `MAP_FAILED`."
   - "Store `total | INUSE` in the header so `free` knows how many bytes to `munmap`."
-  - "`is_big` is just an address range test; free a big block with one `munmap(b, total)`."
+  - "`is_big` is an address range test, and you free a big block with one `munmap(b, total)`."
 folder: /home/learner/lab/project-allocator/alloc
 setup: |
   @include shared/bigblocks.sh
@@ -159,7 +179,7 @@ checks:
       }
       T
     expect: ok
-  - name: no leaks across big allocation and free
+  - name: the program runs clean under valgrind's memcheck
     run: cy-mem /home/learner/lab/project-allocator/alloc
     expect: ok
 solution: |
@@ -387,25 +407,47 @@ solution: |
 ```
 
 ````mistakes
-A big block is not a heap block, and freeing it the heap way is a disaster. If `my_free` skips the
-`is_big` check, it treats the mmap pointer as a small block and calls `coalesce`, which reads a
-"neighbour" header just outside the mapping:
+A big block is not a heap block, and freeing it the heap way is a disaster. Delete the `is_big`
+branch from `my_free`, lines 155 to 160 of the finished `alloc.c`, and `my_free` treats the mmap
+pointer as a small block and calls `coalesce`:
 
 ```c
 unsigned char *b = from_payload(ptr);
 /* missing: if (is_big(b)) { munmap(...); return; } */
 size_t size = bsize(b);
-coalesce(b);        /* walks off the end of the mapping */
+bset(b, size, 0);
+free_total += size;
+b = coalesce(b);    /* looks for neighbours that do not exist */
 ```
 
-The read lands on an unmapped page, and the sanitizer catches the fault:
+Built with the sanitizers `cy-test` uses, `main.c` gets through its two lines of output and then
+faults in the first `my_free`:
 
 ```console
-==47336==ERROR: AddressSanitizer: SEGV on unknown address 0x7be3...ff8
-SUMMARY: AddressSanitizer: SEGV alloc.c:93 in coalesce
+$ gcc -std=c23 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra alloc.c main.c -o prog
+$ ./prog
+big block allocated: yes
+small heap grew for it: no
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==64945==ERROR: AddressSanitizer: SEGV on unknown address 0xfbff90cdcff8 (pc 0xaaaad91e3c64 bp 0xffffcbc72af0 sp 0xffffcbc72af0 T0)
+==64945==The signal is caused by a READ memory access.
+    #0 0xaaaad91e3c64 in coalesce /home/learner/ubs5/alloc.c:93
+    #1 0xaaaad91e42a0 in my_free /home/learner/ubs5/alloc.c:158
+    #2 0xaaaad91e4868 in main /home/learner/ubs5/main.c:10
+…
+SUMMARY: AddressSanitizer: SEGV /home/learner/ubs5/alloc.c:93 in coalesce
+==64945==ABORTING
 ```
 
+The cut lines are the C library's startup frames and a dump of the Arm registers. Line 93 is the
+backward merge's footer read, `*(size_t *)(b - FTR)`. The mapping sits above the heap region, so
+`b > heap_base` held and `coalesce` looked for the previous block's footer 8 bytes below `b`.
+That is the address in the report, ending in `cff8`, 8 bytes below the page where the mapping
+starts, and nothing is mapped there. Line 158 is the `coalesce` call in `my_free`, which moved up
+six lines with the branch gone.
+
 Every entry point that takes a user pointer, `free` and `realloc`, must ask `is_big` first and take
-the mmap path. A big block has no footer and no neighbours to merge with; the only thing to do with
-it is `munmap`.
+the mmap path. A big block has no footer and no neighbours to merge with, and the only thing to do
+with it is `munmap`.
 ````

@@ -22,15 +22,15 @@ resources:
 ---
 
 The bump allocator could not free a block because it kept no record of where blocks were. The fix
-is the idea the rest of the allocator is built on: put a small **header** in front of every block
+is the idea the rest of the allocator is built on. Put a small *header* in front of every block
 that says how big the block is and whether it is in use. With that, the heap stops being an opaque
 run of bytes and becomes a list you can walk, one block to the next, which is why this layout is
-called an **implicit free list**: the links are not pointers, they are the sizes.
+called an *implicit free list*. The links are not pointers. They are the sizes.
 
 ## A header on every block
 
 Each block starts with a `size_t` header. The block's total size is always a multiple of 16, so
-its low four bits are always zero, and the allocator steals the lowest bit to mean "in use". One
+its low four bits are always zero, and the allocator takes the lowest bit to mean "in use". One
 word carries both facts:
 
 ```text
@@ -42,8 +42,8 @@ block of total size S (a multiple of 16), payload starts 16 bytes in
 ```
 
 The header is reserved as 16 bytes so the payload that follows is 16-aligned, the strictest
-alignment any C type needs. Reading the fields is a mask and a test; writing them sets the size
-with the bit folded in:
+alignment any C type needs here. Reading the fields is a mask and a test, and writing them sets
+the size with the bit folded in. These three helpers are in `alloc.c`:
 
 ```c
 static size_t bsize(unsigned char *b) { return *(size_t *)b & ~(size_t)(ALIGN - 1); }
@@ -60,8 +60,8 @@ real size, which is where this lesson's Mistakes box ends up.
 ## Walking the heap, first fit
 
 Because every header holds a size, the block after `b` starts at `b + bsize(b)`. Walking from
-`heap_base` to `heap_end` visits every block in order, and **first fit** takes the first free one
-big enough:
+`heap_base` to `heap_end` visits every block in order, and *first fit* takes the first free one
+big enough. The finished search reads:
 
 ```c
 static void *small_malloc(size_t need) {
@@ -74,9 +74,26 @@ static void *small_malloc(size_t need) {
 ```
 
 `take` marks the block in use and, if the block is much larger than needed, splits off the
-remainder as a smaller free block so the extra bytes are not wasted. Freeing is now trivial: clear
-the in-use bit, and the block is available again. Here the demo allocates a block, frees it, and
-allocates a smaller one, which first fit drops straight back into the freed block:
+remainder as a smaller free block so the extra bytes are not wasted. Freeing is now trivial.
+Clear the in-use bit, and the block is available again. The folder's `main.c` allocates a block,
+frees it, and allocates a smaller one, which first fit drops straight back into the freed block:
+
+```c
+#include <stdint.h>
+#include <stdio.h>
+#include "alloc.h"
+int main(void) {
+    void *a = my_malloc(100);
+    my_free(a);
+    void *b = my_malloc(80);                 /* first fit lands back in a's block */
+    printf("reused a's block: %s\n", a == b ? "yes" : "no");
+    printf("free bytes waiting: %zu of %zu\n", my_free_bytes(), my_heap_bytes());
+    my_free(b);
+    return 0;
+}
+```
+
+With the task below finished, it reports:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
@@ -84,17 +101,18 @@ reused a's block: yes
 free bytes waiting: 65440 of 65536
 ```
 
-The second line is the other half of the header's payoff: because every block's size is known,
+The second line is the other half of the header's payoff. Because every block's size is known,
 the allocator can total the free blocks and report them, which is what `my_free_bytes` does and
-what the measuring lesson will lean on. One freed 100-byte request left about 65 KiB free (the
-first 64 KiB chunk minus the live block), waiting for the next allocation.
+what the measuring lesson will lean on. The heap grew by one 65536-byte chunk, and 65440 bytes of
+it are free, everything except `b`'s 96-byte block, its 80 bytes of payload plus the 16-byte
+header.
 
 ## What this still gets wrong
 
-Walking every block means a request steps over *allocated* blocks too, so a heap with thousands of
-live blocks makes every allocation slow; the explicit-list lesson fixes that. And two freed blocks
-side by side stay two blocks: nothing merges them, so a later large request may not fit even though
-the free bytes are there. Coalescing is the next lesson.
+Walking every block means a request steps over allocated blocks too, so a heap with thousands of
+live blocks makes every allocation slow, and the explicit-list lesson fixes that. And two freed
+blocks side by side stay two blocks. Nothing merges them, so a later large request may not fit even
+though the free bytes are there. Coalescing is the next lesson.
 
 ```quiz
 id: implicit-link
@@ -102,13 +120,13 @@ question: In an implicit free list, how does the allocator get from one block to
 options:
   - text: It adds the current block's size to its address, because each header stores the block's total size.
     correct: true
-    why: "The links are implicit: `b + bsize(b)` is the next header, so the sizes thread the blocks together."
+    why: The links are implicit. `b + bsize(b)` is the next header, so the sizes thread the blocks together.
   - text: It follows a next pointer stored in each block's header.
-    why: That is an explicit free list, a later lesson; an implicit list has no pointers, only sizes.
+    why: That is an explicit free list, a later lesson, and an implicit list has no pointers, only sizes.
   - text: It scans forward byte by byte looking for the next header.
-    why: No scanning is needed; the size says exactly where the next block begins.
+    why: No scanning is needed, because the size says exactly where the next block begins.
   - text: It keeps an array of every block's address.
-    why: There is no such array; the sizes themselves locate each successive block.
+    why: There is no such array, and the sizes themselves locate each successive block.
 explain: An implicit list stores a size in every header, so the next block is always `b + bsize(b)`. Walking the heap is adding sizes, not following pointers.
 ```
 
@@ -120,11 +138,11 @@ options:
     correct: true
     why: The in-use bit adds 1, the walk steps to an odd address, and reading a `size_t` there is undefined and misaligned.
   - text: It reads 48, because the compiler masks the flag automatically.
-    why: Nothing masks it for you; the raw word is `48 | 1`, which is 49.
+    why: Nothing masks it for you, and the raw word is `48 | 1`, which is 49.
   - text: It reads 0, because the flag clears the size.
-    why: The flag is ORed in, not replacing the size; the value is 49, not 0.
+    why: The flag is ORed in beside the size, so the value is 49, not 0.
   - text: It reads 48 but marks the block free.
-    why: The size is wrong (49), and the walk, not the flag, is what breaks.
+    why: The size is wrong, 49, and the walk, not the flag, is what breaks.
 explain: The size and the in-use bit share a word. Reading it without `& ~(ALIGN - 1)` yields 49, so stepping by it desyncs the walk and the next header read is misaligned, which UBSan reports.
 ```
 
@@ -140,9 +158,9 @@ goal: |
   out the first block with `!inuse(b)` and `bsize(b) >= need` using `take`. If none fits, fall back
   to growing the heap as the current code does.
 hints:
-  - "Step with `b += bsize(b)`; stop at `heap_end`."
-  - "`take(b, need)` marks the block used and splits off any large remainder; just return it."
-  - "Reuse is the whole point: after a `my_free`, the next fitting request should land in that block."
+  - "Step with `b += bsize(b)`, and stop at `heap_end`."
+  - "`take(b, need)` marks the block used and splits off any large remainder, so return what it gives you."
+  - "Reuse is what this lesson adds. After a `my_free`, the next fitting request should land in that block."
 folder: /home/learner/lab/project-allocator/alloc
 setup: |
   @include shared/implicit.sh
@@ -301,20 +319,31 @@ solution: |
 ```
 
 ````mistakes
-The one new bug this lesson invites is forgetting to mask the in-use bit out of a size. Here
-`bsize` returns the raw header word, flag and all:
+The one new bug this lesson invites is forgetting to mask the in-use bit out of a size. Change
+line 24 of the finished `alloc.c` so `bsize` returns the raw header word, flag and all:
 
 ```c
 static size_t bsize(unsigned char *b) { return *(size_t *)b; }   /* wrong: flag left in */
 ```
 
-It compiles cleanly, and even runs for a while, until the walk steps by an odd number and lands
-between two blocks. Reading a `size_t` from that address is undefined, and the UndefinedBehavior
-sanitizer the tests run under catches it exactly:
+It compiles cleanly. Built with the sanitizers `cy-test` uses, `main.c` stops on its second
+`my_malloc`:
 
 ```console
-alloc.c:25:54: runtime error: load of misaligned address 0x7bea...081 for type 'size_t', which requires 8 byte alignment
+$ gcc -std=c23 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra alloc.c main.c -o prog
+$ ./prog
+alloc.c:25:54: runtime error: load of misaligned address 0xfbffaac00081 for type 'size_t', which requires 8 byte alignment
+0xfbffaac00081: note: pointer points here
+ 00 00 00  80 ff 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  00 00 00 00 00
+              ^
 ```
+
+`my_free(a)` read `a`'s size as 129, the true 128 plus the in-use bit, and wrote 129 back as the
+size of the freed block. 129 is odd, so its low bit still says "in use". The next walk took the
+block for a live one, stepped past it by 129 bytes and landed one byte past a 16-byte boundary,
+and the first read there, in `inuse` on line 25, loaded a `size_t` from an odd address. That load is undefined, and UBSan stops the program on it. The
+note shows the bytes around the address, with the caret under the first byte of the load. On
+this Arm machine the address starts `0xfbff`, and the exact value changes from run to run.
 
 The fix is the mask: `*(size_t *)b & ~(size_t)(ALIGN - 1)`. Every place that reads a size from a
 header or footer must clear the low bits first, because the size and the flags live in the same

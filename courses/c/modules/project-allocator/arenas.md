@@ -24,12 +24,13 @@ resources:
 Everything so far assumed one thread. The moment two threads call `my_malloc` at the same time they
 race on the free lists, and the only safe fix with a single heap is one global lock that every
 allocation queues through, which turns a multicore machine back into a single core for allocation.
-Real allocators avoid the queue by splitting the heap into **arenas**: several independent heaps,
+Real allocators avoid the queue by splitting the heap into *arenas*, several independent heaps,
 each with its own lock, so two threads on different arenas never wait on each other.
 
 ## An arena is a whole heap
 
-An arena bundles everything the single-threaded allocator kept in globals, plus a lock:
+An arena bundles everything the single-threaded allocator kept in globals, plus a lock. In
+`alloc.c`:
 
 ```c
 typedef struct {
@@ -50,8 +51,9 @@ one arena's lock and leaves the others free.
 ## One arena per thread
 
 A thread is assigned an arena once, the first time it allocates, and remembers it in a
-**thread-local** variable, a variable with a separate copy per thread. Assignment is round robin,
-guarded by a small lock so two starting threads do not grab the same slot in a race:
+*thread-local* variable, a variable with a separate copy per thread. Assignment is round robin,
+guarded by a small lock so two starting threads do not grab the same slot in a race. The
+finished function reads:
 
 ```c
 static thread_local arena_t *cur;
@@ -66,10 +68,10 @@ static arena_t *current_arena(void) {
 }
 ```
 
-`my_malloc` then locks the thread's own arena, allocates, and unlocks. Freeing is the subtle part:
-a block must go back to the arena it came from, which is not necessarily the freeing thread's arena,
-because one thread can free what another allocated. The owner is found by address, since each arena's
-region is a distinct range:
+`my_malloc` then locks the thread's own arena, allocates, and unlocks. Freeing is the subtle part.
+A block must go back to the arena it came from, which is not necessarily the freeing thread's
+arena, because one thread can free what another allocated. The owner is found by address, since
+each arena's region is a distinct range:
 
 ```c
 static arena_t *owner(unsigned char *b) {
@@ -79,30 +81,52 @@ static arena_t *owner(unsigned char *b) {
 }
 ```
 
-The demo runs four threads, each allocating and freeing, and reports how many arenas they spread
-across:
+The folder's `main.c` runs four threads, each allocating and freeing, and reports how many arenas
+they spread across. The folder's `cflags` file holds `-pthread`, so the graders build it with
+thread support:
+
+```c
+#include <pthread.h>
+#include <stdio.h>
+#include "alloc.h"
+#define T 4
+static void *work(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 100; i++) my_free(my_malloc(64));
+    return NULL;
+}
+int main(void) {
+    pthread_t th[T];
+    for (int i = 0; i < T; i++) pthread_create(&th[i], NULL, work, NULL);
+    for (int i = 0; i < T; i++) pthread_join(th[i], NULL);
+    printf("%d threads ran across %d arenas\n", T, my_arenas_used());
+    return 0;
+}
+```
+
+With the task below finished:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
 4 threads ran across 4 arenas
 ```
 
-Four threads, four arenas, four locks: no two of them queue through the same one. A big mmap block
-belongs to no arena, so `owner` returns null and `free` unmaps it, exactly as before.
+Four threads, four arenas, four locks, so no two of them queue through the same one. A big mmap
+block belongs to no arena, so `owner` returns null and `free` unmaps it, exactly as before.
 
 ```quiz
 id: why-arenas
 question: What problem do per-thread arenas solve that a single global lock does not?
 options:
-  - text: Threads allocating at the same time contend on one lock and serialize; separate arenas with separate locks let independent threads proceed in parallel.
+  - text: Threads allocating at the same time contend on one lock and serialize, while separate arenas with separate locks keep independent threads running in parallel.
     correct: true
-    why: One lock makes allocation a bottleneck under concurrency; per-arena locks remove the contention between threads on different arenas.
+    why: One lock makes allocation a bottleneck under concurrency, and per-arena locks remove the contention between threads on different arenas.
   - text: A global lock cannot make the allocator correct, only arenas can.
-    why: A global lock is correct; it is just slow under contention, which is what arenas fix.
+    why: A global lock is correct. It is slow under contention, which is what arenas fix.
   - text: Arenas remove the need for any locking at all.
-    why: Each arena still has a lock; the gain is that threads rarely want the same one.
-  - text: Arenas let a thread allocate without a system call.
-    why: System calls were already rare; arenas address lock contention, not syscalls.
+    why: Each arena still has a lock, and the gain is that threads rarely want the same one.
+  - text: Arenas mean a thread can allocate without a system call.
+    why: System calls were already rare, and arenas address lock contention, not syscalls.
 explain: A single lock forces every thread's allocation through one queue. Giving each thread its own arena and lock means threads on different arenas never wait on each other, so allocation scales with cores.
 ```
 
@@ -112,13 +136,13 @@ question: "A block was allocated by thread A (on arena 1) and is freed by thread
 options:
   - text: Arena 1, found by testing which arena's address range contains the block.
     correct: true
-    why: A block belongs to the arena whose region it was carved from; its address identifies that arena regardless of which thread frees it.
+    why: A block belongs to the arena whose region it was carved from, and its address identifies that arena regardless of which thread frees it.
   - text: Arena 2, because the freeing thread owns the block now.
-    why: The block's metadata and neighbours live in arena 1; returning it to arena 2 would corrupt both.
-  - text: Either arena; free lists are shared across arenas.
-    why: Each arena has its own free lists; a block must go back to its own, found by address.
-  - text: Neither; the block is unmapped.
-    why: Only big mmap blocks are unmapped; a small block returns to its owning arena.
+    why: The block's metadata and neighbours live in arena 1, and returning it to arena 2 would corrupt both.
+  - text: Either arena, because free lists are shared across arenas.
+    why: Each arena has its own free lists, and a block must go back to its own, found by address.
+  - text: Neither, because the block is unmapped.
+    why: Only big mmap blocks are unmapped, and a small block returns to its owning arena.
 explain: A block's header, footer and neighbours live in the arena it was allocated from. Freeing it elsewhere would corrupt that arena's structure, so `owner` finds the arena by address and the block returns there.
 ```
 
@@ -130,10 +154,10 @@ title: Give each thread its own arena
 goal: |
   In `~/lab/project-allocator/alloc`, the allocator is arena-based and thread-safe, but
   `current_arena` hands every thread `arenas[0]`, so all threads share one arena and one lock.
-  Rewrite `current_arena` to assign each thread a different arena the first time it allocates: under
+  Rewrite `current_arena` to assign each thread a different arena the first time it allocates. Under
   `assign_lock`, set the thread-local `cur` to `&arenas[assign_next++ % NARENAS]`, and return it.
 hints:
-  - "`cur` is `thread_local`, so each thread has its own; set it once, when it is still null."
+  - "`cur` is `thread_local`, so each thread has its own, and you set it once, when it is still null."
   - "Hold `assign_lock` only around `assign_next++` so two threads cannot pick the same slot."
   - "Round robin with `assign_next % NARENAS` spreads threads across the arenas."
 folder: /home/learner/lab/project-allocator/alloc
@@ -447,8 +471,8 @@ solution: |
 ```
 
 ````mistakes
-An arena's lock is not decoration: drop it and the free lists corrupt under concurrency. This
-allocates without holding the arena's lock:
+An arena's lock is not decoration. Drop it and the free lists corrupt under concurrency. This is
+`my_malloc` from the finished `alloc.c`, with the lock and unlock taken out:
 
 ```c
 arena_t *a = current_arena();
@@ -456,15 +480,28 @@ if (!arena_start(a)) return NULL;
 return small_malloc(a, need);   /* no lock: two threads splice the same list at once */
 ```
 
-Two threads splicing the same free list at the same time leave it pointing at a half-updated block,
-and the next insertion dereferences the wreckage. Because the sanitizer runs the test with threads,
-it catches the corruption:
+The task's second check runs eight threads, so two share each of the four arenas, and each thread
+fills its blocks with a byte pattern of its own. The race needs two threads inside the same list
+at the same instant, so the check does not fail every time. It passed 10 runs out of 15, and the
+5 failures stopped in three different places. Two of them:
 
 ```console
-==47447==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000018
-SUMMARY: AddressSanitizer: SEGV alloc.c:64 in bin_insert
+alloc.c:70:22: runtime error: store to misaligned address 0x8484848484848494 for type 'unsigned char *', which requires 8 byte alignment
 ```
 
-Per-thread arenas reduce how often two threads want the same lock; they do not remove the lock. Every
-touch of an arena's free lists, in `my_malloc` and in `my_free`, must hold that arena's lock.
+```console
+alloc.c:43:48: runtime error: load of misaligned address 0x9393939393939393 for type 'size_t', which requires 8 byte alignment
+```
+
+The addresses give the race away. `0x8484848484848494` is almost all `0x84` bytes, and
+`0x9393939393939393` is nothing but `0x93`, the fill patterns of two of the threads. One thread
+took a block off a list while another was still unlinking it, and the block's new owner filled it
+with data. The other thread then read a link out of that payload, got pattern bytes back as a
+pointer, and used it. In the first run line 70, `*lprev(n) = p` in `bin_remove`, stored through
+it, and in the second `bsize` on line 43 read a size through it. A check that fails only some of the time is how a data race looks from the
+outside, and a passing run proves nothing.
+
+Per-thread arenas reduce how often two threads want the same lock, but they do not remove the lock.
+Every touch of an arena's free lists, in `my_malloc` and in `my_free`, must hold that arena's
+lock.
 ````

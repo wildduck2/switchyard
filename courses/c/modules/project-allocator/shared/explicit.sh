@@ -27,7 +27,7 @@ int main(void) {
     for (int i = 0; i < LIVE; i++) live[i] = my_malloc(32);
     void *gap = live[1000];
     my_free(gap);
-    void *reuse = my_malloc(32);             /* found on the free list, not by scanning 5000 blocks */
+    void *reuse = my_malloc(32);             /* found on the free list, not by scanning 3000 blocks */
     printf("%d live blocks; reused the freed one: %s\n", LIVE, reuse == gap ? "yes" : "no");
     for (int i = 0; i < LIVE; i++) if (i != 1000) my_free(live[i]);
     my_free(reuse);
