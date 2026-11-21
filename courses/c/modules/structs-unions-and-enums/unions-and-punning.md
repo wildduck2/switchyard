@@ -21,17 +21,17 @@ resources:
     note: What the compiler is allowed to assume about pointers of different types, and the flag that turns it off.
 ---
 
-A **union** looks like a struct but means the opposite. A struct holds all its members
-at once, each at its own offset; a union holds *one* of its members at a time, all
-sharing the same storage from offset zero. Its size is its largest member's, because
-that is the most it ever needs to hold. Unions do two jobs: they store a value that is
-one of several alternatives (the base of a tagged union, two lessons on), and they let
-you look at one object's bytes as if they were another type, which C calls type
-punning. This lesson covers the second job and the rule that keeps it legal.
+A *union* looks like a struct but works the opposite way. A struct holds all its
+members at once, each at its own offset, while a union holds one of its members at a
+time, all sharing the same storage from offset zero. Its size is its largest member's,
+because that is the most it ever needs to hold. Unions do two jobs. They store a value
+that is one of several alternatives, the basis of a tagged union two lessons on, and
+they let you look at one object's bytes as if they were another type, which is called
+type punning. This lesson covers the second job and the rule that keeps it legal.
 
 ## One storage, many views
 
-Here is a union over the four bytes of a 32-bit value, viewed three ways:
+Here is a union over the four bytes of a 32-bit value, viewed in three ways:
 
 ```c
 #include <stdio.h>
@@ -62,22 +62,21 @@ same storage as int: 0x3f800000
 ```
 
 The union is 4 bytes, the size of its largest member, and all three members start at
-offset 0. Writing `s.f = 1.0f` laid down the IEEE 754 bit pattern for 1.0; reading
+offset 0. Writing `s.f = 1.0f` laid down the IEEE 754 bit pattern for 1.0. Reading
 `s.bytes` then showed those four bytes, and reading `s.i` showed the same bits as an
-integer, `0x3f800000`. The bytes print `00 00 80 3f`, low byte first, because x86-64 is
-**little-endian** (it stores the least significant byte at the lowest address). This
-is type punning: looking at the stored object through a different member than the one
-you wrote. In C, reading a union member other than the one last written is allowed and
-reinterprets the bytes; it is a supported way to inspect representation. (That is a
-real difference from C++, where it is more restricted.)
+integer, `0x3f800000`. The bytes print `00 00 80 3f`, low byte first, because x86-64
+and Arm are both *little-endian*, storing the least significant byte at the lowest
+address. This is type punning, looking at the stored object through a different member
+from the one you wrote. In C, reading a union member other than the one last written is
+allowed and reinterprets the bytes, so it is a supported way to inspect a
+representation. That is a real difference from C++, where it is more restricted.
 
 ## The trap: punning through a cast pointer
 
-The tempting shortcut is to skip the union and just cast a pointer: take the address
-of a `float`, call it an `int *`, and dereference. That is **undefined behaviour**, a
-program the standard gives no meaning, because of the **strict-aliasing** rule: the
-compiler is allowed to assume that a `float` and an `int` never name the same storage,
-and it optimizes on that assumption.
+The tempting shortcut is to skip the union and cast a pointer, by taking the address
+of a `float`, calling it an `int *` and dereferencing it. That is *undefined behaviour*,
+because of the *strict aliasing* rule. The compiler may assume that a `float` and an
+`int` never name the same storage, and it optimizes on that assumption:
 
 ```c
 #include <stdio.h>
@@ -90,9 +89,9 @@ int main(void) {
 }
 ```
 
-GCC at `-O2` turns the assumption into a visible diagnostic. Having decided that `*p`
-(an `int`) cannot alias `f` (a `float`), it concludes `f` is never read and warns that
-its value is used uninitialized:
+GCC at `-O2` turns the assumption into a visible diagnostic. Having decided that `*p`,
+an `int`, cannot alias `f`, a `float`, it concludes that `f`'s value never reaches the
+read, and warns that `f` is used uninitialized:
 
 ```console
 $ gcc -std=c23 -O2 -Wall -Wextra alias.c -o alias
@@ -100,10 +99,13 @@ alias.c: In function 'main':
 alias.c:6:5: warning: 'f' is used uninitialized [-Wuninitialized]
     6 |     printf("0x%08x\n", *p);
       |     ^~~~~~~~~~~~~~~~~~~~~~
+alias.c:4:11: note: 'f' declared here
+    4 |     float f = 1.0f;
+      |           ^
 ```
 
-Clang at `-O2` gives no warning and, on this machine, happens to print the right
-bytes:
+Clang at `-O2` gives no warning and, on this machine, happens to print the expected
+bits:
 
 ```console
 $ clang -std=c23 -O2 -Wall -Wextra alias.c -o alias
@@ -111,16 +113,17 @@ $ ./alias
 0x3f800000
 ```
 
-That Clang prints the expected value is the dangerous part: the code is still
+That Clang prints the expected value is the dangerous part. The code is still
 undefined, and a different optimizer, target or surrounding code can make it compute
 something else or drop the read entirely. Never trust a pun through a cast pointer
-just because it worked once. The two compilers disagreeing on whether to even warn is
-the standard's freedom showing through.
+because it worked once. The two compilers disagree even on whether to warn, which is
+the standard's freedom at work.
 
 ## The safe puns
 
-Two forms are defined and portable. The union above is one: write one member, read
-another. The other is `memcpy`, which copies bytes with no aliasing claim at all:
+Two forms are defined and portable. The union above is one, where you write one member
+and read another. The other is `memcpy`, which copies bytes and makes no aliasing claim
+at all:
 
 ```c
 #include <stdio.h>
@@ -141,28 +144,28 @@ $ ./copy
 0x3f800000
 ```
 
-`memcpy` reads `f` as raw bytes (through `unsigned char`, which is allowed to alias
-anything) and writes them into `bits`, so there is no illegal reinterpretation to
-punish. The optimizer sees through a `memcpy` of a known size and emits the same
-single move a cast would have, so this is as fast as the illegal version and actually
-defined. When you must reinterpret bytes, reach for a union or `memcpy`, never a cast
+`memcpy` reads `f` as raw bytes, as if through `unsigned char`, which may alias
+anything, and writes them into `bits`, so there is no illegal reinterpretation for the
+optimizer to exploit. The optimizer sees through a `memcpy` of a known size and emits
+the same single move a cast would have, so this is as fast as the illegal version and
+defined as well. When you must reinterpret bytes, use a union or `memcpy`, never a cast
 pointer.
 
 ## Check yourself
 
 ```quiz
 id: union-size
-question: "`union u { char c; int i; double d; };` on x86-64. What is `sizeof(union u)`?"
+question: "`union u { char c; int i; double d; };` on 64-bit Linux. What is `sizeof(union u)`?"
 options:
   - text: "8"
     correct: true
     why: "A union is as large as its largest member, and here `double` is 8 bytes."
   - text: "13"
-    why: "A union does not sum its members; they overlap in the same storage."
+    why: "A union does not sum its members, because they overlap in the same storage."
   - text: "4"
     why: "That is `int`'s size, but `double` is larger, so the union must fit the `double`."
   - text: "16"
-    why: "The union is sized to its largest member (8), not rounded to twice that."
+    why: "The union is sized to its largest member, 8, not rounded to twice that."
 explain: "All members of a union share one storage area starting at offset 0, so the union's size is the largest member's size."
 ```
 
@@ -170,15 +173,15 @@ explain: "All members of a union share one storage area starting at offset 0, so
 id: pun-pointer
 question: "`float f = 2.0f; int x = *(int *)&f;` built with `-O2`. What is guaranteed about `x`?"
 options:
-  - text: "Nothing: reading a `float` through an `int *` is undefined behaviour under strict aliasing."
+  - text: "Nothing, because reading a `float` through an `int *` is undefined behaviour under strict aliasing."
     correct: true
     why: "The compiler may assume an `int` and a `float` never alias, so the read has no defined result."
   - text: "`x` holds the bit pattern of `2.0f`, 0x40000000."
-    why: "It may come out that way, but the standard does not guarantee it; relying on it relies on undefined behaviour."
+    why: "It may come out that way, but the standard does not guarantee it, and relying on it means relying on undefined behaviour."
   - text: "`x` is 2, the value converted to an integer."
-    why: "A pointer cast reinterprets bytes, it does not convert the value; and in any case this read is undefined."
+    why: "A pointer cast reinterprets bytes instead of converting the value, and in any case this read is undefined."
   - text: "The program always crashes."
-    why: "Undefined behaviour need not crash; here it often prints a plausible-looking wrong answer instead."
+    why: "Undefined behaviour need not crash, and here it often prints a plausible-looking wrong answer instead."
 explain: "To reinterpret bytes legally, write and read a union member or use `memcpy`. A cast pointer between unrelated types breaks strict aliasing."
 ```
 
@@ -199,7 +202,7 @@ goal: |
 hints:
   - "A `union { float f; unsigned char b[4]; unsigned u; }` views the same 4 bytes three ways."
   - "Write `.f = -2.0f`, then read `b[0]`..`b[3]` and `u`."
-  - "`%02x` prints a byte as two hex digits; `0x%08x` prints the 32-bit value."
+  - "`%02x` prints a byte as two hex digits, and `0x%08x` prints the 32-bit value."
 folder: /home/learner/lab/structs-unions-and-enums/bytes
 setup: |
   mkdir -p /home/learner/lab/structs-unions-and-enums/bytes
@@ -242,9 +245,9 @@ solution: |
 ```
 
 ````mistakes
-The strict-aliasing bug rarely shows up as a crash. It shows up as a value that is
-right at `-O0` and wrong at `-O2`, because the optimizer only uses the aliasing
-assumption when it optimizes. The GCC warning from the lesson is the clue:
+The strict aliasing bug rarely shows up as a crash. It shows up as a value that is
+right at `-O0` and wrong at `-O2`, because the compiler uses the aliasing assumption
+only when it optimizes. The GCC warning from the lesson is the clue:
 
 ```console
 $ gcc -std=c23 -O2 -Wall -Wextra alias.c -o alias
@@ -252,11 +255,14 @@ alias.c: In function 'main':
 alias.c:6:5: warning: 'f' is used uninitialized [-Wuninitialized]
     6 |     printf("0x%08x\n", *p);
       |     ^~~~~~~~~~~~~~~~~~~~~~
+alias.c:4:11: note: 'f' declared here
+    4 |     float f = 1.0f;
+      |           ^
 ```
 
-Reading "'f' is used uninitialized" when you can see `f = 1.0f` right above looks
-absurd, but it is the compiler telling you it has concluded `*p` cannot be `f`, so the
-assignment to `f` is dead. The fix is not to silence the warning; it is to stop
-punning through the cast. Use the union or `memcpy`, and the value is both defined and
-the same at every optimization level.
+Reading "'f' is used uninitialized" when you can see `f = 1.0f` just above looks
+absurd, but it is the compiler telling you it has concluded that `*p` cannot be `f`, so
+the assignment to `f` is dead. The fix is to stop punning through the cast, not to
+silence the warning. Use the union or `memcpy`, and the value is both defined and the
+same at every optimization level.
 ````

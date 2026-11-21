@@ -25,13 +25,13 @@ resources:
     note: A slower walk through the same ground with more small examples.
 ---
 
-Every language you have used has a way to glue a few values into one named thing: a
-record, an object, a tuple. C's version is the **struct**, a fixed group of named
-members laid out one after another in memory. It is the plainest aggregate C has:
-there are no methods, no inheritance and no hidden fields, only the members you write
-and the bytes they occupy. A network packet with a source port, a destination port
-and a length is a struct; so is a file header, a cache entry, or a parsed token. This
-lesson is about defining one and filling it in.
+Every language you have used has a way to group a few values into one named thing,
+such as a record, an object or a tuple. C's version is the *struct*, a fixed group of
+named members laid out one after another in memory. It is the plainest aggregate C
+has. There are no methods, no inheritance and no hidden fields, only the members you
+write and the bytes they occupy. A network packet with a source port, a destination
+port and a length is a struct, and so is a file header, a cache entry or a parsed
+token. This lesson is about defining one and filling it in.
 
 ## Defining a struct and reaching its members
 
@@ -66,16 +66,15 @@ from 49152 to 443, 1200 bytes
 sizeof(struct packet) = 16
 ```
 
-The type's full name is `struct packet`, two words: the keyword `struct` and the
-**tag** `packet` (the name you give the struct). You reach a member with the `.`
-operator, as in `p.source_port`. `sizeof(struct packet)` is 16 here, which is more
-than the 4 + 4 + 8 you might count from the members; the next lesson is entirely
-about where that extra byte count comes from. For now, notice only that a struct is a
-block of storage big enough to hold all its members at once, and that `%zu` is the
-format for the `size_t` that `sizeof` returns.
+The type's full name is `struct packet`, two words, the keyword `struct` and the *tag*
+`packet`, which is the name you give the struct. You reach a member with the `.`
+operator, as in `p.source_port`. `sizeof(struct packet)` is 16, the 4 + 4 + 8 bytes of
+its members. A struct's size is not always the sum of its members, though. Here the
+members happen to line up, and the next lesson shows a struct where the compiler adds
+padding between them. For now, a struct is a block of storage big enough to hold all
+its members at once, and `%zu` is the format for the `size_t` that `sizeof` returns.
 
-A struct is a value, not a reference. Assigning one struct to another copies every
-member:
+A struct is a value. Assigning one struct to another copies every member:
 
 ```c
 #include <stdio.h>
@@ -100,16 +99,16 @@ b = (99, 4)
 ```
 
 Changing `b` left `a` alone, because `struct point b = a` duplicated the bytes. This
-is unlike the object references you may be used to, where two names point at one
-object. A struct passed to a function is copied the same way, so a function that
-takes a `struct point` by value cannot change the caller's copy.
+is unlike the object references you may be used to, where two names refer to one
+object. A struct passed to a function is copied the same way, so a function that takes
+a `struct point` by value cannot change the caller's copy.
 
 ## Designated initializers
 
-Writing three assignments after you declare a variable is noise, and it leaves the
-struct holding indeterminate values for the lines in between. C lets you initialize
-every member at the point of declaration. The clearest form is the **designated
-initializer**, which names each member it sets with `.member = value`:
+Writing three assignments after you declare a variable adds noise, and it leaves the
+struct holding indeterminate values for the lines in between. In C you can initialize
+every member where you declare the variable. The clearest form is the *designated
+initializer*, which names each member it sets with `.member = value`:
 
 ```c
 #include <stdio.h>
@@ -141,20 +140,20 @@ from 49152 to 443, 1200 bytes
 from 0 to 80, 0 bytes
 ```
 
-Three things are worth naming. First, the order is yours: `a` sets `dest_port`
-before `source_port`, and the result is the same, because each value is tagged with
-its member. Second, any member you leave out is set to zero, which is why `b`, with
-only `dest_port`, printed `0` for its source port and length. A bare `{ }` or
-`{ 0 }` therefore zeroes the whole struct. Third, `describe` takes a
-`const struct packet *`, a pointer to a packet it promises not to change, and reaches
-the members through it with the **arrow operator** `->` (`p->source_port` is exactly
-`(*p).source_port`). Passing the address rather than the struct avoids copying 16
-bytes into the call, and the next module leans on that habit heavily.
+Three things matter here. First, the order is yours. `a` sets `dest_port` before
+`source_port`, and the result is the same, because each value is tagged with its
+member. Second, any member you leave out is set to zero, which is why `b`, with only
+`dest_port`, printed `0` for its source port and length, and why a bare `{ }` or
+`{ 0 }` zeroes the whole struct. Third, `describe` takes a `const struct packet *`, a
+pointer to a packet it promises not to change, and reaches the members through it with
+the *arrow operator*, `->`, where `p->source_port` means `(*p).source_port`. Passing
+the address instead of the struct avoids copying 16 bytes into the call, and the next
+module relies on that habit heavily.
 
 ## Compound literals: a struct with no name
 
-Sometimes you want a struct just to pass it once, without declaring a variable for
-it. A **compound literal** builds an unnamed struct value right where you need it,
+Sometimes you want a struct only to pass it once, without declaring a variable for
+it. A *compound literal* builds an unnamed struct value right where you need it,
 written as `(struct packet){ ... }`:
 
 ```c
@@ -183,10 +182,10 @@ from 5000 to 53, 40 bytes
 ```
 
 `(struct packet){ ... }` is a real object with an address, which is why `&` works on
-it, and it is initialized exactly like a named struct, designated fields and all. Its
-storage lasts to the end of the enclosing block, so passing its address into
-`describe` for the length of that one call is safe. A compound literal is the
-readable way to hand a function a one-off struct, or to make a default value inline.
+it, and it is initialized like a named struct, designated fields and all. Its storage
+lasts to the end of the enclosing block, so passing its address into `describe` for
+that one call is safe. A compound literal is the readable way to hand a function a
+one-off struct, or to write a default value inline.
 
 ## Check yourself
 
@@ -196,13 +195,13 @@ question: "`p` is a `struct packet *`. Which expression reads its `length` membe
 options:
   - text: "`p->length`"
     correct: true
-    why: "`->` dereferences the pointer and selects the member; it is `(*p).length`."
+    why: "`->` dereferences the pointer and selects the member, so it means `(*p).length`."
   - text: "`p.length`"
     why: "`.` works on a struct value, not a pointer to one. `p` is a pointer here."
   - text: "`*p.length`"
     why: "This parses as `*(p.length)`, and `p` is not a struct, so it does not compile."
   - text: "`length(p)`"
-    why: "A struct member is not a function; there is no call syntax for it."
+    why: "A struct member is not a function, and there is no call syntax for it."
 explain: "Use `.` on a struct value and `->` on a pointer to one. `p->length` is shorthand for `(*p).length`."
 ```
 
@@ -216,9 +215,9 @@ options:
   - text: "An indeterminate value for each, so it is undefined."
     why: "That is true for `struct packet b;` with no initializer, but naming even one member zero-fills the rest."
   - text: "80 80"
-    why: "`.dest_port = 80` sets only `dest_port`; the others are not copied from it."
+    why: "`.dest_port = 80` sets only `dest_port`, and the others are not copied from it."
   - text: "It does not compile, because two members are missing."
-    why: "A designated initializer may set any subset of members; the rest default to zero."
+    why: "A designated initializer may set any subset of members, and the rest default to zero."
 explain: "Once an aggregate has an initializer, every member you do not mention is zero-initialized. `{ }` zeroes the whole struct."
 ```
 
@@ -229,9 +228,9 @@ id: model-a-record
 title: Model a sensor reading
 goal: |
   In `~/lab/structs-unions-and-enums/reading`, write `main.c` that defines a
-  `struct reading` with an `int sensor_id`, a `double celsius` and a `long
-  timestamp`. Build one reading with a designated initializer for sensor 7, 21.5
-  degrees, timestamp 1700000000, and a second with only `.sensor_id = 9` set. Print
+  `struct reading` with an `int sensor_id`, a `double celsius` and a
+  `long timestamp`. Build one reading with a designated initializer for sensor 7, 21.5
+  degrees and timestamp 1700000000, and a second with only `.sensor_id = 9` set. Print
   exactly:
 
   ```
@@ -241,9 +240,9 @@ goal: |
 
   The check uses `cy-run`, which compiles `main.c` and runs it.
 hints:
-  - "A designated initializer names each member: `{ .sensor_id = 7, .celsius = 21.5, .timestamp = 1700000000 }`."
+  - "A designated initializer names each member, as in `{ .sensor_id = 7, .celsius = 21.5, .timestamp = 1700000000 }`."
   - "Members you leave out are set to zero, so the second reading needs only `.sensor_id`."
-  - "`%g` prints `21.5` and `0` without trailing zeros; `%ld` prints the `long`."
+  - "`%g` prints `21.5` and `0` without trailing zeros, and `%ld` prints the `long`."
 folder: /home/learner/lab/structs-unions-and-enums/reading
 setup: |
   mkdir -p /home/learner/lab/structs-unions-and-enums/reading
@@ -286,9 +285,9 @@ solution: |
 ```
 
 ````mistakes
-Two structs of the same type cannot be compared with `==`. C has no member-by-member
-comparison built in, because padding between members holds unspecified bytes that a
-blind comparison would read.
+Two structs of the same type cannot be compared with `==`. C has no built-in
+comparison of members, partly because padding between members holds unspecified bytes
+that a comparison of raw memory would read:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra cmp.c -o cmp
@@ -308,8 +307,7 @@ cmp.c:6:11: error: invalid operands to binary expression ('struct point' and 'st
 1 error generated.
 ```
 
-To compare two structs, compare the members you care about yourself
-(`a.x == b.x && a.y == b.y`). Comparing the raw bytes with `memcmp` is a trap for the
-same reason the compiler refuses `==`: the padding bytes may differ even when every
-member matches.
+To compare two structs, compare the members you care about yourself, as in
+`a.x == b.x && a.y == b.y`. Comparing the raw bytes with `memcmp` is a trap, because
+the padding bytes may differ even when every member matches.
 ````

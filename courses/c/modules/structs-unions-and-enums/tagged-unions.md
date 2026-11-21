@@ -21,19 +21,19 @@ resources:
     note: Uses tagged unions in its chapters on data structures and parsing.
 ---
 
-A union on its own is unsafe: it holds one of its members, but it does not remember
+A union on its own is unsafe. It holds one of its members, but it does not remember
 which, so reading the wrong one reinterprets bytes that were never meant for that type.
 The fix is to pair the union with a value that records the active member, and wrap both
-in a struct. That pairing is a **tagged union** (also called a discriminated union or a
-sum type): an enum **tag** says which case is live, and a union holds that case's
-payload. It is how C models a value that is one of several shapes, a token from a
-parser, a message in a protocol, a cell in a spreadsheet. This lesson builds one and
+in a struct. That pairing is a *tagged union*, also called a discriminated union or a
+sum type. An enum *tag* says which case is live, and a union holds that case's payload.
+It is how C models a value that is one of several shapes, such as a token from a
+parser, a message in a protocol or a cell in a spreadsheet. This lesson builds one and
 shows the discipline that keeps it safe.
 
 ## A token that is one of several shapes
 
-Here is one token from a config parser. The tag names the shape; the union carries the
-payload for that shape and nothing else:
+Here is one token from a config parser. The tag names the shape, and the union carries
+the payload for that shape and nothing else:
 
 ```c
 #include <stdio.h>
@@ -84,68 +84,68 @@ word timeout
 null
 ```
 
-The struct is 16 bytes: an 8-byte union (large enough for the widest member, the
-`const char *`), a one-byte tag, and padding to align the union. Every value, whatever
+The struct is 16 bytes, an 8-byte union large enough for the widest member, the
+`const char *`, plus a one-byte tag and padding to align the union. Every value, whatever
 its shape, costs the same 16 bytes, because the union reserves room for its largest
-case. `print_token` reads the payload only after the `switch` has established which
-case is live, so it never touches `as_word` on an integer token or `as_int` on a
-boolean one. That is the entire safety rule: the tag decides which member you may read.
+case. `print_token` reads the payload only after the `switch` has established which case
+is live, so it never touches `as_word` on an integer token or `as_int` on a boolean one.
+That is the safety rule, that the tag decides which member you may read.
 
 ## The anonymous union reaches members directly
 
 The union above has no member name of its own, only a type. That makes it an
-**anonymous union**, and its members are promoted into the enclosing struct, so you
-write `t.as_int` rather than `t.payload.as_int`. It is a small convenience that keeps
-tagged-union code readable; give the union a name instead when you want the grouping to
-be explicit. Either way, the tag and the union are two members of one struct, set
-together and read together.
+*anonymous union*, and its members are reached as if they belonged to the enclosing
+struct, so you write `t.as_int` instead of `t.payload.as_int`. It is a small convenience
+that keeps tagged union code readable, and you can give the union a name instead when
+you want the grouping to be explicit. Either way, the tag and the union are two members
+of one struct, set together and read together.
 
 A designated initializer sets the tag and the one live member at once, as the array
-above did: `{ .kind = TOK_INT, .as_int = 1500 }`. Set the tag to match the member you
-fill, every time, and the invariant that `print_token` relies on holds.
+above did with `{ .kind = TOK_INT, .as_int = 1500 }`. Set the tag to match the member
+you fill, every time, and the invariant that `print_token` relies on holds.
 
 ## Reading the wrong case is on you
 
 The compiler lays out the union and trusts you to use the tag. It does not, and cannot,
-check that `t.kind` matches the member you read, because the tag's value is a run-time
-thing. Read `t.as_word` on a token whose `kind` is `TOK_INT` and you treat the integer
-`1500` as a pointer and follow it, which is undefined behaviour and usually a crash.
-Nothing in the type system stops you. The discipline that does is: always branch on the
-tag before touching the union, and set the tag whenever you set a member. Keeping the
-read logic in one function per type, like `print_token`, is how real parsers keep that
-discipline in one place.
+check that `t.kind` matches the member you read, because the tag's value is known only
+at run time. Read `t.as_word` on a token whose `kind` is `TOK_INT`, and you treat the
+integer `1500` as a pointer and follow it, which is undefined behaviour and usually a
+crash. Nothing in the type system stops you. What does is the discipline of always
+branching on the tag before touching the union, and setting the tag whenever you set a
+member. Real parsers keep the reading logic in one function per type, like
+`print_token`, so that the discipline lives in one place.
 
 ## Check yourself
 
 ```quiz
 id: tagged-size
-question: "`struct token` has an `unsigned char kind` and an anonymous union of `long`, `bool` and `const char *`. On x86-64, what is `sizeof(struct token)`?"
+question: "`struct token` has an `unsigned char kind` and an anonymous union of `long`, `bool` and `const char *`. On 64-bit Linux, what is `sizeof(struct token)`?"
 options:
   - text: "16"
     correct: true
-    why: "The union is 8 bytes (its widest member, the pointer); the 1-byte tag plus padding to the union's 8-byte alignment makes 16."
+    why: "The union is 8 bytes, the size of its widest member, the pointer, and the 1-byte tag plus padding to the union's 8-byte alignment makes 16."
   - text: "10"
-    why: "That sums the tag and a pointer without alignment; the union must start on an 8-byte boundary, forcing padding."
+    why: "That sums the tag and a pointer without alignment, but the union must start on an 8-byte boundary, which forces padding."
   - text: "24"
-    why: "The union overlaps its members in 8 bytes; it does not sum `long` + `bool` + pointer."
+    why: "The union overlaps its members in 8 bytes instead of summing `long` + `bool` + pointer."
   - text: "8"
     why: "The tag needs its own byte outside the union, and alignment rounds the total up past 8."
-explain: "A tagged union is one tag plus a union sized to its largest member, with the struct padded to the union's alignment: here 1 + 7 padding + 8 = 16."
+explain: "A tagged union is one tag plus a union sized to its largest member, with the struct padded to the union's alignment, here 1 + 7 padding + 8 = 16."
 ```
 
 ```quiz
 id: tagged-wrong-read
 question: "A token has `kind == TOK_INT` and `as_int == 1500`. Code reads `t.as_word` (a `const char *`) and prints it with `%s`. What happens?"
 options:
-  - text: "Undefined behaviour: the integer 1500 is read as a pointer and dereferenced, usually crashing."
+  - text: "Undefined behaviour, because the integer 1500 is read as a pointer and dereferenced, usually crashing."
     correct: true
-    why: "The union stored a `long`; reading it as a pointer and following it treats 1500 as an address."
+    why: "The union stored a `long`, and reading it as a pointer and following it treats 1500 as an address."
   - text: "It prints `1500` as text."
-    why: "`%s` does not convert the integer; it follows the bytes as a pointer, which here point nowhere valid."
+    why: "`%s` does not convert the integer. It follows the bytes as a pointer, which here point nowhere valid."
   - text: "The compiler rejects it, since the tag is `TOK_INT`."
-    why: "The compiler cannot check the run-time tag against the member you read; nothing stops the mismatch."
+    why: "The compiler cannot check the run-time tag against the member you read, so nothing stops the mismatch."
   - text: "It prints an empty string."
-    why: "There is no defined result; the bytes of 1500 are not a valid string pointer."
+    why: "There is no defined result, because the bytes of 1500 are not a valid string pointer."
 explain: "The tag is the only thing that says which member is live, and the compiler does not enforce it. Always switch on the tag before reading the union."
 ```
 
@@ -162,8 +162,8 @@ goal: |
   `"nil"` for `VAL_NIL`, reading the union only through the tag. The test builds one
   value of each kind and checks the result.
 hints:
-  - "`switch (v.kind)` with a `case` per constant; return the matching string."
-  - "You do not need to read `v.i` or `v.b` to name the kind; the tag is enough."
+  - "`switch (v.kind)` with a `case` per constant, and return the matching string."
+  - "You do not need to read `v.i` or `v.b` to name the kind, because the tag is enough."
   - "Leave off a `default` so the compiler warns if a case is missing."
 folder: /home/learner/lab/structs-unions-and-enums/value
 setup: |
@@ -228,10 +228,10 @@ solution: |
 ```
 
 ````mistakes
-The classic tagged-union bug is a `switch` arm that forgets its `break` and falls into
+The classic tagged union bug is a `switch` arm that forgets its `break` and falls into
 the next case, reading a member the tag never selected. With a tag of `TOK_INT`, this
-code runs the `TOK_WORD` arm too and prints the integer as a string pointer. GCC
-catches the fallthrough under `-Wextra`:
+code runs the `TOK_WORD` arm too and prints the integer as a string pointer. GCC catches
+the fall-through under `-Wextra`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra fall.c -o fall
@@ -244,8 +244,8 @@ fall.c:8:9: note: here
       |         ^~~~
 ```
 
-Clang does not warn under `-Wall -Wextra` alone; its fallthrough check is a separate
-flag, `-Wimplicit-fallthrough`, and it then suggests both fixes:
+Clang does not warn under `-Wall -Wextra` alone. Its fall-through check is a separate
+flag, `-Wimplicit-fallthrough`, and with it Clang suggests both fixes:
 
 ```console
 $ clang -std=c23 -Wall -Wextra -Wimplicit-fallthrough fall.c -o fall
@@ -263,8 +263,8 @@ fall.c:8:9: note: insert 'break;' to avoid fall-through
 1 warning generated.
 ```
 
-The lesson: a missing `break` in a tagged-union `switch` is not just a logic slip, it
-reads the wrong union member. Turn the warning on (it is in GCC's `-Wextra` but needs
-naming for Clang), end every case with `break` or `return`, and when you do mean to
-fall through, mark it with `[[fallthrough]];` so the next reader knows it was deliberate.
+A missing `break` in a tagged union `switch` is more than a logic slip, because it reads
+the wrong union member. Turn the warning on, which GCC's `-Wextra` does and Clang needs
+named, end every case with `break` or `return`, and when you do mean to fall through,
+mark it with `[[fallthrough]];` so that the next reader knows it was deliberate.
 ````
