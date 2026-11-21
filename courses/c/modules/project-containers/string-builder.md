@@ -21,19 +21,19 @@ resources:
     note: How C strings and their terminator work, and the bugs that follow from forgetting it.
 ---
 
-Building a string piece by piece is where a lot of C programs quietly waste time and memory.
+Building a string piece by piece is where a lot of C programs waste time and memory.
 Concatenating with `strcat` in a loop re-scans the whole string on every call to find its end,
-and growing with a fresh `malloc` and copy per piece is worse. A **string builder** fixes both:
-it owns a growing buffer, remembers its own length so it never re-scans, and doubles its
-capacity so appending many pieces costs little. It is the vector's idea applied to text, with
-one extra obligation C imposes: the result must stay a valid **C string**, a run of bytes ended
-by a `'\0'`.
+and growing with a fresh `malloc` and copy per piece is worse. A *string builder* fixes both.
+It owns a growing buffer, remembers its own length so it never re-scans, and doubles its
+capacity so that appending many pieces costs little. It is the vector's idea applied to text,
+with one extra obligation C imposes. The result must stay a valid *C string*, a run of bytes
+ended by a `'\0'`.
 
 ## The terminator is not optional
 
 A C string is only as long as the bytes before its first `'\0'`. Functions like `printf("%s")`
 and `strlen` read forward until they hit that byte, so a buffer that holds `"GET"` without a
-terminator after it is not the string `"GET"`; it is the start of a read that runs off into
+terminator after it is not the string `"GET"`. It is the start of a read that runs off into
 whatever follows in memory. The string builder's core promise is that after every append,
 `s->data[s->len]` is `'\0'`, so `sb_str` can hand the buffer straight to any function that
 expects a C string.
@@ -46,14 +46,14 @@ data -> [ 'G' ][ 'E' ][ 'T' ][ ' ' ][ '\0' ][  ?  ] ...
 cap = 8, so there is room for the NUL at index len and more to come
 ```
 
-The fields mirror the vector's: `data`, `len` (bytes before the NUL), and `cap` (bytes
-allocated). The difference is that `cap` must always leave room for one byte beyond `len`, the
-terminator, which the content length alone never accounts for.
+The fields mirror the vector's, `data`, `len` for the bytes before the NUL, and `cap` for the
+bytes allocated. The difference is that `cap` must always leave room for one byte beyond `len`,
+the terminator, which the content length alone never accounts for.
 
 ## Reserve for content plus one
 
-Every append first makes sure the buffer can hold the new bytes *and* the terminator, then
-copies and re-terminates:
+Every append first makes sure the buffer can hold the new bytes and the terminator, then
+copies and terminates again:
 
 ```c
 /* ensure room for `need` more bytes plus the NUL */
@@ -79,20 +79,39 @@ bool sb_append(sb *s, const char *str) {
 }
 ```
 
-The `+ 1` in `sb_reserve` is the whole lesson. The buffer must fit `len + need` content bytes
-*and* the `'\0'` after them, so the capacity check is against `len + need + 1`. Leave the `+ 1`
-out and the last append writes its terminator one byte past the allocation. The builder doubles
-`cap` until it is large enough, so a long append grows the buffer in one step rather than
-doubling repeatedly, and `sb_str` returns `""` rather than `nullptr` when nothing has been
-appended, so a caller can always print it:
+The `+ 1` in `sb_reserve` is the heart of the lesson. The buffer must fit `len + need` content
+bytes and the `'\0'` after them, so the capacity check is against `len + need + 1`. Leave the
+`+ 1` out, and an append that fills the buffer exactly writes its terminator one byte past the
+allocation. The loop doubles the new capacity until it is large enough and only then calls
+`realloc`, so a long append grows the buffer in one step. And `sb_str` returns `""` instead of
+`nullptr` when nothing has been appended, so a caller can always print it. This lesson's demo
+`main.c` appends five pieces of a request line:
+
+```c
+#include <stdio.h>
+#include "containers.h"
+
+int main(void) {
+    sb s = sb_new();
+    const char *parts[] = { "GET", " ", "/items/42", " ", "HTTP/1.1" };
+    for (int i = 0; i < 5; i++) sb_append(&s, parts[i]);
+    printf("[%s] len=%zu cap=%zu\n", sb_str(&s), sb_len(&s), s.cap);
+    sb_free(&s);
+    return 0;
+}
+```
+
+With your `sb.c` in place, it prints:
 
 ```console
 $ cy-run /home/learner/lab/project-containers/containers
 [GET /items/42 HTTP/1.1] len=22 cap=32
 ```
 
-Five appends built a 22-byte string in a 32-byte buffer, with the terminator sitting at index
-22 the whole time, which is why printing it as `%s` stops exactly where it should.
+Five appends built a 22-byte string in a 32-byte buffer. The first append made 8 bytes, the
+third needed 14 and doubled to 16, and the fifth needed 23 and doubled to 32. After every
+append the terminator sat at index `len`, 22 at the end, which is why printing it as `%s` stops
+exactly where it should.
 
 ```quiz
 id: reserve-plus-one
@@ -100,13 +119,13 @@ question: Why does `sb_reserve` check capacity against `s->len + need + 1` rathe
 options:
   - text: The buffer must hold the content bytes and the terminating `'\0'` after them, so it needs one byte beyond the content.
     correct: true
-    why: The NUL at index `len` is part of what the buffer stores; omitting the `+ 1` lets the terminator write one byte past the allocation.
+    why: The NUL at index `len` is part of what the buffer stores, and without the `+ 1` the terminator can be written one byte past the allocation.
   - text: C requires every allocation to be one byte larger than requested.
-    why: There is no such rule; the extra byte is specifically for the string terminator.
+    why: There is no such rule. The extra byte is for the string terminator.
   - text: The `+ 1` rounds the capacity up to an even number.
-    why: It accounts for the terminator, not for rounding; capacities here come from doubling.
+    why: It accounts for the terminator. Capacities here come from doubling.
   - text: It reserves space for a length prefix stored before the string.
-    why: This builder stores the length in the struct, not in the buffer; the extra byte is the NUL.
+    why: This builder stores the length in the struct, not in the buffer, and the extra byte is the NUL.
 explain: A C string includes its terminator. The builder stores `len` content bytes plus a `'\0'`, so it must reserve `len + need + 1` bytes or the terminator overflows the block.
 ```
 
@@ -133,14 +152,15 @@ id: implement-sb
 title: Implement reserve, append and append_char
 goal: |
   In `~/lab/project-containers/containers`, `sb.c` has `sb_new`, `sb_str`, `sb_len` and
-  `sb_free` written, but `sb_append` and `sb_append_char` are stubs. Write a `sb_reserve`
-  helper and both appends:
+  `sb_free` written, but `sb_append` and `sb_append_char` are stubs. Write an `sb_reserve`
+  helper and both appends.
 
-  - `sb_reserve(s, need)`: make sure there is room for `need` more bytes **plus** the
-    terminator; double the capacity (starting at 8) until it fits, `realloc`, and terminate at
+  - `sb_reserve(s, need)` makes sure there is room for `need` more bytes plus the terminator.
+    It doubles the capacity, starting at 8, until it fits, calls `realloc`, and terminates at
     `len`.
-  - `sb_append`: reserve for `strlen(str)`, copy the bytes, advance `len`, write the `'\0'`.
-  - `sb_append_char`: reserve for one byte, store it, advance `len`, write the `'\0'`.
+  - `sb_append` reserves for `strlen(str)`, copies the bytes, advances `len` and writes the
+    `'\0'`.
+  - `sb_append_char` reserves for one byte, stores it, advances `len` and writes the `'\0'`.
 
   After every append `s->data[s->len]` must be `'\0'`. The hidden tests append many pieces,
   check the length and the terminator, and run under the sanitizers.
@@ -239,19 +259,50 @@ solution: |
 
 ````mistakes
 Reserve for the content but forget the terminator, checking `s->len + need <= s->cap` instead
-of `+ 1`, and the code looks right and even works for a while. Then an append fills the buffer
-exactly, and writing the `'\0'` at `s->len` lands one byte past the block:
+of `s->len + need + 1 <= s->cap`, and the code looks right and even works for a while. Then an
+append fills the buffer exactly, and writing the `'\0'` at `s->len` lands one byte past the
+block. To see it, copy the project with `cp -r ~/lab/project-containers/containers ~/sbbug`,
+drop the `+ 1` from the first line of the copy's `sb_reserve`, and replace the copy's `main.c`
+with this one:
 
-```console
-==24306==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7ba2d0be0018 ...
-WRITE of size 1 at 0x7ba2d0be0018 thread T0
-    #0 0x55b8ee06eb95 in sb_append /home/learner/lab/.../sb.c:6
+```c
+#include <stdio.h>
+#include "containers.h"
 
-0x7ba2d0be0018 is located 0 bytes after 8-byte region [0x7ba2d0be0010,0x7ba2d0be0018)
+int main(void) {
+    sb s = sb_new();
+    sb_append(&s, "GET /ite");     /* 8 bytes: the first growth makes room for 16 */
+    sb_append(&s, "ms/42 HT");     /* 8 more: exactly fills the 16-byte buffer */
+    printf("%s\n", sb_str(&s));
+    sb_free(&s);
+    return 0;
+}
 ```
 
-"WRITE of size 1, 0 bytes after an 8-byte region" is the terminator going off the end of an
-8-byte buffer that was filled with 8 content bytes. The byte the string builder stores is
-never only the content; it is the content *and* the `'\0'`, and the capacity has to be
-reserved for both.
+```console
+$ cd ~/sbbug
+$ gcc -std=c23 -g -fsanitize=address *.c -o sbbug
+$ ./sbbug
+=================================================================
+==30082==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1fa7de0020 at pc 0xaaaad0811b34 bp 0xffffc4ff8230 sp 0xffffc4ff8220
+WRITE of size 1 at 0xfc1fa7de0020 thread T0
+    #0 0xaaaad0811b30 in sb_append /home/learner/sbbug/sb.c:26
+    #1 0xaaaad08112d0 in main /home/learner/sbbug/main.c:7
+…
+0xfc1fa7de0020 is located 0 bytes after 16-byte region [0xfc1fa7de0010,0xfc1fa7de0020)
+allocated by thread T0 here:
+    #0 0xffffa8ef64e0 in realloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:81
+    #1 0xaaaad08118f4 in sb_reserve /home/learner/sbbug/sb.c:13
+    #2 0xaaaad0811a2c in sb_append /home/learner/sbbug/sb.c:23
+    #3 0xaaaad08112bc in main /home/learner/sbbug/main.c:6
+…
+```
+
+The first append still grew to 16, because the loop that picks the new size kept its `+ 1`.
+The second append found `8 + 8 <= 16`, skipped the growth, copied its 8 bytes, and then line 26
+of `sb.c`, `s->data[s->len] = '\0'`, wrote at index 16. "WRITE of size 1, 0 bytes after a
+16-byte region" is that terminator going off the end of a buffer filled with 16 content
+bytes. The run is from an Arm64 machine, and the cut lines are the C library frames, the
+summary and the shadow dump. What the string builder stores is never only the content. It is
+the content and the `'\0'`, and the capacity has to be reserved for both.
 ````

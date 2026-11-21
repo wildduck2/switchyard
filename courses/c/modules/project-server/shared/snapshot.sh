@@ -445,7 +445,7 @@ SRV_EOF
 enum { SLOT_EMPTY = 0, SLOT_LIVE = 1, SLOT_TOMB = 2 };
 
 static size_t fnv1a(const char *s, size_t n) {
-    size_t h = 1469598103934665603u;
+    size_t h = 14695981039346656037u;
     for (size_t i = 0; i < n; i++) {
         h ^= (unsigned char)s[i];
         h *= 1099511628211u;
@@ -1789,7 +1789,7 @@ solve_snapshot() {
 enum { SLOT_EMPTY = 0, SLOT_LIVE = 1, SLOT_TOMB = 2 };
 
 static size_t fnv1a(const char *s, size_t n) {
-    size_t h = 1469598103934665603u;
+    size_t h = 14695981039346656037u;
     for (size_t i = 0; i < n; i++) {
         h ^= (unsigned char)s[i];
         h *= 1099511628211u;

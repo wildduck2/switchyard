@@ -279,7 +279,7 @@ static char map_tomb_marker;
 #define TOMB (&map_tomb_marker)
 
 static size_t fnv1a(const char *s) {
-    size_t h = 1469598103934665603u;   /* 64-bit FNV offset basis */
+    size_t h = 14695981039346656037u;   /* 64-bit FNV offset basis */
     for (; *s; s++) {
         h ^= (unsigned char)*s;
         h *= 1099511628211u;           /* FNV prime */

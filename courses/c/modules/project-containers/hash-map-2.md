@@ -21,20 +21,20 @@ resources:
     note: Why open-addressing tables must grow well before they are full, and how rehashing works.
 ---
 
-The fixed table from last lesson has two problems that this one fixes. It is bounded: once all
-sixteen slots are taken, `map_put` fails. And it cannot forget: there is no way to delete a key
-without breaking lookups for the keys that probed past it. Both fixes are about keeping the
-probe chains that open addressing depends on short and unbroken. The table must **grow** before
-it gets crowded, and deletion must leave a marker rather than a hole.
+The fixed table from last lesson has two problems that this one fixes. It is bounded, so once
+all sixteen slots are taken, `map_put` fails. And it cannot forget, because there is no way to
+delete a key without breaking lookups for the keys that probed past it. Both fixes are about
+keeping the probe chains that open addressing depends on short and unbroken. The table must
+*grow* before it gets crowded, and deletion must leave a marker instead of a hole.
 
 ## Grow before it fills
 
-An open-addressing table slows down as it fills: the fuller it is, the longer the average probe,
-and a table with one free slot can take a walk across the whole array to find it. So the map
-watches its **load factor**, the fraction of slots in use, and grows when it crosses a
-threshold, here three quarters. Growing means allocating a larger table and **rehashing**:
-every live entry is hashed again into the new table, because its slot depends on `cap`, which
-just changed.
+An open-addressing table slows down as it fills. The fuller it is, the longer the average
+probe, and a table with one free slot can take a walk across the whole array to find it. So
+the map watches its *load factor*, the fraction of slots in use, and grows when it crosses a
+threshold, here three quarters. Growing means allocating a larger table and *rehashing*, which
+hashes every live entry again into the new table, because its slot depends on `cap`, which just
+changed. This is `map_resize`:
 
 ```c
 static bool map_resize(map *m, size_t ncap) {
@@ -56,10 +56,39 @@ static bool map_resize(map *m, size_t ncap) {
 }
 ```
 
-Rehashing moves each bucket's `key` pointer into the new table rather than duplicating the
+Rehashing moves each bucket's `key` pointer into the new table instead of duplicating the
 string again, so the one `strdup` from insertion is still the only copy, and `free(old)`
-releases the old array of buckets without touching those keys. Watch the table double as twenty
-entries go in, each growth happening while there is still room to spare:
+releases the old array of buckets without touching those keys. This lesson's demo `main.c`
+puts twenty keys, prints the capacity each time it changes, then deletes one and puts it back:
+
+```c
+#include <stdio.h>
+#include "containers.h"
+
+int main(void) {
+    map m = map_new();
+    char key[16];
+    size_t prev = 0;
+    for (int i = 0; i < 20; i++) {
+        snprintf(key, sizeof key, "item%d", i);
+        map_put(&m, key, i);
+        if (m.cap != prev) {
+            printf("after %2d puts: cap=%zu len=%zu\n", i + 1, m.cap, m.len);
+            prev = m.cap;
+        }
+    }
+    map_del(&m, "item5");
+    long v;
+    printf("item5 present? %s\n", map_get(&m, "item5", &v) ? "yes" : "no");
+    map_put(&m, "item5", 500);   /* reuse the tombstone */
+    map_get(&m, "item5", &v);
+    printf("reinserted item5=%ld len=%zu tombs=%zu\n", v, m.len, m.tombs);
+    map_free(&m);
+    return 0;
+}
+```
+
+With growth and deletion in place, the table doubles while there is still room to spare:
 
 ```console
 $ cy-run /home/learner/lab/project-containers/containers
@@ -70,18 +99,18 @@ item5 present? no
 reinserted item5=500 len=20 tombs=0
 ```
 
-The table starts at 8, grows to 16 as the seventh entry would pass three quarters of 8, and to
-32 at the thirteenth. It is never close to full, so probes stay short. The last two lines are
-the deletion: `item5` goes absent, and reinserting it reuses the tombstone, so the tombstone
-count drops back to zero.
+The table starts at 8, grows to 16 when the seventh entry would pass three quarters of 8, and
+grows to 32 at the thirteenth. It is never close to full, so probes stay short. The last two
+lines are the deletion. `item5` goes absent, and reinserting it reuses the tombstone it left, so
+the tombstone count drops back to zero.
 
 ## Delete with a tombstone
 
-The dangerous way to delete is to set the slot's key back to `nullptr`. That reintroduces an
-empty slot in the middle of a probe chain, and `map_get` stops at the first empty slot it meets,
-so every key that probed *past* the deleted one becomes unreachable. The fix is a **tombstone**:
-a special marker that means "deleted, but keep walking." A lookup treats a tombstone like an
-occupied slot it does not match, and steps over it.
+The dangerous way to delete is to set the slot's key back to `nullptr`. That puts an empty slot
+back in the middle of a probe chain, and `map_get` stops at the first empty slot it meets, so
+every key that probed past the deleted one becomes unreachable. The fix is a *tombstone*, a
+special marker that means "deleted, but keep walking." A lookup treats a tombstone like an
+occupied slot it does not match, and steps over it. This is `map_del`:
 
 ```c
 static char map_tomb_marker;
@@ -107,31 +136,32 @@ bool map_del(map *m, const char *key) {
 }
 ```
 
-The marker is just the address of a `static` byte: a value no real key pointer can equal, so a
-slot's `key` is now one of three things, an empty `nullptr`, a live `strdup`'d string, or
+The marker is the address of a `static` byte, a value no real key pointer can equal, so a
+slot's `key` is now one of three things, an empty `nullptr`, a live `strdup`'d string or
 `TOMB`. A lookup walks straight over a tombstone, so deleting one key leaves the keys that
-probed past it findable, and a later insert can reuse the tombstoned slot.
+probed past it findable, and a later insert can reuse the tombstoned slot. The `for (;;)` loop
+always ends, because the growth rule below keeps at least a quarter of the slots empty.
 
-Tombstones have a cost: they take up probe-chain space without holding a key, so they count
+Tombstones have a cost. They take up probe-chain space without holding a key, so they count
 toward the load factor. If `map_put` grew only on live entries, a table that saw heavy churn,
 many inserts and deletes, would fill with tombstones and never grow, and probes would lengthen
-until lookups crawled. So the growth test counts `len + tombs`, and a rehash (which drops every
-tombstone) is what finally clears them.
+until lookups crawled. So the growth test counts `len + tombs`, and a rehash, which drops every
+tombstone, is what finally clears them.
 
 ```quiz
 id: why-tombstone
 question: Why does `map_del` mark the slot with a tombstone instead of setting its key back to `nullptr`?
 options:
-  - text: An empty slot would stop lookups early, making keys that probed past the deleted one unreachable; a tombstone keeps the probe chain intact.
+  - text: An empty slot would stop lookups early, making keys that probed past the deleted one unreachable, and a tombstone keeps the probe chain intact.
     correct: true
-    why: "`map_get` halts at the first empty slot, so a hole in the middle of a chain hides everything after it; the tombstone says keep walking."
+    why: "`map_get` halts at the first empty slot, so a hole in the middle of a chain hides everything after it, and the tombstone says keep walking."
   - text: Setting the key to `nullptr` would crash, because the slot is still referenced.
-    why: Writing `nullptr` is safe; the problem is semantic, that an empty slot truncates probe chains.
+    why: Writing `nullptr` is safe. The problem is that an empty slot cuts the probe chains short.
   - text: Tombstones make the table use less memory than empty slots.
-    why: A tombstone uses the same slot; the reason is correctness of lookups, not memory.
+    why: A tombstone uses the same slot. The reason is correct lookups, not memory.
   - text: The hash function cannot produce the index of a deleted slot.
-    why: It can; the tombstone exists so lookups keep probing past a deleted entry.
-explain: "Open addressing lookups stop at an empty slot. Deleting by emptying a slot breaks the chain for keys inserted after it; a tombstone marks the slot deleted while keeping the chain walkable."
+    why: It can. The tombstone exists so lookups keep probing past a deleted entry.
+explain: "Open addressing lookups stop at an empty slot. Deleting by emptying a slot breaks the chain for keys inserted after it, and a tombstone marks the slot deleted while keeping the chain walkable."
 ```
 
 ```quiz
@@ -140,13 +170,13 @@ question: Why does the growth check count `len + tombs` rather than just `len`?
 options:
   - text: Tombstones occupy probe-chain slots without holding a key, so a churned table could fill with them and never grow, lengthening every probe.
     correct: true
-    why: Counting only live entries ignores the tombstones clogging the chains; counting both forces a rehash that clears them.
+    why: Counting only live entries ignores the tombstones clogging the chains, and counting both forces a rehash that clears them.
   - text: Because `len` is not updated on insertion.
-    why: "`len` is updated; the issue is that tombstones also consume slots and must count toward the load."
+    why: "`len` is updated. The issue is that tombstones also consume slots and must count toward the load."
   - text: To make the table grow exactly twice as often as necessary.
-    why: It grows when the combined occupancy crosses the threshold, which is the correct trigger, not an arbitrary doubling of frequency.
+    why: It grows when the combined occupancy crosses the threshold, which is the correct trigger.
   - text: Because deleted keys are still returned by `map_get`.
-    why: Deleted keys are not returned; tombstones count toward load because they still take up probing space.
+    why: Deleted keys are not returned. Tombstones count toward load because they still take up probing space.
 explain: "A tombstone fills a slot without being a live entry. If growth ignored them, a heavily churned table would stay 'small' while its chains clogged. Counting `len + tombs` triggers the rehash that drops them."
 ```
 
@@ -156,17 +186,17 @@ explain: "A tombstone fills a slot without being a live entry. If growth ignored
 id: implement-map-growth
 title: Grow, rehash and delete with tombstones
 goal: |
-  In `~/lab/project-containers/containers`, `map.c` does fixed-size probing from last lesson:
+  In `~/lab/project-containers/containers`, `map.c` does fixed-size probing from last lesson.
   `map_put` and `map_get` work, but the table never grows and `map_del` is a stub. Rewrite it so
-  the map grows and deletes:
+  that the map grows and deletes.
 
-  - start empty (`map_new` returns a `nullptr` table of capacity 0);
-  - a `TOMB` marker (the address of a `static char`) for deleted slots;
-  - a `map_resize` that allocates a larger table and rehashes every live entry, freeing the old
-    table;
-  - `map_put` grows when `(len + tombs + 1)` would pass three quarters of `cap` (first size 8),
-    reuses a tombstone when one lies on the probe path, and is tombstone-aware;
-  - `map_del` frees the key, marks the slot `TOMB`, and adjusts `len` and `tombs`;
+  - Start empty, so `map_new` returns a `nullptr` table of capacity 0.
+  - Add a `TOMB` marker, the address of a `static char`, for deleted slots.
+  - Add a `map_resize` that allocates a larger table and rehashes every live entry, freeing the
+    old table.
+  - `map_put` grows when `len + tombs + 1` would pass three quarters of `cap`, with a first size
+    of 8, and reuses a tombstone when one lies on the probe path.
+  - `map_del` frees the key, marks the slot `TOMB`, and adjusts `len` and `tombs`.
   - `map_get` skips tombstones and stops only at an empty slot.
 
   The hidden tests insert far more than the old fixed size, delete and reinsert, and run under
@@ -175,7 +205,7 @@ goal: |
 hints:
   - "A tombstone is `#define TOMB (&map_tomb_marker)` over a `static char map_tomb_marker;` so no real key equals it."
   - "In `map_put`, remember the first tombstone you pass and insert there if the key turns out to be absent, decrementing `tombs`."
-  - "`map_resize` moves each live bucket (`nb[j] = old[i];`) so the key copy is reused, then `free(old)`."
+  - "`map_resize` moves each live bucket with `nb[j] = old[i];` so the key copy is reused, then calls `free(old)`."
 folder: /home/learner/lab/project-containers/containers
 setup: |
   @include shared/map2.sh
@@ -211,11 +241,11 @@ checks:
           map m = map_new();
           map_put(&m, "charlie", 1);
           map_put(&m, "delta", 2);
-          map_put(&m, "hotel", 3);   /* same probe chain */
+          map_put(&m, "romeo", 3);   /* same probe chain */
           CY_ASSERT(map_del(&m, "delta"));
           long v;
           CY_ASSERT(!map_get(&m, "delta", &v));
-          CY_ASSERT(map_get(&m, "hotel", &v));   /* still reachable past the tombstone */
+          CY_ASSERT(map_get(&m, "romeo", &v));   /* still reachable past the tombstone */
           CY_ASSERT_EQ(v, 3);
           CY_ASSERT(!map_del(&m, "delta"));
           map_put(&m, "delta", 20);              /* reuse the tombstone */
@@ -245,7 +275,7 @@ solution: |
   #define TOMB (&map_tomb_marker)
 
   static size_t fnv1a(const char *s) {
-      size_t h = 1469598103934665603u;
+      size_t h = 14695981039346656037u;
       for (; *s; s++) {
           h ^= (unsigned char)*s;
           h *= 1099511628211u;
@@ -356,20 +386,39 @@ solution: |
 
 ````mistakes
 Rehashing allocates a new table and moves the entries into it. Forget to free the old one, and
-every growth leaks a whole table. Because the map is clean in every other way, the
-LeakSanitizer points straight at the resize:
+every growth leaks a whole table. To see it, copy the project with
+`cp -r ~/lab/project-containers/containers ~/leakbug`, delete the `free(old);` line from the
+copy's `map_resize`, and build the copy, demo `main.c` and all, with AddressSanitizer, whose
+leak checker runs at exit. Because the map is clean in every other way, LeakSanitizer points
+straight at the resize:
 
 ```console
-==24470==ERROR: LeakSanitizer: detected memory leaks
+$ cd ~/leakbug
+$ gcc -std=c23 -g -fsanitize=address *.c -o leakbug
+$ ./leakbug
+after  1 puts: cap=8 len=1
+after  7 puts: cap=16 len=7
+after 13 puts: cap=32 len=13
+item5 present? no
+reinserted item5=500 len=20 tombs=0
+=================================================================
+==40347==ERROR: LeakSanitizer: detected memory leaks
 
-Direct leak of 896 byte(s) in 3 object(s) allocated from:
-    #0 ... in calloc
-    #1 ... in map_resize /home/learner/lab/.../map.c:7
-    #2 ... in map_put /home/learner/lab/.../map.c:10
+Direct leak of 384 byte(s) in 2 object(s) allocated from:
+    #0 0xffffae7d7140 in calloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:74
+    #1 0xaaaab4751b7c in map_resize /home/learner/leakbug/map.c:27
+    #2 0xaaaab4751ee0 in map_put /home/learner/leakbug/map.c:46
+    #3 0xaaaab47516b0 in main /home/learner/leakbug/main.c:10
+…
+SUMMARY: AddressSanitizer: 384 byte(s) leaked in 2 allocation(s).
 ```
 
-"3 objects" is three growths, each leaking the table it replaced. The rule to hold onto: a
-rehash frees the old *array of buckets* but not the keys inside it, because those were moved,
-pointer and all, into the new table. One `strdup` per key, one `free` per key, and one `free`
-for each table you stop using.
+The program's own output is fine, and the leak report comes at exit. The run is from an Arm64
+machine, with the C library frames cut. "2 objects" are the two tables that growth replaced,
+the 8-slot one at 128 bytes and the 16-slot one at 256, since each bucket is 16 bytes. The
+first growth replaced no table, because the map starts empty, and `map_free` still frees the
+32-slot table at the end. The rule to hold onto is that a rehash frees the old array of
+buckets but not the keys inside it, because those were moved, pointer and all, into the new
+table. One `strdup` per key, one `free` per key, and one `free` for each table you stop
+using.
 ````
