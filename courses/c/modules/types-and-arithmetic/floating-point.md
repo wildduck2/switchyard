@@ -25,21 +25,22 @@ resources:
     note: The precision and range macros like FLT_DIG and DBL_DIG.
 ---
 
-A temperature, a coordinate, a price: for these you reach for `float` or `double`.
-They look like the real numbers from maths, and most of the time they behave closely
-enough that you forget they are not. Then a total comes out as `0.30000000000000004`,
-an equality test that should pass fails, and a stray division yields `nan`. None of
-that is a bug in your compiler. It is the **IEEE 754** format doing exactly what it is
-specified to do, and this lesson is about seeing the format underneath the decimals.
+For a temperature, a coordinate or a price, you reach for `float` or `double`. They
+look like the real numbers from maths, and most of the time they behave closely enough
+that you forget they are not. Then a total comes out as `0.30000000000000004`, an
+equality test that should pass fails, and a stray division yields `nan`. None of that
+is a bug in your compiler. It is the IEEE 754 format doing what it is specified to do,
+and this lesson is about seeing that format underneath the decimals.
 
 ## Not decimals, binary fractions
 
-C has two main floating types: **`float`**, a 32-bit IEEE 754 binary number (about 7
-decimal digits of precision), and **`double`**, a 64-bit one (about 15 digits). Both
-store a value as a sign, a binary exponent, and a binary fraction (the mantissa). The
-word "binary" is the whole story: just as you cannot write 1/3 exactly in decimal,
-you cannot write 1/10 exactly in binary. So `0.1` is stored as the nearest
-representable value, slightly off, and the error shows when you add:
+C has two main floating types. `float` is a 32-bit IEEE 754 binary number, good for
+about 7 significant decimal digits, and `double` is a 64-bit one, good for about 16.
+Both store a value as a sign, a binary exponent and a binary fraction, the mantissa.
+The fraction being binary explains everything that follows. You cannot write 1/3
+exactly in decimal, and in the same way you cannot write 1/10 exactly in binary. So
+`0.1` is stored as the nearest representable value, slightly off, and the error shows
+when you add:
 
 ```c
 #include <stdio.h>
@@ -61,19 +62,20 @@ $ ./round
 equal? 0
 ```
 
-Printed to 17 significant digits (`%.17g`, enough to show every bit of a `double`),
-`0.1 + 0.2` and `0.3` are different numbers. Each was rounded to the nearest `double`
-when written, and the two roundings do not land on the same value. This is why `==`
-between computed floating values is almost always wrong: it asks whether two
+Printed to 17 significant digits with `%.17g`, which is enough to show every bit of a
+`double`, `0.1 + 0.2` and `0.3` are different numbers. Each was rounded to the nearest
+`double`, and the two roundings do not land on the same value. This is why `==`
+between computed floating values is almost always wrong. It asks whether two
 approximations are bit-identical, which they rarely are. Compare with a tolerance
-instead: test whether `fabs(x - y)` is smaller than some small epsilon you choose for
+instead, by testing whether `fabs(x - y)` is smaller than an epsilon you choose for
 the problem.
 
 ## How much precision, exactly
 
-The header **`<float.h>`** names the limits of the floating types the way
-`<limits.h>` names the integer ones. `FLT_DIG` and `DBL_DIG` give the number of
-decimal digits each type carries reliably, and the size tells you the format:
+The header `<float.h>` names the limits of the floating types, the way `<limits.h>`
+names the integer ones. `FLT_DIG` and `DBL_DIG` give the number of decimal digits that
+always survive a round trip through each type, 6 and 15. That is a little below the 7
+and 16 digits each type usually holds. The sizes tell you the formats:
 
 ```c
 #include <stdio.h>
@@ -103,18 +105,19 @@ double is 8 bytes, ~15 decimal digits
 0.1 as float  = 0.10000000149011612
 ```
 
-Two lessons here. First, `16777217` (which is 2^24 + 1) cannot be stored in a `float`:
-its mantissa is only 24 bits, so the value rounds down to 16777216. Past 2^24, a
-`float` cannot even represent every integer, which is why money and large counts do
-not belong in one. Second, `0.1` as a `float` is further from a true tenth than `0.1`
-as a `double`, because a `float` has fewer mantissa bits to spend. Prefer `double`
-unless you have a specific reason (memory, a hardware format) to accept `float`.
+The output makes two points. First, `16777217`, which is 2^24 + 1, cannot be stored in
+a `float`. Its mantissa has only 24 bits, so the value rounds down to 16777216. Past
+2^24, a `float` cannot even represent every integer, which is why money and large
+counts do not belong in one. Second, `0.1` as a `float` is further from a true tenth
+than `0.1` as a `double`, because a `float` has fewer mantissa bits to spend. Prefer
+`double` unless you have a specific reason, such as memory or a hardware format, to
+accept `float`.
 
 ## Infinity and NaN
 
 IEEE 754 reserves two kinds of special value, and C produces them without complaint.
-Overflowing the range gives **infinity**; an operation with no meaningful answer, such
-as `0.0 / 0.0`, gives **NaN** ("not a number"):
+Going past the largest value gives *infinity*. An operation with no meaningful answer,
+such as `0.0 / 0.0`, gives *NaN*, short for "not a number":
 
 ```c
 #include <stdio.h>
@@ -142,12 +145,15 @@ nan == nan ? 0
 nan != nan ? 1
 ```
 
-Dividing by zero does not crash a floating computation the way integer division does;
-it yields infinity or NaN. The defining property of NaN is in the last two lines: a
-NaN compares *unequal* to everything, itself included. That gives the one portable
-test for it without a library call: `x != x` is true only when `x` is a NaN. It also
-means a NaN silently poisons a chain of comparisons, so a `<` test that you expected
-to sort values can quietly do nothing when one is NaN.
+Floating division by zero does not crash. It yields infinity or NaN. Integer division
+by zero is different. It is undefined behaviour, and on x86-64 it kills the program
+with a signal. The `-nan` line shows the sign bit of the NaN, which the x86-64
+processor sets for this division. On an Arm machine the line says `nan`. The sign of a
+NaN carries no meaning. The defining property of NaN is in the last two lines. A NaN
+compares unequal to everything, itself included. That gives a portable test for it
+without a library call, because `x != x` is true only when `x` is a NaN. It also means
+a NaN spoils a chain of comparisons without any error, so a `<` test that you expected
+to sort values can do nothing useful when one of them is NaN.
 
 ## Check yourself
 
@@ -159,11 +165,11 @@ options:
     correct: true
     why: None of the three is exact in binary, and the roundings do not coincide.
   - text: "The compiler computes the sum at lower precision than the literal."
-    why: Both are `double`; the mismatch is rounding of binary fractions, not a precision difference.
+    why: Both are `double`. The mismatch comes from rounding binary fractions, not from a difference in precision.
   - text: "`==` always returns false for floating types."
-    why: "`==` can be true for exactly representable values like `0.5 == 0.25 + 0.25`; it is the inexact values that fail."
+    why: "`==` can be true for exactly representable values, as in `0.5 == 0.25 + 0.25`. It is the inexact values that fail."
   - text: "It is undefined behaviour."
-    why: It is fully defined; the result is simply false because the values differ.
+    why: It is fully defined. The result is false because the values differ.
 explain: "Binary floating-point cannot store 0.1, 0.2 or 0.3 exactly. Compare with a tolerance, not `==`."
 ```
 
@@ -175,11 +181,11 @@ options:
     correct: true
     why: "`0.0/0.0` is a NaN, which compares unequal to everything, so `x == x` is false and `x != x` is true."
   - text: "1 0"
-    why: A NaN is not equal to itself; the comparisons are the reverse of an ordinary number's.
+    why: A NaN is not equal to itself, so the results are the reverse of an ordinary number's.
   - text: "1 1"
-    why: Exactly one of `==` and `!=` is true; they cannot both hold.
+    why: Exactly one of `==` and `!=` is true. They cannot both hold.
   - text: "The program crashes on divide by zero."
-    why: Floating division by zero yields NaN or infinity, not a crash; integer division by zero would be the crash.
+    why: Floating division by zero yields NaN or infinity, not a crash. Integer division by zero is the one that can crash.
 explain: "A NaN equals nothing, so `x != x` is the portable NaN test."
 ```
 
@@ -189,13 +195,13 @@ question: Why can a `float` not store the integer 16777217 exactly?
 options:
   - text: Its 24-bit mantissa cannot represent every integer past 2^24, so the value rounds.
     correct: true
-    why: A `float` has 24 bits of significand; beyond 2^24 the representable integers are spaced more than 1 apart.
+    why: A `float` has 24 bits of significand, and beyond 2^24 the representable integers are more than 1 apart.
   - text: "16777217 is larger than `FLT_MAX`."
-    why: "`FLT_MAX` is about 3.4e38; the problem is precision, not range."
+    why: "`FLT_MAX` is about 3.4e38. The problem is precision, not range."
   - text: A `float` cannot hold integers at all.
-    why: It holds integers exactly up to 2^24; the gap opens only beyond that.
+    why: It holds integers exactly up to 2^24, and the gaps open only beyond that.
   - text: The literal needed an `f` suffix to be a `float`.
-    why: It has the suffix; the rounding is inherent to the 24-bit mantissa.
+    why: It has the suffix. The rounding comes from the 24-bit mantissa.
 explain: "Precision, not range: past 2^24 a `float`'s representable integers are more than 1 apart."
 ```
 
@@ -252,8 +258,9 @@ solution: |
 ```
 
 ````mistakes
-Comparing floating values with `==` is common enough that the compiler has a dedicated
-warning, off by default, that you can switch on:
+Comparing floating values with `==` is common enough that the compiler has a warning
+for it. It is off by default, even under `-Wall -Wextra`, and you switch it on with
+`-Wfloat-equal`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wfloat-equal eq.c -o eq
@@ -264,7 +271,7 @@ eq.c:4:26: warning: comparing floating-point with '==' or '!=' is unsafe [-Wfloa
 ```
 
 The deeper mistake is using a `float` or `double` for money. A price of `0.10` cannot
-be stored exactly, cents accumulate rounding error, and totals drift by a penny. Keep
-money in an integer number of the smallest unit (cents, or a fixed-point scaled
-integer) and only convert to floating-point for display.
+be stored exactly, so every sum carries a little rounding error, and totals drift by a
+cent. Keep money in an integer count of the smallest unit, such as cents, or in a
+scaled fixed-point integer, and convert to floating point only for display.
 ````

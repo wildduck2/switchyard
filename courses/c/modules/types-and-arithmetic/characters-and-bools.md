@@ -1,7 +1,7 @@
 ---
 id: characters-and-bools
 title: Characters and booleans
-summary: Use char as the small integer it really is, know that a character constant has type int and that char's signedness is platform-defined, and use C23's bool, true and false as keywords.
+summary: Use char as the small integer it is, know that a character constant has type int and that char's signedness depends on the platform, and use C23's bool, true and false as keywords.
 minutes: 16
 objectives:
   - Treat char as a one-byte integer, and know that plain char's signedness is implementation-defined
@@ -25,19 +25,19 @@ resources:
     note: How to pin plain char's signedness instead of relying on the platform default.
 ---
 
-C has no separate character type the way higher-level languages do. A **`char`** is
-an integer, one byte wide, and the letter `'A'` is just the number 65 wearing a
-costume. That design is why C text handling is fast and why it is full of small traps:
-the signedness of `char` is not even fixed across platforms, and a character constant
-is not the type you would guess. This lesson makes a `char` an integer in your mind,
-and then adds C23's proper boolean.
+C has no separate character type the way higher-level languages do. A `char` is an
+integer one byte wide, and the letter `'A'` is the number 65. That design makes C's
+text handling fast, and it also sets small traps. The signedness of `char` is not even
+fixed across platforms, and a character constant does not have the type you would
+guess. This lesson treats a `char` as the integer it is, then adds C23's real boolean
+type.
 
 ## A char is a one-byte integer
 
-Store a letter in a `char` and you can do arithmetic on it, because it holds that
-letter's code. The character constant `'A'` is its code, 65 in ASCII. One surprise up
-front: in C, a character constant has type `int`, not `char`, so it is four bytes as a
-value even though a `char` variable is one:
+Store a letter in a `char` and you can do arithmetic on it, because it holds the
+letter's code. The character constant `'A'` is its code, 65 in ASCII. One surprise
+comes first. In C a character constant has type `int`, not `char`, so as a value it is
+four bytes, even though a `char` variable is one:
 
 ```c
 #include <stdio.h>
@@ -69,29 +69,33 @@ unsigned char u = 200 prints as 200
 tab is 9, NUL is 0
 ```
 
-Three things to read off that output. `'A'` really is 65. `sizeof('A')` is 4 because
-the constant is an `int`, while `sizeof(char)` is 1. And the line that matters most:
-`char c = 200` printed `-56`. On this platform, plain `char` is *signed*, so its range
-is -128 to 127 and 200 does not fit; the value wrapped to -56. The `unsigned char`
-held 200 fine.
+Read three things off that output. `'A'` is 65. `sizeof('A')` is 4 because the
+constant is an `int`, while `sizeof(char)` is 1. And `char c = 200` printed `-56`. On
+x86-64 Linux, where this output was captured, plain `char` is signed, so its range is
+-128 to 127 and 200 does not fit. The conversion gave -56, which is 200 minus 256. The
+`unsigned char` held 200 without trouble. If your sandbox runs on an Arm machine, such
+as a Mac with Apple silicon, that line prints `200` instead, for the reason in the next
+paragraph.
 
-Plain `char`'s signedness is **implementation-defined**: signed on x86-64 Linux,
-unsigned on some ARM systems. So `char` comes in three distinct types, not two:
-`char`, `signed char` and `unsigned char`, and plain `char` is its own type separate
-from the other two even though it behaves like one of them. The rule that follows:
-when you do arithmetic on bytes, or hold a value that might exceed 127, say which you
-mean with `unsigned char` or `signed char`, and leave plain `char` for text.
+Plain `char`'s signedness is *implementation-defined*. It is signed on x86-64 Linux and
+unsigned on Arm Linux, so the same program prints `-56` on one machine and `200` on the
+other. That is why C has three distinct character types, `char`, `signed char` and
+`unsigned char`. Plain `char` is a type of its own, separate from the other two, even
+though it behaves like one of them. So when you do arithmetic on bytes, or hold a value
+that might exceed 127, say which you mean with `unsigned char` or `signed char`, and
+keep plain `char` for text.
 
-The escape sequences in the last line are how you write characters you cannot type:
-`'\t'` is a tab (code 9), `'\0'` is the NUL character (code 0) that will mark the end
-of a C string in a later module. Each is a single `char`, not two.
+The escape sequences in the last line are how you write characters you cannot type.
+`'\t'` is a tab, code 9, and `'\0'` is the NUL character, code 0, which marks the end
+of a C string in a later module. Each is a single `char`, even though it takes two
+characters to write.
 
 ## C23's real boolean
 
-Before C23 you reached for `<stdbool.h>` to get `bool`, `true` and `false`, which were
-macros over the clumsier `_Bool`. C23 makes **`bool`**, **`true`** and **`false`**
-keywords of the language, so they just work, no header needed. A `bool` holds only 0
-or 1, and converting any nonzero value to it gives 1:
+Before C23 you included `<stdbool.h>` to get `bool`, `true` and `false`, which were
+macros over the older name `_Bool`. C23 makes `bool`, `true` and `false` keywords of
+the language, so they work with no header. A `bool` holds only 0 or 1, and converting
+any nonzero value to it gives 1:
 
 ```c
 #include <stdio.h>
@@ -119,10 +123,10 @@ bool from 42 = 1
 bool from 0  = 0
 ```
 
-A `bool` is one byte and normalizes on assignment: `42` becomes `1`, not `42`, which
-is what makes `bool` safer than an `int` flag. Printing one needs `%d`, since a `bool`
-promotes to `int` when passed to `printf`. Use `bool` for a true/false flag and the
-reader knows at a glance it is never meant to hold 2.
+A `bool` is one byte, and assigning to it normalizes the value, so `42` becomes `1`.
+That makes a `bool` safer than an `int` flag. Printing one takes `%d`, since a `bool`
+is promoted to `int` when it is passed to `printf`. Use `bool` for a true or false
+flag, and a reader knows at a glance that it is never meant to hold 2.
 
 ## Check yourself
 
@@ -138,7 +142,7 @@ options:
   - text: "`unsigned char`"
     why: Its value is 65, but its type is `int`, not any `char` type.
   - text: "It depends on the platform."
-    why: The type is always `int`; only plain `char`'s signedness is platform-dependent.
+    why: The type is always `int`. Only plain `char`'s signedness depends on the platform.
 explain: "`sizeof('A')` is 4 because `'A'` is an `int`. A `char` variable is still one byte."
 ```
 
@@ -148,13 +152,13 @@ question: "On x86-64 Linux, `char c = 200; printf(\"%d\\n\", c);`. What prints?"
 options:
   - text: "-56"
     correct: true
-    why: Plain `char` is signed here, range -128..127, so 200 wraps to 200 - 256 = -56.
+    why: Plain `char` is signed on x86-64, with range -128..127, so 200 becomes 200 minus 256, which is -56.
   - text: "200"
-    why: That would need `unsigned char`; plain `char` is signed on this platform and cannot hold 200.
+    why: That needs `unsigned char`, or an Arm machine, where plain `char` is unsigned. On x86-64 plain `char` is signed and cannot hold 200.
   - text: "It is undefined behaviour."
     why: Converting an out-of-range value to a signed type is implementation-defined, not undefined, and here it gives -56.
   - text: "127"
-    why: It does not saturate at the maximum; the conversion yields -56.
+    why: It does not stop at the maximum. The conversion gives -56.
 explain: "Plain `char` is signed on x86-64 Linux. Use `unsigned char` to hold 128 through 255."
 ```
 
@@ -166,12 +170,12 @@ options:
     correct: true
     why: Converting any nonzero value to `bool` yields 1.
   - text: "42"
-    why: A `bool` does not store 42; it normalizes nonzero to 1.
+    why: A `bool` does not store 42. It normalizes any nonzero value to 1.
   - text: "It does not compile without `<stdbool.h>`."
-    why: In C23, `bool`, `true` and `false` are keywords; no header is needed.
+    why: In C23, `bool`, `true` and `false` are keywords, so no header is needed.
   - text: "0"
-    why: Only 0 converts to 0 (false); 42 is nonzero, so it becomes 1 (true).
-explain: "Any nonzero value becomes `true` (1); that normalization is what makes `bool` a clean flag."
+    why: Only 0 converts to 0, which is false. 42 is nonzero, so it becomes 1, which is true.
+explain: "Any nonzero value becomes `true`, which is 1, and that normalization makes `bool` a clean flag."
 ```
 
 ## Build it yourself
@@ -228,9 +232,11 @@ solution: |
 ```
 
 ````mistakes
-Because plain `char`'s signedness varies, code that stuffs a value above 127 into one
-is quietly wrong on half of all platforms. With `-Wconversion`, GCC flags the
-constant that will not fit:
+Because plain `char`'s signedness varies, code that stores a value above 127 in one is
+wrong on every platform where `char` is signed, and nothing fails at run time. With
+`-Wconversion`, GCC flags the constant that will not fit. This is the output on
+x86-64. On Arm, where 200 fits in a plain `char`, neither compiler warns, which is one
+more reason to say what you mean:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wconversion cc.c -o cc
@@ -241,15 +247,16 @@ cc.c:3:18: warning: conversion from 'int' to 'char' changes value from '200' to 
 ```
 
 Clang reports the same mistake under a different flag name, `-Wconstant-conversion`,
-and shows the value it will become:
+and also shows the value it will become:
 
 ```console
 $ clang -std=c23 -Wall -Wextra -Wconversion cc.c -o cc
 cc.c:3:18: warning: implicit conversion from 'int' to 'char' changes value from 200 to -56 [-Wconstant-conversion]
     3 |     char level = 200;
       |          ~~~~~   ^~~
+1 warning generated.
 ```
 
-The fix is to pick the type that matches the data: `unsigned char` for a raw byte that
-ranges 0 to 255, plain `char` only for text.
+The fix is to pick the type that matches the data, `unsigned char` for a raw byte that
+ranges from 0 to 255, and plain `char` only for text.
 ````
