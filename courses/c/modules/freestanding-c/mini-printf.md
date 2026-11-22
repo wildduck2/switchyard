@@ -328,7 +328,7 @@ setup: |
   #include "../fmt.h"
   #include "../sys.h"
 
-  [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+  [[noreturn]] void _start(void) {
       mini_printf("hello, %s: %d items, 0x%x, %c, 100%%\n", "world", -42, 255, 'z');
       mini_printf("%u\n", 4294967295u);
       sys_exit(0);

@@ -165,7 +165,7 @@ A program that uses it, built with the compilers you already know:
 #include "../mini_malloc.h"
 #include "../sys.h"
 
-[[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+[[noreturn]] void _start(void) {
     char *a = mini_malloc(100);
     char *b = mini_malloc(100);
     for (int i = 0; i < 99; i++)
@@ -283,7 +283,7 @@ setup: |
   #include "../mini_malloc.h"
   #include "../sys.h"
 
-  [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+  [[noreturn]] void _start(void) {
       char *a = mini_malloc(100);
       char *b = mini_malloc(100);
       for (int i = 0; i < 99; i++)
@@ -443,7 +443,7 @@ a flag combination the kernel rejects, here `MAP_ANONYMOUS` without `MAP_PRIVATE
 #include <sys/mman.h>
 #include "sys.h"
 
-[[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+[[noreturn]] void _start(void) {
     char *p = (char *)sys_mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_ANONYMOUS, -1, 0);
     p[0] = 'x';
     sys_exit(0);
