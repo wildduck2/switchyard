@@ -23,15 +23,15 @@ resources:
 
 Up to now the kernel has run one straight line of instructions. A real kernel is mostly code that
 runs because something *happened*: a program divided by nothing, a timer fired, a user program
-asked for a service. The CPU's answer to all of these is the same mechanism, the **trap**, and the
+asked for a service. The CPU's answer to all of these is the same mechanism, the *trap*, and the
 kernel is largely the code that answers it. This lesson builds the answer for faults; the timer
 lesson reuses it for interrupts, and the system-call lesson for requests from user programs.
 
 ## What a trap does
 
 A trap is the CPU abandoning the current instruction stream and starting another. There are two
-kinds. An **exception** is caused by the instruction that is running: an illegal instruction, a load
-from an address that cannot be read, an `ecall`. An **interrupt** comes from outside the instruction
+kinds. An *exception* is caused by the instruction that is running: an illegal instruction, a load
+from an address that cannot be read, an `ecall`. An *interrupt* comes from outside the instruction
 stream: a timer, a device. In both, the hardware does the same few things, all of them to CSRs
 (control and status registers):
 
@@ -48,7 +48,7 @@ stream: a timer, a device. In both, the hardware does the same few things, all o
 
 Nothing else. The CPU does not save a single general-purpose register: not `ra`, not `a0`, not even
 `sp`. If the handler uses a register, the program that was interrupted finds it changed. That is the
-job of the **trap entry stub**: save everything on the way in, restore everything on the way out,
+job of the *trap entry stub*: save everything on the way in, restore everything on the way out,
 and finish with `sret`, which sets `pc = sepc` and restores the previous mode and interrupt state.
 
 The `scause` values you will meet:
@@ -63,7 +63,7 @@ The `scause` values you will meet:
 
 ## The trap frame
 
-The saved registers form a struct in memory, the **trap frame**. Its layout is a contract between
+The saved registers form a struct in memory, the *trap frame*. Its layout is a contract between
 the assembly that fills it and the C that reads it, so `kernel.h` fixes the order:
 
 ```c
@@ -130,13 +130,13 @@ trap_entry:
 
 The trick is `sscratch`, a CSR the kernel can use as scratch space. `csrw sscratch, sp` frees `sp`
 to be adjusted. And `sepc` and `sstatus` go through the frame too, which looks fussy but is the
-reason a handler can **change** where the program resumes: it edits `f->sepc`, and the stub writes
+reason a handler can *change* where the program resumes: it edits `f->sepc`, and the stub writes
 that back before `sret`.
 
 ## The handler in C
 
 `stvec` holds the address of the stub. Its low two bits select the mode; the address is 4-byte
-aligned, so writing the plain address selects **direct** mode: every trap goes to that one address.
+aligned, so writing the plain address selects *direct* mode: every trap goes to that one address.
 `w_csr(stvec, trap_entry)` is one `csrw stvec, ...`; the macro is in `kernel.h`.
 
 The handler gets a pointer to the frame and reads the other CSRs it needs:
@@ -195,7 +195,7 @@ options:
     correct: true
     why: "The top bit of `scause` is set for interrupts. The low bits, 5, name the supervisor timer."
   - text: "`0x2`"
-    why: "A clear top bit means exception; 2 is an illegal instruction."
+    why: "A clear top bit means exception. 2 is an illegal instruction."
   - text: "`0xd`"
     why: "A load page fault, an exception."
   - text: "`0x8`"
@@ -213,9 +213,9 @@ options:
   - text: "One trap line, then the kernel continues."
     why: "It would continue only if `sepc` pointed past the instruction."
   - text: "The CPU skips the instruction for you on `sret`."
-    why: "`sret` goes to exactly `sepc`; skipping is the handler's job."
+    why: "`sret` goes to exactly `sepc`, and skipping is the handler's job."
   - text: "A double fault that powers the machine off."
-    why: "RISC-V has no double-fault machinery here; it just traps again."
+    why: "RISC-V has no double-fault machinery here. It just traps again."
 explain: "A trap on an instruction that cannot succeed has to be resolved or stepped over, or it repeats forever."
 ```
 
@@ -225,7 +225,7 @@ question: "Write the C statement, using the course's `w_csr` macro, that makes `
 accept: ["w_csr(stvec, trap_entry);", "w_csr(stvec, trap_entry)"]
 pattern: '^w_csr\(\s*stvec\s*,\s*(\(uint64_t\)\s*)?trap_entry\s*\);?$'
 placeholder: "w_csr(...)"
-explain: "`stvec` is the supervisor trap-vector base address; the macro expands to `csrw stvec, ...`."
+explain: "`stvec` is the supervisor trap-vector base address, and the macro expands to `csrw stvec, ...`."
 ```
 
 ## Your turn
@@ -245,7 +245,7 @@ goal: |
 
   `kmain` runs an illegal instruction in the middle and prints `survived the trap` afterwards.
 hints:
-  - "`r_csr(scause)` and `r_csr(stval)` read the CSRs; `sepc` is already saved in `f->sepc`."
+  - "`r_csr(scause)` and `r_csr(stval)` read the CSRs. `sepc` is already saved in `f->sepc`."
   - "Do not forget `puts(\"\\n\")`: `put_hex` prints the digits only."
   - "Change `f->sepc`, not the CSR: the stub writes the frame's copy back before `sret`."
 folder: /home/learner/lab/project-kernel/kernel
@@ -288,10 +288,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Not stepping over the instruction.** Delete `f->sepc += 4` and the run never ends: `trap: scause=0x2 sepc=0x8020004c stval=0x0` is printed again and again until `qemu-system-riscv64: terminating on signal 15 from pid 134323 (timeout)`.
-- **Never setting `stvec`.** Without `w_csr(stvec, trap_entry)` the handler never runs: there is no `trap:` line at all, and `before the trap` appears over and over instead of `survived the trap`.
-- **Writing the CSR instead of the frame.** `w_csr(sepc, ...)` inside the handler is overwritten when the stub reloads `sepc` from the frame. Edit `f->sepc`.
-- **Compressed instructions.** If you build with `-march=rv64gc` an instruction can be 2 bytes, and `+ 4` skips half of the next one. The module's `build.sh` leaves the C extension out so a step of 4 is always right.
+- *Not stepping over the instruction.* Delete `f->sepc += 4` and the run never ends: `trap: scause=0x2 sepc=0x8020004c stval=0x0` is printed again and again until `qemu-system-riscv64: terminating on signal 15 from pid 134323 (timeout)`.
+- *Never setting `stvec`.* Without `w_csr(stvec, trap_entry)` the handler never runs: there is no `trap:` line at all, and `before the trap` appears over and over instead of `survived the trap`.
+- *Writing the CSR instead of the frame.* `w_csr(sepc, ...)` inside the handler is overwritten when the stub reloads `sepc` from the frame. Edit `f->sepc`.
+- *Compressed instructions.* If you build with `-march=rv64gc` an instruction can be 2 bytes, and `+ 4` skips half of the next one. The module's `build.sh` leaves the C extension out so a step of 4 is always right.
 ```
 
 ## What you have

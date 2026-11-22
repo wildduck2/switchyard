@@ -22,9 +22,9 @@ resources:
 ---
 
 Everything the kernel has done so far, a user program could not. Writing to the UART, changing
-`satp`, reading `time` are privileged. A program running in **user mode** (U-mode) that tries any of
+`satp`, reading `time` are privileged. A program running in *user mode* (U-mode) that tries any of
 them traps. That is the point: the kernel is the only thing that touches the hardware, and a program
-that wants a service has to ask. The request is a **system call**: an `ecall` instruction that is
+that wants a service has to ask. The request is a *system call*: an `ecall` instruction that is
 deliberately an exception, with a number and arguments in registers. This lesson builds both
 halves: the kernel's door, and a first user program that knocks.
 
@@ -56,8 +56,8 @@ kernel stack and the stub may push onto it. A trap from U-mode breaks that. `sp`
 stack, which the kernel must never trust (it could be anything, even a kernel address) and cannot
 rely on being mapped. A trap from user mode must switch to a kernel stack before storing a thing.
 
-The mechanism is `sscratch` again, with a convention: **`sscratch` is 0 while the CPU runs kernel
-code, and holds the process's kernel stack top while it runs user code.** The new entry stub swaps
+The mechanism is `sscratch` again, with a convention: *`sscratch` is 0 while the CPU runs kernel
+code, and holds the process's kernel stack top while it runs user code.* The new entry stub swaps
 it with `sp` in one instruction and looks at what came out:
 
 ```asm
@@ -193,7 +193,7 @@ user") and `sret`. `kmain` loads `user.bin` into a fresh frame at `USER_BASE` wi
 ## The dispatch
 
 The last piece is yours. `handle_syscall` gets the trap frame, so `f->a7` is the number and `f->a0`
-the argument. The result goes back by **writing `f->a0`**: the stub restores all registers from the
+the argument. The result goes back by *writing `f->a0`*: the stub restores all registers from the
 frame before `sret`, so the user program sees the value in its own `a0` when `ecall` completes.
 
 ```console
@@ -231,13 +231,13 @@ question: "Why does the trap entry swap `sp` with `sscratch` instead of just pus
 options:
   - text: "From user mode `sp` is the user's stack, which the kernel must not trust or write to. `sscratch` supplies a kernel stack."
     correct: true
-    why: "The user could point `sp` at kernel memory or at nothing; using it would let user code corrupt the kernel."
+    why: "The user could point `sp` at kernel memory or at nothing. Using it would let user code corrupt the kernel."
   - text: "Because `sp` is read only in S-mode."
     why: "`sp` is an ordinary register."
   - text: "To make the trap faster."
     why: "The swap is for safety, not speed."
   - text: "Because the user stack is too small."
-    why: "Size is not the issue; trust is."
+    why: "Size is not the issue. Trust is."
 explain: "A trap from user mode must switch to a kernel-owned stack before storing a single byte."
 ```
 
@@ -261,7 +261,7 @@ goal: |
 hints:
   - "Sign-extend the `int` from `uart_getc` before storing it into the 64-bit `a0`: `(uint64_t)(int64_t)uart_getc()`."
   - "`SYS_EXIT` does not return, so it needs no `break`."
-  - "The user program loops until `SYS_TICKS` reaches 2; a stub that leaves `a0` alone never gets there."
+  - "The user program loops until `SYS_TICKS` reaches 2, and a stub that leaves `a0` alone never gets there."
 folder: /home/learner/lab/project-kernel/kernel
 setup: |
   @include shared/kernel.sh
@@ -311,10 +311,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **A user program that reads kernel memory.** Adding `*(volatile int *)0x80200000 = 1;` to `user.c` gives `trap: scause=0xf sepc=0x1000034 stval=0x80200000` then `user process killed`: a store page fault, because the kernel's pages have no `U` bit. The kernel survived; the program did not.
-- **Not stepping over the `ecall`.** If `handle_trap` skips `f->sepc += 4` for system calls, the `ecall` runs again and again. The first run prints `h`; the handler then wrote `0` into `a0`, so the following repeats print NUL bytes forever, until `qemu-system-riscv64: terminating on signal 15 from pid 139565 (timeout)`.
-- **Returning the result in a C variable.** The value must be stored into `f->a0`. A `return` from `handle_syscall` goes nowhere: the stub never reads it.
-- **Waiting inside `SYS_GETCHAR`.** Interrupts are off inside a trap, so a wait loop in the kernel stalls the clock. Return `-1` and let the user program decide to poll.
+- *A user program that reads kernel memory.* Adding `*(volatile int *)0x80200000 = 1;` to `user.c` gives `trap: scause=0xf sepc=0x1000034 stval=0x80200000` then `user process killed`: a store page fault, because the kernel's pages have no `U` bit. The kernel survived; the program did not.
+- *Not stepping over the `ecall`.* If `handle_trap` skips `f->sepc += 4` for system calls, the `ecall` runs again and again. The first run prints `h`; the handler then wrote `0` into `a0`, so the following repeats print NUL bytes forever, until `qemu-system-riscv64: terminating on signal 15 from pid 139565 (timeout)`.
+- *Returning the result in a C variable.* The value must be stored into `f->a0`. A `return` from `handle_syscall` goes nowhere: the stub never reads it.
+- *Waiting inside `SYS_GETCHAR`.* Interrupts are off inside a trap, so a wait loop in the kernel stalls the clock. Return `-1` and let the user program decide to poll.
 ```
 
 ## What you have

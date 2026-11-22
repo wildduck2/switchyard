@@ -21,7 +21,7 @@ resources:
     note: Which registers a called function must preserve; the switch relies on it.
 ---
 
-The kernel so far runs exactly one thing: `kmain`. A **process** is the kernel's answer to wanting
+The kernel so far runs exactly one thing: `kmain`. A *process* is the kernel's answer to wanting
 more: a thread of control with its own stack, so that one can be paused in the middle of a
 function and another run, and the first resumed later exactly where it stopped. This lesson builds
 that for two cooperating kernel threads. The next two make one of them run in user mode.
@@ -50,9 +50,9 @@ whichever one has the CPU.
 
 A switch happens inside a function call: `yield` calls `switch_context(&prev->sp, &next->sp)`. From
 the C compiler's point of view that is an ordinary call, and the RISC-V calling convention says what
-an ordinary call may destroy: the **caller-saved** registers (`a0-a7`, `t0-t6`) are free for the
+an ordinary call may destroy: the *caller-saved* registers (`a0-a7`, `t0-t6`) are free for the
 callee to trash, so the compiler already assumed they are gone across the call. Only the
-**callee-saved** registers must come back unchanged: `s0-s11`, `ra` and `sp`. That is 13 values:
+*callee-saved* registers must come back unchanged: `s0-s11`, `ra` and `sp`. That is 13 values:
 
 ```text
  prev's kernel stack                           next's kernel stack
@@ -65,8 +65,8 @@ callee to trash, so the compiler already assumed they are gone across the call. 
  └───────────────────┘   (saved)               └───────────────────┘   (loaded into sp)
 ```
 
-The switch pushes those 13 registers onto the **old** stack, stores `sp` into `prev->sp`, loads
-`sp` from `next->sp`, pops 13 registers from the **new** stack and executes `ret`. The `ret` jumps
+The switch pushes those 13 registers onto the *old* stack, stores `sp` into `prev->sp`, loads
+`sp` from `next->sp`, pops 13 registers from the *new* stack and executes `ret`. The `ret` jumps
 to the new stack's saved `ra`, which is wherever that process was when it called `switch_context`.
 After the `ld sp` the CPU is a different process:
 
@@ -113,7 +113,7 @@ old process, everything after to the new one, and neither function knows.
 
 A process that has never run has no saved registers. But `switch_context` will pop 13 words from
 its stack and `ret`, so `create_process` forges the frame it expects: 13 zeros at the top of the new
-stack, with the slot that becomes `ra` holding the process's **entry function**:
+stack, with the slot that becomes `ra` holding the process's *entry function*:
 
 ```text
  stack[8192] of a new process
@@ -133,8 +133,8 @@ switches away for good.
 ## The scheduler
 
 `yield` picks the next runnable process after the current one, wrapping around the table. That is
-**round-robin**: everyone gets a turn in order. It needs no timer because the processes are
-**cooperative**: each calls `yield` when it chooses to. Preempting them from the timer interrupt is
+*round-robin*: everyone gets a turn in order. It needs no timer because the processes are
+*cooperative*: each calls `yield` when it chooses to. Preempting them from the timer interrupt is
 a small extension of the same switch; this project keeps it cooperative so the output is
 deterministic.
 
@@ -215,9 +215,9 @@ options:
     correct: true
     why: "The calling convention lets any callee destroy a0-a7 and t0-t6, so code that calls `switch_context` never expects them to survive. Only the callee-saved ones must be preserved."
   - text: "The caller-saved registers are saved by the trap hardware."
-    why: "No trap is involved in a cooperative yield; the CPU saves nothing."
+    why: "No trap is involved in a cooperative yield, and the CPU saves nothing."
   - text: "The other registers do not hold program state."
-    why: "They do, but only between calls; across a call they are dead by convention."
+    why: "They do, but only between calls. Across a call they are dead by convention."
   - text: "`ret` restores them from the stack."
     why: "`ret` only jumps to `ra`."
 explain: "A context switch is a function call that returns to a different caller, so it need save only what a callee must preserve."
@@ -231,11 +231,11 @@ options:
     correct: true
     why: "`prev->pid` is 1, so the scan starts at slot 2, which is runnable."
   - text: "`kmain`, process 0, because it is the oldest."
-    why: "The scan starts after the current slot, not at 0; it only wraps around when slots 2 and 3 are not runnable."
+    why: "The scan starts after the current slot, not at 0, and it only wraps around when slots 2 and 3 are not runnable."
   - text: "A again, because it just ran."
     why: "`yield` only returns to the same process if no other one is runnable."
   - text: "Whichever has the smallest saved sp."
-    why: "The scheduler never looks at `sp`; it walks the table in order."
+    why: "The scheduler never looks at `sp`, and it walks the table in order."
 explain: "Round-robin means the next slot after the current one that is runnable."
 ```
 
@@ -259,7 +259,7 @@ goal: |
 hints:
   - "The first frame is 13 `uint64_t` words just below `p->stack + sizeof p->stack`: `ra` first, then `s0-s11`."
   - "Set `current = next` before the call to `switch_context`, not after: the new process resumes inside it."
-  - "A slot is next if `(prev->pid + i) % MAX_PROCS` has state `P_RUNNABLE`; if it is `prev` itself, just return."
+  - "A slot is next if `(prev->pid + i) % MAX_PROCS` has state `P_RUNNABLE`, and if it is `prev` itself, just return."
 folder: /home/learner/lab/project-kernel/kernel
 setup: |
   @include shared/kernel.sh
@@ -327,10 +327,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **An entry function that returns.** When the demo's first `proc_exit();` is replaced by `return;`, nothing stops the function: `ret` jumps to the `ra` register, which still holds the entry address, so the function starts over. The run prints `A1 B1 A2 B2 A3 B3 A1 A2 A3 A1 A2 A3 ...` forever until `qemu-system-riscv64: terminating on signal 15 from pid 138694 (timeout)`. End every process with `proc_exit()`.
-- **Setting `current` after the switch.** The code after `switch_context` runs later, as a different process, so `current` is wrong for everyone who resumes.
-- **A frame of the wrong size.** `switch_context` pops exactly 13 words. A frame of 12 or 14 puts `ra` in the wrong slot and the first `ret` jumps into garbage.
-- **A misaligned stack.** The RISC-V ABI wants `sp` 16-byte aligned. The struct's `stack` is `aligned(16)` and its size is a multiple of 16, so the top is aligned, and `switch_context` pops its 13 words before the entry function runs, leaving `sp` exactly at that top.
+- *An entry function that returns.* When the demo's first `proc_exit();` is replaced by `return;`, nothing stops the function: `ret` jumps to the `ra` register, which still holds the entry address, so the function starts over. The run prints `A1 B1 A2 B2 A3 B3 A1 A2 A3 A1 A2 A3 ...` forever until `qemu-system-riscv64: terminating on signal 15 from pid 138694 (timeout)`. End every process with `proc_exit()`.
+- *Setting `current` after the switch.* The code after `switch_context` runs later, as a different process, so `current` is wrong for everyone who resumes.
+- *A frame of the wrong size.* `switch_context` pops exactly 13 words. A frame of 12 or 14 puts `ra` in the wrong slot and the first `ret` jumps into garbage.
+- *A misaligned stack.* The RISC-V ABI wants `sp` 16-byte aligned. The struct's `stack` is `aligned(16)` and its size is a multiple of 16, so the top is aligned, and `switch_context` pops its 13 words before the entry function runs, leaving `sp` exactly at that top.
 ```
 
 ## What you have

@@ -23,14 +23,14 @@ resources:
 
 You have written C with `malloc` for the whole earlier course. A kernel cannot call it: `malloc`
 is built on something that gives it memory, and the thing that gives it memory is the kernel. The
-lowest layer is the **physical memory manager**. It knows which pieces of RAM are in use and hands
+lowest layer is the *physical memory manager*. It knows which pieces of RAM are in use and hands
 out the rest in fixed-size units. The page tables in the next lesson, the process stacks after
 that, and the user program's pages all come from it.
 
 ## Frames
 
-Memory management hardware thinks in **pages**: 4096 bytes, aligned to 4096. A page of physical
-RAM is a **frame**. The kernel will map and protect memory a page at a time, so the allocator hands
+Memory management hardware thinks in *pages*: 4096 bytes, aligned to 4096. A page of physical
+RAM is a *frame*. The kernel will map and protect memory a page at a time, so the allocator hands
 out whole frames and nothing smaller; a finer-grained allocator would sit on top.
 
 The linker script already carved out the region. After the stack, `__free_ram` marks a 4096-aligned
@@ -44,8 +44,8 @@ address and `__free_ram_end` marks 4 MiB further on:
 0x80611000  __free_ram_end
 ```
 
-`__free_ram` is a symbol the linker defines, not a variable the program stores. Its **value is its
-address**. That is why `kernel.h` declares `extern char __free_ram[]` as an array: using the array
+`__free_ram` is a symbol the linker defines, not a variable the program stores. Its *value is its
+address*. That is why `kernel.h` declares `extern char __free_ram[]` as an array: using the array
 name gives the address, and reading through it gives whatever bytes happen to be there. Writing
 `__free_ram` without the `&` or the array form, as if it held a number, is a classic bug.
 
@@ -54,7 +54,7 @@ name gives the address, and reading through it gives whatever bytes happen to be
 How do you remember which frames are free? The obvious structure is a list of them. The clever part
 is where the list lives. A free frame holds nothing the kernel cares about, so the list node can
 *be* the frame: the first 8 bytes of a free frame store a pointer to the next free frame. This is an
-**intrusive free list**, and it costs no extra memory.
+*intrusive free list*, and it costs no extra memory.
 
 ```text
 free_list ──▶ frame 0x80211000 ──▶ frame 0x80212000 ──▶ frame 0x80213000 ──▶ 0
@@ -104,7 +104,7 @@ uint64_t pmm_free_count(void) {
 head and the first `pmm_alloc` returns `__free_ram` itself. Order does not matter for correctness,
 but a predictable first frame makes the output below easy to read.
 
-`pmm_alloc` **zeroes** the frame before returning it. This is a kernel's duty, not a nicety: a
+`pmm_alloc` *zeroes* the frame before returning it. This is a kernel's duty, not a nicety: a
 frame comes back from `pmm_free` holding whatever the previous owner stored, including secrets,
 and a frame that becomes a page table must start with every entry invalid. Zero it once, at the
 allocator, and no caller can forget.
@@ -124,7 +124,7 @@ free frames: 1024
 
 1024 frames at the start: 4 MiB / 4 KiB. Three allocations came off the head in order, and the
 freed `b` went back to the head, so the next allocation returned the same frame, now zeroed even
-though `kmain` had stored `0xdeadbeef` into it. A free list is **LIFO**, last freed first reused.
+though `kmain` had stored `0xdeadbeef` into it. A free list is *LIFO*, last freed first reused.
 
 ```quiz
 id: pmm-free-list-trace
@@ -134,7 +134,7 @@ options:
     correct: true
     why: "`pmm_free(a)` pushed `a` onto the head of the list, so the next pop returns it."
   - text: "The same frame as `b`."
-    why: "`b` is still allocated; it is not on the list."
+    why: "`b` is still allocated. It is not on the list."
   - text: "The third frame, the next one after `b`."
     why: "That would be true only if `a` had not been freed. The freed frame is at the head."
   - text: "The highest frame in the region."
@@ -150,7 +150,7 @@ options:
     correct: true
     why: "The list node only needs to exist while the frame is free, which is exactly when its bytes are free to use."
   - text: "Because the hardware reserves the first 8 bytes of every page."
-    why: "No such reservation exists; the kernel chooses to use those bytes."
+    why: "No such reservation exists, and the kernel chooses to use those bytes."
   - text: "Because frames are always zero, so a pointer fits without clobbering anything."
     why: "A freed frame can hold anything until the allocator zeroes it on the way out."
   - text: "It cannot: the list would need a separate array."
@@ -238,10 +238,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Skipping `pmm_init`.** Without it the list is empty, `pmm_alloc` returns a null pointer, and the first store goes to address 0. The run shows `free frames: 0`, `a=0x0 b=0x0 c=0x0`, then `trap: scause=0x7 sepc=0x80200104 stval=0x0` (a store access fault), and `frame is dirty`, because the "frame" it read was nothing.
-- **Freeing the same frame twice.** The list now contains it twice, so two later allocations return the same frame: `b=0x80211000 c=0x80211000`. Two owners share one page, and each one's writes corrupt the other's. This allocator does not detect it; the fix is to free exactly once.
-- **Reading `__free_ram` as a value.** The symbol's value is its address. Use `__free_ram` as an array or take `&__free_ram[0]`; do not load from it expecting a number.
-- **Forgetting to zero.** A frame that becomes a page table must start all zero, or stale bits look like valid entries.
+- *Skipping `pmm_init`.* Without it the list is empty, `pmm_alloc` returns a null pointer, and the first store goes to address 0. The run shows `free frames: 0`, `a=0x0 b=0x0 c=0x0`, then `trap: scause=0x7 sepc=0x80200104 stval=0x0` (a store access fault), and `frame is dirty`, because the "frame" it read was nothing.
+- *Freeing the same frame twice.* The list now contains it twice, so two later allocations return the same frame: `b=0x80211000 c=0x80211000`. Two owners share one page, and each one's writes corrupt the other's. This allocator does not detect it; the fix is to free exactly once.
+- *Reading `__free_ram` as a value.* The symbol's value is its address. Use `__free_ram` as an array or take `&__free_ram[0]`; do not load from it expecting a number.
+- *Forgetting to zero.* A frame that becomes a page table must start all zero, or stale bits look like valid entries.
 ```
 
 ## What you have
