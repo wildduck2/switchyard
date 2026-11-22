@@ -14,95 +14,95 @@ questions:
         correct: true
         why: 'It is the linker''s flag: no startup files, no libraries.'
       - text: '`-ffreestanding`'
-        why: 'That tells the compiler not to assume a standard library; the link still adds crt1.o without -nostdlib.'
+        why: 'That tells the compiler not to assume a standard library, and the link still adds crt1.o without -nostdlib.'
       - text: '`-static`'
-        why: '-static copies libraries in rather than loading them; it does not remove them.'
+        why: '-static copies libraries in rather than loading them. It does not remove them.'
       - text: '`-fno-builtin`'
-        why: 'That stops the compiler treating library names specially; it does not change what the linker adds.'
+        why: 'That stops the compiler treating library names specially. It does not change what the linker adds.'
     explain: '`-nostdlib` removes `crt1.o` and the libraries from the link. `-ffreestanding` is the compiler-side half of the pair.'
 
   - id: e-fall-off
     question: 'A freestanding program defines `void _start(void) { }` and nothing else. It is built with `-ffreestanding -nostdlib -static` and run. What happens?'
     options:
-      - text: 'It crashes with SIGSEGV, because `ret` pops `argc` as a return address and jumps there'
+      - text: 'It crashes with SIGSEGV, because `ret` jumps to the link register `x30`, which the kernel left at 0'
         correct: true
-        why: 'The kernel jumps to _start; nothing pushed a return address, so the value on top of the stack is argc.'
+        why: 'On AArch64 a return goes to x30, not a stack slot, and the kernel zeroes x30 on a new process, so the ret lands on address 0.'
       - text: 'It exits with status 0'
         why: 'Nothing calls exit. Returning is not an exit when no runtime called you.'
       - text: 'The linker refuses to build it'
-        why: 'It links fine; _start is defined. The failure is at run time.'
+        why: 'It links fine, and _start is defined. The failure is at run time.'
       - text: 'It prints nothing and waits forever'
-        why: 'The processor executes ret and faults at once; it does not hang.'
-    explain: '`_start` is jumped to, not called. A `ret` at its end uses `argc` as an address, so the process dies with SIGSEGV. End `_start` with an exit system call.'
+        why: 'The processor executes ret and faults at once. It does not hang.'
+    explain: '`_start` is jumped to, not called. A `ret` at its end jumps to `x30`, which the kernel left at 0, so the process dies with SIGSEGV. End `_start` with an exit system call.'
 
   - id: e-entry-stack
-    question: 'At the first instruction of `_start` on x86-64 Linux, what does the stack pointer address?'
+    question: 'At the first instruction of `_start` on AArch64 Linux, what does the stack pointer address?'
     options:
       - text: '`argc`, with `argv[0]` in the next 8-byte slot'
         correct: true
         why: 'The System V ABI process-entry layout starts the stack at argc, then the argv pointers, a NULL, then envp.'
       - text: 'A return address into the kernel'
-        why: 'The kernel jumps to _start; it does not call it, so no return address is pushed.'
+        why: 'The kernel jumps to _start. It does not call it, so no return address is pushed.'
       - text: 'The first environment variable'
         why: 'Environment pointers come after argv and its NULL terminator.'
       - text: 'Zero'
-        why: 'The stack pointer is a valid address; the first word it points at is argc.'
-    explain: 'The initial stack holds `argc`, then `argv[0..argc-1]`, a null pointer, then `envp`. A `_start` stub passes the original `rsp` to a C function, which reads `argc` and `argv` from it.'
+        why: 'The stack pointer is a valid address, and the first word it points at is argc.'
+    explain: 'The initial stack holds `argc`, then `argv[0..argc-1]`, a null pointer, then `envp`. A `_start` stub passes the original `sp` to a C function, which reads `argc` and `argv` from it.'
 
   - id: e-fourth-arg
-    question: 'On x86-64 Linux, which register carries the fourth argument of a system call?'
+    question: 'On AArch64 Linux, which register carries the fourth argument of a system call?'
     options:
-      - text: '`r10`'
+      - text: '`x3`'
         correct: true
-        why: 'The syscall instruction overwrites rcx, so the kernel convention uses r10 for argument 4.'
-      - text: '`rcx`'
-        why: 'rcx is the fourth argument of an ordinary function call; syscall destroys it.'
-      - text: '`r8`'
-        why: 'r8 carries the fifth argument.'
-      - text: '`rax`'
-        why: 'rax holds the call number on entry and the result on return.'
-    explain: 'Arguments 1 to 6 go in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`. `r10` replaces `rcx` because `syscall` stores the return address in `rcx`.'
+        why: 'Arguments 1 to 6 go in x0 to x5, so the fourth is x3.'
+      - text: '`x8`'
+        why: 'x8 carries the call number, not an argument.'
+      - text: '`x4`'
+        why: 'x4 carries the fifth argument.'
+      - text: '`x0`'
+        why: 'x0 carries the first argument and, on return, the result.'
+    explain: 'Arguments 1 to 6 go in `x0` to `x5`, so the fourth is `x3`. The call number goes in `x8`, which a function call does not use for arguments.'
 
   - id: e-syscall-clobbers
-    question: 'Besides memory, which registers must a `syscall` wrapper list as clobbered?'
+    question: 'Besides memory, which registers must an AArch64 `svc` wrapper list as clobbered?'
     options:
-      - text: '`rcx` and `r11`'
+      - text: 'None; `svc` preserves every register'
         correct: true
-        why: 'The instruction saves the return address in rcx and the flags in r11.'
-      - text: '`rdi` and `rsi`'
-        why: 'The kernel preserves the argument registers apart from rax.'
-      - text: '`rsp` and `rbp`'
-        why: 'The stack registers are preserved across the call.'
-      - text: 'None; the kernel restores everything'
-        why: 'It restores all but rax, rcx and r11, and the wrapper must say so.'
-    explain: '`syscall` overwrites `rcx` and `r11`, and the result replaces `rax`. The wrapper names `rcx`, `r11` and `memory` as clobbers and returns `rax`.'
+        why: 'The svc instruction destroys no registers, so the wrapper lists only memory.'
+      - text: '`x0` and `x8`'
+        why: 'Those carry the first argument and the number in, and the kernel does not destroy them.'
+      - text: '`x30`, the link register'
+        why: 'A bl touches x30; svc does not.'
+      - text: '`x16` and `x17`'
+        why: 'Those are scratch for the linker, not disturbed by svc.'
+    explain: 'The `svc` instruction destroys no registers, so an AArch64 wrapper clobbers only memory and returns `x0`. On x86-64 the `syscall` instruction overwrites `rcx` and `r11`, so that wrapper must list them.'
 
   - id: e-ebadf
     question: 'In a freestanding program, `long r = sys_write(99, "x", 1);` runs with descriptor 99 not open. What is `r`?'
     options:
       - text: '`-9`'
         correct: true
-        why: 'The kernel returns the negated errno directly; EBADF is 9.'
+        why: 'The kernel returns the negated errno directly. EBADF is 9.'
       - text: '`-1`'
-        why: '-1 is the C library''s write; the raw call returns -errno.'
+        why: '-1 is the C library''s write, and the raw call returns -errno.'
       - text: '`0`'
         why: 'Zero would mean no bytes were written, which is not an error report.'
       - text: '`9`'
         why: 'The kernel reports failure as a negative number, so the value is -9.'
-    explain: 'A raw system call reports failure as `-errno` in `rax`. `EBADF` is 9, so the result is `-9`; the C library turns that into `-1` and sets `errno`.'
+    explain: 'A raw system call reports failure as `-errno` in `x0`. `EBADF` is 9, so the result is `-9`, and the C library turns that into `-1` and sets `errno`.'
 
   - id: e-errno-link
     question: 'A freestanding program that reads `errno` fails to link with `undefined reference to ''__errno_location''`. What does that mean?'
     options:
       - text: 'In glibc `errno` expands to a call to that function, which lives in the C library the link left out'
         correct: true
-        why: 'There is no errno without the library; use the negative value the system call returned.'
+        why: 'There is no errno without the library. Use the negative value the system call returned.'
       - text: 'The program needs `-lerrno`'
-        why: 'There is no such library; errno is part of the C library.'
+        why: 'There is no such library, and errno is part of the C library.'
       - text: 'The function exists but is declared static'
-        why: 'It is not declared anywhere in the program; the linker cannot find a definition.'
+        why: 'It is not declared anywhere in the program, and the linker cannot find a definition.'
       - text: 'The kernel does not support errno'
-        why: 'The kernel returns the code; errno is the C library''s own variable.'
+        why: 'The kernel returns the code, and errno is the C library''s own variable.'
     explain: '`errno` is the C library''s convention. Without the library, take the error from the negative return value of the call.'
 
   - id: e-strcmp-unsigned
@@ -112,9 +112,9 @@ questions:
         correct: true
         why: 'The standard defines the comparison on unsigned char, so 0xFF is greater than ''a''.'
       - text: 'Because strings are stored as unsigned values on disk'
-        why: 'Storage is not the reason; the standard defines the ordering.'
+        why: 'Storage is not the reason, and the standard defines the ordering.'
       - text: 'It is faster than comparing signed bytes'
-        why: 'Speed is not the reason; correctness of the ordering is.'
+        why: 'Speed is not the reason. Correctness of the ordering is.'
       - text: 'Because the terminator is 255'
         why: 'The terminator is 0.'
     explain: 'The standard orders strings by their bytes read as `unsigned char`. Reading them as signed would make `"\xff"` sort before `"a"`.'
@@ -126,11 +126,11 @@ questions:
         correct: true
         why: 'Each step copies a byte that the previous step just overwrote with ''a''.'
       - text: '`aabcd`'
-        why: 'That is what memmove gives by copying backward; the forward loop destroys its own input.'
+        why: 'That is what memmove gives by copying backward, and the forward loop destroys its own input.'
       - text: '`abcde`'
-        why: 'The loop does write; nothing prevents it from running.'
+        why: 'The loop does write. Nothing prevents it from running.'
       - text: '`bcdee`'
-        why: 'That would be a left shift; the destination here is after the source.'
+        why: 'That would be a left shift, and the destination here is after the source.'
     explain: 'With the destination after the source, a forward copy reads bytes it has already overwritten. `memmove` copies backward in that case and gives `aabcd`.'
 
   - id: e-nm-undefined
@@ -142,7 +142,7 @@ questions:
       - text: 'The functions are defined in ms.o'
         why: 'A U in nm output marks an undefined symbol, needed from elsewhere.'
       - text: 'The header `ms.h` includes `<string.h>`'
-        why: 'Including a header adds declarations, not references; the calls come from the optimizer.'
+        why: 'Including a header adds declarations, not references, and the calls come from the optimizer.'
       - text: 'nm lists every function the C library has'
         why: 'nm lists the symbols of the file it is given, and U means that file needs them.'
     explain: 'The optimizer recognizes the loop idioms and calls the library. In a freestanding program there is no library, so `-ffreestanding` keeps your loops as they are.'
@@ -154,7 +154,7 @@ questions:
         correct: true
         why: 'A char passed through ... is promoted to int.'
       - text: 'As `char`'
-        why: 'That is undefined behavior; both GCC and Clang warn about it.'
+        why: 'That is undefined behavior. Both GCC and Clang warn about it.'
       - text: 'As `long`'
         why: 'The size must match the promoted type, which is int.'
       - text: 'As `unsigned char`'
@@ -166,13 +166,13 @@ questions:
     options:
       - text: '`buf` is `"hello"` and `n` is 11'
         correct: true
-        why: 'Five characters and the terminator fit; the return value is the length the full output would have had.'
+        why: 'Five characters and the terminator fit, and the return value is the length the full output would have had.'
       - text: '`buf` is `"hello "` and `n` is 6'
         why: 'Six bytes hold five characters plus the terminator, and the return value counts the whole output.'
       - text: '`buf` is `"hello world"` and `n` is 11'
         why: 'That would write past the 6-byte limit.'
       - text: '`buf` is empty and `n` is -1'
-        why: 'snprintf truncates; it does not fail.'
+        why: 'snprintf truncates. It does not fail.'
     explain: 'Output is cut at `cap - 1` characters and terminated, and the return value reports the untruncated length, 11, so a caller can detect truncation.'
 
   - id: e-mmap-check
@@ -186,8 +186,8 @@ questions:
       - text: 'As success, because it is not zero'
         why: 'Failure is any value in -4095..-1, not just zero.'
       - text: 'As a request to retry the call'
-        why: 'EINVAL (22) means the arguments were wrong; retrying cannot fix them.'
-    explain: 'A raw call reports failure as `-errno` in the result register. For `mmap`, a value above `-4096UL` is an error; using it as a pointer faults at an address of almost all f bits.'
+        why: 'EINVAL (22) means the arguments were wrong. Retrying cannot fix them.'
+    explain: 'A raw call reports failure as `-errno` in the result register. For `mmap`, a value above `-4096UL` is an error. Using it as a pointer faults at an address of almost all f bits.'
 
   - id: e-free-header
     question: 'In the mini allocator, how does `mini_free(p)` find the size of the block `p` points to?'
@@ -208,11 +208,11 @@ questions:
     options:
       - text: 'The binary is not fully self-contained: name lookups load libraries at run time, which musl avoids by building its resolver in'
         correct: true
-        why: 'The warning is real; the musl build of the same code had no warning.'
+        why: 'The warning is real, and the musl build of the same code had no warning.'
       - text: 'The binary will not run at all'
-        why: 'It ran fine on the machine that built it; the risk is on a machine with a different glibc.'
+        why: 'It ran fine on the machine that built it, and the risk is on a machine with a different glibc.'
       - text: 'The linker ignored -static'
-        why: 'The binary is static; the warning concerns lookups at run time.'
+        why: 'The binary is static, and the warning concerns lookups at run time.'
       - text: 'The warning means a compile error was found'
         why: 'It is a linker warning and the link completed.'
     explain: 'glibc''s name resolution loads shared libraries dynamically, so a "static" glibc program that uses it is not self-contained. musl''s resolver is in the library.'
@@ -220,15 +220,15 @@ questions:
   - id: e-itoa-zero
     question: 'A number-to-digits loop is written `while (value != 0) { ... }`. What does it print for the value `0`?'
     options:
-      - text: 'Nothing, because the loop body never runs; a `do ... while` prints `0`'
+      - text: 'Nothing, because the loop body never runs, and a `do ... while` prints `0`'
         correct: true
         why: 'The condition is false at the start, so no digits are produced.'
       - text: '`0`'
         why: 'A while loop tests first, so the body is skipped.'
       - text: 'An infinite stream of zeros'
-        why: 'The loop exits at once; it does not repeat.'
+        why: 'The loop exits at once. It does not repeat.'
       - text: 'A compile error'
-        why: 'It compiles; the bug is a missing output.'
+        why: 'It compiles, and the bug is a missing output.'
     explain: 'A `while` loop tests before the first digit, so `0` yields no digits. `do ... while` always runs once, which prints `0`.'
 
   - id: e-clang-memset
@@ -236,13 +236,13 @@ questions:
     options:
       - text: 'Clang compiled the initialization into a call to `memset`, which a freestanding program must define itself'
         correct: true
-        why: 'GCC inlined the stores at -O0; the compilers may emit memset, memcpy, memmove and memcmp calls under -ffreestanding.'
+        why: 'GCC inlined the stores at -O0, and the compilers may emit memset, memcpy, memmove and memcmp calls under -ffreestanding.'
       - text: 'Clang does not support -ffreestanding'
-        why: 'It supports it; the call appears with the flag on.'
+        why: 'It supports it, and the call appears with the flag on.'
       - text: 'The program called memset by name'
-        why: 'It did not; the compiler inserted the call.'
+        why: 'It did not, and the compiler inserted the call.'
       - text: 'The linker needs -lc'
-        why: 'That would link the C library the program is built to avoid; the fix is to define memset.'
+        why: 'That would link the C library the program is built to avoid, and the fix is to define memset.'
     explain: 'Even with `-ffreestanding` the compiler can emit calls to `memset`, `memcpy`, `memmove` and `memcmp`. A freestanding program provides all four.'
 
   - id: e-cmd-freestanding-build
@@ -331,9 +331,9 @@ practical:
 
         Check it with `cy-run . a b c`.
       hints:
-        - "`sys_write(1, s, n)` from `sys.h` takes a length; count it with a loop to the terminator."
+        - "`sys_write(1, s, n)` from `sys.h` takes a length, and count it with a loop to the terminator."
         - "Loop `i` from `argc - 1` down to `0`, and print a newline after each argument."
-        - "Return `argc`; the checks read the exit status."
+        - "Return `argc`, and the checks read the exit status."
       folder: /home/learner/lab/freestanding-c/exam/argrev
       setup: |
         @include shared/lib.sh
@@ -360,10 +360,10 @@ practical:
 
         __asm__(".globl _start\n"
                 "_start:\n"
-                "    xorl %ebp, %ebp\n"
-                "    movq %rsp, %rdi\n"
-                "    andq $-16, %rsp\n"
-                "    call c_start\n");
+                "    mov x29, #0\n"
+                "    mov x0, sp\n"
+                "    and sp, x0, #-16\n"
+                "    bl c_start\n");
         X
         keep app.c <<'X'
         #include "sys.h"
@@ -429,7 +429,7 @@ practical:
       hints:
         - "For `ms_strrchr`, walk the whole string and remember the last match, then handle `c == 0` separately or let the terminator match."
         - "`ms_strncmp` stops when `n` runs out, at a difference, or at a terminator."
-        - "`ms_strcat` finds the end of `dst` and then copies `src` including its terminator; do not call the C library."
+        - "`ms_strcat` finds the end of `dst` and then copies `src` including its terminator, and do not call the C library."
       folder: /home/learner/lab/freestanding-c/exam/strings
       setup: |
         @include shared/lib.sh
@@ -522,14 +522,16 @@ practical:
             cat > $d/main.c <<'C'
             #include "str.h"
 
-            [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+            [[noreturn]] void _start(void) {
                 char buf[16] = "ab";
                 long bad = 0;
                 ms_strcat(buf, "cd");
                 bad += buf[3] != 'd' || buf[4] != '\0';
                 bad += ms_strrchr(buf, 'c') != buf + 2;
                 bad += ms_strncmp("abc", "abd", 2) != 0;
-                __asm__ volatile ("syscall" : : "a"(231), "D"(bad) : "rcx", "r11", "memory");
+                register long x8 __asm__("x8") = 94;
+                register long x0 __asm__("x0") = bad;
+                __asm__ volatile ("svc #0" : : "r"(x8), "r"(x0) : "memory");
                 __builtin_unreachable();
             }
             C
@@ -582,7 +584,7 @@ practical:
       hints:
         - "A reused block still holds what its last owner wrote, so zero every byte yourself."
         - "`__builtin_mul_overflow(count, size, &total)` returns true when `count * size` does not fit in a `size_t`."
-        - "Write the zeroing as a plain loop; a freestanding program has no `memset` unless you define it."
+        - "Write the zeroing as a plain loop, and a freestanding program has no `memset` unless you define it."
       folder: /home/learner/lab/freestanding-c/exam/calloc
       setup: |
         @include shared/lib.sh
@@ -665,7 +667,7 @@ practical:
             #include "calloc.h"
             #include "mini_malloc.h"
 
-            [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+            [[noreturn]] void _start(void) {
                 unsigned char *a = mini_malloc(32);
                 long bad = a == nullptr;
                 if (a != nullptr) {
@@ -677,7 +679,9 @@ practical:
                 bad += z == nullptr;
                 for (int i = 0; z != nullptr && i < 32; i++)
                     bad += z[i] != 0;
-                __asm__ volatile ("syscall" : : "a"(231), "D"(bad) : "rcx", "r11", "memory");
+                register long x8 __asm__("x8") = 94;
+                register long x0 __asm__("x0") = bad;
+                __asm__ volatile ("svc #0" : : "r"(x8), "r"(x0) : "memory");
                 __builtin_unreachable();
             }
             C

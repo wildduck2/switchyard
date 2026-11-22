@@ -71,8 +71,8 @@ their own arguments to it. The `v` in `vsnprintf` means that, in the real librar
 
 The real `snprintf` has a contract worth copying exactly, because every caller
 relies on it. It writes at most `cap` bytes, including a terminating `'\0'`. If the
-output does not fit, it truncates, still terminates, and **returns the length the full
-output would have had**. A caller can pass `nullptr` and `0` to measure the length
+output does not fit, it truncates, still terminates, and *returns the length the full
+output would have had*. A caller can pass `nullptr` and `0` to measure the length
 first, then allocate and call again. To get this right without sprinkling checks
 everywhere, all output goes through one function that counts every character and stores
 only the ones that fit:
@@ -242,7 +242,7 @@ options:
     why: The promoted type was passed. Asking for char is undefined behavior, and both compilers warn.
   - text: "With `va_arg(ap, long)`, to be safe."
     why: The size must match exactly. Reading long when int was passed reads the wrong bytes on some targets.
-  - text: It needs no `va_arg`; the value is in the format string.
+  - text: It needs no `va_arg`, and the value is in the format string.
     why: The format string has only the `%c`. The character itself is an argument.
 explain: "Arguments passed through `...` undergo the default promotions: `char` and `short` become `int`. `va_arg` must name the promoted type, so `%c` reads an `int` and casts."
 ```
@@ -259,7 +259,7 @@ options:
   - text: "`buf` is `\"hello world\"` and `n` is 11."
     why: That would write past the 6-byte limit. The function must stop storing at cap - 1.
   - text: "`buf` is unchanged and `n` is -1."
-    why: snprintf truncates and reports the length it wanted; it does not fail.
+    why: snprintf truncates and reports the length it wanted. It does not fail.
 explain: "Output is cut to `cap - 1` characters and terminated, and the return value is the length the whole output would have had, 11, which is how callers detect truncation."
 ```
 
