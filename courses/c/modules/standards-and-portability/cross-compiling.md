@@ -6,7 +6,7 @@ minutes: 20
 objectives:
   - Name the build machine and the target, and read a target triple
   - Cross-compile a freestanding program with clang --target and check what it is with file and readelf
-  - Run a foreign-architecture binary under qemu-user and explain why it does not run natively
+  - Run a foreign-architecture binary under qemu-user and explain how the kernel finds the emulator
 sources:
   - title: "Clang: Cross-compilation"
     url: https://clang.llvm.org/docs/CrossCompilation.html
@@ -23,30 +23,30 @@ resources:
     note: The register assignments for ecall, from the ELF psABI document.
 ---
 
-Everything you have built so far runs on the machine that built it. A **cross-compile**
-builds on one machine, the *host*, for another, the *target*: a router with an Arm
-chip, a RISC-V board, a phone. You write the same C, but the compiler must emit the
+Everything you have built so far runs on the machine that built it. A *cross-compile*
+builds on one machine, the *host*, for another, the *target*: an x86-64 server, a
+RISC-V board, a microcontroller. You write the same C, but the compiler must emit the
 target's instructions and the target's way of making system calls, because the C
 standard describes none of that. The previous lesson showed that sizes and `char` differ
 between architectures. This one builds for those architectures and runs the results.
 
 ## Build machine and target
 
-Compilers name a machine with a **target triple**: processor, vendor, operating system
+Compilers name a machine with a *target triple*: processor, vendor, operating system
 and C library environment, in a form like `aarch64-unknown-linux-gnu`. The native
 compiler already has one:
 
 ```console
 $ gcc -dumpmachine
-x86_64-linux-gnu
-$ clang --target=aarch64-linux-gnu -dumpmachine
-aarch64-unknown-linux-gnu
+aarch64-linux-gnu
+$ clang --target=x86_64-linux-gnu -dumpmachine
+x86_64-unknown-linux-gnu
 ```
 
-GCC is built for one target, so building for another normally means installing a second
-GCC, such as an `aarch64-linux-gnu-gcc` package. Clang is different: one `clang` contains
-code generators for many targets and you choose with `--target`. That is why this lesson
-uses it.
+This machine is AArch64, so its `gcc` is built for AArch64. Building for another target
+with GCC normally means installing a second GCC, such as the `x86_64-linux-gnu-gcc`
+package this sandbox has. Clang is different: one `clang` contains code generators for
+many targets and you choose with `--target`. That is why this lesson uses it.
 
 ```console
 $ clang --print-targets | grep -E 'aarch64 |riscv64|x86-64'
@@ -67,10 +67,10 @@ riscv64-linux-gnu   __riscv and __riscv_xlen (64)
 ## Why a hosted program does not simply cross
 
 Try the obvious thing: the ordinary hello world, with `#include <stdio.h>`, built for
-AArch64.
+RISC-V.
 
 ```console
-$ clang --target=aarch64-linux-gnu -fuse-ld=lld hosted.c -o hosted-arm
+$ clang --target=riscv64-linux-gnu -march=rv64gc -fuse-ld=lld hosted.c -o hosted-riscv
 In file included from hosted.c:1:
 /usr/include/stdio.h:28:10: fatal error: 'bits/libc-header-start.h' file not found
    28 | #include <bits/libc-header-start.h>
@@ -78,12 +78,12 @@ In file included from hosted.c:1:
 1 error generated.
 ```
 
-Clang switched to the AArch64 code generator, but `#include <stdio.h>` still found the
-x86-64 glibc headers on this machine, which refer to files that only exist in an AArch64
-glibc. A hosted program needs the target's whole C library, headers and compiled
-library, in a directory the compiler can be pointed at (a *sysroot*). This sandbox does
-not ship an AArch64 glibc, so the rest of the lesson builds programs that need no library
-at all.
+Clang switched to the RISC-V code generator, but `#include <stdio.h>` still found the
+host's AArch64 glibc headers, which refer to files that only exist in a RISC-V glibc. A
+hosted program needs the target's whole C library, headers and compiled library, in a
+directory the compiler can be pointed at (a *sysroot*). This sandbox has the native
+AArch64 C library and an x86-64 cross library, but no RISC-V one, so the rest of the
+lesson builds programs that need no library at all.
 
 ## A freestanding program that runs on three architectures
 
@@ -146,67 +146,72 @@ void _start(void) {
 The x86-64 wrapper is the `syscall` instruction with the call number in `rax` and the
 arguments in `rdi`, `rsi` and `rdx`. On AArch64 the instruction is `svc #0`, the call
 number goes in `x8`, the arguments in `x0` to `x2`, and the numbers themselves differ:
-`write` is 1 on x86-64 and 64 on AArch64, `exit` is 60 and 93. Build it for the host and
-run it:
-
-```console
-$ clang --target=x86_64-linux-gnu -ffreestanding -nostdlib -static -fuse-ld=lld -O2 probe.c -o probe-x86_64
-$ ./probe-x86_64
-arch: x86-64
-char: signed
-long: 8 bytes
-```
-
-Now the same source for AArch64, and a look at what came out:
+`write` is 1 on x86-64 and 64 on AArch64, `exit` is 60 and 93. Build it for the host,
+AArch64, and run it directly:
 
 ```console
 $ clang --target=aarch64-linux-gnu -ffreestanding -nostdlib -static -fuse-ld=lld -O2 probe.c -o probe-aarch64
-$ file probe-aarch64
-probe-aarch64: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked
-$ readelf -h probe-aarch64 | grep Machine
-  Machine:                           AArch64
 $ ./probe-aarch64
-zsh:1: exec format error: ./probe-aarch64
-```
-
-The build worked: `-static` with Clang's own linker (`-fuse-ld=lld`) gives a complete
-executable with no libc and no loader. `file` and `readelf` read the ELF header, which
-names the machine. And the kernel refuses to run it, with `exec format error`: the
-x86-64 CPU cannot execute AArch64 instructions. `llvm-objdump -d --no-show-raw-insn` reads
-them for you without running them:
-
-```console
-$ llvm-objdump -d --no-show-raw-insn probe-aarch64 | sed -n 5,13p
-
-00000000002101ac <_start>:
-  2101ac:      	mov	w0, #0x1                // =1
-  2101b0:      	nop
-  2101b4:      	adr	x1, 0x20018c
-  2101b8:      	mov	w2, #0xe                // =14
-  2101bc:      	mov	w8, #0x40               // =64
-  2101c0:      	svc	#0
-  2101c4:      	mov	w0, #0x1                // =1
-```
-
-There is the system call set up by hand: fd 1 in `w0`, the buffer address in `x1`, the
-length 14 in `w2`, call number 64 in `w8`, then `svc #0`.
-
-## Run it under QEMU
-
-**QEMU** user-mode emulation runs a program built for another architecture by translating
-its instructions one block at a time and forwarding its system calls to your own kernel.
-The command is named for the target architecture, and you give it the program:
-
-```console
-$ qemu-aarch64 ./probe-aarch64
 arch: aarch64
 char: unsigned
 long: 8 bytes
 ```
 
-That is a real AArch64 program printing what only an AArch64 build can know: `char` is
-unsigned there, as the last lesson's table said. The program did not become portable by
+Now the same source for x86-64, and a look at what came out:
+
+```console
+$ clang --target=x86_64-linux-gnu -ffreestanding -nostdlib -static -fuse-ld=lld -O2 probe.c -o probe-x86_64
+$ file probe-x86_64
+probe-x86_64: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked
+$ readelf -h probe-x86_64 | grep Machine
+  Machine:                           Advanced Micro Devices X86-64
+```
+
+The build worked: `-static` with Clang's own linker (`-fuse-ld=lld`) gives a complete
+executable with no libc and no loader. `file` and `readelf` read the ELF header, which
+names a machine this CPU does not speak: an x86-64 binary built on an AArch64 box.
+`llvm-objdump -d --no-show-raw-insn` reads its instructions without running them:
+
+```console
+$ llvm-objdump -d --no-show-raw-insn probe-x86_64 | sed -n 5,12p
+
+00000000002011b0 <_start>:
+  2011b0:      	leaq	-0x101e(%rip), %rsi
+  2011b7:      	movl	$0x1, %eax
+  2011bc:      	movl	$0x1, %edi
+  2011c1:      	movl	$0xd, %edx
+  2011c6:      	syscall
+  2011c8:      	leaq	-0x1053(%rip), %rsi
+  2011cf:      	movl	$0x1, %eax
+```
+
+There is the system call set up by hand: the buffer address into `%rsi`, call number 1
+(`write`) into `%eax`, fd 1 into `%edi`, the length 13 into `%edx`, then `syscall`. These
+are x86-64 instructions, which this AArch64 CPU has no way to execute.
+
+## Run it under QEMU
+
+*QEMU* user-mode emulation runs a program built for another architecture by translating
+its instructions one block at a time and forwarding its system calls to your own kernel.
+The command is named for the target architecture, and you give it the program:
+
+```console
+$ qemu-x86_64 ./probe-x86_64
+arch: x86-64
+char: signed
+long: 8 bytes
+```
+
+That is a real x86-64 program printing what only an x86-64 build can know: `char` is
+signed there, as the last lesson's table said. The program did not become portable by
 being compiled twice; the one source, with an `#if` per architecture, did.
+
+This sandbox goes one step further. It registers QEMU with the kernel through
+`binfmt_misc`, so running `./probe-x86_64` on its own hands the file to the emulator and
+you see the output as if it were native. On a machine without that registration the
+kernel refuses a foreign ELF with `exec format error`, and you name the emulator
+yourself, as above. Naming it is the portable habit, since the registration is a property
+of the host, not of your program.
 
 QEMU's user mode needs the program to use only system calls, which is why static and
 freestanding binaries run so easily. A dynamically linked foreign binary would need the
@@ -238,26 +243,26 @@ library into the file:
 $ musl-gcc -static hosted.c -o hosted-musl && ./hosted-musl
 hello
 $ gcc hosted.c -o hosted-glibc && ldd hosted-glibc
-	linux-vdso.so.1 (0x00007f54dae54000)
-	libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007f54dac1f000)
-	/lib64/ld-linux-x86-64.so.2 (0x00007f54dae56000)
+	linux-vdso.so.1 (0x0000ffffbcddc000)
+	libc.so.6 => /usr/lib/aarch64-linux-gnu/libc.so.6 (0x0000ffffbcba0000)
+	/lib/ld-linux-aarch64.so.1 (0x0000ffffbcda0000)
 $ ldd hosted-musl
 	not a dynamic executable
 ```
 
 The musl binary needs no libc on the machine it runs on, so you can copy it to any
-x86-64 Linux, including one with a different glibc or none. It is also bigger than a
-dynamic program (24840 bytes against 15952 here), and still far smaller than a glibc
-static build (816936). Dropping the library entirely, as `probe-aarch64` did, makes a
-program of about a kilobyte.
+AArch64 Linux, including one with a different glibc or none. It is also bigger than a
+dynamic program (77456 bytes against 70448 here), and still far smaller than a glibc
+static build (711960). Dropping the library entirely, as the freestanding probes did,
+makes a program smaller still.
 
 ```quiz
 id: cross-what-is-target
 question: "You run `clang --target=riscv64-linux-gnu -c prog.c` on an x86-64 laptop. Which machine is the host and which is the target?"
 options:
-  - text: "The laptop (x86-64) is the host that builds; RISC-V is the target the code is for."
+  - text: "The laptop (x86-64) is the host that builds. RISC-V is the target the code is for."
     correct: true
-    why: "The host runs the compiler; the target is the architecture of the code it produces."
+    why: "The host runs the compiler, and the target is the architecture of the code it produces."
   - text: "RISC-V is the host and x86-64 is the target."
     why: "The compiler runs on the x86-64 machine, so that is the host."
   - text: "Both are the host, since Clang runs on both."
@@ -269,33 +274,33 @@ explain: "The host is where the compiler runs and the target is where the output
 
 ```quiz
 id: cross-exec-format
-question: "You run `./probe-aarch64` directly on the x86-64 laptop. What happens, and why?"
+question: "You run `./probe-x86_64` on an AArch64 machine with no emulator registered. What happens, and why?"
 options:
-  - text: "`exec format error`: the x86-64 CPU cannot execute AArch64 instructions."
+  - text: "`exec format error`: the AArch64 CPU cannot execute x86-64 instructions, and nothing is there to translate them."
     correct: true
-    why: "The ELF header says AArch64, so the kernel refuses to execute it natively."
+    why: "The ELF header says x86-64, so with no emulator the kernel refuses the file."
   - text: "It runs but prints the wrong architecture."
     why: "It never starts, so it prints nothing at all."
   - text: "It runs slowly because the kernel emulates it."
-    why: "The kernel does not emulate other architectures. QEMU does, when you name it."
+    why: "The kernel itself does not emulate other architectures. QEMU does, whether you name it or the kernel finds it through binfmt_misc."
   - text: "`Segmentation fault`, because the memory layout differs."
     why: "The kernel rejects the file before running any of its code."
-explain: "A native binary for a different machine cannot run directly. `exec format error` is the kernel saying the ELF machine does not match; `qemu-aarch64 ./prog` translates it."
+explain: "A native binary for a different machine cannot run directly. With QEMU registered through binfmt_misc the kernel hands it to the emulator. Without that, `exec format error`, and `qemu-x86_64 ./prog` runs it explicitly."
 ```
 
 ```quiz
 id: cross-hosted-fail
-question: "`clang --target=aarch64-linux-gnu hosted.c` fails with `'bits/libc-header-start.h' file not found`. What is missing?"
+question: "`clang --target=riscv64-linux-gnu hosted.c` fails with `'bits/libc-header-start.h' file not found`. What is missing?"
 options:
-  - text: "The AArch64 C library's headers and libraries, a sysroot for the target."
+  - text: "The RISC-V C library's headers and libraries, a sysroot for the target."
     correct: true
     why: "Clang found the host's headers, which refer to files only the target's glibc provides."
   - text: "The `-std=c23` flag."
     why: "The standard flag has no effect on where the C library's headers come from."
   - text: "A newer version of Clang."
-    why: "Clang 21 supports AArch64 fully. The target's libc is what is absent."
+    why: "Clang 21 supports RISC-V fully. The target's libc is what is absent."
   - text: "QEMU, which must be installed to compile."
-    why: "QEMU runs binaries; it plays no part in compiling."
+    why: "QEMU runs binaries. It plays no part in compiling."
 explain: "A hosted cross-build needs the target's libc headers and libraries. Without them, freestanding code or a cross toolchain with a sysroot is the way."
 ```
 
@@ -455,16 +460,13 @@ solution: |
 ````
 
 ````mistakes
-Running a foreign binary directly. The kernel checks the ELF machine and refuses (zsh words it as `exec format error`):
-
-```console
-$ ./probe-aarch64
-zsh:1: exec format error: ./probe-aarch64
-```
-
-Run it through the emulator for that architecture, `qemu-aarch64 ./probe-aarch64`, or on
-real hardware. `file` tells you in one line which machine a binary is for, which is the
-first thing to check when "it works on my machine" and not on the board.
+Assuming a cross-built binary runs anywhere. On a machine with no emulator registered,
+running a foreign binary directly fails with `exec format error`: the kernel checks the
+ELF machine and refuses. This sandbox has QEMU registered through `binfmt_misc`, so it
+runs the binary under emulation instead, which can hide the problem until you reach a
+machine that does not. Name the emulator, `qemu-x86_64 ./probe-x86_64`, or run on real
+hardware. `file` tells you in one line which machine a binary is for, the first thing to
+check when "it works on my machine" and not on the board.
 
 Cross-compiling a hosted program and getting a header error. `'bits/libc-header-start.h'
 file not found` means the compiler used the host's C headers. Either build freestanding,

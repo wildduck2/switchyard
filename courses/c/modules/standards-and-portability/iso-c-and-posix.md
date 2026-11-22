@@ -23,7 +23,7 @@ resources:
 
 A C programmer on Linux uses a mix of two things without noticing the seam. `printf`,
 `malloc` and `strlen` are in the C standard. `fork`, `read`, `getline` and the
-`<unistd.h>` header are not: they come from **POSIX**, the standard for the operating
+`<unistd.h>` header are not: they come from *POSIX*, the standard for the operating
 system interface that Linux, macOS and the BSDs largely follow. Code that stays on the C
 side runs on Windows and on a microcontroller. Code that reaches for POSIX runs on every
 Unix. Knowing which side a function is on tells you where your program can go, and the
@@ -101,7 +101,7 @@ dup.c:6:18: error: call to undeclared function 'strdup'; ISO C99 and later do no
 
 ## Feature-test macros
 
-A **feature-test macro** is a macro you define before including a system header, to say
+A *feature-test macro* is a macro you define before including a system header, to say
 which standard's names you want. The header is written with `#if`s on those macros, so
 the declaration of `strdup` is present or absent depending on what you defined. The ones
 worth knowing, from feature_test_macros(7):

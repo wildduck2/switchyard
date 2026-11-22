@@ -23,7 +23,7 @@ When two people argue about what a C program means, the argument ends in the
 standard. It is a dense document written for compiler authors, not a tutorial, and it
 looks unreadable until you know its shape. Then it is the fastest way to answer "is this
 allowed, or just something my compiler does?", which is the question this whole module
-turns on. The document used in this course is **N3220**, the free working draft whose
+turns on. The document used in this course is *N3220*, the free working draft whose
 title page reads ISO/IEC 9899:2024: the C23 text. ISO sells the final edition; the draft
 is what you cite and search.
 
@@ -58,11 +58,11 @@ numbered clauses and the normative annexes bind anyone.
 Clauses in clause 6 share a layout. Take 6.5.8, the shift operators, and look for these
 headings:
 
-- **Syntax**: the grammar, in the notation of Annex A.
-- **Constraints**: rules a program must follow. A violation requires the compiler to
+- *Syntax*: the grammar, in the notation of Annex A.
+- *Constraints*: rules a program must follow. A violation requires the compiler to
   print a diagnostic (5.1.1.3).
-- **Semantics**: what the operation does at run time.
-- **Recommended practice** (where present) and **Forward references**: advice, and
+- *Semantics*: what the operation does at run time.
+- *Recommended practice* (where present) and *Forward references*: advice, and
   pointers to the clauses that say more.
 
 Paragraphs inside a clause are numbered on the left, so a precise citation is clause and
@@ -155,10 +155,10 @@ message. The same clause says compilers may also warn about things that are not
 violations at all, and that a diagnostic does not have to stop the build. That is why a
 program can compile with warnings and still be wrong.
 
-Clause 4 also defines the two words the rest of the module relies on. A **strictly
-conforming** program uses only the features the standard specifies and does not let its
+Clause 4 also defines the two words the rest of the module relies on. A *strictly
+conforming* program uses only the features the standard specifies and does not let its
 output depend on unspecified, undefined or implementation-defined behavior (4p5). A
-**conforming** program is simply one that some conforming implementation accepts, so it
+*conforming* program is simply one that some conforming implementation accepts, so it
 may use extensions (4p9). Almost no real program is strictly conforming, and that is
 fine: the goal is to know exactly where yours stops being so.
 
@@ -195,7 +195,7 @@ options:
   - text: "7.24, the <stdlib.h> general utilities."
     why: "That clause is about library functions such as malloc, not operators."
   - text: "6.8, statements and blocks."
-    why: "Statements describe control flow; operators are in 6.5."
+    why: "Statements describe control flow. Operators are in 6.5."
   - text: "5.1.1.3, diagnostics."
     why: "That clause is about messages the compiler must print, not what a shift evaluates to."
 explain: "Operators live in 6.5, and 6.5.8p5 says a right shift of a negative signed value gives an implementation-defined result."
@@ -203,15 +203,15 @@ explain: "Operators live in 6.5, and 6.5.8p5 says a right shift of a negative si
 
 ```quiz
 id: read-constraint
-question: "A program breaks a **constraint** in a clause (like declaring `char i;` then `int i;`). What must a conforming compiler do?"
+question: "A program breaks a *constraint* in a clause (like declaring `char i;` then `int i;`). What must a conforming compiler do?"
 options:
   - text: "Produce at least one diagnostic message."
     correct: true
     why: "5.1.1.3 requires a diagnostic for any violation of a syntax rule or constraint."
   - text: "Refuse to produce any output file."
-    why: "It may still translate the program after diagnosing it; the standard requires the message, not the refusal."
+    why: "It may still translate the program after diagnosing it. The standard requires the message, not the refusal."
   - text: "Define the behavior as implementation-defined and say nothing."
-    why: "A constraint violation must be diagnosed; staying silent is not allowed."
+    why: "A constraint violation must be diagnosed. Staying silent is not allowed."
   - text: "Treat the program as strictly conforming."
     why: "A constraint violation is the opposite of conforming to the rules."
 explain: "5.1.1.3 obliges the implementation to emit at least one diagnostic for any syntax or constraint violation, even when the behavior is also undefined."
@@ -225,11 +225,11 @@ options:
     correct: true
     why: "J.3.5 item 5 names which of signed char or unsigned char plain char matches."
   - text: "Annex J.2, undefined behavior."
-    why: "Undefined behavior has no documented choice; implementation-defined behavior does."
+    why: "Undefined behavior has no documented choice. Implementation-defined behavior does."
   - text: "Annex K, the bounds-checking interfaces."
     why: "Annex K is an optional library, not the portability catalog."
   - text: "Clause 3, in the definition of strictly conforming."
-    why: "Clause 3 defines terms; the list of varying behavior is Annex J.3."
+    why: "Clause 3 defines terms. The list of varying behavior is Annex J.3."
 explain: "Annex J is the portability catalog: J.2 undefined, J.3 implementation-defined, J.4 locale-specific, J.5 common extensions."
 ```
 
@@ -239,9 +239,9 @@ question: "Which statement about a program that prints `sizeof(long)` is right?"
 options:
   - text: "It is not strictly conforming, because its output depends on an implementation-defined value, but it can still be a conforming program."
     correct: true
-    why: "4p5 forbids strict programs from depending on implementation-defined behavior; 4p9 lets a program that an implementation accepts be conforming."
+    why: "4p5 forbids strict programs from depending on implementation-defined behavior. 4p9 lets a program that an implementation accepts be conforming."
   - text: "It is strictly conforming, because `sizeof` is a standard operator."
-    why: "Using a standard feature is not enough; the output must not depend on implementation-defined values."
+    why: "Using a standard feature is not enough. The output must not depend on implementation-defined values."
   - text: "It is undefined behavior, because the size is not fixed."
     why: "The size is fixed and documented per implementation, which is the definition of implementation-defined."
   - text: "It is rejected by every conforming compiler."

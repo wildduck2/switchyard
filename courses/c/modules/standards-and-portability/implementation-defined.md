@@ -26,7 +26,7 @@ resources:
 ---
 
 A program can be perfectly legal C and still do different things on two machines. The
-standard allows that on purpose: it leaves some choices to the **implementation**, the
+standard allows that on purpose: it leaves some choices to the *implementation*, the
 compiler together with the library and the target it builds for. Your job is not to
 memorize the choices. It is to know where they are, to look at them when they matter,
 and to write code that does not care. The earlier lesson on kinds of behavior drew the
@@ -42,11 +42,11 @@ mystery: the documentation exists, it is just different per compiler and per tar
 
 Three things get confused with it, because they look alike from a user's chair:
 
-- **Implementation-defined**: the choice is documented. Plain `char` signedness, the
+- *Implementation-defined*: the choice is documented. Plain `char` signedness, the
   result of `-8 >> 1`, what `malloc(0)` returns.
-- **Unspecified**: several results are allowed and nothing needs to be documented or
+- *Unspecified*: several results are allowed and nothing needs to be documented or
   consistent. The order in which function arguments are evaluated.
-- **Library-specific**: not in the standard at all, such as the exact digits `rand()`
+- *Library-specific*: not in the standard at all, such as the exact digits `rand()`
   produces. The standard only fixes that the same seed repeats the same sequence.
 
 ## Types differ by target
@@ -252,7 +252,7 @@ options:
   - text: "Undefined: the program has no meaning."
     why: "Each order is allowed and the program is correct. Only the printed order varies."
   - text: "A bug in GCC or in Clang."
-    why: "Both are conforming; the program is the one depending on a free choice."
+    why: "Both are conforming, and the program is the one depending on a free choice."
 explain: "The standard leaves the order of argument evaluation unspecified (6.5.3.3p10), so two conforming compilers may differ and neither is required to document it."
 ```
 

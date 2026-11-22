@@ -28,7 +28,7 @@ resources:
 The course so far wrote "C23" and moved on. That name is one edition in a series, and the
 edition decides what your compiler accepts, which headers declare what, and whether the
 code you copy from a ten-year-old answer even builds. C has a standard in the way
-JavaScript has ECMAScript: a committee, **WG14**, publishes a document, and compilers
+JavaScript has ECMAScript: a committee, *WG14*, publishes a document, and compilers
 implement it. This lesson is the map of the editions and how to ask a compiler which one
 it is using.
 
@@ -195,7 +195,7 @@ shows why that last item matters.
 
 ## What C2y is bringing
 
-After C23 the committee began the next edition and named it **C2y**: the `y` is a
+After C23 the committee began the next edition and named it *C2y*: the `y` is a
 placeholder, because nobody knows which year it will finish. There is no final text, so
 `-std=c2y` is a moving target, and each compiler implements a different slice of what the
 committee has accepted so far. Four small accepted features show it. `0o17` is an octal
