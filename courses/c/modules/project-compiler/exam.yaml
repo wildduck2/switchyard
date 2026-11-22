@@ -85,7 +85,7 @@ questions:
       - text: '`%rcx`'
       - text: '`%r9`'
       - text: 'On the stack'
-    explain: 'The order is `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`. The fifth is `r8`; the seventh would go on the stack.'
+    explain: 'The order is `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`. The fifth is `r8`, and the seventh would go on the stack.'
 
   - id: e-pad
     question: 'The generator is about to emit a `call` while one temporary is pushed (depth 1). What does it print around the call?'
@@ -140,7 +140,7 @@ questions:
   - id: e-fixed-point
     question: 'The bootstrap compares the stage 2 and stage 3 compilers. Why not stage 1 and stage 2?'
     options:
-      - text: 'Stage 1 was built by gcc and stage 2 by your compiler, so different code generators wrote them; only stages 2 and 3 are built by the same algorithm'
+      - text: 'Stage 1 was built by gcc and stage 2 by your compiler, so different code generators wrote them. Only stages 2 and 3 are built by the same algorithm'
         correct: true
       - text: 'Stage 1 is built from different source files'
       - text: 'Stage 1 cannot be run'
@@ -150,11 +150,11 @@ questions:
   - id: e-tmpnames
     question: 'The assembly files from stage 2 and stage 3 are identical, but `cmp s2/cc s3/cc` reports a difference, and `strings` shows names like `ccJgFCje.o`. What is the cause and the fix?'
     options:
-      - text: 'gcc recorded the random names of its temporary object files; assemble each file with `as` into a named object and link those'
+      - text: 'gcc recorded the random names of its temporary object files. Assemble each file with `as` into a named object and link those'
         correct: true
-      - text: 'The compiler is nondeterministic; add `-O2`'
-      - text: 'The linker is nondeterministic; link twice'
-      - text: 'The assembly files must differ; `cmp` is wrong'
+      - text: 'The compiler is nondeterministic, and add `-O2`'
+      - text: 'The linker is nondeterministic. Link twice'
+      - text: 'The assembly files must differ. `cmp` is wrong'
     explain: 'When the assembly is the same, the difference comes from a later tool. The temporary object name is stored in the symbol table, and named objects remove it.'
 
   - id: e-rip
@@ -172,16 +172,18 @@ questions:
     question: 'Assemble the file `out.s` into an object file named `out.o` with the GNU assembler.'
     accept:
       - as out.s -o out.o
-    pattern: '^as (out\.s -o out\.o|-o out\.o out\.s)$'
-    explain: '`as` reads assembly and writes an object file; `-o` names the output.'
+      - x86_64-linux-gnu-as out.s -o out.o
+    pattern: '^(x86_64-linux-gnu-)?as (out\.s -o out\.o|-o out\.o out\.s)$'
+    explain: '`as` reads assembly and writes an object file, and `-o` names the output. On this sandbox the compiler emits x86-64, so the assembler is `x86_64-linux-gnu-as`; either name is accepted.'
 
   - id: e-cmd-link
     kind: command
     question: 'Assemble and link `out.s` into an executable named `out` with one gcc command.'
     accept:
       - gcc out.s -o out
-    pattern: '^(gcc|cc) (out\.s -o out|-o out out\.s)$'
-    explain: 'gcc recognizes `.s` as assembly, runs `as` and then `ld`, and writes the executable.'
+      - x86_64-linux-gnu-gcc out.s -o out
+    pattern: '^(x86_64-linux-gnu-gcc|gcc|cc) (out\.s -o out|-o out out\.s)$'
+    explain: 'gcc recognizes `.s` as assembly, runs `as` and then `ld`, and writes the executable. On this sandbox the x86-64 output is assembled with `x86_64-linux-gnu-gcc`; either name is accepted.'
 
   - id: e-cmd-cpp
     kind: command
@@ -245,7 +247,7 @@ practical:
 
         The lexer already produces a `%` token. Test with `sh cc-run.sh tests/mod1.c`, which should print `exit=2`.
       hints:
-        - 'In `expr.c` the multiplicative function `mul` has one branch for `*` and one for `/`; add a third for `%`.'
+        - 'In `expr.c` the multiplicative function `mul` has one branch for `*` and one for `/`, and add a third for `%`.'
         - 'The code for `%` is the code for `/` followed by `mov %rdx, %rax`.'
         - '`-7 % 3` is `(-7) % 3`, because unary minus binds tighter, and in C it is -1: `idiv` already truncates toward zero.'
       folder: /home/learner/lab/project-compiler/exam/mod
@@ -419,7 +421,7 @@ practical:
       hints:
         - 'A `while (c) S` loop is `ND_FOR` with `cond` and `then`. `do S while (c);` is `S` once, then that loop.'
         - 'Put the first copy of the body in a fresh `ND_BLOCK`, so that linking it to the loop through `next` does not touch the body itself.'
-        - 'The same node can appear twice in the tree; the generator emits its code each time and takes fresh labels for any construct inside.'
+        - 'The same node can appear twice in the tree, and the generator emits its code each time and takes fresh labels for any construct inside.'
       folder: /home/learner/lab/project-compiler/exam/dowhile
       setup: |
         @include shared/final.sh

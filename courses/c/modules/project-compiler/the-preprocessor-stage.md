@@ -59,7 +59,7 @@ every header starts with works: `#ifndef DEFS_H` skips the file the second time 
 
 There are two honest ways to do this.
 
-**Write it.** A preprocessor that is correct on real code is bigger than it sounds. It has to
+*Write it.* A preprocessor that is correct on real code is bigger than it sounds. It has to
 keep track of line numbers across includes, expand a function-like macro's arguments before
 substituting them, handle `#` to turn an argument into a string and `##` to paste two
 tokens, avoid expanding a macro inside its own expansion, evaluate the arithmetic in `#if`, and
@@ -67,7 +67,7 @@ find headers on a search path. chibicc's preprocessor is on the order of a thous
 compiler. Writing it gives you a compiler with no external
 dependency and the freedom to give it features of your own.
 
-**Run it.** The system already has one, `cpp`, which is gcc's preprocessor and ships with every
+*Run it.* The system already has one, `cpp`, which is gcc's preprocessor and ships with every
 compiler. Running it costs a process and a pipe, and gives you a preprocessor that is correct on
 every program gcc is. It makes your compiler depend on a program that might not be installed, and
 it means the dialect of preprocessing you accept is gcc's, not yours.
@@ -154,7 +154,7 @@ preprocessor failed.
 
 ## Two consequences
 
-**Line numbers.** The lexer counts lines in the text it was given, which is now the output of
+*Line numbers.* The lexer counts lines in the text it was given, which is now the output of
 `cpp -P`. A macro that expands to nothing and an `#include` that becomes ten lines change the
 count, and the compiler's error messages refer to the preprocessed file. Here is a syntax error on
 line 4 of the source:
@@ -178,7 +178,7 @@ The compiler says line 3: that is the line in the text printed last, where the `
 one line and the `#define` vanished. Real compilers keep the line markers and translate them, so
 that the message names the original line. Doing so is a good exercise.
 
-**System headers.** `#include <stdio.h>` works, in the sense that `cpp` finds and expands the
+*System headers.* `#include <stdio.h>` works, in the sense that `cpp` finds and expands the
 header. The result is thousands of lines of declarations full of extensions that a small
 parser does not know: `__attribute__`, `__extension__`, `__restrict`, inline assembly labels. The
 parser stops:
@@ -210,7 +210,7 @@ explain: "The preprocessor works on text before the compiler proper. By the time
 id: pp-guard
 question: "A header starts with `#ifndef DEFS_H` and `#define DEFS_H`, and ends with `#endif`. What does that do when two files include it into the same program?"
 options:
-  - "Nothing; the compiler removes duplicate declarations"
+  - "Nothing, and the compiler removes duplicate declarations"
   - text: "The second inclusion expands to nothing, because DEFS_H is already defined"
     correct: true
     why: "The first inclusion defines DEFS_H, so the second `#ifndef` skips everything up to `#endif`."
@@ -305,7 +305,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**Skipping the stage.** If `preprocess` hands the raw file to the lexer, the first `#` is a
+Skipping the stage. If `preprocess` hands the raw file to the lexer, the first `#` is a
 character the lexer has no rule for:
 
 ```console
@@ -320,7 +320,7 @@ status=1
 That is the stub's behavior, and a good reminder that the lexer's message is only as helpful as
 what it was written to notice.
 
-**A header that is not there.** The directive is cpp's, so the first message is cpp's, in gcc's
+A header that is not there. The directive is cpp's, so the first message is cpp's, in gcc's
 format, and the second is the compiler's:
 
 ```console

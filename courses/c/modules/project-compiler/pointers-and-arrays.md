@@ -29,7 +29,7 @@ resources:
 
 `*p = 5` and `a[3]` are the two operations that make C a language for building data
 structures. This lesson compiles them. Doing so forces the compiler to learn something it has
-avoided so far: every expression has a **type**, and the type decides what the operation means.
+avoided so far: every expression has a *type*, and the type decides what the operation means.
 `p + 1` adds 1 byte to a `char *` and 8 bytes to a pointer to something that is 8 bytes wide.
 
 ## Types in the tree
@@ -96,7 +96,7 @@ the address is the pointer's value, and the store is the one the last lesson wro
 An array is where the type matters. `int a[3]` takes three slots in the frame, and the name `a`
 stands for the first of them. Reading `a` does *not* load anything: an array's value is its
 address, and the generator skips the load for any node whose type is an array. This is
-**array-to-pointer decay**, and it is the reason `int *p = a;` needs no cast:
+*array-to-pointer decay*, and it is the reason `int *p = a;` needs no cast:
 
 ```c
     if (n->kind == ND_VAR) {
@@ -197,7 +197,7 @@ exit=20
 ```
 
 ```console
-$ ./bad/prog tests/s6-scale.c > ns.s && gcc ns.s -o ns && ./ns; echo $?
+$ ./bad/prog tests/s6-scale.c > ns.s && x86_64-linux-gnu-gcc ns.s -o ns && cy-x86 ./ns; echo $?
 99
 ```
 
@@ -266,7 +266,7 @@ goal: |
   `sh cc-run.sh tests/s6-scale.c`, which should print `exit=20`.
 hints:
   - "Build nodes with `new_binary(ND_MUL, ...)` and `new_binary(ND_ADD, ...)`, then set the result's `ty` field yourself."
-  - "`error(\"...\")` prints a message and exits; follow it with `return NULL;` where a function must return."
+  - "`error(\"...\")` prints a message and exits. Follow it with `return NULL;` where a function must return."
   - "For `p - q` build the subtraction, give it an int type with `type_int()`, and wrap it in `new_binary(ND_DIV, ..., new_num(size))`."
 folder: /home/learner/lab/project-compiler/cc
 setup: |
@@ -331,7 +331,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**Dereferencing a value that is not a pointer.** The compiler knows the type of `x`, so it can
+Dereferencing a value that is not a pointer. The compiler knows the type of `x`, so it can
 refuse `*x` before generating anything:
 
 ```console
@@ -344,11 +344,11 @@ Both lines are the compiler's own messages. gcc says `invalid type argument of u
 `invalid operands to binary +`, and for the same reason: the types were checked while the tree
 was built. Without the type pass, `*x` would load from the address 3 and crash at run time.
 
-**Forgetting the scale.** The code is right except for one number, and it produces a program that
+Forgetting the scale. The code is right except for one number, and it produces a program that
 runs and is wrong:
 
 ```console
-$ ./bad/prog tests/s6-scale.c > ns.s && gcc ns.s -o ns && ./ns; echo $?
+$ ./bad/prog tests/s6-scale.c > ns.s && x86_64-linux-gnu-gcc ns.s -o ns && cy-x86 ./ns; echo $?
 99
 ```
 

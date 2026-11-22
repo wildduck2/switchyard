@@ -29,7 +29,7 @@ resources:
 
 You have spent the course so far feeding programs to `gcc`. This module turns the tool around:
 you will write the compiler. By the last lesson you will have a program of about fifteen hundred
-lines of C that reads a C file, writes **x86-64 assembly**, and is good enough to compile itself.
+lines of C that reads a C file, writes *x86-64 assembly*, and is good enough to compile itself.
 
 That sounds like a lot, and it is, which is why it is built in ten small steps that each end with
 a program that runs. This lesson is the first step, the smallest one that is still a compiler: it
@@ -48,14 +48,19 @@ the rest, exactly as they do when you run `gcc`:
 ```
 
 The assembler `as` turns assembly text into an object file and the linker `ld` joins objects into
-an executable; `gcc prog.s -o prog` runs both for you. Those are the same tools you met in the
+an executable, and `gcc prog.s -o prog` runs both for you. Those are the same tools you met in the
 linkers module, and you will keep using them. Not writing an assembler and a linker is what keeps
 this project small enough to finish.
 
-The first two stages, the **lexer** and the **parser**, are the technique from the parsing
+The compiler emits x86-64 assembly, so the lab assembles and links it with the x86-64 toolchain,
+`x86_64-linux-gnu-gcc`, and runs the result with `cy-x86`. On an x86-64 machine those are the
+native tools; on any other host, including this Arm sandbox, they are the cross compiler and an
+emulator, and the commands read the same. The assembly module introduced both.
+
+The first two stages, the *lexer* and the *parser*, are the technique from the parsing
 module, so this project hands them to you and grows them lesson by lesson. In every lesson you
 write one new piece in a file of its own, and the rest of the compiler, correct and tested, is
-already in place. Here the piece is `gen.c`, the **code generator**.
+already in place. Here the piece is `gen.c`, the *code generator*.
 
 ## The program you work in
 
@@ -68,7 +73,7 @@ main.c    reads the source file, runs the three stages, reports errors
 lex.c     source text -> a linked list of tokens
 parse.c   tokens -> a tree
 gen.c     the tree -> assembly on standard output     <- you write this one
-cc-run.sh compile one test with ./prog, assemble and link it, run it, print the status
+cc-run.sh compile one test with ./prog, assemble it for x86-64, run it under cy-x86, print the status
 tests/    small C programs, each starting with "// exit: N"
 ```
 
@@ -175,7 +180,7 @@ handles the only expression there is, a number, by moving it into `%rax`.
 
 Why `%rax`? Because the System V calling convention, which you know from the assembly module,
 returns an integer in `rax`, and the C runtime starts a program by calling `main` and passing its
-return value to the `exit` system call. That is all an **exit status** is.
+return value to the `exit` system call. That is all an *exit status* is.
 
 ## Running it
 
@@ -204,12 +209,12 @@ Next, assemble and link it with `gcc` and run the result. A program's exit statu
 the shell keeps it in `$?`:
 
 ```console
-$ ./prog tests/s1-ret42.c > ret42.s && gcc ret42.s -o ret42 && ./ret42; echo $?
+$ ./prog tests/s1-ret42.c > ret42.s && x86_64-linux-gnu-gcc ret42.s -o ret42 && cy-x86 ./ret42; echo $?
 42
 ```
 
-The `42` is the status: your compiler's output, assembled by `as`, linked by `ld`, started by the
-operating system, returned what the C source said.
+The `42` is the status. Your compiler's output, assembled and linked for x86-64, run under
+`cy-x86`, returned what the C source said.
 
 ## Compare with the real thing
 
@@ -217,7 +222,7 @@ Ask gcc for the assembly of the same file. At `-O1`, with the bookkeeping direct
 out, it prints the same two instructions in a different spelling:
 
 ```console
-$ gcc -S -O1 -fno-asynchronous-unwind-tables -fcf-protection=none -o - tests/s1-ret42.c | grep -v "^\s*\."
+$ x86_64-linux-gnu-gcc -S -O1 -fno-asynchronous-unwind-tables -fcf-protection=none -o - tests/s1-ret42.c | grep -v "^\s*\."
 main:
 	movl	$42, %eax
 	ret
@@ -226,13 +231,13 @@ main:
 `movl $42, %eax` writes the 32-bit register, which zero-extends into `rax`. Yours writes all of
 `%rax` with `mov $42, %rax`, which the assembler reads as `movq`. Both leave 42 where the
 caller looks. gcc's `-O0` output, which is what a compiler without an optimizer should be
-compared with, also sets up a frame; this one will get a frame two lessons from now, when there
+compared with, also sets up a frame. This one will get a frame two lessons from now, when there
 are variables to put in it.
 
 The assembler's own view of your file, to check that the two lines became real instructions:
 
 ```console
-$ as ret42.s -o ret42.o && objdump -d ret42.o | tail -6
+$ x86_64-linux-gnu-as ret42.s -o ret42.o && x86_64-linux-gnu-objdump -d ret42.o | tail -6
 
 Disassembly of section .text:
 
@@ -274,11 +279,11 @@ options:
     correct: true
     why: "`main` returns its value in rax, the C runtime passes it to exit, and the shell reports it in $?."
   - text: "0, because exit statuses always start at zero"
-    why: "Nothing resets rax before the return; the 7 is still there when the runtime reads it."
+    why: "Nothing resets rax before the return, and the 7 is still there when the runtime reads it."
   - text: "The program does not link, because there is no call to exit"
     why: "The C runtime that calls main also calls exit with main's result, so main only has to return."
   - text: "It is undefined, because no frame was set up"
-    why: "A function that never touches the stack needs no frame; ret simply pops the return address."
+    why: "A function that never touches the stack needs no frame, and ret simply pops the return address."
 explain: "The convention is that an integer result travels in rax, and the runtime that called main turns it into the exit status. The shell shows it in $?."
 ```
 
@@ -290,7 +295,7 @@ options:
   - The code generator in `gen.c`
   - text: "The assembler, `as`"
     correct: true
-    why: "The compiler prints assembly as text; `as` encodes each instruction as machine code in an object file."
+    why: "The compiler prints assembly as text. `as` encodes each instruction as machine code in an object file."
   - The linker, `ld`
 explain: "The compiler you write ends at assembly text. The assembler encodes it and the linker joins the objects into a program."
 ```
@@ -404,13 +409,13 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**A file without a `main`.** The compiler happily turns any function into assembly, but a
+A file without a `main`. The compiler happily turns any function into assembly, but a
 program needs a `main` for the C runtime to call. Compile a file that only defines `answer` and
 the failure is the linker's, not yours:
 
 ```console
-$ printf 'int answer() { return 42; }\n' > nomain.c && ./prog nomain.c > nomain.s && gcc nomain.s -o nomain
-/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+$ printf 'int answer() { return 42; }\n' > nomain.c && ./prog nomain.c > nomain.s && x86_64-linux-gnu-gcc nomain.s -o nomain
+/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/lib/gcc-cross/x86_64-linux-gnu/15/../../../../x86_64-linux-gnu/lib/../lib/Scrt1.o: in function `_start':
 (.text+0x1b): undefined reference to `main'
 collect2: error: ld returned 1 exit status
 ```
@@ -419,7 +424,7 @@ collect2: error: ld returned 1 exit status
 symbol the linker could not find. Read linker errors from the end: the last name in quotes is
 the one that is missing.
 
-**A syntax error in the C source.** The parser stops at the first thing it did not expect and
+A syntax error in the C source. The parser stops at the first thing it did not expect and
 the compiler exits with status 1, printing the line and the token it found:
 
 ```console

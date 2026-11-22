@@ -1612,11 +1612,11 @@ exit 1
 PC_EOF
 cat > $PC/cc-run.sh <<'PC_EOF'
 #!/bin/sh
-# cc-run.sh file.c: compile with ./prog, assemble and link with gcc, run, print the exit status
+# cc-run.sh file.c: compile with ./prog, assemble and link the x86-64 output, run it under cy-x86, print the exit status
 f=${1%.c}
 ./prog "$1" > "$f.s" || { echo "compile failed"; exit 1; }
-gcc "$f.s" -o "$f" || { echo "assemble failed"; exit 1; }
-"./$f"
+x86_64-linux-gnu-gcc "$f.s" -o "$f" || { echo "assemble failed"; exit 1; }
+cy-x86 "./$f"
 echo "exit=$?"
 PC_EOF
 cat > $PC/run-tests.sh <<'PC_EOF'
@@ -1624,13 +1624,15 @@ cat > $PC/run-tests.sh <<'PC_EOF'
 # run-tests.sh: compile every tests/*.c with $CC (default ./prog), run it, and compare its exit
 # status with the "// exit: N" on the file's first line.
 CC=${CC:-./prog}
+# The self-hosted stages are x86-64 binaries; run such a compiler under cy-x86.
+CCRUN=""; case "$(file -b "$CC" 2>/dev/null)" in *x86-64*) CCRUN=cy-x86;; esac
 tmp=$(mktemp -d)
 pass=0
 fail=0
 for t in tests/*.c; do
     want=$(sed -n '1s,^// exit: ,,p' "$t")
-    if "$CC" "$t" > "$tmp/t.s" 2> /dev/null && gcc "$tmp/t.s" -o "$tmp/t" 2> /dev/null; then
-        "$tmp/t" > /dev/null
+    if $CCRUN "$CC" "$t" > "$tmp/t.s" 2> /dev/null && x86_64-linux-gnu-gcc "$tmp/t.s" -o "$tmp/t" 2> /dev/null; then
+        cy-x86 "$tmp/t" > /dev/null
         got=$?
     else
         got=compile-error

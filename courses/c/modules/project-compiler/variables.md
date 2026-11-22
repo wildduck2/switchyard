@@ -27,15 +27,15 @@ resources:
 
 So far a program is one expression. Real programs remember things: `int x = 5; x = x + 1;`. This
 lesson adds local variables and the statements that use them, and with them the one structure every
-function-call story needs, the **stack frame**.
+function-call story needs, the *stack frame*.
 
 ## Where a local lives
 
 A local variable has to live somewhere that is private to one call of one function, so recursion
 works and two calls do not share it. The place is the stack. On entry a function reserves a block
-of it, its **frame**, and every local gets a fixed distance from a register that points into the
-frame. That register is `%rbp`, the **frame pointer**, and the distance is the variable's
-**offset**.
+of it, its *frame*, and every local gets a fixed distance from a register that points into the
+frame. That register is `%rbp`, the *frame pointer*, and the distance is the variable's
+*offset*.
 
 ```text
   high addresses
@@ -90,7 +90,7 @@ So by the time the generator sees a function, every `Var` knows its `offset` and
 knows its `stack_size`. For now, every variable is an 8-byte slot, whatever the C type says. The
 types lesson gives `char` and `int` their real sizes.
 
-The parser also handles **scope**. Two names can mean different variables in different blocks, so
+The parser also handles *scope*. Two names can mean different variables in different blocks, so
 the parser keeps a list of the variables that are visible right now. A block saves the list on entry
 and restores it on exit, which hides the inner declarations without forgetting that they need a
 slot. That is why `int x = 1; { int x = 2; x = x + 1; } return x;` returns 1: the inner `x` is a
@@ -99,7 +99,7 @@ separate slot that was never visible after the brace.
 ## An address and a value
 
 The new node kinds are `ND_VAR`, a use of a variable, and `ND_ASSIGN`. Both need the idea that
-makes C's `=` work: a variable has an **address** and a **value**, and the left of an assignment
+makes C's `=` work: a variable has an *address* and a *value*, and the left of an assignment
 wants the address while the right wants the value.
 
 The generator has two entry points. `gen_expr` leaves the *value* of an expression in `%rax`.
@@ -239,7 +239,7 @@ options:
   - "The value stored in the variable at offset -8"
   - text: "The address of that variable, without reading memory"
     correct: true
-    why: "lea computes the address -8(%rbp) and stores the result; it never reads the memory it points at."
+    why: "lea computes the address -8(%rbp) and stores the result, and it never reads the memory it points at."
   - "The offset -8 itself"
   - "The address of the caller's frame"
 explain: "`lea` does the address arithmetic of a memory operand and keeps the result. A separate `mov (%rax), %rax` is what loads the value."
@@ -347,7 +347,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**A variable the parser never saw.** The parser looks every name up in the variables it has
+A variable the parser never saw. The parser looks every name up in the variables it has
 recorded, and stops at one it cannot find:
 
 ```console
@@ -360,12 +360,12 @@ This is the compiler's own message, and the same check is what gives you `undecl
 from gcc. The parser has to do it, because the generator only sees `Var` pointers and would
 have no name left to complain about.
 
-**Memory to memory.** x86 has no instruction that moves from one memory location to another,
+Memory to memory. x86 has no instruction that moves from one memory location to another,
 so a store that tries to take its value from memory directly is rejected by the assembler,
 which is why every value goes through `%rax` here:
 
 ```console
-$ printf '  .globl main\n  .text\nmain:\n  push %%rbp\n  mov %%rsp, %%rbp\n  mov -8(%%rbp), -16(%%rbp)\n  ret\n' > mm.s && as mm.s -o mm.o
+$ printf '  .globl main\n  .text\nmain:\n  push %%rbp\n  mov %%rsp, %%rbp\n  mov -8(%%rbp), -16(%%rbp)\n  ret\n' > mm.s && x86_64-linux-gnu-as mm.s -o mm.o
 mm.s: Assembler messages:
 mm.s:6: Error: operand type mismatch for `mov'
 ```
