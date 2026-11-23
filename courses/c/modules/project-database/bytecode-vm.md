@@ -25,11 +25,11 @@ resources:
 
 The parser gave you a tree describing what a statement means. The simplest way to run it is to walk the tree: for every row, evaluate the WHERE tree recursively and print the columns. Many small databases do exactly that. SQLite does not, and neither does this project, for a reason that shows up once you want a second kind of statement or a second way to read the table: a tree walker mixes the decisions (which columns? which rows? in what order?) with the work (read a row, compare, print), and every change touches both.
 
-A **bytecode VM** splits them. A **compiler** looks at the statement once and writes a flat **program**: a list of small instructions. The **VM** is a loop that executes them. The compiler decides, the VM does, and the program between them is something you can print and read. This lesson gives you the compiler for the two statements the parser produces, and you write the VM.
+A *bytecode VM* splits them. A *compiler* looks at the statement once and writes a flat *program*: a list of small instructions. The *VM* is a loop that executes them. The compiler decides, the VM does, and the program between them is something you can print and read. This lesson gives you the compiler for the two statements the parser produces, and you write the VM.
 
 ## The machine
 
-The VM has three pieces of state. A small set of **registers**, each holding one number or one short string, which are where values wait between instructions. A **program counter** `pc`, the index of the next instruction. And a **cursor** on the table, the same cursor the REPL used in lesson 1. An **instruction** is an opcode plus a few small operands:
+The VM has three pieces of state. A small set of *registers*, each holding one number or one short string, which are where values wait between instructions. A *program counter* `pc`, the index of the next instruction. And a *cursor* on the table, the same cursor the REPL used in lesson 1. An *instruction* is an opcode plus a few small operands:
 
 ```c
 #ifndef VM_H
@@ -240,13 +240,13 @@ done:
 
 Four decisions are worth a second look.
 
-**One exit.** Every opcode that can fail sets `rc` and breaks, and the `while (rc == 0)` loop ends. `HALT` jumps to the `done` label. In this version there is nothing to release at `done`, but lesson 8 adds a sorter that owns heap memory, and putting the cleanup after one label now means no instruction ever has to remember it. This is the same single-exit pattern as `goto cleanup` in the earlier memory lessons.
+*One exit.* Every opcode that can fail sets `rc` and breaks, and the `while (rc == 0)` loop ends. `HALT` jumps to the `done` label. In this version there is nothing to release at `done`, but lesson 8 adds a sorter that owns heap memory, and putting the cleanup after one label now means no instruction ever has to remember it. This is the same single-exit pattern as `goto cleanup` in the earlier memory lessons.
 
-**Fetch first, then advance.** `pc` is incremented as the instruction is fetched, so an instruction that wants to jump just assigns `pc`, and one that does not needs no code at all. A bounds check at the top turns a program that runs off the end, a bug in the compiler, into an error message instead of a read past the array.
+*Fetch first, then advance.* `pc` is incremented as the instruction is fetched, so an instruction that wants to jump just assigns `pc`, and one that does not needs no code at all. A bounds check at the top turns a program that runs off the end, a bug in the compiler, into an error message instead of a read past the array.
 
-**Values are structs.** `value` is a number and a short text, with a flag for which is meant. A register assignment copies it whole. `regs[in->a] = (value){.num = in->num}` zeroes every other field, which matters later: the text part of an integer register is not left holding the last string.
+*Values are structs.* `value` is a number and a short text, with a flag for which is meant. A register assignment copies it whole. `regs[in->a] = (value){.num = in->num}` zeroes every other field, which matters later: the text part of an integer register is not left holding the last string.
 
-**`INSERT` is the only opcode that reaches the tree.** It builds a `row` from three registers and calls `store_insert`, and maps its four possible answers (`ST_OK`, `ST_DUP`, `ST_FULL`, `ST_IO`) onto an error message. Everything else about storing a row, sorted placement, splits, the pager, is below the line this call crosses. `db.c` calls `store_commit` after a successful insert, once the VM has returned.
+*`INSERT` is the only opcode that reaches the tree.* It builds a `row` from three registers and calls `store_insert`, and maps its four possible answers (`ST_OK`, `ST_DUP`, `ST_FULL`, `ST_IO`) onto an error message. Everything else about storing a row, sorted placement, splits, the pager, is below the line this call crosses. `db.c` calls `store_commit` after a successful insert, once the VM has returned.
 
 Compare how little `vm_run` knows about SQL. It has no notion of a column name, a table or a WHERE clause: it moves values between registers and calls a cursor. That is the point of the layer.
 
@@ -338,9 +338,9 @@ goal: |
   `ST_FULL` and `ST_IO` into the messages `duplicate key N`, `table full` and `I/O error`). Return
   0, or -1 with the message in `err`. The compiler, `.explain` and the REPL are already written.
 hints:
-  - "`value regs[NREGS] = {0};` and `cursor cur = {.s = s, .end = true};` are a good start; `cursor_first(s, &cur)` is REWIND."
+  - "`value regs[NREGS] = {0};` and `cursor cur = {.s = s, .end = true};` are a good start. `cursor_first(s, &cur)` is REWIND."
   - "`RESULT a b` prints `(`, the registers `a` to `a + b - 1` separated by `, `, then `)` and a newline: a number with `%lld`, a text with `fputs`."
-  - "An opcode that fails sets `rc = -1` and breaks out of the switch; the `while (rc == 0)` condition ends the loop."
+  - "An opcode that fails sets `rc = -1` and breaks out of the switch, and the `while (rc == 0)` condition ends the loop."
 folder: /home/learner/lab/project-database/db
 setup: |
   @include shared/bytecode-vm.sh

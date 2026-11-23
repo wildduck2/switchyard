@@ -173,11 +173,11 @@ questions:
   - id: e-ecall-sepc
     question: 'A user program executes `ecall` at 0x1000018. What is `f->sepc` in `handle_syscall`, and what must `handle_trap` do after it returns?'
     options:
-      - text: '0x1000018; add 4 so execution resumes at the next instruction.'
+      - text: '0x1000018, and add 4 so execution resumes at the next instruction.'
         correct: true
-      - text: '0x100001c; nothing, it is already past the ecall.'
-      - text: '0x1000018; nothing, sret skips the ecall itself.'
-      - text: '0x1000000; add the offset of the next instruction.'
+      - text: '0x100001c. Nothing, it is already past the ecall.'
+      - text: '0x1000018. Nothing, sret skips the ecall itself.'
+      - text: '0x1000000, and add the offset of the next instruction.'
     explain: 'ecall is an exception: sepc names the ecall. Without stepping over it, the same call repeats.'
   - id: e-user-sret
     question: 'How does the kernel start a program in user mode?'
@@ -202,7 +202,7 @@ questions:
     question: 'Write the clang option that makes it generate code for 64-bit RISC-V.'
     accept: ['--target=riscv64']
     pattern: '^--target=riscv64$'
-    explain: 'clang is a cross-compiler by default; the target is chosen with --target.'
+    explain: 'clang is a cross-compiler by default. The target is chosen with --target.'
   - id: e-readelf-entry
     kind: command
     question: 'Show the ELF header of kernel.elf, including its entry point.'
@@ -258,7 +258,7 @@ practical:
         `pid=` and the number; it prints `pid=error` when the call is unknown.
       hints:
         - "The calling process is `current`, and its pid is `current->pid`."
-        - "Add a `case 5:` to `handle_syscall` in `syscall.c`; results go back through `f->a0`."
+        - "Add a `case 5:` to `handle_syscall` in `syscall.c`, and results go back through `f->a0`."
         - "The user process is the first one created, so its pid is 1."
       folder: /home/learner/lab/project-kernel/exam/getpid
       setup: |

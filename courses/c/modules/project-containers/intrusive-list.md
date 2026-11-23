@@ -21,14 +21,14 @@ resources:
     note: The intrusive list this lesson builds is the pattern the kernel's list.h uses everywhere.
 ---
 
-Every container so far has owned the memory for what it holds: the vector copies elements into
-its block, the map `strdup`s its keys. An **intrusive list** is the opposite idea, and it is how
-operating-system kernels keep track of their objects. The list stores nothing. Instead, each
-element that wants to be on the list carries a small **link** node *inside* itself, and the list
-is just those links spliced together. No allocation happens to put an element on the list, an
+Every container so far has owned the memory for what it holds. The vector copies elements into
+its block, and the map `strdup`s its keys. An *intrusive list* is the opposite idea, and it is
+how operating-system kernels keep track of their objects. The list stores nothing. Instead,
+each element that wants to be on the list carries a small *link* node inside itself, and the
+list is those links spliced together. No allocation happens to put an element on the list, an
 element can be on several lists at once through several links, and removing it is a pointer
-update with nothing to free. The trick that makes it work is recovering the element from a bare
-link, which C does with `offsetof`.
+update with nothing to free. The trick that makes it work is recovering the element from a
+bare link, which C does with `offsetof`.
 
 ## The link lives in the element
 
@@ -42,8 +42,8 @@ typedef struct {
 } job;
 ```
 
-The list itself is a **sentinel**: one `list_node` that is not inside any element and stands for
-both ends of the list. The list is **circular**, so the sentinel's `next` is the first element's
+The list itself is a *sentinel*, one `list_node` that is not inside any element and stands for
+both ends of the list. The list is *circular*, so the sentinel's `next` is the first element's
 link and its `prev` is the last, and an empty list is a sentinel pointing at itself.
 
 ```text
@@ -54,7 +54,8 @@ list.sentinel <------------------------------.
 ```
 
 The payoff of the circular sentinel is that splicing has no special cases. Pushing to the back
-links a node in just before the sentinel, whether the list is empty or long:
+links a node in just before the sentinel, whether the list is empty or long, and removing a node
+joins its two neighbours:
 
 ```c
 void list_push_back(list *l, list_node *n) {
@@ -72,24 +73,60 @@ void list_remove(list_node *n) {
 }
 ```
 
-`list_remove` patches the two neighbors to point past `n` and needs no reference to the list
-head at all, because every node knows its own neighbors. That is why an element can remove
+`list_remove` patches the two neighbours to point past `n` and needs no reference to the list
+head at all, because every node knows its own neighbours. That is why an element can remove
 itself in constant time from wherever it is.
 
 ## From a node back to its element
 
 Walking the list gives you `list_node` pointers, but the data you want is the `job` around each
-one. `container_of` performs that step: given a pointer to a member, the type of the whole
-struct, and the member's name, it subtracts the member's offset to find the start of the struct.
+one. `container_of` performs that step. Given a pointer to a member, the type of the whole
+struct and the member's name, it subtracts the member's offset to find the start of the struct.
+This is the macro from `containers.h`:
 
 ```c
 #define container_of(ptr, type, member) \
-    ((type *)((unsigned char *)(ptr) - offsetof(type, member))
+    ((type *)((unsigned char *)(ptr) - offsetof(type, member)))
 ```
 
-`offsetof(type, member)` is how many bytes into the struct the member sits. If `link` is 16
-bytes into a `job`, then a `job`'s address is its `link`'s address minus 16. The cast to
-`unsigned char *` makes that subtraction count in bytes. Pop each link and recover its job:
+`offsetof(type, member)` is how many bytes into the struct the member sits. In a `job`, `id`
+takes 4 bytes, 4 bytes of padding align `verb`, and `verb` takes 8, so `link` is 16 bytes in,
+and a `job`'s address is its `link`'s address minus 16. The cast to `unsigned char *` makes
+that subtraction count in bytes. This lesson's demo `main.c` queues three jobs, then pops each
+link and recovers its job:
+
+```c
+#include <stdio.h>
+#include <stddef.h>
+#include "containers.h"
+
+typedef struct {
+    int         id;
+    const char *verb;
+    list_node   link;   /* the list link lives inside the job */
+} job;
+
+int main(void) {
+    list q;
+    list_init(&q);
+    job jobs[3] = {
+        { .id = 1, .verb = "fetch" },
+        { .id = 2, .verb = "parse" },
+        { .id = 3, .verb = "store" },
+    };
+    for (int i = 0; i < 3; i++) list_push_back(&q, &jobs[i].link);
+    printf("offsetof(job, link) = %zu\n", offsetof(job, link));
+    printf("queue:");
+    for (list_node *n = list_pop_front(&q); n; n = list_pop_front(&q)) {
+        job *j = container_of(n, job, link);
+        printf(" #%d:%s", j->id, j->verb);
+    }
+    printf("\nempty now? %s\n", list_empty(&q) ? "yes" : "no");
+    return 0;
+}
+```
+
+With your `list.c` in place, it prints:
 
 ```console
 $ cy-run /home/learner/lab/project-containers/containers
@@ -98,9 +135,29 @@ queue: #1:fetch #2:parse #3:store
 empty now? yes
 ```
 
-The three jobs lived in a stack array; the list held only their links, and `container_of` turned
-each popped link back into the job that owns it. The valgrind check on this container reports no
-allocation at all, because the list never made any.
+The three jobs lived in a stack array. The list held only their links, and `container_of`
+turned each popped link back into the job that owns it. Run the demo under valgrind, and the
+heap summary shows how little was allocated:
+
+```console
+$ cd ~/lab/project-containers/containers
+$ valgrind --leak-check=full ./prog
+…
+offsetof(job, link) = 16
+queue: #1:fetch #2:parse #3:store
+empty now? yes
+==41568==
+==41568== HEAP SUMMARY:
+==41568==     in use at exit: 0 bytes in 0 blocks
+==41568==   total heap usage: 1 allocs, 1 frees, 4,096 bytes allocated
+==41568==
+==41568== All heap blocks were freed -- no leaks are possible
+…
+```
+
+`./prog` is the build `cy-run` left behind, and the cut lines are valgrind's banner and its
+closing error count of 0. The one allocation is the 4096-byte buffer stdio made for `stdout`
+when the program first printed. The list itself never allocated anything.
 
 ```quiz
 id: intrusive-no-alloc
@@ -108,14 +165,14 @@ question: What makes a list "intrusive," and what does the list itself allocate?
 options:
   - text: The link node is embedded inside each element, so the list stores only spliced links and allocates nothing of its own.
     correct: true
-    why: "Intrusive means the link lives in the element; the list is just those links joined, with no per-node allocation."
+    why: "Intrusive means the link lives in the element, and the list is those links joined, with no allocation per node."
   - text: The list copies each element into a node it allocates, like the vector copies into its block.
-    why: That is a node-owning list; an intrusive list stores no copies and allocates nothing.
+    why: That is a list that owns its nodes. An intrusive list stores no copies and allocates nothing.
   - text: The list allocates one node per element but frees them automatically.
-    why: An intrusive list allocates no nodes at all; the links are already inside the elements.
+    why: An intrusive list allocates no nodes at all, because the links are already inside the elements.
   - text: Intrusive means the list may modify the elements' data fields.
-    why: It only uses the embedded link; the term refers to where the link lives, not to touching other fields.
-explain: "An intrusive list threads a link node that lives inside each element. The list owns no memory: putting an element on it is a splice, and taking it off frees nothing."
+    why: It only uses the embedded link. The term is about where the link lives.
+explain: "An intrusive list threads a link node that lives inside each element. The list owns no memory, so putting an element on it is a splice, and taking it off frees nothing."
 ```
 
 ```quiz
@@ -126,11 +183,11 @@ options:
     correct: true
     why: "The member sits 16 bytes into the struct, so the struct starts 16 bytes before the member."
   - text: It adds 16 bytes to `n`'s address.
-    why: The member is *after* the struct's start, so the struct is found by subtracting the offset, not adding it.
+    why: The member is after the struct's start, so the struct is found by subtracting the offset.
   - text: It reads a pointer stored just before `n` that points at the job.
-    why: No back-pointer is stored; the address is computed purely from the offset.
+    why: No back-pointer is stored. The address is computed purely from the offset.
   - text: It searches the list for a job whose `link` equals `n`.
-    why: No search happens; `container_of` is constant-time pointer arithmetic using `offsetof`.
+    why: No search happens. `container_of` is constant-time pointer arithmetic using `offsetof`.
 explain: "`container_of` subtracts the member's offset from the member's address. If `link` is 16 bytes into a `job`, the `job` begins 16 bytes before `n`."
 ```
 
@@ -141,19 +198,21 @@ id: implement-list
 title: Implement init, push, pop and remove
 goal: |
   In `~/lab/project-containers/containers`, `list.c` has every function stubbed. Implement the
-  circular, sentinel-based list:
+  circular, sentinel-based list.
 
-  - `list_init`: make the sentinel's `next` and `prev` both point at the sentinel.
-  - `list_push_back` / `list_push_front`: splice a node in just before / just after the sentinel.
-  - `list_remove`: patch the node's two neighbors to skip it, then clear its links.
-  - `list_pop_front`: return `nullptr` if empty, else remove and return the first node.
-  - `list_empty`: true when the sentinel's `next` is the sentinel itself.
+  - `list_init` makes the sentinel's `next` and `prev` both point at the sentinel.
+  - `list_push_back` splices a node in just before the sentinel, and `list_push_front` just
+    after it.
+  - `list_remove` patches the node's two neighbours to skip it, then clears its links.
+  - `list_pop_front` returns `nullptr` if the list is empty, and otherwise removes and returns
+    the first node.
+  - `list_empty` is true when the sentinel's `next` is the sentinel itself.
 
-  The list allocates nothing; the hidden tests put stack elements on it, walk them with
+  The list allocates nothing. The hidden tests put stack elements on it, walk them with
   `container_of`, remove from the middle, and run under the sanitizers.
 hints:
-  - "An empty list is `sentinel.next == &l->sentinel`; both `list_empty` and `list_pop_front` lean on that."
-  - "`list_push_back` links before the sentinel: `tail = sentinel.prev; n between tail and sentinel`."
+  - "An empty list is `sentinel.next == &l->sentinel`, and both `list_empty` and `list_pop_front` lean on that."
+  - "`list_push_back` links before the sentinel, so take `tail = sentinel.prev` and put `n` between `tail` and the sentinel."
   - "Have `list_pop_front` call `list_remove` so the splice logic lives in one place."
 folder: /home/learner/lab/project-containers/containers
 setup: |
@@ -250,22 +309,58 @@ solution: |
 
 ````mistakes
 Because the list owns nothing, freeing is the caller's job, and the intrusive design makes one
-mistake easy: freeing an element while still holding its node to walk from. Here a loop frees
-each job but then reads the freed node's `next`:
+mistake easy, freeing an element while still holding its node to walk from. To see it, copy the
+project with `cp -r ~/lab/project-containers/containers ~/listbug` and replace the copy's
+`main.c` with this one, whose loop frees each job and then reads the freed node's `next`:
 
-```console
-==24424==ERROR: AddressSanitizer: heap-use-after-free on address 0x7bad7b3e0050 ...
-READ of size 8 at 0x7bad7b3e0050 thread T0
-    #0 0x562568ac3001 in main /home/learner/lab/.../lt.c:7
+```c
+#include <stdlib.h>
+#include "containers.h"
 
-0x7bad7b3e0050 is located 16 bytes inside of 24-byte region ...
-freed by thread T0 here:
-    #1 0x562568ac3022 in main /home/learner/lab/.../lt.c:7
+typedef struct {
+    int         id;
+    const char *verb;
+    list_node   link;
+} job;
+
+int main(void) {
+    list q;
+    list_init(&q);
+    for (int i = 1; i <= 3; i++) {
+        job *j = malloc(sizeof *j);
+        *j = (job){ .id = i, .verb = "fetch" };
+        list_push_back(&q, &j->link);
+    }
+    for (list_node *n = q.sentinel.next; n != &q.sentinel; n = n->next)
+        free(container_of(n, job, link));   /* frees the job, then the loop reads n->next */
+    return 0;
+}
 ```
 
-"16 bytes inside a 24-byte region" is the `next` field, read out of a job that was already
-freed, and 16 is exactly the `offsetof(job, link)` plus the link's own `next` offset. The fix is
-to read the next pointer *before* freeing the element, the same discipline `arena_free` uses:
-save `next`, then free, then advance. The link is part of the element, so freeing the element
-frees the link.
+```console
+$ cd ~/listbug
+$ gcc -std=c23 -g -fsanitize=address *.c -o listbug
+$ ./listbug
+=================================================================
+==41627==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2f8d3e0058 at pc 0xaaaae8f71d28 bp 0xffffea7f2310 sp 0xffffea7f2300
+READ of size 8 at 0xfc2f8d3e0058 thread T0
+    #0 0xaaaae8f71d24 in main /home/learner/listbug/main.c:18
+…
+0xfc2f8d3e0058 is located 24 bytes inside of 32-byte region [0xfc2f8d3e0040,0xfc2f8d3e0060)
+freed by thread T0 here:
+    #0 0xffff8e4a6244 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0xaaaae8f71d00 in main /home/learner/listbug/main.c:19
+…
+previously allocated by thread T0 here:
+    #0 0xffff8e4a7354 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0xaaaae8f71b4c in main /home/learner/listbug/main.c:14
+…
+```
+
+The run is from an Arm64 machine, with the C library frames cut. The 32-byte region is one
+`job`, and 24 bytes in is the link's `next` field, `offsetof(job, link)` of 16 plus 8 for the
+`prev` pointer that comes first in a `list_node`. The read on line 18 is the loop's `n = n->next`,
+and the free on line 19 is the call just before it. The fix is to read the next pointer before
+freeing the element, the same discipline `arena_free` uses. Save `next`, then free, then
+advance. The link is part of the element, so freeing the element frees the link.
 ````

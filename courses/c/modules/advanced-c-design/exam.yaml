@@ -40,7 +40,7 @@ questions:
       - text: 'The new field fits in the old struct''s padding, so `sizeof` does not change.'
         correct: true
       - text: 'The compiler removes the `size` field as unused.'
-        why: 'The field stays; it is the sizes that are equal.'
+        why: 'The field stays. It is the sizes that are equal.'
       - text: '`size_t` cannot be compared with `offsetof`.'
         why: 'Both are `size_t`-typed, and the comparison is fine.'
       - text: 'Old callers always pass size 0.'
@@ -81,7 +81,7 @@ questions:
       - text: 'A faster lookup, since an index replaces a dereference.'
         why: 'It adds a bounds check and a comparison. The point is safety, not speed.'
       - text: 'Unlimited lifetime for the object.'
-        why: 'The object can be closed; the handle simply stops matching.'
+        why: 'The object can be closed, and the handle simply stops matching.'
       - text: 'Protection against the library being linked twice.'
         why: 'Unrelated. Handles are about stale references.'
     explain: 'A freed pointer looks identical to a live one, but a handle with a generation can be validated on every call.'
@@ -107,7 +107,7 @@ questions:
       - text: 'So the compiler can optimize the `goto` away.'
         why: 'It has nothing to do with optimization. It is about what the cleanup may release.'
       - text: 'Because `free` requires a null argument.'
-        why: '`free` accepts any live pointer; null is accepted too, and that is what makes the pattern work.'
+        why: '`free` accepts any live pointer. Null is accepted too, and that is what makes the pattern work.'
       - text: 'To stop `goto` from jumping into the middle of a block.'
         why: 'The label is at the end either way. Initialization is about what is safe to release.'
     explain: 'An uninitialized pointer cannot be released safely. A null one is a no-op for `free`, so one block covers every exit.'
@@ -260,7 +260,7 @@ questions:
     options:
       - text: 'Through a function pointer from that table, by a dispatcher that looked the command up by name.'
         correct: true
-      - text: 'It is never called; the table entry is dead code.'
+      - text: 'It is never called, and the table entry is dead code.'
         why: 'A function in a dispatch table is called when its name is dispatched.'
       - text: 'By the linker, at program start.'
         why: 'The linker resolves addresses. It does not call anything.'
@@ -363,7 +363,7 @@ practical:
         - `counter_free(nullptr)` is safe.
       hints:
         - 'Move the `struct counter { ... };` definition into `counter.c`, and give `counter_new` a `calloc`.'
-        - 'A caller can no longer say `counter c;` or `c.hits`; every access goes through a function.'
+        - 'A caller can no longer say `counter c;` or `c.hits`, and every access goes through a function.'
         - 'The header must not mention `hits` or `misses` as fields.'
       folder: /home/learner/lab/advanced-c-design/exam/counter
       setup: |
@@ -530,7 +530,7 @@ practical:
         argument, and the program prints `3 40000000000 2.5`.
       hints:
         - '`_Generic((x), int: abs_int, long: abs_long, double: abs_double)(x)` selects a function, then calls it.'
-        - 'The association list goes inside the macro; put the macro where the TODO comment is.'
+        - 'The association list goes inside the macro. Put the macro where the TODO comment is.'
         - 'The type of `-40000000000L` is `long`, and of `-2.5` is `double`.'
       folder: /home/learner/lab/advanced-c-design/exam/absval
       setup: |

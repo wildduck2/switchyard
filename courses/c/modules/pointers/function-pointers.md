@@ -21,19 +21,21 @@ resources:
     note: The standard library's canonical callback, a comparison function passed by pointer.
 ---
 
-A function lives at an address, just like data does, and that address has a type: the
-function's signature. A **function pointer** holds such an address, which means you can
-store a function in a variable, keep a function in a table, and pass a function to
-another function. That last use is the big one: a **callback** lets you write a routine
-once and let the caller plug in the behaviour, a comparison, an event handler, an
-operation to apply. Behaviour becomes a value you choose at run time. This lesson is the
-syntax, which looks strange at first, and the one pattern that makes it worth learning.
+A function lives at an address, just as data does, and that address has a type, the
+function's signature. A *function pointer* holds such an address, so you can store a
+function in a variable, keep a function in a table and pass a function to another
+function. That last use matters most. With a *callback* you write a routine once, and
+the caller plugs in the behaviour, such as a comparison, an event handler or an
+operation to apply, so behaviour becomes a value you choose at run time. This lesson
+covers the syntax, which looks strange at first, and the pattern that makes it worth
+learning.
 
 ## A function's name is its address
 
-Write a function's name without parentheses and you get its address, no `&` required (the
-`&` is allowed and means the same thing). The type of that address is spelled by moving
-the name into `(*name)` in a declaration that otherwise looks like the function's.
+Write a function's name without parentheses and you get its address, with no `&`
+needed, although `&` is allowed and means the same thing. You spell the type of that
+address by moving the name into `(*name)` in a declaration that otherwise looks like the
+function's:
 
 ```text
    int add(int, int);           a function
@@ -43,9 +45,9 @@ the name into `(*name)` in a declaration that otherwise looks like the function'
    f(3, 4);      or   (*f)(3, 4);    (same thing)
 ```
 
-The parentheses around `*f` are not optional. Without them, `int *f(int, int)` is a
-*function returning `int *`*, a completely different thing, which the next lesson picks
-apart. Here is the whole idea running:
+The parentheses around `*f` are required. Without them, `int *f(int, int)` is a
+function returning `int *`, a completely different thing, which the next lesson picks
+apart. Here is the idea in a running program:
 
 ```c
 #include <stdio.h>
@@ -78,27 +80,27 @@ combine(sub..) = 7
 ```
 
 `f` is a pointer to "function taking two `int`s and returning `int`", and `f = add`
-stored `add`'s address in it. Calling `f(3, 4)` and `(*f)(3, 4)` are identical: C lets
-you call through a function pointer with or without the explicit `*`, because the name of
-a function and a pointer to it are interchangeable at the call. Both yield `7`.
+stored `add`'s address in it. `f(3, 4)` and `(*f)(3, 4)` are identical calls. You may
+call through a function pointer with or without the explicit `*`, because a function's
+name and a pointer to it are interchangeable at the call, and both yield `7`.
 
 ## A callback is behaviour passed as an argument
 
-`combine` is the payoff. It does not know whether it is adding or subtracting; it takes a
-function pointer `op` and calls `op(x, y)`. The *caller* decides, by passing `add` or
-`sub`. One `combine`, two behaviours, chosen where it is called. That is the shape of
-every callback in C: a function takes an `int (*)(...)` parameter and calls it, and you
-supply the function that fills in the specific step.
+`combine` shows why this is useful. It does not know whether it is adding or
+subtracting. It takes a function pointer `op` and calls `op(x, y)`, and the caller
+decides by passing `add` or `sub`, so one `combine` gives two behaviours, chosen where it
+is called. Every callback in C has this shape. A function takes a function pointer
+parameter and calls it, and you supply the function that fills in the specific step.
 
-This is exactly how the standard library's `qsort` works. You give it the array and a
-pointer to a comparison function, and `qsort` calls your comparison whenever it needs to
-order two elements, without ever knowing what they are. The sorting logic is written
-once; the "which comes first" decision is a callback you pass in. You will write such a
-comparator when arrays and `qsort` arrive; the type you are learning now, a function
+The standard library's `qsort` works this way. You give it the array and a pointer to
+a comparison function, and `qsort` calls your comparison whenever it needs to order two
+elements, without ever knowing what they are. The sorting logic is written once, and the
+decision about which comes first is a callback you pass in. You will write such a
+comparator when arrays and `qsort` arrive, and the type you are learning now, a function
 pointer parameter, is what makes it possible.
 
-A function pointer is an ordinary value, so it can also sit in a variable you reassign,
-pick between behaviours at run time, and call later:
+A function pointer is an ordinary value, so you can also keep one in a variable,
+reassign it to pick between behaviours at run time, and call it later:
 
 ```c
 int (*op)(int, int) = add;
@@ -107,8 +109,8 @@ if (subtract_mode)
 int result = op(x, y);   // whichever was chosen
 ```
 
-A table of them, `int (*ops[2])(int, int) = { add, sub };`, is a jump table, dispatching
-on an index instead of a chain of `if`s; that array form waits for
+A table of them, `int (*ops[2])(int, int) = { add, sub };`, is a jump table, which
+dispatches on an index instead of a chain of `if`s. That array form waits for
 [[arrays-and-strings]], but it is the same pointer type stored several times.
 
 ## Check yourself
@@ -126,7 +128,7 @@ options:
     why: That is not valid declaration syntax.
   - text: "`int (*f)(int, int)*;`"
     why: The trailing `*` is a syntax error.
-explain: "`int (*f)(int, int)` is a function pointer; without the inner parentheses it becomes a function returning `int *`."
+explain: "`int (*f)(int, int)` is a function pointer, and without the inner parentheses it becomes a function returning `int *`."
 ```
 
 ```quiz
@@ -137,27 +139,27 @@ options:
     correct: true
     why: "`run` calls `op(4, 5)`, and `op` is `mul`, so it returns `4 * 5`."
   - text: "9"
-    why: That would be addition; the callback passed is `mul`.
+    why: That would be addition, and the callback passed is `mul`.
   - text: The address of `mul`.
     why: "`run` calls through the pointer and returns the result, not the address."
   - text: It is undefined because you cannot pass a function.
-    why: Passing a function (its address) to a function-pointer parameter is well defined.
-explain: "`run` invokes the callback `op`, which is `mul`, so it computes `4 * 5` = 20."
+    why: Passing a function, meaning its address, to a function pointer parameter is well defined.
+explain: "`run` invokes the callback `op`, which is `mul`, so it computes `4 * 5`, which is 20."
 ```
 
 ```quiz
 id: name-is-address
 question: "For a function `void f(void);`, what is the type and value of the expression `f` (no parentheses)?"
 options:
-  - text: Its address, of type `void (*)(void)`; `&f` gives the same thing.
+  - text: Its address, of type `void (*)(void)`, and `&f` gives the same thing.
     correct: true
-    why: A function name without parentheses is its address; `&` is allowed but redundant.
+    why: A function name without parentheses is its address, and `&` is allowed but not needed.
   - text: A call to `f`, running its body.
     why: A call needs parentheses, `f()`. Bare `f` is the function's address.
-  - text: A syntax error; you must write `&f`.
+  - text: A syntax error, because you must write `&f`.
     why: Bare `f` is valid and already yields the address.
   - text: The function's return value.
-    why: No call happens, so there is no return value; `f` is the address.
+    why: No call happens, so there is no return value, and `f` is the address.
 explain: A function name decays to its address. `f` and `&f` both give a `void (*)(void)`.
 ```
 
@@ -177,8 +179,8 @@ goal: |
   mul = 42
   ```
 hints:
-  - "The callback parameter is `int (*op)(int, int)`; inside `combine`, call `op(x, y)`."
-  - "Pass the function by name: `combine(add, 6, 7)`."
+  - "The callback parameter is `int (*op)(int, int)`, and inside `combine` you call `op(x, y)`."
+  - "Pass the function by name, as in `combine(add, 6, 7)`."
 folder: /home/learner/lab/pointers/callback
 setup: |
   mkdir -p /home/learner/lab/pointers/callback
@@ -224,8 +226,8 @@ solution: |
 
 ````mistakes
 A function pointer carries the full signature, and assigning a function with the wrong
-one is a type error, not a silent coercion. Here a three-argument function is handed to a
-two-argument pointer:
+signature is a type error. Here a three-argument function is assigned to a pointer to a
+two-argument function:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -235,6 +237,7 @@ main.c:4:27: error: initialization of 'int (*)(int,  int)' from incompatible poi
       |                           ^~~~~
 main.c:2:12: note: 'scale' declared here
     2 | static int scale(int a, int b, int c) { return a * b * c; }
+      |            ^~~~~
 ```
 
 Clang spells out that the function pointer types do not match:
@@ -247,8 +250,8 @@ main.c:4:11: error: incompatible function pointer types initializing 'int (*)(in
 1 error generated.
 ```
 
-The signature is part of the type, so the arity and parameter types must line up exactly.
-If you later call through a mismatched pointer, you get undefined behaviour, so the
-compiler stopping the assignment here is doing you a favour: fix the pointer's declared
+The signature is part of the type, so the number of parameters and their types must
+match exactly. Calling through a mismatched pointer would be undefined behaviour, so the
+compiler does you a favour by stopping the assignment. Fix the pointer's declared
 signature to match the function you mean to store.
 ````

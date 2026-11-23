@@ -16,7 +16,7 @@ questions:
       - text: "`mmap` can only be called once per process."
       - text: Per-allocation mmap would return unaligned memory.
       - text: A single region avoids ever having to call the kernel again.
-    explain: A contiguous reservation lets the allocator place headers, walk blocks and coalesce; with MAP_NORESERVE and demand paging it costs almost nothing until used.
+    explain: A contiguous reservation gives the allocator room to place headers, walk blocks and coalesce, and with MAP_NORESERVE and demand paging it costs almost nothing until used.
   - id: e-bump-nofree
     question: "A pure bump allocator hands out `a` then `b`, and the program frees `a`. Why can the bump allocator not reuse `a`'s bytes?"
     options:
@@ -34,27 +34,27 @@ questions:
       - text: "`b + 16`, a fixed header's width."
       - text: Wherever a next pointer in the header points.
       - text: The next 16-aligned address holding a nonzero word.
-    explain: "The links in an implicit list are the sizes: adding the current block's size to its address lands on the next header."
+    explain: "The links in an implicit list are the sizes. Adding the current block's size to its address lands on the next header."
   - id: e-inuse-mask
     question: "A block's true size is 48 and it is in use, so its header word is `48 | 1`. Code reads the size as `*(size_t *)b` without masking. What goes wrong?"
     options:
       - text: It reads 49, so stepping by it lands one byte into the next block and the following header read is misaligned.
         correct: true
-      - text: It reads 48; the compiler strips the flag.
+      - text: It reads 48, because the compiler strips the flag.
       - text: It reads 0, because the flag clears the size.
-      - text: Nothing; the flag is in a separate byte.
+      - text: Nothing, because the flag is in a separate byte.
     explain: The size and the in-use bit share one word. Without `& ~(ALIGN - 1)` the value is 49, the walk desyncs, and the next size_t read is misaligned, which UBSan reports.
   - id: e-footer-why
-    question: "Why does coalescing require a footer (a boundary tag) on every block?"
+    question: "Why does coalescing require a footer, a boundary tag, on every block?"
     options:
       - text: So a freed block can read the previous block's size from the footer just below its header and merge backward in O(1).
         correct: true
       - text: To detect heap corruption by comparing header and footer.
       - text: To store the block's payload length separately from its capacity.
       - text: So the allocator can store a next pointer at the end of each block.
-    explain: Merging forward needs only the next header; merging backward needs the previous block's size, and its footer sits immediately before the current header.
+    explain: Merging forward needs only the next header. Merging backward needs the previous block's size, and its footer sits immediately before the current header.
   - id: e-coalesce-count
-    question: "Blocks lie in order A, B, C; A and C are free and B is in use. The program frees B. How many free blocks span A..C afterward?"
+    question: "Blocks lie in order A, B, C. A and C are free, and B is in use. The program frees B. How many free blocks span A..C afterward?"
     options:
       - text: One, because B merges with both free neighbours.
         correct: true
@@ -79,7 +79,7 @@ questions:
       - text: 48 is the cache line size.
       - text: The kernel allocates memory in 48-byte units.
       - text: It is an arbitrary round number with no meaning.
-    explain: The links live in the payload, so the payload must fit two pointers; header plus two links plus footer is 40, rounded up to the 16-byte alignment is 48.
+    explain: The links live in the payload, so the payload must fit two pointers. Header plus two links plus footer is 40 bytes, and rounded up to the 16-byte alignment that is 48.
   - id: e-segregated-up
     question: "A request's size falls in class 3, which is empty. Why is the first block found in class 4 guaranteed to fit?"
     options:
@@ -87,8 +87,8 @@ questions:
         correct: true
       - text: Class 4 blocks are exactly double the request.
       - text: Class 4 is kept sorted, so its head is smallest.
-      - text: It is not guaranteed; the block must be split first.
-    explain: Size classes have rising lower bounds, so any block in a higher class already exceeds the request; searching upward always yields one big enough.
+      - text: It is not guaranteed, because the block must be split first.
+    explain: Size classes have rising lower bounds, so any block in a higher class already exceeds the request. Searching upward always yields one big enough.
   - id: e-realloc-inplace
     question: "When can `my_realloc(p, bigger)` return the same pointer `p`?"
     options:
@@ -96,8 +96,8 @@ questions:
         correct: true
       - text: Whenever the new size is larger than the old.
       - text: Only when shrinking.
-      - text: Never; realloc always moves.
-    explain: If a free following block supplies the extra room, realloc absorbs it and returns the same pointer; otherwise it allocates, copies and frees.
+      - text: Never, because realloc always moves.
+    explain: If a free following block supplies the extra room, realloc absorbs it and returns the same pointer. Otherwise it allocates, copies and frees.
   - id: e-align-why
     question: "Why must every returned block be aligned to `alignof(max_align_t)` (16 bytes here)?"
     options:
@@ -115,7 +115,7 @@ questions:
       - text: mmap is faster for every request size.
       - text: The heap cannot hold a block larger than one page.
       - text: Big blocks do not need alignment.
-    explain: A large block in the shared heap both grows it and leaves a fragmenting hole; its own mapping sidesteps both and is released on free.
+    explain: A large block in the shared heap both grows it and leaves a fragmenting hole. Its own mapping sidesteps both and is released on free.
   - id: e-is-big
     question: "How does `my_free` tell a big mmap block from a small heap block?"
     options:
@@ -124,7 +124,7 @@ questions:
       - text: By a flag the caller passes to free.
       - text: By looking the pointer up in a list of big blocks.
       - text: Big blocks are always at higher addresses.
-    explain: The small heap is one contiguous region; a separate mapping lands outside it, so an address range test distinguishes the two exactly.
+    explain: The small heap is one contiguous region, and a separate mapping lands outside it, so an address range test distinguishes the two exactly.
   - id: e-arena-contention
     question: "What does giving each thread its own arena solve that a single global lock does not?"
     options:
@@ -133,16 +133,16 @@ questions:
       - text: It makes a previously incorrect allocator correct.
       - text: It removes all locking.
       - text: It avoids a system call on each allocation.
-    explain: One lock serializes all allocation; per-arena locks mean threads on different arenas never wait on each other, so allocation scales with cores.
+    explain: One lock serializes all allocation, while per-arena locks mean threads on different arenas never wait on each other, so allocation scales with cores.
   - id: e-free-owner
     question: "Thread B (arena 2) frees a block thread A allocated on arena 1. Which arena does it return to?"
     options:
       - text: Arena 1, found by the arena whose address range contains the block.
         correct: true
       - text: Arena 2, the freeing thread's arena.
-      - text: Either; free lists are shared.
-      - text: Neither; it is unmapped.
-    explain: A block's metadata and neighbours live in its owning arena, found by address; freeing it elsewhere would corrupt both arenas.
+      - text: Either, because free lists are shared.
+      - text: Neither, because it is unmapped.
+    explain: A block's metadata and neighbours live in its owning arena, found by address. Freeing it elsewhere would corrupt both arenas.
   - id: e-preload-interpose
     question: "Why does defining `malloc` in an LD_PRELOAD library make an unmodified `python3` use it?"
     options:
@@ -160,16 +160,16 @@ questions:
       - text: Because it is single-threaded.
       - text: Because LD_PRELOAD disables the C library's malloc.
       - text: Because calloc zeroes memory.
-    explain: An allocator that called malloc would recurse forever once interposed; this one asks the kernel for pages, so it stands on its own.
+    explain: An allocator that called malloc would recurse forever once interposed. This one asks the kernel for pages, so it stands on its own.
   - id: e-measure-time
     question: "Why does the measuring lesson compare instruction counts rather than wall-clock time?"
     options:
-      - text: Instruction count is deterministic for a given program and input, so a change between versions is real; wall time is noisy.
+      - text: Instruction count repeats almost exactly for a given program and input, so a change between versions is real, while wall time is noisy.
         correct: true
       - text: Instruction count is always exactly proportional to time.
       - text: Wall time cannot be measured in the sandbox.
       - text: Instruction count includes kernel time and wall time does not.
-    explain: Wall time varies with load and frequency scaling, so it cannot attribute a change to your code; instruction count depends only on code and input.
+    explain: Wall time varies with load and frequency scaling, so it cannot attribute a change to your code. Instruction count depends on code and input.
   - id: e-fragmentation
     question: "A workload reports `heap=1179648 free=588080`. What is the roughly 50% fragmentation?"
     options:
@@ -178,7 +178,7 @@ questions:
       - text: Half of all allocations failed.
       - text: The allocator used half the memory it needed.
       - text: Half the blocks are corrupted.
-    explain: "Fragmentation here is free bytes over heap bytes: the share of claimed memory that is free but scattered between live blocks."
+    explain: "Fragmentation here is free bytes over heap bytes, the share of claimed memory that is free but scattered between live blocks."
   - id: e-build-so
     kind: command
     question: "Compile `alloc.c` and `preload.c` into a position-independent shared object `liballoc.so`, in C23, linked with pthreads."
@@ -196,7 +196,7 @@ questions:
     explain: LD_PRELOAD names a library the loader loads first, so its `malloc` and friends interpose on every call the program makes.
   - id: e-count
     kind: command
-    question: "Count the instructions for one run of the project in the current directory, using the course's deterministic counter."
+    question: "Count the instructions for one run of the project in the current directory, using the course's instruction counter."
     accept:
       - "cy-count ."
     pattern: '^cy-count \.$'
@@ -215,25 +215,25 @@ questions:
     accept:
       - "valgrind --leak-check=full ./prog"
     pattern: '^valgrind --leak-check=full \./prog$'
-    explain: "`--leak-check=full` reports each leak with the stack that allocated it, confirming big blocks are unmapped and the heap is accounted for."
+    explain: "`--leak-check=full` reports each block from the C library's malloc that was never freed, with the stack that allocated it. Memory a program maps itself with mmap is not tracked, so it cannot show whether this allocator unmaps its big blocks."
 
 practical:
   intro: |
     Each task extends the finished allocator in `~/lab/project-allocator/exam/alloc`. The header
-    already declares the new function; implement it in `alloc.c` so the hidden test passes.
+    already declares the new function, and you implement it in `alloc.c` so the hidden test passes.
   tasks:
     - id: p-usable-size
       title: Report a block's usable size
       goal: |
         The header declares `size_t my_usable_size(void *ptr)`, and `alloc.c` has it as a stub
-        returning 0. Implement it: for a small heap block return `bsize(b) - HDR - FTR`; for a big
-        mmap block (one with no owning arena) return its total size minus `HDR`; for a null pointer
+        returning 0. Implement it. For a small heap block return `bsize(b) - HDR - FTR`, for a big
+        mmap block, one with no owning arena, return its total size minus `HDR`, and for a null pointer
         return 0. The result is the number of bytes the caller may safely use, at least the size
         requested.
       hints:
-        - "`from_payload(ptr)` gives the block; `owner(b)` is null for a big mmap block."
+        - "`from_payload(ptr)` gives the block, and `owner(b)` is null for a big mmap block."
         - "A small block's usable bytes are its total size less the header and footer."
-        - "A big block's header holds `total | INUSE`; mask the flag and subtract `HDR`."
+        - "A big block's header holds `total | INUSE`, so mask the flag and subtract `HDR`."
       folder: /home/learner/lab/project-allocator/exam/alloc
       setup: |
         @include shared/exam.sh
@@ -536,13 +536,13 @@ practical:
       title: Shrink a block in place
       goal: |
         When `my_realloc` is asked for a size the block already covers, it currently keeps the whole
-        block. Make it shrink in place: when `have - need >= MIN`, split the block at `need`, mark the
-        front in use, and return the tail to the free list (adjusting `free_total`). Keep the original
+        block. Make it shrink in place. When `have - need >= MIN`, split the block at `need`, mark the
+        front in use, and return the tail to the free list, adjusting `free_total`. Keep the original
         pointer and the data intact.
       hints:
         - "This is the `have >= need` branch of `my_realloc`, under the arena lock already held."
         - "Carve the tail at `b + need`, `bset` it free, `bin_insert` it, and add its size to the arena's free bytes."
-        - "Only split when the tail is at least `MIN`; otherwise leave the block whole."
+        - "Only split when the tail is at least `MIN`, and otherwise leave the block whole."
       folder: /home/learner/lab/project-allocator/exam/alloc
       setup: |
         @include shared/exam.sh

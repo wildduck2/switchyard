@@ -13,12 +13,12 @@ questions:
   - id: e-int-minimum
     question: What does the C standard guarantee about an `int`'s size?
     options:
-      - text: 'It is at least 16 bits; the exact width is the platform''s choice.'
+      - text: 'It is at least 16 bits, and the exact width is the platform''s choice.'
         correct: true
       - text: 'It is exactly 32 bits everywhere.'
-        why: 'That is common but platform-chosen; use `int32_t` for an exact width.'
+        why: 'That is common, but the platform chooses it. Use `int32_t` for an exact width.'
       - text: 'It matches the width of a pointer.'
-        why: 'No such rule; on x86-64 an `int` is 4 bytes and a pointer is 8.'
+        why: 'No such rule exists. On 64-bit Linux an `int` is 4 bytes and a pointer is 8.'
       - text: 'It is always 4 bytes because C says so.'
         why: 'The standard fixes a minimum range, not a fixed size.'
     explain: 'Only minimum ranges are fixed. Name an exact width with a `<stdint.h>` type.'
@@ -42,11 +42,11 @@ questions:
       - text: '4'
         correct: true
       - text: '260'
-        why: 'A `uint8_t` cannot hold 260; it tops out at 255.'
+        why: 'A `uint8_t` cannot hold 260. It tops out at 255.'
       - text: 'It is undefined behaviour.'
         why: 'Unsigned overflow is defined wraparound, not undefined.'
       - text: '255'
-        why: 'It wraps, it does not saturate at the maximum.'
+        why: 'It wraps instead of stopping at the maximum.'
     explain: 'Unsigned math is modulo 2^8. 260 mod 256 is 4.'
 
   - id: e-char-promote
@@ -58,8 +58,8 @@ questions:
         why: 'The addition happens in `int` after promotion, so nothing overflows.'
       - text: 'It is undefined behaviour.'
         why: 'The sum is computed in `int`, whose range covers 200.'
-      - text: '44, wrapping like an unsigned byte.'
-        why: 'There is no byte-width arithmetic; both operands widen to `int`.'
+      - text: '200, but only because `char` is unsigned on this machine.'
+        why: 'The sum is 200 whether `char` is signed or unsigned, because the addition happens in `int`.'
     explain: 'Integer promotion lifts `char` and `short` to `int` before arithmetic.'
 
   - id: e-sign-compare
@@ -68,11 +68,11 @@ questions:
       - text: '0'
         correct: true
       - text: '1'
-        why: 'That assumes the comparison stays signed; `n` converts to a large unsigned value first.'
+        why: 'That assumes the comparison stays signed. `n` converts to a large unsigned value first.'
       - text: '-1'
         why: 'A comparison yields 0 or 1.'
       - text: 'It is undefined behaviour.'
-        why: 'It is defined, just surprising: signed meets unsigned as unsigned.'
+        why: 'It is defined, only surprising. Signed meets unsigned as unsigned.'
     explain: 'At equal rank, the signed operand converts to unsigned. `-1` becomes `UINT_MAX`, so `n < u` is false.'
 
   - id: e-common-type
@@ -82,7 +82,7 @@ questions:
         correct: true
       - text: 'The `long` is converted to `int`.'
         why: 'Conversion goes up to the wider rank, not down.'
-      - text: 'Neither; each keeps its type.'
+      - text: 'Neither. Each keeps its type.'
         why: 'A binary operator needs one common operand type.'
       - text: 'Both become `long long`.'
         why: 'The common type is the higher actual rank, `long`.'
@@ -94,7 +94,7 @@ questions:
       - text: '4294967295, and it is fully defined.'
         correct: true
       - text: '-1, printed as signed.'
-        why: 'An unsigned variable has no negative values; it wraps to the top.'
+        why: 'An unsigned variable has no negative values, so it wraps to the top.'
       - text: 'It is undefined behaviour.'
         why: 'Only signed overflow is undefined.'
       - text: '0, because it cannot go below zero.'
@@ -104,23 +104,23 @@ questions:
   - id: e-signed-overflow
     question: '`int x = INT_MAX; int y = x + 1;` built without a sanitizer. What is guaranteed about `y`?'
     options:
-      - text: 'Nothing: signed overflow is undefined behaviour.'
+      - text: 'Nothing, because signed overflow is undefined behaviour.'
         correct: true
       - text: '`y` is INT_MIN, since the bits wrap.'
-        why: 'It may come out that way but it is not guaranteed; relying on it relies on undefined behaviour.'
+        why: 'It may come out that way, but it is not guaranteed. Relying on it means relying on undefined behaviour.'
       - text: '`y` is INT_MAX, since it cannot grow.'
-        why: 'There is no saturation rule.'
+        why: 'No rule caps the value at the maximum.'
       - text: 'The program always crashes.'
-        why: 'Only a sanitizer makes it reliably trap.'
-    explain: 'Signed overflow is undefined; the optimizer may even assume it never happens.'
+        why: 'Even UBSan only reports it unless you add `-fno-sanitize-recover=all`.'
+    explain: 'Signed overflow is undefined, and the optimizer may even assume it never happens.'
 
   - id: e-ckd-return
     question: 'What does `ckd_mul(&r, a, b)` return, and what is in `r`?'
     options:
-      - text: '`true` when the product did not fit; `r` holds the wrapped result either way.'
+      - text: '`true` when the product did not fit, and `r` holds the wrapped result either way.'
         correct: true
       - text: 'The product, with `r` unused.'
-        why: 'It returns a `bool` flag; the product goes into `r`.'
+        why: 'It returns a `bool` flag, and the product goes into `r`.'
       - text: '`true` always.'
         why: 'It returns `true` only when this multiplication overflowed.'
       - text: '`false` and leaves `r` unchanged on overflow.'
@@ -133,11 +133,11 @@ questions:
       - text: 'Each literal rounds to the nearest binary value, and the sum''s rounding differs from `0.3`''s.'
         correct: true
       - text: 'The sum is computed at lower precision than the literal.'
-        why: 'Both are `double`; the cause is binary rounding, not a precision gap.'
+        why: 'Both are `double`. The cause is binary rounding, not a difference in precision.'
       - text: '`==` always returns false for floating types.'
-        why: 'Exactly representable values can compare equal; it is the inexact ones that fail.'
+        why: 'Exactly representable values can compare equal. It is the inexact ones that fail.'
       - text: 'It is undefined behaviour.'
-        why: 'It is defined; the values simply differ.'
+        why: 'It is defined. The values differ.'
     explain: 'Binary floating-point cannot store 0.1, 0.2 or 0.3 exactly. Compare with a tolerance.'
 
   - id: e-nan
@@ -163,7 +163,7 @@ questions:
       - text: '`unsigned char`'
         why: 'Its value is 65 but its type is `int`.'
       - text: 'It depends on the platform.'
-        why: 'The type is always `int`; only plain `char`''s signedness varies.'
+        why: 'The type is always `int`. Only plain `char`''s signedness varies.'
     explain: '`sizeof(''A'')` is 4 because `''A''` is an `int`.'
 
   - id: e-char-200
@@ -172,12 +172,12 @@ questions:
       - text: '-56'
         correct: true
       - text: '200'
-        why: 'That needs `unsigned char`; plain `char` is signed here.'
+        why: 'That needs `unsigned char`, and plain `char` is signed on x86-64.'
       - text: 'It is undefined behaviour.'
         why: 'The conversion is implementation-defined and gives -56.'
       - text: '127'
-        why: 'It does not saturate; it wraps to -56.'
-    explain: 'Plain `char` is signed on this platform, so 200 wraps to -56.'
+        why: 'It does not stop at the maximum. It wraps to -56.'
+    explain: 'Plain `char` is signed on x86-64 Linux, so 200 wraps to -56. On Arm Linux it is unsigned and would print 200.'
 
   - id: e-bool-normalize
     question: '`bool b = 42; printf("%d\n", b);`. What prints?'
@@ -195,12 +195,12 @@ questions:
   - id: e-constexpr-overflow
     question: '`constexpr unsigned char limit = 300;`. What happens?'
     options:
-      - text: 'A compile-time error: 300 is not representable as an `unsigned char`.'
+      - text: 'A compile-time error, because 300 is not representable as an `unsigned char`.'
         correct: true
       - text: 'It builds and `limit` is 44.'
         why: 'A plain assignment would wrap, but `constexpr` requires the value to fit.'
       - text: 'It builds with a warning and `limit` is 255.'
-        why: 'There is no saturation; it is a hard error.'
+        why: 'Nothing caps the value at 255. It is an error.'
       - text: 'The overflow is caught when the program runs.'
         why: 'A `constexpr` is evaluated at compile time.'
     explain: '`constexpr` checks the value fits at compile time, so a bad one fails the build.'
@@ -221,7 +221,7 @@ questions:
   - id: e-literal-type
     question: 'Why is `0x80000000` an `unsigned int` while the decimal `2147483648` is a `long`?'
     options:
-      - text: 'A hex literal may step to an unsigned type; a decimal literal steps only through signed types, so it widens to `long`.'
+      - text: 'A hex literal may step to an unsigned type, and a decimal literal steps only through signed types, so it widens to `long`.'
         correct: true
       - text: 'They are the same type.'
         why: 'They are different types, which changes an expression''s signedness.'
@@ -229,7 +229,7 @@ questions:
         why: 'It is a positive value that does not fit a signed 32-bit `int`.'
       - text: 'The `0x` prefix always forces unsigned.'
         why: 'It allows unsigned only when the signed type is too small.'
-    explain: 'Hex and octal literals may pick unsigned; decimal literals widen through signed types only.'
+    explain: 'Hex and octal literals may pick unsigned, and decimal literals widen through signed types only.'
 
   - id: e-int-divide
     question: '`double r = 7 / 2; printf("%g\n", r);`. What prints?'
@@ -241,7 +241,7 @@ questions:
       - text: '4'
         why: 'Integer division truncates toward zero.'
       - text: '3.0'
-        why: 'The value is 3; the lost half is the point.'
+        why: 'The value is 3, and `%g` prints it as `3`. The lost half is what matters.'
     explain: 'The division happens in `int` first. Make an operand floating to divide in `double`.'
 
   - id: e-cast-truncate
@@ -250,11 +250,11 @@ questions:
       - text: '-3'
         correct: true
       - text: '-4'
-        why: 'That is flooring; a cast truncates toward zero.'
+        why: 'That is flooring. A cast truncates toward zero.'
       - text: '-3.9'
         why: 'The result is an `int`.'
       - text: '4'
-        why: 'The sign is kept; truncation gives -3.'
+        why: 'The sign is kept. Truncation gives -3.'
     explain: 'A float-to-int cast truncates toward zero.'
 
   - id: e-cmd-c23-warn
@@ -303,7 +303,7 @@ questions:
     accept:
       - gcc -std=c23 -dM -E main.c | grep __STDC_VERSION__
     pattern: '^(gcc|cc|clang) -std=c23 -dM -E main\.c \| grep __STDC_VERSION__$'
-    explain: '`-dM -E` prints every predefined macro; `grep` picks the one naming the standard (`202311L` for C23).'
+    explain: '`-dM -E` prints every predefined macro, and `grep` picks the one naming the standard (`202311L` for C23).'
 
 practical:
   intro: |
@@ -322,7 +322,7 @@ practical:
         ```
       hints:
         - '`#include <stdckdint.h>` gives `ckd_add(&result, a, b)`, which returns `true` on overflow.'
-        - 'The first argument is the address of your result variable; the two addends follow.'
+        - 'The first argument is the address of your result variable, and the two addends follow.'
       folder: /home/learner/lab/types-and-arithmetic/exam/add
       setup: |
         mkdir -p /home/learner/lab/types-and-arithmetic/exam/add

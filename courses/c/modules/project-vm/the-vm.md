@@ -22,9 +22,9 @@ resources:
 ---
 
 The compiler can now turn a program into a chunk. This lesson writes the other half: a
-**virtual machine** that executes it. The machine is small. It has a **stack** of values, an
-**instruction pointer** that says which byte to run next, and a loop that fetches, decodes and
-performs one instruction at a time. That loop is called the **dispatch loop**, and the last
+*virtual machine* that executes it. The machine is small. It has a *stack* of values, an
+*instruction pointer* that says which byte to run next, and a loop that fetches, decodes and
+performs one instruction at a time. That loop is called the *dispatch loop*, and the last
 lesson of this module makes it fast. Today it is a `switch`.
 
 ## The machine's state
@@ -104,8 +104,8 @@ exit code 70.
 
 ## Locals live on the stack
 
-A **local variable** needs no name at run time. When the compiler sees `var a = 1;` inside a
-block, it compiles the initializer, and the value it leaves on the stack **is** the variable.
+A *local variable* needs no name at run time. When the compiler sees `var a = 1;` inside a
+block, it compiles the initializer, and the value it leaves on the stack *is* the variable.
 The compiler remembers that `a` is in slot 0, and every later use of `a` compiles to
 `OP_GET_LOCAL 0`, which copies the value in slot 0 to the top. Assignment is `OP_SET_LOCAL`,
 which writes the top into the slot but leaves it there, since an assignment is an expression
@@ -133,7 +133,7 @@ slot 0            slots 0, 1                            print pops 6; the block'
 
 ## Jumps
 
-`if`, `while`, `and` and `or` all compile to **jumps**: instructions whose operand is a distance
+`if`, `while`, `and` and `or` all compile to *jumps*: instructions whose operand is a distance
 to move `ip`. A jump has a two-byte operand, high byte first, read by `READ_SHORT`:
 
 ```c
@@ -145,9 +145,9 @@ case OP_LOOP:          { uint16_t o = READ_SHORT(); vm.ip -= o; break; }
 ```
 
 The compiler does not know how far to jump when it emits the instruction, because the code
-that will be jumped over has not been written yet. So it emits a **placeholder** distance
-(`0xffff`), remembers where it is, compiles the body, and then goes back and **patches** the real
-distance. That trick is called **backpatching**, and it is why a single pass is enough. A
+that will be jumped over has not been written yet. So it emits a *placeholder* distance
+(`0xffff`), remembers where it is, compiles the body, and then goes back and *patches* the real
+distance. That trick is called *backpatching*, and it is why a single pass is enough. A
 `while` loop is the same idea in reverse: `OP_LOOP` jumps backward to the condition, and the
 distance is known at once.
 
@@ -175,7 +175,7 @@ The condition is false, so the jump at offset 5 skips to offset 15, past the the
 branch begins with `OP_POP` to drop the condition value. The `OP_JUMP` at 12 is what the
 then-branch uses to hop over the else-branch. `and` and `or` use the same conditional jump:
 `a and b` jumps over `b` when `a` is falsey, and the falsey `a` is the result, still on the
-stack. That is **short-circuit** evaluation, with no special instruction.
+stack. That is *short-circuit* evaluation, with no special instruction.
 
 ```console
 $ printf 'print nil or 7;\nprint 0 and 8;\n' | ./prog
@@ -199,7 +199,7 @@ options:
     correct: true
     why: "`a` and `b` occupy slots 0 and 1 for the whole block. The two gets push copies, MULTIPLY replaces them with 6, and PRINT is about to pop that 6."
   - text: "1: just the product"
-    why: "The locals do not disappear until the block ends; they are the first two values on the stack."
+    why: "The locals do not disappear until the block ends. They are the first two values on the stack."
   - text: "4: both locals and both copies"
     why: "That is the stack right before OP_MULTIPLY. MULTIPLY pops the two copies and pushes one result."
   - text: "0: print pops everything"
@@ -240,9 +240,9 @@ goal: |
   A non-number operand to arithmetic is a runtime error: call `runtime_error` and return
   `INTERPRET_RUNTIME_ERROR`.
 hints:
-  - "Define `READ_BYTE`, `READ_SHORT` and `READ_CONSTANT` as macros over `vm.ip`; write `BINARY_OP` once."
+  - "Define `READ_BYTE`, `READ_SHORT` and `READ_CONSTANT` as macros over `vm.ip`, and write `BINARY_OP` once."
   - "Pop the right operand first: `double b = AS_NUMBER(pop()); double a = AS_NUMBER(pop());`."
-  - "`OP_JUMP_IF_FALSE` only looks at the top with `peek(0)`; it never pops."
+  - "`OP_JUMP_IF_FALSE` only looks at the top with `peek(0)`, and it never pops."
 folder: /home/learner/lab/project-vm/vm
 setup: |
   @include shared/the-vm.sh

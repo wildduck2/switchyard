@@ -23,7 +23,7 @@ resources:
     note: "Recursive descent and precedence by grammar layering, the technique this parser uses."
 ---
 
-The REPL so far speaks a made-up dialect, `insert 1 ada 36`. This lesson teaches it SQL. A **SQL frontend** takes the text of a statement and produces a data structure that says what it means; it does not run anything. Running is lesson 7. Keeping the two apart is the same discipline as lexer and parser in the parsing module, and the same techniques apply here: tokens as views into the source text, one function per grammar rule, precedence by the order of the functions.
+The REPL so far speaks a made-up dialect, `insert 1 ada 36`. This lesson teaches it SQL. A *SQL frontend* takes the text of a statement and produces a data structure that says what it means; it does not run anything. Running is lesson 7. Keeping the two apart is the same discipline as lexer and parser in the parsing module, and the same techniques apply here: tokens as views into the source text, one function per grammar rule, precedence by the order of the functions.
 
 ## The subset
 
@@ -727,7 +727,7 @@ goal: |
   `sql_free` frees the WHERE tree.
 hints:
   - "Write the token function first and test it with `.parse`: an identifier is `isalpha` or `_` followed by `isalnum` or `_`, and a string ends at a quote that is not followed by another quote."
-  - "`parse_or` calls `parse_and` for each operand, and `parse_and` calls `parse_cmp`; a parenthesised expression is a `parse_cmp` that calls `parse_or` again."
+  - "`parse_or` calls `parse_and` for each operand, and `parse_and` calls `parse_cmp`, and a parenthesised expression is a `parse_cmp` that calls `parse_or` again."
   - "Every early return after an operand was built must `free_expr` that operand, or LeakSanitizer reports it."
 folder: /home/learner/lab/project-database/db
 setup: |

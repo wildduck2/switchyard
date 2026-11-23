@@ -21,18 +21,18 @@ resources:
     note: The design notes behind dlmalloc, where explicit free lists and bins come from.
 ---
 
-The implicit list has a cost that grows with the program: every allocation walks the whole heap,
+The implicit list has a cost that grows with the program. Every allocation walks the whole heap,
 stepping over blocks that are in use and can never satisfy the request. A server that holds a
 million live objects pays a million-step scan on each `malloc`. The waste is obvious once you name
-it: the search touches allocated blocks, but only free blocks matter. So keep a list of just the
+it. The search touches allocated blocks, but only free blocks matter. So keep a list of just the
 free ones.
 
 ## Links in the space you are not using
 
-An **explicit free list** is a doubly linked list of the free blocks. The twist that makes it free
-of overhead is where the links live: a free block's payload is, by definition, not holding
-anything, so the `next` and `prev` pointers go *there*, in the first 16 bytes of the payload. An
-in-use block uses those bytes for data; a free block uses them for links. Nothing extra is
+An *explicit free list* is a doubly linked list of the free blocks. The twist that makes it free
+of overhead is where the links live. A free block's payload is, by definition, not holding
+anything, so the `next` and `prev` pointers go there, in the first 16 bytes of the payload. An
+in-use block uses those bytes for data, and a free block uses them for links. Nothing extra is
 allocated.
 
 ```text
@@ -41,8 +41,9 @@ free block                         in-use block
         \__ links in the payload __/        \__ payload holds data __/
 ```
 
-This is why the minimum block size jumped to 48 bytes: a free block must be large enough to hold a
-header, two pointers and a footer. The accessors read the links out of the payload:
+This is why the minimum block size jumped to 48 bytes. A free block must be large enough to hold a
+16-byte header, two 8-byte pointers and an 8-byte footer, 40 bytes, rounded up to a multiple of 16.
+The accessors in `alloc.c` read the links out of the payload:
 
 ```c
 static unsigned char **lnext(unsigned char *b) { return (unsigned char **)(b + HDR); }
@@ -50,13 +51,13 @@ static unsigned char **lprev(unsigned char *b) { return (unsigned char **)(b + H
 ```
 
 `list_insert` pushes a freed block onto the front of the list, and `list_remove` unlinks it. The
-important invariant is the one the Mistakes box breaks: the list holds free blocks only. Every path
-that makes a block in use must take it off the list first, and every path that frees one must put
-it back, after coalescing.
+important invariant is that the list holds free blocks only, each with room for its links. Every
+path that makes a block in use must take it off the list first, and every path that frees one must
+put it back, after coalescing.
 
 ## Allocating from the list
 
-Allocation now scans the free list rather than the heap:
+Allocation now scans the free list instead of the heap. The finished function reads:
 
 ```c
 static void *small_malloc(size_t need) {
@@ -69,23 +70,54 @@ static void *small_malloc(size_t need) {
 }
 ```
 
-`coalesce` changed too: when it merges a neighbour, that neighbour was on the free list, so it must
+`coalesce` changed too. When it merges a neighbour, that neighbour was on the free list, so it must
 be unlinked as it is absorbed. That is the one subtlety of an explicit list, and it is why
 `coalesce` calls `list_remove` on each neighbour it swallows.
 
-The payoff is measured, not felt. The demo keeps 3000 live blocks and frees just one, then
-allocates into it. On the implicit list that allocation (and all 3000 before it) scans the whole
-heap; on the explicit list each scans only the handful of free blocks. `cy-count` reports the
-instruction count for one run, deterministically, so the difference is a hard number:
+The payoff is measured, not felt. The folder's `main.c` keeps 3000 live blocks and frees just one,
+then allocates into it:
+
+```c
+#include <stdio.h>
+#include "alloc.h"
+#define LIVE 3000
+int main(void) {
+    static void *live[LIVE];
+    for (int i = 0; i < LIVE; i++) live[i] = my_malloc(32);
+    void *gap = live[1000];
+    my_free(gap);
+    void *reuse = my_malloc(32);             /* found on the free list, not by scanning 3000 blocks */
+    printf("%d live blocks; reused the freed one: %s\n", LIVE, reuse == gap ? "yes" : "no");
+    for (int i = 0; i < LIVE; i++) if (i != 1000) my_free(live[i]);
+    my_free(reuse);
+    return 0;
+}
+```
+
+On the implicit list that allocation, and all 3000 before it, walk the heap's blocks. On the
+explicit list each scans only the handful of free blocks. With the task below finished, it
+prints:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
 3000 live blocks; reused the freed one: yes
 ```
 
-Measured with `cy-count`, the implicit-list version of this workload runs about 45 million
-instructions; the explicit-list version runs under one million. That is the check below: the
-allocator must do the job in a small fraction of the implicit-list baseline.
+`cy-count` builds the folder at `-O2` and reports the instruction count for one run under
+Valgrind's cachegrind. Unlike a timing, the count repeats exactly when nothing around the program
+changes, and it moves only by a few hundred instructions when the working directory or the
+environment does, because the C library's startup reads them. So the difference is a hard number:
+
+```console
+$ cy-count /home/learner/lab/project-allocator/alloc
+486100
+```
+
+The starter, which still walks every block, runs 36479089 instructions on this Arm machine, about
+75 times as many. The task's third check compares the count against a baseline of 45499597, the
+implicit-list version measured on an x86-64 machine, and passes only if the count is under a fifth
+of it, so the starter fails on either architecture and the explicit list passes with plenty to
+spare.
 
 ```quiz
 id: where-links-live
@@ -93,14 +125,14 @@ question: Where does an explicit free list keep each free block's next and prev 
 options:
   - text: In the block's own payload, which is unused while the block is free.
     correct: true
-    why: A free block is not holding data, so its payload is free real estate for the two links; an in-use block uses those bytes for data.
+    why: A free block is not holding data, so its payload is free room for the two links, and an in-use block uses those bytes for data.
   - text: In a separate array of link nodes allocated on the side.
-    why: That would allocate extra memory; the point of an intrusive list is that the links cost nothing.
+    why: That would allocate extra memory, and the design of an intrusive list is that the links cost nothing.
   - text: In the block header, which grows to hold them.
-    why: The header stays one word; the links live in the payload so the header need not grow.
+    why: The header stays one word, and the links live in the payload so the header need not grow.
   - text: In a global hash map from block address to links.
-    why: No external structure is needed; the free block stores its own links in place.
-explain: "The links are intrusive: they occupy the free block's payload, which is idle while the block is free. That is why the minimum block size must be large enough to hold two pointers."
+    why: No external structure is needed, because the free block stores its own links in place.
+explain: "The links are intrusive. They occupy the free block's payload, which is idle while the block is free. That is why the minimum block size must be large enough to hold two pointers."
 ```
 
 ```quiz
@@ -109,13 +141,13 @@ question: "When `coalesce` merges a freed block with a free neighbour, what extr
 options:
   - text: The neighbour must be removed from the free list before it is absorbed into the larger block.
     correct: true
-    why: The neighbour was a separate free block on the list; once merged it no longer exists, so its list entry must go.
+    why: The neighbour was a separate free block on the list, and once merged it no longer exists, so its list entry must go.
   - text: The merged block must be written to disk.
-    why: Nothing touches disk; the change is to the in-memory free list.
+    why: Nothing touches disk, and the change is to the in-memory free list.
   - text: The header must be recomputed but the footer can be left stale.
-    why: Both tags are rewritten as before; the new work is unlinking the absorbed neighbour.
+    why: Both tags are rewritten as before, and the new work is unlinking the absorbed neighbour.
   - text: The free list must be sorted by address after every merge.
-    why: No sorting is required; only the absorbed neighbour's link needs removing.
+    why: No sorting is required, and only the absorbed neighbour's link needs removing.
 explain: An absorbed neighbour stops being its own block, so it must be unlinked from the free list. The implicit list had no list to maintain, so this step is new.
 ```
 
@@ -125,15 +157,15 @@ explain: An absorbed neighbour stops being its own block, so it must be unlinked
 id: implement-explicit-list
 title: Scan the free list instead of the whole heap
 goal: |
-  In `~/lab/project-allocator/alloc`, the free list (`list_insert`, `list_remove`, the links, and
-  the coalescing that maintains them) is written, but `small_malloc` still walks every block in the
+  In `~/lab/project-allocator/alloc`, the free list, meaning `list_insert`, `list_remove`, the
+  links, and the coalescing that maintains them, is written, but `small_malloc` still walks every block in the
   heap. Rewrite `small_malloc` to scan the free list from `freep`, following `*lnext(b)`, and take
   the first block of at least `need` bytes with `list_remove` then `take`. If none fits, grow the
   heap and use that block, as the code already does.
 hints:
-  - "Start at `freep` and advance with `b = *lnext(b)`; stop at a null link."
+  - "Start at `freep` and advance with `b = *lnext(b)`, and stop at a null link."
   - "Before handing a block out, `list_remove(b)` so the list keeps only free blocks."
-  - "The fallback path (`heap_extend`, `coalesce`, `take`) is already correct; leave it."
+  - "The fallback path through `heap_extend`, `coalesce` and `take` is already correct, so leave it."
 folder: /home/learner/lab/project-allocator/alloc
 setup: |
   @include shared/explicit.sh
@@ -331,23 +363,27 @@ solution: |
 ```
 
 ````mistakes
-A free block must be big enough to hold its own links. Set the minimum block size too small, so the
-payload cannot fit two pointers, and `list_insert` writes the links past the block, over the footer
-and into the next block's header:
+A free block must be big enough to hold its own links. Set the minimum block size too small, on
+line 15 of the finished `alloc.c`, and a free block's links and its footer share bytes:
 
 ```c
 #define MIN   32u   /* too small: a header, a footer and two 8-byte links need 48 */
 ```
 
-The list then threads through corrupted metadata, and the next traversal follows a wild pointer. The
-AddressSanitizer the tests run under catches the dereference:
+A 32-byte free block has its header in bytes 0 to 15, the `next` link in bytes 16 to 23, and the
+`prev` link in bytes 24 to 31, which is exactly where its footer lives. `main.c` never makes a
+block that small, so it still runs. The task's tests do, when splitting leaves a 32-byte
+remainder, and the second check, run by `cy-test` under the sanitizers, fails with:
 
 ```console
-==45018==ERROR: AddressSanitizer: SEGV on unknown address 0x000000000030
-SUMMARY: AddressSanitizer: SEGV alloc.c:46 in list_remove
+alloc.c:81:24: runtime error: pointer index expression with base 0xfbff6f000830 overflowed to 0xffffffffffffd0b0
 ```
 
-`MIN` must leave room for a header, both link pointers and a footer, rounded up to the alignment:
-`16 + 16 + 8 = 40`, rounded to `48`. The links live in the payload only because the payload is
-guaranteed large enough to hold them.
+Line 81 is `unsigned char *prev = b - psize;` in `coalesce`. `list_insert` had stored a pointer in
+the small block's last 8 bytes, over its footer, and the next backward merge read that pointer as
+the block's size. Subtracting a heap address from `b` wrapped past zero, and UBSan stops on the
+overflowing pointer arithmetic before anything reads through it. `MIN` must leave room for a
+header, both link pointers and a footer, rounded up to the alignment, `16 + 16 + 8 = 40`, rounded
+to `48`. The links live in the payload only because the payload is guaranteed large enough to
+hold them.
 ````

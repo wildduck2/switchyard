@@ -21,7 +21,7 @@ resources:
     note: Chapter 4 covers traps from timer interrupts and why xv6 yields on them.
 ---
 
-The last lesson handled something the running code did to itself. A **timer interrupt** is the
+The last lesson handled something the running code did to itself. A *timer interrupt* is the
 first trap that comes from outside it: the hardware decides, at a moment the code did not choose,
 that it is time to run the kernel. It is how a kernel gets control back from code that never gives
 it up, and it is what gives the kernel a sense of time at all. Here it only counts; the process
@@ -38,13 +38,13 @@ Platform Timer Device       : aclint-mtimer @ 10000000Hz
 Boot HART ISA Extensions    : sstc,zicntr,zihpm,zicboz,zicbom,sdtrig,svadu
 ```
 
-10 MHz, so 100,000 counts are 10 ms. A **timer interrupt** fires when `time` reaches a value the
+10 MHz, so 100,000 counts are 10 ms. A *timer interrupt* fires when `time` reaches a value the
 kernel stored in a comparator. The comparator is a machine-mode register an S-mode kernel cannot
-write directly, so you ask the firmware: the SBI **TIME** extension (`0x54494D45`, function 0,
+write directly, so you ask the firmware: the SBI *TIME* extension (`0x54494D45`, function 0,
 `set_timer`) takes the absolute deadline in `a0`. The firmware stores it, and when `time` passes it
 the hart takes a supervisor timer interrupt.
 
-The key detail is that the deadline is **absolute**. "Fire in 10 ms" is `now + 100000`, and the
+The key detail is that the deadline is *absolute*. "Fire in 10 ms" is `now + 100000`, and the
 firmware only ever sees the sum. That makes a periodic tick a one-liner: each time the interrupt
 arrives, ask for `now + INTERVAL` again.
 
@@ -123,7 +123,7 @@ tick 3
 uptime: 30 ms
 ```
 
-Three ticks at 10 ms each is 30 ms of **uptime**, computed as `ticks * 10`. That is all a kernel
+Three ticks at 10 ms each is 30 ms of *uptime*, computed as `ticks * 10`. That is all a kernel
 clock is: a counter incremented by an interrupt at a known rate. Its resolution is the tick, and
 it drifts only as much as the firmware's counter does.
 
@@ -135,9 +135,9 @@ options:
     correct: true
     why: "The deadline is an absolute value of the `time` counter. A small number is long past, so the comparator is already satisfied."
   - text: "The timer fires once, 10 ms from now."
-    why: "That would be a relative deadline; `set_timer` takes an absolute one."
+    why: "That would be a relative deadline. `set_timer` takes an absolute one."
   - text: "The call is rejected with an error and no interrupt fires."
-    why: "Any 64-bit value is accepted; a past one just fires at once."
+    why: "Any 64-bit value is accepted. A past one just fires at once."
   - text: "The timer fires every 100000 counts, as intended."
     why: "Only if the argument were added to the current time."
 explain: "set_timer compares against the free-running counter, so a periodic timer must add the interval to the current time each time."
@@ -155,7 +155,7 @@ options:
   - text: "A trap line with scause 0x8000000000000005."
     why: "That line would require the handler to run, which needs both gates open."
   - text: "A compile error."
-    why: "It is valid code; the behaviour is the problem."
+    why: "It is valid code, and the behaviour is the problem."
 explain: "An interrupt needs its source enabled in sie and interrupts enabled in sstatus. The hardware ANDs the two."
 ```
 
@@ -176,7 +176,7 @@ goal: |
 
   `kmain` waits for three ticks, prints each, then prints `uptime: 30 ms` and shuts down.
 hints:
-  - "`r_csr(time)` reads the counter; `sbi_set_timer(r_csr(time) + INTERVAL)` arms the comparator."
+  - "`r_csr(time)` reads the counter. `sbi_set_timer(r_csr(time) + INTERVAL)` arms the comparator."
   - "`w_csr(sie, r_csr(sie) | SIE_STIE)` sets one bit without clearing the others."
   - "Without the re-arm in `timer_tick` there is exactly one interrupt, and then a storm of the same one."
 folder: /home/learner/lab/project-kernel/kernel
@@ -220,10 +220,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Not re-arming.** Delete the `sbi_set_timer` call in `timer_tick` and the run prints nothing: the interrupt stays pending, `sret` takes it again at once, and `kmain` never gets to run. All you see is `qemu-system-riscv64: terminating on signal 15 from pid 135159 (timeout)`.
-- **Forgetting `sstatus.SIE`.** With only `STIE` set the same silent hang appears (`terminating on signal 15 ... (timeout)`): the interrupt is pending but never taken.
-- **A relative deadline.** `sbi_set_timer(INTERVAL)` is a time in the past, so the tick storm starts at once.
-- **No `volatile` on `ticks`.** The handler's writes are invisible to an optimizing compiler looking at `kmain`'s loop in isolation.
+- *Not re-arming.* Delete the `sbi_set_timer` call in `timer_tick` and the run prints nothing: the interrupt stays pending, `sret` takes it again at once, and `kmain` never gets to run. All you see is `qemu-system-riscv64: terminating on signal 15 from pid 135159 (timeout)`.
+- *Forgetting `sstatus.SIE`.* With only `STIE` set the same silent hang appears (`terminating on signal 15 ... (timeout)`): the interrupt is pending but never taken.
+- *A relative deadline.* `sbi_set_timer(INTERVAL)` is a time in the past, so the tick storm starts at once.
+- *No `volatile` on `ticks`.* The handler's writes are invisible to an optimizing compiler looking at `kmain`'s loop in isolation.
 ```
 
 ## What you have

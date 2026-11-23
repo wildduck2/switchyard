@@ -29,13 +29,13 @@ Recursive descent gets expensive in one place: precedence. Each level of operato
 is a rule, and a rule is a function. A language like C has fifteen levels of binary operators,
 so a hand-written recursive-descent parser for it has fifteen near-identical functions, and
 adding an operator in the middle means adding a function and re-wiring the ones around it.
-**Pratt parsing** (also called precedence climbing) handles all the binary operators in one
+*Pratt parsing* (also called precedence climbing) handles all the binary operators in one
 function by moving the precedence out of the code and into a table. It is how many real parsers
 are written, and it is shorter than it looks.
 
 ## Binding power
 
-Give every infix operator two numbers, its **binding powers**: how hard it pulls on the operand
+Give every infix operator two numbers, its *binding powers*: how hard it pulls on the operand
 to its left, and how hard it pulls on the operand to its right. A higher number means it holds
 on tighter. This table is the whole precedence and associativity of the language:
 
@@ -73,7 +73,7 @@ It returns `false` for any token that is not an infix operator, which is how the
 
 ## The loop
 
-The parser is one function that takes a **minimum binding power**. Its meaning is: parse an
+The parser is one function that takes a *minimum binding power*. Its meaning is: parse an
 expression, but stop in front of any operator that binds less tightly than this number. The
 caller says how tightly it wants to hold on to what is already parsed.
 
@@ -105,7 +105,7 @@ static double parse_expr(parser *p, int min_bp) {
 }
 ```
 
-The first half reads one **atom**: a number, or a parenthesised expression (which restarts with
+The first half reads one *atom*: a number, or a parenthesised expression (which restarts with
 `min_bp` 0, because inside parentheses anything goes). The `for` loop is the Pratt loop.
 Look at the next token: if it is not an operator, or its left binding power is lower than
 `min_bp`, stop and return what we have. Otherwise consume it, parse its right operand by
@@ -141,7 +141,7 @@ error: expected an expression
 ```
 
 `2 ^ 3 ^ 2` is 512, which is `2 ^ 9`: the pair (8, 7) grouped it to the right. The three lines
-with a minus show the **prefix** operator, which is a small addition to the first half of the
+with a minus show the *prefix* operator, which is a small addition to the first half of the
 function.
 
 ## Prefix operators
@@ -176,9 +176,9 @@ options:
   - text: "A right power higher than its left power, such as (7, 8)"
     why: "That is the left-associative shape, like `+` at (1, 2): the right operand stops before the next same operator."
   - text: "Equal powers, such as (5, 5)"
-    why: "Equal powers are ambiguous in this scheme; one side has to win, so the pair must differ."
+    why: "Equal powers are ambiguous in this scheme. One side has to win, so the pair must differ."
   - text: "A negative power on the right"
-    why: "Powers are just comparison numbers; associativity comes from which side is larger."
+    why: "Powers are just comparison numbers. Associativity comes from which side is larger."
 explain: "In the loop, the next operator is taken when its left power is at least the current minimum, and the minimum is the previous operator's right power. For (8, 7) the next `^` has 8, which is at least 7, so it nests on the right."
 ```
 
@@ -190,11 +190,11 @@ options:
     correct: true
     why: "`-` is (1, 2), so the recursive call for 2 stops at the second `-` (left power 1 is below its minimum 2) and the top loop folds left."
   - text: "2: it groups as 1 - (2 - 3)"
-    why: "That is what a right-associative pair such as (2, 1) would give; `-` is (1, 2)."
+    why: "That is what a right-associative pair such as (2, 1) would give. `-` is (1, 2)."
   - text: "-3: the prefix minus applies to the 2"
-    why: "A prefix minus is only read where an operand is expected; here the minus follows an operand, so it is binary."
+    why: "A prefix minus is only read where an operand is expected, and here the minus follows an operand, so it is binary."
   - text: "It is undefined behaviour, because the minus appears twice"
-    why: "Repeating an operator is ordinary input; the parser's grammar is well defined."
+    why: "Repeating an operator is ordinary input, and the parser's grammar is well defined."
 explain: "Equal operators of left-associative shape fold to the left: 1 - 2 = -1, then -1 - 3 = -4."
 ```
 
@@ -373,7 +373,7 @@ solution: |
 ```
 
 ````mistakes
-**Using `pow` and forgetting the math library.** On Linux the math functions live in a
+Using `pow` and forgetting the math library. On Linux the math functions live in a
 separate library, `libm`, that you ask for with `-lm` *at the end* of the command. Without
 it the program compiles and then fails to link. GCC reports it through the linker:
 
@@ -397,7 +397,7 @@ clang: error: linker command failed with exit code 1 (use -v to see invocation)
 `undefined reference` is always the linker, not the compiler: the code was fine, and a
 library was missing. Add `-lm` after the source files.
 
-**Getting the pair backwards.** Writing `^` as `*lbp = 7; *rbp = 8;` compiles and runs, and
+Getting the pair backwards. Writing `^` as `*lbp = 7; *rbp = 8;` compiles and runs, and
 quietly makes exponentiation left-associative, so `2 ^ 3 ^ 2` prints 64. Nothing warns, because
 the table is just numbers. When an operator groups the wrong way, look at the pair first.
 ````

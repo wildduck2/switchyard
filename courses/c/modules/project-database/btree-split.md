@@ -23,13 +23,13 @@ resources:
     note: "How the cursor moves from one leaf to the next, which this project does with the next-leaf pointer."
 ---
 
-At the end of lesson 3 the 13th insert returned `table full`. A B+tree never says that. When a node has no room it **splits**: it gives half its contents to a new sibling, and the parent, which has to know about the new sibling, gains one entry. If the node was the root there is no parent, so a new root is made, and the tree gets one level taller. A B+tree grows from the top, which is why every leaf is always the same distance from the root.
+At the end of lesson 3 the 13th insert returned `table full`. A B+tree never says that. When a node has no room it *splits*: it gives half its contents to a new sibling, and the parent, which has to know about the new sibling, gains one entry. If the node was the root there is no parent, so a new root is made, and the tree gets one level taller. A B+tree grows from the top, which is why every leaf is always the same distance from the root.
 
 This lesson is the first split and the first internal node. The leaf is yours to split; the code that inserts into an existing parent is given, and lesson 5 is where you write that.
 
 ## What an internal node holds
 
-A leaf holds rows. An **internal node** holds no rows at all: it holds pointers to child pages and, between them, the keys that tell a search which child to follow. In this tree an internal node with `n` keys has `n + 1` children, laid out like this:
+A leaf holds rows. An *internal node* holds no rows at all: it holds pointers to child pages and, between them, the keys that tell a search which child to follow. In this tree an internal node with `n` keys has `n + 1` children, laid out like this:
 
 ```text
 internal page:   header (12 bytes, count = n, right-most child in bytes 8..11)
@@ -45,7 +45,7 @@ internal page:   header (12 bytes, count = n, right-most child in bytes 8..11)
         1..6     7..12   13..18  19..30
 ```
 
-Each **key** is the largest key found anywhere in the subtree to its left. That is a promise the tree keeps, and it is what makes a search work: to find key 14, walk the keys until one is greater than or equal to 14 (that is 18), and follow the child to its left, page 4. A key bigger than all of them goes to the right-most child, which has no key of its own. `tree_find_leaf` in `tree.c` does this walk with the same binary search as a leaf, then reads the child page and repeats until it reaches a leaf. Its loop is already written.
+Each *key* is the largest key found anywhere in the subtree to its left. That is a promise the tree keeps, and it is what makes a search work: to find key 14, walk the keys until one is greater than or equal to 14 (that is 18), and follow the child to its left, page 4. A key bigger than all of them goes to the right-most child, which has no key of its own. `tree_find_leaf` in `tree.c` does this walk with the same binary search as a leaf, then reads the child page and repeats until it reaches a leaf. Its loop is already written.
 
 ## What a split does
 
@@ -68,7 +68,7 @@ after:                page 3  [ 6 ]
 
 The scratch buffer in step 1 is the design choice worth noticing. Sliding the right half of the old page into the new one in place is possible, but it has three cases (the new row lands in the left half, in the right half, or exactly between), each with its own arithmetic, and a failure halfway through leaves two half-moved pages. Gathering all 13 cells in a stack buffer of `(LEAF_MAX + 1) * LEAF_CELL` bytes, in sorted order, and then dealing them out with two `memcpy`s has no cases at all. The price is 520 bytes of stack and one extra copy per split, and splits are rare: a leaf must fill up again before it splits again.
 
-Step 4 is the **leaf chain**: each leaf's `next` points at the leaf to its right. A scan of the whole table never has to go back up to a parent, because it walks the leaves like a linked list; that is why the cursor from lesson 3 needs no change.
+Step 4 is the *leaf chain*: each leaf's `next` points at the leaf to its right. A scan of the whole table never has to go back up to a parent, because it walks the leaves like a linked list; that is why the cursor from lesson 3 needs no change.
 
 ## The code you write
 
@@ -134,7 +134,7 @@ st_status tree_new_root(store *s, uint32_t left, uint32_t right) {
 }
 ```
 
-The old root does not stay the root, and neither page is moved: a **new** page is allocated, it becomes the parent of both, and the root flag moves. The tree's address changes, which is why the root page number is recorded in the header page and not a constant: `tree_set_root` updates both the in-memory `s->root` and the 4 bytes in page 0. Skip the second and the file reopens with a root that is now a leaf in the middle of the tree. The two children need their `parent` field set to the new root, and the left one needs `is_root` cleared.
+The old root does not stay the root, and neither page is moved: a *new* page is allocated, it becomes the parent of both, and the root flag moves. The tree's address changes, which is why the root page number is recorded in the header page and not a constant: `tree_set_root` updates both the in-memory `s->root` and the 4 bytes in page 0. Skip the second and the file reopens with a root that is now a leaf in the middle of the tree. The two children need their `parent` field set to the new root, and the left one needs `is_root` cleared.
 
 ## The part that is given
 
@@ -259,7 +259,7 @@ options:
     correct: true
     why: "The 13 rows in order are 0..12. The first 6 (0 to 5) stay on the left, so the left child's maximum, and the root's key, is 5."
   - text: "6"
-    why: "6 would be the answer if the new row went on the right; here it sorts first, so the left half is 0, 1, 2, 3, 4, 5."
+    why: "6 would be the answer if the new row went on the right. Here it sorts first, so the left half is 0, 1, 2, 3, 4, 5."
   - text: "0"
     why: "The key is the largest key in the left subtree, not the key that was just inserted."
   - text: "12"

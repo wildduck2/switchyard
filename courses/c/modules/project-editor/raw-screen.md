@@ -25,20 +25,20 @@ resources:
     note: Every flag raw mode clears, and the tcsetattr that installs it.
 ---
 
-This module builds one real program across nine lessons: a terminal text editor, in the
-shape of the classic **kilo** editor but taken further, with a text buffer you can unit-test,
+This module builds one real program across nine lessons, a terminal text editor in the shape
+of the classic *kilo* editor but taken further, with a text buffer you can unit-test,
 incremental search, syntax highlighting, and undo and redo. It is one `editor` program in one
-folder, grown a piece at a time. The pure parts (the buffer, search, the highlighter, undo)
-are checked with hidden tests; the whole editor is driven by a tool that types keys into a
-real terminal and reads the screen back. This first lesson writes none of the text handling.
-It does the thing every terminal program does first: take the terminal away from the shell's
-line editing and draw its own screen.
+folder, grown a piece at a time. The pure parts, the buffer, search, the highlighter and undo,
+are checked with hidden tests, and the whole editor is driven by a tool that types keys into a
+real terminal and reads the screen back. This first lesson writes none of the text handling. It
+does the thing every terminal program does first, taking the terminal away from the shell's line
+editing and drawing its own screen.
 
-The terminals module already taught **raw mode**: clearing `ICANON` and `ECHO` (and, for a
-full editor, `ISIG`, `IXON`, `OPOST` and more) so a program reads each keystroke as it happens
-and controls every byte on the screen. We lean on that here and spend the lesson on the two new
-ideas an editor needs: the escape sequences that paint the screen, and the discipline of
-painting it in one write.
+[[terminals]] covered *raw mode*, clearing `ICANON` and `ECHO`, and for a full editor `ISIG`,
+`IXON`, `OPOST` and more, so a program reads each keystroke as it happens and controls every
+byte on the screen. This lesson builds on that and spends its time on the two new ideas an editor
+needs, the escape sequences that paint the screen, and the discipline of painting it in one
+write.
 
 ## One program, grown across nine lessons
 
@@ -54,17 +54,17 @@ editor.h     the interface: the buffer, search, highlight and undo types and fun
 main.c       raw mode, the screen, the keyboard, the one file the tests leave out
 ```
 
-Today only `main.c` exists. The hidden tests link every source *except* `main.c`, so each pure
-piece is checked against the header the way a real caller sees it, and the interactive editor
-is driven as a whole. Keep that split in mind: the logic worth testing goes behind the header,
-and `main.c` stays a thin shell around it.
+Today only `main.c` exists. The hidden tests link every source except `main.c`, so each pure
+piece is checked against the header the way a real caller sees it, and the interactive editor is
+driven as a whole. Keep that split in mind. The logic worth testing goes behind the header, and
+`main.c` stays a thin shell around it.
 
 ## Talking to the terminal in escape sequences
 
-A terminal is drawn by writing bytes to it, but some byte sequences are commands rather than
-text. They begin with the **escape** byte, `0x1b` (written `\x1b`), followed by `[` and then
-the command: this family is the **VT100 / ANSI escape sequences** every terminal understands.
-Three are enough to start:
+A terminal is drawn by writing bytes to it, but some byte sequences are commands instead of
+text. They begin with the *escape* byte, `0x1b`, written `\x1b`, followed by `[` and then the
+command. This family is the *VT100 or ANSI escape sequences* every terminal understands. Three
+are enough to start:
 
 ```text
 \x1b[2J     erase the whole screen
@@ -72,18 +72,19 @@ Three are enough to start:
 \x1b[K      erase from the cursor to the end of the line
 ```
 
-`\x1b[H` also takes an explicit position: `\x1b[12;40H` puts the cursor on row 12, column 40
-(terminals count from 1, not 0). You never move a physical cursor or clear a real screen; you
-write these byte sequences and the terminal does it. That is the whole of terminal drawing.
+`\x1b[H` also takes an explicit position. `\x1b[12;40H` puts the cursor on row 12, column 40,
+because terminals count from 1, not 0. You never move a physical cursor or clear a real screen.
+You write these byte sequences and the terminal does it, and that is the whole of terminal
+drawing.
 
 ## One frame, one write
 
-The naive way to draw is to clear the screen, then write each row with its own `write` call.
-It flickers: the terminal may show a half-drawn frame between calls, and the cursor jumps
+The naive way to draw is to clear the screen, then write each row with its own `write` call. It
+flickers, because the terminal may show a half-drawn frame between calls, and the cursor jumps
 around as you go. The fix an editor always uses is to build the entire frame, every escape
-sequence and every character, in one growing buffer, then hand it to the terminal in a
-single `write`. We call that buffer an **append buffer**: a `char *` and a length that grows
-with `realloc`.
+sequence and every character, in one growing buffer, then hand it to the terminal in a single
+`write`. That buffer is an *append buffer*, a `char *` and a length that grows with `realloc`.
+In the finished `main.c`:
 
 ```c
 struct abuf { char *b; size_t len; };
@@ -97,9 +98,9 @@ static void ab_append(struct abuf *a, const char *s, size_t n) {
 }
 ```
 
-A frame hides the cursor while it draws (`\x1b[?25l`), homes the cursor, writes each of the
-screen's rows, then shows the cursor again (`\x1b[?25h`). With no file open yet, each row is a
-single `~` (the mark vi uses for a line past the end of the file), and a welcome line sits a
+A frame hides the cursor while it draws, with `\x1b[?25l`, homes the cursor, writes each of the
+screen's rows, then shows the cursor again with `\x1b[?25h`. With no file open yet, each row is
+a single `~`, the mark vi uses for a line past the end of the file, and a welcome line sits a
 third of the way down:
 
 ```c
@@ -120,13 +121,15 @@ static void refresh_screen(void) {
 }
 ```
 
-Each line clears itself with `\x1b[K` instead of the program clearing the whole screen up
-front, so the one `\x1b[2J` is not even needed per frame: homing and overwriting every line,
-each cleared to its end, leaves nothing stale behind. Run under the capture tool, which types
-the keys (here just Ctrl-Q to quit) into a real 80x24 terminal and prints the final screen:
+Each line clears itself with `\x1b[K` instead of the program clearing the whole screen up front,
+so the one `\x1b[2J` is not even needed per frame. Homing and overwriting every line, each
+cleared to its end, leaves nothing stale behind. With the task below finished, run it in the
+folder under `cy-tty`, which builds the program, types the keys, here only Ctrl-Q to quit, into
+a real 80x24 terminal, and prints the final screen:
 
 ```console
 $ cy-tty . "C-q"
+~
 ~
 ~
 ~
@@ -150,11 +153,11 @@ $ cy-tty . "C-q"
 ~
 ~
 ~
-~
 ```
 
-That is one `write` worth of bytes: a column of tildes, a centred welcome, nothing else. The
-cursor sits at the home position, ready for the next lesson's keys.
+That is one `write` worth of bytes, a column of 24 tildes with a centred welcome on row 9,
+because `E.rows / 3` is 8 and rows count from 0 in the code, and nothing else. The cursor sits
+at the home position, ready for the next lesson's keys.
 
 ```quiz
 id: why-one-write
@@ -164,11 +167,11 @@ options:
     correct: true
     why: The terminal renders what it receives as it arrives, so many small writes are visible as a flickering, partial redraw.
   - text: '`write` may only be called once per program.'
-    why: '`write` can be called as often as you like; the reason to batch is smoothness, not a limit.'
+    why: '`write` can be called as often as you like, and the reason to batch is smoothness, not a limit.'
   - text: An append buffer makes the escape sequences run faster on the terminal.
-    why: The terminal does the same work either way; batching changes when the bytes arrive, not their cost.
+    why: The terminal does the same work either way, and batching changes when the bytes arrive, not their cost.
   - text: Without it, the escape sequences would print as literal text.
-    why: Escape sequences are interpreted whether sent in one write or many; that is unrelated to batching.
+    why: Escape sequences are interpreted whether sent in one write or many, so that is unrelated to batching.
 explain: The terminal draws bytes as they arrive, so several writes can flash a partial frame. Assembling the frame and sending it once makes each redraw appear all at once.
 ```
 
@@ -176,15 +179,15 @@ explain: The terminal draws bytes as they arrive, so several writes can flash a 
 id: escape-home
 question: What does writing the bytes `\x1b[H` to the terminal do?
 options:
-  - text: Moves the cursor to the top-left corner (row 1, column 1).
+  - text: Moves the cursor to the top-left corner, row 1, column 1.
     correct: true
-    why: '`\x1b[H` with no arguments is the cursor-home command; positions count from 1.'
+    why: '`\x1b[H` with no arguments is the cursor-home command, and positions count from 1.'
   - text: Prints the literal text `[H` after an escape character.
     why: The terminal interprets the sequence as a command, not as text to print.
   - text: Erases the screen.
-    why: That is `\x1b[2J`; `\x1b[H` only moves the cursor.
+    why: That is `\x1b[2J`, and `\x1b[H` only moves the cursor.
   - text: Hides the cursor.
-    why: That is `\x1b[?25l`; `\x1b[H` moves the cursor to the home position.
+    why: That is `\x1b[?25l`, and `\x1b[H` moves the cursor to the home position.
 explain: '`\x1b[H` is the ANSI cursor-home sequence. Terminals number rows and columns from 1, so home is row 1, column 1.'
 ```
 
@@ -329,9 +332,18 @@ solution: |
 ```
 
 ````mistakes
-The editor draws with `write`, a raw system call with no `#include` of its own in C. Reach for
-it (or `STDOUT_FILENO`) without `<unistd.h>` and C23 refuses to guess, because it dropped the
-old rule that an undeclared function returns `int`:
+The editor draws with `write`, a POSIX function declared in `<unistd.h>`, not in any standard C
+header. Reach for it, or `STDOUT_FILENO`, without `<unistd.h>` and the compiler refuses to guess.
+C99 dropped the old rule that an undeclared function returns `int`, and GCC 14 turned the
+warning into an error by default. `bad.c` includes only `<stdio.h>`:
+
+```c
+#include <stdio.h>
+int main(void) {
+    write(1, "hi\n", 3);
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra bad.c -o prog
@@ -342,8 +354,8 @@ bad.c:3:5: error: implicit declaration of function 'write'; did you mean 'fwrite
       |     fwrite
 ```
 
-The suggested `fwrite` is a trap: buffered stdio and raw terminal output do not mix well, and
-mixing `printf` with `write` to the same terminal interleaves unpredictably because stdio holds
+The suggested `fwrite` is a trap. Buffered stdio and raw terminal output do not mix well, and
+mixing `printf` with `write` to the same terminal interleaves unpredictably, because stdio holds
 its bytes until a flush. An editor writes the screen with `write` only, and the fix for the
-error is the header it belongs to: `#include <unistd.h>`.
+error is the header it belongs to, `#include <unistd.h>`.
 ````

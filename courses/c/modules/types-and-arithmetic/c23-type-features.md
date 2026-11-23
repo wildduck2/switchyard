@@ -25,19 +25,18 @@ resources:
     note: Which C23 features GCC 15 implements, the ones this lesson uses.
 ---
 
-C23 is the first revision in years to add real conveniences to the type system, the
-kind other languages have had for a decade. You can now write a constant the compiler
-computes and checks before the program runs, let the compiler infer a variable's type,
-name a type by example, and declare an integer of exactly the width you need. This
-lesson is a tour of those features, each shown doing one concrete job on a packet or a
-mask.
+C23 adds conveniences to the type system that many other languages already had. You
+can now write a constant that the compiler computes and checks before the program
+runs, let the compiler infer a variable's type, name a type by example, and declare an
+integer of exactly the width you need. This lesson tours those features, each shown
+doing one concrete job on a packet or a mask.
 
 ## Binary literals and digit separators
 
-Two small syntax wins first. A **binary literal** is written `0b` followed by bits, so
-a bit mask reads as bits instead of a hex puzzle. A **digit separator**, a single
-quote between digits, groups long numbers without changing their value. They work in
-any integer literal, decimal, hex or binary:
+Two small pieces of syntax come first. A *binary literal* is written `0b` followed by
+bits, so a bit mask reads as bits instead of as a hex puzzle. A *digit separator*, a
+single quote between digits, groups a long number without changing its value. Both
+work in any integer literal, decimal, hex or binary:
 
 ```c
 #include <stdio.h>
@@ -57,17 +56,17 @@ $ ./features
 flags=161 big=1000000 mask=65535
 ```
 
-`0b1010'0001` is 161, and the separators are purely for your eyes: `1'000'000` is a
-million, exactly as `1000000` would be. Use them where a number's structure matters,
-a bit pattern, a large count, a grouped hex constant.
+`0b1010'0001` is 161, and the separators are only for your eyes, so `1'000'000` is a
+million, the same as `1000000`. Use them where a number's structure matters, such as a
+bit pattern, a large count or a grouped hex constant.
 
 ## constexpr: a constant the compiler computes
 
-A `const` variable promises you will not change it, but it is still an ordinary
-run-time value. **`constexpr`** goes further: the initializer is computed at compile
-time, so the value is a true constant usable where the language demands one, and the
-compiler checks it fits its type then and there. That last part turns a class of
-run-time surprises into build errors:
+A `const` variable promises that you will not change it, but it is still an ordinary
+value computed at run time. `constexpr` goes further. Its initializer is computed at
+compile time, so the value is a true constant, usable where the language demands one,
+and the compiler checks then and there that it fits its type. That check turns a
+class of run-time surprises into build errors:
 
 ```c
 #include <stdio.h>
@@ -86,8 +85,8 @@ $ ./features
 HEADER=12 total=16
 ```
 
-Point a `constexpr` at a value that does not fit its type and the compiler stops you,
-with the overflow caught before the program ever runs:
+Give a `constexpr` a value that does not fit its type, and the compiler stops you
+before the program ever runs:
 
 ```c
 constexpr unsigned char limit = 300;   /* 300 does not fit in an unsigned char */
@@ -102,26 +101,32 @@ cxoverflow.c:3:37: warning: unsigned conversion from 'int' to 'unsigned char' ch
 cxoverflow.c:3:37: error: 'constexpr' initializer not representable in type of object
 ```
 
-It is an `error`, not a warning: a `constexpr` whose value does not fit is a program
-that does not build. Clang words it with the value spelled out:
+GCC prints a warning about the conversion and then an `error`. A `constexpr` whose
+value does not fit is a program that does not build. Clang spells out the value in its
+error, then adds a warning that the conversion would give 44, and ends with a count of
+both:
 
 ```console
 $ clang -std=c23 -Wall -Wextra cxoverflow.c -o cx
 cxoverflow.c:3:37: error: constexpr initializer evaluates to 300 which is not exactly representable in type 'const unsigned char'
     3 |     constexpr unsigned char limit = 300;
       |                                     ^
+cxoverflow.c:3:37: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    3 |     constexpr unsigned char limit = 300;
+      |                             ~~~~~   ^~~
+1 warning and 1 error generated.
 ```
 
-That is the value of `constexpr` for named limits: a bad one fails the build rather
-than wrapping silently at run time.
+That is what `constexpr` gives a named limit: a bad value fails the build instead of
+wrapping at run time.
 
 ## auto and typeof: letting the compiler say the type
 
-**`auto`** (reused from an old keyword for a new job in C23) declares a variable whose
-type is deduced from its initializer, as you saw with `total` above. **`typeof`**
-names the type of an expression, so you can declare another variable exactly like it
-without writing the type out. Both are handy when a type is long or when you want a
-second variable guaranteed to match the first:
+`auto`, an old keyword that C23 reuses for a new job, declares a variable whose type
+is deduced from its initializer, as with `total` above. `typeof` names the type of an
+expression, so you can declare another variable of the same type without writing the
+type out. Both help when a type is long, or when a second variable must match the
+first:
 
 ```c
 #include <stdio.h>
@@ -140,17 +145,17 @@ $ ./deduce
 copy=16 size=4
 ```
 
-`auto total = 12 + 4` makes `total` an `int` because that is the type of `12 + 4`, and
-`typeof(total) copy` makes `copy` whatever `total` is. Use them to keep two
-declarations in lockstep; overuse hides types that a reader needs, so prefer them
-where the type is obvious or genuinely awkward to name.
+`auto total = 12 + 4` makes `total` an `int`, because that is the type of `12 + 4`,
+and `typeof(total) copy` makes `copy` whatever type `total` has. Use them to keep two
+declarations in step. Overused, they hide types a reader needs, so keep them for
+places where the type is obvious or awkward to name.
 
 ## _BitInt and nullptr
 
-Two more. **`_BitInt(N)`** is an integer of exactly `N` bits, no more, letting you
-model a field that is, say, 3 or 12 bits wide without a bit-field struct. And
-**`nullptr`** is C23's typed null constant, the one you will use in the pointers
-module instead of the ambiguous `0` or `NULL`:
+There are two more. `_BitInt(N)` is an integer of exactly `N` bits, which lets you
+model a field that is, say, 3 or 12 bits wide without a bit-field struct. `nullptr` is
+C23's typed null pointer constant, which you will use in the pointers module instead
+of the ambiguous `0` or `NULL`:
 
 ```c
 #include <stdio.h>
@@ -171,11 +176,11 @@ small=5 tiny=-8 bits=1
 nullptr == nullptr ? 1
 ```
 
-`unsigned _BitInt(3)` holds 0 to 7 in exactly 3 value bits; `_BitInt(4)` is signed and
-runs -8 to 7. They print through a cast to a normal type, since `printf` has no format
-for a `_BitInt`. `nullptr` has its own type (`nullptr_t`) and is the modern spelling of
-the null pointer constant; here it just shows it compiles and compares equal to
-itself. The pointers module puts it to work.
+`unsigned _BitInt(3)` holds 0 to 7 in exactly 3 value bits, and `_BitInt(4)` is signed
+and runs from -8 to 7. They print through a cast to an ordinary type, since `printf`
+has no format for a `_BitInt`. `nullptr` has a type of its own, `nullptr_t`, and is the
+modern spelling of the null pointer constant. Here it only shows that it compiles and
+compares equal to itself, and the pointers module puts it to work.
 
 ## Check yourself
 
@@ -183,13 +188,13 @@ itself. The pointers module puts it to work.
 id: constexpr-overflow
 question: "`constexpr unsigned char limit = 300;`. What does the compiler do?"
 options:
-  - text: "It is a compile-time error: 300 is not representable as an `unsigned char`."
+  - text: "It is a compile-time error, because 300 is not representable as an `unsigned char`."
     correct: true
-    why: A `constexpr` initializer that does not fit its type fails the build, not at run time.
+    why: A `constexpr` initializer that does not fit its type fails the build, before anything runs.
   - text: "It builds, and `limit` holds 44 (300 wrapped)."
     why: A plain assignment would wrap, but `constexpr` requires the value to fit, so it is an error.
   - text: "It builds with a warning and `limit` is 255."
-    why: There is no saturation; the non-representable `constexpr` is a hard error.
+    why: Nothing caps the value at 255. A `constexpr` whose value does not fit is an error.
   - text: "It builds, and the overflow is caught when the program runs."
     why: A `constexpr` is evaluated at compile time, so the check happens then, not at run time.
 explain: "`constexpr` checks the value fits at compile time, turning a silent run-time wrap into a build error."
@@ -201,13 +206,13 @@ question: "`int x = 0b1010'0001; printf(\"%d\\n\", x);`. What prints?"
 options:
   - text: "161"
     correct: true
-    why: "`0b10100001` is 128 + 32 + 1 = 161; the separator does not change the value."
+    why: "`0b10100001` is 128 + 32 + 1 = 161, and the separator does not change the value."
   - text: "10100001"
     why: "`0b` makes it a binary literal, read in base 2, not a decimal 10100001."
-  - text: "It does not compile; `'` is not allowed in a number."
+  - text: "It does not compile, because `'` is not allowed in a number."
     why: In C23 a single quote is a digit separator and is valid inside integer literals.
   - text: "101"
-    why: "Every bit counts: 10100001 in binary is 161, not 101."
+    why: 10100001 in binary is 161. 101 would be the value of 0b1100101.
 explain: "`0b` reads the digits as binary and the `'` is a visual separator, so the value is 161."
 ```
 
@@ -219,11 +224,11 @@ options:
     correct: true
     why: 3 unsigned bits represent 2^3 = 8 values, 0 through 7.
   - text: "0 to 255"
-    why: That is 8 bits; `_BitInt(3)` has exactly 3.
+    why: That is 8 bits, and `_BitInt(3)` has exactly 3.
   - text: "-4 to 3"
-    why: That would be a signed 3-bit type; this one is unsigned.
+    why: That would be a signed 3-bit type, and this one is unsigned.
   - text: "0 to 3"
-    why: 3 bits give 8 values, not 4; the top is 7.
+    why: 3 bits give 8 values, not 4, so the top is 7.
 explain: "`_BitInt(N)` is exactly N bits. Unsigned, that is 0 to 2^N - 1."
 ```
 
@@ -243,9 +248,9 @@ goal: |
   big = 1000000
   ```
 
-  Keep the binary literal and the `constexpr` in the source (the checks look for both).
+  Keep the binary literal and the `constexpr` in the source, because a check looks for both.
 hints:
-  - "`0b1010'0001` is a binary literal with a digit separator; it equals 161."
+  - "`0b1010'0001` is a binary literal with a digit separator, and it equals 161."
   - "`constexpr int header = 12;` makes a compile-time constant you can add to `flags`."
 folder: /home/learner/lab/types-and-arithmetic/c23
 setup: |
@@ -293,18 +298,22 @@ solution: |
 ```
 
 ````mistakes
-A `constexpr` is not a drop-in for every `const`. It must be initialized by a constant
-expression, so pointing one at a value computed at run time fails. And the overflow
-check is strict, which surprises people who expect a warning:
+A `constexpr` is not a drop-in replacement for every `const`. It must be initialized
+by a constant expression, so giving it a value computed at run time fails. The overflow
+check is strict too, which surprises people who expect a warning:
 
 ```console
 $ clang -std=c23 -Wall -Wextra cxoverflow.c -o cx
 cxoverflow.c:3:37: error: constexpr initializer evaluates to 300 which is not exactly representable in type 'const unsigned char'
     3 |     constexpr unsigned char limit = 300;
       |                                     ^
+cxoverflow.c:3:37: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    3 |     constexpr unsigned char limit = 300;
+      |                             ~~~~~   ^~~
+1 warning and 1 error generated.
 ```
 
-Treat that as the feature working: if `limit` is meant to be an `unsigned char`, then
+Treat that as the feature working. If `limit` is meant to be an `unsigned char`, then
 300 is a real bug, and `constexpr` found it at build time instead of letting it wrap to
-44 at run time.
+44.
 ````

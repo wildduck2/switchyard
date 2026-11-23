@@ -12,22 +12,22 @@ questions:
   - id: e-one-write
     question: Why does the editor build each frame in one buffer and send it with a single `write`?
     options:
-      - text: Writing row by row can show a half-drawn frame and makes the cursor flicker; one write presents the frame at once.
+      - text: Writing row by row can show a half-drawn frame and makes the cursor flicker, while one write presents the frame at once.
         correct: true
         why: The terminal renders bytes as they arrive, so many small writes flash a partial redraw.
       - text: '`write` can only be called once per program.'
-        why: It can be called freely; batching is about smoothness, not a limit.
+        why: It can be called freely. Batching is about smoothness, not a limit.
       - text: An append buffer makes the escape sequences execute faster.
-        why: The terminal does the same work; batching changes when bytes arrive, not their cost.
+        why: The terminal does the same work. Batching changes when bytes arrive, not their cost.
       - text: Otherwise the escape sequences print as literal text.
         why: Escape sequences are interpreted regardless of how they are batched.
-    explain: The terminal draws bytes as they arrive, so several writes can flash a partial frame. Assembling the whole frame and sending it once makes each redraw atomic.
+    explain: The terminal draws bytes as they arrive, so several writes can flash a partial frame. Assembling the whole frame and sending it once makes each redraw appear all at once.
   - id: e-home-escape
     question: What does writing the bytes `\x1b[H` do?
     options:
       - text: Moves the cursor to the top-left corner, row 1 column 1.
         correct: true
-        why: '`\x1b[H` is the cursor-home sequence; terminals number from 1.'
+        why: '`\x1b[H` is the cursor-home sequence, and terminals number from 1.'
       - text: Clears the whole screen.
         why: That is `\x1b[2J`.
       - text: Hides the cursor.
@@ -42,11 +42,11 @@ questions:
         correct: true
         why: Arrow keys send a CSI escape sequence the reader must decode.
       - text: A single byte with a value above 255.
-        why: No byte exceeds 255; the editor maps the sequence to a large int itself.
+        why: No byte exceeds 255. The editor maps the sequence to a large int itself.
       - text: The single byte `A`.
         why: '`A` is only the last byte of `\x1b[A`.'
       - text: Nothing until Enter is pressed.
-        why: That is canonical mode; raw mode delivers each byte as it arrives.
+        why: That is canonical mode. Raw mode delivers each byte as it arrives.
     explain: An arrow sends `\x1b[` and a letter. The reader sees the escape and decodes the following bytes.
   - id: e-unsigned-char
     question: Why does `read_key` return the first byte as `(unsigned char)c`?
@@ -57,7 +57,7 @@ questions:
       - text: It uppercases the byte.
         why: The cast changes signedness, not case.
       - text: '`read` returns an unsigned char, so the cast is required.'
-        why: '`read` fills a char; the cast is a deliberate choice about signedness.'
+        why: "`read` fills a char, and the cast is a deliberate choice about signedness."
       - text: It makes Escape compare equal to zero.
         why: Escape is 0x1b regardless of signedness.
     explain: A high byte read into a signed char sign-extends to a negative int. Casting through unsigned char keeps it in 0..255.
@@ -68,9 +68,9 @@ questions:
         correct: true
         why: Keeping bytes and columns apart lets the cursor land correctly on lines with tabs.
       - text: '`render` is a backup of `chars`.'
-        why: They hold different content; it is not a backup.
+        why: They hold different content, and it is not a backup.
       - text: '`chars` is for loading and `render` is for saving.'
-        why: Saving writes `chars`; `render` is only for display.
+        why: Saving writes `chars`, and `render` is only for display.
       - text: To store the file twice for speed.
         why: '`render` is the tab-expanded view, not a duplicate for speed.'
     explain: A tab occupies one byte but advances to the next tab stop. `render` is the expanded view, so columns and byte offsets need not be the same number.
@@ -79,14 +79,14 @@ questions:
     options:
       - text: Two.
         correct: true
-        why: Each newline ends a row; the trailing newline starts no empty row.
+        why: Each newline ends a row. The trailing newline starts no empty row.
       - text: Three, the last empty.
-        why: A final row is added only for bytes after the last newline; there are none.
+        why: A final row is added only for bytes after the last newline, and there are none.
       - text: One.
         why: The loader cuts a row at every newline.
       - text: Four.
         why: There are two lines of text, so two rows.
-    explain: '`buf_load` ends a row at each `\n`; a file ending in a newline produces no phantom empty final row.'
+    explain: '`buf_load` ends a row at each `\n`, and a file ending in a newline produces no phantom empty final row.'
   - id: e-memmove
     question: Why does `buf_insert_char` shift the row's tail with `memmove` rather than `memcpy`?
     options:
@@ -96,10 +96,10 @@ questions:
       - text: '`memmove` is faster for small rows.'
         why: Correctness with overlap is the reason, not speed.
       - text: '`memcpy` cannot copy a NUL byte.'
-        why: Both copy arbitrary bytes; the issue is overlap.
+        why: Both copy arbitrary bytes. The issue is overlap.
       - text: '`memmove` resizes the buffer.'
-        why: '`realloc` grows the block; memmove only moves bytes.'
-    explain: Inserting shifts bytes up within the same allocation, so the ranges overlap; `memcpy` is undefined there, `memmove` is defined.
+        why: '`realloc` grows the block, and memmove only moves bytes.'
+    explain: Inserting shifts bytes up within the same allocation, so the ranges overlap. `memcpy` is undefined there, and `memmove` is defined.
   - id: e-split-stale
     question: Why does `buf_split_row` re-assign `r = &b->rows[row]` after calling `buf_insert_row`?
     options:
@@ -109,7 +109,7 @@ questions:
       - text: To reset `r` to the first row.
         why: It re-points to the same row, now at its new address.
       - text: Because `r` was freed by `buf_insert_row`.
-        why: The row is not freed; the array it lives in may have moved.
+        why: The row is not freed. The array it lives in may have moved.
       - text: To make the code shorter.
         why: It is required for correctness, not brevity.
     explain: Growing the rows array can `realloc` it elsewhere, so any pointer into it must be recomputed before use.
@@ -125,13 +125,13 @@ questions:
         why: Appending is `O_APPEND`.
       - text: It flushes the OS write cache.
         why: Truncation is about length, not caching.
-    explain: Without `O_TRUNC`, a shorter buffer overwrites only the first bytes and the old tail survives; `O_TRUNC` empties the file first.
+    explain: Without `O_TRUNC`, a shorter buffer overwrites only the first bytes and the old tail survives. `O_TRUNC` empties the file first.
   - id: e-dirty
     question: What does the editor's `dirty` flag track?
     options:
       - text: Whether the buffer has unsaved changes since it was loaded or last saved.
         correct: true
-        why: Every edit sets it; a successful save clears it.
+        why: Every edit sets it, and a successful save clears it.
       - text: Whether the file on disk is corrupt.
         why: It is about unsaved in-memory edits.
       - text: Whether the screen needs redrawing.
@@ -144,14 +144,14 @@ questions:
     options:
       - text: The cursor may be past the end of a shorter row, and `s + start` would point outside the row's bytes.
         correct: true
-        why: A position valid on a long line can exceed a short line's length; clamping keeps the scan in bounds.
+        why: A position valid on a long line can exceed a short line's length. Clamping keeps the scan in bounds.
       - text: '`strstr` cannot search an empty string.'
         why: It handles an empty remainder fine.
       - text: It makes the search case-insensitive.
         why: Clamping is a bounds guard, unrelated to case.
       - text: Without it the search is too slow.
         why: It is a safety guard, not an optimization.
-    explain: The starting column comes from the cursor, which can sit past a shorter row's end; clamping keeps `strstr` inside the allocation.
+    explain: The starting column comes from the cursor, which can sit past a shorter row's end. Clamping keeps `strstr` inside the allocation.
   - id: e-incomment
     question: Why does `hl_row` take an `in_comment` argument and return an updated one?
     options:
@@ -161,7 +161,7 @@ questions:
       - text: It caches results for speed.
         why: It is about correctness across rows, not caching.
       - text: Strings also span rows and need it.
-        why: In this editor a string ends at the row's end; the state is for block comments.
+        why: In this editor a string ends at the row's end. The state is for block comments.
       - text: The terminal needs the previous colour.
         why: Each byte's colour is drawn independently.
     explain: A `/* ... */` may not close on the row it opens, so `hl_row` receives and reports whether the row is inside a block comment.
@@ -177,20 +177,20 @@ questions:
         why: Comments have their own rules.
       - text: Because `strncmp` needs a separator.
         why: '`strncmp` compares bytes regardless.'
-    explain: A keyword is a whole token; requiring a separator before it means `int` matches on its own but not inside `printf`.
+    explain: A keyword is a whole token. Requiring a separator before it means `int` matches on its own but not inside `printf`.
   - id: e-redo-clear
     question: Why does recording a new edit clear the redo stack?
     options:
       - text: After undoing and then editing differently, the undone edits no longer lead anywhere valid to redo.
         correct: true
-        why: A new edit starts a new branch of history; the old redo entries are stale.
+        why: A new edit starts a new branch of history. The old redo entries are stale.
       - text: To free memory quickly.
         why: The reason is correctness, not memory.
       - text: Because the redo stack holds one entry.
-        why: It can hold many; it is cleared for correctness.
+        why: It can hold many, and it is cleared for correctness.
       - text: So undo stops working.
         why: Undo still works on the new edit.
-    explain: Undoing moves edits to the redo stack; a fresh edit begins a new branch, so the previously undone edits are discarded.
+    explain: Undoing moves edits to the redo stack, and a fresh edit begins a new branch, so the previously undone edits are discarded.
   - id: e-quit-static
     question: Why is `quit_times` declared `static` inside the keypress handler?
     options:
@@ -198,18 +198,18 @@ questions:
         correct: true
         why: A plain local resets each call, so it could never count down.
       - text: So it is shared between threads.
-        why: The editor is single-threaded; static here is about persistence.
+        why: The editor is single-threaded, and static here is about persistence.
       - text: Because const variables must be static.
         why: It is not const, and that is not a rule.
       - text: To make it visible to other files.
         why: A function-local static has no external linkage.
-    explain: A function-local `static` keeps its value across calls, so the counter can count several Ctrl-Q presses; any other key resets it.
+    explain: A function-local `static` keeps its value across calls, so the counter can count several Ctrl-Q presses. Any other key resets it.
   - id: e-cmd-build
     kind: command
     question: Build the editor project in the current folder and report `ok` or the warnings that fired.
     accept: [cy-build ., cy-build]
     pattern: '^cy-build( \.)?$'
-    explain: '`cy-build .` compiles every source with the course flags and prints `ok` only when there is no warning or error.'
+    explain: '`cy-build .` compiles every source with the course flags and prints `ok`, or the names of the warning flags that fired.'
   - id: e-cmd-test
     kind: command
     question: Run a hidden unit test over the project's library in the current folder (its body comes on standard input).
@@ -250,10 +250,10 @@ practical:
       title: Count every match in the buffer
       goal: |
         The header declares `size_t buf_count_matches(const buffer *b, const char *needle)`, and
-        `buffer.c` has it as a stub returning 0. Implement it: count the non-overlapping
+        `buffer.c` has it as a stub returning 0. Implement it. Count the non-overlapping
         occurrences of `needle` across every row and return the total. An empty needle counts as 0.
       hints:
-        - "Each row is a NUL-terminated string, so `strstr` finds matches; advance by the needle's length to avoid overlaps."
+        - "Each row is a NUL-terminated string, so `strstr` finds matches, and you advance by the needle's length to avoid overlaps."
         - "Sum the matches over every row from 0 to `b->nrows`."
         - "Return 0 when `strlen(needle)` is 0."
       folder: /home/learner/lab/project-editor/exam/editor
@@ -456,10 +456,10 @@ practical:
       title: Map a screen column back to a byte index
       goal: |
         The header declares `size_t row_rx_to_cx(const erow *r, size_t rx)`, and `row.c` has it as
-        a stub returning 0. Implement the inverse of `row_cx_to_rx`: given a render (screen) column
+        a stub returning 0. Implement the inverse of `row_cx_to_rx`. Given a render, or screen, column
         `rx`, return the `chars` index that lands at or before it, honouring tab stops of 8.
       hints:
-        - "Walk `chars`, advancing a running render column: a tab jumps to the next multiple of 8, every other byte adds 1."
+        - "Walk `chars`, advancing a running render column, where a tab jumps to the next multiple of 8 and every other byte adds 1."
         - "Return the `chars` index as soon as the running render column passes `rx`."
         - "If `rx` is beyond the row, return `r->len`."
       folder: /home/learner/lab/project-editor/exam/editor
@@ -559,7 +559,7 @@ practical:
         in the keypress handler. Driven to type `hi`, press Ctrl-D, and save, the file must hold two
         identical lines.
       hints:
-        - "`dup_line`: `buf_insert_row(&E.buf, E.cy + 1, buf_text(&E.buf, E.cy), buf_len(&E.buf, E.cy))`, then set `E.dirty`."
+        - "In `dup_line`, call `buf_insert_row(&E.buf, E.cy + 1, buf_text(&E.buf, E.cy), buf_len(&E.buf, E.cy))`, then set `E.dirty`."
         - "Add `case CTRL('d'): dup_line(); break;` next to the other control-key cases."
         - "Do nothing when the cursor is on the phantom line past the end of the buffer."
       folder: /home/learner/lab/project-editor/exam/editor
@@ -938,7 +938,7 @@ practical:
                 E.cx = m.col;
                 last_row = m.row;
                 last_col = m.col;
-                E.rowoff = buf_nrows(&E.buf);   /* let scroll() centre it */
+                E.rowoff = buf_nrows(&E.buf);   /* scroll() then puts the match on the top row */
             }
         }
 

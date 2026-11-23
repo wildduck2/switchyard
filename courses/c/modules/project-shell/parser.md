@@ -19,15 +19,17 @@ resources:
     note: Recursive descent explained rule by rule, the same shape this parser uses.
 ---
 
-The lexer gives you a flat list of tokens; running them needs structure. `cat < in | sort |
-uniq > out && echo done` is not a sequence of equals. The `|` tokens bind tightest, grouping
-commands into one **pipeline**; the `&&` joins two pipelines into a list; the `<` and `>` attach
-to the commands they sit next to. This lesson writes the **parser**: the stage that reads the
-tokens and builds the tree the executor will walk.
+The lexer gives you a flat list of tokens, and running them needs structure. In
+`cat < in | sort | uniq > out && echo done` the tokens are not equals. The `|` tokens bind
+tightest, grouping commands into one *pipeline*, the `&&` joins two pipelines into a list, and
+the `<` and `>` attach to the commands they sit next to. This lesson writes the *parser*, the
+stage that reads the tokens and builds the tree the executor will walk.
 
 ## A grammar, and a function for each rule
 
-The shell's structure is a small grammar, read from loosest to tightest:
+The shell's structure is a small grammar, read from loosest to tightest. Each line names a
+rule, `*` means "any number of times", `+` means "at least once", and `|` inside quotes is the
+pipe token itself:
 
 ```text
 program   ->  job ( (';' | '&') job )*
@@ -37,12 +39,13 @@ command   ->  ( WORD | redirection )+
 redirection -> ('<' | '>' | '>>' | '<<') WORD
 ```
 
-This is a **recursive-descent** parser: one function per rule, each calling the functions for
-the rules below it. `parse_pipeline` calls `parse_command` in a loop while it keeps seeing `|`;
-`parse_job` calls `parse_pipeline` while it sees `&&` or `||`; the top level calls `parse_job`
-while there are tokens left. The result is a tree whose shape mirrors the grammar: a `program`
-holds `job_spec`s, each holds `pipeline`s and the operators between them, each pipeline holds
-`command`s, and each command holds its words and its redirections.
+This is a *recursive-descent* parser, one function per rule, each calling the functions for the
+rules below it. `parse_pipeline` calls `parse_command` in a loop while it keeps seeing `|`,
+`parse_job` calls `parse_pipeline` while it sees `&&` or `||`, and the top level calls
+`parse_job` while there are tokens left. The result is a tree whose shape mirrors the grammar. A
+`program` holds `job_spec`s, each holds `pipeline`s and the operators between them, each
+pipeline holds `command`s, and each command holds its words and its redirections. In the
+finished `parser.c`, `parse_pipeline` reads:
 
 ```c
 /* pipeline: command ( | command )* */
@@ -58,15 +61,15 @@ static int parse_pipeline(parser *p, pipeline *pl) {
 }
 ```
 
-A command reads words and redirections until it hits an operator. A redirection token (`<`,
-`>`, `>>`, `<<`) is followed by its target word, which the parser pulls off and attaches to the
-command rather than treating as an argument.
+A command reads words and redirections until it hits an operator. A redirection token, `<`,
+`>`, `>>` or `<<`, is followed by its target word, which the parser pulls off and attaches to
+the command instead of treating it as an argument.
 
 ## The tree owns its words
 
-The tokens belong to the lexer's `tok_list`, which will be freed when the line is done. The
-tree needs to outlive nothing in particular, but it must not point into memory someone else
-frees. So the parser **deep-copies** each word's text into the command it builds:
+The tokens belong to the lexer's `tok_list`, which will be freed when the line is done, and the
+tree must not point into memory that someone else frees. So the parser *deep-copies* each word's
+text into the command it builds:
 
 ```c
 c->words[c->nword].text = dupstr(k->text);   /* a copy the tree owns */
@@ -79,8 +82,9 @@ whole shell clean under the leak checker.
 
 ## Running it
 
-A test parses a line and reads the tree. Here a three-stage pipeline with a redirection and an
-`&&` list comes back with exactly the structure the grammar predicts:
+A test parses a line and reads the tree. With the task below finished, a three-stage pipeline
+with a redirection and an `&&` list comes back with exactly the structure the grammar predicts,
+and `cy-test` prints `ok`:
 
 ```console
 $ cy-test ~/lab/project-shell/shell <<'T'
@@ -102,9 +106,9 @@ T
 ok
 ```
 
-The first pipeline holds three commands, the first of which carries a `<` redirection; the
-second pipeline is `echo done`; and the two are joined by `OP_AND`. The executor in the next
-lessons just walks this.
+The first pipeline holds three commands, the first of which carries a `<` redirection, the
+second pipeline is `echo done`, and the two are joined by `OP_AND`. The executor in the next
+lessons walks this tree and nothing else.
 
 ```quiz
 id: why-recursive-descent
@@ -112,29 +116,29 @@ question: "In this parser, which function does `parse_job` call in its loop, and
 options:
   - text: "`parse_pipeline`, because a job is pipelines joined by && and ||, so each operand of the list is one pipeline."
     correct: true
-    why: The grammar nests pipeline inside job; parse_job parses a pipeline, and while it sees && or || it parses another.
+    why: The grammar nests pipeline inside job, so parse_job parses a pipeline, and while it sees && or || it parses another.
   - text: "`parse_command`, because a job is a list of commands."
-    why: A job is a list of pipelines, not commands; commands are one level deeper, inside a pipeline.
+    why: A job is a list of pipelines, and commands are one level deeper, inside a pipeline.
   - text: "`parse_job`, recursively on itself for each operator."
-    why: The && / || loop is iterative over pipelines; it does not recurse into parse_job.
+    why: The && and || loop is iterative over pipelines, and it does not recurse into parse_job.
   - text: "`lex`, to get more tokens as it goes."
-    why: The tokens are all produced up front; the parser only reads from the existing list.
-explain: "Recursive descent mirrors the grammar. A job is pipelines joined by `&&`/`||`, so `parse_job` calls `parse_pipeline` and loops while it sees one of those operators."
+    why: The tokens are all produced up front, and the parser only reads from the existing list.
+explain: "Recursive descent mirrors the grammar. A job is pipelines joined by `&&` or `||`, so `parse_job` calls `parse_pipeline` and loops while it sees one of those operators."
 ```
 
 ```quiz
 id: deep-copy-words
 question: "Why does the parser copy each word's text into the command instead of pointing at the token's string?"
 options:
-  - text: "So the tree owns its data: the token list can be freed independently without leaving the tree pointing at freed memory."
+  - text: "So the tree owns its data, and the token list can be freed independently without leaving the tree pointing at freed memory."
     correct: true
-    why: Separate ownership lets tok_free and prog_free each free their own allocations without a double free or a dangling pointer.
+    why: With separate ownership, tok_free and prog_free each free their own allocations without a double free or a dangling pointer.
   - text: "Because tokens are read-only and cannot be pointed at."
-    why: They can be pointed at; the reason to copy is lifetime, so the tree does not depend on the token list's.
+    why: They can be pointed at. The reason to copy is lifetime, so the tree does not depend on the token list's.
   - text: "To make the words uppercase for matching."
-    why: The copy changes nothing about the text; it is purely about ownership and lifetime.
+    why: The copy changes nothing about the text. It is about ownership and lifetime.
   - text: "Because pointers into another array are undefined behavior in C."
-    why: Pointing into another array is fine; the issue is that the other array gets freed first.
+    why: Pointing into another array is fine, and the issue is that the other array gets freed first.
 explain: "The token list is freed when the line is done. Copying the words gives the tree its own, independently freed data, so `prog_free` and `tok_free` never trip over each other."
 ```
 
@@ -144,19 +148,19 @@ explain: "The token list is freed when the line is done. Copying the words gives
 id: write-parser
 title: Build the pipeline and list tree
 goal: |
-  In `~/lab/project-shell/shell`, `parser.c` holds the first parser: it gathers the words into
-  one single command and stops at the first operator, so pipelines, `&&`/`||` lists and
+  In `~/lab/project-shell/shell`, `parser.c` holds the first parser. It gathers the words into
+  one single command and stops at the first operator, so pipelines, `&&` and `||` lists and
   redirections are all lost.
 
-  Rewrite `parser.c` as a recursive-descent parser that builds the full tree: a `program` of
-  `job_spec`s (separated by `;` or `&`, the `&` setting `background`), each a list of
-  `pipeline`s joined by `OP_AND`/`OP_OR`, each pipeline a list of `command`s split on `|`, each
+  Rewrite `parser.c` as a recursive-descent parser that builds the full tree, a `program` of
+  `job_spec`s separated by `;` or `&`, the `&` setting `background`, each a list of
+  `pipeline`s joined by `OP_AND` or `OP_OR`, each pipeline a list of `command`s split on `|`, each
   command its words and its redirections. Deep-copy each word's text. Set `prog->ok` to 0 with a
   message in `prog->error` on a syntax error.
 hints:
-  - "Write one function per rule: parse_command, parse_pipeline, parse_job, and parse at the top; each calls the level below it."
-  - "A redirection token is followed by its target word: pull the word off and attach a `redir` to the command."
-  - "Copy word text with a small dupstr helper so the tree owns it; keep the matching frees in prog_free."
+  - "Write one function per rule, parse_command, parse_pipeline, parse_job, and parse at the top, each calling the level below it."
+  - "A redirection token is followed by its target word, so pull the word off and attach a `redir` to the command."
+  - "Copy word text with a small dupstr helper so the tree owns it, and keep the matching frees in prog_free."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/parser.sh
@@ -331,20 +335,55 @@ solution: |
 ```
 
 ````mistakes
-A recursive-descent loop has one rule it must never break: every path through it consumes a
-token, or it spins forever. The sibling bug is reading past the end. A parser that loops on the
-tokens but forgets that `T_EOF` is the sentinel walks straight off the end of the array, and the
-sanitizer stops it on the first read past the allocation:
+A recursive-descent loop has one rule it must never break. Every path through it consumes a
+token, or it spins forever. The sibling bug is reading past the end. A loop over the tokens that
+forgets `T_EOF` is the sentinel walks straight off the end of the array. `walk.c` counts the
+words before a pipe in a line that has no pipe:
 
-```console
-$ gcc -std=c23 -g -fsanitize=address parser.c demo.c -o demo && ./demo
-==55646==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b66f2fe0018
-READ of size 4 at 0x7b66f2fe0018 thread T0
-SUMMARY: AddressSanitizer: heap-buffer-overflow parser.c:10 in main
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+enum kind { T_WORD, T_PIPE, T_EOF };
+struct tok { enum kind kind; const char *text; };
+
+int main(void) {
+    struct tok *t = malloc(3 * sizeof *t);      /* "ls", "-l", then the sentinel */
+    t[0] = (struct tok){ T_WORD, "ls" };
+    t[1] = (struct tok){ T_WORD, "-l" };
+    t[2] = (struct tok){ T_EOF, "" };
+
+    int words = 0;
+    for (int i = 0; t[i].kind != T_PIPE; i++)   /* wrong: never stops at T_EOF */
+        words++;
+    printf("%d words before the pipe\n", words);
+    free(t);
+    return 0;
+}
 ```
 
-The lexer always appends a `T_EOF`, and every loop here stops on it: `peek` returns it, the
-`while (peek(&p)->kind != T_EOF)` sees it, and the per-rule loops end at any non-word or
-non-operator. The sentinel is the contract between the lexer and the parser, and honoring it is
-what keeps the parser inside its array.
+The sanitizer stops it on the first read past the allocation:
+
+```console
+$ gcc -std=c23 -g -fsanitize=address walk.c -o walk && ./walk
+=================================================================
+==69515==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc3f8d5e0040 at pc 0xaaaabe200f3c bp 0xffffe7f7b540 sp 0xffffe7f7b530
+READ of size 4 at 0xfc3f8d5e0040 thread T0
+    #0 0xaaaabe200f38 in main /home/learner/wk/walk.c:14
+…
+0xfc3f8d5e0040 is located 0 bytes after 48-byte region [0xfc3f8d5e0010,0xfc3f8d5e0040)
+allocated by thread T0 here:
+    #0 0xffff8e617354 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0xaaaabe200d34 in main /home/learner/wk/walk.c:8
+…
+SUMMARY: AddressSanitizer: heap-buffer-overflow /home/learner/wk/walk.c:14 in main
+…
+```
+
+The cut lines are the startup frames and the shadow-memory map. The array is three 16-byte
+tokens, 48 bytes, and line 14 read the 4-byte `kind` of a fourth token that does not exist. The
+shell's lexer always appends a `T_EOF`, and every loop in the parser stops on it. `peek` returns
+it, the `while (peek(&p)->kind != T_EOF)` sees it, and the per-rule loops end at any token that
+is not a word or the operator they want. The sentinel is the contract between the lexer and the
+parser, and honoring it is what keeps the parser inside its array.
 ````

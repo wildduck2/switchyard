@@ -25,12 +25,12 @@ So far the whole program is one chunk run from start to end. A function changes 
 program now holds many pieces of code, and calling one means running its code and then coming
 back to the instruction after the call. The machine needs to remember where it was, and each
 call needs its own local variables. This lesson adds both, by turning the stack into the
-standard **call stack** of **frames**.
+standard *call stack* of *frames*.
 
 ## A function is a value with a chunk
 
-When the compiler meets `fun add(a, b) { ... }` it starts a **new compiler** with its own chunk,
-compiles the body into it, and wraps the result in an **`ObjFunction`**. That object is a heap
+When the compiler meets `fun add(a, b) { ... }` it starts a *new compiler* with its own chunk,
+compiles the body into it, and wraps the result in an *`ObjFunction`*. That object is a heap
 object like a string, with the same header, plus the things a call needs:
 
 ```c
@@ -42,7 +42,7 @@ typedef struct {
 } ObjFunction;
 ```
 
-The finished function object becomes a **constant** in the enclosing function's chunk, and the
+The finished function object becomes a *constant* in the enclosing function's chunk, and the
 declaration defines a variable holding it. The top-level program is compiled the same way, as a
 function with no name that the VM calls to start. The disassembler prints each function's chunk
 under its name:
@@ -70,7 +70,7 @@ $ printf 'fun add(a, b) { return a + b; }\nprint add(1, 2);\n' | ./prog --dis
 ```
 
 Look at `add`'s body: its parameters `a` and `b` are `OP_GET_LOCAL 1` and `OP_GET_LOCAL 2`, not
-0 and 1. **Slot 0 of every call belongs to the function being called**, the callee itself, which
+0 and 1. *Slot 0 of every call belongs to the function being called*, the callee itself, which
 sits on the stack just below its arguments. Parameters are ordinary locals starting at slot 1.
 The last two instructions are the implicit `return nil` every function ends with.
 
@@ -81,7 +81,7 @@ where the operand is the argument count. The callee is found by looking *under* 
 ## The call frame
 
 Two calls to the same function at the same time (recursion) need two sets of locals, and each
-needs its own position in the code. A **call frame** records both:
+needs its own position in the code. A *call frame* records both:
 
 ```c
 typedef struct {
@@ -92,7 +92,7 @@ typedef struct {
 ```
 
 The VM no longer has a single `ip` and `chunk`. It has an array of frames and a count, and `run`
-works through the **top** frame. `slots` is a pointer *into the one shared value stack*: the
+works through the *top* frame. `slots` is a pointer *into the one shared value stack*: the
 frame does not own memory, it names a window. Local `n` in a call is `slots[n]`, so the
 two lines in the dispatch loop become `frame->slots[...]` instead of `vm.stack[...]`.
 
@@ -150,7 +150,7 @@ bool frame_return(Value result) {
 }
 ```
 
-Errors now print a **stack trace**, one line per frame, innermost first:
+Errors now print a *stack trace*, one line per frame, innermost first:
 
 ```console
 $ printf 'fun a() { b(); }\nfun b() { c(); }\nfun c() { c(1); }\na();\n' | ./prog
@@ -168,8 +168,8 @@ Stack overflow.
 
 ## Native functions
 
-Some functions cannot be written in the language: the clock, for one. A **native function** is a C
-function the VM exposes as a value. Its type is a **function pointer**, and a native is a heap
+Some functions cannot be written in the language: the clock, for one. A *native function* is a C
+function the VM exposes as a value. Its type is a *function pointer*, and a native is a heap
 object holding one, so it can sit in a global variable like any other value:
 
 ```c
@@ -193,7 +193,7 @@ options:
   - text: "`slots[0]`"
     why: "Slot 0 holds the callee, not an argument."
   - text: "`slots[-1]`"
-    why: "A frame's window starts at its callee; nothing below it belongs to this call."
+    why: "A frame's window starts at its callee. Nothing below it belongs to this call."
 explain: "The caller pushed the callee and then the arguments, so the window is `[callee, a, b]`. `b` is slot 2."
 ```
 

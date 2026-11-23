@@ -30,8 +30,8 @@ resources:
 The compiler has treated every value as a 64-bit slot. That is enough to write loops and
 recursion and not enough to write real C, where `char` is a byte, `int` is four, and a `struct`
 packs several different widths into one object. This lesson makes the types real. It also adds the
-two things that need them most: **globals**, variables that live in the data section, and
-**string literals**.
+two things that need them most: *globals*, variables that live in the data section, and
+*string literals*.
 
 ## Sizes change what a load means
 
@@ -96,8 +96,8 @@ struct Type *arith_type(struct Type *a, struct Type *b) {
 
 A value in a 4-byte slot cannot be read with an 8-byte `mov`, which would read the neighbour too.
 It needs an instruction that reads 4 bytes and fills the rest of `%rax` with something sensible.
-Which something is decided by the type's **signedness**: `char` and `int` are signed in this
-compiler, so a loaded value is **sign-extended**, with the top bit copied through the rest of the
+Which something is decided by the type's *signedness*: `char` and `int` are signed in this
+compiler, so a loaded value is *sign-extended*, with the top bit copied through the rest of the
 register.
 
 ```text
@@ -140,7 +140,7 @@ A call returns its result in `%rax` too, but a function that returns an `int` on
 ## Struct layout
 
 A struct is a list of members, each with a type, and the compiler's job is to give each member an
-**offset**. The rule is the ABI's: a member of size n must start at a multiple of its alignment, so
+*offset*. The rule is the ABI's: a member of size n must start at a multiple of its alignment, so
 the compiler skips padding bytes where necessary; and the struct's own alignment is the largest of
 its members', with its size rounded up to that, so that an array of structs keeps every element
 aligned.
@@ -163,7 +163,7 @@ The compiler and gcc agree on all of it. Here are three structs, measured by `si
 compiler and then in gcc:
 
 ```console
-$ ./prog tests/demo/sizes.c > sizes.s && gcc sizes.s -o sizes && ./sizes; gcc -w tests/demo/sizes.c -o sizes-gcc && ./sizes-gcc
+$ ./prog tests/demo/sizes.c > sizes.s && x86_64-linux-gnu-gcc sizes.s -o sizes && cy-x86 ./sizes; gcc -w tests/demo/sizes.c -o sizes-gcc && ./sizes-gcc
 16 12 8
 16 12 8
 ```
@@ -202,10 +202,10 @@ rewrites as `(*p).member`: a dereference, then the same offset.
 
 ## Globals and strings
 
-A global variable has no frame slot. It lives in the **data section**, at an address the linker
+A global variable has no frame slot. It lives in the *data section*, at an address the linker
 picks, and the generator names it instead of computing an offset. To read an address that is
-known only at link time in a position-independent executable, x86-64 uses **RIP-relative
-addressing**: `lea g(%rip), %rax` is the address of `g` expressed as a distance from the
+known only at link time in a position-independent executable, x86-64 uses *RIP-relative
+addressing*: `lea g(%rip), %rax` is the address of `g` expressed as a distance from the
 instruction pointer, and works wherever the program is loaded:
 
 ```console
@@ -226,7 +226,7 @@ main:
   mov $5, %rax
 ```
 
-`.zero 4` reserves four zero bytes. A **string literal** is a global in disguise: the parser
+`.zero 4` reserves four zero bytes. A *string literal* is a global in disguise: the parser
 creates an anonymous global named `.L.str.0`, a `char` array with the bytes of the string and a
 terminating zero, and the expression `"hi"` is that array, which decays to a pointer:
 
@@ -343,7 +343,7 @@ options:
   - "Offset 1, size 9"
   - text: "Offset 8, size 16"
     correct: true
-    why: "`long` has alignment 8, so seven bytes of padding follow c; the size is rounded up to a multiple of 8."
+    why: "`long` has alignment 8, so seven bytes of padding follow c, and the size is rounded up to a multiple of 8."
   - "Offset 4, size 12"
   - "Offset 8, size 9"
 explain: "The member `l` must start on a multiple of 8, which pushes it to offset 8. The struct ends at 16, already a multiple of its alignment."
@@ -485,7 +485,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**A member that does not exist.** The parser looks the name up in the struct's members and says
+A member that does not exist. The parser looks the name up in the struct's members and says
 what is missing. gcc says the same thing in other words:
 
 ```console
@@ -502,7 +502,7 @@ tests/demo/nomember.c:2:27: error: 'struct P' has no member named 'z'
 Both are caught before a single instruction is generated, because the member's type, and so
 the width of the access, would be unknown.
 
-**Padding that the compiler forgot.** A `struct_layout` that adds the sizes and never aligns puts
+Padding that the compiler forgot. A `struct_layout` that adds the sizes and never aligns puts
 `int i` at offset 1 in `struct B`. The program still runs, because x86 permits unaligned loads, and it
 disagrees with every library compiled by gcc about where the members are. Passing such a struct
 to a library function is the usual place to find out: always check `sizeof` against gcc's, as

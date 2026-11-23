@@ -85,17 +85,17 @@ char *ms_strchr(const char *s, int c) {
 
 Three details are the whole difficulty.
 
-**`strcmp` compares as `unsigned char`.** The standard says so, and a plain `char` may be
+*`strcmp` compares as `unsigned char`.* The standard says so, and a plain `char` may be
 signed. With a signed `char`, the byte `0xFF` is `-1` and would sort before `'a'`, so
 `strcmp("\xff", "a")` would be negative. Casting each byte to `unsigned char` makes it
 255, so it sorts after. Only the sign of the result matters, not its size.
 
-**`strcpy` copies the terminator.** The loop assigns first and tests the value
+*`strcpy` copies the terminator.* The loop assigns first and tests the value
 assigned, so the `'\0'` is copied and then ends the loop. The empty body is a lone
 `;` on its own line, which stops a reader (and a compiler's `-Wempty-body` warning)
 from thinking you forgot something.
 
-**`strchr` can find the terminator.** `strchr(s, '\0')` is defined to return a pointer
+*`strchr` can find the terminator.* `strchr(s, '\0')` is defined to return a pointer
 to the `'\0'`, so the loop checks for a match before it checks for the end. Test the
 other way round and that case returns `nullptr`.
 
@@ -184,9 +184,9 @@ options:
   - text: "A negative number, because 0xFF is -1."
     why: That is the bug the cast prevents. The standard defines the comparison on unsigned char.
   - text: Zero, because both strings have length 1.
-    why: Length is not compared; the first differing byte decides.
+    why: Length is not compared, and the first differing byte decides.
   - text: It is undefined behavior because 0xFF is not ASCII.
-    why: Any byte value is a valid element of a string; nothing about it is undefined.
+    why: Any byte value is a valid element of a string. Nothing about it is undefined.
 explain: "`strcmp` orders strings by their bytes read as `unsigned char`, so `0xFF` is greater than `'a'`. Reading it as a signed `char` would reverse the answer."
 ```
 
@@ -236,8 +236,8 @@ exit=7
 $ gcc -std=c23 -ffreestanding -fno-stack-protector -nostdlib -static -o implicit implicit.c ms.c compat.c && ./implicit; echo "exit=$?"
 exit=7
 $ nm implicit | grep " T "
-0000000000401047 T _start
-00000000004013d5 T memcmp
+0000000000400120 T _start
+000000000040030c T memcmp
 0000000000401373 T memcpy
 00000000004013a4 T memmove
 0000000000401345 T memset
@@ -264,9 +264,9 @@ options:
     why: It does not. The compiler inserted the calls after recognizing the loops.
   - text: The two functions are defined in `ms.o`.
     why: Defined symbols are listed without U. U means undefined, needed from another file.
-  - text: The build is broken; the object file cannot be used.
+  - text: The build is broken, and the object file cannot be used.
     why: In a hosted program the library supplies them at link time and it works fine.
-explain: "`U` marks a symbol the file needs from elsewhere. The hosted optimizer replaced your loops with `memset` and `strlen`, so a freestanding link would fail; `-ffreestanding` keeps the loops."
+explain: "`U` marks a symbol the file needs from elsewhere. The hosted optimizer replaced your loops with `memset` and `strlen`, so a freestanding link would fail. `-ffreestanding` keeps the loops."
 ```
 
 ## Write the library
@@ -436,7 +436,7 @@ checks:
       cat > $d/main.c <<'C'
       #include "ms.h"
 
-      [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+      [[noreturn]] void _start(void) {
           char buf[16];
           long bad = 0;
           bad += ms_strlen("hello") != 5;
@@ -445,7 +445,9 @@ checks:
           ms_memset(buf, 'z', 4);
           bad += buf[3] != 'z';
           bad += ms_strchr("hello", 'l') == nullptr;
-          __asm__ volatile ("syscall" : : "a"(231), "D"(bad) : "rcx", "r11", "memory");
+          register long x8 __asm__("x8") = 94;
+          register long x0 __asm__("x0") = bad;
+          __asm__ volatile ("svc #0" : : "r"(x8), "r"(x0) : "memory");
           __builtin_unreachable();
       }
       C
@@ -549,11 +551,11 @@ line and differ only in the last one:
 
 ```console
 $ gcc -std=c23 -ffreestanding -fno-stack-protector -nostdlib -static -o prog main.c ms.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccqtuGLk.o: in function `ms_strlen':
-ms.c:(.text+0x18): undefined reference to `strlen'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/ccqtuGLk.o: in function `ms_strlen':
+ms.c:(.text+0x10): undefined reference to `strlen'
 collect2: error: ld returned 1 exit status
 $ clang -std=c23 -ffreestanding -fno-stack-protector -nostdlib -static -o prog main.c ms.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ms-e33b7d.o: in function `ms_strlen':
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/ms-e33b7d.o: in function `ms_strlen':
 ms.c:(.text+0x11): undefined reference to `strlen'
 clang: error: linker command failed with exit code 1 (use -v to see invocation)
 ```

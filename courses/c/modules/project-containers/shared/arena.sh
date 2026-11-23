@@ -103,7 +103,7 @@ CY_FILE
 #include "containers.h"
 
 int main(void) {
-    arena a = arena_new(64);   /* small blocks, so growth shows */
+    arena a = arena_new(16);   /* tiny blocks, so the arena has to chain */
     const char *src[] = { "eth0", "eth1", "wlan0", "lo", "docker0", "tun0" };
     char *names[6];
     for (int i = 0; i < 6; i++) {
@@ -238,7 +238,7 @@ static char map_tomb_marker;
 #define TOMB (&map_tomb_marker)
 
 static size_t fnv1a(const char *s) {
-    size_t h = 1469598103934665603u;   /* 64-bit FNV offset basis */
+    size_t h = 14695981039346656037u;   /* 64-bit FNV offset basis */
     for (; *s; s++) {
         h ^= (unsigned char)*s;
         h *= 1099511628211u;           /* FNV prime */

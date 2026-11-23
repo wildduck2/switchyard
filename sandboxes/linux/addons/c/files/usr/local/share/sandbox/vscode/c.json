@@ -1,0 +1,4 @@
+{
+  "clangd.fallbackFlags": ["-std=c23", "-Wall", "-Wextra"],
+  "[c]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" }
+}

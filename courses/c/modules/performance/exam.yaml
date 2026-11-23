@@ -16,7 +16,7 @@ questions:
         correct: true
         why: 'Caches move memory in fixed-size lines, so the neighbours of the requested byte arrive with it.'
       - text: 'Exactly the one byte or word that was requested.'
-        why: 'The hardware never fetches a single word; it fetches the whole line.'
+        why: 'The hardware never fetches a single word. It fetches the whole line.'
       - text: 'A whole 4 KiB page.'
         why: 'Pages are the unit of virtual memory. Caches move lines.'
       - text: 'The entire array the address belongs to.'
@@ -51,20 +51,20 @@ questions:
   - id: e-cold-misses
     question: 'A function sums `int a[2048]` once, front to back, with a cold cache and 64-byte lines. About how many D1 read misses does the simulator report for the array?'
     options:
-      - text: 'About 128: the array is 8192 bytes, which is 128 lines.'
+      - text: 'About 128, because the array is 8192 bytes, which is 128 lines.'
         correct: true
         why: 'Each line misses once on its first read, and the other fifteen ints in it hit.'
-      - text: '2048: every read misses.'
+      - text: '2048, because every read misses.'
         why: 'Sequential reads share lines, so only the first read of each line misses.'
-      - text: 'About 8: the array fits in eight lines.'
+      - text: 'About 8, because the array fits in eight lines.'
         why: '8192 bytes is 128 lines of 64 bytes, not 8.'
-      - text: '0: the cache is warm at program start.'
+      - text: '0, because the cache is warm at program start.'
         why: 'The problem says a cold cache, and the array has never been loaded.'
-    explain: 'Sequential misses equal lines touched: 2048 ints of 4 bytes is 8192 bytes, and 8192 / 64 is 128.'
+    explain: 'Sequential misses equal lines touched. 2048 ints of 4 bytes is 8192 bytes, and 8192 / 64 is 128.'
   - id: e-aos-ratio
     question: 'A struct has six `float` fields (24 bytes) and a loop over a large array of them reads only the first field. Compared with a struct-of-arrays layout where that field is its own array, about how many times more cache lines does the array-of-structs loop fetch?'
     options:
-      - text: 'About 6 times more: the loop uses 4 of every 24 bytes it pulls in.'
+      - text: 'About 6 times more, because the loop uses 4 of every 24 bytes it pulls in.'
         correct: true
         why: 'The ratio is struct size over field size, 24 / 4, once the data is bigger than the cache.'
       - text: 'About the same, since both read the same number of floats.'
@@ -84,7 +84,7 @@ questions:
         why: 'That is the textbook case for struct of arrays, where the field is a dense array.'
       - text: 'One that adds one field of record i to the same field of record i+1.'
         why: 'That again reads a single field per record, which SoA packs densely.'
-      - text: 'None: struct of arrays is always faster.'
+      - text: 'None, because struct of arrays is always faster.'
         why: 'SoA wins for few fields across many records. It loses when a loop needs every field of one record.'
     explain: 'Layout should follow the access pattern. A loop that wants all of a record''s fields gets them from adjacent bytes in AoS.'
   - id: e-bcm
@@ -123,7 +123,7 @@ questions:
         why: 'A random outcome is the case where branch-free code usually wins.'
       - text: 'When the loop is long.'
         why: 'Length does not decide it. Predictability and the cost of the skipped work do.'
-      - text: 'Never: branch-free code is always at least as fast.'
+      - text: 'Never, because branch-free code is always at least as fast.'
         why: 'It trades a possible mispredict for unconditional work, and that trade can lose.'
     explain: 'Remove a branch only when it is unpredictable and the guarded work is cheap. A predictable branch that skips costly work is worth keeping.'
   - id: e-inline-visible
@@ -176,7 +176,7 @@ questions:
       - text: 'Float arrays cannot be aligned.'
         why: 'Alignment is not the obstacle. Summation order is.'
       - text: '-O2 only vectorizes integers.'
-        why: 'The multiplies in the float loop were vectorized. The in-order sum was not.'
+        why: 'On x86-64 the multiplies in the float loop were vectorized. The in-order sum was not.'
     explain: 'A vectorized sum adds in a different order. For floats that can change the answer, so the compiler needs permission such as -ffast-math or hand-written lanes.'
   - id: e-packed-signature
     question: 'A -O2 loop contains `mulps xmm1, xmm3` followed by several `addss xmm0, ...`. What does it tell you?'
@@ -220,16 +220,16 @@ questions:
   - id: e-why-counts
     question: 'Why does this course grade performance by instruction and cache-miss counts instead of running time?'
     options:
-      - text: 'Counts from cachegrind are the same on every run and every machine, while wall time varies.'
+      - text: 'Counts from cachegrind are the same on every run of the same build, while wall time varies.'
         correct: true
-        why: 'A deterministic measure can be graded. Timing is noisy.'
+        why: 'A repeatable measure can be graded. Timing is noisy. The counts do differ between an Arm and an x86-64 build, which is why each check compares against a baseline built on the same machine.'
       - text: 'Instruction count equals running time exactly.'
         why: 'It does not. Cache misses and mispredicts make equal counts take different times.'
       - text: 'Wall time cannot be measured on Linux.'
         why: 'It can be measured. It is just not repeatable enough to grade.'
       - text: 'Valgrind makes programs faster.'
         why: 'Valgrind makes programs much slower. That is irrelevant to why counts are used.'
-    explain: 'Cachegrind and callgrind count events on a simulated machine, so the answer is repeatable and can be compared as a ratio.'
+    explain: 'Cachegrind and callgrind count events on a simulated machine, so the answer is repeatable and can be compared as a ratio against a baseline.'
   - id: e-cache-sim-cmd
     kind: command
     question: 'Run `./prog` under cachegrind with the cache model turned on.'
@@ -250,7 +250,7 @@ questions:
     accept:
       - 'valgrind --tool=callgrind ./prog'
     pattern: '^valgrind(?=.*\s--tool=callgrind\b)(?=.*\s\./prog$).*$'
-    explain: 'callgrind records instruction counts and the call graph in a callgrind.out file.'
+    explain: 'callgrind records instruction counts and the call graph in a file named callgrind.out.<pid>, or the name given by --callgrind-out-file.'
   - id: e-inclusive-cmd
     kind: command
     question: 'Show inclusive costs from the callgrind file `cg.out`.'
@@ -304,7 +304,7 @@ practical:
       hints:
         - 'Element `(r, c)` is `g[r * n + c]`.'
         - 'Make `r` the outer loop and `c` the inner loop.'
-        - '`cy-count .` builds `./prog`; run it under `valgrind --tool=cachegrind --cache-sim=yes` to see the misses.'
+        - '`cy-count .` builds `./prog`. Run it under `valgrind --tool=cachegrind --cache-sim=yes` to see the misses.'
       folder: /home/learner/lab/performance/exam/rows
       setup: |
         d=/home/learner/lab/performance/exam/rows
@@ -532,7 +532,7 @@ practical:
       hints:
         - '`cy-count` reads extra compiler flags from a file named `cflags`.'
         - 'The flag is the link-time optimization flag from the lessons.'
-        - '`objdump -d --no-show-raw-insn prog | grep call` shows the calls left in the program.'
+        - '`objdump -d --no-show-raw-insn prog | grep mix` shows any call to `mix` left in the program.'
       folder: /home/learner/lab/performance/exam/mix
       setup: |
         d=/home/learner/lab/performance/exam/mix
@@ -570,7 +570,7 @@ practical:
           run: |
             d=/home/learner/lab/performance/exam/mix
             cy-count $d >/dev/null
-            objdump -d --no-show-raw-insn $d/prog | grep -c 'call.*mix'
+            objdump -d --no-show-raw-insn $d/prog | grep -c '<mix>$'
           expect: "0"
         - name: same output, fewer instructions
           run: |

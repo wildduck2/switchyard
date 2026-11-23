@@ -27,7 +27,7 @@ resources:
 
 You met a struct as a fixed layout of fields. The cache lesson showed that what matters
 for speed is which bytes share a 64-byte line. Put those two facts together and a design
-question appears: when a program keeps a million records, which order should their bytes
+question appears. When a program keeps a million records, which order should their bytes
 be in? The usual answer, one struct per record in an array, is also the one that wastes
 the most cache when a loop wants only one field. This lesson measures that waste and
 shows the layout that removes it.
@@ -35,7 +35,7 @@ shows the layout that removes it.
 ## Two layouts for the same data
 
 A particle has a position, a velocity, a mass and an id. The obvious layout is an
-**array of structs** (AoS): one struct per particle, laid end to end.
+*array of structs*, AoS, one struct per particle, laid end to end.
 
 ```c
 struct particle {
@@ -48,8 +48,8 @@ struct particle {
 static struct particle aos[N];
 ```
 
-The alternative is a **struct of arrays** (SoA): one array per field, so all the `x`
-values are together, then all the `y` values, and so on.
+The alternative is a *struct of arrays*, SoA, one array per field, so all the `x` values
+are together, then all the `y` values, and so on.
 
 ```c
 struct particles {
@@ -80,11 +80,33 @@ loop reads 4 useful bytes and the next 60 are more `x` values it will use immedi
 
 ## Measuring it
 
-Here are the two loops, each in its own non-inlined function so the profiler reports them
-apart. The program fills both layouts, then sums `x` using the layout named on the command
-line:
+`layout.c` puts the two loops each in its own non-inlined function so the profiler reports
+them apart. The program fills both layouts with every `x` set to 1, then sums `x` using the
+layout named on the command line:
 
 ```c
+#include <stdio.h>
+#include <string.h>
+
+#define N 16384
+
+struct particle {
+    float x, y, z;
+    float vx, vy, vz;
+    float mass;
+    unsigned id;
+};
+
+struct particles {
+    float x[N], y[N], z[N];
+    float vx[N], vy[N], vz[N];
+    float mass[N];
+    unsigned id[N];
+};
+
+static struct particle aos[N];
+static struct particles soa;
+
 __attribute__((noinline)) float sum_x_aos(void) {
     float total = 0;
     for (int i = 0; i < N; i++)
@@ -97,6 +119,19 @@ __attribute__((noinline)) float sum_x_soa(void) {
     for (int i = 0; i < N; i++)
         total += soa.x[i];
     return total;
+}
+
+int main(int argc, char **argv) {
+    for (int i = 0; i < N; i++) {
+        aos[i] = (struct particle){ .x = 1.0f, .mass = 1.0f, .id = (unsigned)i };
+        soa.x[i] = 1.0f;
+        soa.mass[i] = 1.0f;
+        soa.id[i] = (unsigned)i;
+    }
+    printf("sizeof(struct particle) = %zu\n", sizeof(struct particle));
+    bool use_soa = argc > 1 && strcmp(argv[1], "soa") == 0;
+    printf("%.0f\n", use_soa ? sum_x_soa() : sum_x_aos());
+    return 0;
 }
 ```
 
@@ -113,30 +148,33 @@ sizeof(struct particle) = 32
 16384
 ```
 
-`sizeof(struct particle)` is 32: eight 4-byte fields, no padding, so two particles fit in
-a line. Same answer from both. Now the cache model, with the L1 pinned as in the last
-lesson:
+`sizeof(struct particle)` is 32, eight 4-byte fields with no padding, so two particles fit
+in a line. Same answer from both. Now the cache model, with the caches pinned as in the
+last lesson:
 
 ```console
-$ valgrind --tool=cachegrind --cache-sim=yes --D1=32768,8,64 --LL=8388608,16,64 --cachegrind-out-file=cg.aos.out ./layout aos
+$ valgrind -q --tool=cachegrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 --cachegrind-out-file=cg.aos.out ./layout aos
+sizeof(struct particle) = 32
+16384
 $ cg_annotate --show=Ir,Dr,D1mr --no-show-percs cg.aos.out | grep -E 'file:function|  sum_' | head -2
   Ir_____ Dr____ D1mr_  file:function
-   40,966 16,385 8,193    sum_x_aos
-$ valgrind --tool=cachegrind --cache-sim=yes --D1=32768,8,64 --LL=8388608,16,64 --cachegrind-out-file=cg.soa.out ./layout soa
+   65,541 16,384 8,192    sum_x_aos
+$ valgrind -q --tool=cachegrind --cache-sim=yes --I1=32768,8,64 --D1=32768,8,64 --LL=8388608,16,64 --cachegrind-out-file=cg.soa.out ./layout soa
+sizeof(struct particle) = 32
+16384
 $ cg_annotate --show=Ir,Dr,D1mr --no-show-percs cg.soa.out | grep -E 'file:function|  sum_' | head -2
   Ir_____ Dr____ D1mr_  file:function
-   28,678 16,385 1,025    sum_x_soa
+   65,544 16,384 1,025    sum_x_soa
 ```
 
-Both loops make 16,385 reads, one per particle, so the program does the same logical
-work. The AoS loop misses 8,193 times: one miss per two particles, because each line holds
-two and the loop uses 4 bytes of each 32. The SoA loop misses 1,025 times: one per sixteen
-`x` values. That is eight times fewer misses, and the ratio is exactly the struct size
-over the field size: 32 bytes divided by 4. (The SoA loop also runs fewer instructions,
-only because the compiler happened to unroll it by four and the other by two. That is
-incidental; the misses are the point.)
+Both loops make 16,384 reads, one per particle, and run the same number of
+instructions, so the program does the same logical work. The AoS loop misses 8,192 times,
+one miss per two particles, because each line holds two and the loop uses 4 bytes of each
+32. The SoA loop misses 1,025 times, one per sixteen `x` values plus one. That is eight
+times fewer misses, and the ratio is exactly the struct size over the field size, 32
+bytes divided by 4.
 
-The rule that falls out: **the layout decides the bytes a loop pulls in**, so the fraction
+The rule that falls out is that the layout decides the bytes a loop pulls in, so the fraction
 of each cache line you use is `field size / struct size` for an AoS loop over one field,
 and close to one for an SoA loop. The more fields a record has and the fewer a loop reads,
 the more SoA wins.
@@ -144,16 +182,16 @@ the more SoA wins.
 ## When the array of structs is still right
 
 SoA is not always better. Its win is for loops that read a few fields across many records.
-If a loop uses *every* field of one record at a time, such as drawing one particle or
+If a loop uses every field of one record at a time, such as drawing one particle or
 serialising it, an AoS loop gets all the bytes it needs from one or two adjacent lines,
-while SoA has to touch eight separate arrays. Random access to one record (look up
-particle 40,000) also favours AoS: one line holds the whole thing.
+while SoA has to touch eight separate arrays. Random access to one record, such as looking
+up particle 40,000, also favours AoS, because one line holds the whole thing.
 
-Two middle grounds are common. **Hot/cold splitting** keeps the fields a hot loop reads in
-one struct and moves the rarely used ones (a name, a debug flag) into a second struct
-reached by the same index. And an **array of struct of arrays** stores small SoA blocks of,
-say, 16 records, so a line still holds a run of one field but a whole block fits in a few
-lines. Pick by what the hot loop touches, and measure it, as this lesson did, rather than
+Two middle grounds are common. *Hot/cold splitting* keeps the fields a hot loop reads in
+one struct and moves the rarely used ones, a name or a debug flag, into a second struct
+reached by the same index. An *array of struct of arrays* stores small SoA blocks of, say,
+16 records, so a line still holds a run of one field but a whole block fits in a few
+lines. Pick by what the hot loop touches, and measure it, as this lesson did, instead of
 guessing.
 
 ## What conversion costs you
@@ -168,29 +206,29 @@ touching callers, which is exactly what the task below practises.
 id: soa-miss-ratio
 question: "A struct has 16 `float` fields (64 bytes) and a loop reads only the first one from each element of a large array of these structs. Compared with an SoA layout where that field is its own array, how many times more D1 read misses should the AoS loop take, once the data is bigger than the cache?"
 options:
-  - text: "About 16 times more: it fetches one line per element, and the SoA array serves sixteen elements per line."
+  - text: "About 16 times more, because it fetches one line per element, and the SoA array serves sixteen elements per line."
     correct: true
-    why: "The struct fills a whole 64-byte line, so every element is a new line; the SoA field array packs 16 values into each line. 64 bytes divided by 4 is 16."
-  - text: "About the same: both read the same number of floats."
+    why: "The struct fills a whole 64-byte line, so every element is a new line, while the SoA field array packs 16 values into each line. 64 bytes divided by 4 is 16."
+  - text: "About the same, because both read the same number of floats."
     why: "The number of reads is equal, but the number of lines fetched is not. A cache is charged by lines, not by reads."
   - text: "About 2 times more."
     why: "That would be the ratio for a 32-byte struct. This one is 64 bytes, twice that."
-  - text: "Fewer: the AoS loop has better locality."
-    why: "A loop that skips 60 of every 64 bytes has poor spatial locality; the SoA loop is the one that uses whole lines."
-explain: "For a loop over one field the miss ratio is struct size over field size: 64 / 4 = 16. Each AoS element occupies a full line, while one SoA line holds sixteen of the field."
+  - text: "Fewer, because the AoS loop has better locality."
+    why: "A loop that skips 60 of every 64 bytes has poor spatial locality, and the SoA loop is the one that uses whole lines."
+explain: "For a loop over one field the miss ratio is struct size over field size, 64 / 4 = 16. Each AoS element occupies a full line, while one SoA line holds sixteen of the field."
 ```
 
 ```quiz
 id: when-aos-wins
-question: "A render loop reads every field of one particle (position, velocity, mass, id) before moving to the next. Which layout does this loop favour, and why?"
+question: "A render loop reads every field of one particle, its position, velocity, mass and id, before moving to the next. Which layout does this loop favour, and why?"
 options:
-  - text: "AoS: one or two adjacent lines hold all of a particle's fields, while SoA touches eight separate arrays per particle."
+  - text: "AoS, because one or two adjacent lines hold all of a particle's fields, while SoA touches eight separate arrays per particle."
     correct: true
     why: "When every field is used, the bytes of a record belong together. Splitting them across arrays spreads one record over many lines."
-  - text: "SoA always: it is the faster layout in every case."
+  - text: "SoA always, because it is the faster layout in every case."
     why: "SoA wins when a loop touches a few fields across many records. A loop that touches all fields of one record does not benefit."
-  - text: "Neither: layout never changes the number of cache misses."
-    why: "It does, as the measurement above showed; the loop's access pattern decides which layout wastes less."
+  - text: "Neither, because layout never changes the number of cache misses."
+    why: "It does, as the measurement above showed, and the loop's access pattern decides which layout wastes less."
   - text: "SoA, because it uses less memory in total."
     why: "Both layouts hold the same fields and use the same memory. The difference is arrangement, not size."
 explain: "Layout should follow the access pattern. A loop that wants all of a record's fields reads one contiguous run in AoS, which is cheaper than gathering from eight arrays."
@@ -200,7 +238,7 @@ explain: "Layout should follow the access pattern. A loop that wants all of a re
 
 The task folder holds a `cloud` library with a fixed interface: create a cloud of `n`
 particles, set one particle's `x` and `vx`, total all the `x` values, and free it. The
-header already declares the SoA layout: `struct cloud` holds a pointer per field. The
+header already declares the SoA layout, a `struct cloud` that holds a pointer per field. The
 functions in `cloud.c` are stubs. `ref/` keeps the AoS version that does the same job.
 
 ```task
@@ -208,7 +246,7 @@ id: cloud-soa
 title: Store the cloud as a struct of arrays
 goal: |
   In `~/lab/performance/cloud`, `cloud.h` declares `struct cloud` with one pointer per
-  field: `x`, `y`, `z`, `vx`, `vy`, `vz`, plus the count `n`. Write `cloud.c` so that:
+  field, `x`, `y`, `z`, `vx`, `vy` and `vz`, plus the count `n`. Write `cloud.c` so that:
 
   - `cloud_new(n)` allocates every array for `n` particles, all zero, and returns the
     cloud, or `NULL` if allocation fails.
@@ -221,7 +259,7 @@ goal: |
   take less than a third of its D1 read misses.
 hints:
   - "One `calloc` per array works. One block of `6 * n` floats with the pointers carved out of it is tidier, and then `free(c->x)` releases all six."
-  - "`cloud_total_x` should be a plain loop over `c->x`; nothing else belongs in it."
+  - "`cloud_total_x` should be a plain loop over `c->x`, with nothing else in it."
   - "`cy-count .` builds `./prog`. Run cachegrind with `--cache-sim=yes` on `./prog` and `ref/prog` to compare misses."
 folder: /home/learner/lab/performance/cloud
 setup: |
@@ -435,15 +473,18 @@ handful of sequential streams in flight, so past that the layout stops helping a
 plain AoS loop is the cheaper design. Measure the real loop, not the idea.
 
 Forgetting to free the arrays in `cloud_free`. Freeing only the struct is a real leak, and
-the task's tests run with the leak checker on:
+the task's tests run with the leak checker on. Cut the solution's `cloud_free` down to
+`free(c)` and the task's first check reports:
 
 ```console
-$ cy-test .
-==70351==ERROR: LeakSanitizer: detected memory leaks
-SUMMARY: AddressSanitizer: 72 byte(s) leaked in 1 allocation(s).
+==110091==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 192 byte(s) leaked in 2 allocation(s).
 ```
 
-Carving all the arrays from one block, as the solution does, means a single `free` for them.
+The two tests make clouds of 3 and 5 particles, and the solution carves all six arrays of
+each from one block, so each test leaks one block, `6 * 3 * 4` bytes and `6 * 5 * 4` bytes,
+72 and 120. Carving all the arrays from one block is also what means a single `free` for
+them.
 
 Believing the layout is free to change later. Every caller that wrote `p[i].x` has to
 change to go through an index. That is why the lesson hid the layout behind `cloud_set`

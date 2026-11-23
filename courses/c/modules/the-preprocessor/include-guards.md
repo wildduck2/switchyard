@@ -22,20 +22,20 @@ resources:
 ---
 
 `#include "file.h"` is the preprocessor pasting a file's text where the directive stands,
-nothing more. That is why a header is just text, and why including the same header twice
+nothing more. That is why a header is only text, and why including the same header twice
 pastes its text twice. For a header that only declares things, pasting twice is usually
-harmless; for one that defines a type, it is a redefinition, and the compiler rejects it.
-A real program's headers include each other, so a single `#include` in your `.c` can pull
-one header in by two paths without your knowing. An **include guard** makes a header paste
-its body at most once per translation unit, and it is the first thing every header you
-write should have.
+harmless. For one that defines a type, it can be a redefinition, and the compiler rejects
+it. A real program's headers include each other, so a single `#include` in your `.c` can
+pull one header in by two paths without your knowing. An *include guard* makes a header
+paste its body at most once per translation unit, and it is the first thing every header
+you write should have.
 
 ## What a double include breaks
 
-Here is a small header that defines a `packet` type and a limit. It looks fine.
+Here is a small header, `packet.h`, that defines a `packet` type and a limit. It looks
+fine:
 
 ```c
-// packet.h
 typedef struct {
     unsigned short port;
     unsigned int   len;
@@ -44,10 +44,9 @@ typedef struct {
 #define PACKET_MAX_LEN 1500
 ```
 
-A second header builds on it, so it includes `packet.h`:
+A second header builds on it and includes it. This is `session.h`:
 
 ```c
-// session.h
 #include "packet.h"
 
 typedef struct {
@@ -55,8 +54,8 @@ typedef struct {
 } session;
 ```
 
-Now a `.c` file that uses both includes both, not realizing `session.h` already pulled in
-`packet.h`:
+`session.h` already pulls in `packet.h`, but a `main.c` that uses both types includes
+both headers:
 
 ```c
 #include <stdio.h>
@@ -70,9 +69,9 @@ int main(void) {
 }
 ```
 
-`packet.h`'s text lands twice: once from the direct `#include "packet.h"` on line 2, once
-from inside `session.h` on line 3. The `typedef` runs twice, and two `typedef`s of two
-distinct anonymous structs are a conflict:
+`packet.h`'s text lands twice, once from the direct `#include "packet.h"` on line 2 and
+once from inside `session.h` on line 3. The `typedef` appears twice, and two `typedef`s of
+two distinct anonymous structs are a conflict:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -87,19 +86,19 @@ packet.h:4:3: note: previous declaration of 'packet' with type 'packet'
       |   ^~~~~~
 ```
 
-Read the `In file included from` lines: the error's copy came through `session.h` from
+Read the `In file included from` lines. The error's copy came through `session.h` from
 `main.c:3`, and the earlier one came straight from `main.c:2`. The compiler is telling you
-the same header arrived twice. (A plain `struct packet { ... }` without the `typedef` would
-be accepted in C23, which relaxed identical struct redefinition, but the typedef in front
-is exactly how real headers name a type, and it conflicts.)
+the same header arrived twice. C23 accepts a second identical definition of a tagged
+struct, so `typedef struct packet { ... } packet;` twice would compile. An anonymous struct
+like this one is a new type each time, though, so its two typedefs conflict, and C17
+rejects even the tagged version. The guard is the fix in every edition.
 
 ## The include guard
 
 The fix is to wrap the header's body so that the first include defines a marker macro and
-every later include, seeing the marker, skips the body:
+every later include, seeing the marker, skips the body. The guarded `packet.h`:
 
 ```c
-// packet.h
 #ifndef PACKET_H
 #define PACKET_H
 
@@ -114,7 +113,7 @@ typedef struct {
 ```
 
 The first time `packet.h` is included, `PACKET_H` is not defined, so the `#ifndef` branch
-is taken: it defines `PACKET_H` and the body. The second time, `PACKET_H` is already
+is kept, and it defines `PACKET_H` and the body. The second time, `PACKET_H` is already
 defined, so the whole body between `#ifndef` and `#endif` is dropped. The program compiles
 and runs:
 
@@ -124,18 +123,18 @@ $ ./prog
 port 443, max 1500
 ```
 
-You can see the guard working in the preprocessed output: the type is pasted once, no
-matter how many times the header is included.
+You can see the guard working in the preprocessed output, where the type is pasted once,
+no matter how many times the header is included:
 
 ```console
 $ gcc -E main.c | grep -c "} packet;"
 1
 ```
 
-Pick a guard macro that cannot collide with another header's: the file name in upper case
-with the dot turned to an underscore, like `PACKET_H`, is the usual convention. The guard
-is three lines of boilerplate, and a header without one is a latent build break waiting for
-the day two include paths cross.
+Pick a guard macro that cannot collide with another header's. The file name in upper case
+with the dot turned into an underscore, like `PACKET_H`, is the usual convention. The guard
+is three lines of boilerplate, and a header without one is a build break waiting for the
+day two include paths cross.
 
 Most compilers also accept `#pragma once` as a single line at the top of a header, which
 does the same job by file identity instead of a macro:
@@ -144,16 +143,17 @@ does the same job by file identity instead of a macro:
 #pragma once
 ```
 
-It is shorter and cannot suffer a name collision, but it is not in the C standard (though
-GCC, Clang and MSVC all support it) and it can misfire when the same file is reachable by
-two different paths, such as through a symlink. The `#ifndef` guard is standard and always
-correct, so this course uses it; `#pragma once` is common and fine to recognize.
+It is shorter and cannot suffer a name collision, but it is not in the C standard, though
+GCC, Clang and MSVC all support it. It also relies on the compiler recognizing the same
+file, which can go wrong with copies of one header in two directories or on some network
+file systems. The `#ifndef` guard is standard and always works, so this course uses it, but
+`#pragma once` is common and worth recognizing.
 
 ```quiz
 id: guard-mechanism
 question: "A header guarded with `#ifndef SX_H` / `#define SX_H` / ... / `#endif` is included three times in one `.c` file. How many times is its body compiled?"
 options:
-  - text: "Once: the first include defines `SX_H`, and the later two find it defined and skip the body."
+  - text: "Once, because the first include defines `SX_H`, and the later two find it defined and skip the body."
     correct: true
     why: "The guard macro is defined on the first pass, so every later include takes the empty `#ifndef` branch."
   - text: "Three times, because `#include` always pastes the text."
@@ -161,20 +161,20 @@ options:
   - text: "Zero times, because the guard blocks the first include too."
     why: "On the first include `SX_H` is not yet defined, so the body is kept that once."
   - text: "Twice, because a guard allows one duplicate."
-    why: "The body compiles exactly once; every include after the first is skipped."
-explain: "The first include defines the guard macro and compiles the body; the `#ifndef` makes every later include in the same translation unit expand to nothing."
+    why: "The body compiles exactly once, and every include after the first is skipped."
+explain: "The first include defines the guard macro and compiles the body, and the `#ifndef` makes every later include in the same translation unit expand to nothing."
 ```
 
 ## What belongs in a header
 
 A header is text shared by many `.c` files, so put in it only what every includer may
-safely repeat: type definitions (`struct`, `union`, `enum`, `typedef`), macros, and
-*declarations* of functions and of `extern` variables, the promises that something exists
-elsewhere. Keep *definitions* with external linkage out: a non-`static`, non-`inline`
-function body or a global variable's definition in a header gets compiled into every `.c`
-that includes it, and the linker then sees the same symbol defined many times. The next
-module, on program structure and linkage, is about that boundary. For now the rule of thumb
-is: a header says what exists; a `.c` says what it is.
+safely repeat. That means type definitions such as `struct`, `union`, `enum` and `typedef`,
+macros, and *declarations* of functions and of `extern` variables, the promises that
+something exists elsewhere. Keep *definitions* with external linkage out. A function body
+that is neither `static` nor `inline`, or a global variable's definition, in a header gets
+compiled into every `.c` that includes it, and the linker then sees the same symbol defined
+many times. The next module, on program structure and linkage, is about that boundary. For
+now the rule of thumb is that a header says what exists, and a `.c` says what it is.
 
 ```quiz
 id: header-contents
@@ -182,13 +182,13 @@ question: Which of these is safe to put in a header included by several .c files
 options:
   - text: "`int next_id(void);`, a function declaration, which only promises the function exists."
     correct: true
-    why: "A declaration can appear in every translation unit; the one definition lives in a single .c file."
+    why: "A declaration can appear in every translation unit, and the one definition lives in a single .c file."
   - text: "`int next_id(void) { return ++counter; }`, the full function definition."
     why: "A non-inline definition in a header is compiled into every includer, and the linker sees duplicate symbols."
   - text: "`int counter = 0;`, a global variable definition."
-    why: "This defines the variable in every includer; it belongs in one .c, with an `extern` declaration in the header."
+    why: "This defines the variable in every includer. It belongs in one .c, with an `extern` declaration in the header."
   - text: "A `main` function for the program."
-    why: "`main` is a single definition for the whole program; a header would duplicate it into every .c."
+    why: "`main` is a single definition for the whole program, and a header would copy it into every .c."
 explain: "Headers hold declarations, type definitions and macros, things safe to repeat. Definitions with external linkage belong in exactly one .c, or the linker reports the symbol defined more than once."
 ```
 
@@ -198,15 +198,15 @@ explain: "Headers hold declarations, type definitions and macros, things safe to
 id: guard-a-header
 title: Guard a header so the project builds
 goal: |
-  The project in `~/lab/the-preprocessor/headers` has `packet.h` (a `packet` type and a
-  macro), `session.h` (which includes `packet.h`), and `main.c` (which includes both). As
+  The project in `~/lab/the-preprocessor/headers` has `packet.h`, with a `packet` type and
+  a macro, `session.h`, which includes `packet.h`, and `main.c`, which includes both. As
   shipped, `packet.h` has no include guard, so its `typedef` is compiled twice and the
   build fails. Add an `#ifndef`/`#define`/`#endif` include guard around the body of
   `packet.h` so the project builds clean. Change only `packet.h`.
 hints:
-  - "Wrap the whole body: `#ifndef PACKET_H` and `#define PACKET_H` at the top, `#endif` at the bottom."
-  - "The guard macro just has to be unique; `PACKET_H` from the file name is the convention."
-  - "Do not edit `session.h` or `main.c`; the double include is legitimate and the guard is what makes it safe."
+  - "Wrap the whole body, with `#ifndef PACKET_H` and `#define PACKET_H` at the top and `#endif` at the bottom."
+  - "The guard macro only has to be unique, and `PACKET_H` from the file name is the convention."
+  - "Do not edit `session.h` or `main.c`. The double include is legitimate, and the guard is what makes it safe."
 folder: /home/learner/lab/the-preprocessor/headers
 setup: |
   mkdir -p /home/learner/lab/the-preprocessor/headers
@@ -260,10 +260,49 @@ solution: |
 ```
 
 ````mistakes
-A guard protects against a double include; it does nothing about a header that includes
-*itself* through a cycle. If `a.h` includes `b.h` and `b.h` includes `a.h`, the guards stop
-the recursion (the second visit finds the macro defined and bails), but the type in
-whichever header was entered second is not yet defined when the first one needs it:
+A guard protects against a double include, but it does not fix a header that includes
+itself through a cycle, where two headers include each other. The first is `a.h`:
+
+```c
+#ifndef A_H
+#define A_H
+
+#include "b.h"
+
+typedef struct a_handle {
+    b_handle *child;
+} a_handle;
+
+#endif
+```
+
+The second is `b.h`:
+
+```c
+#ifndef B_H
+#define B_H
+
+#include "a.h"
+
+typedef struct b_handle {
+    a_handle *peer;
+} b_handle;
+
+#endif
+```
+
+The guards stop the recursion, because the second visit finds the macro defined and skips
+the body. But a type is not yet defined when the other header needs it, as building this
+`main.c` shows:
+
+```c
+#include "a.h"
+
+int main(void) {
+    a_handle a = {0};
+    return a.child != nullptr;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -274,12 +313,13 @@ b.h:7:5: error: unknown type name 'a_handle'
       |     ^~~~~~~~
 ```
 
-With `main.c` including `a.h` first, `a.h` includes `b.h`, whose own `#include "a.h"` finds
-the guard macro already set and expands to nothing, so `b.h` reaches `a_handle` before
-`a.h` ever defined it. The guards did their job, so this is not an infinite loop; it is an
-ordering problem the guard cannot solve. When two types refer to each other, break the cycle
-with a *forward declaration*: in `b.h`, write `typedef struct a_handle a_handle;` to name
-the type without defining it, instead of including the whole other header. A header should
-include only what its own declarations need, and prefer a forward declaration to an
-`#include` whenever it only needs a pointer to the other type.
+`main.c` includes `a.h`, which includes `b.h`, whose own `#include "a.h"` finds the guard
+macro already set and expands to nothing, so `b.h` reaches `a_handle` before `a.h` has
+defined it. The guards did their job, so this is not an infinite loop. It is an ordering
+problem the guard cannot solve. When two types refer to each other, break the cycle with a
+*forward declaration*. In `b.h`, replace `#include "a.h"` with
+`typedef struct a_handle a_handle;`, which names the type without defining it, and the
+program builds. A header should include only what its own declarations need, and should
+prefer a forward declaration to an `#include` whenever it needs only a pointer to the other
+type.
 ````

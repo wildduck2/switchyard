@@ -25,20 +25,20 @@ resources:
     note: A relaxed tour of the same types with more examples.
 ---
 
-In most languages an integer is just `int`, and its size is the runtime's business.
-C hands that choice to you, because the number you pick becomes real bytes in a
-packet, a file header or a register. Store a frame length in a type that is one byte
-too small and the value silently loses its top half. This lesson is about naming the
-right integer type and knowing, exactly, what it can hold.
+In many languages an integer is just `int`, and its size is the runtime's business. C
+leaves the choice to you, because the type you pick becomes real bytes in a packet, a
+file header or a register. Store a frame length in a type that is too small, and the
+value loses its high bits without any error. This lesson is about naming the right
+integer type and knowing exactly what it can hold.
 
 ## The built-in types
 
-C has a short list of signed integer types, each with an unsigned twin. In order of
-their guaranteed minimum size: **`char`** (one byte), **`short`**, **`int`**,
-**`long`** and **`long long`**. "Guaranteed minimum" is the catch: the standard fixes
-only lower bounds (an `int` is at least 16 bits, a `long` at least 32), so the real
-width depends on the platform. On the Linux x86-64 machine this course runs on, the
-widths are fixed and worth memorizing:
+C has a short list of signed integer types, and each has an unsigned twin. In order of
+their guaranteed minimum size, they are `char` (one byte), `short`, `int`, `long` and
+`long long`. The standard fixes only those lower bounds. An `int` is at least 16 bits
+and a `long` at least 32, so the real width depends on the platform. On 64-bit Linux,
+on x86-64 and Arm machines alike, the widths are the ones below, and they are worth
+memorizing:
 
 ```c
 #include <stdio.h>
@@ -76,26 +76,26 @@ LONG_MAX 9223372036854775807
 LLONG_MAX 9223372036854775807
 ```
 
-`sizeof` gives a type's size in bytes, and the course prints it cast to `int` so the
-`%d` matches. The macros come from **`<limits.h>`**, the header that names every
-integer type's range. `SCHAR_MIN` is the smallest `signed char`, `UINT_MAX` the
-largest `unsigned int`, and so on. Reading a bound from this header instead of
-writing `2147483647` by hand means your code stays correct if it is ever built where
-an `int` is wider or narrower.
+`sizeof` gives a type's size in bytes. The program casts it to `int` so that it
+matches the `%d` format. The macros come from `<limits.h>`, the header that names
+every integer type's range. `SCHAR_MIN` is the smallest `signed char`, `UINT_MAX` is
+the largest `unsigned int`, and so on. Read a bound from this header instead of
+writing `2147483647` by hand, and your code stays correct if it is ever built where an
+`int` is wider or narrower.
 
-Notice the ranges. An 8-bit signed type runs -128 to 127; its unsigned form runs 0 to
-255. That asymmetry (one extra negative value) is the two's-complement representation,
-which C23 now requires for every signed type. The next lessons lean on it.
+Look at the ranges. An 8-bit signed type runs from -128 to 127, and its unsigned form
+from 0 to 255. The signed range has one more negative value than positive ones because
+of two's complement, the representation C23 now requires for every signed type. The
+next lessons rely on it.
 
 ## When the size must be exact
 
-A packet header says "this field is a 32-bit unsigned offset". You cannot write that
-with `int`, whose width is only a minimum. C solves this in **`<stdint.h>`**, which
-gives each common width a name: `int8_t`, `uint8_t`, `int16_t`, `int32_t`,
-`uint32_t`, `int64_t`, `uint64_t`. Each is exactly that many bits, with no padding,
-on any platform that can offer it. A companion header, `<inttypes.h>`, provides the
-right `printf` format for each, so you never have to guess whether `int32_t` wants
-`%d` or `%ld`.
+Say a packet header defines a field as a 32-bit unsigned offset. You cannot write that
+with `int`, whose width is only a minimum. `<stdint.h>` solves this by giving each
+common width a name: `int8_t`, `uint8_t`, `int16_t`, `int32_t`, `uint32_t`, `int64_t`
+and `uint64_t`. Each is exactly that many bits, with no padding, on any platform that
+can provide it. A companion header, `<inttypes.h>`, provides the right `printf` format
+for each, so you do not have to guess whether `int32_t` wants `%d` or `%ld`.
 
 ```c
 #include <stdio.h>
@@ -123,22 +123,22 @@ widths: 1 4 8 bytes
 INT32_MAX=2147483647  UINT8_MAX=255
 ```
 
-`PRIu8` expands to the format string piece for a `uint8_t`, and the `"..." PRIu8
-"..."` is ordinary string-literal concatenation. `<stdint.h>` also carries the range
-macros for these types, `INT32_MAX` and `UINT8_MAX`, the fixed-width cousins of the
-`<limits.h>` ones.
+`PRIu8` expands to a string literal holding the right conversion for a `uint8_t`.
+Writing `"..." PRIu8 "..."` relies on string literal concatenation, which joins
+adjacent literals into one. `<stdint.h>` also has range macros for these types, such
+as `INT32_MAX` and `UINT8_MAX`, the fixed-width counterparts of the `<limits.h>` ones.
 
-Reach for an exact-width type when the width is part of the contract: a wire format,
-a file layout, a hardware register. For an ordinary loop counter or a size, plain
-`int` or the unsigned `size_t` is friendlier, because the compiler picks the width
-the machine handles fastest. `<stdint.h>` offers `int_least32_t` (at least 32 bits,
-smallest such) and `int_fast32_t` (at least 32 bits, fastest) for when you want a
-floor but not an exact size.
+Use an exact-width type when the width is part of a contract, such as a wire format, a
+file layout or a hardware register. For an ordinary loop counter, plain `int` is
+simpler. For a size or an index, use the unsigned `size_t`, the type that `sizeof` and
+the library use for sizes. When you want a minimum width but not an exact one,
+`<stdint.h>` also offers `int_least32_t`, the smallest type with at least 32 bits, and
+`int_fast32_t`, the fastest type with at least 32 bits.
 
 ## A fixed width is a fixed ceiling
 
-An exact-width type is exact in both directions: it cannot grow. A `uint8_t` holds 0
-to 255, and 255 plus one does not become 256.
+An exact-width type cannot grow. A `uint8_t` holds 0 to 255, and 255 plus one does not
+become 256:
 
 ```c
 #include <stdio.h>
@@ -158,11 +158,12 @@ $ ./width
 after 255+1 in a uint8_t: 0
 ```
 
-The counter wrapped around to 0. That is the defined behaviour of an unsigned type,
-and a later lesson is entirely about why it wraps cleanly while the signed version
-is a trap. For now the lesson is narrower: a type's width is a
-hard ceiling, so the first question about any integer is "how big can this value
-get?", and the second is "which type's range covers it?".
+The value wrapped around to 0. The sum `seq + 1` is computed as an `int` and is 256,
+and storing it back in a `uint8_t` keeps it modulo 256, which gives 0. That is defined
+behaviour for an unsigned type. The signed and unsigned lesson later in this module
+explains why unsigned values wrap cleanly while signed overflow is a trap. For now,
+take away that a type's width is a hard ceiling. The first question about any integer
+is how big the value can get, and the second is which type's range covers it.
 
 ## Check yourself
 
@@ -170,15 +171,15 @@ get?", and the second is "which type's range covers it?".
 id: minimum-sizes
 question: What does the C standard guarantee about the size of an `int`?
 options:
-  - text: It is at least 16 bits; the exact width is up to the platform.
+  - text: It is at least 16 bits, and the exact width is up to the platform.
     correct: true
-    why: The standard fixes a minimum range, and `int` must hold at least -32767 to 32767.
+    why: The standard fixes a minimum range. Since C23, an `int` must hold at least -32768 to 32767.
   - text: It is exactly 32 bits on every platform.
     why: That is common, but it is the platform's choice, not the standard's. Use `int32_t` when you need exactly 32 bits.
   - text: It is the same size as a pointer.
-    why: No such rule exists; on x86-64 an `int` is 4 bytes and a pointer is 8.
+    why: No such rule exists. On 64-bit Linux an `int` is 4 bytes and a pointer is 8.
   - text: It is whatever `long` is.
-    why: "`long` has its own, larger minimum; here `int` is 4 bytes and `long` is 8."
+    why: "`long` has its own, larger minimum. Here `int` is 4 bytes and `long` is 8."
 explain: Only minimum ranges are fixed. When an exact width matters, name it with a `<stdint.h>` type.
 ```
 
@@ -188,13 +189,13 @@ question: "`uint8_t x = 250; x = x + 10;` then `printf(\"%d\\n\", (int)x);`. Wha
 options:
   - text: "4"
     correct: true
-    why: 260 does not fit in 0..255, so an unsigned type wraps 260 to 260 - 256 = 4.
+    why: 260 does not fit in 0..255, and an unsigned type keeps the value modulo 256, which is 4.
   - text: "260"
-    why: A `uint8_t` tops out at 255; it cannot hold 260.
+    why: A `uint8_t` tops out at 255. It cannot hold 260.
   - text: "It is undefined behaviour."
     why: "Unsigned overflow is defined: it wraps modulo 256. Signed overflow would be undefined."
   - text: "255"
-    why: The type does not saturate at its maximum; it wraps around.
+    why: The type does not saturate at its maximum. It wraps around.
 explain: "An unsigned type of N bits computes modulo 2^N. 260 mod 256 is 4, a defined result."
 ```
 
@@ -211,7 +212,7 @@ options:
     why: That is input and output, where `printf` lives.
   - text: "`<float.h>`"
     why: That describes the floating types, covered in a later lesson.
-explain: "`<limits.h>` for the built-in integer types; `<stdint.h>` for the fixed-width ones."
+explain: "`<limits.h>` covers the built-in integer types, and `<stdint.h>` the fixed-width ones."
 ```
 
 ## Build it yourself
@@ -282,7 +283,7 @@ solution: |
 ```
 
 ````mistakes
-The commonest range mistake is a `printf` format that does not match its argument.
+The most common range mistake is a `printf` format that does not match its argument.
 Here a `long` value is printed with `%d`, which expects an `int`:
 
 ```console
@@ -296,10 +297,11 @@ badfmt.c:4:34: warning: format '%d' expects argument of type 'int', but argument
       |                                 %ld
 ```
 
-`-Wformat`, part of `-Wall`, caught it and even suggested `%ld`. The program still
-compiles, but the output is garbage (`-1` here), because `printf` reads the wrong
-number of bytes off the stack. Clang words the same warning differently and points
-at the macro the value came from:
+`-Wformat`, part of `-Wall`, caught it and suggested `%ld`. The program still
+compiles, but its behaviour is undefined. On 64-bit Linux the value travels in a
+64-bit register, and `printf` reads only the low 32 bits, which are all ones, so it
+prints `-1`. Clang words the same warning differently, and its caret points at the
+argument, `LONG_MAX`:
 
 ```console
 $ clang -std=c23 -Wall -Wextra badfmt.c -o badfmt
@@ -307,8 +309,17 @@ badfmt.c:4:40: warning: format specifies type 'int' but the argument has type 'l
     4 |     printf("the largest long is %d\n", LONG_MAX);
       |                                 ~~     ^~~~~~~~
       |                                 %ld
+/usr/lib/llvm-21/lib/clang/21/include/limits.h:51:19: note: expanded from macro 'LONG_MAX'
+   51 | #define LONG_MAX  __LONG_MAX__
+      |                   ^~~~~~~~~~~~
+<built-in>:61:22: note: expanded from macro '__LONG_MAX__'
+   61 | #define __LONG_MAX__ 9223372036854775807L
+      |                      ^~~~~~~~~~~~~~~~~~~~
+1 warning generated.
 ```
 
-The fix is either the right format (`%ld`) or, for a fixed-width type, the matching
-`PRId*` macro from `<inttypes.h>`.
+The two notes follow the macro back to where its value comes from. `LONG_MAX` is
+defined in Clang's own `limits.h` as `__LONG_MAX__`, a macro the compiler defines
+itself, which is why its file is `<built-in>`. The fix is the right format, `%ld`, or for a fixed-width type the matching `PRId*`
+macro from `<inttypes.h>`.
 ````

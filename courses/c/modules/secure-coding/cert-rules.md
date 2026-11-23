@@ -1,7 +1,7 @@
 ---
 id: cert-rules
 title: "The CERT C rules that matter"
-summary: "The SEI CERT C standard is a numbered catalog of the mistakes that become vulnerabilities; learn to read a rule ID, and the handful of rules, each with the compiler flag or analyzer that catches it, that prevent most of them."
+summary: "The SEI CERT C standard is a numbered catalog of the mistakes that become vulnerabilities. Learn to read a rule ID, and the handful of rules, each with the compiler flag or analyzer that catches it, that prevent most of them."
 minutes: 20
 objectives:
   - "Read a CERT rule ID and say what area and kind of rule it is"
@@ -29,9 +29,9 @@ resources:
 
 A program that reads a network packet, a config file or a command line is handed bytes
 by someone you do not control. Most of the memory-safety bugs in C, the ones behind
-decades of security advisories, are the same two dozen mistakes made over and over:
+decades of security advisories, are the same two dozen mistakes made over and over,
 trusting a length, ignoring a return value, converting a number without looking. The
-**SEI CERT C Coding Standard** is the catalog of those mistakes. Each entry names one
+*SEI CERT C Coding Standard* is the catalog of those mistakes. Each entry names one
 mistake, shows a noncompliant example, shows a compliant fix, and says how bad it is.
 This module is about prevention: you will see each bug, then the fix, then the flag
 that would have caught it.
@@ -48,9 +48,9 @@ Every CERT rule has an ID like `ERR34-C`. It has three parts:
   +--------- the area: ERRor handling
 ```
 
-The area is a three-letter code for a topic. A **rule** (30 and up) is something a
-conforming program must follow, and breaking it is a defect. A **recommendation** (below
-30) is good practice with no hard line. This lesson uses rules only. These are the ones
+The area is a three-letter code for a topic. A *rule*, numbered 30 and up, is something a
+conforming program must follow, and breaking it is a defect. A *recommendation*, below 30,
+is good practice with no hard line. This lesson uses rules only. These are the ones
 that pay for themselves first:
 
 | Rule | In plain words | What catches it |
@@ -60,8 +60,8 @@ that pay for themselves first:
 | `MEM35-C` | Allocate enough memory for the object | `ckd_mul`, `calloc`, ASan |
 | `ARR30-C`, `STR31-C` | Do not index or copy past the end | ASan, `_FORTIFY_SOURCE`, `-Wstringop-overflow` |
 | `MEM30-C` | Do not read or write freed memory | ASan, Valgrind |
-| `EXP34-C`, `ERR33-C` | Do not dereference NULL; check what the library returns | `-fanalyzer`, `clang --analyze` |
-| `ERR34-C` | Detect errors when converting a string to a number | code review; never `atoi` |
+| `EXP34-C`, `ERR33-C` | Do not dereference NULL, and check what the library returns | `-fanalyzer`, `clang --analyze` |
+| `ERR34-C` | Detect errors when converting a string to a number | code review, and never `atoi` |
 | `FIO30-C` | Keep user input out of format strings | `-Wformat-security` |
 | `FIO45-C` | Avoid time-of-check to time-of-use races on files | open once, then `fstat` the descriptor |
 
@@ -105,9 +105,9 @@ The compiler is silent, and three of these five answers are wrong. `abc` and the
 string both give `0`, the same as a real `0`. `80x` gives `80`, quietly dropping the
 `x`. `99999999999` does not fit in an `int`, so the value is whatever wrapped, and
 `atoi` on an out-of-range number is undefined behavior anyway. There is no way for the
-caller to tell success from failure. **`strtol`** reports both: it stores where it
-stopped in an `end` pointer, and sets **`errno`** (the library's per-thread error
-code, from `<errno.h>`) when the number is out of range:
+caller to tell success from failure. `strtol` reports both. It stores where it stopped
+in an `end` pointer, and sets `errno`, the library's per-thread error code from
+`<errno.h>`, when the number is out of range:
 
 ```c
 #include <errno.h>
@@ -156,9 +156,9 @@ it, so a stale error from earlier would look like a new one.
 ## EXP34-C and ERR33-C: the return value you did not read
 
 Many library calls can fail, and the failure arrives as a return value, not an
-exception: `fopen` returns NULL, `malloc` returns NULL, `fgets` returns NULL at end of
-input. Using the result without looking is **a null dereference** (EXP34-C), and
-skipping the check at all is ERR33-C. The compiler does not mind:
+exception. `fopen` returns NULL, `malloc` returns NULL, `fgets` returns NULL at end of
+input. Using the result without looking is a null dereference, EXP34-C, and skipping the
+check at all is ERR33-C. The compiler does not mind:
 
 ```c
 #include <stdio.h>
@@ -176,14 +176,15 @@ int main(void) {
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
 $ ./prog
-Segmentation fault (core dumped)
+[1]    129794 segmentation fault  ./prog
 ```
 
-`-Wall -Wextra` built it without a word. The crash is the good outcome: a program that
-dereferences NULL near address zero usually dies, but on some targets and with some
+`-Wall -Wextra` built it without a word, and the run died inside `fgets` when it read
+through the NULL stream. The last line is zsh reporting the death by `SIGSEGV`. The crash
+is the good outcome. A program that dereferences NULL near address zero usually dies, but on some targets and with some
 offsets it does not, and a null dereference is a recognized security bug class. Both
 compilers have a deeper checker that follows values across statements. GCC's is
-`-fanalyzer`; Clang's is `--analyze`:
+`-fanalyzer`, and Clang's is `--analyze`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -fanalyzer -fdiagnostics-path-format=none main.c -o prog 2>&1 | head -8
@@ -204,11 +205,11 @@ main.c:7:5: warning: Null pointer passed to 3rd parameter expecting 'nonnull' [c
       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~
 main.c:8:5: warning: Opened stream never closed. Potential resource leak [unix.Stream]
     8 |     printf("first line: %s", line);
-      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 2 warnings generated.
 ```
 
-GCC names the NULL path (`[CWE-690]` is the weakness catalog's number for this class);
+GCC names the NULL path, and `[CWE-690]` is the weakness catalog's number for this class.
 Clang finds the same NULL and also a leak, since `f` was never closed. The fix is a
 test the compiler cannot skip: `if (!f) { perror("fopen"); return 1; }` before the
 first use.
@@ -241,7 +242,7 @@ strlen = 300, length byte on the wire = 44
 ```
 
 A 300-byte message is announced as 44 bytes, and the receiver will read the next 256
-bytes as a second message. `-Wall -Wextra` is silent; the flag that catches it is
+bytes as a second message. `-Wall -Wextra` is silent. The flag that catches it is
 `-Wconversion`, and the two compilers word it differently:
 
 ```console
@@ -255,15 +256,15 @@ main.c:10:24: warning: conversion from 'size_t' {aka 'long unsigned int'} to 'ui
 ```console
 $ clang -std=c23 -Wall -Wextra -Wconversion main.c -o prog
 main.c:10:24: warning: implicit conversion loses integer precision: 'unsigned long' to 'uint8_t' (aka 'unsigned char') [-Wimplicit-int-conversion]
-    10 |     uint8_t wire_len = strlen(msg);
-       |             ~~~~~~~~   ^~~~~~~~~~
+   10 |     uint8_t wire_len = strlen(msg);
+      |             ~~~~~~~~   ^~~~~~~~~~~
 1 warning generated.
 ```
 
-GCC says "may change value" and names the flag `-Wconversion`; Clang says "loses
+GCC says "may change value" and names the flag `-Wconversion`. Clang says "loses
 integer precision" and files it under `-Wimplicit-int-conversion`, one of the groups
-`-Wconversion` turns on. The fix is not a cast: it is a range check first, and then
-a cast that is now true. Both compilers stay silent about an explicit cast, which is
+`-Wconversion` turns on. The fix is not a cast. It is a range check first, and then a
+cast that is now true. Both compilers stay silent about an explicit cast, which is
 why a cast is the tool for saying "I checked", never for making a warning go away.
 
 ```tip A flag set to carry into every build
@@ -283,11 +284,11 @@ options:
     correct: true
     why: atoi returns 0 for input with no digits and sets no error indicator the caller can read, so it looks the same as a real 0.
   - text: "-1, and errno is set."
-    why: atoi never returns -1 for bad input and does not set errno; strtol is the function that does.
+    why: atoi never returns -1 for bad input and does not set errno. strtol is the function that does.
   - text: "It is undefined behavior on any non-numeric input."
-    why: Undefined behavior is only promised when the value does not fit; non-numeric text just yields 0.
+    why: Undefined behavior is only promised when the value does not fit, and non-numeric text just yields 0.
   - text: "The program aborts with a conversion error."
-    why: C has no conversion exception; atoi quietly returns 0.
+    why: C has no conversion exception, and atoi quietly returns 0.
 explain: "`atoi` returns 0 for text with no digits and reports nothing, so a caller cannot tell it from a real zero. ERR34-C is why you use `strtol` and read `errno` and `endptr`."
 ```
 
@@ -303,7 +304,7 @@ options:
   - text: "`v` is 80 and `*end` is '\\0', since strtol ignores trailing text."
     why: end points at the first unconverted character, here 'x', not at the terminator.
   - text: "`v` is undefined, because the string is not a number."
-    why: There is no undefined behavior; strtol defines exactly what it returns and where end stops.
+    why: There is no undefined behavior. strtol defines exactly what it returns and where end stops.
 explain: "`strtol` converts as many leading digits as it can and leaves `end` at the first unconverted character. Testing `*end` is how a program rejects `80x`."
 ```
 
@@ -319,7 +320,7 @@ options:
   - text: "`-Wformat-security`"
     why: That flag is about printf-style format strings and has nothing to do with integer conversion.
   - text: "`-fanalyzer`"
-    why: The analyzer follows paths such as NULL and leaks; narrowing is -Wconversion's job.
+    why: The analyzer follows paths such as NULL and leaks, and narrowing is -Wconversion's job.
 explain: "Narrowing is reported by `-Wconversion` (Clang files it under `-Wimplicit-int-conversion`). Neither is part of `-Wall -Wextra`."
 ```
 
@@ -413,8 +414,22 @@ solution: |
 ```
 
 ````mistakes
-Fixing the conversion warning with a cast and no check. Without the cast, the
-narrowing of `strtol`'s `long` into an `int` is reported:
+Fixing the conversion warning with a cast and no check. Take this `main.c`, which reads a
+port from its first argument:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char *argv[]) {
+    if (argc < 2) return 1;
+    int port = strtol(argv[1], nullptr, 10);
+    printf("port = %d\n", port);
+    return 0;
+}
+```
+
+Without a cast, the narrowing of `strtol`'s `long` into an `int` is reported:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wconversion main.c -o prog
@@ -430,12 +445,18 @@ Clang says the same under another name:
 $ clang -std=c23 -Wall -Wextra -Wconversion main.c -o c
 main.c:6:16: warning: implicit conversion loses integer precision: 'long' to 'int' [-Wshorten-64-to-32]
     6 |     int port = strtol(argv[1], nullptr, 10);
-      |         ~~~~   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |         ~~~~   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
 1 warning generated.
 ```
 
-Writing `int port = (int)strtol(...)` makes both go quiet and leaves the bug: the
-program prints `port = 1` for the argument `4294967297`, because the high bits are
-dropped. Passing `nullptr` for `end` also throws away the one thing that tells you
+Writing `int port = (int)strtol(argv[1], nullptr, 10);` makes both go quiet and leaves
+the bug:
+
+```console
+$ gcc -std=c23 -Wall -Wextra -Wconversion main.c -o prog && ./prog 4294967297
+port = 1
+```
+
+`4294967297` is `2^32 + 1`, and the cast keeps only the low 32 bits. Passing `nullptr` for `end` also throws away the one thing that tells you
 whether the whole string was a number. Check the range first, then cast.
 ````

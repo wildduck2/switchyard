@@ -14,10 +14,10 @@ questions:
         correct: true
         why: 'Other values are reserved by the engine. A real bug is reported by a crash or a sanitizer, not by the return value.'
       - text: '`1` if the input was valid and `0` if not'
-        why: 'The return value carries no result for the engine; it must be 0.'
+        why: 'The return value carries no result for the engine. It must be 0.'
       - text: 'The number of bytes the parser consumed'
         why: 'The engine ignores any meaning you put there, and other values are reserved.'
-      - text: 'Nothing: the function returns `void`'
+      - text: 'Nothing, because the function returns `void`'
         why: 'The signature is fixed and returns `int`.'
     explain: 'The target returns 0 every time. Failure is a crash or a sanitizer report from inside the call.'
 
@@ -28,15 +28,15 @@ questions:
         correct: true
         why: 'The same code crashed at once with `fuzzer,address`. A fuzzer finds only what the build can detect.'
       - text: 'libFuzzer needs a corpus before it can find memory bugs'
-        why: 'An empty corpus is normal; the engine generates inputs from nothing.'
+        why: 'An empty corpus is normal, and the engine generates inputs from nothing.'
       - text: 'A one-byte overrun is too small for any fuzzer'
-        why: 'Size does not matter to a sanitizer; it flags the first byte out of bounds.'
+        why: 'Size does not matter to a sanitizer. It flags the first byte out of bounds.'
       - text: 'A minute is always too short'
         why: 'The bug was found in a fraction of a second with ASan on.'
     explain: 'Coverage guidance finds the input and the sanitizer notices the bug. Remove the sanitizer and a bad read goes by silently.'
 
   - id: e-fixed-trace
-    question: 'A fixed parser starts with `if (size < 1) return -1;`, reads `n = data[0]`, and returns `-1` when `n > size - 1`; otherwise it returns the byte sum of the `n` bytes after the first. What does it return for the three bytes `03 41 42`?'
+    question: 'A fixed parser starts with `if (size < 1) return -1;`, reads `n = data[0]`, and returns `-1` when `n > size - 1`, and otherwise it returns the byte sum of the `n` bytes after the first. What does it return for the three bytes `03 41 42`?'
     options:
       - text: '`-1`: the length byte says 3 but only 2 bytes follow'
         correct: true
@@ -56,11 +56,11 @@ questions:
         correct: true
         why: 'That feedback loop is what lets it climb through a parser without knowing the format.'
       - text: 'It reads the source code and writes inputs for each branch'
-        why: 'It never analyses the source; it only watches the counters at run time.'
+        why: 'It never analyses the source. It only watches the counters at run time.'
       - text: 'It sends random bytes and keeps the ones that crash'
-        why: 'Random bytes alone would stall at the first check; the coverage feedback is the point.'
+        why: 'Random bytes alone would stall at the first check, and the coverage feedback is the point.'
       - text: 'It asks the sanitizer which lines are risky'
-        why: 'The sanitizer reports bugs; coverage comes from the compiler instrumentation.'
+        why: 'The sanitizer reports bugs. Coverage comes from the compiler instrumentation.'
     explain: 'Coverage counters tell the engine which inputs found new code. Those become the corpus and the starting point for further mutation.'
 
   - id: e-crash-file
@@ -128,7 +128,7 @@ questions:
       - text: 'PUT '
         why: 'An unquoted line is rejected with `ParseDictionaryFile: error in line 1`.'
       - text: '''PUT '''
-        why: 'Single quotes are not accepted; entries are double-quoted.'
+        why: 'Single quotes are not accepted. Entries are double-quoted.'
       - text: '[PUT ]'
         why: 'Brackets are not part of the format.'
     explain: 'A dictionary entry is a double-quoted string, optionally preceded by `name=`.'
@@ -144,7 +144,7 @@ questions:
       - text: 'Compile with `-O3`'
         why: 'Speed does not make a keyword guessable.'
       - text: 'Turn off AddressSanitizer'
-        why: 'ASan only makes bugs visible; it never blocks the fuzzer from reaching code.'
+        why: 'ASan only makes bugs visible. It never blocks the fuzzer from reaching code.'
     explain: 'Coverage guidance needs a signal, and a hash comparison gives none. A corpus or dictionary supplies the keyword.'
 
   - id: e-min-why
@@ -154,7 +154,7 @@ questions:
         correct: true
         why: 'What the minimizer removed was noise. What remains is the cause.'
       - text: 'A smaller input makes the fixed program run faster'
-        why: 'The fix is in the code; the input is only evidence.'
+        why: 'The fix is in the code, and the input is only evidence.'
       - text: 'The engine refuses to replay a crash file that has not been minimized'
         why: 'Replay works on any file.'
       - text: 'Minimizing proves the crash is a real bug'
@@ -164,7 +164,7 @@ questions:
   - id: e-min-stop
     question: 'The minimizer prints `failed to minimize beyond min.bin (21 bytes), exiting`. What does that tell you?'
     options:
-      - text: 'A full round found no smaller input that still crashes; it is a local minimum, and more attempts might shave further'
+      - text: 'A full round found no smaller input that still crashes. It is a local minimum, and more attempts might shave further'
         correct: true
         why: 'It stops when a round makes no progress. That is not a proof that nothing smaller exists.'
       - text: 'The crash no longer reproduces'
@@ -178,7 +178,7 @@ questions:
   - id: e-kv-trace
     question: 'A parser copies the value after `SET ` into `char slot[16]` with `memcpy(slot, arg, n)` and no check on `n`. What happens under ASan for `SET ` followed by exactly 16 bytes, and for `SET ` followed by 17?'
     options:
-      - text: '16 bytes fill the array and are fine; 17 bytes write one past the end and ASan reports a stack-buffer-overflow'
+      - text: '16 bytes fill the array and are fine. 17 bytes write one past the end and ASan reports a stack-buffer-overflow'
         correct: true
         why: 'The array holds exactly 16. The first byte past it is the first one the sanitizer flags.'
       - text: 'Both overflow, because there is no room for a terminating NUL'
@@ -206,7 +206,7 @@ questions:
   - id: e-wrap-replay
     question: 'A wrapper harness turns the fuzzer''s bytes into a framed packet before calling the parser, and it saves `crash-9f3a`. You run the real program on that file and it prints `type -1`. What does that mean?'
     options:
-      - text: 'The file is the harness''s input, not a frame, so the program rejects it; replay it with the fuzz binary instead'
+      - text: 'The file is the harness''s input, not a frame, so the program rejects it. Replay it with the fuzz binary instead'
         correct: true
         why: 'The wrapper added the length and checksum before parsing. The program receives the file raw.'
       - text: 'The crash was a false positive'
@@ -234,7 +234,7 @@ questions:
   - id: e-gcc-fuzzer
     question: 'What does `gcc: error: unrecognized argument to ''-fsanitize='' option: ''fuzzer''` tell you?'
     options:
-      - text: 'libFuzzer is part of LLVM, so the fuzz build needs `clang`; GCC does not know that sanitizer'
+      - text: 'libFuzzer is part of LLVM, so the fuzz build needs `clang`. GCC does not know that sanitizer'
         correct: true
         why: 'GCC supports address and undefined, not fuzzer.'
       - text: 'The harness file has a syntax error'
@@ -248,7 +248,7 @@ questions:
   - id: e-padding
     question: 'A struct is 56 bytes with a 32-byte array ending at byte 52. Writes to elements 32 through 35 of the array overflow it, yet ASan reports nothing until element 36. Why?'
     options:
-      - text: 'Those writes land in padding inside the struct, which has no red zone; ASan flags the first byte outside the whole object'
+      - text: 'Those writes land in padding inside the struct, which has no red zone. ASan flags the first byte outside the whole object'
         correct: true
         why: 'The padding is part of the object, so the shadow memory marks it addressable.'
       - text: 'ASan skips the first few violations to avoid noise'
@@ -256,7 +256,7 @@ questions:
       - text: 'The array is on the heap, where overflows are reported late'
         why: 'The object is on the stack, and the report is exact about its edges.'
       - text: 'The compiler removed the writes'
-        why: 'The writes happen; the sanitizer just cannot see them.'
+        why: 'The writes happen, and the sanitizer just cannot see them.'
     explain: 'A sanitizer flags memory it has marked off limits. Padding inside an object is not marked, so an overflow into it goes unseen.'
 
   - id: e-cmd-build
@@ -334,7 +334,7 @@ practical:
         or more than the 16 bytes of `name`, returns `-1`. A valid frame still returns the sum of
         its payload. The run must come back clean.
       hints:
-        - 'The signature is `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)`; call `rec_parse(data, size)` and return 0.'
+        - 'The signature is `int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)`. Call `rec_parse(data, size)` and return 0.'
         - 'The report names the `memcpy`. Check the length `n` against `size - 1` and against `sizeof name` before copying.'
         - 'Keep the `if (size < 1) return -1;` guard: it is what stops `size - 1` from wrapping.'
       folder: /home/learner/lab/fuzzing/exam/rec

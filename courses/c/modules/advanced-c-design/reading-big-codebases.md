@@ -85,7 +85,7 @@ $ grep -rn "main(" .
 In a large tree the same command returns many hits (every tool and test has a `main`),
 so add what you know: the project's name, the directory that looks like the server.
 Redis's `main` is in `src/server.c`, SQLite's in `shell.c` for the command-line tool, and
-the kernel does not have one in the usual sense; its entry is `start_kernel` in
+the kernel does not have one in the usual sense, and its entry is `start_kernel` in
 `init/main.c`. Read `main` top to bottom, and ignore every detail inside every callee on
 the first pass. You are collecting the *names of the phases*: here, create the database,
 loop over input lines, split a line into words, dispatch, print the reply, release the
@@ -93,7 +93,7 @@ database.
 
 ## Step 2: read the structs before the functions
 
-In C the data structures *are* the architecture. Functions come and go; the layout of
+In C the data structures *are* the architecture. Functions come and go, but the layout of
 the central structs tells you what the program knows. Open the headers and read only the
 type definitions:
 
@@ -120,14 +120,14 @@ typedef struct redisCommand {
 } redisCommand;
 ```
 
-`commandProc` is a **function-pointer type**: a handler takes a `client *` and returns
-nothing. A struct pairing a name with a handler and an arity is a **dispatch table**
+`commandProc` is a *function-pointer type*: a handler takes a `client *` and returns
+nothing. A struct pairing a name with a handler and an arity is a *dispatch table*
 entry. Before reading `processCommand`, you can already predict its shape: look up the
 name, check the arity, call `proc`. Reading headers first lets you do this: predict, then
 check the prediction against the code.
 
-Pay attention to naming too. `dictFind` and `dictReplace` belong to `dict.c`; the `Command`
-suffix marks handlers; `static` on `lookupCommand` means nothing outside `server.c` calls
+Pay attention to naming too. `dictFind` and `dictReplace` belong to `dict.c`, and the `Command`
+suffix marks handlers, and `static` on `lookupCommand` means nothing outside `server.c` calls
 it. Large C projects have no namespaces, so they use prefixes (`sqlite3_`, `dict`,
 `rte_`) as a poor man's module system, and the prefix is a map of who owns what.
 
@@ -153,7 +153,7 @@ read it as data: the arity of `get` is the `2` in its row, and adding a command 
 adding a row.
 
 When reading cannot answer, run the program under a debugger and ask. A breakpoint on the
-function you care about, and a **backtrace**, which lists the chain of calls that led
+function you care about, and a *backtrace*, which lists the chain of calls that led
 there, show the real path:
 
 ```console
@@ -177,7 +177,7 @@ the debugger found the indirect hop that grep could not. Build with `-g` for thi
 
 Past a few thousand lines, you want an index rather than grep. A language server such as
 `clangd` (driven by a `compile_commands.json` that your build system can emit) gives
-go-to-definition and find-references that understand which `dictFind` you mean; `ctags`
+go-to-definition and find-references that understand which `dictFind` you mean, while `ctags`
 and `cscope` do an older, simpler version of the same. `git grep` searches only tracked
 files, and the history answers *why*: `git log -S"symbol"` lists the commits that added or
 removed it, and `git blame` names the commit behind a line. When a project is built with
@@ -207,7 +207,7 @@ question: "In `mini-redis`, `grep -n setCommand *.c` finds `server.c:11`, `t_str
 options:
   - text: "In processCommand, as `cmd->proc(c)`, through the function pointer stored in the command table"
     correct: true
-    why: "The table row holds the pointer; the dispatcher calls whichever one it looked up. A text search for the name cannot see that call."
+    why: "The table row holds the pointer, and the dispatcher calls whichever one it looked up. A text search for the name cannot see that call."
   - text: "In `main`, directly, on the first line of input"
     why: "main never names setCommand. It calls processCommand for every line."
   - text: "Nowhere: the function is unused and could be deleted"
@@ -236,7 +236,7 @@ goal: |
   6. What is the last reply the program prints for `script.txt`? (Write it exactly as printed.)
 hints:
   - "For question 2 and 3, find the table with `grep -n commandTable server.c` and read its rows."
-  - "For question 4, open `t_string.c` and read `delCommand`; it is one line."
+  - "For question 4, open `t_string.c` and read `delCommand`, and it is one line."
   - "For question 6, run the program and look at the last line of output."
 folder: /home/learner/lab/advanced-c-design/mini-redis
 setup: |

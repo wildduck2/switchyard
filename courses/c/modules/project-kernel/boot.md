@@ -23,11 +23,11 @@ resources:
 
 Every program you have written so far had a floor under it: a kernel that loaded it, gave it a
 stack, zeroed its globals, and handed it `main`. This module removes the floor. You will write the
-kernel, nine pieces in nine lessons, into **one** folder, `~/lab/project-kernel/kernel`, and by the
+kernel, nine pieces in nine lessons, into *one* folder, `~/lab/project-kernel/kernel`, and by the
 end it boots, takes interrupts, manages memory, runs a user program in user mode and answers
 commands you type. This first piece does the least a kernel can do: start, say hello, stop.
 
-The target is **RISC-V 64**, running under **QEMU**'s `virt` machine. The node you work on is x86-64,
+The target is *RISC-V 64*, running under *QEMU*'s `virt` machine. The node you work on is x86-64,
 so you will cross-compile with `clang` and run the result with `qemu-system-riscv64`. Nothing in
 this module touches real hardware, and everything the kernel prints is real output from that
 emulated machine.
@@ -35,8 +35,8 @@ emulated machine.
 ## What happens before your first instruction
 
 You never power on a bare CPU and jump into your code. On the `virt` machine the first thing to run
-is **OpenSBI**, a small firmware in the most privileged mode, **M-mode**. It sets up the machine,
-prints its banner, and then jumps to your kernel in **S-mode** (supervisor mode), the mode an
+is *OpenSBI*, a small firmware in the most privileged mode, *M-mode*. It sets up the machine,
+prints its banner, and then jumps to your kernel in *S-mode* (supervisor mode), the mode an
 operating system lives in. Where it jumps is a convention: `0x80200000`, the start of RAM plus 2 MiB
 so the firmware keeps the first 2 MiB for itself.
 
@@ -50,10 +50,10 @@ physical address   what is there
 ```
 
 None of those are virtual addresses. There is no paging yet: a pointer is a physical address, and
-`*(volatile uint8_t *)0x10000000 = 'A'` is a store to a device, not to memory. That is **MMIO**,
+`*(volatile uint8_t *)0x10000000 = 'A'` is a store to a device, not to memory. That is *MMIO*,
 memory-mapped input and output, and it is how a kernel talks to every device.
 
-The firmware also gives you something for free: **SBI**, the supervisor binary interface. An
+The firmware also gives you something for free: *SBI*, the supervisor binary interface. An
 `ecall` from S-mode traps into OpenSBI, which does what you ask. You will use it twice: now, to power
 the machine off, and in the timer lesson, to ask for a timer interrupt.
 
@@ -91,7 +91,7 @@ SECTIONS {
 
 `. = 0x80200000` sets the location counter, so the first section starts where OpenSBI jumps. `KEEP(*(.text.boot))`
 puts the boot stub first in `.text`, so the entry address is the first byte of the image. After
-`.bss` the script reserves a 64 KiB stack and names its top `__stack_top`, then 4 MiB of **free RAM**
+`.bss` the script reserves a 64 KiB stack and names its top `__stack_top`, then 4 MiB of *free RAM*
 that the physical-memory lesson will hand out in pages. These names are not variables: a linker
 symbol *is* its address, which is why C code will take `__free_ram` as an array and never read it.
 
@@ -178,7 +178,7 @@ from `0x80211000` to `0x80611000`.
 
 ## A kernel that speaks
 
-The `virt` machine's UART is an **ns16550a**, the serial chip PCs used for decades. Its transmit
+The `virt` machine's UART is an *ns16550a*, the serial chip PCs used for decades. Its transmit
 register is the byte at offset 0: store a character there and it appears on the serial line, which
 `qemu -nographic` connects to your terminal. This is the whole `kernel.c`:
 
@@ -243,7 +243,7 @@ options:
     correct: true
     why: "Nothing in a freestanding kernel sets `sp`. A C function pushes its frame the moment it runs, so a wrong `sp` corrupts memory or faults."
   - text: "The linker reports an undefined symbol."
-    why: "`__stack_top` would simply be unused; the link would succeed."
+    why: "`__stack_top` would simply be unused, and the link would succeed."
   - text: "The compiler inserts a stack for you."
     why: "There is no runtime. Setting `sp` is the first job of the boot stub."
   - text: "Nothing: the CPU always starts with `sp` at the top of RAM."
@@ -263,7 +263,7 @@ options:
   - text: "0x90 / 8 times."
     why: "0x90 is where the kernel ends, not the size of bss."
   - text: "Forever, because `__bss_end` is never reached."
-    why: "`bgeu` is unsigned greater-or-equal; equal exits."
+    why: "`bgeu` is unsigned greater-or-equal. Equal exits."
 explain: "The check `bgeu t0, t1` is at the top of the loop. With an empty bss it falls out before the first store."
 ```
 
@@ -288,7 +288,7 @@ goal: |
 hints:
   - "The `ecall` needs its arguments in specific registers: use `register long a7 asm(\"a7\") = ...` and pass them as inputs."
   - "Mark `a0` and `a1` as read-write (`+r`): the firmware returns an error code and a value in them."
-  - "Only the stub's `kmain` needs to call `puts` and `sbi_shutdown`; the helper bodies are the rest of your work."
+  - "Only the stub's `kmain` needs to call `puts` and `sbi_shutdown`, and the helper bodies are the rest of your work."
 folder: /home/learner/lab/project-kernel/kernel
 setup: |
   @include shared/kernel.sh
@@ -335,10 +335,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Linking without the script.** `ld.lld -nostdlib boot.S.o kernel.c.o -o k2.elf` fails with `ld.lld: error: undefined symbol: __stack_top`, then the same for `__bss` and `__bss_end`, each `referenced by boot.S.o:(.text.boot+0x0)`. Those names are defined by `kernel.ld`, not by an object file; add `-T kernel.ld`.
-- **Linking without `boot.S.o`.** `ld.lld -T kernel.ld -nostdlib kernel.c.o -o kernel.elf` only warns: `ld.lld: warning: cannot find entry symbol boot; not setting start address`. The image builds, QEMU loads it, and nothing prints.
-- **A store the compiler removes.** Drop `volatile` from the UART pointer and an optimizing build may delete or merge the stores. The kernel then boots and stays silent.
-- **No `timeout`.** A kernel that never shuts down leaves QEMU running until you press Ctrl-A then x. In scripts, always wrap it in `timeout 10`.
+- *Linking without the script.* `ld.lld -nostdlib boot.S.o kernel.c.o -o k2.elf` fails with `ld.lld: error: undefined symbol: __stack_top`, then the same for `__bss` and `__bss_end`, each `referenced by boot.S.o:(.text.boot+0x0)`. Those names are defined by `kernel.ld`, not by an object file; add `-T kernel.ld`.
+- *Linking without `boot.S.o`.* `ld.lld -T kernel.ld -nostdlib kernel.c.o -o kernel.elf` only warns: `ld.lld: warning: cannot find entry symbol boot; not setting start address`. The image builds, QEMU loads it, and nothing prints.
+- *A store the compiler removes.* Drop `volatile` from the UART pointer and an optimizing build may delete or merge the stores. The kernel then boots and stays silent.
+- *No `timeout`.* A kernel that never shuts down leaves QEMU running until you press Ctrl-A then x. In scripts, always wrap it in `timeout 10`.
 ```
 
 ## What you have

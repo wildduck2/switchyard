@@ -30,8 +30,8 @@ may point at a bigger object, will carry functions, closures and everything else
 ## One value type
 
 A dynamically typed language needs every value to say what it is, because a variable can hold
-a number now and a string later. In C that is a **tagged union**: a struct with a **tag**
-that names the kind and a **union** that holds the payload.
+a number now and a string later. In C that is a *tagged union*: a struct with a *tag*
+that names the kind and a *union* that holds the payload.
 
 ```c
 typedef enum { VAL_BOOL, VAL_NIL, VAL_NUMBER, VAL_OBJ } ValueType;
@@ -57,7 +57,7 @@ code reaches the payload only through macros that pair a check with an access:
 #define NUMBER_VAL(n)  ((Value){VAL_NUMBER, {.number = (n)}})
 ```
 
-`NUMBER_VAL` builds a value with a **compound literal** and a designated initializer, so the
+`NUMBER_VAL` builds a value with a *compound literal* and a designated initializer, so the
 right union member is set. You always write `IS_NUMBER(v)` first and `AS_NUMBER(v)` after.
 The layout, measured:
 
@@ -77,7 +77,7 @@ Value, 16 bytes
 ```
 
 The tag is 4 bytes, but the union needs 8-byte alignment because of the `double` and the
-pointer, so the compiler leaves 4 bytes of **padding** and the union starts at offset 8.
+pointer, so the compiler leaves 4 bytes of *padding* and the union starts at offset 8.
 Sixteen bytes per stack slot is the price of a plain, readable representation. Real engines
 pack it into 8 bytes with NaN boxing; you can read about that once this one works.
 
@@ -101,16 +101,16 @@ typedef struct ObjString {
 } ObjString;
 ```
 
-C guarantees that a pointer to a struct, suitably converted, points to its **first member**,
+C guarantees that a pointer to a struct, suitably converted, points to its *first member*,
 and there is no padding before the first member. So an `ObjString *` can be cast to an `Obj *`
 and back. Code that handles "any object" takes an `Obj *`, reads `type`, and casts to the
 right struct. That is inheritance written out by hand. `IS_STRING(v)` checks the value tag
 and then the object tag; `AS_STRING(v)` is the cast.
 
-The last field, `char chars[]`, is a **flexible array member**: an array with no size that must
+The last field, `char chars[]`, is a *flexible array member*: an array with no size that must
 come last. It does not add to `sizeof(ObjString)` (24 above: the header's 16, then 4 for
 `length` and 4 for `hash`). The characters live in the same allocation, right after the struct,
-so a string is **one block**: `sizeof(ObjString) + length + 1` bytes, the `+ 1` for the
+so a string is *one block*: `sizeof(ObjString) + length + 1` bytes, the `+ 1` for the
 terminator. One allocation means one `free` and a string that is a single cache-friendly
 object.
 
@@ -150,7 +150,7 @@ static ObjString *make_string(const char *chars, int length, uint32_t hash) {
 The `hash` is computed once at creation (a small FNV-1a function is given), because the next
 lesson needs it and strings never change. `OP_ADD` now checks: both operands strings means
 `concatenate`, otherwise numbers. For now two strings with the same text are two different
-objects, so `==` compares their **contents**. The next lesson makes equal strings the same
+objects, so `==` compares their *contents*. The next lesson makes equal strings the same
 object, and equality becomes a pointer compare.
 
 ```console
@@ -172,7 +172,7 @@ options:
     correct: true
     why: "The union holds a double and a pointer, both 8-byte aligned, so it starts at offset 8, leaving 4 bytes of padding after the tag."
   - text: "Every Value stores both a number and a pointer"
-    why: "A union overlaps its members; only one of them is stored at a time."
+    why: "A union overlaps its members. Only one of them is stored at a time."
   - text: "The compiler adds a hidden type word to every struct"
     why: "C adds nothing hidden. The tag is a field the program declared."
   - text: "`bool` is 8 bytes on this platform"
@@ -213,7 +213,7 @@ goal: |
   no leak.
 hints:
   - "Allocate `sizeof(ObjString) + length + 1` bytes and copy `length` bytes, then write the `'\\0'`."
-  - "`hash_string` is given; call it once when you build the string."
+  - "`hash_string` is given. Call it once when you build the string."
   - "`allocate_object` must set `o->next = vm.objects;` before it sets `vm.objects = o;`."
 folder: /home/learner/lab/project-vm/vm
 setup: |

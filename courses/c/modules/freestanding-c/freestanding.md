@@ -26,45 +26,50 @@ process starts. Look at the first instructions of a plain hosted `hello`:
 
 ```console
 $ objdump -d hello --no-show-raw-insn | grep -A12 "<_start>:"
-0000000000001060 <_start>:
-    1060:	endbr64
-    1064:	xor    %ebp,%ebp
-    1066:	mov    %rdx,%r9
-    1069:	pop    %rsi
-    106a:	mov    %rsp,%rdx
-    106d:	and    $0xfffffffffffffff0,%rsp
-    1071:	push   %rax
-    1072:	push   %rsp
-    1073:	xor    %r8d,%r8d
-    1076:	xor    %ecx,%ecx
-    1078:	lea    0xca(%rip),%rdi        # 1149 <main>
-    107f:	call   *0x2f53(%rip)        # 3fd8 <__libc_start_main@GLIBC_2.34>
+0000000000000680 <_start>:
+     680:	bti	c
+     684:	mov	x29, #0x0
+     688:	mov	x30, #0x0
+     68c:	mov	x5, x0
+     690:	ldr	x1, [sp]
+     694:	add	x2, sp, #0x8
+     698:	mov	x6, sp
+     69c:	adrp	x0, 1f000
+     6a0:	ldr	x0, [x0, #4080]
+     6a4:	mov	x3, #0x0
+     6a8:	bl	610 <__libc_start_main@plt>
 ```
 
 The kernel jumps to a symbol called `_start`, which the C library supplied in a file
 called `crt1.o` and your linker added without being asked. It lines the stack up, loads
-the address of `main` into `rdi`, and calls `__libc_start_main`, which sets up the
+the address of `main` into `x0`, and calls `__libc_start_main`, which sets up the
 thread, the buffers behind `printf`, and the exit handlers, then calls your `main`, and
-when `main` returns calls `exit`. Everything around `main` is a **runtime** that you
+when `main` returns calls `exit`. Everything around `main` is a *runtime* that you
 never wrote and rarely thought about.
 
-This module takes the runtime away. A **freestanding** program is one that does not
+This module takes the runtime away. A *freestanding* program is one that does not
 assume a C library or an operating-system-aware startup: it is what a kernel, a
 bootloader or a tiny tool looks like. You will provide `_start` yourself, talk to the
 kernel directly, and rebuild the library functions you need.
+
+These programs run straight on the sandbox's processor with no emulator, so the
+assembly and the system-call numbers here are the machine's own: 64-bit Arm, AArch64.
+The shapes are the same on x86-64, which the assembly and exploitation modules use, and
+where a number or a register differs the text gives both. The compiler is the plain
+`gcc`, and the program runs with `./prog`.
 
 ## Two flags, two different jobs
 
 People write `-ffreestanding -nostdlib` together, but each flag talks to a different
 tool.
 
-- **`-ffreestanding`** is for the compiler. It says the standard library may not
+- *`-ffreestanding`* is for the compiler. It says the standard library may not
   exist, so the compiler must not assume that a function named `memcpy` or `strlen`
   means what the standard says, and that `main` is not special. Only a handful of
   headers are guaranteed in a freestanding program: `<stddef.h>`, `<stdint.h>`,
   `<stdarg.h>`, `<stdbool.h>`, `<limits.h>`, `<float.h>`, `<stdalign.h>`,
   `<stdnoreturn.h>`, `<iso646.h>`, and in C23 `<stdbit.h>` and `<stdckdint.h>`.
-- **`-nostdlib`** is for the linker. It drops `crt1.o` (the `_start` file), the C
+- *`-nostdlib`* is for the linker. It drops `crt1.o` (the `_start` file), the C
   library, and the compiler's support library from the link, so the only code in the
   program is code you wrote.
 
@@ -74,13 +79,13 @@ with it. With `-nostdlib` alone and no `_start` at all, the linker can only warn
 
 ```console
 $ gcc -ffreestanding -static -o t2 tiny.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/ccUJgVe2.o: in function `_start':
-tiny.c:(.text+0x0): multiple definition of `_start'; /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crt1.o:(.text+0x0): first defined here
-/usr/bin/x86_64-linux-gnu-ld.bfd: /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crt1.o: in function `_start':
-(.text+0x1b): undefined reference to `main'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/ccHAK0oe.o: in function `_start':
+tiny.c:(.text+0x0): multiple definition of `_start'; /usr/lib/gcc/aarch64-linux-gnu/15/../../../aarch64-linux-gnu/crt1.o:(.text+0x0): first defined here
+/usr/bin/aarch64-linux-gnu-ld.bfd: /usr/lib/gcc/aarch64-linux-gnu/15/../../../aarch64-linux-gnu/crt1.o: in function `_start':
+(.text+0x38): undefined reference to `main'
 collect2: error: ld returned 1 exit status
 $ gcc -ffreestanding -nostdlib -static -o m hello_main.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 0000000000401000
+/usr/bin/aarch64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 000000000040010c
 $ ./m
 Segmentation fault (core dumped)
 ```
@@ -93,14 +98,17 @@ there is no dynamic loader in a program with no libraries.
 ## The smallest possible program
 
 A program that does nothing but end must do the one thing a C library normally does
-last: ask the kernel to terminate the process. That is a **system call**, and on
-x86-64 Linux it is the `syscall` instruction with the call number in `rax` and the
-first argument in `rdi`. The next lesson takes that apart. For now, take it as given
-that call number 60 is `exit` and its argument is the status:
+last: ask the kernel to terminate the process. That is a *system call*, and on
+AArch64 Linux it is the `svc #0` instruction with the call number in `x8` and the
+first argument in `x0` (on x86-64 it is `syscall`, with the number in `rax`). The next
+lesson takes that apart. For now, take it as given that call number 93 is `exit` and its
+argument is the status:
 
 ```c
 [[noreturn]] void _start(void) {
-    __asm__ volatile ("syscall" : : "a"(60), "D"(42) : "rcx", "r11", "memory");
+    register long x8 __asm__("x8") = 93;
+    register long x0 __asm__("x0") = 42;
+    __asm__ volatile ("svc #0" : : "r"(x8), "r"(x0) : "memory");
     __builtin_unreachable();
 }
 ```
@@ -109,25 +117,25 @@ that call number 60 is `exit` and its argument is the status:
 $ gcc -ffreestanding -nostdlib -static -o tiny tiny.c
 $ ./tiny; echo "exit=$?"
 exit=42
-$ ls -l tiny
--rwxr-xr-x 1 learner learner 9168 Nov 18 21:24 tiny
 $ nm tiny
-0000000000403000 R __bss_start
-0000000000403000 R _edata
-0000000000403000 R _end
-0000000000401000 T _start
+000000000041ffe8 R __bss_start
+000000000041ffe8 R _edata
+000000000041ffe8 R _end
+000000000040010c T _start
+$ ls -l tiny | awk '{print $5}'
+1400
 ```
 
-The whole program is one symbol, 142 bytes of code and no libraries. The 9168 bytes on
-disk are ELF headers and alignment. Compare that to `hello` from earlier, 15952 bytes
-that depend on a dynamic loader and `libc.so.6` before the first instruction of
-`main` runs.
+The whole program is one symbol and no libraries, and 1400 bytes on disk, almost all of
+it ELF headers and alignment. Compare that to `hello` from earlier, 70448 bytes that
+depend on a dynamic loader and `libc.so.6` before the first instruction of `main`
+runs.
 
 ## Why returning from _start crashes
 
-`_start` is not a function that someone called. Nothing pushed a return address
-before the kernel jumped to it, so `ret` at the end of a C `_start` pops whatever is
-on top of the stack, which is the number of arguments:
+`_start` is not a function that someone called. On AArch64 a `ret` jumps to whatever
+address is in the link register `x30`, which the kernel leaves at zero on a new process,
+so the `ret` the compiler puts at the end of a C `_start` jumps to address 0:
 
 ```c
 void _start(void) {
@@ -142,8 +150,10 @@ exit=139
 ```
 
 Exit status 139 is 128 plus signal 11, `SIGSEGV`. The processor tried to run code at
-address 1 (`argc`, when the program had no arguments). Every freestanding `_start`
-must end in an exit system call and never return.
+address 0. (On x86-64 the same empty `_start` ends in a `ret` that pops a return address
+off the stack, where the kernel left `argc`, and jumps there instead; either way it is a
+jump to an address that is not code.) Every freestanding `_start` must end in an exit
+system call and never return.
 
 ## What the kernel hands you
 
@@ -165,12 +175,13 @@ higher addresses
 lower addresses
 ```
 
-A normal C function expects its caller to have pushed a return address, so inside it
-the stack pointer is 8 bytes off a 16-byte boundary. At `_start` it is exactly on one.
-A C `_start` compiled the usual way therefore runs with a misaligned stack, which
-works until some instruction requires 16-byte alignment and then crashes in a way
-that looks unrelated. The robust design is a few lines of assembly that capture the
-stack pointer, align it, and call an ordinary C function with it.
+The AArch64 ABI requires the stack pointer to stay 16-byte aligned, and the kernel
+hands it to `_start` already aligned. A C `_start` compiled the usual way can still push
+it off that boundary before the first call that assumes alignment, and then crash in a
+way that looks unrelated. The robust design is a few lines of assembly that capture the
+stack pointer, align it, and call an ordinary C function with it. (The x86-64 version
+has the same shape and the same reason: there the kernel leaves the pointer one word off
+a 16-byte boundary, so the stub rounds it down.)
 
 ## A real _start
 
@@ -184,12 +195,15 @@ two system calls we need, and the next lesson opens it up:
 #include <sys/syscall.h>
 
 static inline long sys_call3(long n, long a, long b, long c) {
-    long ret;
-    __asm__ volatile ("syscall"
-                      : "=a"(ret)
-                      : "a"(n), "D"(a), "S"(b), "d"(c)
-                      : "rcx", "r11", "memory");
-    return ret;
+    register long x8 __asm__("x8") = n;
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    __asm__ volatile ("svc #0"
+                      : "+r"(x0)
+                      : "r"(x1), "r"(x2), "r"(x8)
+                      : "memory");
+    return x0;
 }
 
 static inline long sys_write(int fd, const void *buf, size_t n) {
@@ -219,15 +233,16 @@ void c_start(long *sp) {
 
 __asm__(".globl _start\n"
         "_start:\n"
-        "    xorl %ebp, %ebp\n"
-        "    movq %rsp, %rdi\n"
-        "    andq $-16, %rsp\n"
-        "    call c_start\n");
+        "    mov x29, #0\n"
+        "    mov x0, sp\n"
+        "    and sp, x0, #-16\n"
+        "    bl c_start\n");
 ```
 
-`xorl %ebp, %ebp` marks the outermost frame for debuggers. `movq %rsp, %rdi` passes the
-original stack pointer as `c_start`'s first argument, and `andq $-16, %rsp` rounds the
-stack down to a 16-byte boundary before `call` pushes a return address. `c_start` reads
+`mov x29, #0` clears the frame pointer to mark the outermost frame for debuggers. `mov
+x0, sp` passes the original stack pointer as `c_start`'s first argument, and `and sp, x0,
+#-16` rounds the stack down to a 16-byte boundary before `bl` branches to the C
+function. `c_start` reads
 `argc` from the first slot and `argv` from the slots after it, calls the program's
 real entry point, and exits with its return value, which is the job `main`'s return
 used to do. `app.c` is an ordinary program:
@@ -274,7 +289,7 @@ the program name counts. Use `strace` to see what the process asked the kernel f
 
 ```console
 $ strace ./prog one 2>&1 >/dev/null
-execve("./prog", ["./prog", "one"], 0x7ffdc588d358 /* 6 vars */) = 0
+execve("./prog", ["./prog", "one"], 0xfffffe599f48 /* 17 vars */) = 0
 write(1, "hello, bare metal", 17)       = 17
 write(1, "\n", 1)                       = 1
 write(1, "./prog", 6)                   = 6
@@ -285,15 +300,15 @@ exit_group(2)                           = ?
 +++ exited with 2 +++
 ```
 
-Every line is a call this program made. The hosted `hello` makes 35 calls in total
-for one line of output (the last lesson counts them). The two calls per line are also visible: with no
-`printf` there is no buffer to join the text and the newline.
+Every line is a call this program made. The hosted `hello` makes dozens of calls for one
+line of output (the last lesson counts them). The two calls per line are also visible:
+with no `printf` there is no buffer to join the text and the newline.
 
 ```quiz
 id: flag-jobs
 question: "What is the difference between `-ffreestanding` and `-nostdlib`?"
 options:
-  - text: "`-ffreestanding` tells the compiler not to assume a standard library; `-nostdlib` tells the linker not to add `crt1.o` and the C library."
+  - text: "`-ffreestanding` tells the compiler not to assume a standard library. `-nostdlib` tells the linker not to add `crt1.o` and the C library."
     correct: true
     why: One configures code generation and name assumptions, the other the link. A freestanding program normally needs both.
   - text: "`-ffreestanding` removes the C library and `-nostdlib` makes the compiler stricter."
@@ -309,16 +324,16 @@ explain: "`-ffreestanding` is the compiler's flag (no assumed library, `main` no
 id: trace-return
 question: "A freestanding program defines `void _start(void) { }` and is run with one argument. What happens?"
 options:
-  - text: "`ret` pops `argc` as a return address, the CPU jumps to address 2, and the process dies with SIGSEGV."
+  - text: "`ret` jumps to the link register `x30`, which the kernel left at 0, the CPU runs code at address 0, and the process dies with SIGSEGV."
     correct: true
-    why: Nothing pushed a return address, so the value on top of the stack is argc (2 with one argument plus the program name).
+    why: On AArch64 a return goes to x30, not a stack slot, and the kernel zeroes x30 on a new process, so the ret lands on address 0.
   - text: It returns to the kernel, which exits with status 0.
-    why: The kernel does not call `_start`; it jumps to it, so there is nowhere to return.
+    why: The kernel does not call `_start`, and it jumps to it, so there is nowhere to return.
   - text: It exits with status 1, the number of arguments.
-    why: Nothing reads argc as a status; the program just runs off into a bad address.
+    why: Nothing reads argc as a status, and the program just runs off into a bad address.
   - text: It runs forever because there is no code after the function.
     why: The processor executes the `ret` and jumps to a bad address, which faults immediately.
-explain: "`_start` is jumped to, never called, so a `ret` uses `argc` as the return address and the process faults. End `_start` with an exit system call."
+explain: "`_start` is jumped to, never called, so the `ret` at the end goes to x30, which the kernel left at 0, and the process faults. End `_start` with an exit system call."
 ```
 
 ## Write the entry point
@@ -339,8 +354,8 @@ goal: |
 
   Build and run it with `cy-run . one two` from the folder.
 hints:
-  - "At entry `rsp` points at `argc`, and `argv[0]` is the next 8-byte slot. Hand the original `rsp` to a C function in `rdi`."
-  - "Use `__asm__(\".globl _start\\n_start:\\n ...\")` at file scope, with `andq $-16, %rsp` before `call c_start`."
+  - "At entry `sp` points at `argc`, and `argv[0]` is the next 8-byte slot. Hand the original `sp` to a C function in `x0`."
+  - "Use `__asm__(\".globl _start\\n_start:\\n ...\")` at file scope, with `and sp, x0, #-16` before `bl c_start`."
   - "In `c_start(long *sp)`, `argc` is `sp[0]` and `argv` is `(char **)(sp + 1)`."
 folder: /home/learner/lab/freestanding-c/bare
 setup: |
@@ -420,10 +435,10 @@ solution: |
 
   __asm__(".globl _start\n"
           "_start:\n"
-          "    xorl %ebp, %ebp\n"
-          "    movq %rsp, %rdi\n"
-          "    andq $-16, %rsp\n"
-          "    call c_start\n");
+          "    mov x29, #0\n"
+          "    mov x0, sp\n"
+          "    and sp, x0, #-16\n"
+          "    bl c_start\n");
   C
   cy-run . one two
 ```
@@ -436,7 +451,7 @@ Forgetting `_start` is only a warning, then a crash:
 
 ```console
 $ gcc -ffreestanding -nostdlib -static -o m hello_main.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 0000000000401000
+/usr/bin/aarch64-linux-gnu-ld.bfd: warning: cannot find entry symbol _start; defaulting to 000000000040010c
 $ ./m
 Segmentation fault (core dumped)
 ```
@@ -449,15 +464,17 @@ Writing a `_start` but leaving `-nostdlib` off gives the clash shown earlier,
 `main`.
 
 The compiler can also call library functions you never wrote. Initializing a large
-struct can become a call to `memset`. GCC inlines it at `-O0`, so the program above
-links; Clang calls the function, and there is none:
+struct and returning it can become calls to `memset` and `memcpy`. GCC inlines them at
+`-O0`, so the program above links; Clang calls the functions, and there are none:
 
 ```console
 $ gcc -ffreestanding -nostdlib -static -o implicit implicit.c; echo rc=$?
 rc=0
 $ clang -ffreestanding -nostdlib -static -o implicit implicit.c
-/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/implicit-c9fda4.o: in function `build':
-implicit.c:(.text+0x3a): undefined reference to `memset'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/implicit-7b3d89.o: in function `_start':
+implicit.c:(.text+0x28): undefined reference to `memcpy'
+/usr/bin/aarch64-linux-gnu-ld.bfd: /tmp/implicit-7b3d89.o: in function `build':
+implicit.c:(.text+0x68): undefined reference to `memset'
 clang: error: linker command failed with exit code 1 (use -v to see invocation)
 ```
 

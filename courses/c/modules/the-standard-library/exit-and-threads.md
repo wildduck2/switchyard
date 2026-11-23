@@ -25,20 +25,21 @@ resources:
     note: The C mutex operations, with the mtx_plain, mtx_timed and mtx_recursive kinds.
 ---
 
-A program that opens a log, takes a lock, and buffers writes has to undo all of that when
-it ends, and it can end from many places. The standard library turns "run this on the way
-out" into a registry, **`atexit`**, and gives you several doors out that run different
-amounts of cleanup. Then there is the other direction: doing more than one thing at once.
-C11 added a small, portable threading interface in **`<threads.h>`**, and with it the
-oldest concurrency bug, two threads touching one variable. This lesson covers leaving a
-program cleanly and sharing data between threads safely.
+A program that opens a log, takes a lock and buffers writes has to undo all of that when it
+ends, and it can end from many places. The standard library turns "run this on the way out"
+into a registry, `atexit`, and gives you several doors out that run different amounts of
+cleanup. Then there is the other direction, doing more than one thing at once. C11 added a
+small, portable threading interface in `<threads.h>`, optional for implementations but
+provided by glibc since version 2.28, and with it comes the oldest concurrency bug, two
+threads touching one variable. This lesson covers leaving a program cleanly and sharing data
+between threads safely.
 
 ## atexit runs handlers last-registered-first
 
 `atexit(f)` adds `f` to a list of functions to run when the program exits normally. The
-order is **LIFO** (last in, first out): the handler you registered last runs first. That
-matches how resources nest, because the thing you acquired last is usually the thing you
-must release first.
+order is LIFO, last in, first out, so the handler you registered last runs first. That
+matches how resources nest, because the thing you acquired last is usually the thing you must
+release first. `atexit.c` registers three:
 
 ```c
 #include <stdio.h>
@@ -66,22 +67,25 @@ flush_cache
 close_log
 ```
 
-`main` returning (or any call to `exit`) triggers the handlers in reverse of registration,
-so `release_lock` runs before `flush_cache` before `close_log`. Returning from `main` is
-defined to be equivalent to calling `exit` with the returned value, which is why the
-handlers run at all.
+`main` returning, or any call to `exit`, triggers the handlers in reverse order of
+registration, so `release_lock` runs before `flush_cache`, which runs before `close_log`.
+Returning from `main` is defined to be equivalent to calling `exit` with the returned value,
+which is why the handlers run at all.
 
 ## Three ways out
 
-There are three functions that end a program, and they differ in what they run on the way:
+Three functions end a program, and they differ in what they run on the way.
 
-- **`exit`** runs the `atexit` handlers, flushes and closes the stdio streams, then ends.
-  This is the normal, tidy exit.
-- **`quick_exit`** runs a separate list registered with `at_quick_exit`, then ends
-  *without* flushing stdio. It is for a fast shutdown that still needs a little cleanup.
-- **`_Exit`** runs no handlers of either kind and does not flush stdio; it ends
+- `exit` runs the `atexit` handlers, flushes and closes the stdio streams, then ends. This is
+  the normal, tidy exit.
+- `quick_exit` runs a separate list registered with `at_quick_exit`, then ends through
+  `_Exit`, without flushing stdio on glibc. It is for a fast shutdown that still needs a
+  little cleanup.
+- `_Exit` runs no handlers of either kind and, on glibc, does not flush stdio. It ends
   immediately. It is what a child process uses after `fork` to avoid running the parent's
-  handlers twice (a later module).
+  handlers twice, as the processes module shows.
+
+`exits.c` takes the door to use as its argument:
 
 ```c
 #include <stdio.h>
@@ -114,18 +118,18 @@ $ ./exits _Exit
 calling _Exit
 ```
 
-Each door runs its own list and no other. Note that the handlers here print to `stderr`
-on purpose: `quick_exit` and `_Exit` do not flush stdio, so a `printf` left in a buffer
-when they are called is simply lost. That buffering detail catches people out, and it is
-why the `exit`-versus-`_Exit` choice is never just cosmetic.
+Each door runs its own list and no other. The handlers here print to `stderr` on purpose.
+`quick_exit` and `_Exit` do not flush stdio, so a `printf` left in a buffer when they are
+called is lost. That buffering detail catches people out, and it is why the choice between
+`exit` and `_Exit` is never cosmetic.
 
 ## A thread and a mutex
 
-`<threads.h>` gives a **`thrd_t`** you start with **`thrd_create`**, passing a function of
-type `int (*)(void *)` and one argument, and you wait for it with **`thrd_join`**. Shared
-state touched by more than one thread needs a **`mtx_t`** (a mutex), locked around the
-**critical section** so only one thread is inside at a time. Here two threads each
-increment a shared counter a million times, under the lock.
+`<threads.h>` gives a `thrd_t` that you start with `thrd_create`, passing a function of type
+`int (*)(void *)` and one argument, and you wait for it with `thrd_join`. Shared state touched
+by more than one thread needs a `mtx_t`, a mutex, locked around the *critical section* so that
+only one thread is inside at a time. In `safe.c`, two threads each increment a shared counter
+a million times, under the lock:
 
 ```c
 #include <stdio.h>
@@ -167,45 +171,68 @@ $ ./safe
 counter = 2000000 (expected 2000000)
 ```
 
-Every run gives exactly 2000000. Joining both threads before reading `counter` is what
-makes the program well-behaved: it does not read the shared value while a thread is still
-writing it, and it does not leak a running thread. A program that never joins has
-undefined results and can exit while a thread is mid-write.
+Every run gives exactly 2000000. Joining both threads before reading `counter` is what makes
+the program well behaved. It does not read the shared value while a thread is still writing
+it, and it does not leave a thread running. A program that reads `counter` without joining
+races with the writers, and it can exit while a thread is mid-write.
 
 ## Why the lock is not optional
 
-Drop the `mtx_lock`/`mtx_unlock` pair and the single line `counter++` becomes a bug.
-`counter++` is not one step; it is load, add one, store. With two threads interleaving
+Drop the `mtx_lock` and `mtx_unlock` pair, and the single line `counter++` becomes a bug.
+`counter++` is not one step. It is a load, an add and a store. With two threads interleaving
 those steps, one thread's store overwrites the other's, and increments vanish. This is a
-**data race**, and its signature is a wrong, *different* answer each run.
+*data race*, and its signature is a wrong answer that differs on each run. Take the lock out
+of `safe.c` and you get `race.c`:
 
 ```c
+#include <stdio.h>
+#include <threads.h>
+
+#define PER 1000000
+
+static long counter = 0;
+
+static int worker(void *arg) {
+    (void)arg;
     for (int i = 0; i < PER; i++) counter++;   /* unsynchronized: a data race */
+    return 0;
+}
+
+int main(void) {
+    thrd_t a, b;
+    thrd_create(&a, worker, nullptr);
+    thrd_create(&b, worker, nullptr);
+    thrd_join(a, nullptr);
+    thrd_join(b, nullptr);
+    printf("counter = %ld (expected %d)\n", counter, 2 * PER);
+    return 0;
+}
 ```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra race.c -o race
 $ ./race
-counter = 1003041 (expected 2000000)
+counter = 1254383 (expected 2000000)
 $ ./race
-counter = 1053270 (expected 2000000)
+counter = 1181265 (expected 2000000)
 $ ./race
-counter = 1032811 (expected 2000000)
+counter = 1052085 (expected 2000000)
 ```
 
-Nearly half the increments are lost, and the exact loss changes every run, because it
-depends on the timing of the interleave. The mutex closes the race by making
-`counter++` indivisible: while one thread holds the lock, the other waits, so the three
-steps never interleave. The deterministic 2000000 is the proof the race is gone, which is
-also how a test can grade it.
+Hundreds of thousands of increments are lost, and the exact loss changes every run, because
+it depends on the timing of the interleave. The mutex closes the race by making
+`counter++` indivisible. While one thread holds the lock, the other waits, so the three steps
+never interleave. The deterministic 2000000 is the proof the race is gone, which is also how a
+test can grade it.
 
 ```note Annex K is not here
-C11's optional **Annex K** added "safe" functions like `strcpy_s` and `fopen_s`, guarded
-by the macro `__STDC_LIB_EXT1__`. Almost no implementation outside Windows provides it:
-on this toolchain `__STDC_LIB_EXT1__` is undefined, so `#ifdef __STDC_LIB_EXT1__` is false
-and a call to `strcpy_s` fails to link. Annex K is widely considered a dead end; write
-portable bounds-checked code with the ordinary functions (`memcpy` with a length,
-`snprintf`) instead of reaching for it.
+C11's optional Annex K added "safe" functions like `strcpy_s` and `fopen_s`, guarded by the
+macro `__STDC_LIB_EXT1__`. Almost no implementation outside Windows provides it, and glibc
+does not. `__STDC_LIB_EXT1__` is undefined here, so `#ifdef __STDC_LIB_EXT1__` is false, and
+a call to `strcpy_s` does not even compile. `<string.h>` declares no such function, and GCC
+14 and later treat an implicit declaration as an error. Annex K is widely considered a dead
+end. Write portable bounds-checked code with the ordinary functions, such as `memcpy` with a
+length or `snprintf`, instead of reaching for it.
 ```
 
 ## Check yourself
@@ -216,14 +243,14 @@ question: "A program calls `atexit(a); atexit(b); atexit(c);` then returns from 
 options:
   - text: "c, then b, then a."
     correct: true
-    why: atexit handlers run last-registered-first, so c (registered last) runs first and a runs last.
+    why: atexit handlers run last-registered-first, so c, registered last, runs first and a runs last.
   - text: "a, then b, then c."
-    why: That is registration order; atexit runs them in reverse, LIFO.
+    why: That is registration order, and atexit runs them in reverse, LIFO.
   - text: Only c, the most recent registration.
     why: All registered handlers run, not just the last one.
   - text: The order is unspecified.
-    why: "The order is specified: reverse of registration, which lets nested resources unwind correctly."
-explain: "atexit is a stack: the last handler registered is the first to run, matching how acquired resources nest."
+    why: The order is specified as the reverse of registration, so nested resources unwind correctly.
+explain: "atexit is a stack. The last handler registered is the first to run, matching how acquired resources nest."
 ```
 
 ```quiz
@@ -236,10 +263,10 @@ options:
   - text: "Exactly 2000000 every time."
     why: Without a lock, counter++ is not atomic, so increments are lost and the total falls short.
   - text: "Exactly 1000000 every time."
-    why: The loss is not fixed; it depends on timing and varies, and is not generally half.
+    why: The loss is not fixed. It depends on timing and varies from run to run.
   - text: The program fails to compile.
-    why: It compiles and runs; the bug is a run-time data race, not a diagnostic.
-explain: "counter++ is load-add-store; two threads interleave those steps and lose increments. A mutex around it makes the result the deterministic 2000000."
+    why: It compiles and runs. The bug is a data race at run time.
+explain: "counter++ is a load, an add and a store, and two threads interleave those steps and lose increments. A mutex around it makes the result the deterministic 2000000."
 ```
 
 ## Build it yourself
@@ -343,7 +370,7 @@ solution: |
 ```
 
 ````mistakes
-A common first fix is to lock the whole loop instead of the increment:
+A common first fix is to lock the entire loop instead of the increment:
 
 ```c
 mtx_lock(&lock);
@@ -351,10 +378,11 @@ for (int i = 0; i < per; i++) counter++;
 mtx_unlock(&lock);
 ```
 
-This gives the right number, but it is no longer concurrent: one thread holds the lock for
-its entire loop while the other waits, so the two threads run one after the other. Keep
-the critical section as small as correctness allows, here the single `counter++`, so the
-threads overlap everywhere else. The opposite mistake is forgetting to `thrd_join`: the
-program may read `counter` while a thread is still writing it, or exit with a thread
-running, both undefined. Always join every thread you create.
+This gives the right number, but it is no longer concurrent. One thread holds the lock for
+its entire loop while the other waits, so the two threads run one after the other. Keep the
+critical section as small as correctness allows, here the single `counter++`, so that the
+threads overlap everywhere else. In a real program the work outside the lock is what you want
+to overlap, since this loop does nothing else. The opposite mistake is forgetting
+`thrd_join`. The program may then read `counter` while a thread is still writing it, which is
+a data race, or exit with a thread still running. Always join every thread you create.
 ````

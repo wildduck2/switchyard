@@ -21,11 +21,11 @@ resources:
     note: The standard substring search the row scan is built on.
 ---
 
-An editor that can only move a line at a time is slow to use. Search jumps the cursor to the
-next place a string appears. The screen part, a prompt that updates as you type, is a few
-lines in `main.c`; the part worth testing is `buf_find`, which answers "where is the next (or
-previous) match from here?" exactly. That is this lesson's work: a search over the array of rows
-that returns a position, forward or backward, and never reads past a row.
+An editor that can only move a line at a time is slow to use. Search jumps the cursor to the next
+place a string appears. The screen part, a prompt that updates as you type, is a few lines in
+`main.c`, and the part worth testing is `buf_find`, which answers "where is the next or previous
+match from here?" exactly. That is this lesson's work, a search over the array of rows that
+returns a position, forward or backward, and never reads past a row.
 
 ## A match is a position
 
@@ -44,7 +44,7 @@ match buf_find(const buffer *b, const char *needle,
 ```
 
 Forward, it scans from `from_col` on `from_row`, then each later row from its start, and returns
-the first hit. Each row is a NUL-terminated C string, so a row scan is one `strstr`:
+the first hit. Each row is a NUL-terminated C string, so a row scan is one `strstr`. In outline:
 
 ```c
 if (dir >= 0) {
@@ -58,40 +58,62 @@ if (dir >= 0) {
 }
 ```
 
-The clamp `if (start > len) start = len` is load-bearing: a caller may ask to search from a
-column past the end of a shorter row (the cursor was further right on a longer line), and
-`s + start` would otherwise point outside the row's allocation. Backward search is the mirror:
-it walks rows downward and, within each, takes the last match before the limit column.
+The clamp `if (start > len) start = len` is load-bearing. A caller may ask to search from a
+column past the end of a shorter row, because the cursor was further right on a longer line, and
+`s + start` would otherwise point outside the row's allocation. Backward search is the mirror. It
+walks rows toward the top and, within each, takes the last match before the limit column.
 
 ## Incremental search on screen
 
 `main.c` reads the query a byte at a time on the message line, and after each keystroke calls
 `buf_find` from the last match and jumps the cursor to the result. The arrow keys repeat the
-search forward or backward, and Escape restores the cursor to where it started. Searching a C
-file for `vowels` lands on the first occurrence as you type:
+search forward or backward, and Escape restores the cursor to where it started. With the task
+below finished, open the opening-files lesson's `sample.c` the same way as there, press Ctrl-F
+and type `vowels`, and the search lands on the first occurrence as you type:
 
 ```console
-$ ./editor sample.c      # then Ctrl-F and type: vowels
-...
-sample.c - 17 lines                                                          3/17
+$ ~/lab/project-editor/editor/prog sample.c
+/* count the vowels in a word */
+int vowels(const char *s) {
+    int n = 0;
+    for (int i = 0; s[i]; i++) {
+        char c = s[i];
+        if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u')
+            n = n + 1;
+    }
+    return n;
+}
+
+int main(void) {
+    printf("%d\n", vowels("switchyard"));
+    return 0;
+}
+~
+~
+~
+~
+~
+~
+~
+sample.c - 17 lines                                                         3/17
 Search: vowels (arrows, ESC to cancel)
 ```
 
-The status line shows `3/17`: the cursor jumped to line 3, where the comment `count the vowels`
-sits, the first match in the file. Pressing the right arrow would move to the next one.
+The status line shows `3/17`, the cursor on line 3, where the comment `count the vowels` sits, the
+first match in the file. The view scrolled too. On a match, `main.c` sets the row offset past the
+end of the file, and the next `scroll()` pulls it back to the cursor's row, which leaves the
+matching line at the top of the window. Pressing the right arrow would move to the next match,
+and Escape would put the cursor and the view back where they were.
 
 ## Finding the exact position
 
-`buf_find` is pure, so the test pins the row and column it returns, in both directions:
-
-```console
-$ cy-test .
-ok
-```
-
-Behind that `ok`: in `"the cat\nsat on the mat\n"`, searching forward for `the` from row 0
-column 1 skips the `the` at the very start and finds the one on row 1 at column 7; searching
-backward from row 1 column 7 finds the first `the` at row 0 column 0; and `zzz` is not found.
+`buf_find` depends only on the buffer, so the task's second check pins the row and column it
+returns, in both directions, with a test it feeds to `cy-test`, which prints `ok` when it passes.
+Behind that `ok`, in `"the cat\nsat on the mat\n"`, searching forward for `the` from row 0
+column 1 skips the `the` at the very start and finds the one on row 1 at column 7, searching
+backward from row 1 column 7 finds the first `the` at row 0 column 0, and `zzz` is not found.
+The check also searches from a column past the end of a short row, for the reason the Mistakes
+box shows.
 
 ```quiz
 id: find-clamp
@@ -99,13 +121,13 @@ question: Why does `buf_find` clamp `start` to the row's length before calling `
 options:
   - text: The cursor may be at a column past the end of a shorter row, and `s + start` past the row's bytes would read outside the allocation.
     correct: true
-    why: A position valid on a long line can exceed a shorter line's length; clamping keeps the scan pointer inside the row.
+    why: A position valid on a long line can exceed a shorter line's length, and clamping keeps the scan pointer inside the row.
   - text: '`strstr` cannot search an empty string.'
-    why: '`strstr` handles an empty remainder fine; the clamp is about not pointing past the allocation.'
+    why: '`strstr` handles an empty remainder fine, and the clamp is about not pointing past the allocation.'
   - text: It makes the search case-insensitive.
-    why: Clamping has nothing to do with case; it is a bounds guard.
+    why: Clamping has nothing to do with case. It is a bounds guard.
   - text: Without it the search would be too slow.
-    why: It is a correctness and safety guard against reading out of bounds, not a speed optimization.
+    why: It is a guard against reading out of bounds, for correctness and safety, and speed does not come into it.
 explain: 'The starting column comes from the cursor, which can sit past the end of a shorter row. `s + start` would then point beyond the row''s bytes, so clamping `start` to the row length keeps `strstr` inside the allocation.'
 ```
 
@@ -115,14 +137,14 @@ question: "In `\"the cat\\nsat on the mat\\n\"`, what does `buf_find(b, \"the\",
 options:
   - text: 'found, row 1, column 7.'
     correct: true
-    why: Starting at column 1 skips the `the` at row 0 column 0; the next `the` is on row 1 at column 7.
+    why: Starting at column 1 skips the `the` at row 0 column 0, and the next `the` is on row 1 at column 7.
   - text: 'found, row 0, column 0.'
     why: The search starts at column 1, past that match, so it is not returned.
   - text: 'found, row 1, column 11.'
-    why: '`the` in "sat on the mat" begins at index 7, counting the spaces; 11 is the start of "mat".'
+    why: '`the` in "sat on the mat" begins at index 7, counting the spaces, and 11 is the start of "mat".'
   - text: not found.
     why: There is a later `the` on row 1, so the search succeeds.
-explain: 'From row 0 column 1 the first `the` (at column 0) is behind the start, so the scan moves on and finds `the` on row 1. In "sat on the mat" it begins at index 7.'
+explain: 'From row 0 column 1 the first `the`, at column 0, is behind the start, so the scan moves on and finds `the` on row 1. In "sat on the mat" it begins at index 7.'
 ```
 
 ## Write the search
@@ -132,13 +154,13 @@ id: buf-find
 title: Find the next and previous match
 goal: |
   In the project's `buffer.c`, `buf_find` is a stub that always returns not-found. Implement it.
-  Forward (`dir >= 0`): scan from `from_col` on `from_row`, then later rows from column 0, and
-  return the first match as `{found, row, col}`. Backward (`dir < 0`): walk rows from `from_row`
-  down to 0 and return the last match before the limit column. Clamp the starting column to the
-  row length so the scan never reads past a row.
+  Forward, with `dir >= 0`, scan from `from_col` on `from_row`, then later rows from column 0,
+  and return the first match as `{found, row, col}`. Backward, with `dir < 0`, walk rows from
+  `from_row` down to 0 and return the last match before the limit column. Clamp the starting
+  column to the row length so the scan never reads past a row.
 hints:
-  - "A row is a NUL-terminated string, so `strstr(s + start, needle)` finds the next hit; the column is `hit - s`."
-  - "Forward: `start` is `from_col` on the first row, 0 on the rest; clamp it to the row's length first."
+  - "A row is a NUL-terminated string, so `strstr(s + start, needle)` finds the next hit, and the column is `hit - s`."
+  - "Going forward, `start` is `from_col` on the first row and 0 on the rest, clamped to the row's length first."
   - "Return `{ .found = false }` when no row matches, and when the needle is empty or the buffer has no rows."
 folder: /home/learner/lab/project-editor/editor
 setup: |
@@ -170,6 +192,14 @@ checks:
           buf_load(&b, f, strlen(f));
           match m = buf_find(&b, "the", 1, 7, FIND_BACKWARD);
           CY_ASSERT(m.found); CY_ASSERT_EQ(m.row, 0); CY_ASSERT_EQ(m.col, 0);
+          buf_free(&b);
+      }
+      CY_TEST(find_from_past_a_short_row) {
+          buffer b = buf_new();
+          const char *f = "ab\nlonger line ab\n";
+          buf_load(&b, f, strlen(f));
+          match m = buf_find(&b, "ab", 0, 10, FIND_FORWARD);
+          CY_ASSERT(m.found); CY_ASSERT_EQ(m.row, 1); CY_ASSERT_EQ(m.col, 12);
           buf_free(&b);
       }
       T
@@ -336,17 +366,31 @@ solution: |
 ```
 
 ````mistakes
-Drop the clamp and search from a column past a short row's end, and `strstr` is handed a pointer
-past the row's bytes. The sanitizer catches the read:
+Drop the clamp, line 137 of the finished `buffer.c`, and search from a column past a short row's
+end, and `strstr` is handed a pointer past the row's bytes. This test searches a 2-byte row from
+column 10:
 
 ```console
-$ cy-test .
-==47264==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7bab955e0042 ...
+$ cy-test . <<'T'
+#include <cy/assert.h>
+#include <string.h>
+#include "editor.h"
+CY_TEST(find_from_past_a_short_row) {
+    buffer b = buf_new();
+    const char *f = "ab\nlonger line ab\n";
+    buf_load(&b, f, strlen(f));
+    match m = buf_find(&b, "ab", 0, 10, FIND_FORWARD);   /* column 10 on a 2-byte row */
+    CY_ASSERT(m.found); CY_ASSERT_EQ(m.row, 1); CY_ASSERT_EQ(m.col, 12);
+    buf_free(&b);
+}
+T
+==77547==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1f817e001a at pc 0xffff831eeedc bp 0xffffeb8539f0 sp 0xffffeb8531d0
 SUMMARY: AddressSanitizer: heap-buffer-overflow buffer.c:138 in buf_find
 ```
 
-Line 138 is the `strstr(s + start, needle)` call. The `from_col` came from the cursor, which was
-sitting on a longer line before the search moved to a shorter one, so `start` exceeds that row's
-length and `s + start` runs off the end. A position that is valid on one row is not valid on
+Line 138 is the `strstr(s + start, needle)` call. In the editor, `from_col` comes from the cursor,
+which can be sitting far to the right on a longer line before the search moves to a shorter one,
+so `start` exceeds that row's length and `s + start` runs off the end. The searches in the
+other tests all start inside their rows, so without this case the missing clamp passes them. A position that is valid on one row is not valid on
 another; the one-line clamp `if (start > len) start = len` keeps every scan inside its row.
 ````

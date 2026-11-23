@@ -150,7 +150,7 @@ questions:
   - id: e-relro-partial
     question: '`readelf -lW prog` shows a `GNU_RELRO` segment, and `readelf -dW prog` shows no `BIND_NOW`. Which RELRO level is it?'
     options:
-      - text: 'Partial: the function table is still writable because binding is lazy'
+      - text: 'Partial, because binding is lazy and the function table is still writable'
         correct: true
       - 'Full: the segment is all that full RELRO needs'
       - 'None: without BIND_NOW there is no RELRO'
@@ -160,7 +160,7 @@ questions:
   - id: e-pie-type
     question: '`readelf -h prog` prints `Type: EXEC (Executable file)`. What does that say about the program?'
     options:
-      - text: 'It is not a PIE: its code is at fixed addresses on every run'
+      - text: 'It is not a PIE, so its code is at fixed addresses on every run'
         correct: true
       - 'It is a PIE, since EXEC means position-independent'
       - 'It is a shared library'
@@ -191,7 +191,7 @@ questions:
       - gcc -std=c23 -Wall -Wextra -Wconversion main.c -o prog
       - gcc -std=c23 -Wall -Wextra -Wconversion -o prog main.c
     pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=-]+ )*-Wconversion (-[A-Za-z0-9=-]+ )*(main\.c -o prog|-o prog main\.c)$'
-    explain: '`-Wconversion` is not part of `-Wall` or `-Wextra`; GCC words the report as "may change value".'
+    explain: '`-Wconversion` is not part of `-Wall` or `-Wextra`. GCC words the report as "may change value".'
 
   - id: e-cmd-canary
     question: 'Compile `main.c` to `prog` with the stack protector that guards every function holding an array or a local whose address is taken.'
@@ -199,7 +199,7 @@ questions:
       - gcc -fstack-protector-strong main.c -o prog
       - gcc -std=c23 -fstack-protector-strong main.c -o prog
     pattern: '^(gcc|cc|clang) (-[A-Za-z0-9=-]+ )*-fstack-protector-strong (-[A-Za-z0-9=-]+ )*(main\.c -o prog|-o prog main\.c)$'
-    explain: '`-fstack-protector-strong` is the usual choice; `-fstack-protector-all` guards every function and costs more.'
+    explain: '`-fstack-protector-strong` is the usual choice. `-fstack-protector-all` guards every function and costs more.'
 
   - id: e-cmd-relro
     question: 'Compile `main.c` to `prog` passing the linker the two options that give full RELRO.'
@@ -241,7 +241,7 @@ practical:
       goal: |
         In `~/lab/secure-coding/exam/grid`, `grid_alloc(rows, cols)` in `grid.c` returns room for `rows * cols` `int` values, or `nullptr` when the size in bytes does not fit in a `size_t`. It multiplies without checking, so a huge `rows` and `cols` wrap to a small size. Fix it with the `<stdckdint.h>` macros, with no cast and no division.
       hints:
-        - 'There are two multiplications, `rows * cols` and then times `sizeof(int)`; each one can overflow.'
+        - 'There are two multiplications, `rows * cols` and then times `sizeof(int)`, and each one can overflow.'
         - '`ckd_mul(&cells, rows, cols)` stores the product and returns true when it did not fit.'
         - 'Return `nullptr` before calling `malloc` when either check says overflow.'
       folder: /home/learner/lab/secure-coding/exam/grid

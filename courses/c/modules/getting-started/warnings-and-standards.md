@@ -1,7 +1,7 @@
 ---
 id: warnings-and-standards
 title: Warnings and standards
-summary: "The compiler stays quiet by default and lets real mistakes through. Turn on -std=c23 -Wall -Wextra -pedantic, read what it then says, and treat a warning as the compiler telling you something you want to know."
+summary: "By default the compiler stays quiet and lets real mistakes through. Turn on -std=c23 -Wall -Wextra -pedantic, read what it reports, and treat each warning as information about your code."
 minutes: 14
 objectives:
   - Build with -std=c23 -Wall -Wextra -pedantic and say what each flag turns on
@@ -21,30 +21,29 @@ resources:
     note: What -std selects, and the difference between the ISO modes and the GNU ones.
 ---
 
-By default a compiler says almost nothing. It will build code that is legal but
-obviously a mistake, and hand you a program that misbehaves at run time instead of a
-message at build time. That silence is a choice you can turn off. The four flags in
-this lesson make the compiler say what it already knows, and a warning it prints is
-the cheapest bug report you will ever get: found before the program ran, pointing at
-the exact line.
+By default a compiler says almost nothing. It builds code that is legal but clearly a
+mistake, and you find out only when the program misbehaves at run time. You can turn
+that silence off. The four flags in this lesson make the compiler report what it
+already knows. A warning is the cheapest bug report you will get, because it arrives
+before the program runs and points at the exact line.
 
 ## The four flags
 
 Write them on every build in this course:
 
-- `-std=c23` fixes the language to the 2024 standard, so the compiler judges your code
-  by the rules this course teaches and does not quietly allow an older dialect's
-  habits.
-- `-Wall` turns on the common warnings. The name says "all" but it is really "the ones
-  worth having on always."
+- `-std=c23` selects the 2024 standard, ISO C23, in place of each compiler's default
+  dialect. GCC's default is its own GNU variant of C23 and Clang's is an older standard,
+  so this flag puts both compilers on the rules this course teaches.
+- `-Wall` turns on a common set of warnings. Despite the name it is not every warning,
+  only the ones worth having on all the time.
 - `-Wextra` adds a second batch that catches subtler mistakes, including some that are
   legal C but almost always wrong.
-- `-pedantic` warns wherever you have strayed from standard C into a compiler
-  extension, which matters when the code must build elsewhere.
+- `-pedantic` warns wherever your code uses a compiler extension instead of standard C,
+  which matters when the code must build with another compiler.
 
 ## A warning is information
 
-Here is a program that builds and runs. With no flags, the compiler says nothing:
+This program builds and runs, and with no flags the compiler says nothing about it:
 
 ```c
 #include <stdio.h>
@@ -62,7 +61,7 @@ $ gcc warn.c -o warn
 $
 ```
 
-Silence. Now turn the flags on:
+Now turn the flags on:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -pedantic warn.c -o warn
@@ -72,17 +71,19 @@ warn.c:5:9: warning: unused variable 'leftover' [-Wunused-variable]
       |         ^~~~~~~~
 ```
 
-The message has four parts you will read the same way every time: the place
-(`warn.c:5:9`, line 5, column 9), the kind (`warning`), the problem in words (`unused
-variable 'leftover'`), and in brackets the flag that found it (`-Wunused-variable`).
-The caret under `leftover` points at the exact token. Here the warning is mild, a
-variable you declared and never used, but it often means you meant to use it and wrote
-the wrong name somewhere. Either way the fix is to read the line and decide, not to
-switch the flag off.
+The first line, `warn.c: In function 'main':`, says which function the message is
+about. The warning itself has four parts, read the same way every time. The place is
+`warn.c:5:9`, line 5, column 9. The kind is `warning`. The problem in words is `unused
+variable 'leftover'`. The flag that found it is in brackets, `-Wunused-variable`. The
+last two lines repeat line 5 of the source, with a caret and an underline under
+`leftover`. This warning is mild, a variable you declared and never used. It often
+means you meant to use the variable and typed the wrong name somewhere else. Either
+way, read the line and decide what the code should be, instead of switching the flag
+off.
 
 ## When the warning is the bug
 
-`-Wextra` earns its place here. This program looks obviously correct:
+The next program shows why `-Wextra` is on the list. It looks correct:
 
 ```c
 #include <stdio.h>
@@ -109,18 +110,20 @@ $ ./compare
 $
 ```
 
-Nothing printed. When you compare a signed `int` with an **unsigned** value (one that
-cannot be negative), C converts the signed side to unsigned first, and `-1` becomes a
-very large positive number, far above `3`. So the comparison is false and the branch
-is skipped. You will learn the exact rule for this in the types module; the point now
-is that `-Wsign-compare` caught a real bug that produced no error and no crash, only a
-wrong answer. Without `-Wextra` you would have debugged the silence yourself.
+The program printed nothing. The warning names the two types it compared, `'int'` and
+`'unsigned int'`, and the caret points at the `<`. When you compare a signed `int`
+with an unsigned value, one that cannot be negative, C converts the signed side to
+unsigned first. `-1` becomes a very large positive number, far above `3`, so the
+comparison is false and the branch is skipped. [[types-and-arithmetic]] covers the
+exact rule. What matters now is that `-Wsign-compare` caught a real bug that caused no
+error and no crash, only a wrong answer. Without `-Wextra` you would have had to find
+it yourself.
 
 ## What `-pedantic` adds
 
-`-pedantic` is about portability: it flags code that this compiler accepts as an
-extension but standard C does not. A stray semicolon at file scope is the classic
-example:
+`-pedantic` is about portability. It flags code that this compiler accepts as an
+extension but standard C does not allow. A stray semicolon outside any function is a
+common example:
 
 ```c
 #include <stdio.h>
@@ -137,10 +140,10 @@ ped.c:2:1: warning: ISO C does not allow extra ';' outside of a function [-Wpeda
       | ^
 ```
 
-GCC would compile that semicolon without complaint, because GCC allows it as an
-extension. `-pedantic` tells you the standard does not, so another compiler might
-reject it. The flag is how you keep code honest to C itself rather than to one
-compiler's generosity.
+Without `-pedantic`, GCC compiles that semicolon silently, because it allows an empty
+declaration as an extension. With the flag, it tells you the standard does not, so
+another compiler might reject the file. The flag keeps your code within standard C,
+instead of within what one compiler happens to accept.
 
 ```quiz
 id: warning-anatomy
@@ -150,11 +153,11 @@ options:
     correct: true
     why: GCC and Clang name the controlling flag in brackets so you know what raised it.
   - text: The line and column of the problem.
-    why: That is the `5:9` near the front; the brackets hold the flag name.
+    why: That is the `5:9` near the front. The brackets hold the flag name.
   - text: An error code you look up with a separate tool.
-    why: It is the flag that controls this diagnostic, such as `-Wno-unused-variable` to silence it.
+    why: It is the flag that controls this diagnostic. Its `-Wno-unused-variable` form would silence it.
   - text: The severity, higher numbers being worse.
-    why: The severity is the word `warning`; the brackets name the flag.
+    why: The severity is the word `warning`. The brackets name the flag.
 explain: "The bracketed `-Wunused-variable` is the flag controlling this warning. Reading it tells you which rule fired and, if you ever had to, how to adjust it."
 ```
 
@@ -166,12 +169,12 @@ options:
     correct: true
     why: Comparing signed with unsigned converts the signed side to unsigned first, and -1 wraps to a huge number.
   - text: "The compiler refuses to compare different types, so the block never runs."
-    why: It compiles (with a warning) and runs; the comparison is simply false, not skipped by a type error.
+    why: It compiles with a warning and runs. The comparison is false, which is why the block is skipped.
   - text: "`-1 < 3` is false in C regardless of types."
     why: With two signed ints it would be true. The unsigned operand is what changes the result.
   - text: "`printf` returns before the comparison."
-    why: The comparison happens first; it evaluates to false, so `printf` is never reached.
-explain: "`-Wsign-compare` warns precisely because the conversion makes the comparison mean something other than it reads. This is why -Wextra is always on in this course."
+    why: The comparison happens first. It is false, so `printf` is never reached.
+explain: "`-Wsign-compare` warns because the conversion makes the comparison mean something other than what it says. That is why `-Wextra` is always on in this course."
 ```
 
 ## Make it build clean
@@ -181,13 +184,14 @@ id: warnings-clean
 title: Clear every warning
 goal: |
   `~/lab/getting-started/levels` has a `main.c` that builds but is not clean under the
-  course flags: it has an unused variable and a signed/unsigned comparison. Fix both so
-  that it builds with no warnings and still prints `total 6`. Do not switch any warning
-  off; change the code. The check uses `cy-build`, which builds with `-Wall -Wextra`
-  and prints `ok` only when nothing is warned.
+  course flags. It has an unused variable and a comparison between a signed and an
+  unsigned value. Fix both so that it builds with no warnings and still prints
+  `total 6`. Change the code instead of switching any warning off. The first check uses
+  `cy-build`, which builds with `-std=c23 -Wall -Wextra` and prints `ok` only when
+  nothing at all is warned. The second runs the program with `cy-run`.
 hints:
   - "Delete the variable that is declared and never used."
-  - "Make the loop counter and its bound the same signedness: a plain `int` bound, or count a fixed number of times."
+  - "Give the loop counter and its bound the same signedness, for example by making `rounds` a plain `int`."
 folder: /home/learner/lab/getting-started/levels
 setup: |
   mkdir -p /home/learner/lab/getting-started/levels
@@ -232,18 +236,18 @@ solution: |
 ```
 
 ````mistakes
-There is a wrong way to make a warning go away: silence it. GCC and Clang let you turn
-a single warning off by name, and it is tempting when the flag seems fussy.
+One way to make a warning go away is wrong, and that is to silence it. GCC and Clang
+let you turn off a single warning by name, which is tempting when a flag seems fussy:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -Wno-sign-compare compare.c -o compare
 $
 ```
 
-The warning is gone and the bug is not. `-Wno-sign-compare` told the compiler to stop
-reporting exactly the mistake that made the program wrong. The counterpart habit,
-`-Werror`, turns every warning into a hard error so a build cannot finish while one
-remains; a later module makes that the policy. Until then, read each warning and fix
-the code it points at. A clean build under the four flags is the goal, reached by
-changing the program, never by telling the compiler to look away.
+The warning is gone, and the bug is still there. `-Wno-sign-compare` told the compiler
+to stop reporting the mistake that made the program wrong. The opposite habit is
+`-Werror`, which turns every warning into an error, so a build cannot finish while a
+warning remains. A later module makes that the policy. Until then, read each warning
+and fix the code it points at. The goal is a clean build under the four flags, reached
+by changing the program.
 ````

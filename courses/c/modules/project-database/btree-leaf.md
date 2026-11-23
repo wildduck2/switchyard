@@ -23,7 +23,7 @@ resources:
     note: "The same leaf search written the db_tutorial way, with the cursor it builds on."
 ---
 
-The table from lesson 2 appends rows to the end and finds a row by reading all of them. Both are wrong for a database. A query for `id = 8412` should not read 8411 other rows, and `select` should come back in key order without sorting. The structure that fixes both, in nearly every database and file system, is the **B+tree**: a tree whose nodes are pages, whose leaves hold the rows in sorted order, and whose inner nodes hold only enough keys to route a search to the right leaf.
+The table from lesson 2 appends rows to the end and finds a row by reading all of them. Both are wrong for a database. A query for `id = 8412` should not read 8411 other rows, and `select` should come back in key order without sorting. The structure that fixes both, in nearly every database and file system, is the *B+tree*: a tree whose nodes are pages, whose leaves hold the rows in sorted order, and whose inner nodes hold only enough keys to route a search to the right leaf.
 
 This is the first of three lessons on it. Here the tree is a single leaf, which is a sorted array in one page. Lesson 4 splits a full leaf in two and adds the first inner node; lesson 5 makes the inner nodes split too and keeps the whole tree balanced.
 
@@ -40,7 +40,7 @@ byte  12      cell 0 (40 bytes)  | cell 1 | cell 2 | ... | cell 11 |   20 spare
               id(4) age(4) name(32)
 ```
 
-`type` is 1 for a leaf, `is_root` is 1 for the topmost node, `count` is the number of cells in use. A **cell** is one row, in the 40-byte encoding of lesson 2, so the key is simply its first four bytes. The remaining two fields wait for later lessons: the parent pointer for the inner nodes, and `next leaf`, which links each leaf to its right neighbour so that a scan of the whole table never climbs the tree.
+`type` is 1 for a leaf, `is_root` is 1 for the topmost node, `count` is the number of cells in use. A *cell* is one row, in the 40-byte encoding of lesson 2, so the key is simply its first four bytes. The remaining two fields wait for later lessons: the parent pointer for the inner nodes, and `next leaf`, which links each leaf to its right neighbour so that a scan of the whole table never climbs the tree.
 
 The header and the accessors that read it are in `node.h`:
 
@@ -123,7 +123,7 @@ The file also describes the inner nodes' layout. You will meet it in lesson 4; o
 
 The three leaf functions are what you write in this lesson. `leaf_init` clears a page and makes it an empty leaf. The other two are the heart of it.
 
-**Finding the slot.** The cells are sorted by key, so the position for a new key is found by binary search. `leaf_lower_bound` returns the index of the first cell whose key is greater than or equal to the one you want, or `count` if every key is smaller. That one answer serves three purposes: it is where a new key goes, it is the cell to compare to detect a duplicate, and, for a later query, it is where to start reading:
+*Finding the slot.* The cells are sorted by key, so the position for a new key is found by binary search. `leaf_lower_bound` returns the index of the first cell whose key is greater than or equal to the one you want, or `count` if every key is smaller. That one answer serves three purposes: it is where a new key goes, it is the cell to compare to detect a duplicate, and, for a later query, it is where to start reading:
 
 ```text
 keys in the leaf:   10   20   30   40   50           count = 5
@@ -137,7 +137,7 @@ lower_bound(60) = 5     (after everything: count)
 
 The search keeps a half-open range `[lo, hi)` and halves it: if the middle key is smaller than the target the answer is to the right of it, otherwise the middle could itself be the answer, so `hi` becomes `mid`. Writing the midpoint as `lo + (hi - lo) / 2` instead of `(lo + hi) / 2` is the habit of a language where `lo + hi` can overflow.
 
-**Opening the slot.** Inserting at index `i` means the cells `i` to `count - 1` each move one cell to the right, and then the new row is written into the gap. The moved cells overlap their own destination, and that is the one fact about `memmove` this lesson depends on: `memcpy` has undefined behaviour when source and destination overlap, and `memmove` is defined for it. Moving 40-byte cells by 40 bytes overlaps by definition.
+*Opening the slot.* Inserting at index `i` means the cells `i` to `count - 1` each move one cell to the right, and then the new row is written into the gap. The moved cells overlap their own destination, and that is the one fact about `memmove` this lesson depends on: `memcpy` has undefined behaviour when source and destination overlap, and `memmove` is defined for it. Moving 40-byte cells by 40 bytes overlaps by definition.
 
 ```c
 #include <string.h>
@@ -174,7 +174,7 @@ void leaf_insert_at(uint8_t *pg, uint32_t i, const row *r) {
 
 ## The store on a tree
 
-The store of lesson 2 is replaced. Page 0 is still a header, now with the page number of the **root** of the tree (it is 1, a single leaf, for now), and the tree's pages follow. The code that moves through the tree is in `tree.c`; at this lesson it has one job:
+The store of lesson 2 is replaced. Page 0 is still a header, now with the page number of the *root* of the tree (it is 1, a single leaf, for now), and the tree's pages follow. The code that moves through the tree is in `tree.c`; at this lesson it has one job:
 
 ```c
 st_status store_insert(store *s, const row *r) {
@@ -243,7 +243,7 @@ options:
   - text: "2, because 30 is the largest key below 35"
     why: "lower_bound returns the first key greater than or equal to the target, not the last smaller one. That is index 3, the cell with key 40."
   - text: "-1, because 35 is not in the leaf"
-    why: "lower_bound never reports absence with a sentinel; it always returns a valid insert position from 0 to count."
+    why: "lower_bound never reports absence with a sentinel. It always returns a valid insert position from 0 to count."
   - text: "5, because the leaf is searched linearly to the end"
     why: "The search is binary and stops at the first key >= 35. 5 is the answer only for a key above 50."
 explain: "lower_bound is an insert position, not a membership test. Comparing the key at that position with the target is how the caller learns whether it is a duplicate."
@@ -255,11 +255,11 @@ question: "`leaf_insert_at` slides cells `i` to `count - 1` one cell to the righ
 options:
   - text: "The source and destination ranges overlap, and only memmove is defined for overlapping memory"
     correct: true
-    why: "Moving cells by one cell in the same page puts the destination partly on top of the source. memcpy on overlapping ranges is undefined behaviour; memmove behaves as if it copied through a temporary."
+    why: "Moving cells by one cell in the same page puts the destination partly on top of the source. memcpy on overlapping ranges is undefined behaviour, and memmove behaves as if it copied through a temporary."
   - text: "memmove is faster for large sizes"
     why: "memmove is usually no faster than memcpy. The reason is correctness: memcpy's contract forbids overlap."
   - text: "memcpy cannot copy 40-byte units"
-    why: "memcpy copies any number of bytes. Size is not the issue; overlap is."
+    why: "memcpy copies any number of bytes. Size is not the issue. Overlap is."
   - text: "memmove also zeroes the vacated cell"
     why: "Neither function touches bytes outside the destination. The cell at index i keeps its old bytes until row_encode overwrites it."
 explain: "Shifting an array within itself overlaps source and destination. That is the case memmove exists for."
@@ -278,7 +278,7 @@ options:
     why: "Integer division truncates, and 13 cells would need 12 + 520 = 532 bytes, which is more than a page."
   - text: "12 rows, 12 bytes unused"
     why: "The 12 header bytes are used, not unused. The unused part is the 20-byte remainder after the last cell."
-explain: "Integer division gives the number of whole cells; the remainder is padding at the end of the page."
+explain: "Integer division gives the number of whole cells, and the remainder is padding at the end of the page."
 ```
 
 ```task
@@ -294,7 +294,7 @@ goal: |
 hints:
   - "Search the half-open range `[lo, hi)`: if `leaf_key(pg, mid) < key` then `lo = mid + 1`, else `hi = mid`."
   - "The number of bytes to move is `(count - i) * LEAF_CELL`, from `leaf_cell(pg, i)` to `leaf_cell(pg, i + 1)`."
-  - "`row_encode(r, leaf_cell(pg, i))` writes the 40 bytes; `node_set_count` stores the new count."
+  - "`row_encode(r, leaf_cell(pg, i))` writes the 40 bytes. `node_set_count` stores the new count."
 folder: /home/learner/lab/project-database/db
 setup: |
   @include shared/btree-leaf.sh

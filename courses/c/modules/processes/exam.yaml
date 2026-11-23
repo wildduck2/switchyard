@@ -17,7 +17,7 @@ questions:
       - PIDs are random 32-bit numbers with no meaning.
       - getpid may fail and return a garbage value.
       - PIDs are secret and cannot be read from a C program.
-    explain: The kernel hands out PIDs as processes start and does not reuse them soon, so the same program prints a different PID each run. Tests assert invariants like exit status instead.
+    explain: The kernel hands out PIDs as processes start and does not reuse them soon, so the same program prints a different PID each run. Tests check what must hold, such as an exit status, instead.
 
   - id: e-proc-self
     question: A program reads `/proc/self/status`. Whose information does it get?
@@ -37,7 +37,7 @@ questions:
       - 0 in the parent, the parent's PID in the child.
       - The same positive number in both.
       - 1 in the parent and 0 in the child.
-    explain: "`fork` returns twice: the child's PID to the parent, 0 to the child, and -1 on failure. The `pid == 0` branch is the child's."
+    explain: "`fork` returns twice, the child's PID to the parent and 0 to the child, or -1 on failure. The `pid == 0` branch is the child's."
 
   - id: e-fork-memory
     question: "A program sets `int n = 5;`, forks, and the child does `n = 9;`. What does the parent's `n` hold afterward?"
@@ -47,7 +47,7 @@ questions:
       - "9, because the two processes share the variable."
       - Indeterminate, because of a data race.
       - Either 5 or 9, depending on scheduling.
-    explain: After fork each process has its own address space. The child's write to `n` cannot reach the parent's `n`, so the parent still sees 5. Memory is copied; only open files are shared.
+    explain: After fork each process has its own address space. The child's write to `n` cannot reach the parent's `n`, so the parent still sees 5. Memory is copied, and only open files are shared.
 
   - id: e-fork-shared
     question: After `fork`, what do the parent and child share rather than copy?
@@ -56,8 +56,8 @@ questions:
         correct: true
       - Their local variables.
       - Their heap allocations.
-      - Nothing; the child is a completely independent program.
-    explain: The child copies the address space (memory) but inherits duplicated file descriptors that refer to the same open files, including the shared read/write offset.
+      - Nothing, because the child is a completely independent program.
+    explain: The child gets a copy of the address space but inherits duplicated file descriptors that refer to the same open files, including the shared read and write offset.
 
   - id: e-fork-buffer
     question: "A program does `printf(\"hi\\n\");` then `fork()` with no flush, and its stdout is a pipe. How many times does `hi` appear?"
@@ -72,7 +72,7 @@ questions:
   - id: e-exec-after
     question: "A program prints `A`, calls a successful `execvp`, then has a `printf(\"B\")`. What prints?"
     options:
-      - text: "`A`, then the exec'd program's output; `B` never appears."
+      - text: "`A`, then the exec'd program's output, and `B` never appears."
         correct: true
       - "`A`, `B`, then the exec'd output."
       - "`A`, the exec'd output, then `B`."
@@ -82,17 +82,17 @@ questions:
   - id: e-exec-fail
     question: What does `execvp` do when it cannot run the program?
     options:
-      - text: Returns -1 and sets errno; the calling program keeps running at the next line.
+      - text: Returns -1 and sets errno, and the calling program keeps running at the next line.
         correct: true
       - Returns the child's exit status.
       - Terminates the process with status 127.
       - Blocks until the program becomes available.
-    explain: "`exec` returns only on failure, with -1 and `errno` set. That is why the lines after `exec` are the error path, where you call `perror` and exit non-zero."
+    explain: "`exec` returns only on failure, with -1 and `errno` set. That is why the lines after `exec` are the error path, where you call `perror` and exit nonzero."
 
   - id: e-execv-vs-execvp
     question: How does `execv` differ from `execvp`?
     options:
-      - text: "`execv` takes a path and does not search PATH; `execvp` searches PATH for the program name."
+      - text: "`execv` takes a path and does not search PATH, while `execvp` searches PATH for the program name."
         correct: true
       - "`execv` passes the environment and `execvp` does not."
       - "`execv` returns on success and `execvp` does not."
@@ -107,27 +107,27 @@ questions:
       - Returns immediately with the child's current state.
       - Sends the child a signal to make it exit.
       - Reads the child's standard output into `status`.
-    explain: "With flags 0, `waitpid` blocks until the named child terminates, reaps it, and fills `status` with a packed word you decode with the W-macros."
+    explain: "With flags 0, `waitpid` blocks until the named child terminates, reaps it, and fills `status` with a packed word you decode with the W macros."
 
   - id: e-status-raw
     question: "A child exits with status 7, but reading the raw `status` int prints 1792. Why?"
     options:
-      - text: "The exit code is packed into the upper bits (7 << 8 == 1792); WEXITSTATUS extracts it."
+      - text: "The exit code is packed into the second byte, and 7 << 8 is 1792, which WEXITSTATUS extracts."
         correct: true
-      - The child really exited with 1792.
+      - The child exited with 1792.
       - "`waitpid` corrupted the value."
       - The raw value is undefined and should not be read.
-    explain: The status is a packed word, not the exit code. `WEXITSTATUS` pulls the code (7) from its bits; the raw integer shows the encoded form (1792).
+    explain: The status is a packed word, not the exit code. `WEXITSTATUS` pulls the code, 7, from its bits, and the raw integer shows the encoded form, 1792.
 
   - id: e-wifexited
     question: Why test `WIFEXITED(status)` before calling `WEXITSTATUS(status)`?
     options:
-      - text: WEXITSTATUS is meaningful only when the child exited normally; a signal-killed child has no exit code.
+      - text: WEXITSTATUS is meaningful only when the child exited normally, and a child killed by a signal has no exit code.
         correct: true
       - WEXITSTATUS crashes if called first.
       - WIFEXITED resets the status word.
       - The order has no effect.
-    explain: A child either exits (WIFEXITED) or is killed by a signal (WIFSIGNALED). The exit code exists only in the first case, so check WIFEXITED first.
+    explain: A child either exits, which WIFEXITED tests, or is killed by a signal, which WIFSIGNALED tests. The exit code exists only in the first case, so check WIFEXITED first.
 
   - id: e-signaled
     question: A child is killed by a signal. Which macros report that, and what do they give?
@@ -136,15 +136,15 @@ questions:
         correct: true
       - "WIFEXITED is true, and WEXITSTATUS gives the signal number."
       - "WIFSTOPPED is true, and WSTOPSIG gives the exit code."
-      - No macro reports it; the status is just 0.
+      - No macro reports it, and the status is 0.
     explain: A child killed by a signal has `WIFSIGNALED(status)` true, and `WTERMSIG(status)` is the signal that killed it. It has no exit code.
 
   - id: e-zombie
     question: What happens to a child that exits if its parent never calls wait?
     options:
-      - text: "It becomes a zombie: a finished process in state Z, holding its status until reaped."
+      - text: "It becomes a zombie: a finished process in state Z that holds its status until reaped."
         correct: true
-      - It is cleaned up automatically after one second.
+      - The kernel cleans it up after one second.
       - It keeps running in the background.
       - The parent crashes.
     explain: An unreaped finished child stays as a zombie, keeping a process-table slot and a `/proc/[pid]` entry in state Z. Every child needs exactly one wait.
@@ -166,28 +166,28 @@ questions:
         correct: true
       - Including `<string.h>`.
       - Linking with `-lposix`.
-      - Nothing; setenv does not exist in C23.
+      - Nothing, because setenv does not exist in C23.
     explain: "`setenv` is POSIX, not ISO C. Strict `-std=c23` defines `__STRICT_ANSI__`, hiding it until `_POSIX_C_SOURCE` requests the POSIX declarations."
 
   - id: e-env-inherit
     question: A program calls `setenv("MODE", "fast", 1)` and then forks and execs another program. Does the child see `MODE`?
     options:
-      - text: Yes; the child inherits the environment, including the variable set before exec.
+      - text: Yes, because the child inherits the environment, including the variable set before exec.
         correct: true
-      - No; setenv affects only the current process and is lost at fork.
+      - No, because setenv affects only the current process and is lost at fork.
       - Only if the child also calls setenv.
-      - Only with execle; plain execvp drops the environment.
+      - Only with execle, because plain execvp drops the environment.
     explain: A child inherits a copy of the environment across fork, and plain `exec` passes the current environment through, so setting a variable before exec configures the child.
 
   - id: e-spawn-error
     question: Where does `posix_spawnp` report a failure?
     options:
-      - text: In its return value; it returns an error number and does not set errno.
+      - text: In its return value, which is the error number itself.
         correct: true
       - In errno, like most system calls.
       - Always in the child's exit status.
       - It aborts the program.
-    explain: "`posix_spawn` returns 0 on success or an error number on failure, leaving `errno` untouched. Pass the return value to `strerror`."
+    explain: "`posix_spawn` returns 0 on success or an error number on failure, and POSIX promises nothing about `errno`, which glibc changes even on success. Pass the return value to `strerror`."
 
   - id: e-spawn-vs-fork
     question: When is `fork` plus `exec` preferable to `posix_spawn`?
@@ -196,8 +196,8 @@ questions:
         correct: true
       - When you want the child to inherit the environment.
       - Whenever you need to wait for the child.
-      - Never; posix_spawn covers every case.
-    explain: "`posix_spawn` handles launch-and-maybe-redirect in one safe call. Arbitrary in-child setup needs the explicit `fork`/`exec` pair."
+      - Never, because posix_spawn covers every case.
+    explain: "`posix_spawn` handles launch-and-maybe-redirect in one safe call. Arbitrary setup in the child needs the explicit `fork` and `exec` pair."
 
   - id: e-cc-build
     kind: command
@@ -209,7 +209,7 @@ questions:
 
   - id: e-cc-posix
     kind: command
-    question: "Compile `env.c` into `prog` with gcc (C23, `-Wall -Wextra`), defining `_POSIX_C_SOURCE` as 200809L on the command line so `setenv` is declared."
+    question: "Compile `env.c` into `prog` with gcc, C23 and `-Wall -Wextra`, defining `_POSIX_C_SOURCE` as 200809L on the command line so `setenv` is declared."
     accept:
       - gcc -std=c23 -D_POSIX_C_SOURCE=200809L -Wall -Wextra env.c -o prog
     pattern: '^(gcc|cc) -std=c23 -D_POSIX_C_SOURCE=200809L -Wall -Wextra (env\.c -o prog|-o prog env\.c)$'
@@ -249,8 +249,8 @@ practical:
       title: Fork children and classify how each ended
       goal: |
         In `~/lab/processes/exam/classify`, write `main.c` that forks 4 children. Child
-        `i` (0 to 3) exits with status 0 when `i` is even, and kills itself with
-        `SIGTERM` (via `raise(SIGTERM)`) when `i` is odd. The parent waits for every
+        `i`, from 0 to 3, exits with status 0 when `i` is even, and kills itself with
+        `SIGTERM`, through `raise(SIGTERM)`, when `i` is odd. The parent waits for every
         child and prints exactly:
 
         ```
@@ -319,14 +319,14 @@ practical:
       title: Run a command and return its exit status
       goal: |
         In `~/lab/processes/exam/run`, implement `int run(char *const argv[])` in
-        `run.c` (declared in `run.h`). It forks, `execvp`s `argv[0]` in the child (ending
-        with `_exit(127)` if exec fails), waits in the parent, and returns the child's
+        `run.c`, declared in `run.h`. It forks, `execvp`s `argv[0]` in the child, ending
+        with `_exit(127)` if exec fails, waits in the parent, and returns the child's
         exit status, or -1 if the child was killed by a signal or `fork` failed.
         `{ "true", nullptr }` returns 0, `{ "false", nullptr }` returns 1, and
         `{ "sh", "-c", "exit 5", nullptr }` returns 5.
       hints:
-        - "In the child: `execvp(argv[0], argv); _exit(127);`"
-        - "In the parent: `waitpid(pid, &status, 0)` then `WIFEXITED(status) ? WEXITSTATUS(status) : -1`."
+        - "In the child, `execvp(argv[0], argv); _exit(127);`"
+        - "In the parent, `waitpid(pid, &status, 0)` and then `WIFEXITED(status) ? WEXITSTATUS(status) : -1`."
         - "Return -1 immediately if `fork` returns a negative value."
       folder: /home/learner/lab/processes/exam/run
       setup: |
@@ -405,16 +405,16 @@ practical:
       title: Spawn a program with its output redirected to a file
       goal: |
         In `~/lab/processes/exam/spawn`, implement `int spawn_to_file(char *const
-        argv[], const char *path)` in `redirect.c` (declared in `redirect.h`). It uses
+        argv[], const char *path)` in `redirect.c`, declared in `redirect.h`. It uses
         `posix_spawnp` to launch `argv[0]`, with a file action that opens `path` onto
-        the child's standard output (descriptor 1, flags `O_WRONLY | O_CREAT | O_TRUNC`,
-        mode 0644). It waits for the child and returns its exit status, or -1 if the
+        the child's standard output, descriptor 1, with flags `O_WRONLY | O_CREAT | O_TRUNC` and
+        mode 0644. It waits for the child and returns its exit status, or -1 if the
         spawn fails. Running `{ "echo", "hello", nullptr }` into `cap.txt` returns 0 and
         leaves `hello` in the file.
       hints:
-        - "`posix_spawn_file_actions_init`, then `..._addopen(&fa, 1, path, O_WRONLY|O_CREAT|O_TRUNC, 0644)`."
-        - "Pass `&fa` as the third argument to `posix_spawnp` and `environ` as the last; destroy `fa` after."
-        - "`extern char **environ;` at file scope; include `<fcntl.h>` for the open flags."
+        - "Call `posix_spawn_file_actions_init`, then `..._addopen(&fa, 1, path, O_WRONLY|O_CREAT|O_TRUNC, 0644)`."
+        - "Pass `&fa` as the third argument to `posix_spawnp` and `environ` as the last, and destroy `fa` after."
+        - "Declare `extern char **environ;` at file scope, and include `<fcntl.h>` for the open flags."
       folder: /home/learner/lab/processes/exam/spawn
       setup: |
         mkdir -p /home/learner/lab/processes/exam/spawn

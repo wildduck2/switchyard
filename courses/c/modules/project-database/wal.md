@@ -48,11 +48,11 @@ tree broken: page 3: cannot be read
 
 `torn1.db` took only page 1, the left half of the split leaf. It is a valid tree, with six rows. Rows 7 to 12 are gone, and nothing anywhere says so: no error, no failed check. `torn2.db` took only the header, which now points at a root page that was never written, so the file is broken outright. Neither state is "before" and neither is "after". A crash can leave a file in either.
 
-The remedy is the oldest idea in databases: **write ahead**. Before a change touches the database file, describe it in a separate **log**, and make the log durable. Then the file may be updated at leisure, in any order, and a crash during the update is harmless, because the log says what the final state was supposed to be and can be applied again.
+The remedy is the oldest idea in databases: *write ahead*. Before a change touches the database file, describe it in a separate *log*, and make the log durable. Then the file may be updated at leisure, in any order, and a crash during the update is harmless, because the log says what the final state was supposed to be and can be applied again.
 
 ## The log
 
-The log is a second file next to the database, `tiny.db.wal`. It begins with a 16-byte header and then holds **frames**, one page each:
+The log is a second file next to the database, `tiny.db.wal`. It begins with a 16-byte header and then holds *frames*, one page each:
 
 ```text
 tiny.db.wal
@@ -64,11 +64,11 @@ tiny.db.wal
 one frame = 12 + 512 = 524 bytes, so frame k starts at 16 + k * 524
 ```
 
-A frame is a complete copy of a page as it should be after the change. That makes it a **redo** log: to apply it, copy the page into the file at `page number * 512`. It does not matter whether the file already holds that page, or the old one, or half of the new one. Copying it again gives the same result, and that idempotence is what makes recovery safe to interrupt.
+A frame is a complete copy of a page as it should be after the change. That makes it a *redo* log: to apply it, copy the page into the file at `page number * 512`. It does not matter whether the file already holds that page, or the old one, or half of the new one. Copying it again gives the same result, and that idempotence is what makes recovery safe to interrupt.
 
-One transaction, here one statement, is a group of consecutive frames. All frames of the group carry a commit field of 0, except the last, which carries the **commit mark**: the size of the database in pages after the change. A group whose last frame is not there is not committed. That is the whole atomicity story. The 13th insert writes four frames, pages 0, 1, 2 and 3, and the one for page 3 says 4.
+One transaction, here one statement, is a group of consecutive frames. All frames of the group carry a commit field of 0, except the last, which carries the *commit mark*: the size of the database in pages after the change. A group whose last frame is not there is not committed. That is the whole atomicity story. The 13th insert writes four frames, pages 0, 1, 2 and 3, and the one for page 3 says 4.
 
-The **checksum** protects against a frame that did not make it whole to the disk. It is FNV-1a over the frame's page number, its commit field and the 512 bytes of the page, started not from a fixed value but from the previous frame's checksum. The chain means that a frame is valid only in its place: a frame left over from an earlier life of the log, or one whose predecessor is damaged, does not check out.
+The *checksum* protects against a frame that did not make it whole to the disk. It is FNV-1a over the frame's page number, its commit field and the 512 bytes of the page, started not from a fixed value but from the previous frame's checksum. The chain means that a frame is valid only in its place: a frame left over from an earlier life of the log, or one whose predecessor is damaged, does not check out.
 
 ## Commit
 
@@ -95,7 +95,7 @@ int pager_commit(pager *p) {
 
 It collects the dirty pages in page order, appends a frame for each (the last carrying the commit mark), then calls `wal_sync`, an `fsync` on the log. The sync is what makes the commit real. The `write` calls only handed the bytes to the operating system's cache; if the machine lost power now they would be gone. `fsync` returns when the data is on stable storage, and only after it returns is it honest to say `ok`. `db.c` calls `store_commit` after every successful statement and prints `ok` after it returns, so the order the user sees (`ok`, then the loss of power) is the order the disk saw.
 
-The database file is **not touched** at commit. The pages stay in the cache, marked as logged and no longer dirty. They are written to the file later, by a **checkpoint**: copy every logged page into the file, `fsync` the file, and only then empty the log.
+The database file is *not touched* at commit. The pages stay in the cache, marked as logged and no longer dirty. They are written to the file later, by a *checkpoint*: copy every logged page into the file, `fsync` the file, and only then empty the log.
 
 ```c
 static int checkpoint(pager *p) {
@@ -309,7 +309,7 @@ goal: |
   restarts the chain; `wal_frames` and `wal_close` finish the set. The pager that commits through
   them is already written.
 hints:
-  - "The checksum of a frame is `wal_checksum(w->ck, frame, 8)` continued over the page bytes with the result as the new seed; store it at offset 8 and keep it in `w->ck`."
+  - "The checksum of a frame is `wal_checksum(w->ck, frame, 8)` continued over the page bytes with the result as the new seed. Store it at offset 8 and keep it in `w->ck`."
   - "`start_log` is shared by `wal_open` and `wal_reset`: `ftruncate(fd, 0)` and then `pwrite` the header."
   - "Put the integers into the frame with `put_u32` from `bytes.h`, never by casting the buffer."
 folder: /home/learner/lab/project-database/db

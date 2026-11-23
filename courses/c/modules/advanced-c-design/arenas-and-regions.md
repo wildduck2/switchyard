@@ -44,7 +44,7 @@ program arena    lives until exit      config, tables built at startup
       scratch (mark)      lives per call        temporary formatting
 ```
 
-Each tier gets an **arena** (also called a **region**): a block of memory handed out by
+Each tier gets an *arena* (also called a *region*): a block of memory handed out by
 bumping an offset, which can only be released all at once. Allocating from it costs a
 pointer addition. Releasing it costs one `free`, or, if you want to reuse the block,
 setting the offset back to zero. A function that receives an arena and allocates from
@@ -85,7 +85,7 @@ static param *parse_query(arena *a, const char *q) {
 ```
 
 `arena_new(a, T)` is a macro that allocates one `T` with the right size and alignment, so
-the call site cannot get either wrong. The loop in `main` saves a **mark** (the arena's
+the call site cannot get either wrong. The loop in `main` saves a *mark* (the arena's
 current offset), parses a request, prints, and restores the mark:
 
 ```c
@@ -122,7 +122,7 @@ $ valgrind ./prog 2>&1 | grep -E "total heap|ERROR SUMMARY|All heap"
 
 `arena_save` and `arena_restore` are the whole mechanism for temporary allocations. A
 function that needs a few throwaway buffers saves the mark on entry, allocates freely,
-and restores on exit; the caller's data, allocated before the mark, is untouched.
+and restores on exit, and the caller's data, allocated before the mark, is untouched.
 
 ```c
 arena_mark arena_save(const arena *a) { return a->used; }
@@ -141,16 +141,16 @@ it, one for scratch.
 
 ## What an arena cannot do
 
-- **Free one object early.** A long-lived object in a short-lived arena wastes its space
-  until the reset; a short-lived object in a long-lived arena leaks until the program
+- *Free one object early.* A long-lived object in a short-lived arena wastes its space
+  until the reset, and a short-lived object in a long-lived arena leaks until the program
   ends. Put each object in the arena that matches its lifetime.
-- **Run destructors.** An arena releases bytes, not resources. A `FILE *` or a socket
+- *Run destructors.* An arena releases bytes, not resources. A `FILE *` or a socket
   descriptor stored in it still needs its `fclose` or `close`. Keep those out of arena
   structs, or register them in a cleanup list.
-- **Bound its own size.** A request that allocates without limit fills the block; the
+- *Bound its own size.* A request that allocates without limit fills the block, and the
   function returns `nullptr` on exhaustion, as `arena_alloc` does here, and callers must
   check, exactly as with `malloc`.
-- **Protect a stale pointer.** After `arena_restore`, memory is reused. A pointer you
+- *Protect a stale pointer.* After `arena_restore`, memory is reused. A pointer you
   kept now points at whatever the next request writes there, and nothing at run time says so.
 
 That last one is the arena's equivalent of a use-after-free, and it is worse, because the
@@ -182,14 +182,14 @@ test `__has_feature(address_sanitizer)`), so a normal build pays nothing for it.
 id: arena-trace
 question: "An arena's block is 16-byte aligned. `a = alloc(10, 1)` then `b = alloc(8, 8)`. What is `used` afterwards, and what does `arena_restore` to the mark taken between them leave?"
 options:
-  - text: "used is 24 (10 bytes, 6 of padding, 8 bytes); restoring to the mark leaves 10"
+  - text: "used is 24 (10 bytes, 6 of padding, 8 bytes). Restoring to the mark leaves 10"
     correct: true
     why: "`b` must start on an 8-byte boundary, so offset 10 is padded to 16, and 16 + 8 is 24. The mark taken after `a` was 10."
-  - text: "used is 18; restoring leaves 10"
+  - text: "used is 18. Restoring leaves 10"
     why: "That ignores the 6 bytes of padding that alignment requires before `b`."
-  - text: "used is 24; restoring leaves 24, because restore only affects frees"
+  - text: "used is 24. Restoring leaves 24, because restore only affects frees"
     why: "Restore sets `used` back to the mark, so everything after it is released."
-  - text: "used is 16; restoring leaves 0"
+  - text: "used is 16. Restoring leaves 0"
     why: "A is 10 bytes and B follows it with padding, so the total is 24, and the restore goes to the saved mark, not to zero."
 explain: "Alignment pads before an object, never after. Restore resets the offset to the mark, nothing more."
 ```
@@ -224,7 +224,7 @@ goal: |
   - `arena_join(a, parts, n, sep)` joins `n` strings with `sep` between them into one
     NUL-terminated string allocated in the arena (`"usr","local","bin"` with `'/'` gives
     `usr/local/bin`). With `n == 0` it returns an empty string. If the result does not
-    fit it returns `nullptr` **and leaves the arena exactly as it found it**.
+    fit it returns `nullptr` and leaves the arena exactly as it found it.
 
   The tests use a small arena to force the failure path.
 hints:

@@ -27,7 +27,7 @@ resources:
 
 A compiler that only compiles `main` can compute but cannot be organized. This lesson adds
 function definitions and function calls, and with them the contract from the assembly module, the
-**calling convention**: which register carries which argument, where the result comes back, and
+*calling convention*: which register carries which argument, where the result comes back, and
 what the stack must look like at the moment of the call. Get it exactly right and your code
 calls `putchar` and `printf` from the C library, and the library's code calls yours.
 
@@ -124,7 +124,7 @@ Then read `main`'s call: 1 and 2 pushed, popped into `%rsi` and `%rdi`, a `call`
 already in `%rax` where `jmp .L.return.main` leaves it.
 
 The `mov $0, %rax` before the call is not part of the arguments. A function declared with `...`,
-like `printf`, is **variadic**, and the convention says that the caller puts in `%al` the number
+like `printf`, is *variadic*, and the convention says that the caller puts in `%al` the number
 of vector registers it used, so the callee can save them. A compiler with no floating point
 always has zero. The instruction is harmless for the other calls, so it is there for all of them.
 
@@ -150,7 +150,7 @@ stack by the missing 8 bytes. Whether the alignment is right can be measured wit
 helper, compiled by gcc, that asks where its own frame is. This program calls it at an odd depth:
 
 ```console
-$ cd tests/align && cat main.c && gcc -c -O0 -fno-omit-frame-pointer helper.c -o helper.o && ../../prog main.c > a.s && gcc a.s helper.o -o a && ./a; echo $?
+$ cd tests/align && cat main.c && x86_64-linux-gnu-gcc -c -O0 -fno-omit-frame-pointer helper.c -o helper.o && ../../prog main.c > a.s && x86_64-linux-gnu-gcc a.s helper.o -o a && cy-x86 ./a; echo $?
 // exit: 2
 int aligned();
 int main() { return aligned() + 1; }
@@ -161,7 +161,7 @@ The `2` means the helper reported an aligned frame (`1 + 1`). Take the padding o
 same program is wrong:
 
 ```console
-$ cd tests/align && ../../bad/prog main.c > b.s && gcc b.s helper.o -o b && ./b; echo $?
+$ cd tests/align && ../../bad/prog main.c > b.s && x86_64-linux-gnu-gcc b.s helper.o -o b && cy-x86 ./b; echo $?
 1
 ```
 
@@ -187,7 +187,7 @@ exit=0
 
 `fib(10)` is 55, six arguments sum to 21, and `putchar` is a call into the C library with nothing
 different from a call to your own function, except that the program has to declare it:
-`int putchar(int c);` is a **prototype**, a declaration with no body, which the parser reads and
+`int putchar(int c);` is a *prototype*, a declaration with no body, which the parser reads and
 registers without emitting any code.
 
 ## The code you write
@@ -258,7 +258,7 @@ options:
   - "%rdi"
   - text: "%rsi"
     correct: true
-    why: "The second integer argument is in rsi; rdi has the first, rdx the third."
+    why: "The second integer argument is in rsi, and rdi has the first, rdx the third."
   - "%rdx"
   - "On the stack, at the top"
 explain: "The order is rdi, rsi, rdx, rcx, r8, r9. The second argument is therefore in rsi."
@@ -269,7 +269,7 @@ id: call-variadic-al
 question: "Why does the compiler emit `mov $0, %rax` right before every `call`, even a call to a function with fixed arguments?"
 options:
   - "To clear the return value of the previous call"
-  - text: "A variadic callee such as printf reads %al as the number of vector registers used; zero is correct for integer-only arguments"
+  - text: "A variadic callee such as printf reads %al as the number of vector registers used. Zero is correct for integer-only arguments"
     correct: true
     why: "The convention requires it for variadic functions, and it costs one instruction everywhere else."
   - "To align the stack"
@@ -311,7 +311,7 @@ goal: |
   Test with `sh cc-run.sh tests/s5-fib.c`, which should print `exit=55`.
 hints:
   - "Push the arguments left to right, then pop from the last one down to the first: `i = nargs - 1; while (i >= 0) { pop(argreg(i)); ... }`."
-  - "`pop(\"%rsi\")` keeps the generator's depth count in step; printing `pop` yourself would not."
+  - "`pop(\"%rsi\")` keeps the generator's depth count in step. Printing `pop` yourself would not."
   - "Decide on the padding after the pops, when `depth` is back to its value outside the call."
 folder: /home/learner/lab/project-compiler/cc
 setup: |
@@ -331,7 +331,7 @@ checks:
     run: cd /home/learner/lab/project-compiler/cc && cy-build . >/dev/null && sh cc-run.sh tests/s5-putchar.c
     expect: "Hi\nexit=0"
   - name: The stack is aligned at a call made while a value is pushed
-    run: cd /home/learner/lab/project-compiler/cc && cy-build . >/dev/null && cd tests/align && gcc -c -O0 -fno-omit-frame-pointer helper.c -o helper.o && ../../prog main.c > a.s && gcc a.s helper.o -o a && ./a; echo $?
+    run: cd /home/learner/lab/project-compiler/cc && cy-build . >/dev/null && cd tests/align && x86_64-linux-gnu-gcc -c -O0 -fno-omit-frame-pointer helper.c -o helper.o && ../../prog main.c > a.s && x86_64-linux-gnu-gcc a.s helper.o -o a && cy-x86 ./a; echo $?
     expect: "2"
 solution: |
   cd /home/learner/lab/project-compiler/cc
@@ -392,11 +392,11 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**A function that is declared and never defined.** A prototype promises a function; the compiler
+A function that is declared and never defined. A prototype promises a function; the compiler
 believes it and emits a `call`. Only the linker can see that no file provides the body:
 
 ```console
-$ printf 'int sq(int x);\nint main() { return sq(3); }\n' > nodef.c && ./prog nodef.c > nodef.s && as nodef.s -o nodef.o && gcc nodef.o -o nodef
+$ printf 'int sq(int x);\nint main() { return sq(3); }\n' > nodef.c && ./prog nodef.c > nodef.s && x86_64-linux-gnu-as nodef.s -o nodef.o && x86_64-linux-gnu-gcc nodef.o -o nodef
 /usr/bin/x86_64-linux-gnu-ld.bfd: nodef.o: in function `main':
 (.text+0x19): undefined reference to `sq'
 collect2: error: ld returned 1 exit status
@@ -405,7 +405,7 @@ collect2: error: ld returned 1 exit status
 `undefined reference to `sq'` names the symbol, and `in function `main'` names the caller.
 This is also what you get from a typo in a function name that the declaration happened to match.
 
-**More arguments than registers.** Past the sixth, System V puts arguments on the stack in a
+More arguments than registers. Past the sixth, System V puts arguments on the stack in a
 layout this compiler does not implement, so it says so instead of generating wrong code:
 
 ```console

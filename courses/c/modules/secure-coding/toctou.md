@@ -1,7 +1,7 @@
 ---
 id: toctou
 title: "TOCTOU"
-summary: "Checking a file with access() and then opening it leaves a window in which another process can swap the path for a symlink; open once with O_NOFOLLOW, then check the descriptor you hold with fstat."
+summary: "Checking a file with access() and then opening it leaves a window in which another process can swap the path for a symlink. Open once with O_NOFOLLOW, then check the descriptor you hold with fstat."
 minutes: 20
 objectives:
   - "Explain why a check followed by a use of the same path is a race"
@@ -30,7 +30,7 @@ resources:
 A program that accepts an uploaded file checks that the path is something it may read,
 and then opens the path. Each step is reasonable alone. Together they contain a gap:
 the check looked at the path as it was, the open looks at the path as it is, and the
-two moments are not the same moment. This family of bug is called **TOCTOU**, time of
+two moments are not the same moment. This family of bug is called *TOCTOU*, time of
 check to time of use, and it is the filesystem version of reading a value and then
 acting on it after someone else changed it.
 
@@ -51,13 +51,14 @@ read(...)   -> the secret
 ```
 
 The check passed for one file and the use acted on another. The classic setting is a
-program that runs with more privilege than its caller, a **setuid** program, which
-Linux starts with the file owner's privileges. `access()` answers "could the *real*
-user, the one who ran me, read this?", and then `open()` runs with the *effective*
+program that runs with more privilege than its caller, a *setuid* program, which
+Linux starts with the file owner's privileges. `access()` answers "could the real
+user, the one who ran me, read this?", and then `open()` runs with the effective
 user's power. The attacker wins the race to point the checked name at a file that only
 the privileged user can read. This lesson runs without privileges, so it shows the same
-shape with a plain file and a symlink; the attacker is simulated by a function in the
-program, so the window is deterministic instead of a matter of timing.
+shape with a plain file and a symlink. The attacker is simulated by a function in the
+program, so the window is deterministic instead of a matter of timing. Save this as
+`main.c` in a folder of its own, such as `~/toctou`:
 
 ```c
 #define _GNU_SOURCE
@@ -103,8 +104,8 @@ lrwxrwxrwx upload.txt -> secret.txt
 ```
 
 The program announced it was reading `upload.txt` and read `secret.txt`. The final `ls`
-shows what the attacker did: the path is now a symbolic link. No compiler flag or
-sanitizer catches this, because every line is correct. The bug is the *design*: the
+shows what the attacker did. The path is now a symbolic link. No compiler flag or
+sanitizer catches this, because every line is correct. The bug is the design, because the
 decision and the action use the path twice.
 
 ```warning
@@ -116,11 +117,12 @@ permission check that guards an `open`.
 
 ## The fix: open once, then check what you hold
 
-You cannot make two path lookups atomic, so use one. **Open the file first**, then ask
+You cannot make two path lookups atomic, so use one. Open the file first, then ask
 about the *descriptor*, the number the kernel gave you for the object it actually
 opened. A descriptor cannot be re-pointed: it stays attached to that one file, whatever
 happens to the name afterward. `fstat` reads the file's type and owner from the
-descriptor, and the open flags close the gaps in the lookup itself:
+descriptor, and the open flags close the gaps in the lookup itself. Replace `main.c` with
+this version:
 
 ```c
 #define _GNU_SOURCE
@@ -167,8 +169,14 @@ int main(int argc, char **) {
 }
 ```
 
+The first program left `upload.txt` as the attacker's symlink, so remove it before you
+write a fresh upload. Without the `rm`, the shell's `>` follows the link, writes the
+user's text over `secret.txt`, and the new program refuses the link, which is the same
+attack played through the shell:
+
 ```console
-$ printf "hello from the user" > upload.txt
+$ rm -f upload.txt; printf "hello from the user" > upload.txt
+$ printf "root-only-token" > secret.txt
 $ gcc -std=c23 -Wall -Wextra main.c -o prog && ./prog
 read "hello from the user"
 $ ./prog race; echo "exit=$?"
@@ -181,32 +189,31 @@ exit=1
 
 Three cases, one function. A regular file is read. With the attacker's symlink in place,
 `O_NOFOLLOW` makes the open itself fail with `ELOOP`, the error that prints as "Too many
-levels of symbolic links": the kernel refused to follow the final path component,
-and no time passed between deciding and acting because deciding *is* acting. When the
-path is a directory, the open succeeds (a directory can be opened read-only), and the
-`fstat` on the descriptor shows `S_ISREG` is false, so the function refuses. Every
-decision is made about the object the descriptor names. Two more flags earn their place
-here:
+levels of symbolic links". The kernel refused to follow the final path component, and no
+time passed between deciding and acting because deciding is acting. When the path is a
+directory, the open succeeds, since a directory can be opened read-only, and the `fstat`
+on the descriptor shows `S_ISREG` is false, so the function refuses. Every decision is
+made about the object the descriptor names. Two more flags earn their place here:
 
-- **`O_CLOEXEC`** marks the descriptor close-on-exec, so a child process this program
+- `O_CLOEXEC` marks the descriptor close-on-exec, so a child process this program
   starts does not inherit the file.
-- **`O_EXCL` with `O_CREAT`** makes creation atomic: the open fails if the path already
+- `O_EXCL` with `O_CREAT` makes creation atomic. The open fails if the path already
   exists, including as a symlink. This is the correct way to create a file you intend
-  to own; checking "does it exist?" first and then creating it is the same race.
+  to own, and checking "does it exist?" first and then creating it is the same race.
   `mkstemp` builds on it for temporary files, and C11's `fopen(path, "wx")` is the
   portable spelling.
 
 ## Beyond the last component
 
-`O_NOFOLLOW` guards only the *final* path component. A symlink in a directory earlier in
+`O_NOFOLLOW` guards only the final path component. A symlink in a directory earlier in
 the path, `/tmp/work/upload.txt` where `work` was swapped, is still followed. Two
 tools cover the rest:
 
-- **`openat(dirfd, name, ...)`** resolves a name relative to a directory you already
-  hold open. Open the directory once, check it, and every later lookup starts from that
-  fixed place instead of from the root.
-- **`openat2`** on Linux 5.6 and later takes a `RESOLVE_NO_SYMLINKS` flag (and
-  `RESOLVE_BENEATH`, which refuses any path that climbs out of the directory), so the
+- `openat(dirfd, name, ...)` resolves a name relative to a directory you already hold
+  open. Open the directory once, check it, and every later lookup starts from that fixed
+  place instead of from the root.
+- `openat2` on Linux 5.6 and later takes a `RESOLVE_NO_SYMLINKS` flag, and
+  `RESOLVE_BENEATH`, which refuses any path that climbs out of the directory, so the
   whole lookup is constrained and not only its last step.
 
 The habit to build is general: when a program needs "check, then act", look for a way to
@@ -223,11 +230,11 @@ options:
     correct: true
     why: "The path is resolved twice, and between the two calls it can be made to name a different file."
   - text: "`fd = open(p, O_WRONLY | O_NOFOLLOW); fstat(fd, &st);`"
-    why: "The check is made on the descriptor, which cannot be re-pointed; this is the fix."
+    why: "The check is made on the descriptor, which cannot be re-pointed. This is the fix."
   - text: "`fd = open(p, O_WRONLY | O_CREAT | O_EXCL, 0600);`"
     why: "Existence is tested and the file created in one atomic operation, so there is no window."
   - text: "`fd = mkstemp(tmpl);`"
-    why: "mkstemp creates the file atomically with O_EXCL; no separate check exists."
+    why: "mkstemp creates the file atomically with O_EXCL. No separate check exists."
 explain: "A check on a path followed by a use of the same path leaves a window. Opening first and checking the descriptor, or letting the open fail by itself, closes it."
 ```
 
@@ -239,11 +246,11 @@ options:
     correct: true
     why: "fstat reads the object the descriptor refers to, so the answer cannot be changed by renaming or replacing the path."
   - text: "fstat is faster, so another process has no time to interfere."
-    why: "Speed is not the property; a race is eliminated by structure, not by being quick."
+    why: "Speed is not the property. A race is eliminated by structure, not by being quick."
   - text: "fstat locks the directory while it runs."
-    why: "fstat takes no lock on the directory; it reads metadata of an already-open file."
+    why: "fstat takes no lock on the directory. It reads metadata of an already-open file."
   - text: "stat cannot follow symbolic links."
-    why: "stat does follow them; the difference is that it resolves the path again."
+    why: "stat does follow them. The difference is that it resolves the path again."
 explain: "The path is looked up once, at `open`. After that you hold the object, and `fstat` describes that object, not a name that may have moved."
 ```
 
@@ -257,7 +264,7 @@ options:
   - text: "It opens the link target as usual, since O_NOFOLLOW only affects writes."
     why: "O_NOFOLLOW applies to the open of the final component for any access mode."
   - text: "It opens the symlink itself and read() returns the target path."
-    why: "That needs O_PATH or readlink; a plain O_RDONLY | O_NOFOLLOW open of a symlink fails."
+    why: "That needs O_PATH or readlink. A plain O_RDONLY | O_NOFOLLOW open of a symlink fails."
   - text: "It is undefined behavior."
     why: "The behavior is defined by POSIX and Linux: the open fails with ELOOP."
 explain: "`O_NOFOLLOW` makes an open of a final-component symlink fail with `ELOOP`. A symlink earlier in the path is still followed, which is what `openat` and `openat2` handle."
@@ -275,9 +282,9 @@ goal: |
   that does not exist. It must make no `access()` call, must not follow a symlink in the
   last component, and the descriptor must be close-on-exec.
 hints:
-  - "`open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)`; if it returns a negative number, return -1."
-  - "Then `fstat(fd, &st)` and test `S_ISREG(st.st_mode)`; close the descriptor and return -1 when it is not a regular file."
-  - "`fstat` needs `<sys/stat.h>`; the starter already defines `_GNU_SOURCE` so the open flags are visible under `-std=c23`."
+  - "`open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)`, and if it returns a negative number, return -1."
+  - "Then `fstat(fd, &st)` and test `S_ISREG(st.st_mode)`. Close the descriptor and return -1 when it is not a regular file."
+  - "`fstat` needs `<sys/stat.h>`. The starter already defines `_GNU_SOURCE` so the open flags are visible under `-std=c23`."
 folder: /home/learner/lab/secure-coding/report
 setup: |
   mkdir -p /home/learner/lab/secure-coding/report
@@ -318,7 +325,7 @@ setup: |
   }
   M
 checks:
-  - name: a regular file opens; a symlink, a directory and a missing path are refused
+  - name: a regular file opens, and a symlink, a directory and a missing path are refused
     run: |
       cy-test /home/learner/lab/secure-coding/report <<'T'
       #define _GNU_SOURCE
@@ -394,25 +401,26 @@ solution: |
 ````mistakes
 Forgetting that the POSIX names are hidden by default under `-std=c23`. The program
 above begins with `#define _GNU_SOURCE`. Without that first line GCC does not know
-`symlink`, `O_NOFOLLOW` or `O_CLOEXEC`, and says so:
+`symlink`, `O_NOFOLLOW` or `O_CLOEXEC`, and says so. `sed 1d` copies the file without its
+first line:
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog 2>&1 | head -12
-main.c: In function 'attacker':
-main.c:10:5: error: implicit declaration of function 'symlink' [-Wimplicit-function-declaration]
+$ sed 1d main.c > plain.c
+$ gcc -std=c23 -Wall -Wextra plain.c -o prog 2>&1 | head -12
+plain.c: In function 'attacker':
+plain.c:10:5: error: implicit declaration of function 'symlink' [-Wimplicit-function-declaration]
    10 |     symlink("secret.txt", path);
       |     ^~~~~~~
-main.c: In function 'open_upload':
-main.c:15:36: error: 'O_NOFOLLOW' undeclared (first use in this function)
+plain.c: In function 'open_upload':
+plain.c:15:36: error: 'O_NOFOLLOW' undeclared (first use in this function)
    15 |     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
       |                                    ^~~~~~~~~~
-main.c:15:36: note: each undeclared identifier is reported only once for each function it appears in
-main.c:15:49: error: 'O_CLOEXEC' undeclared (first use in this function); did you mean 'FD_CLOEXEC'?
+plain.c:15:36: note: each undeclared identifier is reported only once for each function it appears in
+plain.c:15:49: error: 'O_CLOEXEC' undeclared (first use in this function); did you mean 'FD_CLOEXEC'?
    15 |     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
       |                                                 ^~~~~~~~~
 ```
 
 The suggestion `FD_CLOEXEC` is a different constant, for `fcntl`, and is the wrong fix.
-The line numbers are those of the program with its first line removed. Put
-`#define _GNU_SOURCE` before the first `#include`.
+Put `#define _GNU_SOURCE` before the first `#include`.
 ````

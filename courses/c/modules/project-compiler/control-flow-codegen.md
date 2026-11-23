@@ -26,7 +26,7 @@ resources:
 ---
 
 The processor has no `if` and no `while`. It has a comparison that sets flags, jumps that change
-where the next instruction comes from, and **labels**, names for places in the code. Every
+where the next instruction comes from, and *labels*, names for places in the code. Every
 structured statement in C is built from those three. This lesson compiles them, and a program
 can finally take a different path depending on its data.
 
@@ -187,7 +187,7 @@ and integer division. It is the kind of program that was impossible to write thr
 
 ## The label names
 
-Why `.L.else.1` and not `else`? Two reasons. A label that begins with `.L` is a **local label**:
+Why `.L.else.1` and not `else`? Two reasons. A label that begins with `.L` is a *local label*:
 the assembler uses it to resolve jumps inside the file and leaves it out of the object file's
 symbol table, so it cannot clash with a function of the same name in another file. And every label
 must be unique in the file, which the counter guarantees, since `if` constructs nest and repeat:
@@ -209,7 +209,7 @@ question: "What does `cmp $0, %rax` followed by `je .L.else.1` do?"
 options:
   - text: "Jumps to `.L.else.1` when %rax is zero"
     correct: true
-    why: "cmp subtracts without storing and sets the zero flag when the values are equal; je jumps when that flag is set."
+    why: "cmp subtracts without storing and sets the zero flag when the values are equal, and je jumps when that flag is set."
   - "Jumps to `.L.else.1` when %rax is not zero"
   - "Sets %rax to zero and then jumps"
   - "Compares %rax with the label's address"
@@ -226,7 +226,7 @@ options:
     why: "The condition is evaluated every pass before the body, and jumps out to the end label when it is 0."
   - "In the `jmp` instruction itself"
   - "It has none: the loop ends when `%rsp` reaches zero"
-explain: "The test is the first thing in every pass. The backwards jump at the bottom only goes round again; the forward `je` at the top is what leaves."
+explain: "The test is the first thing in every pass. The backwards jump at the bottom only goes round again, and the forward `je` at the top is what leaves."
 ```
 
 ```quiz
@@ -237,7 +237,7 @@ options:
   - "gcc renames them automatically"
   - text: "The assembler rejects the file, because a label can be defined only once"
     correct: true
-    why: "Labels are names for addresses; two places cannot have the same name."
+    why: "Labels are names for addresses. Two places cannot have the same name."
   - "Nothing, because local labels are scoped to a function"
 explain: "The generator must give every construct a label of its own. That is what the counter in new_label() is for."
 ```
@@ -323,7 +323,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**Reusing a label.** The compiler prints one number per construct, so the easy mistake is to
+Reusing a label. The compiler prints one number per construct, so the easy mistake is to
 forget to ask for a new one. The assembler is the first tool to notice:
 
 ```console
@@ -336,7 +336,7 @@ dup.s:83: Error: symbol `.L.end.1' is already defined
 `symbol `.L.begin.1' is already defined` names the label and the line of the generated file; look
 at that line in the `.s` and you see which construct produced it.
 
-**A test that is off by one.** A loop that runs `i <= 10` instead of `i < 10` is wrong in the
+A test that is off by one. A loop that runs `i <= 10` instead of `i < 10` is wrong in the
 source, not in the compiler, and the generated code is perfectly valid. When a loop's result is
 wrong, read the `cmp` and the jump after it before suspecting the labels: `setle` and `setl`
 differ by one iteration, and the compiler prints exactly the one the program asked for.

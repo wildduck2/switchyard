@@ -21,21 +21,22 @@ resources:
     note: Internal against external fragmentation, the latter being what coalescing fights.
 ---
 
-Freeing a block in the implicit list just cleared its in-use bit, which leaves a problem you can
-feel: free two neighbouring blocks and you have two small holes, not one big one. Allocate a
-hundred 32-byte blocks, free them all, then ask for 2 KiB, and the request fails even though the
-heap is empty, because no single hole is big enough. This is **external fragmentation**: free
-memory split into pieces too small to use. The cure is **coalescing**, merging adjacent free
-blocks the moment one is freed, and doing it fast needs one more piece of per-block bookkeeping.
+Freeing a block in the implicit list only cleared its in-use bit, which leaves a problem you can
+feel. Free two neighbouring blocks and you have two small holes, not one big one. Allocate a
+hundred 32-byte blocks, free them all, then ask for 2 KiB, and none of that freed memory can serve
+the request, because no single hole is big enough, so the heap grows even though it is empty.
+This is *external fragmentation*, free memory split into pieces too small to use. The cure is
+*coalescing*, merging adjacent free blocks the moment one is freed, and doing it fast needs one
+more piece of per-block bookkeeping.
 
 ## Boundary tags: a footer that mirrors the header
 
-Merging with the block *after* a freed one is easy: it starts at `b + bsize(b)`, so its header is
-right there. Merging with the block *before* is the hard direction, because nothing in `b` says
-how big its predecessor is. The classic fix, Knuth's **boundary tag**, is to write the size at
-*both* ends of every block: a header at the front and a **footer**, a copy of the header, in the
-last word. Then the previous block's footer sits immediately before `b`, so its size is one read
-away:
+Merging with the block after a freed one is easy. It starts at `b + bsize(b)`, so its header is
+right there. Merging with the block before is the hard direction, because nothing in `b` says how
+big its predecessor is. The classic fix, Knuth's *boundary tag*, is to write the size at both ends
+of every block, a header at the front and a *footer*, a copy of the header, in the last word. Then
+the previous block's footer sits immediately before `b`, so its size is one read away. The footer
+is 8 bytes, `FTR` in `alloc.c`:
 
 ```text
  previous block                 b
@@ -44,7 +45,7 @@ away:
  read b-8 to learn the previous block's size, then step back that far
 ```
 
-`bset` now writes both ends, and `my_free` reads the neighbour on each side:
+`bset` now writes both ends:
 
 ```c
 static void bset(unsigned char *b, size_t size, int used) {
@@ -56,8 +57,9 @@ static void bset(unsigned char *b, size_t size, int used) {
 
 ## Merging on both sides
 
-When a block is freed, `coalesce` looks right (the next header) and left (the previous footer), and
-absorbs any neighbour that is free, rewriting one larger block:
+When a block is freed, `my_free` calls `coalesce`, which looks right, at the next header, and
+left, at the previous footer, and absorbs any neighbour that is free, rewriting one larger block.
+The finished function reads:
 
 ```c
 static unsigned char *coalesce(unsigned char *b) {
@@ -80,9 +82,30 @@ static unsigned char *coalesce(unsigned char *b) {
 }
 ```
 
-The demo packs the first chunk, frees two neighbours, and asks for a block larger than either one
-alone. With coalescing the two holes are now one, so the request is served without growing the
-heap:
+The folder's `main.c` packs the first chunk, frees two neighbours, and asks for a block larger
+than either one alone:
+
+```c
+#include <stdio.h>
+#include "alloc.h"
+int main(void) {
+    void *fill = my_malloc(60000);           /* pack the first chunk */
+    void *a = my_malloc(2000);
+    void *b = my_malloc(2000);
+    size_t before = my_heap_bytes();
+    my_free(a);
+    my_free(b);                              /* two neighbours merge into one 4000+ hole */
+    void *big = my_malloc(3800);             /* bigger than either block alone */
+    printf("merged hole served %s, heap grew: %s\n",
+           big ? "the request" : "nothing",
+           my_heap_bytes() == before ? "no" : "yes");
+    my_free(big); my_free(fill);
+    return 0;
+}
+```
+
+With coalescing the two holes are now one, so once the task below is finished the request is
+served without growing the heap:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
@@ -91,8 +114,8 @@ merged hole served the request, heap grew: no
 
 Note the guards. The forward merge checks `after < heap_end`, because the last block has no block
 after it. The backward merge checks `b > heap_base`, because the first block has no footer before
-it to read; read it anyway and you are reading whatever sits below the heap. And `psize` is masked,
-for the same reason `bsize` is: the footer carries the in-use bit too.
+it to read, and reading it anyway reads whatever sits below the heap. And `psize` is masked, for
+the same reason `bsize` is, because the footer carries the in-use bit too.
 
 ```quiz
 id: why-footer
@@ -100,25 +123,25 @@ question: Why does every block need a footer, when the header already holds its 
 options:
   - text: So a freed block can find the size of the block immediately before it, by reading the footer just below its own header.
     correct: true
-    why: Backward coalescing needs the previous block's size, and its footer sits at `b - 8`; without it there is no O(1) way back.
+    why: Backward coalescing needs the previous block's size, and its footer sits at `b - 8`. Without it there is no constant-time way back.
   - text: The footer is a backup in case the header is corrupted.
-    why: It is not redundancy for safety; it is what makes the previous block reachable for coalescing.
+    why: It is not redundancy for safety. It is what makes the previous block reachable for coalescing.
   - text: So the allocator can store the block's contents length separately from its capacity.
-    why: The footer mirrors the header's size and flag; it stores no separate length.
+    why: The footer mirrors the header's size and flag, and it stores no separate length.
   - text: Because `free` needs the size written twice to update it atomically.
-    why: There is nothing atomic here; the footer exists so the previous block's size can be read backward.
-explain: Merging with the next block is easy; merging with the previous one needs its size, and the only O(1) way to get it is a footer sitting just before the current block's header.
+    why: There is nothing atomic here. The footer exists so the previous block's size can be read backward.
+explain: Merging with the next block is easy. Merging with the previous one needs its size, and the only constant-time way to get it is a footer sitting just before the current block's header.
 ```
 
 ```quiz
 id: coalesce-trace
-question: "Three blocks sit in order A, B, C. A and C are free; B is in use. The program frees B. After coalescing, how many free blocks cover that span?"
+question: "Three blocks sit in order A, B, C. A and C are free, and B is in use. The program frees B. After coalescing, how many free blocks cover that span?"
 options:
   - text: One, because B merges with the free A before it and the free C after it into a single block.
     correct: true
-    why: Freeing B lets it join both free neighbours, collapsing A, B and C into one block.
+    why: Freed, B joins both free neighbours, collapsing A, B and C into one block.
   - text: Three, because B only becomes free and nothing merges.
-    why: Coalescing merges on both sides, so B joins A and C rather than staying separate.
+    why: Coalescing merges on both sides, so B joins A and C instead of staying separate.
   - text: Two, because B can only merge with one neighbour.
     why: The two-sided coalesce merges with both the previous and the next free block.
   - text: Two, because A and C were already one block.
@@ -133,14 +156,14 @@ id: implement-coalesce
 title: Merge free neighbours on both sides
 goal: |
   In `~/lab/project-allocator/alloc`, `bset` already writes a footer, and `my_free` calls
-  `coalesce`, but `coalesce` is a stub that merges nothing. Implement it: merge `b` with the block
-  right after it (at `b + bsize(b)`, while that is below `heap_end`) if that block is free, then
-  merge with the block right before it (found through the footer at `b - FTR`, while `b` is above
-  `heap_base`) if that one is free. Rewrite the merged block's header and footer with `bset`, and
+  `coalesce`, but `coalesce` is a stub that merges nothing. Implement it. Merge `b` with the block
+  right after it, at `b + bsize(b)`, while that is below `heap_end`, if that block is free. Then
+  merge with the block right before it, found through the footer at `b - FTR`, while `b` is above
+  `heap_base`, if that one is free. Rewrite the merged block's header and footer with `bset`, and
   return its new start.
 hints:
-  - "The next block is at `b + bsize(b)`; guard it with `after < heap_end`."
-  - "The previous block's size is `*(size_t *)(b - FTR)` with the low bits masked off; it starts `that` many bytes before `b`."
+  - "The next block is at `b + bsize(b)`, so guard it with `after < heap_end`."
+  - "The previous block's size is `*(size_t *)(b - FTR)` with the low bits masked off, and the block starts that many bytes before `b`."
   - "After each merge, `bset(b, size, 0)` rewrites both tags so the footer stays correct."
 folder: /home/learner/lab/project-allocator/alloc
 setup: |
@@ -333,12 +356,22 @@ unsigned char *prev = b - psize;
 ```
 
 When the previous block is in use its footer is `size | 1`, so `psize` is one too big, `prev`
-lands one byte early, and the first read through it is a misaligned `size_t` load. The sanitizer
-stops the test on the spot:
+lands one byte early, and the first read through it is a misaligned `size_t` load. Put those two
+lines at lines 64 and 65 of the finished `alloc.c` and build with the sanitizers `cy-test` uses:
 
 ```console
-alloc.c:26:54: runtime error: load of misaligned address 0x7ba6...2af for type 'size_t', which requires 8 byte alignment
+$ gcc -std=c23 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra alloc.c main.c -o prog
+$ ./prog
+alloc.c:26:54: runtime error: load of misaligned address 0xfbffa29fffff for type 'size_t', which requires 8 byte alignment
+0xfbffa29fffff: note: pointer points here
+<memory cannot be printed>
 ```
+
+The first `my_free(a)` looked back at `fill`, which is in use, so the footer read `fill`'s size
+plus the in-use bit. `prev` landed one byte before `fill`'s block, which is the start of the heap,
+so the address ends in `fff`, one byte below a page boundary, and the read in `inuse`, line 26 of
+this file, hit that odd address. That byte lies below the heap, outside
+anything mapped, which is why UBSan cannot show the memory around it.
 
 Mask it: `*(size_t *)(b - FTR) & ~(size_t)(ALIGN - 1)`. The rule from last lesson holds at both
 ends of the block now, and a boundary tag is only useful once you read it the same careful way you

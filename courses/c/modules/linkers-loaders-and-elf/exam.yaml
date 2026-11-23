@@ -12,37 +12,37 @@ questions:
   - id: e-section-vs-segment
     question: "What is the difference between an ELF section and a segment?"
     options:
-      - text: "A section is a unit the linker works in; a segment is a run of sections with one permission set that the loader maps."
+      - text: "A section is a unit the linker works in, and a segment is a run of sections with one permission set that the loader maps."
         correct: true
       - text: "A section is for the loader and a segment is for the linker."
       - text: "Sections hold code and segments hold data."
       - text: "They are the same table shown by two commands."
-    explain: "`readelf -S` shows sections (the linker's view); `readelf -l` shows segments (the loader's view). An object file has sections but no segments."
+    explain: "`readelf -S` shows sections, the linker's view, and `readelf -l` shows segments, the loader's view. An object file has sections but no segments."
 
   - id: e-bss-on-disk
     question: "A global `int table[1000];` shows in `readelf -S` as `.bss`, type `NOBITS`. How much space does it take in the file?"
     options:
-      - text: "None; the file records only the size, and the loader zeroes that memory at startup."
+      - text: "None. The file records only the size, and the loader zeroes that memory at startup."
         correct: true
       - text: "4000 bytes, the same as in memory."
       - text: "4000 bytes, but only in a static build."
       - text: "It depends on whether the program writes the array."
-    explain: "`.bss` holds zero-initialized data. `NOBITS` means no file bytes; only the size is stored. Initializing it to a nonzero value would move it to `.data` and cost file space."
+    explain: "`.bss` holds zero-initialized data. `NOBITS` means no file bytes, only the size is stored. Initializing it to a nonzero value would move it to `.data` and cost file space."
 
   - id: e-nm-u-t
     question: "`nm main.o` shows `U helper` and `T main`. What do `U` and `T` mean?"
     options:
-      - text: "`U` is undefined (used here, defined elsewhere); `T` is defined here in the text section."
+      - text: "`U` is undefined, used here and defined elsewhere, and `T` is defined here in the text section."
         correct: true
-      - text: "`U` is unsigned; `T` is a typedef."
-      - text: "`U` is a local symbol; `T` is a global one."
+      - text: "`U` is unsigned, and `T` is a typedef."
+      - text: "`U` is a local symbol, and `T` is a global one."
       - text: "`U` means unused and will be dropped."
-    explain: "`nm` reports linkage. An undefined `U` symbol is what the linker must resolve; a `T` symbol is a code definition it can resolve with."
+    explain: "`nm` reports linkage. An undefined `U` symbol is what the linker must resolve, and a `T` symbol is a code definition it can resolve with."
 
   - id: e-undefined-reference
     question: "A link fails with `undefined reference to 'encode'` at `.text+0x18`. What does that mean?"
     options:
-      - text: "The relocation for the `encode` call at that offset had no definition to patch in; the object or library defining `encode` was left off the link."
+      - text: "The relocation for the `encode` call at that offset had no definition to patch in, because the object or library defining `encode` was left off the link."
         correct: true
       - text: "`encode` is defined twice, so the linker cannot choose."
       - text: "`encode` is spelled wrong in its own definition."
@@ -52,9 +52,9 @@ questions:
   - id: e-archive-granularity
     question: "`libcodec.a` holds `encode.o` and `decode.o`. A program calls only `encode`. Is `decode` in the final executable?"
     options:
-      - text: "No; the linker pulls in only archive members that resolve a referenced symbol."
+      - text: "No. The linker pulls in only archive members that resolve a referenced symbol."
         correct: true
-      - text: "Yes; linking an archive copies all members in."
+      - text: "Yes, because linking an archive copies all members in."
       - text: "Yes, but only its symbol table."
       - text: "Only in an optimized build."
     explain: "The unit of static linking is the object file, pulled in whole and only on demand. An unreferenced member never enters the binary."
@@ -62,7 +62,7 @@ questions:
   - id: e-link-order
     question: "`gcc -lcodec app.c -o app` fails to resolve `encode`, but `gcc app.c -lcodec -o app` works. Why?"
     options:
-      - text: "The linker scans left to right and takes archive members only for symbols undefined so far; a library must come after the code that needs it."
+      - text: "The linker scans left to right and takes archive members only for symbols undefined so far, so a library must come after the code that needs it."
         correct: true
       - text: "`-L.` must follow `-lcodec`."
       - text: "The archive members are in the wrong order."
@@ -72,7 +72,7 @@ questions:
   - id: e-what-app-contains
     question: "You link `app` against `libgeom.so` dynamically. Where does the library's code live in `app`?"
     options:
-      - text: "Not in `app`; it records a `NEEDED libgeom.so` note, and the loader maps the library's code at startup."
+      - text: "Not in `app`. It records a `NEEDED libgeom.so` note, and the loader maps the library's code at startup."
         correct: true
       - text: "Copied into `app`'s `.text`."
       - text: "Embedded in `app`'s `.data`."
@@ -82,7 +82,7 @@ questions:
   - id: e-ldd-not-found
     question: "`ldd app` prints `libgeom.so => not found`. What happens on `./app`?"
     options:
-      - text: "It fails at startup with `error while loading shared libraries`; the `NEEDED` note has no file behind it."
+      - text: "It fails at startup with `error while loading shared libraries`, because the `NEEDED` note has no file behind it."
         correct: true
       - text: "It runs anyway, since `ldd` is only advisory."
       - text: "It runs but the library's functions return zero."
@@ -107,7 +107,7 @@ questions:
       - text: "Because `-fPIC` makes the library smaller."
       - text: "Because without it the library cannot export symbols."
       - text: "Because `-fPIC` is required to use `dlopen`."
-    explain: "Position-independent code addresses data and calls relative to the instruction pointer, so one shared copy works at any load address."
+    explain: "Position-independent code reaches its own data and code relative to the instruction pointer, and outside symbols through the GOT, so one shared copy works at any load address."
 
   - id: e-plt-target
     question: "In `objdump -d`, a function contains `call 401040 <puts@plt>`. What is at `401040`?"
@@ -117,7 +117,7 @@ questions:
       - text: "The `puts` function itself, copied into the executable."
       - text: "The GOT slot, as data."
       - text: "The dynamic loader's entry point."
-    explain: "A call to an imported function targets its PLT stub. The GOT slot holds the resolved address; the PLT is the code that jumps through it."
+    explain: "A call to an imported function targets its PLT stub. The GOT slot holds the resolved address, and the PLT is the code that jumps through it."
 
   - id: e-bind-now
     question: "Why do modern toolchains default to `BIND_NOW` (full RELRO) instead of lazy binding?"
@@ -127,7 +127,7 @@ questions:
       - text: "Lazy binding gives wrong results."
       - text: "`BIND_NOW` makes programs start faster."
       - text: "Lazy binding does not work with shared libraries."
-    explain: "`BIND_NOW` trades a slower startup for a GOT that is resolved and then frozen read-only; it also turns a missing symbol into a clean startup failure."
+    explain: "`BIND_NOW` trades a slower startup for a GOT that is resolved and then frozen read-only, and it also turns a missing symbol into a clean startup failure."
 
   - id: e-preload
     question: "`LD_PRELOAD=./fake.so ./app` makes `app` call `fake.so`'s version of a function with no recompile. Why does it win?"
@@ -137,12 +137,12 @@ questions:
       - text: "`fake.so` overwrites the other library's code in memory."
       - text: "`app` was relinked against `fake.so`."
       - text: "`fake.so` is larger, so it takes priority."
-    explain: "Interposition is about search order. `LD_PRELOAD` loads a library ahead of the rest; the reference must go through the PLT for it to be redirectable."
+    explain: "Interposition is about search order. `LD_PRELOAD` loads a library ahead of the rest, and the reference must go through the PLT for it to be redirectable."
 
   - id: e-visibility
     question: "A library built with `-fvisibility=hidden` has a global `helper` with no marker and a global `api` marked `visibility(\"default\")`. What does `nm -D` show?"
     options:
-      - text: "Only `api`; `helper` is not exported, though it still exists and is callable inside the library."
+      - text: "Only `api`. `helper` is not exported, though it still exists and is callable inside the library."
         correct: true
       - text: "Both, since `nm -D` lists every global."
       - text: "Neither, since hidden removes the symbols."
@@ -170,27 +170,27 @@ questions:
       - text: "M, then A, then Z"
       - text: "A, then Z, then M"
       - text: "Only M"
-    explain: "Constructors run before `main` (via `.init_array`); destructors run after it (via `.fini_array`). So A, then M, then Z."
+    explain: "Constructors run before `main`, through `.init_array`, and destructors run after it, through `.fini_array`. So A, then M, then Z."
 
   - id: e-dlsym-null
     question: "`dlsym(h, \"plugin_run\")` returns `NULL`. What does that mean and what should the host do?"
     options:
-      - text: "The object has no exported symbol by that name; check the pointer and read `dlerror()` instead of calling it."
+      - text: "The object has no exported symbol by that name. Check the pointer and read `dlerror()` instead of calling it."
         correct: true
-      - text: "The plugin crashed; restart it."
-      - text: "`NULL` is a valid function pointer; call it anyway."
-      - text: "The handle `h` was closed; reopen it."
-    explain: "`dlsym` reports a missing or non-exported symbol by returning `NULL`. Calling a `NULL` function pointer crashes; test every `dlsym` result."
+      - text: "The plugin crashed, so restart it."
+      - text: "`NULL` is a valid function pointer, so call it anyway."
+      - text: "The handle `h` was closed, so reopen it."
+    explain: "`dlsym` reports a missing or non-exported symbol by returning `NULL`. Calling a `NULL` function pointer crashes. Test every `dlsym` result."
 
   - id: e-obj-no-segments
     question: "`readelf -l main.o` prints `There are no program headers in this file`. Is something wrong?"
     options:
-      - text: "No; an object file is linked, never loaded, so it has sections but no segments."
+      - text: "No. An object file is linked, never loaded, so it has sections but no segments."
         correct: true
-      - text: "Yes; the object is corrupt."
-      - text: "Yes; it must be compiled with `-fPIC`."
-      - text: "Yes; segments appear only after stripping."
-    explain: "Segments (program headers) exist only in executables and shared libraries, the files the loader maps. Use `readelf -S` to see an object's sections."
+      - text: "Yes, the object is corrupt."
+      - text: "Yes, it must be compiled with `-fPIC`."
+      - text: "Yes, segments appear only after stripping."
+    explain: "Segments, the program headers, exist only in executables and shared libraries, the files the loader maps. Use `readelf -S` to see an object's sections."
 
   - id: e-cmd-sections
     kind: command
@@ -199,7 +199,7 @@ questions:
       - readelf -S prog
       - readelf --sections prog
     pattern: '^readelf (-S|--sections|--section-headers) prog$'
-    explain: "`readelf -S` (or `--sections`) lists the section header table: name, type, address, size and flags."
+    explain: "`readelf -S`, or `--sections`, lists the section header table, with each section's name, type, address, size and flags."
 
   - id: e-cmd-dynamic
     kind: command
@@ -208,7 +208,7 @@ questions:
       - readelf -d prog
       - readelf --dynamic prog
     pattern: '^readelf (-d|--dynamic) prog$'
-    explain: "`readelf -d` prints the `.dynamic` entries: the `NEEDED` sonames, the runpath, and the symbol and relocation table pointers the loader uses."
+    explain: "`readelf -d` prints the `.dynamic` entries, the `NEEDED` sonames, the runpath, and the symbol and relocation table pointers the loader uses."
 
   - id: e-cmd-ldd
     kind: command
@@ -224,7 +224,7 @@ questions:
     accept:
       - ar rcs libcodec.a encode.o decode.o
     pattern: '^ar rcs libcodec\.a encode\.o decode\.o$'
-    explain: "`ar rcs` replaces members, creates the archive quietly, and writes the `s`ymbol index the linker reads to find names inside it."
+    explain: "`ar rcs` replaces members, creates the archive quietly, and writes the symbol index, the `s`, that the linker reads to find names inside it."
 
   - id: e-cmd-pic
     kind: command

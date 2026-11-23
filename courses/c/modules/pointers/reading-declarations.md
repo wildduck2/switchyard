@@ -21,20 +21,21 @@ resources:
     note: Type a declaration and it tells you what it means, in English, both ways.
 ---
 
-C's declaration syntax is famously hard to read, and the reason is a design choice:
-"declaration mirrors use". You declare `int *p` because the *use* `*p` is an `int`; you
+C's declaration syntax is famously hard to read, and the reason is a design choice,
+"declaration mirrors use". You declare `int *p` because the use `*p` is an `int`, and you
 declare `int a[3]` because the use `a[0]` is an `int`. When declarations get bigger, the
-`*`, `[]` and `()` pile up around the name and the mirror gets confusing. There is a
-mechanical rule that always works, the **spiral** or right-left rule: start at the name,
-and read outward, taking what is on the right before what is on the left. Once you have
-it, a pointer to a function returning a pointer stops being a riddle. This lesson is that
-rule and the declarations worth recognizing on sight.
+`*`, `[]` and `()` pile up around the name and the mirror gets confusing. A mechanical
+rule always works, the *spiral* or right-left rule. Start at the name and read outward,
+taking what is on the right before what is on the left. Once you have it, a pointer to a
+function returning a pointer stops being a riddle. This lesson covers that rule and the
+declarations worth recognizing on sight.
 
 ## The rule: start at the name, go right, then left
 
-Find the identifier being declared. Then read in a spiral: look right for `[]` (array)
-or `()` (function), look left for `*` (pointer), and keep alternating outward, stopping
-at the base type. Parentheses group, overriding the default, exactly like in arithmetic.
+Find the identifier being declared, then read in a spiral. Look right for `[]`, an
+array, or `()`, a function, then look left for `*`, a pointer, and keep alternating
+outward until you reach the base type. Parentheses group and override that order, as in
+arithmetic:
 
 ```text
    int *p;              p -> left is *  -> "pointer to"      -> int
@@ -49,11 +50,12 @@ at the base type. Parentheses group, overriding the default, exactly like in ari
                         "ap is a pointer to array 3 of int"
 ```
 
-The parentheses are what route the spiral. In `int (*fp)(int)`, the `(*fp)` forces you to
-take the `*` (pointer) before the `()` (function), so it is a *pointer to a function*.
-Remove those parentheses, `int *fp(int)`, and the default right-before-left order takes
-the `()` first: a *function returning `int *`*. Same tokens, one pair of parentheses, two
-unrelated meanings. Here are the three recognized on sight, all compiling and running:
+The parentheses steer the spiral. In `int (*fp)(int)`, the `(*fp)` makes you take the
+`*`, a pointer, before the `()`, a function, so `fp` is a pointer to a function. Remove
+those parentheses, as in `int *fp(int)`, and the default order, right before left, takes
+the `()` first, so it is a function returning `int *`. The same tokens with one pair of
+parentheses more or less have two unrelated meanings. Here are the shapes worth
+recognizing on sight, in a program that compiles and runs:
 
 ```c
 #include <stdio.h>
@@ -85,15 +87,15 @@ fp(*p)    = 42
 (*ap)[2]  = 9
 ```
 
-Each use mirrors its declaration. `fp` was declared `int (*fp)(int)`, so the use `fp(*p)`
-is an `int`. `ap` was declared `int (*ap)[3]`, so `*ap` is the array and `(*ap)[2]` is an
-`int`. Reading the declaration told you exactly how to use the name, and writing the use
-you want tells you how to shape the declaration.
+Each use mirrors its declaration. `fp` was declared `int (*fp)(int)`, so the use
+`fp(*p)` is an `int`. `ap` was declared `int (*ap)[3]`, so `*ap` is the array and
+`(*ap)[2]` is an `int`. Reading the declaration tells you how to use the name, and
+writing the use you want tells you how to shape the declaration.
 
 ## Array of pointers versus pointer to an array
 
-The pair that trips everyone is `[]` against `*`, because `[]` binds tighter (it is on
-the right). Compare:
+The pair that trips most people is `[]` against `*`, because `[]` binds tighter, being
+on the right. Compare:
 
 ```text
    int *q[3];       q -> right [3] "array 3 of" -> left * "pointer to" -> int
@@ -103,10 +105,10 @@ the right). Compare:
                     "r is a pointer to an array of 3 int"
 ```
 
-`int *q[3]` is three pointers (an array whose elements are `int *`). `int (*r)[3]` is one
+`int *q[3]` is three pointers, an array whose elements are `int *`. `int (*r)[3]` is one
 pointer, aimed at an array of three `int`. The parentheses flip which binds first. When
-you are unsure, name the thing from the inside out and the right words fall out, or paste
-it into the `cdecl` tool listed below, which translates both directions.
+you are unsure, name the thing from the inside out, or paste it into the `cdecl` tool in
+this lesson's resources, which translates in both directions.
 
 ## Check yourself
 
@@ -123,28 +125,28 @@ options:
     why: There is no `[]`, so no array is involved.
   - text: "`g` is a pointer to a `double`."
     why: The `(double)` makes it a function type, not a plain data pointer.
-explain: 'Parentheses around `*g` bind the pointer to the function type: a pointer to `double(double)`.'
+explain: 'Parentheses around `*g` bind the pointer to the function type, so `g` is a pointer to `double(double)`.'
 ```
 
 ```quiz
 id: array-vs-pointer
 question: How do `int *a[4]` and `int (*b)[4]` differ?
 options:
-  - text: "`a` is an array of 4 pointers to int; `b` is a pointer to an array of 4 int."
+  - text: "`a` is an array of 4 pointers to int, and `b` is a pointer to an array of 4 int."
     correct: true
-    why: "`[]` binds before `*` in `a`; the parentheses make `*` bind first in `b`."
+    why: "`[]` binds before `*` in `a`, and the parentheses make `*` bind first in `b`."
   - text: They are two spellings of the same type.
     why: The parentheses change which of `*` and `[]` binds first, giving different types.
-  - text: "`a` is a pointer to an array; `b` is an array of pointers."
-    why: It is the other way around; the parenthesized one is the pointer to an array.
+  - text: "`a` is a pointer to an array, and `b` is an array of pointers."
+    why: It is the other way around, and the parenthesized one is the pointer to an array.
   - text: Both are arrays of pointers.
-    why: Only `a` is; `b` is a single pointer to an array.
-explain: "`int *a[4]` reads `[]` first (array of pointers); `int (*b)[4]` reads `*` first (pointer to array)."
+    why: Only `a` is. `b` is a single pointer to an array.
+explain: "`int *a[4]` reads `[]` first, giving an array of pointers, and `int (*b)[4]` reads `*` first, giving a pointer to an array."
 ```
 
 ```quiz
 id: missing-parens
-question: "You wrote `int *make(void)` meaning a pointer to a function. What did you actually declare?"
+question: "You wrote `int *make(void)` meaning a pointer to a function. What did you declare?"
 options:
   - text: A function named `make` taking no arguments and returning `int *`.
     correct: true
@@ -154,7 +156,7 @@ options:
   - text: A pointer to an `int`.
     why: The `(void)` makes it a function, not a plain pointer.
   - text: A syntax error.
-    why: It is valid; it just declares a function, not a function pointer.
+    why: It is valid, and it declares a function, not a function pointer.
 explain: "`int *make(void)` is a function returning `int *`. For a function pointer, parenthesize: `int (*make)(void)`."
 ```
 
@@ -174,7 +176,7 @@ goal: |
   ```
 hints:
   - "The declaration is `int (*fp)(int) = twice;`, with parentheses around `*fp`."
-  - "Call it as `fp(21)`; the result is `twice(21)`."
+  - "Call it as `fp(21)`, and the result is `twice(21)`."
 folder: /home/learner/lab/pointers/declare
 setup: |
   mkdir -p /home/learner/lab/pointers/declare
@@ -211,9 +213,9 @@ solution: |
 ```
 
 ````mistakes
-The classic declaration bug is leaving out the parentheses that make a function pointer,
-and then trying to initialize the result like a variable. `int *fp(int) = inc;` is read
-as a *function* `fp`, which cannot be given an initializer:
+The classic declaration bug is leaving out the parentheses that make a function
+pointer, and then trying to initialize the result like a variable. `int *fp(int) = inc;`
+declares a function `fp`, which cannot be given an initializer:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
@@ -233,9 +235,9 @@ main.c:4:10: error: illegal initializer (only variables can be initialized)
 1 error generated.
 ```
 
-Both compilers are telling you that you declared a function, not a pointer: the spiral
-read `()` before `*`, so `fp` is "function returning `int *`", and a function cannot have
-`= inc`. The fix is the parentheses the rule shows you need: `int (*fp)(int) = inc;`. When
-a declaration does not do what you meant, read it by the spiral and the stray or missing
-parenthesis is usually the whole story.
+Both compilers are telling you that you declared a function, not a pointer. The spiral
+reads `()` before `*`, so `fp` is a function returning `int *`, and a function cannot
+have `= inc`. The fix is the parentheses the rule shows you need, as in
+`int (*fp)(int) = inc;`. When a declaration does not do what you meant, read it by the
+spiral, and you will usually find a parenthesis missing or out of place.
 ````

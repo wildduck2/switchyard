@@ -15,25 +15,25 @@ questions:
       - text: 'One source file after the preprocessor has pasted in its includes and expanded its macros.'
         correct: true
       - text: 'Every `.c` file in the project, read together so names resolve.'
-        why: 'The compiler sees one unit at a time; the linker joins them afterward.'
+        why: 'The compiler sees one unit at a time, and the linker joins them afterward.'
       - text: 'A header, compiled on its own and then imported by the sources.'
-        why: 'A header is not compiled alone; it is pasted into a `.c`, which is the unit.'
+        why: 'A header is not compiled alone. It is pasted into a `.c`, which is the unit.'
       - text: 'The final executable, which the compiler reads back in.'
         why: 'That is the linker''s output, not the compiler''s input.'
-    explain: 'A translation unit is one `.c` file after preprocessing; that is the whole input to one compile.'
+    explain: 'A translation unit is one `.c` file after preprocessing, and that is the whole input to one compile.'
 
   - id: e-nm-u-t
     question: '`nm main.o` shows `U compute` and `T main`. What does `U compute` mean?'
     options:
-      - text: 'This unit uses `compute` but does not define it; the linker must resolve it to a definition elsewhere.'
+      - text: 'This unit uses `compute` but does not define it, so the linker must resolve it to a definition elsewhere.'
         correct: true
       - text: '`compute` is unused and was dropped.'
-        why: '`U` means undefined (borrowed), not unused.'
+        why: '`U` means undefined, a borrowed name, not unused.'
       - text: '`compute` failed to compile in this unit.'
-        why: 'The unit compiled; `compute` is simply defined in another unit or library.'
+        why: 'The unit compiled, and `compute` is defined in another unit or library.'
       - text: '`compute` is a universal symbol that needs no linking.'
-        why: '`U` is undefined; linking is exactly what supplies its address.'
-    explain: 'A `U` is a name a unit borrows. The linker pairs it with the `T` (or `D`) that defines it.'
+        why: '`U` is undefined, and linking is what supplies its address.'
+    explain: 'A `U` is a name a unit borrows. The linker pairs it with the `T` or `D` that defines it.'
 
   - id: e-decl-vs-def
     question: 'At file scope, which line is a definition, not merely a declaration?'
@@ -41,35 +41,35 @@ questions:
       - text: '`int frame_count = 0;`'
         correct: true
       - text: '`extern int frame_count;`'
-        why: '`extern` with no initialiser is a pure declaration of storage defined elsewhere.'
+        why: '`extern` with no initializer only declares storage defined elsewhere.'
       - text: '`int parse(const char *s);`'
-        why: 'A prototype declares a function; with no body it is not a definition.'
+        why: 'A prototype declares a function, and with no body it is not a definition.'
       - text: '`void reset(void);`'
-        why: 'Another prototype: a promise, not a definition.'
-    explain: 'A definition brings the thing into being. `int frame_count = 0;` reserves storage; the others only name something.'
+        why: 'Another prototype, a promise and not a definition.'
+    explain: 'A definition brings the thing into being. `int frame_count = 0;` reserves storage, and the others only name something.'
 
   - id: e-multiple-def
     question: 'Two `.c` files each contain `int max_retries(void) { ... }` and are linked together. What happens?'
     options:
-      - text: 'A linker error: `multiple definition of ''max_retries''`, because the program has two definitions of one external name.'
+      - text: 'A linker error, `multiple definition of ''max_retries''`, because the program has two definitions of one external name.'
         correct: true
       - text: 'A compile error in the second file.'
-        why: 'Each file compiles cleanly; the rule is about the whole program, so the linker reports it.'
+        why: 'Each file compiles cleanly. The rule is about the whole program, so the linker reports it.'
       - text: 'It links, and the first definition wins.'
-        why: 'Two external definitions of one name are a hard error, not a silent pick.'
+        why: 'Two external definitions of one name are a hard error, and the linker does not pick one.'
       - text: 'It links, and the functions are merged.'
-        why: 'The linker does not merge bodies; it rejects the duplicate definition.'
+        why: 'The linker does not merge bodies. It rejects the duplicate definition.'
     explain: 'The one-definition rule allows one external definition per name. Two gives `multiple definition`.'
 
   - id: e-tentative-header
-    question: 'A header has `int shared;` (no `extern`) and is included by two `.c` files that are linked. What happens?'
+    question: 'A header has `int shared;`, with no `extern`, and is included by two `.c` files that are linked. What happens?'
     options:
-      - text: 'A `multiple definition` link error: each unit tentatively defines `shared`.'
+      - text: 'A `multiple definition` link error, because each unit tentatively defines `shared`.'
         correct: true
       - text: 'It shares one variable, because they include the same header.'
-        why: 'Including the text twice makes two definitions, not one object; use `extern` in the header.'
+        why: 'Including the text twice makes two definitions, not one object. Use `extern` in the header.'
       - text: 'A compile error on each include line.'
-        why: 'Each unit compiles; the collision is at link time.'
+        why: 'Each unit compiles, and the collision comes at link time.'
       - text: 'Only a warning, keeping the first.'
         why: 'Under the default `-fno-common` it is a hard error.'
     explain: 'A bare `int shared;` at file scope is a tentative definition copied into every unit. Declare it `extern` and define it once.'
@@ -77,27 +77,27 @@ questions:
   - id: e-undefined-ref
     question: 'You declare `int commit(void);`, call it, and forget to compile the file that defines it. What error do you get?'
     options:
-      - text: 'A linker error: `undefined reference to ''commit''`, because no object defines it.'
+      - text: 'A linker error, `undefined reference to ''commit''`, because no object defines it.'
         correct: true
       - text: 'A compile error on the calling line.'
-        why: 'The prototype satisfied the compiler; the failure is at the linker, which names the symbol.'
+        why: 'The prototype satisfied the compiler, and the failure comes at the linker, which names the symbol.'
       - text: 'It builds and `commit` returns 0.'
-        why: 'C supplies no empty body; a missing definition is a link error.'
+        why: 'C supplies no empty body, so a missing definition is a link error.'
       - text: 'A warning that the program is incomplete.'
         why: 'It is a hard `undefined reference` error.'
-    explain: 'Too few definitions gives `undefined reference`; too many gives `multiple definition`; exactly one links.'
+    explain: 'Too few definitions gives `undefined reference`, too many gives `multiple definition`, and exactly one links.'
 
   - id: e-two-statics
     question: 'Two `.c` files each define `static int helper(int);` with different bodies and are linked. What happens?'
     options:
-      - text: 'Both link cleanly: `static` gives each `helper` internal linkage, private to its own unit.'
+      - text: 'Both link cleanly, because `static` gives each `helper` internal linkage, private to its own unit.'
         correct: true
       - text: 'A `multiple definition` error on `helper`.'
-        why: 'That is the external case; `static` keeps each out of the shared namespace.'
+        why: 'That is the external case, and `static` keeps each out of the shared namespace.'
       - text: 'Only the first `helper` survives and both call it.'
-        why: 'Each unit calls its own; internal linkage keeps them separate.'
+        why: 'Each unit calls its own, and internal linkage keeps them separate.'
       - text: 'A compile error, since a name may be defined once.'
-        why: 'The one-definition rule is about external names; internal ones are per unit.'
+        why: 'The one-definition rule is about external names, and internal ones belong to one unit each.'
     explain: '`static` at file scope means internal linkage, so same-named static functions in different units never collide.'
 
   - id: e-static-local
@@ -106,11 +106,11 @@ questions:
       - text: '3, because the static local is created once and keeps its value between calls.'
         correct: true
       - text: '1, because `n` is reset to 0 on each call.'
-        why: 'That is a plain local; `static` makes the initialisation happen once.'
+        why: 'That is a plain local. `static` makes the initialization happen once.'
       - text: 'An indeterminate value.'
-        why: 'A static local is zero-initialised once before the program runs.'
+        why: 'A static local is initialized once before the program runs.'
       - text: '3, but only because `n` is shared externally.'
-        why: 'A static local is private to the function; this is storage duration, not linkage.'
+        why: 'A static local is private to the function. This is storage duration, not linkage.'
     explain: 'A static local persists across calls while staying visible only inside its function, so it counts 1, 2, 3.'
 
   - id: e-header-contents
@@ -119,63 +119,63 @@ questions:
       - text: 'The prototype `size_t split(const char *s, struct field *out, size_t max);`'
         correct: true
       - text: 'The body of a private helper like `is_sep`.'
-        why: 'A helper and its body stay in the `.c`, kept off the shared namespace with `static`.'
+        why: 'A helper and its body stay in the `.c`, kept out of the shared namespace with `static`.'
       - text: '`int g_count = 0;`'
         why: 'A variable definition in a header is copied into every unit and breaks the one-definition rule.'
       - text: 'The body of `split`.'
         why: 'A function body in a header becomes a definition in every including unit and collides at link time.'
-    explain: 'Headers carry declarations callers need: prototypes, the types used in them, and interface constants.'
+    explain: 'Headers carry the declarations callers need, meaning prototypes, the types used in them and interface constants.'
 
   - id: e-guard-scope
     question: 'A header defines a function body but has a correct `#ifndef` include guard. Two different `.c` files include it and are linked. What happens?'
     options:
-      - text: 'A `multiple definition` error: the guard does not stop two separate units from each getting a copy.'
+      - text: 'A `multiple definition` error, because the guard does not stop two separate units from each getting a copy.'
         correct: true
       - text: 'It links fine, because the guard ensures one copy in the program.'
         why: 'The guard acts per unit, not per program.'
       - text: 'A compile error on the second include in each file.'
-        why: 'Each file includes it once; the collision is at the linker.'
+        why: 'Each file includes it once, and the collision comes at the linker.'
       - text: 'Only a warning, since the bodies are identical.'
         why: 'Two external definitions are a hard error regardless.'
-    explain: 'Include guards prevent double inclusion within one unit; they cannot stop two units each defining a header''s function body.'
+    explain: 'Include guards prevent double inclusion within one unit, but they cannot stop two units each defining a header''s function body.'
 
   - id: e-opaque-pointer
     question: 'Why can a caller hold a `ring *` when `struct ring` is incomplete in the header?'
     options:
-      - text: 'A pointer has the same known size whatever it points at, so the compiler needs no layout to represent `ring *`.'
+      - text: 'Every pointer to a struct has the same size and representation, whatever the struct holds, so the compiler needs no layout to handle `ring *`.'
         correct: true
       - text: 'The header secretly includes the full struct.'
-        why: 'The struct body is only in the `.c`; the pointer works precisely because it needs no layout.'
+        why: 'The struct body is only in the `.c`, and the pointer works because it needs no layout.'
       - text: 'The compiler infers the layout from the function signatures.'
-        why: 'It never infers a layout; it simply does not need one for a pointer.'
+        why: 'It never infers a layout. It does not need one for a pointer.'
       - text: '`typedef` completes the type.'
-        why: 'The typedef only names the incomplete type; it adds no members.'
-    explain: 'A pointer is a fixed-size handle. Only code with the full definition can look inside the object.'
+        why: 'The typedef only names the incomplete type and adds no members.'
+    explain: 'A struct pointer is a handle of fixed size. Only code with the full definition can look inside the object.'
 
   - id: e-opaque-value
     question: 'Outside the implementation file, a caller writes `ring r;` for an opaque type `ring`. What does the compiler say?'
     options:
-      - text: 'An error: `struct ring` is incomplete here, so its size is unknown and a value cannot be declared.'
+      - text: 'An error, because `struct ring` is incomplete here, so its size is unknown and a value cannot be declared.'
         correct: true
       - text: 'It compiles, placing a zero-filled `ring` on the stack.'
         why: 'The compiler cannot lay out an object whose size it does not know.'
       - text: 'It compiles but crashes at run time.'
-        why: 'This is a compile error about an incomplete type; it never runs.'
+        why: 'This is a compile error about an incomplete type, and it never runs.'
       - text: 'A linker error.'
         why: 'The failure is at compile time, when the size is needed.'
     explain: 'An incomplete type has no known size, so you cannot declare one by value. Opaque objects live behind a pointer from a constructor.'
 
   - id: e-inline-o0-o2
-    question: 'A header has `inline int sq(int x){return x*x;}` and no other definition. `gcc main.c` fails to link but `gcc -O2 main.c` succeeds. Why?'
+    question: 'A header has `inline int sq(int x) { return x * x; }` and no other definition. `gcc main.c` fails to link but `gcc -O2 main.c` succeeds. Why?'
     options:
-      - text: 'At `-O2` the compiler inlines the call and needs no external `sq`; at `-O0` it emits a call to an external `sq` that nobody defined.'
+      - text: 'At `-O2` the compiler inlines the call and needs no external `sq`, but at `-O0` it emits a call to an external `sq` that nobody defined.'
         correct: true
       - text: '`-O2` turns off the one-definition rule.'
         why: 'Optimisation changes whether the call is inlined, not the linkage rules.'
       - text: '`-O0` is not valid C23.'
         why: '`-O0` is a normal optimisation level.'
       - text: 'The function is too small to compile unoptimised.'
-        why: 'Size is irrelevant; the missing external definition is the issue.'
+        why: 'Size is irrelevant, and the missing external definition is the issue.'
     explain: 'A plain inline definition is usable only when inlined. Without inlining it needs an external definition, which `-O0` exposes as missing.'
 
   - id: e-static-inline
@@ -194,10 +194,10 @@ questions:
   - id: e-static-vs-shared
     question: 'You link `app` against `libstats.a`, then delete `libstats.a` and run `app`. What happens?'
     options:
-      - text: 'It runs normally: the archive''s code was copied into `app` at link time.'
+      - text: 'It runs normally, because the archive''s code was copied into `app` at link time.'
         correct: true
       - text: 'It fails with `cannot open shared object file`.'
-        why: 'That is the shared-library failure; a static archive leaves no run-time dependency.'
+        why: 'That is the shared-library failure, and a static archive leaves no run-time dependency.'
       - text: 'It fails to start, because `app` loads the archive at run time.'
         why: 'Static archives are used only at link time.'
       - text: 'It runs but returns garbage.'
@@ -207,15 +207,15 @@ questions:
   - id: e-so-not-found
     question: 'A program links against `libstats.so`, but running it prints `cannot open shared object file: libstats.so`. Cleanest fix?'
     options:
-      - text: 'The loader has no path to the `.so`; relink with `-Wl,-rpath,''$ORIGIN''` so the binary finds a sibling library.'
+      - text: 'The loader has no path to the `.so`, so relink with `-Wl,-rpath,''$ORIGIN''` and the binary finds the library next to it.'
         correct: true
       - text: 'Rebuild the library as a static archive.'
         why: 'The error is about finding the `.so` at run time, not how it was built.'
       - text: 'Use `-llibstats` instead of `-lstats`.'
-        why: '`-lstats` already names `libstats.so`; the prefix and extension are implied.'
+        why: '`-lstats` already names `libstats.so`, because the prefix and extension are implied.'
       - text: 'Run the program as root.'
         why: 'Loading a `.so` needs the loader to find it, not privileges.'
-    explain: '`-L` is a link-time path and does not help the loader. An rpath bakes the run-time search path into the binary.'
+    explain: '`-L` is a link-time path and does not help the loader. An rpath builds the run-time search path into the binary.'
 
   - id: e-fpic
     question: 'Why must the object files that go into a shared library be compiled with `-fPIC`?'
@@ -227,7 +227,7 @@ questions:
       - text: '`-fPIC` encrypts the library so programs can share it safely.'
         why: 'It has nothing to do with encryption.'
       - text: '`-fPIC` is required for all object files, static or shared.'
-        why: 'Static-archive objects need not be position-independent; shared ones do.'
+        why: 'Objects for a static archive need not be position-independent, but shared ones do.'
     explain: 'Shared code can land at different addresses per process, so it is compiled position-independent with `-fPIC`.'
 
   - id: e-l-naming
@@ -238,9 +238,9 @@ questions:
       - text: '`stats.o` in the current directory.'
         why: '`-l` names a library, applying the `lib` prefix and a library extension, not a bare object.'
       - text: '`stats.so`, with no `lib` prefix.'
-        why: '`-lstats` expands to `libstats.*`; the `lib` prefix is implied.'
+        why: '`-lstats` expands to `libstats.*`, because the `lib` prefix is implied.'
       - text: '`lstats.a`.'
-        why: 'The `l` is the flag; the library name is `stats`, so the file is `libstats.*`.'
+        why: 'The `l` is part of the flag, and the library name is `stats`, so the file is `libstats.*`.'
     explain: '`-lNAME` searches for `libNAME.so` then `libNAME.a` on the `-L` paths, preferring the shared library.'
 
   - id: e-cmd-compile-object
@@ -249,7 +249,7 @@ questions:
     accept:
       - gcc -std=c23 -c scan.c -o scan.o
     pattern: '^(gcc|cc|clang) -std=c23 -c (scan\.c -o scan\.o|-o scan\.o scan\.c)$'
-    explain: '`-c` stops after the assembler, producing an object file; `-o scan.o` names it.'
+    explain: '`-c` stops after the assembler, producing an object file, and `-o scan.o` names it.'
 
   - id: e-cmd-nm
     kind: command
@@ -257,7 +257,7 @@ questions:
     accept:
       - nm scan.o
     pattern: '^nm scan\.o$'
-    explain: '`nm` prints an object''s symbols: `T`/`D` for what it defines, `U` for what it borrows.'
+    explain: '`nm` prints an object''s symbols, with `T` or `D` for what it defines and `U` for what it borrows.'
 
   - id: e-cmd-ar
     kind: command
@@ -313,11 +313,13 @@ practical:
 
         `stack.h` declares the opaque type `stack` and these functions to define:
 
-        - `stack *stack_new(int capacity)`: allocate the struct and a `capacity`-long `int` array.
-        - `int stack_push(stack *s, int value)`: push; return 1 on success, 0 if already full.
-        - `int stack_pop(stack *s)`: remove and return the top value.
-        - `int stack_depth(const stack *s)`: how many values are stored.
-        - `void stack_free(stack *s)`: free the array and the struct.
+        - `stack *stack_new(int capacity)` allocates the struct and an `int` array of
+          `capacity` elements.
+        - `int stack_push(stack *s, int value)` pushes, returning 1 on success and 0 if the
+          stack is already full.
+        - `int stack_pop(stack *s)` removes and returns the top value.
+        - `int stack_depth(const stack *s)` says how many values are stored.
+        - `void stack_free(stack *s)` frees the array and the struct.
 
         Pushing 5, 6, 7 onto a capacity-4 stack, `main.c` prints exactly:
 
@@ -481,8 +483,8 @@ practical:
         ```
       hints:
         - 'The library the linker finds with `-lstats` must be named `libstats.a`.'
-        - '`ar rcs` writes the symbol index (`s`) the linker needs to find names in the archive.'
-        - '`-L.` adds the current directory to the linker search path; `-lstats` asks for `libstats.a`.'
+        - '`ar rcs` writes the symbol index, the `s`, that the linker needs to find names in the archive.'
+        - '`-L.` adds the current directory to the linker search path, and `-lstats` asks for `libstats.a`.'
       folder: /home/learner/lab/program-structure-and-linkage/exam/archive
       setup: |
         mkdir -p /home/learner/lab/program-structure-and-linkage/exam/archive

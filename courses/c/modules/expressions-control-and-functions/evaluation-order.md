@@ -4,7 +4,7 @@ title: Evaluation order and sequencing
 summary: Precedence says how an expression groups, not when its parts run. Two writes to the same object with no sequencing between them is undefined behavior, and the order function arguments run in is not even fixed.
 minutes: 15
 objectives:
-  - Separate operator grouping (precedence) from the order side effects actually happen
+  - Separate operator grouping (precedence) from the order in which side effects happen
   - Spot an unsequenced read and write of one object that makes an expression undefined
   - Know that argument and operand evaluation order is unspecified, and not rely on it
 sources:
@@ -21,28 +21,27 @@ resources:
     note: How C defines expressions, value computation and side effects, and where sequencing fits.
 ---
 
-The last lesson was about how an expression *groups*. This one is about *when* its
-parts run, which is a different question with a surprising answer. Precedence tells
-you that `a + b * c` multiplies before it adds. It does **not** tell you whether `a`
-or `b` is computed first, and for most operators C deliberately leaves that order
-unspecified so the compiler can pick the fastest one. Usually that freedom is
-invisible. It stops being invisible the moment two parts of one expression touch the
-same object, and then the rules decide whether your program even has a defined
-meaning.
+The last lesson was about how an expression groups. This one is about when its parts
+run, which is a different question with a surprising answer. Precedence tells you that
+`a + b * c` multiplies before it adds. It does not tell you whether `a` or `b` is
+computed first, and for most operators C leaves that order unspecified on purpose, so
+that the compiler can pick the fastest one. Usually you cannot see that freedom. You
+can see it once two parts of one expression touch the same object, and then the rules
+decide whether your program has a defined meaning at all.
 
 ## Sequencing, not ordering
 
-C defines evaluation with **sequence points** and the "sequenced-before" relation: a
-rule for which side effects (writes to memory, `printf` output) are guaranteed to
-finish before which others. A few operators impose an order on their operands:
-`&&`, `||`, the comma operator, and `?:` all finish their left side before their
-right. Almost everything else, including `+`, `*`, and the arguments of a function
-call, does not. Two computations with no sequencing between them are **unsequenced**,
+C defines evaluation with *sequence points* and the "sequenced before" relation,
+which together say which side effects, such as writes to memory or `printf` output,
+are guaranteed to finish before which others. A few operators impose an order on their
+operands. `&&`, `||`, the comma operator and `?:` all finish their left side before
+their right. Almost everything else does not, including `+`, `*` and the arguments of
+a function call. Two computations with no sequencing between them are *unsequenced*,
 and the compiler may run them in either order or interleave them.
 
-The dangerous rule follows from that. If an object is written and then also read or
-written again, with no sequence point between the two, the behavior is **undefined**.
-Not "the order is unpredictable", undefined: the standard places no requirement on
+The dangerous rule follows from that. If an object is written and also read or written
+again, with no sequence point between the two, the behavior is *undefined*. That does
+not mean the order is unpredictable. It means the standard places no requirement on
 what the program does at all.
 
 ```c
@@ -62,8 +61,8 @@ compilers warn, in their own words:
 ```console
 $ gcc -std=c23 -Wall -Wextra seq.c -o seq
 seq.c: In function 'main':
-seq.c:4:20: warning: operation on 'i' may be undefined [-Wsequence-point]
-    4 |     int x = i++ + i++;      // two writes to i, unsequenced: undefined
+seq.c:5:20: warning: operation on 'i' may be undefined [-Wsequence-point]
+    5 |     int x = i++ + i++;      // two writes to i, unsequenced: undefined
       |                   ~^~
 $ ./seq
 x=3 i=3
@@ -71,28 +70,30 @@ x=3 i=3
 
 ```console
 $ clang -std=c23 -Wall -Wextra seq.c -o seq
-seq.c:4:14: warning: multiple unsequenced modifications to 'i' [-Wunsequenced]
-    4 |     int x = i++ + i++;      // two writes to i, unsequenced: undefined
+seq.c:5:14: warning: multiple unsequenced modifications to 'i' [-Wunsequenced]
+    5 |     int x = i++ + i++;      // two writes to i, unsequenced: undefined
       |              ^     ~~
+1 warning generated.
 ```
 
-GCC calls it `-Wsequence-point`, Clang `-Wunsequenced`; both point at the same `i`.
-The `x=3` this build printed is not *the* answer, it is *an* answer. A different
-compiler, or the same one at a different optimization level, may print something
-else or nothing meaningful, and none of them is wrong, because the program never had
-a defined result. The fix is never to parenthesize, parentheses change grouping, not
-sequencing. The fix is to write the two steps as two statements, or to not modify `i`
-twice: `int x = 2 * i + 1; i += 2;`.
+GCC calls it `-Wsequence-point` and Clang calls it `-Wunsequenced`, and both point at
+the same `i`. The `x=3` this build printed is one possible answer, not the answer. A
+different compiler, or the same one at a different optimization level, may print
+something else or nothing meaningful, and none of them is wrong, because the program
+never had a defined result. Parentheses do not fix it, because they change grouping,
+not sequencing. The fix is to write the two steps as two statements, or to modify `i`
+only once, as in `int x = 2 * i + 1; i += 2;`.
 
 ```warning Parentheses do not add sequencing
-`(i++) + (i++)` is exactly as undefined as `i++ + i++`. Parentheses only group. The
-only things that sequence are statement boundaries (`;`), the four short-circuiting
-and comma operators, and a function call's body relative to its caller.
+`(i++) + (i++)` is exactly as undefined as `i++ + i++`. Parentheses only group. What
+sequences is the end of a full expression, such as a statement's `;`, the four
+operators `&&`, `||`, `?:` and the comma, and a function call, whose arguments are
+evaluated before its body runs.
 ```
 
 ## Argument order is unspecified
 
-A function call evaluates its arguments before the call, but *in no particular order*.
+A function call evaluates its arguments before the call, but in no particular order.
 When the arguments have side effects, the order shows. Here `next` hands out the next
 integer each time it is called, and the three calls are arguments to one `printf`:
 
@@ -107,7 +108,8 @@ int main(void) {
 }
 ```
 
-The same source, compiled by the two compilers, prints different lines:
+On x86-64, where this output was captured, the two compilers print different
+lines:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra arg.c -o arg && ./arg
@@ -116,11 +118,12 @@ $ clang -std=c23 -Wall -Wextra arg.c -o arg && ./arg
 1 2 3
 ```
 
-GCC evaluated the arguments right to left, Clang left to right. Neither is a bug:
-the standard leaves argument order **unspecified**, so each compiler picks one.
-Unlike the `i++ + i++` case this is not undefined (each `next()` call is sequenced
-within itself), but it is *unspecified*, and code that depends on which number lands
-where is not portable. When call order matters, call in separate statements and keep
+GCC evaluated the arguments right to left, and Clang left to right. On an Arm
+machine GCC goes left to right too, so both lines print `1 2 3` there. None of this
+is a bug. The standard leaves argument order *unspecified*, so each compiler picks one
+for each machine. Unlike `i++ + i++`, this is not undefined, because each `next()`
+call is sequenced within itself. But code that depends on which number lands where is
+not portable. When call order matters, make the calls in separate statements and keep
 the results in variables.
 
 ```quiz
@@ -129,14 +132,14 @@ question: "Which of these is undefined behavior?"
 options:
   - text: "`int x = i++ + i++;`"
     correct: true
-    why: "`i` is modified twice with no sequence point between the modifications: undefined."
+    why: "`i` is modified twice with no sequence point between the two, which is undefined."
   - text: "`int x = i++ + 1;`"
-    why: "`i` is modified once and read once as part of that same `i++`; there is no second unsequenced access."
+    why: "`i` is modified once and read once as part of that same `i++`, so there is no second unsequenced access."
   - text: "`f(i++, j++);`"
     why: "Two different objects are modified. The call order is unspecified, but each is modified only once, so it is defined."
   - text: "`int x = (i++, i++);`"
-    why: "The comma operator sequences its left side before its right, so the two `++` are sequenced: defined (though odd)."
-explain: "Undefined behavior needs two unsequenced accesses to the *same* object where at least one is a write. Only `i++ + i++` has that; `+` does not sequence its operands."
+    why: "The comma operator sequences its left side before its right, so the two `++` are sequenced. It is defined, though odd."
+explain: "Undefined behavior needs two unsequenced accesses to the same object, at least one of them a write. Only `i++ + i++` has that, because `+` does not sequence its operands."
 ```
 
 ```quiz
@@ -147,20 +150,20 @@ options:
     correct: true
     why: Argument order is unspecified, so either order is a legal result and compilers differ.
   - text: "Always `1 2`"
-    why: Left-to-right is not guaranteed; GCC here evaluates arguments right to left.
+    why: Left to right is not guaranteed. GCC on x86-64 evaluates these arguments right to left.
   - text: "Always `2 1`"
-    why: Right-to-left is not guaranteed either; Clang evaluates these left to right.
+    why: Right to left is not guaranteed either. Clang evaluates these left to right.
   - text: "It is undefined behavior"
-    why: Each `next()` is sequenced within itself, so this is unspecified (a legal order is chosen), not undefined.
-explain: "Argument evaluation order is unspecified. Each call is internally sequenced, so the behavior is defined, but which argument runs first is the compiler's choice: `1 2` or `2 1`."
+    why: Each `next()` is sequenced within itself, so this is unspecified, meaning some legal order is chosen, not undefined.
+explain: "Argument evaluation order is unspecified. Each call is sequenced within itself, so the behavior is defined, but which argument runs first is the compiler's choice, giving `1 2` or `2 1`."
 ```
 
 ## Make an undefined expression defined
 
-Counting a value twice should be plain arithmetic, `x + x`, not two increments racing
-in one expression. The starter below writes the doubling as `x++ + x++`, which looks
-like it adds `x` to itself but is undefined: the build warns, and the value it
-computes is not `2 * x`.
+Counting a value twice should be plain arithmetic, `x + x`, not two increments in one
+expression. The starter below writes the doubling as `x++ + x++`, which looks as if it
+adds `x` to itself but is undefined. The build warns, and the value it computes is not
+`2 * x`.
 
 ```task
 id: fix-unsequenced
@@ -169,9 +172,9 @@ goal: |
   In `~/lab/expressions-control-and-functions/twice`, `twice(x)` is meant to return
   `x + x`, the value counted twice. The starter writes it as `x++ + x++`, which is
   undefined, warns, and does not even give `2 * x`. Rewrite `twice` in `twice.c` so
-  the build is clean under `-Wall -Wextra` and the result is `x + x`.
+  that the build is clean under `-Wall -Wextra` and the result is `x + x`.
 hints:
-  - "Parentheses will not help; the problem is two writes to `x`, not grouping."
+  - "Parentheses will not help, because the problem is two writes to `x`, not grouping."
   - "`twice(x)` is `x + x` (or `2 * x`). Say that directly, with no `++`."
 folder: /home/learner/lab/expressions-control-and-functions/twice
 setup: |
@@ -220,8 +223,8 @@ solution: |
 ```
 
 ````mistakes
-The bug hides inside array-style or counter-advancing code even without arrays. A
-"read this slot and advance" written as one expression is the same trap:
+The same bug hides in code that reads a position and advances it. A "read this slot
+and advance" written as one expression is the same trap:
 
 ```console
 $ cat adv.c
@@ -239,7 +242,8 @@ adv.c:4:19: warning: operation on 'pos' may be undefined [-Wsequence-point]
       |                ~~~^~
 ```
 
-`pos++ + pos` writes `pos` (the `++`) and reads `pos` again on the right, with no
-sequencing between them: undefined, even though only one `++` appears. Advance on its
-own line: `int pair = pos + pos; pos++;` if that is what you meant.
+`pos++ + pos` writes `pos` with the `++` and reads `pos` again on the right, with no
+sequencing between them. That is undefined, even though only one `++` appears.
+Advance on a line of its own, as in `int pair = pos + pos; pos++;`, if that is what you
+meant.
 ````

@@ -17,7 +17,7 @@ questions:
       - "So the block never has to move in memory."
       - "Because `realloc` only accepts power-of-two sizes."
       - "Because a vector can hold at most twice its starting capacity."
-    explain: "Doubling re-copies each element only a few times across the whole sequence; growing by a constant re-copies order-n times, for order-n-squared total work."
+    explain: "With doubling the copies over the whole sequence add up to less than 2n, while growing by a constant re-copies order-n elements each time, for order-n-squared total work."
 
   - id: e-vec-at-bound
     question: "`vec_at` must refuse an out-of-range index. Which bound makes an element address safe to return?"
@@ -37,7 +37,7 @@ questions:
       - "C requires every allocation to be one byte larger than requested."
       - "The `+ 1` rounds the capacity up to an even number."
       - "It leaves room for a length prefix before the string."
-    explain: "A C string includes its terminator. Reserving only for the content lets the final `'\\0'` write one byte past the block."
+    explain: "A C string includes its terminator. Reserving only for the content means an append that fills the buffer exactly writes the final `'\\0'` one byte past the block."
 
   - id: e-empty-stops
     question: "In the hash map's `map_get`, why does reaching an empty slot mean the key is absent?"
@@ -62,12 +62,12 @@ questions:
   - id: e-tombstone
     question: "Why does deletion mark a slot with a tombstone instead of setting its key back to `nullptr`?"
     options:
-      - text: "An empty slot would stop lookups early, hiding keys that probed past the deleted one; a tombstone keeps the chain walkable."
+      - text: "An empty slot would stop lookups early, hiding keys that probed past the deleted one, and a tombstone keeps the chain walkable."
         correct: true
       - "Writing `nullptr` would crash because the slot is still referenced."
       - "Tombstones use less memory than empty slots."
       - "The hash cannot produce a deleted slot's index."
-    explain: "Lookups halt at an empty slot. Emptying a slot in the middle of a probe chain truncates it; a tombstone says deleted but keep walking."
+    explain: "Lookups halt at an empty slot. Emptying a slot in the middle of a probe chain cuts it short, and a tombstone says deleted but keep walking."
 
   - id: e-load-tombs
     question: "Why does the map's growth test count `len + tombs` rather than just `len`?"
@@ -85,9 +85,9 @@ questions:
       - text: "It frees the old array of buckets, but not the keys, which were moved pointer-and-all into the new table."
         correct: true
       - "It frees the keys and the old array together."
-      - "It frees nothing; the old array leaks by design."
+      - "It frees nothing, so the old array leaks by design."
       - "It frees the keys but keeps the old array for reuse."
-    explain: "Rehashing moves each bucket (key pointer included) into the new table, so the one `strdup` per key is still the only copy. Only the old bucket array is freed."
+    explain: "Rehashing moves each bucket, key pointer included, into the new table, so the one `strdup` per key is still the only copy. Only the old bucket array is freed."
 
   - id: e-arena-align
     question: "Why does `arena_alloc` compute padding from `(uintptr_t)(b->data + b->used)` rather than from `b->used` alone?"
@@ -117,7 +117,7 @@ questions:
       - "It makes `data` a separate heap allocation managed automatically."
       - "It fixes `data` at a compile-time size."
       - "It stores the block's length in `data[0]`."
-    explain: "A flexible array member has no size of its own; the storage comes from the surrounding allocation, so one `malloc` covers the header and the block's bytes."
+    explain: "A flexible array member has no size of its own. The storage comes from the surrounding allocation, so one `malloc` covers the header and the block's bytes."
 
   - id: e-intrusive
     question: "What does an intrusive list allocate when you push an element onto it?"
@@ -127,7 +127,7 @@ questions:
       - "One node per element, freed automatically on pop."
       - "A copy of the element, like the vector copies into its block."
       - "A new sentinel each time the list grows."
-    explain: "An intrusive list threads a link that is already a member of the element. It owns no memory; a push splices links and a pop frees nothing."
+    explain: "An intrusive list threads a link that is already a member of the element. It owns no memory. A push splices links, and a pop frees nothing."
 
   - id: e-container-of
     question: "`container_of(n, job, link)` where `offsetof(job, link)` is 16. How does it find the `job`?"
@@ -142,7 +142,7 @@ questions:
   - id: e-static-shared
     question: "What is the difference between linking a program against `libcontainers.a` and against `libcontainers.so`?"
     options:
-      - text: "The archive's code is copied into the executable at link time; the shared object stays separate and is found by the loader at run time."
+      - text: "The archive's code is copied into the executable at link time, and the shared object stays separate and is found by the loader at run time."
         correct: true
       - "The archive runs faster because it is more optimized."
       - "The shared object ships source code and the archive ships machine code."
@@ -152,27 +152,27 @@ questions:
   - id: e-fpic
     question: "Why are `libcontainers.so`'s objects compiled with `-fPIC`, while the archive's are not?"
     options:
-      - text: "A shared object can be mapped at any address, so its code must be position-independent; archive objects land in a fixed-address executable."
+      - text: "A shared object is mapped at an address chosen at load time, next to other modules, so its code must be fully position-independent, while archive objects end up inside one executable, where the default `-fPIE` is enough."
         correct: true
       - "`-fPIC` makes the code smaller, which matters only for shared libraries."
       - "Without `-fPIC` the archive would fail to build."
       - "`-fPIC` is what enables the `-shared` flag."
-    explain: "A shared library has no fixed load address, so its machine code must work wherever the loader places it. A statically linked archive does not need that."
+    explain: "A shared library has no fixed load address and lives among other modules, so its code must work wherever the loader places it. Archive objects stay inside the one program they are linked into, which Ubuntu's GCC already builds with `-fPIE`."
 
   - id: e-loader-error
     question: "A program links fine against `libcontainers.so`, but running it prints `error while loading shared libraries: libcontainers.so: cannot open shared object file`. What failed?"
     options:
-      - text: "The loader could not find the `.so` at run time; it is located by the loader's search path, not the program's directory."
+      - text: "The loader could not find the `.so` at run time, because it is located by the loader's search path, not the program's directory."
         correct: true
       - "The link step failed and produced no executable."
       - "The library has an undefined symbol."
       - "The `.so` was built without `-fPIC`."
-    explain: "This is the run-time loader, not the build. A shared library must be on the loader's search path (an rpath or `LD_LIBRARY_PATH`); a static archive avoids the problem by copying the code in."
+    explain: "This is the run-time loader, not the build. A shared library must be on the loader's search path, through an rpath or `LD_LIBRARY_PATH`, and a static archive avoids the problem by copying the code in."
 
   - id: e-conflicting-types
     question: "The header declares `const char *containers_version(void);` but `containers.c` defines `int containers_version(void)`. What happens?"
     options:
-      - text: "A compile error: conflicting types for the same name; the definition must match the header."
+      - text: "A compile error: conflicting types for the same name, and the definition must match the header."
         correct: true
       - "It builds, and the return value is converted automatically."
       - "A linker error about a duplicate symbol."
@@ -213,7 +213,7 @@ questions:
       - "gcc -shared -o libcontainers.so *.pic.o"
       - "cc -shared -o libcontainers.so *.pic.o"
     pattern: '^(gcc|cc|clang) -shared -o libcontainers\.so \*\.pic\.o$'
-    explain: "`-shared` produces a shared object from position-independent objects; the loader maps it into a program at run time."
+    explain: "`-shared` produces a shared object from position-independent objects, and the loader maps it into a program at run time."
 
   - id: e-link-static
     kind: command
@@ -239,7 +239,7 @@ questions:
     accept:
       - "file libcontainers.so"
     pattern: '^file libcontainers\.so$'
-    explain: "`file` reads the header and names it: an ELF shared object, confirming `-shared` produced a shared library rather than an executable."
+    explain: "`file` reads the header and names it as an ELF shared object, confirming `-shared` produced a shared library rather than an executable."
 
   - id: e-valgrind-demo
     kind: command
@@ -252,19 +252,19 @@ questions:
 practical:
   intro: |
     Each task adds one feature to the finished library in `~/lab/project-containers/exam/containers`.
-    The header already declares the new function; implement it in the right source file so the
-    hidden test passes.
+    The header already declares the new function. Implement it in the right source file so that
+    the hidden test passes.
   tasks:
     - id: p-vec-extend
       title: Push many elements at once
       goal: |
         The header declares `bool vec_extend(vec *v, const void *elems, size_t n)`, and `vec.c`
-        has it as a stub returning `false`. Implement it: push the `n` elements starting at
+        has it as a stub returning `false`. Implement it to push the `n` elements starting at
         `elems` onto the vector, in order, and return whether they all went in. Each element is
         `v->elem_size` bytes.
       hints:
-        - "Treat `elems` as `const unsigned char *`; element `i` starts at `elems + i * v->elem_size`."
-        - "Reuse `vec_push` in a loop; return `false` the moment one push fails."
+        - "Treat `elems` as `const unsigned char *`, so element `i` starts at `elems + i * v->elem_size`."
+        - "Reuse `vec_push` in a loop, and return `false` the moment one push fails."
         - "The elements must end up in the same order they appear in `elems`."
       folder: /home/learner/lab/project-containers/exam/containers
       setup: |
@@ -350,8 +350,8 @@ practical:
       title: Increment a counter in the map
       goal: |
         The header declares `bool map_inc(map *m, const char *key, long by)`, and `map.c` has it
-        as a stub. Implement it: add `by` to the value stored under `key`, treating an absent key
-        as 0 (so the first `map_inc` inserts it). Return whether the store succeeded.
+        as a stub. Implement it to add `by` to the value stored under `key`, treating an absent key
+        as 0, so the first `map_inc` inserts it. Return whether the store succeeded.
       hints:
         - "Read the current value with `map_get` into a `long` that starts at 0."
         - "A missing key leaves your `long` at 0, which is exactly the right starting count."
@@ -398,7 +398,7 @@ practical:
         #define TOMB (&map_tomb_marker)
 
         static size_t fnv1a(const char *s) {
-            size_t h = 1469598103934665603u;
+            size_t h = 14695981039346656037u;
             for (; *s; s++) {
                 h ^= (unsigned char)*s;
                 h *= 1099511628211u;
@@ -516,7 +516,7 @@ practical:
       title: Count the nodes on a list
       goal: |
         The header declares `size_t list_len(const list *l)`, and `list.c` has it as a stub
-        returning 0. Implement it: walk from the sentinel's `next` back to the sentinel, counting
+        returning 0. Implement it to walk from the sentinel's `next` back to the sentinel, counting
         the nodes in between. An empty list has length 0.
       hints:
         - "Start at `l->sentinel.next` and stop when you reach `&l->sentinel` again."

@@ -21,32 +21,33 @@ resources:
     note: A gentle walk through the first program and the compile command.
 ---
 
-You already write code in some language. In most of them a single tool runs your
-program: `python app.py`, `node app.js`. C is different. C source is **compiled**:
-a program called the compiler turns your text into a file of machine instructions
-the processor runs directly, with nothing in between at run time. That is why C is
-fast, and why a mistake can crash the machine instead of raising an exception. This
-first module is about the tool that does the translation, and how to read what it
-tells you.
+You already write code in some language. In many of them one tool runs your program
+from its source, as in `python app.py` or `node app.js`. C works differently. A
+program called the *compiler* first translates your source into a file of machine
+instructions, and the processor then runs that file directly, with nothing in between.
+That is a large part of why C programs are fast. It is also why a mistake can crash
+the program outright, where another language would raise an exception. This first
+module is about the compiler: how to run it, and how to read what it tells you.
 
 ## Two compilers, one language
 
-The course uses two C compilers: **GCC** (the GNU Compiler Collection) and **Clang**
-(the compiler from the LLVM project). Both implement the same language, the 2024 C
-standard, called **C23**. We use both because they do not say the same things: when
-your code is wrong, their error messages differ, and reading both makes you better
-at reading either. The sandbox has both installed.
+The course uses two C compilers, GCC (the GNU Compiler Collection) and Clang (the
+compiler from the LLVM project). Both implement the same language, the 2024 C standard,
+known as C23. When your code is wrong, the two describe the problem in different words,
+and reading both makes you better at reading either. The sandbox has both installed.
 
 ```console
-$ gcc --version
+$ gcc --version | head -n 1
 gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
-$ clang --version
+$ clang --version | head -n 1
 Ubuntu clang version 21.1.8 (6ubuntu1)
 ```
 
-Those exact version numbers are what this course captured its output against. Your
-sandbox has the same ones, so everything printed in these lessons is what you will
-see.
+`--version` prints a few more lines, the copyright notice and where the compiler is
+installed, and `head -n 1` keeps only the first, which names the version. The course
+captured its output with these exact versions, and your sandbox has the same ones, so
+the compilers' messages match the lessons. A few details depend on your machine's
+processor instead, and the lessons point them out where they appear.
 
 ## Your first program
 
@@ -61,7 +62,7 @@ int main(void) {
 }
 ```
 
-Three things are worth naming now, and each gets a whole lesson later:
+Three parts of it matter now, and each gets a lesson of its own later.
 
 - `#include <stdio.h>` pulls in the declarations for the standard input/output
   library, which is where `printf` comes from.
@@ -79,11 +80,13 @@ $ ./hello
 hello from C
 ```
 
-`gcc hello.c -o hello` read your source and wrote a program called `hello`. The
-`./` in `./hello` means "the file named hello in this directory"; without it the
-shell would look only in the system's program directories.
+`gcc hello.c -o hello` read your source and wrote a program called `hello`. The `./`
+in `./hello` means "the file named hello in this directory". Without it, the shell
+would look for the program only in the directories on its path, where installed
+programs live.
 
-If you leave off `-o`, GCC names the output `a.out`, a tradition older than you are:
+If you leave off `-o`, GCC names the output `a.out`, a default that goes back to the
+first Unix systems:
 
 ```console
 $ gcc hello.c
@@ -101,25 +104,38 @@ hello from C
 
 ## What the compiler produced
 
-The output is not text and not bytecode. It is a native executable. The `file`
-command names what a file is:
+The output is a native executable, not text or bytecode. The `file` command reports
+what kind of file something is:
 
 ```console
 $ gcc hello.c -o hello
 $ file hello
-hello: ELF 64-bit LSB pie executable, x86-64
+hello: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=3ce7e6d4b5b6f45fe7b309a5501b6aee2403110d, for GNU/Linux 3.2.0, not stripped
 ```
 
-**ELF** is the file format Linux uses for programs and libraries; **x86-64** is the
-processor's instruction set. There is no interpreter and no virtual machine in that
-line: the file holds instructions your CPU runs. The next lesson takes the program
-apart stage by stage to show how the text became this.
+Read the line from the left. ELF is the file format Linux uses for programs and
+libraries, and 64-bit LSB means 64-bit values stored with the least significant byte
+first. A pie executable is a program that can be loaded at any address. x86-64 is the
+processor's instruction set, and the course's output was captured on an x86-64
+machine. On an Arm machine, such as a Mac with Apple silicon, the sandbox runs Arm
+Linux and this part says `ARM aarch64` instead.
+
+The rest of the line says how the program starts. Dynamically linked means it uses the
+C library from the system at run time, and the interpreter is the program that loads
+that library before `main` runs. The BuildID is a fingerprint that changes with every
+build. `for GNU/Linux 3.2.0` is the oldest kernel the C library supports, and not
+stripped means the file still holds the names of its functions. Nothing in the line
+mentions a virtual machine, because the file holds instructions your CPU runs itself.
+The next lesson takes the build apart stage by stage to show how the text became this
+file.
 
 ## The standard the compiler speaks
 
-C has had several revisions over fifty years. This course is written for the newest,
-C23. A program can ask which standard is in effect through the macro
-`__STDC_VERSION__`, and the two compilers do not answer the same way by default:
+C has been revised several times in its fifty years, and this course is written for
+the newest revision, C23. A program can ask which standard is in effect through the
+macro `__STDC_VERSION__`, and by default the two compilers give different answers.
+`-E` stops the compiler after the preprocessor, which the next lesson covers, and `-dM`
+makes it print every macro it has defined instead of the program:
 
 ```console
 $ gcc -dM -E hello.c | grep __STDC_VERSION__
@@ -128,11 +144,12 @@ $ clang -dM -E hello.c | grep __STDC_VERSION__
 #define __STDC_VERSION__ 201710L
 ```
 
-`202311L` is C23's number (the year and month it was finalized); `201710L` is C17's.
-GCC 15 already defaults to C23, but Clang 21 still defaults to C17, so a C23-only
-feature such as `nullptr` is rejected by a bare `clang` until you ask for the newer
-standard. That is why later lessons and the grading commands write `-std=c23` out
-explicitly: it pins both compilers to the same language instead of trusting a default.
+`202311L` is C23's value, built from a year and a month, and `201710L` is C17's. GCC
+15 already defaults to C23, while Clang 21 still defaults to C17. So a bare `clang`
+rejects a C23 feature such as `nullptr`, with `use of undeclared identifier
+'nullptr'`, until you ask for the newer standard. That is why later lessons and the
+grading commands write `-std=c23` on every build. It puts both compilers on the same
+language, whatever their defaults.
 
 ```quiz
 id: what-compiler-produces
@@ -140,14 +157,14 @@ question: After `gcc hello.c -o hello` succeeds, what is the file `hello`?
 options:
   - text: A native executable of machine instructions the CPU runs directly.
     correct: true
-    why: The compiler translated the source to machine code in an ELF executable; file confirms it.
+    why: The compiler translated the source to machine code in an ELF executable, and file confirms it.
   - text: A text file of C source the computer reads each time it runs.
     why: The source was the input. The output is compiled machine code, not text.
   - text: Bytecode for a virtual machine, like Java's class files.
-    why: C compiles to native machine code; there is no virtual machine between the program and the CPU.
+    why: C compiles to native machine code, with no virtual machine between the program and the CPU.
   - text: A shell script that runs the program.
     why: It is an ELF executable, as the file command shows, not a script.
-explain: C is compiled to native code. `gcc hello.c -o hello` wrote an ELF x86-64 executable that the processor runs with nothing in between.
+explain: C is compiled to native code. `gcc hello.c -o hello` wrote an ELF executable that the processor runs with nothing in between.
 ```
 
 ```quiz
@@ -156,11 +173,11 @@ question: Why does this course use both GCC and Clang?
 options:
   - text: They implement the same language but word their diagnostics differently, so reading both sharpens your eye.
     correct: true
-    why: Both are C23 compilers; their error messages differ, and that difference is worth learning from.
+    why: Both are C23 compilers. Their error messages differ, and the difference is worth learning from.
   - text: GCC compiles the language and Clang only checks style.
     why: Both are full compilers for the same language.
   - text: A program must be compiled by both to run.
-    why: Either one alone produces a working program; the course uses both to compare their output.
+    why: Either one alone produces a working program. The course uses both to compare their output.
   - text: Clang runs on Linux and GCC does not.
     why: Both run on Linux and are installed in the sandbox.
 explain: GCC and Clang are two complete C23 compilers. Their diagnostics are worded differently, and seeing both makes you better at reading either.
@@ -168,9 +185,9 @@ explain: GCC and Clang are two complete C23 compilers. Their diagnostics are wor
 
 ## Build and run it yourself
 
-The sandbox has `gcc`, `clang`, and the course's grading helpers. One of them,
-`cy-run`, builds the C files in a folder and prints only what the program writes, so
-you can check a program's output without seeing the compiler's messages.
+The sandbox has `gcc`, `clang` and the course's grading helpers. One of them,
+`cy-run`, builds the C files in a folder and prints only what the program writes, so a
+check can compare a program's output without the compiler's messages in the way.
 
 ```task
 id: first-program
@@ -185,8 +202,8 @@ goal: |
   Then build and run it with `gcc main.c -o hello` and `./hello`. The check uses
   `cy-run`, which compiles `main.c` and runs it.
 hints:
-  - "`printf` from `<stdio.h>` prints text; end the line with `\\n`."
-  - "`main` returns `int`; `return 0;` means success."
+  - "`printf` from `<stdio.h>` prints text. End the line with `\\n`."
+  - "`main` returns `int`, and `return 0;` means success."
 folder: /home/learner/lab/getting-started/hello
 setup: |
   mkdir -p /home/learner/lab/getting-started/hello
@@ -210,9 +227,8 @@ solution: |
 ```
 
 ````mistakes
-Two mistakes are so common they are worth meeting now.
-
-Forgetting the `./` and running `hello`:
+Two mistakes are common enough to meet now. The first is forgetting the `./` and
+running `hello`:
 
 ```console
 $ hello
@@ -222,8 +238,9 @@ zsh: command not found: hello
 The shell looks for programs on its path, not in the current directory, so you name
 the directory with `./`.
 
-Leaving off a semicolon. C needs one after most statements, and the compiler points
-at where it noticed the lack, which is the *next* line, not the one you forgot it on:
+The second is leaving off a semicolon. C needs one after most statements. GCC reports
+the place where the semicolon belongs, names the token it found there instead,
+`return`, and prints the missing `;` under the gap:
 
 ```console
 $ gcc bad.c
@@ -231,10 +248,13 @@ bad.c: In function 'main':
 bad.c:2:31: error: expected ';' before 'return'
     2 | int main(void){ printf("hi\n") return 0; }
       |                               ^~~~~~~
+      |                               ;
 ```
 
-Clang words the same mistake differently, and even shows you where the semicolon
-belongs:
+In the sandbox's terminal GCC prints names in curly quotes, as in `‘main’`, because the
+terminal uses a UTF-8 locale. The lessons show them in plain quotes, and the meaning
+is the same. Clang describes the same mistake in other words, and also prints the
+missing `;`:
 
 ```console
 $ clang bad.c
@@ -245,6 +265,5 @@ bad.c:2:31: error: expected ';' after expression
 1 error generated.
 ```
 
-Reading that second kind of message, closely, is the skill the rest of this module
-builds.
+Reading messages like these closely is the skill the rest of this module builds.
 ````

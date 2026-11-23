@@ -285,6 +285,22 @@ it("gives the linux base the Docker add-on: the pinned engine and extension, hel
   expect(json("usr/local/share/sandbox/vscode/docker.json")).toEqual({ "docker.lsp.telemetry": "off" })
 })
 
+it("gives the C add-on clangd's VS Code extension, pinned and removed with it, and settings that parse a lone .c file as the course's C23", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const c = l.addons.find((a) => a.addon.name === "c")
+  if (!c) throw new Error("the c add-on is missing")
+  expect(c.addon.install).toContain("/vscode-clangd/0.6.0/file/llvm-vs-code-extensions.vscode-clangd-0.6.0.vsix")
+  expect(c.addon.install).toContain("32030694fa6c0ef438f4e4219f84677cd32f603c7faa4c71a283efc1f5b51751")
+  expect(c.addon.remove).toContain("vsix remove llvm-vs-code-extensions.vscode-clangd")
+  const f = c.files.find((x) => x.name === "usr/local/share/sandbox/vscode/c.json")
+  if (!f) throw new Error("the c add-on has no editor settings")
+  expect(f.mode.toString(8)).toBe("644")
+  expect(JSON.parse(new TextDecoder().decode(f.content))).toEqual({
+    "clangd.fallbackFlags": ["-std=c23", "-Wall", "-Wextra"],
+    "[c]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+  })
+})
+
 it("ships every add-on's programs executable", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   const programs = l.addons.flatMap((la) =>

@@ -36,7 +36,7 @@ questions:
       - 'A pointer to the stream''s buffer.'
       - '0, because stdout is the first stream.'
       - 'A fresh descriptor each time it is called.'
-    explain: 'fileno reaches through a stream and returns the integer descriptor underneath; for stdout that is always 1.'
+    explain: 'fileno reaches through a stream and returns the integer descriptor underneath, and for stdout that is 1.'
 
   - id: e-raw-vs-stdio
     question: 'A program runs `printf("A\n"); write(STDOUT_FILENO, "B\n", 2); printf("C\n");` as `./p | cat`. In what order do the lines appear?'
@@ -46,7 +46,7 @@ questions:
       - '`A`, `B`, `C`'
       - '`C`, `B`, `A`'
       - '`A`, `C`, `B`'
-    explain: 'Through a pipe stdout is fully buffered, so the printf lines wait until exit; the raw write goes straight to descriptor 1 at once, giving B, A, C.'
+    explain: 'Through a pipe stdout is fully buffered, so the printf lines wait until exit, while the raw write goes straight to descriptor 1 at once, giving B, A, C.'
 
   - id: e-open-fresh
     question: 'Which flags open a file for writing, creating it if needed and clearing any existing contents?'
@@ -56,7 +56,7 @@ questions:
       - '`O_RDONLY | O_CREAT`'
       - '`O_WRONLY | O_APPEND`'
       - '`O_RDWR | O_EXCL`'
-    explain: 'This is the raw equivalent of fopen(path, "w"): write-only, create if missing, truncate to length 0.'
+    explain: 'This is the raw equivalent of fopen(path, "w"), which opens write-only, creates the file if missing and truncates it to length 0.'
 
   - id: e-oexcl
     question: 'What does `O_CREAT | O_EXCL` do when the file already exists?'
@@ -71,7 +71,7 @@ questions:
   - id: e-read-return
     question: '`read(fd, buf, 4096)` is called with 100 bytes left to read. What can it legally return?'
     options:
-      - text: 'Any value from 1 to 100; you must use the count it returns, not assume 4096 or 100.'
+      - text: 'Any value from 1 to 100, and you must use the count it returns, not assume 4096 or 100.'
         correct: true
       - 'Always 100.'
       - 'Always 4096, zero-filling the rest.'
@@ -86,7 +86,7 @@ questions:
       - '4, 4, 4, 0'
       - '10, 0'
       - '4, 4, 2'
-    explain: 'Two full reads move 8 bytes, the third returns the remaining 2 (a short count), and the fourth returns 0 for end of file.'
+    explain: 'Two full reads move 8 bytes, the third returns the remaining 2, a short count, and the fourth returns 0 for end of file.'
 
   - id: e-lseek-end
     question: 'What does `lseek(fd, 0, SEEK_END)` return?'
@@ -99,19 +99,19 @@ questions:
     explain: 'Seeking 0 bytes from the end leaves the offset at the file''s length, and lseek returns that offset, which is the size.'
 
   - id: e-dup2
-    question: 'A child does `dup2(fd, STDOUT_FILENO)` (where `fd` is an open file) and then `execvp("echo", argv)`. Where does echo''s output go?'
+    question: 'A child does `dup2(fd, STDOUT_FILENO)`, where `fd` is an open file, and then `execvp("echo", argv)`. Where does echo''s output go?'
     options:
       - text: 'Into the file `fd` refers to, because descriptor 1 was redirected before exec.'
         correct: true
       - 'To the terminal, because echo always writes there.'
-      - 'Nowhere; exec discards the redirection.'
+      - 'Nowhere, because exec discards the redirection.'
       - 'Into `fd` but not descriptor 1, so echo prints nothing.'
     explain: 'dup2 points descriptor 1 at the file, and exec preserves open descriptors, so the exec''d program''s standard output lands in the file.'
 
   - id: e-pipe-eof
     question: 'A parent forks a child that writes to a pipe, but the parent forgets to close its own copy of the write end. After the child writes and exits, the parent reads to end of input. What happens?'
     options:
-      - text: 'The read blocks forever, because a write end (the parent''s copy) is still open.'
+      - text: 'The read blocks forever, because a write end, the parent''s copy, is still open.'
         correct: true
       - 'The read returns 0 as soon as the child exits.'
       - 'The read returns -1 with an error.'
@@ -121,12 +121,12 @@ questions:
   - id: e-sigpipe
     question: 'A program writes to a pipe whose only read end has been closed. With default signal handling, what happens?'
     options:
-      - text: 'The process is terminated by `SIGPIPE` (exit status 141).'
+      - text: 'The process is terminated by `SIGPIPE`, with exit status 141.'
         correct: true
       - 'The `write` returns 0 and the program continues.'
       - 'The data is buffered until a reader appears.'
       - 'The `write` succeeds and the bytes are discarded quietly.'
-    explain: 'Writing to a pipe with no reader raises SIGPIPE, whose default action kills the process; the exit status is 128 + 13 = 141.'
+    explain: 'Writing to a pipe with no reader raises SIGPIPE, whose default action kills the process, and the exit status is 128 + 13 = 141.'
 
   - id: e-fifo
     question: 'What does `mkfifo("chan", 0644)` create?'
@@ -146,7 +146,7 @@ questions:
       - 'The combined size of all files in the directory.'
       - 'The number of entries in the directory.'
       - 'Always 4096 for every directory everywhere.'
-    explain: 'A directory is a file whose data is its list of names; its st_size measures that file and says nothing about the entries'' sizes.'
+    explain: 'A directory is a file whose data is its list of names, and its st_size measures that file and says nothing about the entries'' sizes.'
 
   - id: e-readdir-order
     question: 'What order does `readdir` return a directory''s entries in, and what does it include?'
@@ -163,7 +163,7 @@ questions:
     options:
       - text: 'Its first byte becomes 0xFF, because a write to a shared mapping writes the file.'
         correct: true
-      - 'Nothing; mappings never change the file.'
+      - 'Nothing, because mappings never change the file.'
       - 'The file grows by one byte.'
       - 'It changes only after an explicit `write` call.'
     explain: 'With MAP_SHARED and PROT_WRITE the assignment is the write. MAP_PRIVATE would instead keep the change private to the process.'
@@ -171,7 +171,7 @@ questions:
   - id: e-mmap-failed
     question: 'How do you check whether `mmap` failed?'
     options:
-      - text: 'Compare the return against `MAP_FAILED`; it is `(void *)-1`, not null.'
+      - text: 'Compare the return against `MAP_FAILED`, which is `(void *)-1`, not null.'
         correct: true
       - 'Check `if (!p)`, since it returns null on failure.'
       - 'Check `errno` without looking at the return.'
@@ -181,19 +181,19 @@ questions:
   - id: e-advisory-lock
     question: 'Process A holds an `fcntl` write lock on a file. Process B never calls `fcntl` and just `write`s to the file. What stops B?'
     options:
-      - text: 'Nothing; fcntl locks are advisory and hold back only processes that also lock.'
+      - text: 'Nothing, because fcntl locks are advisory and hold back only processes that also lock.'
         correct: true
       - 'The kernel blocks B''s write until A releases the lock.'
       - 'B''s write fails with `EAGAIN`.'
       - 'B''s open of the file fails.'
-    explain: 'fcntl locks are advisory: they coordinate only among processes that all use fcntl. A process that writes without locking is not stopped.'
+    explain: 'fcntl locks are advisory. They coordinate only among processes that all use fcntl. A process that writes without locking is not stopped.'
 
   - id: e-inotify-timing
     question: 'A program wants an `IN_CREATE` event for a file a child will make, but it forks the child first and adds the watch afterward. What is the risk?'
     options:
       - text: 'The child may create the file before the watch exists, so the event is missed.'
         correct: true
-      - 'None; inotify replays changes from before the watch.'
+      - 'None, because inotify replays changes from before the watch.'
       - 'The event is reported twice.'
       - '`inotify_add_watch` fails because a child exists.'
     explain: 'inotify reports only events after the watch is added. Set up the watch first, then cause the change, or the event is lost.'
@@ -212,11 +212,11 @@ questions:
     accept:
       - gcc -std=c23 -g -fsanitize=address,undefined main.c -o prog
     pattern: '^gcc -std=c23 -g -fsanitize=address,undefined (main\.c -o prog|-o prog main\.c)$'
-    explain: '`-fsanitize=address,undefined` instruments the program to catch over-reads and undefined behaviour at run time; `-g` gives line numbers.'
+    explain: '`-fsanitize=address,undefined` instruments the program to catch over-reads and undefined behaviour at run time, and `-g` gives line numbers.'
 
   - id: e-cmd-mkfifo
     kind: command
-    question: Create a named pipe (FIFO) called chan in the current directory.
+    question: Create a named pipe, a FIFO, called chan in the current directory.
     accept:
       - mkfifo chan
     pattern: '^mkfifo chan$'
@@ -232,7 +232,7 @@ questions:
 
   - id: e-cmd-stat
     kind: command
-    question: Show the metadata (type, size, permissions) of the file data.txt with the stat command.
+    question: Show the metadata of the file data.txt, its type, size and permissions, with the stat command.
     accept:
       - stat data.txt
     pattern: '^stat data\.txt$'
@@ -255,15 +255,15 @@ practical:
       title: Copy a file, handling short counts
       goal: |
         In `~/lab/files-and-descriptors/exam/copy`, implement `long copy_file(const char
-        *src, const char *dst)` in `copy.c` (declared in `copy.h`). It opens `src` for
-        reading and `dst` for writing (create, truncate, mode 0644), copies every byte with
+        *src, const char *dst)` in `copy.c`, declared in `copy.h`. It opens `src` for
+        reading and `dst` for writing, created or truncated with mode 0644, copies every byte with
         the raw `read` and `write` calls, handling a short read by looping to end of file
         and a short write by looping until each block is fully written, and returns the
         number of bytes copied. If `src` cannot be opened it returns -1.
       hints:
-        - '`open(src, O_RDONLY)`; return -1 if it is negative.'
-        - 'Read a block, then write it with an inner loop that advances by each `write`''s return until the block is out; add the block size to a running total.'
-        - 'Close both descriptors and return the total (or -1 if a `read` failed).'
+        - 'Call `open(src, O_RDONLY)`, and return -1 if it is negative.'
+        - 'Read a block, then write it with an inner loop that advances by each `write`''s return until the block is out, and add the block size to a running total.'
+        - 'Close both descriptors and return the total, or -1 if a `read` failed.'
       folder: /home/learner/lab/files-and-descriptors/exam/copy
       setup: |
         mkdir -p /home/learner/lab/files-and-descriptors/exam/copy
@@ -349,12 +349,12 @@ practical:
       title: List a directory, sorted
       goal: |
         In `~/lab/files-and-descriptors/exam/listdir`, write `main.c` that lists the
-        entries of the directory named by its first argument, one per line, in sorted (byte)
+        entries of the directory named by its first argument, one per line, in sorted byte
         order, skipping `.` and `..`. The setup makes a subdirectory `entries` holding
         `Makefile`, `alpha.h`, `main.c` and `zeta.c`, so `cy-run ... entries` must print
         them in that sorted order.
       hints:
-        - '`opendir(argv[1])`, then `readdir` in a loop; skip names equal to `.` or `..`.'
+        - 'Call `opendir(argv[1])`, then `readdir` in a loop, and skip names equal to `.` or `..`.'
         - 'Copy each `d_name` with `strdup`, since the dirent is reused on the next readdir.'
         - '`qsort` the array with a comparator that calls `strcmp`, then print each name.'
       folder: /home/learner/lab/files-and-descriptors/exam/listdir
@@ -414,12 +414,12 @@ practical:
       title: Count lines with mmap
       goal: |
         In `~/lab/files-and-descriptors/exam/mmap`, write `main.c` that maps the file named
-        by its first argument with `mmap` and prints the number of newline (`\n`) bytes in
+        by its first argument with `mmap` and prints the number of newline bytes, `\n`, in
         it, on its own line. Size the mapping with `fstat`, scan it as a byte array, and
-        `munmap` it. For the fixture `input.txt` (holding `alpha\nbeta\ngamma\n`) it prints
-        `3`; an empty file prints `0` and must not call `mmap` on zero bytes.
+        `munmap` it. For the fixture `input.txt`, holding `alpha\nbeta\ngamma\n`, it prints
+        `3`, and an empty file prints `0` and must not call `mmap` on zero bytes.
       hints:
-        - '`fstat(fd, &st)` gives `st.st_size`; map that many bytes with `PROT_READ, MAP_PRIVATE`.'
+        - '`fstat(fd, &st)` gives `st.st_size`, so map that many bytes with `PROT_READ` and `MAP_PRIVATE`.'
         - 'If the size is 0, print 0 without calling `mmap`.'
         - 'Count by walking `p[i]` and testing `p[i] == ''\n''`.'
       folder: /home/learner/lab/files-and-descriptors/exam/mmap

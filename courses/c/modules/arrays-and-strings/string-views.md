@@ -23,18 +23,17 @@ resources:
 
 A NUL-terminated string has two limits. It cannot contain a zero byte, so it cannot
 hold arbitrary binary data, and naming a piece of a larger buffer means either copying
-it out or scribbling a terminator into the middle of the original. The way past both
-is a **string view**: a pointer to the first byte and a separate length, carried
-together. The view borrows the bytes where they already sit and says how many there
-are, with no terminator required and no copy made. Parsers, network code and text
-editors are built almost entirely out of views. This lesson is how to pass and use
-one.
+it out or writing a terminator into the middle of the original. The way around both is
+a *string view*, a pointer to the first byte and a separate length, carried together.
+The view borrows the bytes where they already are and says how many there are, with no
+terminator required and no copy made. Parsers, network code and text editors are built
+largely out of views. This lesson shows how to pass and use one.
 
 ## A pointer and a length
 
-A view is just two values. A function that takes one takes a `const char *` and a
-`size_t`, and prints it with `printf`'s `%.*s`, which takes a maximum length and a
-pointer and stops at the length instead of at a NUL:
+A view is two values. A function that takes one takes a `const char *` and a
+`size_t`, and it can print the view with `printf`'s `%.*s`, which takes a maximum length
+and a pointer and stops at the length instead of at a NUL:
 
 ```c
 #include <stdio.h>
@@ -65,17 +64,18 @@ $ ./view
 8 bytes: [HTTP/1.1]
 ```
 
-Each call names a different slice of the same buffer: a pointer into `buf` and a count.
-Nothing was copied and no terminators were written, yet three fields came out of one
-array. `%.*s` is the tool that makes a view printable: the `*` reads the length from
-the argument list, `(int)len`, and prints exactly that many bytes starting at `data`.
+Each call names a different slice of the same buffer, as a pointer into `buf` and a
+count. Nothing was copied and no terminators were written, yet three fields came out of
+one array. `%.*s` is what makes a view printable. The `*` reads the length from the
+argument list, `(int)len`, and the conversion prints exactly that many bytes starting
+at `data`.
 
 ## The counted functions work without a terminator
 
 The `str...` functions all walk to a NUL, so they are useless on data that has none.
-For every one there is a counted cousin in `<string.h>` that takes a byte count
-instead. **`memchr`** finds a byte within `n` bytes, **`memcmp`** compares `n` bytes,
-and `memcpy` copies `n` bytes, none of them looking for a terminator:
+For each of them there is a counted cousin in `<string.h>` that takes a byte count
+instead. `memchr` finds a byte within `n` bytes, `memcmp` compares `n` bytes, and
+`memcpy` copies `n` bytes, and none of them looks for a terminator:
 
 ```c
 #include <stdio.h>
@@ -107,19 +107,20 @@ rest:        [green]
 starts with "red"? 1
 ```
 
-`chunk` has no terminator anywhere; its length lives in `len`. `memchr` finds the
+`chunk` has no terminator anywhere, and its length is kept in `len`. `memchr` finds the
 comma by scanning exactly `len` bytes, and the two views that result, `red` and
 `green`, are printed by length. `memcmp(chunk, "red", 3)` tests the first three bytes
-without caring that `chunk` is not a string. When you are holding a pointer and a
-length, reach for the `mem...` functions, not the `str...` ones.
+without caring that `chunk` is not a string. When you hold a pointer and a length, use
+the `mem...` functions instead of the `str...` ones.
 
 ## Keeping a view's bytes: strdup
 
 A view is a loan. It is valid only while the buffer it points into is alive and
-unchanged; store the pointer, let the buffer be reused for the next packet, and the
+unchanged. Store the pointer, let the buffer be reused for the next packet, and the
 view now describes different bytes. When a slice must outlive its buffer, copy it into
-memory of its own. For a NUL-terminated string the shortcut is **`strdup`**, which
-allocates exactly enough and copies the string in:
+memory of its own. For a NUL-terminated string the shortcut is `strdup`, which
+allocates exactly enough memory and copies the string in. It became part of standard C
+in C23, and before that it was a POSIX function:
 
 ```c
 #include <stdio.h>
@@ -147,10 +148,10 @@ copy = session-token (14 bytes owned)
 ```
 
 `strdup` allocates on the heap, so the copy survives after the original buffer is
-gone, and the caller owns it: every `strdup` needs a matching `free`, as shown here.
-That allocation is your first contact with the heap; `malloc`, `free` and who owns
-what get their own module two along, so for now take `strdup` as a copy you must
-`free` and nothing more.
+gone, and the caller owns it, which means every `strdup` needs a matching `free`, as
+here. That allocation is your first contact with the heap. `malloc`, `free` and who
+owns what get a module of their own two modules on, so for now take `strdup` as a copy
+you must `free`.
 
 ## Check yourself
 
@@ -160,14 +161,14 @@ question: "`char b[] = \"abcdef\";` What does `printf(\"%.*s\\n\", 3, b + 1);` p
 options:
   - text: "`bcd`"
     correct: true
-    why: "`%.*s` prints at most 3 bytes starting at b+1, which are b, c, d."
+    why: "`%.*s` prints at most 3 bytes starting at b+1, which are b, c and d."
   - text: "`abc`"
     why: The pointer is b+1, so printing starts at the second character, not the first.
   - text: "`abcdef`"
     why: The precision 3 caps the output at three bytes, not the whole string.
   - text: "`bcdef`"
-    why: The `3` limits it to three bytes; it does not run to the terminator.
-explain: "`%.*s` takes a length and a pointer and prints that many bytes: 3 bytes from b+1 is `bcd`, no terminator needed."
+    why: The `3` limits it to three bytes, so it does not run to the terminator.
+explain: "`%.*s` takes a length and a pointer and prints that many bytes, so 3 bytes from b+1 is `bcd`, with no terminator needed."
 ```
 
 ```quiz
@@ -180,7 +181,7 @@ options:
   - text: "`strchr(buf, ',')`"
     why: strchr stops at the first NUL, so an embedded zero would end the search early and a missing terminator runs off the end.
   - text: "`strtok(buf, \",\")`"
-    why: strtok needs a NUL-terminated string and modifies it; it is wrong for a counted buffer that may hold zeros.
+    why: strtok needs a NUL-terminated string and modifies it, so it is wrong for a counted buffer that may hold zeros.
   - text: "`strstr(buf, \",\")`"
     why: strstr also walks to a NUL and cannot handle embedded zeros or a missing terminator.
 explain: "On counted data that may contain zero bytes, use the `mem...` functions. The `str...` functions assume a terminator and stop at the first zero."
@@ -188,18 +189,18 @@ explain: "On counted data that may contain zero bytes, use the `mem...` function
 
 ```quiz
 id: view-lifetime
-question: A function returns a view (`const char *` and length) into a local `char buf[256]` it filled. What is wrong?
+question: A function returns a view, a `const char *` and a length, into a local `char buf[256]` it filled. What is wrong?
 options:
   - text: The view points into `buf`, which is destroyed when the function returns, so it dangles.
     correct: true
-    why: A view borrows its bytes; when the buffer's lifetime ends, the pointer refers to memory that is no longer valid.
-  - text: Nothing; the length makes the view safe to return.
-    why: The length does not keep the bytes alive; the pointer still refers to a destroyed local.
+    why: A view borrows its bytes, and when the buffer's lifetime ends, the pointer refers to memory that is no longer valid.
+  - text: Nothing, because the length makes the view safe to return.
+    why: The length does not keep the bytes alive, and the pointer still refers to a destroyed local.
   - text: Nothing, as long as the buffer was NUL-terminated.
-    why: Termination is irrelevant; the storage itself is gone after the function returns.
+    why: Termination does not matter here, because the storage itself is gone after the function returns.
   - text: The view should have used `int` for the length, not `size_t`.
-    why: The type of the length is not the problem; the lifetime of the pointed-to bytes is.
-explain: "A view is only valid while the bytes it points to live. To return text from a function, copy it (for example with strdup) so it outlives the local buffer."
+    why: The type of the length is not the problem. The lifetime of the pointed-to bytes is.
+explain: "A view is only valid while the bytes it points to live. To return text from a function, copy it, for example with strdup, so that it outlives the local buffer."
 ```
 
 ## Build it yourself
@@ -209,13 +210,13 @@ id: field-len
 title: Measure a field up to a separator
 goal: |
   In `~/lab/arrays-and-strings/field`, finish `field_len()` in `field.c`. Given a
-  view (`data` and `len`) and a separator byte `sep`, it returns the length of the
-  first field: the number of bytes before the first `sep`, or `len` if `sep` does not
+  view, `data` and `len`, and a separator byte `sep`, it returns the length of the first
+  field, which is the number of bytes before the first `sep`, or `len` if `sep` does not
   appear. The data is not NUL-terminated, so use `memchr`, not `strchr`. The starter
   returns 0.
 hints:
   - "`memchr(data, sep, len)` returns a pointer to the first `sep` within `len` bytes, or NULL."
-  - "If it returns a pointer `p`, the field length is `p - data`; if it returns NULL, the whole view is one field, so return `len`."
+  - "If it returns a pointer `p`, the field length is `p - data`. If it returns NULL, the whole view is one field, so return `len`."
 folder: /home/learner/lab/arrays-and-strings/field
 setup: |
   mkdir -p /home/learner/lab/arrays-and-strings/field
@@ -273,9 +274,9 @@ solution: |
 ```
 
 ````mistakes
-A fixed-width `char` array that is meant to hold exactly N characters, with no
-terminator, trips a C23 warning if you initialize it from a string literal of the same
-width. Both compilers flag it, since the NUL silently does not fit:
+Initialize a fixed-width `char` array from a string literal of the same width, and the
+NUL does not fit. That is valid C, because the terminator is dropped, but GCC 15 and
+Clang 21 both warn about it under `-Wall -Wextra`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra tag.c -o tag
@@ -295,7 +296,10 @@ tag.c:5:19: warning: initializer-string for character array is too long, array s
 1 warning generated.
 ```
 
-If you truly want a fixed-width, non-terminated field, that is a view, so track its
-length separately and use the `mem...` functions on it, never `strlen` or `%s`, which
-would read past the three bytes looking for a terminator that is not there.
+If you do want a fixed-width field without a terminator, it is a view, so track its
+length separately and use the `mem...` functions on it. Never use `strlen` or `%s` on
+it, because they would read past the three bytes looking for a terminator that is not
+there. The `nonstring` attribute both messages mention, written
+`[[gnu::nonstring]] char tag[3] = "red";`, marks such an array as deliberate and
+silences the warning on both compilers.
 ````

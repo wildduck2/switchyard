@@ -26,18 +26,18 @@ resources:
 ---
 
 Every language you have used can sort a list, and most hide the comparison behind an
-interface or an operator. C hides nothing. The standard sort, **`qsort`** (from
-`<stdlib.h>`), works on an array of any element type, and it learns how to order two
-elements the only way C offers: you hand it a function it calls whenever it needs to
-know which of two elements comes first. Getting that function right is the whole job,
-and the most natural-looking version of it is quietly broken. This lesson sorts a
-buffer of packet latencies, searches it, and then meets the bug.
+interface or an operator. C hides nothing. The standard sort, `qsort` from `<stdlib.h>`,
+works on an array of any element type, and it learns how to order two elements the only way
+C offers. You hand it a function it calls whenever it needs to know which of two elements
+comes first. Getting that function right is the whole job, and the most natural-looking
+version of it is broken. This lesson sorts a buffer of packet latencies, searches it, and
+then meets the bug.
 
 ## qsort takes a function
 
-`qsort` knows nothing about your element type. You tell it four things: the array, how
-many elements it has, how many bytes one element is, and a **comparison function** (a
-"comparator") it will call to order them.
+`qsort` knows nothing about your element type. You tell it four things, the array, how many
+elements it has, how many bytes one element is, and a *comparison function*, or comparator,
+that it calls to order them. Here is `sort.c`:
 
 ```c
 #include <stdio.h>
@@ -67,23 +67,40 @@ $ ./sort
 3 7 7 42 64 128
 ```
 
-The comparator's signature is fixed: it takes two `const void *` and returns an `int`.
+The comparator's signature is fixed. It takes two `const void *` and returns an `int`.
 `qsort` passes the address of an element, not the element, so the first move in every
-comparator is to cast the `void *` back to a pointer to your real type and dereference
-it. The return value is a convention, not a number anyone reads directly: **negative**
-means the first element sorts before the second, **positive** means after, and **zero**
-means they compare equal. The two `7`s show the one guarantee `qsort` does *not* give:
-it is not required to keep equal elements in their original order, so it is not a
-**stable** sort.
+comparator is to cast the `void *` back to a pointer to your real type and dereference it.
+The return value is a convention, not a number anyone reads directly. Negative means the
+first element sorts before the second, positive means after, and zero means they compare
+equal. The two `7`s bring up the one guarantee `qsort` does not give. Two equal `int`s look
+the same, so you cannot see it here, but `qsort` is not required to keep equal elements in
+their original order, which means it is not a *stable* sort. That matters as soon as the
+elements are structs that compare equal on one field and differ on another.
 
 ## bsearch searches a sorted array
 
-A sorted array can be searched by halving, and **`bsearch`** does exactly that with the
-same comparator. It takes a pointer to the key, then the same array, count, size and
-function, and returns a pointer to a matching element, or a null pointer if there is
-none.
+A sorted array can be searched by halving, and `bsearch` does exactly that with the same
+comparator. It takes a pointer to the key, then the same array, count, size and function,
+and returns a pointer to a matching element, or a null pointer if there is none.
+`search.c` sorts the same latencies and then looks for two of them:
 
 ```c
+#include <stdio.h>
+#include <stdlib.h>
+
+static int cmp_int(const void *a, const void *b) {
+    int x = *(const int *)a;
+    int y = *(const int *)b;
+    if (x < y) return -1;
+    if (x > y) return 1;
+    return 0;
+}
+
+int main(void) {
+    int lat[] = { 42, 7, 7, 128, 3, 64 };   /* latencies in ms */
+    size_t n = sizeof lat / sizeof lat[0];
+    qsort(lat, n, sizeof lat[0], cmp_int);   /* bsearch needs the sorted order */
+
     int key = 64;
     int *hit = bsearch(&key, lat, n, sizeof lat[0], cmp_int);
     printf("found %d at index %td\n", *hit, hit - lat);
@@ -91,24 +108,27 @@ none.
     int miss = 100;
     int *none = bsearch(&miss, lat, n, sizeof lat[0], cmp_int);
     printf("100 found? %s\n", none ? "yes" : "no");
+    return 0;
+}
 ```
 
 ```console
-$ ./sort
-3 7 7 42 64 128
+$ gcc -std=c23 -Wall -Wextra search.c -o search
+$ ./search
 found 64 at index 4
 100 found? no
 ```
 
 Two things matter. The array must already be sorted by the same order the comparator
-defines, or `bsearch` gives nonsense: it trusts the order to decide which half to look
-in. And the result is a pointer *into the array*, so subtracting the array's start gives
-the index (the `%td` conversion prints that `ptrdiff_t`). A null result is how a miss is
-reported; always check it before you dereference.
+defines, or `bsearch` gives nonsense, because it trusts the order to decide which half to
+look in. And the result is a pointer into the array, so subtracting the array's start gives
+the index, a `ptrdiff_t` that the `%td` conversion prints. A null result is how a miss is
+reported, so always check it before you dereference. The program above dereferences `hit`
+without a check only because it knows 64 is there.
 
 ## The comparator bug you will write
 
-Here is the comparator almost everyone writes first, because it is shorter and looks
+This is the comparator almost everyone writes first, because it is shorter and looks
 clever:
 
 ```c
@@ -118,13 +138,12 @@ static int cmp_bad(const void *a, const void *b) {
 }
 ```
 
-The idea is that `a - b` is negative when `a < b`, positive when `a > b`, and zero when
-they are equal, which is exactly the convention. It works for small numbers. It breaks
-the moment the two values are far enough apart that their difference does not fit in an
-`int`. Subtracting a large negative from a large positive overflows, and **signed
-integer overflow is undefined behaviour**: the result can be any sign at all, so `qsort`
-is told the wrong order and leaves the array scrambled. The correct comparator never
-subtracts; it compares.
+The idea is that `a - b` is negative when `a < b`, positive when `a > b`, and zero when they
+are equal, which is exactly the convention. It works for small numbers. It breaks the moment
+the two values are far enough apart that their difference does not fit in an `int`.
+Subtracting a large negative from a large positive overflows, and signed integer overflow is
+undefined behaviour. The result can have any sign at all, so `qsort` is told the wrong order
+and leaves the array scrambled. The correct comparator never subtracts, it compares.
 
 ```c
 /* RIGHT: compare, never subtract. */
@@ -134,12 +153,26 @@ static int cmp_good(const void *a, const void *b) {
 }
 ```
 
-`(x > y) - (x < y)` is the whole trick: each comparison is 0 or 1, so the expression is
-`1 - 0` (positive) when `x > y`, `0 - 1` (negative) when `x < y`, and `0` when they are
-equal, with no arithmetic on the values themselves that could overflow. Put the two
+`(x > y) - (x < y)` is the whole trick. Each comparison is 0 or 1, so the expression is
+`1 - 0`, positive, when `x > y`, `0 - 1`, negative, when `x < y`, and `0` when they are
+equal, with no arithmetic on the values themselves that could overflow. `bug.c` puts the two
 comparators side by side on values that are far apart:
 
 ```c
+#include <stdio.h>
+#include <stdlib.h>
+
+/* WRONG: a - b overflows when the values are far apart. */
+static int cmp_bad(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+
+/* RIGHT: compare, never subtract. */
+static int cmp_good(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
 int main(void) {
     int a[] = { 2000000000, -2000000000, 0 };
     qsort(a, 3, sizeof a[0], cmp_bad);
@@ -159,10 +192,10 @@ bad : 2000000000 -2000000000 0
 good: -2000000000 0 2000000000
 ```
 
-The bad comparator left the array unsorted: `2000000000` sits before `-2000000000`
-because the overflowed subtraction reported the wrong sign. The good one sorted it.
-Neither compiler warns at compile time, because the overflow happens at run time and
-only on some inputs, which is exactly why this bug reaches production.
+The bad comparator left the array unsorted. `2000000000` sits before `-2000000000` because
+the overflowed subtraction reported the wrong sign. The good one sorted it. Neither GCC nor
+Clang warns at compile time, because the overflow happens at run time and only on some
+inputs, which is exactly why this bug reaches production.
 
 ## Check yourself
 
@@ -172,27 +205,27 @@ question: A comparator is called with pointers to elements `x` and `y`, and `x` 
 options:
   - text: A negative int.
     correct: true
-    why: Negative means the first argument sorts before the second; the exact value does not matter.
+    why: Negative means the first argument sorts before the second, and the exact value does not matter.
   - text: "-1 exactly."
-    why: Any negative value works; qsort reads only the sign, not the magnitude.
+    why: Any negative value works, because qsort reads only the sign.
   - text: A positive int.
     why: Positive means the first sorts after the second, the opposite order.
   - text: "0."
     why: Zero means the two compare equal, so their order is left unspecified.
-explain: "qsort and bsearch read only the sign of the return value: negative, zero or positive for before, equal or after."
+explain: "qsort and bsearch read only the sign of the return value, negative, zero or positive for before, equal or after."
 ```
 
 ```quiz
 id: trace-subtract-overflow
 question: "`cmp` does `return *(const int*)a - *(const int*)b;`. It is called with `a` pointing at `2000000000` and `b` at `-2000000000`. What is defined to happen?"
 options:
-  - text: Nothing is defined; the subtraction overflows a signed int, which is undefined behaviour.
+  - text: Nothing is defined, because the subtraction overflows a signed int, which is undefined behaviour.
     correct: true
     why: 2000000000 - (-2000000000) is 4000000000, past INT_MAX, and signed overflow is undefined.
   - text: It returns a large positive int, so the order is correct.
-    why: The overflow is undefined; the sign that comes out cannot be relied on, and here it is wrong.
+    why: The overflow is undefined. The sign that comes out cannot be relied on, and here it is wrong.
   - text: It returns 0, so the elements are treated as equal.
-    why: There is no rule making an overflowed result zero; the behaviour is undefined.
+    why: There is no rule making an overflowed result zero, and the behaviour is undefined.
   - text: The compiler rejects it at build time.
     why: The operands are only known at run time, so neither compiler can diagnose the overflow while compiling.
 explain: "Subtracting to compare overflows for far-apart values. Use `(x > y) - (x < y)`, which never does arithmetic that can overflow."
@@ -279,17 +312,20 @@ solution: |
 ```
 
 ````mistakes
-The subtract-based comparator does not crash or warn on its own. Build it under the
+The subtract-based comparator does not crash or warn on its own. Build `bug.c` under the
 undefined-behaviour sanitizer and run it on far-apart values, and the bug finally names
 itself:
 
 ```console
 $ gcc -g -fsanitize=undefined bug.c -o bugu && ./bugu
 bug.c:6:28: runtime error: signed integer overflow: 2000000000 - -2000000000 cannot be represented in type 'int'
+bad : 2000000000 -2000000000 0
+good: -2000000000 0 2000000000
 ```
 
-UBSan points at the exact subtraction and says the value does not fit in an `int`. This
-is why the course builds your tests with the sanitizers: a comparator that passes a few
-small examples can still carry this overflow, and only a run on the wrong input, with the
-right tool, reveals it.
+UBSan points at the exact subtraction, line 6, column 28, where the `-` sits, and says the
+value does not fit in an `int`. By default it reports and carries on, so the two result lines
+still follow. This is why the course builds your tests with the sanitizers. A comparator that
+passes a few small examples can still carry this overflow, and only a run on the wrong input,
+with the right tool, reveals it.
 ````

@@ -28,7 +28,7 @@ resources:
 ---
 
 For nine lessons the compiler has been built by gcc and has compiled test programs. In this one it compiles
-itself. A compiler that can compile its own source is called **self-hosting**, and it is the
+itself. A compiler that can compile its own source is called *self-hosting*, and it is the
 oldest test that a language implementation is real: the compiler is a large program, and if it
 can build a large program, it is a compiler.
 
@@ -48,7 +48,7 @@ interesting comparison is not stage 1 against stage 2. Those two programs were m
 code generators, gcc's and yours, so their machine code differs for good reasons. Stage 2 and
 stage 3, though, were made by the same *algorithm*: stage 2 is a compiled copy of your compiler, so
 when it compiles the source it performs the steps your compiler performs. If the compiler is
-deterministic, stage 3 must be byte for byte the same as stage 2. This is a **fixed point**: compile
+deterministic, stage 3 must be byte for byte the same as stage 2. This is a *fixed point*: compile
 the compiler with the compiler, and you get the compiler back. GCC's own build does the same
 three-stage comparison.
 
@@ -231,7 +231,7 @@ id: self-which-stages
 question: "Why does the check compare stage 2 with stage 3 and not stage 1 with stage 2?"
 options:
   - "Stage 1 is too slow to compare"
-  - text: "Stage 1 was produced by gcc's code generator and stage 2 by yours, so they differ for legitimate reasons; stages 2 and 3 were both produced by your code generator"
+  - text: "Stage 1 was produced by gcc's code generator and stage 2 by yours, so they differ for legitimate reasons. Stages 2 and 3 were both produced by your code generator"
     correct: true
     why: "Only a comparison between two builds made by the same compiler algorithm can be expected to match exactly."
   - "gcc does not allow its output to be compared"
@@ -259,7 +259,7 @@ options:
   - "Because gcc does not provide those functions"
   - text: "Because the compiler cannot read the system headers, so its own source declares the library functions it calls"
     correct: true
-    why: "The headers use extensions outside the subset; declaring each function in one line avoids them."
+    why: "The headers use extensions outside the subset. Declaring each function in one line avoids them."
   - "To make the compiled programs faster"
   - "Because `#include` is not allowed in the subset"
 explain: "gcc reads the real headers. The compiler, compiling itself, is run with MYCC defined and sees one-line prototypes it can parse."
@@ -308,6 +308,7 @@ solution: |
   cd /home/learner/lab/project-compiler/cc
   cat > selfhost.sh <<'C'
   #!/bin/sh
+  # The compiler emits x86-64 assembly, so every binary here is x86-64 and runs under cy-x86.
   # Stage 1 is gcc's build of this compiler (./prog). Stage 2 is that compiler compiling its own
   # source; stage 3 is stage 2 compiling the same source again.
   set -e
@@ -318,12 +319,12 @@ solution: |
       rm -rf "$dir"
       mkdir -p "$dir"
       for f in *.c; do
-          "$compiler" "$f" > "$dir/${f%.c}.s"
+          cy-x86 "$compiler" "$f" > "$dir/${f%.c}.s"
       done
-      (cd "$dir" && for s in *.s; do as "$s" -o "${s%.s}.o"; done && gcc *.o -o cc)
+      (cd "$dir" && for s in *.s; do x86_64-linux-gnu-as "$s" -o "${s%.s}.o"; done && x86_64-linux-gnu-gcc *.o -o cc)
   }
 
-  gcc -std=c23 -Wall -Wextra *.c -o prog
+  x86_64-linux-gnu-gcc -std=c23 -Wall -Wextra *.c -o prog
   build_stage ./prog s2
   build_stage ./s2/cc s3
   cmp s2/cc s3/cc && echo "stage 2 and stage 3 are identical"
@@ -335,12 +336,12 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**Binaries that differ although the compiler is deterministic.** Everything the build
+Binaries that differ although the compiler is deterministic. Everything the build
 tools record is part of the output: here the names of temporary files. Before blaming the
 compiler, compare the assembly files with `cmp`; when those match and the binaries do not,
 the difference is in a later tool, as in the `gcc s2/*.s` build above.
 
-**A feature the compiler does not read, used in its own source.** The day someone writes `i++` in
+A feature the compiler does not read, used in its own source. The day someone writes `i++` in
 the compiler, stage 1 (gcc) builds it and stage 2 does not, because stage 1 parsed what the compiler
 cannot:
 

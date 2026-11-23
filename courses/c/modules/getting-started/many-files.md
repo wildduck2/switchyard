@@ -20,27 +20,27 @@ resources:
 ---
 
 One file is fine for one idea, but a real program is many files, each holding a piece
-you can read, test and reuse on its own. C splits that work in a particular way: a
-**header** says what a piece offers, and a **source file** says how it does it. Other
-files read the header to use the piece, and the linker joins the definitions at the
-end, exactly the stage you met two lessons ago. This lesson builds a two-file program
-and a header, by hand and then in one command.
+you can read, test and reuse on its own. C divides each piece in two. A *header* says
+what the piece offers, and a *source file* says how it does it. Other files include the
+header to use the piece, and the linker joins the definitions at the end, the last of
+the four stages from two lessons ago. This lesson builds a program from two source
+files and a header, first by hand and then in one command.
 
 ## Declare in a header, define in a source
 
-A **declaration** tells the compiler a name exists and what its shape is; a
-**definition** provides the actual body. A header holds declarations, so any file can
-include it and know how to call the functions. Here is a tiny library for the geometry
-of a rectangle. The header, `rect.h`, declares two functions and nothing more:
+A *declaration* tells the compiler that a name exists and what its type is. A
+*definition* provides the body. A header holds declarations, so any file can include it
+and know how to call the functions. The example is a small library for the geometry of
+a rectangle. Its header, `rect.h`, declares two functions and nothing more:
 
 ```c
 int rect_area(int width, int height);
 int rect_perimeter(int width, int height);
 ```
 
-Each line is a **function prototype**: the return type, the name, and the parameter
-types, ending in a semicolon with no body. That is a promise that these functions
-exist somewhere. The definitions go in `rect.c`:
+Each line is a *function prototype*. It gives the return type, the name and the
+parameter types, and it ends in a semicolon where a body would go. It promises that
+these functions exist somewhere. The definitions go in `rect.c`:
 
 ```c
 #include "rect.h"
@@ -54,10 +54,11 @@ int rect_perimeter(int width, int height) {
 }
 ```
 
-`#include "rect.h"` with quotes, not angle brackets, means "a header in this project,"
-next to the source, rather than a system header. `rect.c` includes its own header so
-the compiler checks the definitions against the promises. Finally `main.c` uses the
-library by including the same header:
+`#include "rect.h"` uses quotes instead of angle brackets. With quotes, the
+preprocessor looks for the header next to the source file first, and only then in the
+system's directories. `rect.c` includes its own header so that the compiler checks each
+definition against its prototype. Finally, `main.c` uses the library by including the
+same header:
 
 ```c
 #include <stdio.h>
@@ -71,7 +72,7 @@ int main(void) {
 ```
 
 `main.c` never sees the bodies in `rect.c`. It has the prototypes from `rect.h`, which
-is all the compiler needs to check the calls. The bodies are joined in later.
+is all the compiler needs to check the calls. The linker joins the bodies in later.
 
 ## Building it, stage by stage
 
@@ -89,10 +90,10 @@ perimeter 14
 ```
 
 Each `gcc -c` stops at an object file, as in the stages lesson. `main.o` has a `U` for
-`rect_area` and `rect_perimeter`; `rect.o` defines them. The final `gcc main.o rect.o`
-runs only the linker, which matches each `U` in `main.o` to the definition in
-`rect.o`. Compiling separately is how large projects avoid rebuilding everything when
-one file changes, which the build-systems module builds on.
+`rect_area` and `rect_perimeter`, and `rect.o` defines them. The final
+`gcc main.o rect.o` runs only the linker, which matches each `U` in `main.o` to the
+definition in `rect.o`. Large projects compile each file separately so that they do not
+rebuild everything when one file changes, and [[build-systems]] builds on that.
 
 For a small program you can skip the object files and let `gcc` do every stage for
 every file at once:
@@ -104,23 +105,23 @@ area 12
 perimeter 14
 ```
 
-Same result. The rule is simple: every source file with a definition you use has to be
-in the build. Leave one out and the linker tells you, by name.
+The result is the same. Every source file that holds a definition you use has to be in
+the build. Leave one out and the linker tells you which name it could not find.
 
 ```quiz
 id: header-contents
 question: Why does `main.c` compile even though the bodies of `rect_area` and `rect_perimeter` are in another file?
 options:
-  - text: "`rect.h` gives it the prototypes, which is all the compiler needs to check the calls; the linker supplies the bodies later."
+  - text: "`rect.h` gives it the prototypes, which is all the compiler needs to check the calls. The linker supplies the bodies later."
     correct: true
-    why: A prototype is enough to compile a call; definitions are joined at link time.
+    why: A prototype is enough to compile a call. Definitions are joined at link time.
   - text: The compiler reads `rect.c` automatically when it sees the calls.
-    why: It does not; `main.c` knows the functions only through the header it includes.
+    why: It does not. `main.c` knows the functions only through the header it includes.
   - text: The functions are built into the compiler.
     why: They are your functions, declared in your header and defined in your `rect.c`.
   - text: "`#include \"rect.h\"` pastes in the bodies from `rect.c`."
     why: It pastes in `rect.h`, which has only declarations, not `rect.c`.
-explain: "Compile needs declarations; link needs definitions. The header carries the first, the source file the second."
+explain: "Compiling needs declarations, and linking needs definitions. The header carries the first, and the source file the second."
 ```
 
 ```quiz
@@ -131,9 +132,9 @@ options:
     correct: true
     why: "`main.c` compiles against the prototypes, but with `rect.c` left out, nothing defines the bodies to link."
   - text: It builds, and the functions return 0.
-    why: C does not supply empty bodies; a missing definition is a link error.
+    why: C does not supply empty bodies. A missing definition is a link error.
   - text: The compiler reports an error on the line that calls `rect_area`.
-    why: Compiling succeeds; the failure is at the linker, which names the symbol, not a line.
+    why: Compiling succeeds. The failure comes from the linker, which names the symbol instead of a line.
   - text: It builds, with a warning that the file is incomplete.
     why: It is a hard linker error, not a warning.
 explain: "Every definition you use must be in the build. The linker's `undefined reference` is the reminder, and it names what is missing."
@@ -160,11 +161,11 @@ goal: |
     using `rect_area(4, 3)` and `rect_perimeter(4, 3)`.
 
   Build with `gcc main.c rect.c -o rect`. The first check runs the whole program with
-  `cy-run`; the second links `rect.c` against a hidden test with `cy-test`, so your
+  `cy-run`. The second links `rect.c` against a hidden test with `cy-test`, so your
   functions have to be correct for other inputs, not only 4 by 3.
 hints:
   - "`rect.c` should `#include \"rect.h\"` so the compiler checks the bodies against the prototypes."
-  - "A header holds declarations only. We wrap headers so they are safe to include twice later, in [[the-preprocessor]]; here each file includes `rect.h` once, so it needs no guard yet."
+  - "A header holds declarations only. [[the-preprocessor]] shows how to guard a header so it is safe to include twice. Here each file includes `rect.h` once, so it needs no guard yet."
 folder: /home/learner/lab/getting-started/rectangle
 setup: |
   mkdir -p /home/learner/lab/getting-started/rectangle
@@ -235,9 +236,9 @@ main.c:(.text+0x13): undefined reference to `rect_area'
 collect2: error: ld returned 1 exit status
 ```
 
-`main.c` compiled: the prototypes in `rect.h` satisfied the compiler. Then the linker
-went looking for the bodies and found neither, because `rect.c` was never in the
-build. The fix is to name every source file, `gcc main.c rect.c -o rect`, or to compile
-`rect.c` to an object and link it in. An `undefined reference` to your own function is
-almost always a file you forgot to compile.
+`main.c` compiled, because the prototypes in `rect.h` satisfied the compiler. Then the
+linker looked for the two bodies and found neither, because `rect.c` was never in the
+build. The fix is to name every source file, as in `gcc main.c rect.c -o rect`, or to
+compile `rect.c` to an object file and link it in. An `undefined reference` to your
+own function almost always means a file you forgot to compile.
 ````

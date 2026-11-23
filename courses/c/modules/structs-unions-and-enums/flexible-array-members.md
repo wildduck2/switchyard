@@ -21,13 +21,14 @@ resources:
     note: The paragraph that defines the incomplete trailing array and its rules.
 ---
 
-A length-prefixed message has a small fixed header (a type, a length) followed by a
-run of bytes whose count is only known at run time. You could put a `size_t len` and a
-`unsigned char *data` pointer in a struct and allocate the bytes separately, but then
-every message is two allocations, two frees, and two cache misses to read. C has a
-better fit: a struct can end in an array with no size, a **flexible array member**,
-and you allocate the header and its tail together in one block. This lesson shows the
-one allocation this module needs, and the heap it leans on gets its own module next.
+A length-prefixed message has a small fixed header, such as a type and a length,
+followed by a run of bytes whose count is known only at run time. You could put a
+`size_t len` and an `unsigned char *data` pointer in a struct and allocate the bytes
+separately, but then every message takes two allocations, two frees and two cache
+misses to read. C has a better fit. A struct can end in an array with no size, a
+*flexible array member*, and you allocate the header and its tail together in one
+block. This lesson shows the one allocation this module needs, and the heap it relies
+on gets a module of its own next.
 
 ## A struct that ends in a tail
 
@@ -74,18 +75,18 @@ topic=42 body=PUBLISH
 
 The flexible array member `data[]` contributes nothing to `sizeof(struct message)`,
 which is 16, the size of the header alone with its padding. `offsetof(data)` is also
-16: the tail begins exactly where the header ends. That is the whole idea. The member
-is a named handle on whatever bytes follow the header in memory; the struct type
-itself does not know or reserve how many there are.
+16, so the tail begins exactly where the header ends. The member is a named handle on
+whatever bytes follow the header in memory, and the struct type itself neither knows
+nor reserves how many there are.
 
 ## Allocating the one block
 
-Because the struct's `sizeof` omits the tail, you ask for the header plus the tail
-yourself: `malloc(sizeof *m + n)`. The `sizeof *m` is the 16-byte header (and `*m` is
-the struct `m` points to, so the size tracks the type even if you change it), and `+
-n` is the room for `n` tail bytes. One call returns one block; `m->data[i]` then
+Because the struct's `sizeof` leaves out the tail, you ask for the header plus the tail
+yourself, with `malloc(sizeof *m + n)`. The `sizeof *m` is the 16-byte header, and
+since `*m` is the struct `m` points to, the size follows the type even if you change it.
+The `+ n` is the room for `n` tail bytes. One call returns one block. `m->data[i]` then
 indexes into the part past the header, and `m->topic` and `m->len` live in the header
-in front of it. One `free(m)` releases all of it, because it is all one allocation.
+in front of it. One `free(m)` releases all of it, because it is all one allocation:
 
 ```text
 one malloc returns one block:
@@ -99,27 +100,27 @@ offset 0           16                    16 + n
 ```
 
 Compare the alternative, a struct with `unsigned char *data` pointing at a second
-allocation. That works, but it costs two `malloc` calls and two `free` calls, risks
-leaking the tail if you free the header and forget the tail, and scatters the header
-and its bytes to different places in memory. The flexible array member keeps a message
-to exactly one allocation and one contiguous span, which is why serializers, string
-builders and packet buffers reach for it.
+allocation. That works, but it costs two `malloc` calls and two `free` calls, it leaks
+the tail if you free the header and forget the tail, and it puts the header and its
+bytes in different places in memory. The flexible array member keeps a message to one
+allocation and one contiguous span, which is why serializers, string builders and
+packet buffers use it.
 
 ```note
 This is the one lesson in the module that allocates on the heap, because a flexible
 array member has nothing to point at without it. `malloc` reserves a block and `free`
-returns it; a whole module on the heap, on what can go wrong and on the tools that
+returns it. A whole module on the heap, on what can go wrong and on the tools that
 catch it, comes next. Everywhere else, prefer a struct on the stack or a compound
 literal.
 ```
 
 ## Where it may appear
 
-A flexible array member comes with rules the compiler enforces. It must be the **last**
-member, and the struct must have at least one member before it, so the tail has a
+A flexible array member comes with rules the compiler enforces. It must be the last
+member, and the struct must have at least one member before it, so that the tail has a
 fixed header to sit behind. A struct with a flexible array member cannot be an element
-of an array (the compiler would not know the stride), and you cannot initialize the
-tail in a brace initializer, because its size is not part of the type. You fill the
+of an array, because the compiler would not know the stride, and you cannot initialize
+the tail in a brace initializer, because its size is not part of the type. You fill the
 tail after allocating, as the example did with its loop.
 
 ## Check yourself
@@ -128,15 +129,15 @@ tail after allocating, as the example did with its loop.
 id: fam-sizeof
 question: "For `struct message { int topic; size_t len; unsigned char data[]; };`, what does `sizeof(struct message)` include?"
 options:
-  - text: "Only the header (`topic`, `len`, and padding); the flexible array member adds nothing."
+  - text: "Only the header, meaning `topic`, `len` and padding, because the flexible array member adds nothing."
     correct: true
     why: "The tail has no size in the type, so `sizeof` measures the header alone."
   - text: "The header plus one byte for `data`."
     why: "An empty-bracket array contributes zero to the type's size, not one byte."
   - text: "The header plus whatever you last passed to `malloc`."
-    why: "`sizeof` is a compile-time property of the type; it cannot know a run-time allocation."
+    why: "`sizeof` is a compile-time property of the type, so it cannot know a run-time allocation."
   - text: "It does not compile, because `data` has no size."
-    why: "An unsized trailing array is exactly what a flexible array member is; it is allowed as the last member."
+    why: "An unsized trailing array is what a flexible array member is, and it is allowed as the last member."
 explain: "A flexible array member has no size in the type. `sizeof` gives the header size, and you add the tail's bytes yourself when allocating."
 ```
 
@@ -148,9 +149,9 @@ options:
     correct: true
     why: "The header size plus `n` tail bytes, in one block, is exactly the room needed."
   - text: "`malloc(sizeof *m)`"
-    why: "That reserves the header only; writing to `data[0..n)` would run off the end of the block."
+    why: "That reserves only the header, so writing to `data[0..n)` would run off the end of the block."
   - text: "`malloc(n)`"
-    why: "That leaves no room for `topic` and `len`; the header needs its bytes too."
+    why: "That leaves no room for `topic` and `len`, and the header needs its bytes too."
   - text: "`malloc(sizeof *m * n)`"
     why: "That multiplies the header size by `n`, far more than needed, and still not the right shape."
 explain: "A flexible array member is allocated as `sizeof(struct) + count * sizeof(element)`. Here the element is one byte, so it is `sizeof *m + n`."
@@ -174,7 +175,7 @@ goal: |
   Keep it to a single allocation and free it before returning.
 hints:
   - "`malloc(sizeof *m + n)` reserves the header and `n` tail bytes in one block."
-  - "Copy the bytes after allocating; you cannot initialize a flexible array member in braces."
+  - "Copy the bytes after allocating, because you cannot initialize a flexible array member in braces."
   - "`printf(\"%.*s\", (int)m->len, m->data)` prints exactly `len` bytes of the tail."
 folder: /home/learner/lab/structs-unions-and-enums/msg
 setup: |
@@ -232,8 +233,7 @@ solution: |
 
 ````mistakes
 You cannot fill a flexible array member with a brace initializer, because the type has
-no size for the tail, so there is nothing to allocate for the braces to fill. GCC says
-so plainly:
+no size for the tail, so there is no storage for the braces to fill. GCC says so:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra badinit.c -o badinit
@@ -256,8 +256,10 @@ badinit.c:5:19: note: initialized flexible array member 'data' is here
 1 error generated.
 ```
 
-Both errors also hint at the deeper problem: this `struct message m` is an automatic
-(stack) variable, which gives the tail no room at all. A flexible array member is only
-useful behind an allocation whose size you chose, which is why the working example put
-it behind `malloc` and filled the tail afterward.
+GCC's wording, "non-static", is there because GCC accepts initializing the tail of a
+static object as an extension. Both errors also point at the deeper problem. This
+`struct message m` is an automatic variable on the stack, which gives the tail no room
+at all. A flexible array member is useful only behind an allocation whose size you
+chose, which is why the working example put it behind `malloc` and filled the tail
+afterward.
 ````

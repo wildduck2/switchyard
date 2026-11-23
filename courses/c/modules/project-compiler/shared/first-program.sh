@@ -408,11 +408,11 @@ void gen_program(struct Program *prog) {
 PC_EOF
 cat > $PC/cc-run.sh <<'PC_EOF'
 #!/bin/sh
-# cc-run.sh file.c: compile with ./prog, assemble and link with gcc, run, print the exit status
+# cc-run.sh file.c: compile with ./prog, assemble and link the x86-64 output, run it under cy-x86, print the exit status
 f=${1%.c}
 ./prog "$1" > "$f.s" || { echo "compile failed"; exit 1; }
-gcc "$f.s" -o "$f" || { echo "assemble failed"; exit 1; }
-"./$f"
+x86_64-linux-gnu-gcc "$f.s" -o "$f" || { echo "assemble failed"; exit 1; }
+cy-x86 "./$f"
 echo "exit=$?"
 PC_EOF
 cat > $PC/tests/s1-ret0.c <<'PC_EOF'

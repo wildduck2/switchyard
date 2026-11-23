@@ -19,19 +19,19 @@ resources:
     note: The reference treatment of pipes, the pipe buffer, and why ends must be closed.
 ---
 
-The single command from lesson one is the base case. A shell earns its name with the pipe:
+The single command from lesson one is the base case. A shell earns its name with the pipe.
 `ls | grep .c | wc -l` runs three programs at once, each one's output feeding the next one's
-input, and the shell is what wires them together. This lesson runs a whole **pipeline**, and
-while it is in there, evaluates the `&&` and `||` lists the parser built.
+input, and the shell is what wires them together. This lesson runs a whole *pipeline*, and while
+it is in there, evaluates the `&&` and `||` lists the parser built.
 
 ## A pipe is a pair of file descriptors
 
-A **pipe** is a one-way channel in the kernel with two ends, returned by `pipe()` as two file
-descriptors: `fd[0]` to read from, `fd[1]` to write to. Anything written to `fd[1]` can be read
-from `fd[0]`. To connect two programs, the shell makes a pipe, then arranges for the first
-program's standard output to *be* `fd[1]` and the second program's standard input to *be*
-`fd[0]`. That rewiring is **`dup2`**: `dup2(fd[1], 1)` makes file descriptor `1` (standard
-output) refer to the same thing as `fd[1]`.
+A *pipe* is a one-way channel in the kernel with two ends, returned by `pipe()` as two file
+descriptors, `fd[0]` to read from and `fd[1]` to write to. Anything written to `fd[1]` can be
+read from `fd[0]`. To connect two programs, the shell makes a pipe, then arranges for the first
+program's standard output to be `fd[1]` and the second program's standard input to be `fd[0]`.
+That rewiring is `dup2`. `dup2(fd[1], 1)` makes file descriptor `1`, standard output, refer to the
+same thing as `fd[1]`.
 
 ```text
    echo hi                       tr a-z A-Z
@@ -41,17 +41,18 @@ output) refer to the same thing as `fd[1]`.
          dup2(fd[1], 1)                   dup2(fd[0], 0)
 ```
 
-Each stage is a forked child. In the child, the shell dup2's the right pipe ends onto `0` and
-`1`, closes the pipe's original descriptors, and exec's the program. The program has no idea a
-pipe is involved; it just reads standard input and writes standard output as always.
+Each stage is a forked child. In the child, the shell `dup2`s the right pipe ends onto `0` and
+`1`, closes the pipe's original descriptors, and execs the program. The program has no idea a
+pipe is involved. It reads standard input and writes standard output as always.
 
 ## Close every end you do not use
 
-The rule that trips everyone: **every process must close every pipe end it is not using.** A
-pipe's reader sees end-of-input only when *all* write ends are closed. If the shell forks the
+The rule that trips everyone is that every process must close every pipe end it is not using.
+A pipe's reader sees end-of-input only when all write ends are closed. If the shell forks the
 reader but keeps the write end open itself, the reader waits forever for an EOF that cannot come,
 and the pipeline hangs. So the loop closes the write end in the parent right after forking the
-stage that uses it, and each child closes the ends it dup'd before exec.
+stage that uses it, and each child closes the ends it duplicated before exec. In the finished
+`exec.c` the loop reads:
 
 ```c
 for (size_t i = 0; i < n; i++) {
@@ -73,9 +74,9 @@ for (size_t i = 0; i < n; i++) {
 ## && and ||, decided by exit status
 
 With a whole line parsed into a tree, running a job means walking its pipelines and deciding,
-between each pair, whether to run the next. `a && b` runs `b` only if `a` succeeded (exit status
-0); `a || b` runs `b` only if `a` failed. The executor keeps the running status and consults the
-operator the parser recorded:
+between each pair, whether to run the next. `a && b` runs `b` only if `a` succeeded, with exit
+status 0, and `a || b` runs `b` only if `a` failed. The executor keeps the running status and
+consults the operator the parser recorded:
 
 ```c
 int status = run_pipeline(&j->pipes[0], sh, background);
@@ -88,7 +89,8 @@ for (size_t i = 1; i < j->npipe; i++) {
 
 ## Running it
 
-The pipeline now carries data from stage to stage, and the lists short-circuit:
+With the task below finished, the pipeline carries data from stage to stage, and the lists
+short-circuit:
 
 ```console
 $ printf 'echo hi | tr a-z A-Z\n' | cy-run ~/lab/project-shell/shell
@@ -99,7 +101,7 @@ recovered
 ```
 
 `echo hi`'s output flowed through the pipe into `tr`, which upper-cased it. `true && echo ran`
-ran the echo; `false && echo skipped` did not; `false || echo recovered` did.
+ran the echo, `false && echo skipped` did not, and `false || echo recovered` did.
 
 ```quiz
 id: pipe-ends
@@ -109,27 +111,27 @@ options:
     correct: true
     why: The parent still holds a write end open, so the kernel never signals EOF to the reader, which waits forever.
   - text: "The reader gets an error immediately."
-    why: There is no error; the reader simply blocks waiting for data or EOF that never comes.
+    why: There is no error. The reader blocks waiting for data or EOF that never comes.
   - text: "The data is duplicated to both the parent and the reader."
-    why: The parent is not reading; holding the write end open just prevents the reader's EOF.
+    why: The parent is not reading, and holding the write end open only prevents the reader's EOF.
   - text: "Nothing, because unused ends are closed automatically."
-    why: Descriptors are not closed automatically here; the shell must close them, which is the whole discipline of pipes.
+    why: Descriptors are not closed automatically here. The shell must close them, which is the discipline pipes demand.
 explain: "A read end reports EOF only when all write ends are closed. An unclosed write end in the parent keeps the reader blocked forever, so the shell closes every end it does not use."
 ```
 
 ```quiz
 id: short-circuit
-question: "The line is `make && ./run || echo failed`. `make` exits non-zero (it failed). What runs?"
+question: "The line is `make && ./run || echo failed`. `make` fails and exits non-zero. What runs?"
 options:
-  - text: "`echo failed` runs; `./run` does not."
+  - text: "`echo failed` runs, and `./run` does not."
     correct: true
-    why: make failed so && skips ./run; the overall left side failed, so || runs echo failed.
+    why: make failed, so && skips ./run, and the left side as a whole failed, so || runs echo failed.
   - text: "`./run` runs because the line continues left to right."
-    why: "`&&` runs its right side only when the left succeeded; make failed, so ./run is skipped."
+    why: "`&&` runs its right side only when the left succeeded, and make failed, so ./run is skipped."
   - text: "Nothing runs after make."
     why: "`||` runs its right side when the left failed, and make's failure makes the left side fail, so echo failed runs."
   - text: "Both `./run` and `echo failed` run."
-    why: "`./run` is skipped by the failed `&&`; only echo failed runs."
+    why: "`./run` is skipped by the failed `&&`, so only echo failed runs."
 explain: "`&&` skips `./run` because `make` failed. The left side of `||` has therefore failed, so `||` runs `echo failed`."
 ```
 
@@ -140,15 +142,15 @@ id: run-pipelines
 title: Wire commands together with pipes
 goal: |
   In `~/lab/project-shell/shell`, `exec.c` still runs only the first command of a line. Rewrite
-  it to run whole pipelines and lists: fork one child per command in a pipeline, connect each
+  it to run whole pipelines and lists. Fork one child per command in a pipeline, connect each
   stage's output to the next stage's input with `pipe` and `dup2`, close every unused end, and
   wait for the pipeline. Then evaluate `&&` and `||` between pipelines by the previous
-  pipeline's exit status. Redirections are still in the tree but not applied yet; the next lesson
-  adds them.
+  pipeline's exit status. Redirections are still in the tree but not applied yet, and the next
+  lesson adds them.
 hints:
-  - "Keep the read end of the previous stage's pipe in a variable; the next child dup2's it onto fd 0."
+  - "Keep the read end of the previous stage's pipe in a variable, and the next child `dup2`s it onto fd 0."
   - "In the parent, close the write end right after forking the stage that uses it, and close the previous read end."
-  - "Walk the pipelines with the `ops` array: run the next one only when `OP_AND` and status 0, or `OP_OR` and status non-zero."
+  - "Walk the pipelines with the `ops` array, running the next one only on `OP_AND` with status 0 or `OP_OR` with status non-zero."
 folder: /home/learner/lab/project-shell/shell
 setup: |
   @include shared/pipelines.sh
@@ -279,25 +281,44 @@ solution: |
 ```
 
 ````mistakes
-Leave a pipe end open and the pipeline hangs with no error at all. Here the parent writes into a
-pipe, forks `wc` to read it, but forgets to close its own copy of the write end, so `wc` never
-sees EOF:
+Leave a pipe end open and the pipeline hangs with no error at all. In `pipehang.c` the parent
+forks `wc -l` to read a pipe, writes two lines into it, but forgets to close its own copy of the
+write end, so `wc` never sees EOF:
 
 ```c
-write(fd[1], "one\ntwo\n", 8);
-close(fd[0]);
-/* forgot close(fd[1]); the parent still holds the write end open */
-waitpid(pid, nullptr, 0);
-printf("done\n");
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd[2];
+    pipe(fd);
+    pid_t pid = fork();
+    if (pid == 0) {                       /* the child becomes wc, reading the pipe */
+        dup2(fd[0], 0);
+        close(fd[0]);
+        close(fd[1]);
+        execlp("wc", "wc", "-l", nullptr);
+        _exit(127);
+    }
+    write(fd[1], "one\ntwo\n", 8);
+    close(fd[0]);
+    /* forgot close(fd[1]); the parent still holds the write end open */
+    waitpid(pid, nullptr, 0);
+    printf("done\n");
+    return 0;
+}
 ```
 
 ```console
-$ timeout 3 ./demo; echo "exit: $?"
+$ gcc -std=c23 -Wall -Wextra pipehang.c -o pipehang
+$ timeout 3 ./pipehang; echo "exit: $?"
 exit: 124
 ```
 
-No output, no "done", and `timeout` had to kill it after three seconds (exit 124 is `timeout`
-reporting the kill). The reader is blocked forever on a read end whose EOF can never arrive. The
-fix is the discipline in the loop above: the instant a descriptor is no longer needed in a
-process, close it.
+No count, no "done", and `timeout` had to kill it after three seconds, with exit 124 being
+`timeout` reporting the kill. `wc` is blocked forever on a read end whose EOF can never arrive,
+and the parent is blocked in `waitpid` for `wc`. Replace the comment line with `close(fd[1]);`
+and the same program prints `2`, then `done`, and exits 0. The fix is the discipline in the loop
+above. The instant a descriptor is no longer needed in a process, close it.
 ````

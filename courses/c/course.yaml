@@ -381,9 +381,9 @@ modules:
     lessons:
       - { id: resp, title: "The RESP protocol", objective: "Parse and write RESP2, and answer PING from redis-cli." }
       - { id: event-loop, title: "The event loop", objective: "Accept and serve many clients with epoll and a per-client buffer." }
-      - { id: strings-and-expiry, title: "Strings and expiry", objective: "Implement GET, SET and the key space with lazy and active expiry." }
+      - { id: strings-and-expiry, title: "Strings and expiry", objective: "Implement the string commands and TTLs over a keyspace with lazy and active expiry." }
       - { id: hashes-and-lists, title: "Hashes and lists", objective: "Implement the hash and list commands on the right internal structures." }
-      - { id: sets, title: "Sets", objective: "Implement the set commands and set operations." }
+      - { id: sets, title: "Sets", objective: "Implement the set commands on a dict whose members are its keys." }
       - { id: sorted-sets, title: "Sorted sets", objective: "Implement a sorted set on a skip list with ranking and range queries." }
       - { id: pubsub, title: "Pub/sub", objective: "Implement SUBSCRIBE and PUBLISH and deliver messages to subscribers." }
       - { id: snapshot, title: "Persistence by snapshot", objective: "Save and load the dataset by forking a child that writes a snapshot." }
@@ -398,7 +398,7 @@ modules:
     lessons:
       - { id: registers-and-instructions, title: "Registers and instructions", objective: "Read x86-64 registers and the common instructions in compiler output." }
       - { id: calling-convention, title: "The calling convention", objective: "Follow the System V argument and return registers and the stack across a call." }
-      - { id: compiling-control-flow, title: "How control flow compiles", objective: "See how if, loops and switch become compares, jumps and jump tables." }
+      - { id: compiling-control-flow, title: "How control flow compiles", objective: "See how if, loops and switch become compares, jumps and lookup tables." }
       - { id: compiling-data, title: "How data compiles", objective: "See how struct access and array indexing become address arithmetic." }
       - { id: optimization-levels, title: "-O0 against -O2", objective: "Compare unoptimized and optimized output for the same function." }
       - { id: inline-asm, title: "Inline assembly", objective: "Write a small inline asm block with inputs, outputs and clobbers." }
@@ -424,7 +424,7 @@ modules:
       - { id: kinds-of-behavior, title: "Undefined, unspecified, implementation-defined", objective: "Tell the three apart and know why only one is dangerous." }
       - { id: strict-aliasing, title: "Strict aliasing and provenance", objective: "See how the type-based aliasing rule lets the optimizer reorder, and how to opt out." }
       - { id: signed-overflow-ub, title: "Signed overflow at -O2", objective: "Watch the optimizer assume signed overflow cannot happen, and fix the code." }
-      - { id: uninitialized, title: "Uninitialized values", objective: "See why reading an uninitialized value can print different things each run." }
+      - { id: uninitialized, title: "Uninitialized values", objective: "See why reading an uninitialized value can print different things under different compilers." }
       - { id: taming-the-optimizer, title: "volatile, restrict and the flags", objective: "Use volatile and restrict correctly, and know what -fwrapv and -fno-strict-aliasing buy." }
   - id: performance
     part: The machine underneath
@@ -435,7 +435,7 @@ modules:
       - { id: data-layout, title: "Data layout for caches", objective: "Compare array-of-structs and struct-of-arrays by cache behavior and counts." }
       - { id: branches-and-inlining, title: "Branches and inlining", objective: "See the cost of a mispredicted branch and the effect of inlining." }
       - { id: lto-and-pgo, title: "LTO and PGO", objective: "Build with link-time optimization and profile-guided optimization and measure the change." }
-      - { id: vectorization, title: "Autovectorization and SIMD", objective: "Get the compiler to vectorize a loop, and write intrinsics when it will not." }
+      - { id: vectorization, title: "Autovectorization and SIMD", objective: "Get the compiler to vectorize a loop, and write the lanes yourself when it will not." }
       - { id: profiling, title: "Profiling", objective: "Profile a program with callgrind, and see where perf fits (shown in the Linux VM)." }
   - id: atomics-and-lock-free
     part: The machine underneath

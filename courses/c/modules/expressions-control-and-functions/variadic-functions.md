@@ -22,21 +22,21 @@ resources:
 ---
 
 `printf` takes a different number of arguments each time you call it. A function like
-that is **variadic**: its parameter list ends in `...`, meaning "and then some more
-arguments I will not name". The header **`<stdarg.h>`** gives you the tools to walk
-those extra arguments one at a time. What it does *not* give you is any record of how
-many there are or what types they have, the language throws that information away at
-the call. So every variadic function needs a convention for the caller to say how far
-to walk, and the callee has to know each argument's type in advance. Get either wrong
-and the behavior is undefined.
+that is *variadic*. Its parameter list ends in `...`, meaning "and then some more
+arguments I will not name". The header `<stdarg.h>` gives you the tools to walk those
+extra arguments one at a time. What it does not give you is any record of how many
+there are or what types they have, because the language throws that information away
+at the call. So every variadic function needs a convention by which the caller says how
+far to walk, and the callee has to know each argument's type in advance. Get either
+wrong and the behavior is undefined.
 
 ## Walking the arguments
 
-Four pieces from `<stdarg.h>` do the work. A **`va_list`** is the cursor over the
-extra arguments. `va_start` points it at the first one, `va_arg` reads the current
-argument *as a type you name* and advances, and `va_end` releases the cursor. Here is
-a function that sums `n` integers, where `n` is passed first so the function knows
-when to stop:
+Four pieces from `<stdarg.h>` do the work. A `va_list` is the cursor over the extra
+arguments. `va_start` points it at the first one, `va_arg` reads the current argument
+as a type you name and advances, and `va_end` releases the cursor. Here is a function
+that sums `n` integers, where `n` is passed first so that the function knows when to
+stop:
 
 ```c
 #include <stdio.h>
@@ -66,25 +66,25 @@ $ gcc -std=c23 -Wall -Wextra va.c -o va && ./va
 15
 ```
 
-`sum(3, 10, 20, 30)` walks three `int` arguments and adds them to 60; `sum(5, ...)`
-walks five and gets 15. `va_arg(ap, int)` has to be told the type because the stack
-holds raw bytes, nothing says "this is an int". The loop runs exactly `n` times
-because `n` told it to. Nothing stops you from reading a fourth argument that was
-never passed, and nothing would warn you; the count is the only thing keeping the walk
-in bounds.
+`sum(3, 10, 20, 30)` walks three `int` arguments and adds them to 60, and
+`sum(5, ...)` walks five and gets 15. `va_arg(ap, int)` has to be told the type
+because the arguments arrive as raw bytes, with nothing to say that one is an `int`.
+The loop runs exactly `n` times because `n` told it to. Nothing stops you from reading
+a fourth argument that was never passed, and nothing would warn you, so the count is
+the only thing that keeps the walk in bounds.
 
 ## Why a count or a sentinel is mandatory
 
-The callee genuinely cannot find out how many arguments it received. There is no
-length, no terminator, unless you put one there. The two conventions are:
+The callee cannot find out how many arguments it received. There is no length and no
+terminator unless you put one there. There are two conventions:
 
-- **A count**, as `sum` does: the first argument says how many follow. This is also
-  how `printf` works, indirectly, the format string's `%` specifiers say how many
-  arguments to expect and of what type.
-- **A sentinel**: a fixed end-marker value after the real arguments, and the callee
-  reads until it sees it. C23 adds a convenience that makes a no-count design
-  cleaner: `va_start` no longer needs the name of the last fixed parameter, and a
-  variadic function no longer needs a named parameter at all.
+- A count, as in `sum`, where the first argument says how many follow. This is also how
+  `printf` works, indirectly, since the format string's `%` conversions say how many
+  arguments to expect and of what types.
+- A sentinel, a fixed end marker after the real arguments, which the callee reads up
+  to. C23 makes a design without a count cleaner. `va_start` no longer needs the name
+  of the last fixed parameter, and a variadic function no longer needs a named
+  parameter at all.
 
 ```c
 #include <stdio.h>
@@ -116,17 +116,17 @@ $ gcc -std=c23 -Wall -Wextra va23.c -o va23 && ./va23
 43
 ```
 
-4 + 8 + 15 + 16 = 43, and the trailing `0` stops the walk. Before C23 this function
-needed a named first parameter and `va_start(ap, that_name)`; now `va_start(ap)` on
-its own is enough. The sentinel has a cost to watch: forget it at the call, and the
-loop reads past the arguments into undefined behavior.
+4 + 8 + 15 + 16 is 43, and the trailing `0` stops the walk. Before C23 this function
+needed a named first parameter and `va_start(ap, that_name)`, and now `va_start(ap)`
+on its own is enough. The sentinel has a cost. Forget it at the call, and the loop
+reads past the arguments into undefined behavior.
 
 ## Arguments are promoted, so read the promoted type
 
-The arguments passed through `...` undergo the **default argument promotions**: a
-`char` or `short` becomes `int`, and crucially a `float` becomes a `double`. So the
-type you give `va_arg` must be the *promoted* type. Reading a `float` as `float` is
-undefined, you must read it as `double`:
+The arguments passed through `...` undergo the *default argument promotions*. A
+`char` or `short` becomes an `int`, and, most importantly, a `float` becomes a
+`double`. So the type you give `va_arg` must be the promoted type. Reading a `float`
+as `float` is undefined, and you must read it as `double`:
 
 ```c
 static double avg_bad(int n, ...) {
@@ -139,22 +139,29 @@ static double avg_bad(int n, ...) {
 }
 ```
 
-GCC warns at compile time, and here the generated code traps at run time:
+GCC warns at compile time, and the code it generates traps at run time:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra vaf.c -o vaf
+In file included from vaf.c:2:
 vaf.c: In function 'avg_bad':
 vaf.c:8:29: warning: 'float' is promoted to 'double' when passed through '...'
-    8 |         total += va_arg(ap, float);   // undefined: should be double
+    8 |         total += va_arg(ap, float);   // wrong: a float arrives as a double
       |                             ^
 vaf.c:8:29: note: (so you should pass 'double' not 'float' to 'va_arg')
 vaf.c:8:29: note: if this code is reached, the program will abort
 $ ./vaf
-Illegal instruction (core dumped)
+Illegal instruction
 ```
 
-The compiler not only warns, it inserts a trap, and running the program dies with
-"Illegal instruction". Read the promoted type instead, `double`, and it works:
+The first line says the warning comes through a header, because `va_arg` is a macro
+from `<stdarg.h>`, included on line 2. The compiler does more than warn. It replaces
+the read with a trap instruction, and the program dies when it reaches it. On x86-64
+the trap is an illegal instruction, as here. On an Arm machine the shell reports
+`Trace/breakpoint trap` instead, and in the sandbox's zsh terminal the message is
+zsh's own wording, such as `illegal hardware instruction  ./vaf`. The lessons show
+crash messages the way `sh` prints them. Read the promoted type instead, `double`, and
+the program works:
 
 ```c
 static double avg(int n, ...) {
@@ -172,9 +179,9 @@ $ gcc -std=c23 -Wall -Wextra vag.c -o vag && ./vag
 2.00
 ```
 
-There is no way for `va_arg` to check the type against what was actually passed, so
-this is a contract you keep by hand: read `int` for integer-ish arguments, `double`
-for floating-point ones, and match whatever the caller sent.
+`va_arg` has no way to check the type against what was passed, so this is a contract
+you keep by hand. Read `int` for small integer arguments, `double` for floating-point
+ones, and in general the promoted type of whatever the caller sent.
 
 ```quiz
 id: va-count
@@ -182,14 +189,14 @@ question: "Why must a variadic function be told how many arguments it received (
 options:
   - text: "The language records neither the number of extra arguments nor their types, so the callee has no other way to know when to stop"
     correct: true
-    why: "`...` discards that information; the convention is the only source of the count."
+    why: "`...` discards that information, so the convention is the only source of the count."
   - text: "Because va_arg returns a special end-of-list value after the last argument"
-    why: "`va_arg` does not detect the end; reading past the last argument is undefined, not a signal."
+    why: "`va_arg` does not detect the end. Reading past the last argument is undefined behavior, and nothing signals it."
   - text: "Because va_list stores its own length that you must read first"
-    why: A `va_list` is only a cursor; it carries no length.
-  - text: "Only when the arguments are of different types; same-type calls stop on their own"
-    why: Nothing stops the walk on its own regardless of types; a count or sentinel is always needed.
-explain: "The `...` throws away how many arguments there are and what they are. The callee learns the count only from a convention you supply: a leading count, or a sentinel value at the end."
+    why: A `va_list` is only a cursor, and it carries no length.
+  - text: "Only when the arguments are of different types, because same-type calls stop on their own"
+    why: Nothing stops the walk on its own, whatever the types, so a count or sentinel is always needed.
+explain: "The `...` throws away how many arguments there are and what they are. The callee learns the count only from a convention you supply, a leading count or a sentinel value at the end."
 ```
 
 ```quiz
@@ -200,18 +207,18 @@ options:
     correct: true
     why: The default argument promotions turn float into double, so the promoted type is what arrives.
   - text: "As `float`, matching the `f` suffix at the call"
-    why: The float is promoted to double in transit; reading it as float is undefined and may trap.
+    why: The float is promoted to double on the way, so reading it as float is undefined and may trap.
   - text: "As `int`, since va_arg always reads integers"
-    why: "`va_arg` reads whatever type you name; the values here are floating-point, promoted to double."
+    why: "`va_arg` reads whatever type you name, and the values here are floating-point, promoted to double."
   - text: "As `long double`, to be safe"
-    why: Promotion makes float into double, not long double; reading the wrong type is undefined.
-explain: "Through `...`, a float is promoted to double. `va_arg(ap, double)` reads it correctly; `va_arg(ap, float)` is undefined and GCC even traps it."
+    why: Promotion makes a float into a double, not a long double, and reading the wrong type is undefined.
+explain: "Through `...`, a float is promoted to double. `va_arg(ap, double)` reads it correctly, while `va_arg(ap, float)` is undefined, and GCC even traps it."
 ```
 
 ## Write a variadic reducer
 
-A small reducer over a run of integers is the clearest variadic function there is: a
-count, a loop, `va_arg`.
+A small reducer over a run of integers is the simplest useful variadic function, with
+a count, a loop and `va_arg`.
 
 ```task
 id: vmax
@@ -222,7 +229,7 @@ goal: |
   least 1. Walk the arguments with `<stdarg.h>`.
 hints:
   - "Read the first of the `n` values as the running maximum, then compare the rest."
-  - "`va_arg(ap, int)` reads one argument and advances; call it exactly `n` times."
+  - "`va_arg(ap, int)` reads one argument and advances, so call it exactly `n` times."
   - "Pair every `va_start` with a `va_end`."
 folder: /home/learner/lab/expressions-control-and-functions/varargs
 setup: |
@@ -279,17 +286,18 @@ solution: |
 ```
 
 ````mistakes
-A count that does not match the arguments is undefined behavior the compiler cannot
-see: the types line up, so nothing warns, and the function walks off the end.
+A count that does not match the arguments is undefined behavior that the compiler
+cannot see. The types line up, so nothing warns, and the function walks off the end:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra over.c -o over && ./over
 -1126316356
 ```
 
-The program is `sum(4, 10, 20, 30)`: it claims four arguments but passes three. The
-fourth `va_arg` reads whatever bytes happen to sit past the last argument, so the
-total is garbage, here a huge negative number instead of 60. Nothing warns, because
-the types match; the count is the only thing that was wrong, and it is invisible to
-the compiler. The count must exactly match the arguments, every call.
+The program calls `sum(4, 10, 20, 30)`, which claims four arguments but passes three.
+The fourth `va_arg` reads whatever bytes happen to sit past the last argument, so the
+total is garbage, here a large negative number instead of 60, and a different one on
+another machine. Nothing warns, because the types match. The count was the only thing
+wrong, and the compiler cannot see it. The count must match the arguments exactly, on
+every call.
 ````

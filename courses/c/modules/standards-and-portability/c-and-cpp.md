@@ -28,8 +28,8 @@ and an honest list of where C and C++ do not agree.
 ## Why C++ cannot link C by default
 
 A C++ compiler gives functions names that include their parameter types, so that two
-overloads `f(int)` and `f(double)` are different symbols. The scheme is called **name
-mangling**. A C compiler uses the plain name. Look at the same function in each object
+overloads `f(int)` and `f(double)` are different symbols. The scheme is called *name
+mangling*. A C compiler uses the plain name. Look at the same function in each object
 file. `stack.o` came from the C file. `use2.o` came from `use2.cpp`, a copy of the C++
 user that includes a copy of the header with its `extern "C"` lines removed:
 

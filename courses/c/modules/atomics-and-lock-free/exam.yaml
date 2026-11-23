@@ -16,9 +16,9 @@ questions:
       - text: 'It is well defined, and only the total is unpredictable.'
         why: 'Two threads touching one object with at least one write and no synchronization is a data race, and that is undefined, not merely unpredictable.'
       - text: 'It is well defined and always prints 4000000 on a 64-bit machine.'
-        why: 'x++ is load, add, store; interleaved stores lose increments regardless of word size.'
+        why: 'x++ is load, add, store. Interleaved stores lose increments regardless of word size.'
       - text: 'It fails to compile without -lpthread.'
-        why: 'It compiles; the bug is at run time.'
+        why: 'It compiles, and the bug is at run time.'
     explain: 'A data race is undefined behavior in C11. Make the counter atomic or guard it with a lock.'
 
   - id: e-fetch-add-return
@@ -29,8 +29,8 @@ questions:
       - text: 'It returns 8 and n holds 8.'
         why: 'The fetch functions return the value before the update.'
       - text: 'It returns 8 and n holds 5.'
-        why: 'The add takes effect; n holds 8.'
-      - text: 'It returns nothing; it is a void function.'
+        why: 'The add takes effect, so n holds 8.'
+      - text: 'It returns nothing. It is a void function.'
         why: 'It returns the previous value, which is how you get a unique ticket.'
     explain: 'atomic_fetch_add returns the value the object held before the add, so the caller gets a number no other caller received.'
 
@@ -44,7 +44,7 @@ questions:
       - text: 'It is undefined behavior because n is shared.'
         why: 'Atomic accesses are exempt from the data-race rule.'
       - text: 'The compiler turns the pair into one lock xadd.'
-        why: 'It does not; only atomic_fetch_add is one instruction.'
+        why: 'It does not. Only atomic_fetch_add is one instruction.'
     explain: 'A read-modify-write must be one atomic operation such as atomic_fetch_add, or a compare-exchange loop.'
 
   - id: e-lock-prefix
@@ -53,11 +53,11 @@ questions:
       - text: 'The core holds the cache line exclusively for the whole read-modify-write, so no other core interleaves.'
         correct: true
       - text: 'An operating-system mutex around the instruction.'
-        why: 'There is no kernel involvement; it is a hardware guarantee.'
+        why: 'There is no kernel involvement. It is a hardware guarantee.'
       - text: 'It stops all other cores from running until the instruction retires.'
         why: 'Only that one cache line is held, briefly.'
       - text: 'It makes the memory read-only for other threads.'
-        why: 'Other cores are not given a fault; they wait for the line.'
+        why: 'Other cores are not given a fault. They wait for the line.'
     explain: 'The lock prefix is exclusive ownership of the cache line for one instruction, which is what makes atomic_fetch_add indivisible.'
 
   - id: e-release-acquire
@@ -65,12 +65,12 @@ questions:
     options:
       - text: 'The producer writes made before the release store are visible to the consumer after the acquire load.'
         correct: true
-      - text: 'Only the value of `ready` is visible; the plain fields are not.'
-        why: 'That would be relaxed; release and acquire extend visibility to earlier writes.'
+      - text: 'Only the value of `ready` is visible, and the plain fields are not.'
+        why: 'That would be relaxed. Release and acquire extend visibility to earlier writes.'
       - text: 'The consumer runs only after the producer thread has exited.'
         why: 'The pair orders one store and one load, not thread lifetimes.'
       - text: 'The plain fields must be atomic for this to work.'
-        why: 'The flag carries the ordering; the data may be plain.'
+        why: 'The flag carries the ordering, and the data may be plain.'
     explain: 'A release store that is read by an acquire load synchronizes the two threads and gives happens-before for everything before the store.'
 
   - id: e-relaxed-ok
@@ -79,7 +79,7 @@ questions:
       - text: 'Incrementing a statistics counter that is read only after all threads are joined.'
         correct: true
       - text: 'Raising a ready flag after filling a plain buffer another thread will read.'
-        why: 'Relaxed publishes nothing else; the buffer may not be visible.'
+        why: 'Relaxed publishes nothing else, so the buffer may not be visible.'
       - text: 'Unlocking a spinlock.'
         why: 'The unlock must be a release so the critical section is published.'
       - text: 'Loading a node pointer and then reading the node fields.'
@@ -89,14 +89,14 @@ questions:
   - id: e-x86-passes
     question: 'A lock-free queue uses relaxed orders for its flags and passes every test on an x86 machine. What is the right conclusion?'
     options:
-      - text: 'It may still have a data race under the C11 rules; ThreadSanitizer or a happens-before argument is the real test.'
+      - text: 'It may still have a data race under the C11 rules. ThreadSanitizer or a happens-before argument is the real test.'
         correct: true
       - text: 'It is correct, because x86 never reorders anything.'
         why: 'The compiler may reorder, and other CPUs do.'
       - text: 'It is correct, because relaxed is the default order.'
         why: 'The default is seq_cst.'
       - text: 'It is wrong, because relaxed does not compile on x86.'
-        why: 'It compiles; the problem is the missing ordering.'
+        why: 'It compiles, and the problem is the missing ordering.'
     explain: 'A passing run on one CPU is not proof. The standard memory model, checked by a sanitizer, is what counts.'
 
   - id: e-spin-release
@@ -106,8 +106,8 @@ questions:
         correct: true
       - text: 'Release on the test_and_set, acquire on the clear.'
         why: 'Reversed: the lock takes the previous holder writes (acquire) and unlock publishes (release).'
-      - text: 'Relaxed on both; the flag provides the exclusion.'
-        why: 'Exclusion is not ordering; the data the lock guards would race.'
+      - text: 'Relaxed on both, and the flag provides the exclusion.'
+        why: 'Exclusion is not ordering, so the data the lock guards would race.'
       - text: 'seq_cst on lock and nothing on unlock.'
         why: 'The unlock must publish with release.'
     explain: 'Unlock publishes the critical section (release) and lock receives it (acquire), forming the happens-before edge between holders.'
@@ -118,9 +118,9 @@ questions:
       - text: 'Waiters spin at full speed doing no work until the holder runs again.'
         correct: true
       - text: 'The kernel releases the lock when it preempts the holder.'
-        why: 'The flag stays set; the kernel does not know about it.'
+        why: 'The flag stays set, and the kernel does not know about it.'
       - text: 'The waiters deadlock permanently.'
-        why: 'They resume when the holder does; it is waste, not deadlock.'
+        why: 'They resume when the holder does. It is waste, not deadlock.'
       - text: 'The compiler removes the loop.'
         why: 'An atomic loop is not removed.'
     explain: 'A spinlock burns the waiters cores while the holder is off-core, so keep its critical sections tiny or block in the kernel with a futex.'
@@ -133,7 +133,7 @@ questions:
       - text: 'It always sleeps until a wake call.'
         why: 'The atomic compare avoids sleeping on a stale value and losing a wake-up.'
       - text: 'It writes the value into the word.'
-        why: 'WAIT only compares; the lock code changes the word.'
+        why: 'WAIT only compares, and the lock code changes the word.'
       - text: 'It wakes the waiter if the word is zero.'
         why: 'Waking is FUTEX_WAKE, a separate call.'
     explain: 'The kernel checks the word and sleeps atomically, so a wake-up between the check and the sleep cannot be lost.'
@@ -157,11 +157,11 @@ questions:
       - text: 'A compare-exchange succeeds because the head is A again, although it changed to B and back in between.'
         correct: true
       - text: 'Two threads push the same node at once.'
-        why: 'That is a different bug; ABA is about a value that returns to an earlier one.'
+        why: 'That is a different bug. ABA is about a value that returns to an earlier one.'
       - text: 'A compare-exchange fails forever because of a spurious failure.'
         why: 'Spurious failure is a property of weak, and a retry loop absorbs it.'
       - text: 'The stack grows without limit.'
-        why: 'ABA corrupts the structure; it is not a size problem.'
+        why: 'ABA corrupts the structure. It is not a size problem.'
     explain: 'The compare sees only the pointer value, not its history. A tag counter or safe reclamation prevents it.'
 
   - id: e-progress
@@ -174,8 +174,8 @@ questions:
       - text: 'Obstruction free only.'
         why: 'Lock free is stronger: a failed compare means another thread made progress.'
       - text: 'It is blocking, because it retries.'
-        why: 'Blocking means waiting on a lock holder; retrying after another success is lock free.'
-    explain: 'Lock free guarantees system-wide progress; wait free guarantees per-thread progress.'
+        why: 'Blocking means waiting on a lock holder. Retrying after another success is lock free.'
+    explain: 'Lock free guarantees system-wide progress. Wait free guarantees per-thread progress.'
 
   - id: e-spsc-writers
     question: 'Why does a single-producer single-consumer ring need no compare-and-swap?'
@@ -200,7 +200,7 @@ questions:
       - text: 'It reports empty.'
         why: 'Empty is head == tail.'
       - text: 'It is undefined, since tail passed head.'
-        why: 'The counters are meant to run ahead; unsigned subtraction handles wrap.'
+        why: 'The counters are meant to run ahead. Unsigned subtraction handles wrap.'
     explain: 'The number of queued items is tail - head. At 8 of 8 slots the ring is full.'
 
   - id: e-uaf-pop
@@ -209,7 +209,7 @@ questions:
       - text: 'Another thread may still be about to read through a stale pointer to it, which would be a use-after-free.'
         correct: true
       - text: 'free is not thread-safe.'
-        why: 'malloc and free are thread-safe; the hazard is the stale pointer.'
+        why: 'malloc and free are thread-safe, and the hazard is the stale pointer.'
       - text: 'The node is still linked in the stack.'
         why: 'A successful pop unlinks it.'
       - text: 'Compare-exchange forbids freeing.'
@@ -224,7 +224,7 @@ questions:
       - text: 'B frees N immediately.'
         why: 'A scan frees only nodes that no slot names.'
       - text: 'A is interrupted so B can free N.'
-        why: 'Reclamation never stops a reader; it delays the free.'
+        why: 'Reclamation never stops a reader. It delays the free.'
       - text: 'N is leaked permanently.'
         why: 'Once A clears the slot, a later scan frees it.'
     explain: 'The hazard slot is a promise that the node is in use, so the scan skips it until it is cleared.'
@@ -235,9 +235,9 @@ questions:
       - text: 'False sharing: both fields sit on one cache line, which bounces between the two cores on every write.'
         correct: true
       - text: 'A data race on the struct.'
-        why: 'Each thread writes a different atomic; there is no race, only line contention.'
+        why: 'Each thread writes a different atomic. There is no race, only line contention.'
       - text: 'The compiler adds a lock around the struct.'
-        why: 'It adds none; both are lock-free atomics.'
+        why: 'It adds none. Both are lock-free atomics.'
       - text: 'atomic_long is not lock free.'
         why: 'An 8-byte atomic_long is a single instruction.'
     explain: 'Independent variables on one 64-byte line force the cores to trade ownership of it. alignas(64) gives each its own line.'
@@ -248,7 +248,7 @@ questions:
     accept:
       - gcc -std=c23 -g -fsanitize=thread race.c -o race -lpthread
     pattern: '^(gcc|cc|clang) (-std=c23 |-g |-O[0-3] )*-fsanitize=thread (-std=c23 |-g |-O[0-3] )*race\.c (-o race -lpthread|-lpthread -o race)$'
-    explain: 'ThreadSanitizer is -fsanitize=thread; link pthreads with -lpthread.'
+    explain: 'ThreadSanitizer is -fsanitize=thread. Link pthreads with -lpthread.'
 
   - id: e-cmd-asan
     kind: command
@@ -415,8 +415,8 @@ practical:
         compare-exchange retry loop: after any number of concurrent updates, `max_get()` must be
         the largest value ever submitted.
       hints:
-        - 'Load the current maximum; while `v` is larger, try `atomic_compare_exchange_weak(&best, &cur, v)`.'
-        - 'A failed compare-exchange reloads `cur` for you; if the new `cur` is already at least `v`, stop.'
+        - 'Load the current maximum. While `v` is larger, try `atomic_compare_exchange_weak(&best, &cur, v)`.'
+        - 'A failed compare-exchange reloads `cur` for you, and if the new `cur` is already at least `v`, stop.'
         - 'The maximum is `static atomic_long best;`, set to the smallest long by `max_reset`.'
       folder: /home/learner/lab/atomics-and-lock-free/exam/maxval
       setup: |
@@ -528,7 +528,7 @@ practical:
         without changing the functions, and keep the ring delivering every item in order.
       hints:
         - 'Put `alignas(64)` in front of the `head` member and in front of `tail`.'
-        - 'The buffer can follow; only the two hot indices must be on separate lines.'
+        - 'The buffer can follow. Only the two hot indices must be on separate lines.'
         - 'In C23 `alignas` is a keyword and needs no header.'
       folder: /home/learner/lab/atomics-and-lock-free/exam/ring
       setup: |

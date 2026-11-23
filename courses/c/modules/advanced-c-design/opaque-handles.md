@@ -33,7 +33,7 @@ OpenSSL's `SSL`) answer those questions in the same few ways, and this lesson na
 
 ## What the compiler refuses
 
-An **incomplete type** is a type the compiler has seen named but not defined. A pointer
+An *incomplete type* is a type the compiler has seen named but not defined. A pointer
 to one is fine, because every pointer has one size, but nearly nothing else is. The
 header for a table of login sessions declares the type and a handle for it:
 
@@ -82,7 +82,7 @@ peek.c:7:21: error: incomplete definition of type 'sessions' (aka 'struct sessio
 ```
 
 The compiler is enforcing your boundary. The consequence worth designing around: since
-the caller cannot say `sessions t;`, **the library must allocate the object**, which is
+the caller cannot say `sessions t;`, so *the library must allocate the object*, which is
 why every opaque API has a constructor and a destructor, and why the caller holds a
 pointer rather than a value. If you ever need callers to place the object themselves (in
 a struct, on a stack), the escape hatch is to publish a size and let them supply storage:
@@ -102,20 +102,20 @@ printf("%s\n", saved->user);
 ```
 
 ```console
-$ gcc -std=c23 -g -fsanitize=address stale.c -o stale && ./stale
+$ gcc -std=c23 -g -fsanitize=address stale.c -o stale && ./stale 2>&1 | head -7
 =================================================================
-==103762==ERROR: AddressSanitizer: heap-use-after-free on address 0x7bab2c9e0010 at pc 0x7f8b2db44b32 bp 0x7ffca9685f00 sp 0x7ffca96856b8
-READ of size 2 at 0x7bab2c9e0010 thread T0
-    #0 0x7f8b2db44b31 in puts ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:1278
-    #1 0x560fa3ccc322 in main /home/learner/cap/stale/stale.c:19
+==192555==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc1f897e0010 at pc 0xffff8a7b2ccc bp 0xffffd07813b0 sp 0xffffd0780b90
+READ of size 2 at 0xfc1f897e0010 thread T0
+    #0 0xffff8a7b2cc8 in puts ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:1278
+    #1 0xaaaae8440ba4 in main /home/learner/opaque/stale.c:19
 ```
 
 Under the sanitizer this is caught. In production it silently reads freed memory, or
 worse, memory that now belongs to a different `conn` the allocator handed out in the
 meantime. The library cannot tell, because a freed pointer looks exactly like a live one.
 
-An **index handle** fixes that by not handing out addresses. The library keeps its objects
-in a table it owns, and the handle is a small value: a slot number and a **generation**
+An *index handle* fixes that by not handing out addresses. The library keeps its objects
+in a table it owns, and the handle is a small value, a slot number and a *generation*
 counter. Closing an object increments the slot's generation, so every handle issued
 before the close no longer matches. Here is the core of `session.c`, which the header
 never reveals:
@@ -163,22 +163,22 @@ cannot dereference, which the kernel can always validate.
 
 ## A checklist for a handle API
 
-- **One way in and one way out.** A constructor (`_new`, `_open`, `_create`) and one
+- *One way in and one way out.* A constructor, `_new`, `_open` or `_create`, and one
   destructor, which accepts a null handle the way `free` does.
-- **Say who owns what.** If the library keeps the pointer you pass (a name, a buffer),
+- *Say who owns what.* If the library keeps the pointer you pass, a name or a buffer,
   the header must say whether it copies. `strncpy` into the object, as above, is the
   safest answer.
-- **`const` on queries.** `session_user` takes `const sessions *`, which promises the
+- *`const` on queries.* `session_user` takes `const sessions *`, which promises the
   caller that looking does not change anything.
-- **Never return a pointer into the table.** `session_user` returns a `const char *`
-  into a slot; document that it is valid only until the next call that changes that
+- *Never return a pointer into the table.* `session_user` returns a `const char *`
+  into a slot, and it is valid only until the next call that changes that
   session, or copy out.
 
 ```quiz
 id: handle-incomplete
 question: "Why can a caller of an opaque API write `sessions *s` but not `sessions t;`?"
 options:
-  - text: "A pointer to an incomplete type has a known size; the object itself does not, so the compiler cannot reserve storage for it"
+  - text: "A pointer to an incomplete type has a known size, but the object itself does not, so the compiler cannot reserve storage for it"
     correct: true
     why: "Every pointer is the same size, so a `sessions *` is fine. A `sessions` variable needs the struct's size and layout, which only session.c knows."
   - text: "Structs may only be created with `malloc` in C"
@@ -187,7 +187,7 @@ options:
     why: "A typedef adds no qualifiers. The issue is that the definition is missing, not that it is constant."
   - text: "The compiler allows it but the linker rejects it"
     why: "It is a compile error (`storage size of 't' isn't known`), long before the linker runs."
-explain: "The pointer is representable; the object is not. That is why opaque APIs hand out pointers (or handle values) from a constructor the library controls."
+explain: "The pointer is representable, and the object is not. That is why opaque APIs hand out pointers or handle values from a constructor the library controls."
 ```
 
 ```quiz
@@ -200,7 +200,7 @@ options:
   - text: "\"bob\", and b is {slot 0, gen 2}"
     why: "A pointer handle would show bob. The generation check is exactly what prevents it here."
   - text: "\"alice\", because close only marks the slot unused"
-    why: "close also bumps the generation and clears the name; a stale lookup is refused."
+    why: "close also bumps the generation and clears the name, so a stale lookup is refused."
   - text: "Undefined behavior, since a refers to freed storage"
     why: "Nothing was freed: the table's storage lives until sessions_free. The lookup is a plain comparison."
 explain: "The slot is reused but the generation is not, so the old handle fails the match and the lookup reports a stale handle. No undefined behavior is involved."

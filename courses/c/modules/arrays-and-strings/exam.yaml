@@ -17,11 +17,11 @@ questions:
         correct: true
         why: A partial initializer sets every unlisted element to zero.
       - text: "8"
-        why: C does not repeat the last listed value; unlisted elements are zero.
+        why: C does not repeat the last listed value, and unlisted elements are zero.
       - text: Uninitialized garbage.
-        why: Any initializer list zero-fills the rest; garbage would need no initializer at all.
+        why: Any initializer list zero-fills the rest, and garbage would need no initializer at all.
       - text: "A compile error."
-        why: A short list is legal; only too many elements is an error.
+        why: A short list is legal. Only too many elements draws a diagnostic.
     explain: An initializer list shorter than the array fills the remaining elements with zero.
 
   - id: e-designated
@@ -33,24 +33,24 @@ questions:
       - text: "11"
         why: t[1] is not set by any designator, so it is 0, not 1.
       - text: "19"
-        why: Only indices 0 and 5 are named; the values do not land at 1 and 5.
+        why: Only indices 0 and 5 are named, so the values do not land at 1 and 5.
       - text: "1"
-        why: "Both designators contribute: t[0] = 1 and t[5] = 9."
-    explain: "Designators set t[0] = 1 and t[5] = 9; every unnamed element, including t[1], is zero."
+        why: "Both designators contribute, t[0] = 1 and t[5] = 9."
+    explain: "The designators set t[0] = 1 and t[5] = 9, and every unnamed element, including t[1], is zero."
 
   - id: e-oob
     question: "`int q[3];` Which access is undefined behaviour?"
     options:
       - text: "`q[3]`"
         correct: true
-        why: Valid indices are 0 through 2; index 3 is one past the end.
+        why: Valid indices are 0 through 2, and index 3 is one past the end.
       - text: "`q[2]`"
         why: Index 2 is the last valid element of a three-element array.
       - text: "`q[0]`"
         why: Index 0 is the first element.
       - text: "`&q[0]`"
         why: Taking the first element's address reads nothing out of bounds.
-    explain: "An N-element array has indices 0 through N-1; `q[3]` is out of bounds and undefined, with no diagnostic required."
+    explain: "An N-element array has indices 0 through N-1. `q[3]` is out of bounds and undefined, and no diagnostic is required."
 
   - id: e-decay-init
     question: "Why does `int *p = arr;` need no `&`, where `arr` is `int arr[10]`?"
@@ -59,11 +59,11 @@ questions:
         correct: true
         why: In this context arr becomes &arr[0], exactly the int* that p wants.
       - text: Arrays and pointers are the same type in C.
-        why: They are different types; the array merely converts to a pointer in most expressions.
+        why: They are different types. The array converts to a pointer in most expressions.
       - text: "`p` secretly stores the whole array."
-        why: p holds one address, the address of arr[0]; the array is not copied into it.
+        why: p holds one address, the address of arr[0], and the array is not copied into it.
       - text: Because `arr` is const.
-        why: Nothing here is const; the decay happens regardless.
+        why: Nothing here is const, and the decay happens either way.
     explain: "An array decays to the address of its first element in almost every expression, so `int *p = arr;` is `int *p = &arr[0];`."
 
   - id: e-sizeof-param
@@ -73,12 +73,12 @@ questions:
         correct: true
         why: The parameter is adjusted to int*, so sizeof measures the pointer, not 20 ints.
       - text: "80"
-        why: The `[20]` is ignored for a parameter; it decays to a pointer, so sizeof is pointer size.
+        why: The `[20]` is ignored for a parameter, which is adjusted to a pointer, so sizeof is the pointer size.
       - text: "20"
         why: sizeof gives a byte size, not a count, and here it is the pointer's size.
       - text: "160"
-        why: There is no array of 20 pointers; the parameter is one pointer, 8 bytes.
-    explain: "A parameter written `int a[20]` is really `int *a`, so `sizeof a` is the pointer size. The length never travels with the pointer."
+        why: There is no array of 20 pointers. The parameter is one pointer, 8 bytes.
+    explain: "A parameter written `int a[20]` is `int *a`, so `sizeof a` is the pointer size. The length never travels with the pointer."
 
   - id: e-elements
     question: "`long v[6];` where a long is 8 bytes. What does `sizeof v / sizeof v[0]` give, and only while `v` is what?"
@@ -89,24 +89,24 @@ questions:
       - text: "6, always, even through a function parameter."
         why: Through a parameter, sizeof v is the pointer size, so the count would be wrong.
       - text: "48, the total byte size."
-        why: That is sizeof v alone; dividing by the element size gives the count.
+        why: That is sizeof v alone, and dividing by the element size gives the count.
       - text: "8, the element size."
-        why: That is sizeof v[0]; the division yields the count, 6.
+        why: That is sizeof v[0], and the division yields the count, 6.
     explain: "The idiom counts elements only for a real array. Across a function call the array is a pointer and the count breaks, so pass the length."
 
   - id: e-row-major
-    question: "`int g[2][3] = {{1,2,3},{4,5,6}};` and `int *f = &g[0][0];`. What is `f[3]`?"
+    question: "`int g[2][3] = {{1,2,3},{4,5,6}};` In row-major order, how many ints from the start of `g` does `g[1][0]` sit?"
     options:
-      - text: "4"
-        correct: true
-        why: Row-major order is 1 2 3 4 5 6, so flat index 3 is g[1][0], which is 4.
       - text: "3"
-        why: That is f[2], the last element of the first row.
-      - text: "5"
-        why: That is f[4], g[1][1].
-      - text: It is undefined behaviour.
-        why: Reading the contiguous ints of a 2D array flatly is well defined; index 3 is in range.
-    explain: "A 2D array is stored row by row, so `&g[0][0]` walked flatly is 1 2 3 4 5 6; index 3 is g[1][0] = 4."
+        correct: true
+        why: Row 0 takes the first 3 ints, so the first element of row 1 is at offset 1 * 3 + 0, which is 3.
+      - text: "2"
+        why: That is the offset of g[0][2], the last element of the first row.
+      - text: "4"
+        why: That is the offset of g[1][1].
+      - text: It depends on the compiler.
+        why: Row-major layout is fixed by the language, so every compiler places g[1][0] at the same offset.
+    explain: "A 2D array is stored row by row, so `g[r][c]` sits `r * 3 + c` ints from the start, and `g[1][0]` is at 3. Its value is 4."
 
   - id: e-2d-param
     question: Which parameter correctly receives an `int grid[4][6]`?
@@ -115,11 +115,11 @@ questions:
         correct: true
         why: The first dimension may be omitted, but the column count 6 must stay to address m[r][c].
       - text: "`int **m`"
-        why: A 2D array is contiguous ints, not a pointer to pointers.
+        why: A 2D array is contiguous ints, and an `int **` is a pointer to pointers.
       - text: "`int m[][]`"
-        why: Only the first dimension may be empty; the column count is required.
+        why: Only the first dimension may be empty, and the column count is required.
       - text: "`int m[4][]`"
-        why: It is the last dimension that must be given, not the first.
+        why: The last dimension is the one that must be given.
     explain: "A 2D array decays to a pointer to its first row, `int (*)[6]`, so the column count stays and the row count may go."
 
   - id: e-vla-sizeof
@@ -127,14 +127,14 @@ questions:
     options:
       - text: At run time, when control reaches the declaration.
         correct: true
-        why: A VLA's size depends on a runtime value, so its sizeof is a runtime value too.
+        why: A VLA's size depends on a run-time value, so its sizeof is a run-time value too.
       - text: At compile time, like every other sizeof.
-        why: That holds only for arrays of constant size; a VLA's size is not known until it is created.
-      - text: Never; sizeof on a VLA is a compile error.
-        why: sizeof on a VLA is allowed; it simply yields a runtime value.
+        why: That holds only for arrays of constant size. A VLA's size is not known until it is created.
+      - text: Never, because sizeof on a VLA is a compile error.
+        why: sizeof on a VLA is allowed, and it yields a run-time value.
       - text: Once, the first time `f` runs.
         why: It is recomputed every call, since n may differ.
-    explain: "A VLA is the one case where `sizeof` is not a compile-time constant; it is evaluated from the current length at run time."
+    explain: "A VLA is the one case where `sizeof` is not a compile-time constant. It is evaluated from the current length at run time."
 
   - id: e-vla-danger
     question: "`unsigned n` comes unchecked from a file, and you write `int buf[n];`. What is the danger?"
@@ -142,27 +142,27 @@ questions:
       - text: A large `n` overruns the stack and the program crashes or is exploited.
         correct: true
         why: An unbounded VLA length is attacker-controlled stack growth, a memory-safety and denial-of-service bug.
-      - text: None; the compiler clamps `n` to a safe size.
-        why: There is no clamp; the length is used as given.
+      - text: None, because the compiler clamps `n` to a safe size.
+        why: There is no clamp, and the length is used as given.
       - text: "`n` wraps to a small value automatically."
-        why: No wrapping happens; a large value asks for a large stack allocation.
+        why: No wrapping happens, and a large value asks for a large stack allocation.
       - text: The array is moved to the heap for you.
-        why: A VLA is always on the stack; it is never silently moved.
-    explain: "A VLA sized by untrusted input is a security hole; bound the length first, or use the heap, which can report failure."
+        why: A VLA is always on the stack, and it is never moved for you.
+    explain: "A VLA sized by untrusted input is a security hole. Bound the length first, or use the heap, which can report failure."
 
   - id: e-strlen-sizeof
     question: "`char s[16] = \"POST\";` What are `strlen(s)` and `sizeof s`?"
     options:
       - text: "4 and 16"
         correct: true
-        why: strlen counts the 4 characters before the NUL; sizeof is the whole 16-byte array.
+        why: strlen counts the 4 characters before the NUL, and sizeof is the whole 16-byte array.
       - text: "4 and 4"
         why: sizeof measures the declared array, 16 bytes.
       - text: "5 and 16"
         why: strlen does not count the terminator, so it is 4.
       - text: "16 and 16"
         why: strlen stops at the first NUL, giving 4.
-    explain: "`strlen` is the characters before the first NUL (4); `sizeof` is the array's declared size (16)."
+    explain: "`strlen` counts the characters before the first NUL, 4, and `sizeof` is the array's declared size, 16."
 
   - id: e-strcmp
     question: "`strcmp(a, b)` returns 0. What does that mean?"
@@ -173,38 +173,38 @@ questions:
       - text: The first string sorts before the second.
         why: That would be a negative return, not 0.
       - text: The comparison failed.
-        why: strcmp does not fail; 0 is the equal result.
+        why: strcmp does not fail, and 0 is the result for equal strings.
       - text: "`a` is empty."
-        why: 0 means equal contents, whatever the length; it says nothing about a being empty.
+        why: 0 means equal contents, whatever the length, and it says nothing about a being empty.
     explain: "`strcmp` returns 0 exactly when the strings are equal. Test equality with `strcmp(a, b) == 0`."
 
   - id: e-eq-strings
     question: "`char x[] = \"ok\"; char y[] = \"ok\";` then `x == y`. What is the result, ignoring the warning?"
     options:
-      - text: "`0` (false), because the two arrays have different addresses."
+      - text: "`0`, false, because the two arrays have different addresses."
         correct: true
-        why: "`==` compares the decayed addresses; two distinct arrays never share one, so the result is false."
-      - text: "`1` (true), because the text matches."
-        why: "`==` never compares text; it compares the two first-element addresses."
+        why: "`==` compares the decayed addresses, and two distinct arrays never share one, so the result is false."
+      - text: "`1`, true, because the text matches."
+        why: "`==` never compares text. It compares the addresses of the two first elements."
       - text: It is undefined behaviour.
-        why: Comparing two pointers is well defined; here it is simply false.
+        why: Comparing two pointers is well defined, and here it is false.
       - text: "A compile error."
-        why: It compiles with a warning; the comparison is legal but useless.
+        why: It compiles with a warning, because the comparison is legal but useless.
     explain: "`x` and `y` are separate arrays at different addresses, so `x == y` is false. Use `strcmp(x, y) == 0` for the text."
 
   - id: e-strcpy-overflow
     question: "`char d[4]; strcpy(d, \"JSON\");` How many bytes are written, and is `d` large enough?"
     options:
-      - text: 5 bytes (four letters and a NUL), overflowing the 4-byte buffer by one.
+      - text: 5 bytes, four letters and a NUL, overflowing the 4-byte buffer by one.
         correct: true
         why: strcpy writes the source plus its terminator, 5 bytes, past the end of a 4-byte array.
       - text: 4 bytes, exactly filling `d`.
         why: strcpy also writes the terminator, making 5 bytes, one out of bounds.
       - text: 4 bytes, truncating to fit.
-        why: strcpy never truncates; it writes the whole source and NUL regardless of size.
+        why: strcpy never truncates. It writes the whole source and the NUL whatever the size.
       - text: It refuses, since the destination is too small.
-        why: strcpy performs no size check and overflows silently.
-    explain: "`strcpy` writes every source byte plus the terminator, 5 here, into a 4-byte buffer; the fifth byte is the overflow."
+        why: strcpy performs no size check and overflows without a word.
+    explain: "`strcpy` writes every source byte plus the terminator, 5 here, into a 4-byte buffer, and the fifth byte is the overflow."
 
   - id: e-snprintf-return
     question: "`char d[4]; int r = snprintf(d, sizeof d, \"%s\", \"packet\");`. What is `d` and `r`?"
@@ -217,8 +217,8 @@ questions:
       - text: "`d` is \"packet\" and `r` is 6."
         why: The buffer holds at most 4 bytes, so the stored string is truncated to \"pac\"."
       - text: "`d` is \"pac\" and `r` is 3."
-        why: The return is the full length snprintf would have written (6), not the number stored.
-    explain: "`snprintf` wrote \"pac\\0\" and returned 6; `r >= sizeof d` is how you detect that it truncated."
+        why: The return is the full length snprintf would have written, 6, instead of the number stored.
+    explain: "`snprintf` wrote \"pac\\0\" and returned 6, and `r >= sizeof d` is how you detect that it truncated."
 
   - id: e-memchr
     question: You hold a byte buffer and a length, and the bytes may include a zero. Which finds the first `;`?
@@ -231,36 +231,36 @@ questions:
       - text: "`strstr(buf, \";\")`"
         why: strstr also walks to a NUL and cannot handle embedded zeros.
       - text: "`strtok(buf, \";\")`"
-        why: strtok needs a terminated, writable string; it is wrong for a counted buffer.
-    explain: "On counted data that may contain zero bytes, the `mem...` functions work; the `str...` functions assume a terminator."
+        why: strtok needs a terminated, writable string, so it is wrong for a counted buffer.
+    explain: "On counted data that may contain zero bytes, the `mem...` functions work, and the `str...` functions assume a terminator."
 
   - id: e-star-s
     question: "`char b[] = \"network\";` What does `printf(\"%.*s\", 3, b + 2);` print?"
     options:
       - text: "`two`"
         correct: true
-        why: "%.*s prints 3 bytes from b+2, which are t, w, o."
+        why: "%.*s prints 3 bytes from b+2, which are t, w and o."
       - text: "`net`"
         why: The pointer is b+2, so printing starts at the third character.
       - text: "`network`"
         why: The precision 3 caps the output at three bytes.
       - text: "`twork`"
         why: The 3 limits the output to three bytes, not to the terminator.
-    explain: "`%.*s` prints a counted number of bytes from a pointer: 3 bytes from b+2 is `two`, no terminator needed."
+    explain: "`%.*s` prints a counted number of bytes from a pointer, so 3 bytes from b+2 is `two`, with no terminator needed."
 
   - id: e-view-lifetime
-    question: A function fills a local `char buf[128]` and returns a view (pointer and length) into it. What is wrong?
+    question: A function fills a local `char buf[128]` and returns a view, a pointer and a length, into it. What is wrong?
     options:
       - text: The pointer dangles, because `buf` is destroyed when the function returns.
         correct: true
-        why: A view borrows its bytes; once the buffer's lifetime ends, the pointer is invalid.
-      - text: Nothing; the length keeps the view valid.
-        why: The length does not keep the storage alive; the pointer still refers to a destroyed local.
+        why: A view borrows its bytes, and once the buffer's lifetime ends, the pointer is invalid.
+      - text: Nothing, because the length keeps the view valid.
+        why: The length does not keep the storage alive, and the pointer still refers to a destroyed local.
       - text: Nothing, as long as `buf` was NUL-terminated.
-        why: Termination is irrelevant; the storage itself is gone.
+        why: Termination does not matter here, because the storage itself is gone.
       - text: The length should be `int`, not `size_t`.
-        why: The length's type is not the issue; the lifetime of the bytes is.
-    explain: "A view is valid only while its bytes live. To return text, copy it (for example with strdup) so it outlives the local buffer."
+        why: The length's type is not the issue. The lifetime of the bytes is.
+    explain: "A view is valid only while its bytes live. To return text, copy it, for example with strdup, so that it outlives the local buffer."
 
   - id: e-strdup-free
     question: "`char *c = strdup(name);` After you finish with `c`, what must you do?"
@@ -268,13 +268,13 @@ questions:
       - text: "Call `free(c)`."
         correct: true
         why: strdup allocates on the heap and transfers ownership, so the caller must free it.
-      - text: Nothing; `strdup` memory is reclaimed automatically.
-        why: C does not reclaim heap memory for you; failing to free it leaks.
+      - text: Nothing, because `strdup` memory is reclaimed automatically.
+        why: C does not reclaim heap memory for you, and failing to free it leaks.
       - text: "Call `strfree(c)`."
-        why: There is no strfree; the heap is released with free.
+        why: There is no strfree, and the heap is released with free.
       - text: Set `c = NULL;` to release it.
-        why: Nulling the pointer loses the address and leaks the memory; you must free it first.
-    explain: "`strdup` allocates with the same machinery as malloc, so every strdup needs a matching free. The heap gets its own module next-but-one."
+        why: Setting the pointer to NULL loses the address and leaks the memory, so you must free it first.
+    explain: "`strdup` allocates with the same machinery as malloc, so every strdup needs a matching free. The heap gets a module of its own two modules on."
 
   - id: e-compile
     kind: command
@@ -290,7 +290,7 @@ questions:
     accept:
       - clang -std=c23 main.c -o prog
     pattern: '^(clang|cc) -std=c23 (main\.c -o prog|-o prog main\.c)$'
-    explain: "Clang takes the same `-std=c23` and `-o` flags as gcc; reading both compilers' output is the point of using each."
+    explain: "Clang takes the same `-std=c23` and `-o` flags as gcc, and comparing the two compilers' output is the reason to use both."
 
   - id: e-compile-werror
     kind: command
@@ -328,12 +328,12 @@ practical:
         In `~/lab/arrays-and-strings/exam/days`, finish `day_len()` in `days.c`. It
         returns the number of days in a month numbered 1 through 12 (non-leap year:
         31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31), or -1 for a month outside 1
-        through 12. Index a `static const int` table built with array initializers;
-        do not write a chain of `if`s.
+        through 12. Index a `static const int` table built with array initializers,
+        instead of a chain of `if`s.
       hints:
-        - "Make a 13-entry table so month `m` indexes directly; entry 0 is unused."
+        - "Make a 13-entry table so that month `m` indexes it directly, and leave entry 0 unused."
         - "Guard the range first: `if (m < 1 || m > 12) return -1;`"
-        - "`{0, 31, 28, 31, 30, ...}` or designated `[1]=31, [2]=28, ...` both work."
+        - "`{0, 31, 28, 31, 30, ...}` and the designated form `[1]=31, [2]=28, ...` both work."
       folder: /home/learner/lab/arrays-and-strings/exam/days
       setup: |
         mkdir -p /home/learner/lab/arrays-and-strings/exam/days
@@ -394,11 +394,11 @@ practical:
         In `~/lab/arrays-and-strings/exam/copy`, finish `copy_token()` in `copy.c`.
         It copies `src` into the `cap`-byte buffer `dst`, never writing past `dst`,
         always leaving a NUL-terminated string, and returns the number of characters
-        actually stored (not counting the terminator). The starter uses `strcpy`,
+        stored, not counting the terminator. The starter uses `strcpy`,
         which overflows. Use `snprintf`.
       hints:
         - "`snprintf(dst, cap, \"%s\", src)` copies within the bound and terminates dst."
-        - "The number stored is `strlen(dst)` after the copy; return that."
+        - "The number stored is `strlen(dst)` after the copy, so return that."
         - "Assume `cap >= 1`."
       folder: /home/learner/lab/arrays-and-strings/exam/copy
       setup: |
@@ -471,8 +471,8 @@ practical:
         if there is no field `k`. Use `memchr` to walk the separators.
       hints:
         - "Scan with `memchr(cur, sep, remaining)` to find each separator and step past it."
-        - "Field k starts after k separators; its length runs to the next separator or the end of the buffer."
-        - "`*out_ptr` is a pointer into `data`; `*out_len` is that field's byte count. Copy nothing."
+        - "Field k starts after k separators, and its length runs to the next separator or the end of the buffer."
+        - "`*out_ptr` is a pointer into `data`, and `*out_len` is that field's byte count. Copy nothing."
       folder: /home/learner/lab/arrays-and-strings/exam/slice
       setup: |
         mkdir -p /home/learner/lab/arrays-and-strings/exam/slice

@@ -28,8 +28,8 @@ resources:
 Every program that reads text with structure has the same first problem: a string like
 `rate * (1 + 0.05) ^ 2` is a run of bytes, and nothing in C knows that `0.05` is one number
 or that `(` is punctuation. A config loader, a query language, a JSON reader, a compiler: all of
-them begin by cutting the bytes into pieces. That step is **lexing** (or scanning, or
-tokenizing), and the pieces are **tokens**. This module builds a parser by hand, and the lexer
+them begin by cutting the bytes into pieces. That step is *lexing* (or scanning, or
+tokenizing), and the pieces are *tokens*. This module builds a parser by hand, and the lexer
 is its bottom layer. It is also the first place C's lack of a string type shows: a token has to
 point at text it does not own.
 
@@ -47,7 +47,7 @@ text:     rate   *     (       1       +     0.05    )       ^      2
 column:   1      6     8       9       11    13      17      19     21      22
 ```
 
-Whitespace is consumed and never becomes a token. The stream ends with an **EOF** token, so the
+Whitespace is consumed and never becomes a token. The stream ends with an *EOF* token, so the
 parser never has to ask "is there another token?" separately from "what is it?". The record
 looks like this in C:
 
@@ -63,7 +63,7 @@ typedef struct {
 ```
 
 The important field is `start`. A token does not hold a copy of `rate`; it holds a pointer to
-the `r` in the original buffer and a length of 4. That is a **view** (sometimes called a slice
+the `r` in the original buffer and a length of 4. That is a *view* (sometimes called a slice
 or a string view): a pointer and a length, with no NUL terminator, because it points into the
 middle of a longer string. Views make the lexer allocate nothing, which is why it can run over
 a megabyte of source without a single `malloc`. The cost is a lifetime rule, which the mistakes
@@ -81,7 +81,7 @@ typedef struct {
 } lexer;
 ```
 
-Everything the lexer does is built on one primitive, **advance**: consume a byte, and keep the
+Everything the lexer does is built on one primitive, *advance*: consume a byte, and keep the
 line and column in step with it. A newline starts a new line and resets the column; any other
 byte moves one column right.
 
@@ -229,9 +229,9 @@ options:
     correct: true
     why: The token is a view (pointer plus length), not a copy, so freeing or overwriting the source leaves it dangling.
   - text: A pointer to a fresh NUL-terminated copy the lexer allocated.
-    why: The lexer allocates nothing; copying every token would need a malloc and a free each.
+    why: The lexer allocates nothing. Copying every token would need a malloc and a free each.
   - text: The byte offset of the token from the start of the file.
-    why: It is a pointer, not an offset; line and col carry the position.
+    why: It is a pointer, not an offset, and line and col carry the position.
   - text: The first character of the token, as a `char`.
     why: It is a `const char *`, an address, so the whole text can be read through it with the length.
 explain: "A token is a view: `start` and `len` name a slice of the source. That is why lexing needs no allocation, and why the source has to outlive the tokens."
@@ -243,11 +243,11 @@ question: "The lexer runs on the 5-byte string `a\n  1` (the letter a, a newline
 options:
   - text: 2:3
     correct: true
-    why: The newline moved to line 2, column 1; two spaces moved to column 3; the digit starts there.
+    why: The newline moved to line 2, column 1. Two spaces moved to column 3, and the digit starts there.
   - text: 1:5
     why: The newline starts a new line, so the line is 2 and the column restarts at 1.
   - text: 2:4
-    why: Two spaces after the line start put the next byte at column 3; columns are 1-based.
+    why: Two spaces after the line start put the next byte at column 3. Columns are 1-based.
   - text: 2:2
     why: There are two spaces before the digit, so it is at column 3, not 2.
 explain: "`advance` resets the column to 1 on a newline and adds one per byte after that. The first column is 1, so after two spaces the digit is at column 3 of line 2."
@@ -273,7 +273,7 @@ goal: |
   `gcc -std=c23 -Wall -Wextra lexer.c main.c -o prog && ./prog "rate * (1 + 0.05)"`.
 hints:
   - "Copy `line` and `col` into the token before scanning, then call `advance` for every byte you consume."
-  - "A dot belongs to a number only when `lx->cur[1]` is a digit; otherwise it is an error token."
+  - "A dot belongs to a number only when `lx->cur[1]` is a digit. Otherwise it is an error token."
   - "`t.len = (size_t)(lx->cur - t.start);` gives the length after scanning."
 folder: /home/learner/lab/parsing/lexer
 setup: |
@@ -459,7 +459,7 @@ solution: |
 ```
 
 ````mistakes
-**Keeping tokens after the source is gone.** A token's `start` points into the buffer the
+Keeping tokens after the source is gone. A token's `start` points into the buffer the
 lexer read. Free that buffer and every token made from it points at freed memory:
 
 ```console
@@ -474,7 +474,7 @@ The program `strdup`ed its source, lexed one token, called `free(src)`, then rea
 `t.start[0]`. If tokens have to outlive their text, copy what you need (a later lesson copies
 names into an arena) or keep the source alive for as long as you keep the tokens.
 
-**Adding a token kind and forgetting `tok_name`.** A `switch` over an enum with no `default`
+Adding a token kind and forgetting `tok_name`. A `switch` over an enum with no `default`
 lets the compiler tell you when a case is missing. Delete the `TOK_SEMI` case from `tok_name`
 and both compilers say so under `-Wall`. GCC:
 

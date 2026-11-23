@@ -27,18 +27,42 @@ resources:
 
 The lock-free stack of the last lesson never freed a node. Its test used a fixed array precisely to
 avoid the question this lesson answers. A real queue or stack allocates nodes with `malloc` and
-has to give them back, and that is where lock-free code is hardest: there is no lock to say "I am
+has to give them back, and that is where lock-free code is hardest. There is no lock to say "I am
 done with this node", and another thread may be holding a stale pointer to it at this very
-instant. Freeing too early is a use-after-free; never freeing is a leak. This lesson shows the
+instant. Freeing too early is a use-after-free, and never freeing is a leak. This lesson shows the
 bug, then the two standard cures.
 
 ## Why you cannot free in pop
 
-In the Treiber stack, `pop` reads `old->next` *before* its compare-and-swap decides whether it won.
-If another thread pops and frees `old` in that window, the first thread reads freed memory. Here
-is the stack with the obvious (wrong) `free(pop())`:
+In the Treiber stack, `pop` reads `old->next` before its compare-and-swap decides whether it won.
+If another thread pops and frees `old` in that window, the first thread reads freed memory.
+`uaf.c` is the stack with the obvious and wrong `free(pop())`:
 
 ```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdatomic.h>
+#include <pthread.h>
+
+#define NT 4
+#define PER 50000
+
+struct node { struct node *next; long value; };
+static _Atomic(struct node *) head;
+
+static void push(struct node *n) {
+    struct node *old = atomic_load(&head);
+    do {
+        n->next = old;
+    } while (!atomic_compare_exchange_weak(&head, &old, n));
+}
+
+static struct node *pop(void) {
+    struct node *old = atomic_load(&head);
+    while (old && !atomic_compare_exchange_weak(&head, &old, old->next)) { }
+    return old;
+}
+
 static void *work(void *arg) {
     (void)arg;
     for (long i = 0; i < PER; i++) {
@@ -49,53 +73,89 @@ static void *work(void *arg) {
     }
     return NULL;
 }
+
+int main(void) {
+    pthread_t th[NT];
+    for (int t = 0; t < NT; t++) pthread_create(&th[t], NULL, work, NULL);
+    for (int t = 0; t < NT; t++) pthread_join(th[t], NULL);
+    printf("done\n");
+    return 0;
+}
 ```
 
-AddressSanitizer catches it on the first run, naming the read, the free, and the allocation:
+AddressSanitizer catches it, naming the read, the free, and the allocation. On the Arm host it
+reported on every one of several runs, though a race this narrow is not promised to:
 
 ```console
 $ gcc -std=c23 -g -fsanitize=address uaf.c -o uaf -lpthread
 $ ./uaf 2>&1 | head -24
 =================================================================
-==81721==ERROR: AddressSanitizer: heap-use-after-free on address 0x7b48103eb490 at pc 0x55a3e06f571b bp 0x7b280cffcc50 sp 0x7b280cffcc40
-READ of size 8 at 0x7b48103eb490 thread T3
-    #0 0x55a3e06f571a in pop /home/learner/cap/i/uaf.c:19
-    #1 0x55a3e06f5894 in work /home/learner/cap/i/uaf.c:29
-    #2 0x7f2811565a80 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
-    #3 0x7f2811384df9 in start_thread nptl/pthread_create.c:454
-    #4 0x7f28114185cb in __clone3 ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+==126526==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc1f91bf8170 at pc 0xaaaaaaea13ac bp 0xfbff8f7fe6c0 sp 0xfbff8f7fe6b0
+READ of size 8 at 0xfc1f91bf8170 thread T1
+    #0 0xaaaaaaea13a8 in pop /home/learner/reclamation/uaf.c:21
+    #1 0xaaaaaaea1554 in work /home/learner/reclamation/uaf.c:31
+    #2 0xffff92bb2408 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
+    #3 0xffff92a0c244 in start_thread nptl/pthread_create.c:454
+    #4 0xffff92a76b98 in thread_start ../sysdeps/unix/sysv/linux/aarch64/clone3.S:75
 
-0x7b48103eb490 is located 0 bytes inside of 16-byte region [0x7b48103eb490,0x7b48103eb4a0)
+0xfc1f91bf8170 is located 0 bytes inside of 16-byte region [0xfc1f91bf8170,0xfc1f91bf8180)
 freed by thread T2 here:
-    #0 0x7f281162c3ff in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
-    #1 0x55a3e06f589c in work /home/learner/cap/i/uaf.c:29
-    #2 0x7f2811565a80 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
-    #3 0x7f2811384df9 in start_thread nptl/pthread_create.c:454
+    #0 0xffff92c46244 in free ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:51
+    #1 0xaaaaaaea1558 in work /home/learner/reclamation/uaf.c:31
+    #2 0xffff92bb2408 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
+    #3 0xffff92a0c244 in start_thread nptl/pthread_create.c:454
+    #4 0xffff92a76b98 in thread_start ../sysdeps/unix/sysv/linux/aarch64/clone3.S:75
 
-previously allocated by thread T2 here:
-    #0 0x7f281162d60f in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
-    #1 0x55a3e06f584e in work /home/learner/cap/i/uaf.c:26
-    #2 0x7f2811565a80 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
-    #3 0x7f2811384df9 in start_thread nptl/pthread_create.c:454
-
-Thread T3 created by T0 here:
-    #0 0x7f2811623f80 in pthread_create ../../../../src/libsanitizer/asan/asan_interceptors.cpp:257
+previously allocated by thread T4 here:
+    #0 0xffff92c47354 in malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:67
+    #1 0xaaaaaaea1514 in work /home/learner/reclamation/uaf.c:28
+    #2 0xffff92bb2408 in asan_thread_start ../../../../src/libsanitizer/asan/asan_interceptors.cpp:246
+    #3 0xffff92a0c244 in start_thread nptl/pthread_create.c:454
+    #4 0xffff92a76b98 in thread_start ../sysdeps/unix/sysv/linux/aarch64/clone3.S:75
 ```
 
-Line 19 is `old->next` in `pop`, thread T3 reading a 16-byte node that thread T2 freed at line 29. Even
-without the sanitizer the free is unsafe twice over: the stale reader may crash, and `malloc` may
+`head -24` keeps the three stacks and cuts the thread-creation details after them. Line 21 is
+`old->next` in `pop`, thread T1 reading a 16-byte node that thread T2 freed at line 31. Even
+without the sanitizer the free is unsafe twice over. The stale reader may crash, and `malloc` may
 hand the same address back to a new push, which is the ABA problem again, now with real memory
-reuse. The fix is to separate *removing* a node from the structure from *freeing* it, and to free
-only once nobody can still be reading it. This is **safe memory reclamation**.
+reuse. The fix is to separate removing a node from the structure from freeing it, and to free
+only once nobody can still be reading it. This is *safe memory reclamation*.
 
 ## Hazard pointers
 
-A **hazard pointer** is a published promise: "I am about to dereference this node; do not free
+A *hazard pointer* is a published promise, "I am about to dereference this node, so do not free
 it." Each thread owns a slot in a shared array of atomic pointers. Before reading through a node,
-a thread writes the node's address into its slot, then re-checks that the node is still the head
-(if it is not, it may already be freed, so start over). A popper does not free the node it
-removed; it puts it on a private **retired list**. When the list grows, the thread **scans**:
-it reads every hazard slot and frees only the retired nodes that no slot names.
+a thread writes the node's address into its slot, then re-checks that the node is still the head.
+If it is not, it may already be freed, so the thread starts over. A popper does not free the node
+it removed. It puts it on a private *retired list*. When the list grows, the thread *scans*. It
+reads every hazard slot and frees only the retired nodes that no slot names.
+
+`hp.c` starts like `uaf.c`, with a scan threshold and a count of freed nodes added:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdatomic.h>
+#include <pthread.h>
+
+#define NT 4
+#define PER 50000
+#define SCAN_AT 64                       /* scan once this many nodes are retired */
+
+struct node { struct node *next; long value; };
+static _Atomic(struct node *) head;
+static atomic_long freed;                /* nodes a scan has freed, for the report */
+
+static void push(struct node *n) {
+    struct node *old = atomic_load(&head);
+    do {
+        n->next = old;
+    } while (!atomic_compare_exchange_weak(&head, &old, n));
+}
+
+```
+
+Then come the hazard slots, the new `pop`, and the scan:
 
 ```c
 static _Atomic(struct node *) hazard[NT];        /* one published "I am reading this" slot per thread */
@@ -135,15 +195,53 @@ static void retire(int t, struct node *n) {
 ```
 
 The publish-then-recheck in `pop` is the heart. After announcing `old` in `hazard[t]`, the thread
-reloads `head`: if it still equals `old`, then `old` was in the stack *after* the announcement, so
+reloads `head`. If it still equals `old`, then `old` was in the stack after the announcement, so
 any thread that later removes and retires it will, on its scan, see the hazard and keep it. The
 store of the hazard and the reload of `head` are both seq_cst, because the argument needs the
-store to be globally ordered before the reload; a release store is not enough here.
+store to be globally ordered before the reload, and a release store is not enough here.
 
 The harness runs four threads that each `malloc` a node, push it, pop one, record its value, and
-`retire` it; afterwards the main thread drains the stack and frees everything left. It checks the
-same count as before, and runs under both sanitizers, whose leak and use-after-free detectors
-are the proof that nothing was freed early and nothing was lost:
+`retire` it. Afterwards the main thread drains the stack and frees everything left, including
+the nodes still on the retired lists. It checks the same count as before, and runs under both
+sanitizers, whose leak and use-after-free detectors are the proof that nothing was freed early
+and nothing was lost:
+
+```c
+static long popped[NT][PER];
+static long npopped[NT];
+
+static void *work(void *arg) {
+    int t = (int)(long)arg;
+    for (long i = 0; i < PER; i++) {
+        struct node *n = malloc(sizeof *n);
+        n->value = t * PER + i;
+        push(n);
+        struct node *got = pop(t);
+        if (got) { popped[t][npopped[t]++] = got->value; retire(t, got); }
+    }
+    return NULL;
+}
+
+int main(void) {
+    pthread_t th[NT];
+    for (long t = 0; t < NT; t++) pthread_create(&th[t], NULL, work, (void *)t);
+    for (int t = 0; t < NT; t++) pthread_join(th[t], NULL);
+
+    static unsigned char seen[NT * PER];
+    long got = 0;
+    for (int t = 0; t < NT; t++)
+        for (long i = 0; i < npopped[t]; i++) { seen[popped[t][i]]++; got++; }
+    for (struct node *n; (n = pop(0)); ) { seen[n->value]++; got++; free(n); }
+    for (int t = 0; t < NT; t++)                 /* every thread is joined: free what is left */
+        for (int i = 0; i < nretired[t]; i++) free(retired[t][i]);
+
+    long lost = 0, dup = 0;
+    for (long v = 0; v < NT * PER; v++) { if (seen[v] == 0) lost++; if (seen[v] > 1) dup++; }
+    printf("pushed=%d recovered=%ld lost=%ld duplicated=%ld scan_freed_some=%d\n",
+           NT * PER, got, lost, dup, atomic_load(&freed) > 0);
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -g -fsanitize=address,undefined hp.c -o hp -lpthread
@@ -153,28 +251,28 @@ $ ./hp
 pushed=200000 recovered=200000 lost=0 duplicated=0 scan_freed_some=1
 ```
 
-Every node came back once, the scan really did free memory along the way (`scan_freed_some=1`),
-and AddressSanitizer reported nothing: no use-after-free, and with leak detection on, no leak.
-Hazard pointers have a cost: one extra store and load per access, and a scan that reads every
+Every node came back once, the scan really did free memory along the way, `scan_freed_some=1`,
+and AddressSanitizer reported nothing, no use-after-free and, with leak detection on, no leak.
+Hazard pointers have a cost, one extra store and load per access and a scan that reads every
 thread's slot. They bound the memory held back, though, however long a thread stalls.
 
 ## Epochs
 
-The other standard scheme is **epoch-based reclamation**. There is one global **epoch** counter.
+The other standard scheme is *epoch-based reclamation*. There is one global *epoch* counter.
 A thread announces the epoch it entered at when it begins a structure operation and marks itself
 idle when it finishes. A removed node is retired along with the epoch it was removed in, and it
 may be freed once every active thread has moved past that epoch, because then no thread can still
 hold a pointer obtained before the removal. Epochs make the fast path cheaper than hazard
 pointers, since a read costs one announcement per operation and not one per node, and they are
 the idea behind the Linux kernel's RCU. The price is that one thread stalled inside an operation
-stops *all* reclamation, so memory can pile up. Choose hazard pointers when a bounded memory
-footprint matters and epochs when read speed does; the third option, a garbage collector, is not
+stops all reclamation, so memory can pile up. Choose hazard pointers when a bounded memory
+footprint matters and epochs when read speed does. The third option, a garbage collector, is not
 available in C.
 
 ## False sharing
 
 The second hazard in this lesson is a performance one, and it hits the best lock-free designs.
-The processor moves memory between cores in **cache lines**, 64 bytes on this machine:
+The processor moves memory between cores in cache lines, 64 bytes on this machine:
 
 ```console
 $ getconf LEVEL1_DCACHE_LINESIZE
@@ -182,45 +280,121 @@ $ getconf LEVEL1_DCACHE_LINESIZE
 ```
 
 A core that writes a line must own it exclusively, so a write invalidates every other core's copy.
-**False sharing** is when two threads write two *different* variables that happen to sit on the
-same line: the variables are independent, but the line bounces between the cores on every write.
-Two atomic counters packed together, versus the same counters each on its own line with
-`alignas(64)`:
+*False sharing* is when two threads write two different variables that happen to sit on the
+same line. The variables are independent, but the line bounces between the cores on every
+write. `fs.c` compares two atomic counters packed together with the same counters each on its
+own line with `alignas(64)`, and two threads each increment their own counter 20 million times:
 
 ```c
+#define _POSIX_C_SOURCE 200809L         /* for clock_gettime under -std=c23 */
+#include <stdio.h>
+#include <stddef.h>
+#include <stdatomic.h>
+#include <pthread.h>
+#include <time.h>
+
+#define N 20000000
+
 struct shared { atomic_long a; atomic_long b; };
 struct padded { alignas(64) atomic_long a; alignas(64) atomic_long b; };
-```
 
-Two threads each increment their own counter 20 million times:
+static struct shared s;
+static struct padded p;
+
+static void *bump(void *arg) {
+    atomic_long *c = arg;
+    for (long i = 0; i < N; i++) atomic_fetch_add_explicit(c, 1, memory_order_relaxed);
+    return NULL;
+}
+
+/* Run two threads, one per counter, and return the wall time in milliseconds. */
+static long run(atomic_long *x, atomic_long *y) {
+    struct timespec t0, t1;
+    pthread_t a, b;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    pthread_create(&a, NULL, bump, x);
+    pthread_create(&b, NULL, bump, y);
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    return (t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000;
+}
+
+int main(void) {
+    printf("shared: offsetof(b) = %zu, sizeof = %zu\n", offsetof(struct shared, b), sizeof(struct shared));
+    printf("padded: offsetof(b) = %zu, sizeof = %zu\n", offsetof(struct padded, b), sizeof(struct padded));
+    long ms = run(&s.a, &s.b);
+    printf("same line:      %ld + %ld, %ld ms\n", atomic_load(&s.a), atomic_load(&s.b), ms);
+    ms = run(&p.a, &p.b);
+    printf("separate lines: %ld + %ld, %ld ms\n", atomic_load(&p.a), atomic_load(&p.b), ms);
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -O2 -Wall -Wextra fs.c -o fs -lpthread
 $ ./fs
 shared: offsetof(b) = 8, sizeof = 16
 padded: offsetof(b) = 64, sizeof = 128
-same line:      20000000 + 20000000, 257 ms
-separate lines: 20000000 + 20000000, 91 ms
+same line:      20000000 + 20000000, 228 ms
+separate lines: 20000000 + 20000000, 32 ms
 ```
 
-The counts are identical and exact; the unpadded pair simply takes nearly three times as long,
-on this machine (the ratio is hardware-dependent, which is why nothing here grades on time). In
-`struct shared` the two counters are 8 bytes apart, so the same line. In `struct padded` they are
-64 apart, one line each, and `sizeof` doubled because each member is aligned to its own line.
-That is the trade: memory for freedom from false sharing, spent only on the few variables that
-different threads write often, such as the SPSC ring's `head` and `tail`.
+The counts are identical and exact, and the unpadded pair simply takes several times as long.
+The ratio is hardware-dependent, and it moved between four and seven times across runs on the
+Arm host here, which is why nothing in this course grades on time. In `struct shared` the two
+counters are 8 bytes apart, so the same line. In `struct padded` they are
+64 apart, one line each, and `sizeof` grew to 128 because each member is aligned to its own
+line. That is the trade, memory for freedom from false sharing, spent only on the few variables
+that different threads write often, such as the SPSC ring's `head` and `tail`.
 
-You cannot see this with the course's instruction counter, and it is worth knowing why. Two builds
-of a smaller version, one unpadded and one with `-DPAD` added to the project's `cflags` file:
+You cannot see this with the course's instruction counter, and it is worth knowing why. Folders
+`k1` and `k2` hold the same smaller program as `main.c`, with `-lpthread` in an `ldflags` file,
+and `k2` also has `-DPAD` in its `cflags` file:
+
+```c
+#include <stdio.h>
+#include <stdatomic.h>
+#include <pthread.h>
+
+#define N 200000
+
+#ifdef PAD
+struct pair { alignas(64) atomic_long a; alignas(64) atomic_long b; };
+#else
+struct pair { atomic_long a; atomic_long b; };
+#endif
+
+static struct pair c;
+
+static void *bump(void *arg) {
+    atomic_long *x = arg;
+    for (long i = 0; i < N; i++) atomic_fetch_add_explicit(x, 1, memory_order_relaxed);
+    return NULL;
+}
+
+int main(void) {
+    pthread_t a, b;
+    pthread_create(&a, NULL, bump, &c.a);
+    pthread_create(&b, NULL, bump, &c.b);
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    printf("%ld %ld, sizeof(struct pair) = %zu\n", atomic_load(&c.a), atomic_load(&c.b), sizeof(struct pair));
+    return 0;
+}
+```
 
 ```console
-$ cd k1 && cy-count .
-4128323
-$ cd ../k2 && cy-count .
-4128420
+$ cd k1 && cy-count . && ./prog
+4115613
+200000 200000, sizeof(struct pair) = 16
+$ cd ../k2 && cy-count . && ./prog
+4115622
+200000 200000, sizeof(struct pair) = 128
 ```
 
-The counts differ by 97 instructions out of four million: the two layouts run the same
+The `sizeof` line proves the second build is padded, and the counts differ by nine instructions
+out of four million, the extra digits `printf` writes. The two layouts run the same
 instructions. The cost is not instructions but ownership of a line moving between cores, which
 the instruction counter, running the threads one at a time, cannot see. The layout is what
 you can check deterministically, so the task below grades the padding itself.
@@ -229,15 +403,15 @@ you can check deterministically, so the task below grades the padding itself.
 id: reclaim-why
 question: "Why can a lock-free `pop` not just `free` the node it removed?"
 options:
-  - text: "Another thread may have read the pointer already and be about to dereference it; freeing now is a use-after-free."
+  - text: "Another thread may have read the pointer already and be about to dereference it, so freeing now is a use-after-free."
     correct: true
-    why: "No lock stops a concurrent reader; the node must outlive every stale pointer."
+    why: "No lock stops a concurrent reader, so the node must outlive every stale pointer."
   - text: "`free` is not thread-safe in C."
-    why: "malloc and free are thread-safe; the problem is a stale pointer to a freed node."
+    why: "malloc and free are thread-safe. The problem is a stale pointer to a freed node."
   - text: "Compare-and-swap forbids freeing memory."
     why: "The compare-exchange is unrelated to the allocator."
   - text: "The node is still in the stack after a successful pop."
-    why: "A successful pop removes it; the danger is other threads still reading it."
+    why: "A successful pop removes it. The danger is other threads still reading it."
 explain: "Removing a node from the structure is not the same as being safe to free it. Reclamation schemes wait until no thread can still hold a pointer to it."
 ```
 
@@ -245,13 +419,13 @@ explain: "Removing a node from the structure is not the same as being safe to fr
 id: hazard-trace
 question: "Thread A has published node N in its hazard slot. Thread B pops N and retires it, then runs a scan. What happens to N?"
 options:
-  - text: "It stays on B's retired list, because a hazard slot names it; B frees it on a later scan once A clears the slot."
+  - text: "It stays on B's retired list, because a hazard slot names it, and B frees it on a later scan once A clears the slot."
     correct: true
     why: "A scan frees only nodes that no hazard slot names."
   - text: "B frees it at once, since B removed it."
-    why: "Removing is not freeing; A may still be reading N."
+    why: "Removing is not freeing, and A may still be reading N."
   - text: "A is stopped, because the node was retired."
-    why: "Reclamation never blocks readers; it delays the free."
+    why: "Reclamation never blocks readers. It delays the free."
   - text: "N is leaked forever."
     why: "It is freed once A's slot no longer names it."
 explain: "The hazard slot is A's promise. B's scan sees it, keeps N, and tries again later, so A's read stays safe."
@@ -266,10 +440,10 @@ options:
     why: "Independent variables on one line make the line bounce between the two cores."
   - text: "`struct { alignas(64) atomic_long a; alignas(64) atomic_long b; };`"
     why: "Each member starts on its own line, so the writes do not interfere."
-  - text: "Neither; different variables never share a cache line."
-    why: "Cache lines are 64 bytes; adjacent small variables share them."
+  - text: "Neither, because different variables never share a cache line."
+    why: "Cache lines are 64 bytes, and adjacent small variables share them."
   - text: "Both equally, because the threads write the same object."
-    why: "They write different members; padding separates them onto different lines."
+    why: "They write different members, and padding separates them onto different lines."
 explain: "False sharing needs unrelated hot variables on one line. alignas(64) puts each on its own."
 ```
 
@@ -289,7 +463,7 @@ goal: |
 hints:
   - "Put `alignas(64)` on the counter member so the struct's alignment and size are 64."
   - "Then `sizeof(struct slot)` is 64 and consecutive slots are 64 bytes apart."
-  - "In C23 `alignas` is a keyword; no header is needed."
+  - "In C23 `alignas` is a keyword, so no header is needed."
 folder: /home/learner/lab/atomics-and-lock-free/stats
 setup: |
   mkdir -p /home/learner/lab/atomics-and-lock-free/stats
@@ -378,20 +552,20 @@ solution: |
 ````mistakes
 The first reclamation mistake is freeing a node the moment it is popped. Everything works in a
 single-threaded test and in most threaded ones, because the window is tiny, and then it fails in
-production under load with a corrupted list. AddressSanitizer turns the window into a deterministic
-report, as in the lesson above:
+production under load with a corrupted list. AddressSanitizer turns the window into a report
+whenever the threads collide, as in the lesson above:
 
 ```console
 $ ./uaf 2>&1 | head -4
 =================================================================
-==81721==ERROR: AddressSanitizer: heap-use-after-free on address 0x7b48103eb490 at pc 0x55a3e06f571b bp 0x7b280cffcc50 sp 0x7b280cffcc40
-READ of size 8 at 0x7b48103eb490 thread T3
-    #0 0x55a3e06f571a in pop /home/learner/cap/i/uaf.c:19
+==126980==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc1f8d83f0d0 at pc 0xaaaac04613ac bp 0xfbff8a3de6c0 sp 0xfbff8a3de6b0
+READ of size 8 at 0xfc1f8d83f0d0 thread T3
+    #0 0xaaaac04613a8 in pop /home/learner/reclamation/uaf.c:21
 ```
 
-The line to read is the first frame: `pop` at line 19, the `old->next` read, is the stale access, and
-the `freed by` section further down names the `free` at line 29 that raced it. Build every
+The line to read is the first frame. `pop` at line 21, the `old->next` read, is the stale access,
+and the `freed by` section further down names the `free` at line 31 that raced it. Build every
 lock-free structure that frees memory under `-fsanitize=address` and run it with several threads
-long enough to collide; a clean run proves little, a report is a certainty. Retire the node and free it
+long enough to collide. A clean run proves little, and a report is a certainty. Retire the node and free it
 only after a scan finds no hazard, never at the pop.
 ````

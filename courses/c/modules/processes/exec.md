@@ -1,7 +1,7 @@
 ---
 id: exec
 title: exec
-summary: The exec family replaces a running process's program with another, so after a successful exec none of the calling program's code runs; combined with fork it is how one program starts another.
+summary: The exec family replaces a running process's program with another, so after a successful exec none of the calling program's code runs. Combined with fork, it is how one program starts another.
 minutes: 16
 objectives:
   - Replace a process image with execvp and pass it an argument vector
@@ -21,22 +21,23 @@ resources:
     note: The six front-end names (execl, execlp, execle, execv, execvp, execvpe) and how they differ.
 ---
 
-`fork` gave you a second copy of the same program. That alone is rarely what you
-want: you want the child to run a *different* program, a compiler, `ls`, a worker
-binary. That is **`exec`**. An `exec` call throws away the current program, the code,
-the data, the stack, all of it, and loads a new program into the same process. The
-PID does not change, the open files stay, but everything the old program was is gone.
-There is no "and then return": on success, the line after `exec` is never reached,
-because there is no longer a program for it to belong to.
+`fork` gave you a second copy of the same program. That alone is rarely what you want. You
+want the child to run a different program, such as a compiler, `ls` or a worker binary. That
+is *exec*. An `exec` call throws away the current program, the code, the data, the stack, all
+of it, and loads a new program into the same process. The PID does not change and the open
+files stay, but everything the old program was is gone. There is no "and then return". On
+success, the line after `exec` is never reached, because there is no longer a program for it
+to belong to.
 
 ## exec replaces the program
 
-`exec` is a family of six functions that all end in loading a new program; they differ
-only in how you hand over the arguments. Start with **`execvp`**: the `v` means you
-pass an argument **vector** (an array of strings), and the `p` means it searches your
-`PATH` for the program, the way a shell does. The vector is the program's `argv`:
-`argv[0]` is conventionally the program's own name, the rest are its arguments, and
-the array ends with a null pointer so the callee knows where it stops.
+`exec` is a family of library functions, six of them in glibc, that all end in the one
+system call `execve`, and they differ only in how you hand over the program and its
+arguments. Start with `execvp`. The `v` means you pass an argument *vector*, an array of
+strings, and the `p` means it searches your `PATH` for the program, the way a shell does. The
+vector is the new program's `argv`. `argv[0]` is by convention the program's own name, the
+rest are its arguments, and the array ends with a null pointer so that the callee knows where
+it stops.
 
 ```c
 #include <stdio.h>
@@ -62,17 +63,19 @@ before exec
 replaced by echo
 ```
 
-`before exec` is your program. `replaced by echo` is `echo` running, having taken
-over the process. `after exec` never prints, and neither does `perror`, because the
-successful `execvp` meant there was no longer any program with an `after exec` line in
-it. That is the whole mental model: **a successful `exec` does not return.** The only
-reason to write code after it is to handle its *failure*.
+`before exec` is your program. `replaced by echo` is `echo` running, having taken over the
+process. `after exec` never prints, and neither does `perror`, because after the successful
+`execvp` there was no longer any program with an `after exec` line in it. That is the whole
+mental model. A successful `exec` does not return, and the only reason to write code after it
+is to handle its failure. The `fflush` matters for the same reason as in the fork lesson,
+because the new program does not inherit the old one's stdio buffer, and anything left in it
+is lost.
 
 ## Handling the failure
 
-`exec` returns only when it could not run the program, and then it returns `-1` and
-sets `errno`. So the lines after an `exec` are the error path, and a `perror` plus a
-non-zero exit belong there every time:
+`exec` returns only when it could not run the program, and then it returns `-1` and sets
+`errno`. So the lines after an `exec` are the error path, and a `perror` plus a nonzero exit
+belong there every time:
 
 ```c
 #include <stdio.h>
@@ -90,19 +93,21 @@ int main(void) {
 $ gcc -std=c23 -Wall -Wextra main.c -o prog
 $ ./prog
 execvp: No such file or directory
+$ echo $?
+127
 ```
 
-`No such file or directory` is the text for `ENOENT`: no program by that name was
-found on the `PATH`. The exit code `127` is the shell's own convention for
-"command not found", worth copying so callers of your program can tell this failure
-from the program's own exit codes.
+`No such file or directory` is the text for `ENOENT`, meaning no program by that name was
+found on the `PATH`. `$?` is the shell's record of the last exit status. The code `127` is the
+shell's own convention for "command not found", worth copying so that callers of your program
+can tell this failure from the program's own exit codes.
 
 ## fork, then exec, then wait
 
-On its own `exec` is destructive: it consumes the process that calls it. To run
-another program *and keep going*, you `fork` first and `exec` in the child. The parent
-survives, and it `wait`s for the child to finish. This fork-exec-wait triangle is how
-every shell runs every command.
+On its own `exec` is destructive, because it consumes the process that calls it. To run
+another program and keep going, you `fork` first and `exec` in the child. The parent
+survives, and it `wait`s for the child to finish. This fork, exec and wait pattern is how a
+shell runs every external command.
 
 ```c
 #include <stdio.h>
@@ -133,27 +138,26 @@ Linux
 child done, status=0
 ```
 
-`Linux` is `uname -s` running in the child. Then the child is gone, `waitpid` in the
-parent collects its status, and the parent prints that it exited with 0. One detail
-in the child's error path: it calls **`_exit`**, not `return` or `exit`. After a
-`fork`, the child shares the parent's buffered output, and the normal `exit` would
-flush those buffers a second time, re-printing whatever the parent had pending. `_exit`
-ends the process immediately without touching the C library's buffers, which is what a
-failed-`exec` child should do. The next lesson is `wait` and `waitpid` in full; here
-they only close the triangle.
+`Linux` is `uname -s` running in the child. Then the child is gone, `waitpid` in the parent
+collects its status, and the parent prints that it exited with 0. One detail in the child's
+error path is that it calls `_exit`, not `return` or `exit`. After a `fork`, the child holds a
+copy of the parent's unflushed output, and the normal `exit` would flush that copy, printing
+whatever the parent had pending a second time. `_exit` ends the process immediately without
+touching the C library's buffers, which is what a child whose `exec` failed should do. The
+next lesson covers `wait` and `waitpid` in full, and here they only finish the pattern.
 
-The other five `exec` names are conveniences over the same system call. `execv` takes
-a vector but no `PATH` search, so you give it a full path. The `l` variants (`execl`,
-`execlp`, `execle`) take the arguments as a list of function arguments ending in a
-null pointer, handy when you know them at compile time. The `e` variants let you pass
-a new environment, which is the lesson after next. Learn `execvp`, and the rest read
-as spellings of it.
+The other five `exec` names are conveniences over the same system call. `execv` takes a
+vector but does no `PATH` search, so you give it a path to the file. The `l` variants,
+`execl`, `execlp` and `execle`, take the arguments as a list of function arguments ending in
+a null pointer, handy when you know them at compile time. The `e` variants, `execle` and
+glibc's own `execvpe`, let you pass a new environment, which is the lesson after next. Learn
+`execvp`, and the rest read as spellings of it.
 
 ```quiz
 id: after-exec
 question: "A program prints `A`, calls `execvp` on a program that exists, then prints `B`. What appears?"
 options:
-  - text: "`A`, then whatever the exec'd program prints; `B` never appears."
+  - text: "`A`, then whatever the exec'd program prints, and `B` never appears."
     correct: true
     why: A successful exec replaces the program, so the `printf("B")` line no longer exists to run.
   - text: "`A`, `B`, then the exec'd program's output."
@@ -161,7 +165,7 @@ options:
   - text: "`A`, the exec'd output, then `B`."
     why: There is no return from a successful exec, so nothing after it runs.
   - text: "Only `B`, because exec runs in the background."
-    why: Exec is not a background launch; it replaces the current program in place, and `B` is unreachable.
+    why: Exec is not a background launch. It replaces the current program in place, and `B` is unreachable.
 explain: A successful `exec` loads a new program into the process and does not return, so any code after it runs only when the exec failed.
 ```
 
@@ -171,13 +175,13 @@ question: What does the last element of the argument vector passed to `execvp` h
 options:
   - text: A null pointer, marking the end of the vector.
     correct: true
-    why: The callee reads `argv` until it hits a null pointer; without it, exec reads past the array.
+    why: The callee reads `argv` until it hits a null pointer, and without it, exec reads past the array.
   - text: The program's name again.
-    why: "`argv[0]` is the name; the terminator is a null pointer, not a repeat of the name."
+    why: "`argv[0]` is the name, and the terminator is a null pointer."
   - text: An empty string `\"\"`.
-    why: An empty string is a real argument, not a terminator; the terminator must be a null pointer.
+    why: An empty string is a real argument, so the terminator must be a null pointer.
   - text: The number of arguments as a string.
-    why: C does not pass a count; the array is ended by a null pointer.
+    why: exec takes no count, and the array is ended by a null pointer.
 explain: "`argv` is a null-terminated array of string pointers. Omitting the terminating `nullptr` makes `exec` read past the end, which is undefined."
 ```
 
@@ -187,14 +191,14 @@ explain: "`argv` is a null-terminated array of string pointers. Omitting the ter
 id: run-command
 title: Write run() with fork, exec and wait
 goal: |
-  In `~/lab/processes/runner`, implement `int run(char *const argv[])` in `run.c`
-  (declared in `run.h`). It forks; the child `execvp`s `argv[0]` with `argv` and, if
-  exec fails, ends with `_exit(127)`. The parent waits for the child and returns its
-  exit status (`WEXITSTATUS`), or `-1` if it was killed by a signal or `fork` failed.
-  Running `{ "true", nullptr }` returns 0; `{ "false", nullptr }` returns 1.
+  In `~/lab/processes/runner`, implement `int run(char *const argv[])` in `run.c`, declared
+  in `run.h`. It forks, and the child `execvp`s `argv[0]` with `argv` and, if exec fails,
+  ends with `_exit(127)`. The parent waits for the child and returns its exit status, from
+  `WEXITSTATUS`, or `-1` if the child was killed by a signal or `fork` failed. Running
+  `{ "true", nullptr }` returns 0, and `{ "false", nullptr }` returns 1.
 hints:
-  - "In the child: `execvp(argv[0], argv); _exit(127);` so a failed exec never runs on."
-  - "In the parent: `waitpid(pid, &status, 0)`, then `WIFEXITED(status) ? WEXITSTATUS(status) : -1`."
+  - "In the child, write `execvp(argv[0], argv); _exit(127);` so that a failed exec never runs on."
+  - "In the parent, call `waitpid(pid, &status, 0)`, then return `WIFEXITED(status) ? WEXITSTATUS(status) : -1`."
   - "Return -1 if `fork` returns a negative value."
 folder: /home/learner/lab/processes/runner
 setup: |
@@ -267,16 +271,29 @@ solution: |
 ```
 
 ````mistakes
-A subtle `exec` mistake is reaching for `execv` when you mean `execvp`. `execv` does
-not search `PATH`; it treats its first argument as a path to a file:
+A subtle `exec` mistake is reaching for `execv` when you mean `execvp`. `execv` does not search
+`PATH`. It treats its first argument as a path to a file, as `execv.c` shows:
+
+```c
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    char *argv[] = { "echo", "hello", nullptr };
+    execv("echo", argv);         /* no PATH search: this looks for a file named echo here */
+    perror("execv");
+    return 127;
+}
+```
 
 ```console
-$ ./prog
+$ gcc -std=c23 -Wall -Wextra execv.c -o execv
+$ ./execv
 execv: No such file or directory
 ```
 
-Here `execv("echo", argv)` failed with `ENOENT` because there is no file called
-`echo` in the current directory. `echo` lives at `/usr/bin/echo`, and only the `p`
-variants look along `PATH` to find it. Use `execvp` when you have a command name, and
-`execv` only when you already hold a full path.
+`execv("echo", argv)` failed with `ENOENT` because there is no file called `echo` in the
+current directory. `echo` lives at `/usr/bin/echo`, and only the `p` variants look along
+`PATH` to find it. Use `execvp` when you have a command name, and `execv` only when you
+already hold a full path.
 ````

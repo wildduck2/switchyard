@@ -287,7 +287,7 @@ goal: |
 
   The checks pipe commands into the booted kernel.
 hints:
-  - "`getchar` loops until `SYS_GETCHAR` returns a non-negative byte; the syscall itself never waits."
+  - "`getchar` loops until `SYS_GETCHAR` returns a non-negative byte, and the syscall itself never waits."
   - "Write small helpers: `same(a, b)` for equality and `starts_with(s, prefix)` for `echo `, and `put_dec` that converts digit by digit."
   - "The `exit` command must call `exit()`: a `start` that returns leaves user mode through a fault."
 folder: /home/learner/lab/project-kernel/kernel
@@ -393,10 +393,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Falling off the end of `start`.** If the `exit` command does `return;` instead of calling `exit()`, `start` returns through `ra`, straight into the kernel's address space: `bye`, then `trap: scause=0xc sepc=0x80200138 stval=0x80200138`, then `user process killed`. `scause=0xc` is an instruction page fault: a user program fetched from a page without the `U` bit.
-- **Waiting in the kernel instead of the program.** If `SYS_GETCHAR` blocked, the timer would stop (interrupts are off in a trap) and `uptime` would freeze. The shell's `getchar` loop is the right place.
-- **Sending input before OpenSBI is done.** Bytes piped straight into QEMU can be lost; the shell shows its prompt and sits there. `run.sh` waits for the banner to finish.
-- **An unbounded line buffer.** A line longer than the buffer overruns the user stack. Keep `n < max - 1`.
+- *Falling off the end of `start`.* If the `exit` command does `return;` instead of calling `exit()`, `start` returns through `ra`, straight into the kernel's address space: `bye`, then `trap: scause=0xc sepc=0x80200138 stval=0x80200138`, then `user process killed`. `scause=0xc` is an instruction page fault: a user program fetched from a page without the `U` bit.
+- *Waiting in the kernel instead of the program.* If `SYS_GETCHAR` blocked, the timer would stop (interrupts are off in a trap) and `uptime` would freeze. The shell's `getchar` loop is the right place.
+- *Sending input before OpenSBI is done.* Bytes piped straight into QEMU can be lost; the shell shows its prompt and sits there. `run.sh` waits for the banner to finish.
+- *An unbounded line buffer.* A line longer than the buffer overruns the user stack. Keep `n < max - 1`.
 ```
 
 ## What you have

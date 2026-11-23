@@ -30,10 +30,12 @@ your own lexers and parsers later, this is the sequence to run on them.
 
 ## The target
 
-`json_valid(text, size)` answers one question: is this byte range one well-formed JSON
-value? It is a recursive-descent parser: one function per kind of value, calling each
-other. It does not build a tree; it only checks. The text does not need a trailing NUL,
-which matters, because that is how a fuzzer hands you bytes.
+`json_valid(text, size)` answers one question. Is this byte range one well-formed JSON
+value? It is a recursive-descent parser, one function per kind of value, calling each
+other. It does not build a tree, it only checks. The text does not need a trailing NUL,
+which matters, because that is how a fuzzer hands you bytes. The task at the end of this
+lesson sets the project up in `~/lab/fuzzing/json`, with `json.c`, a file-reading `main.c`
+and the harness in `fuzz/fuzz.c`, and these captures ran there on an Arm host.
 
 ```console
 $ printf '{"a":[1,2.5e3,"x\\n"],"ok":true}' > good.json
@@ -46,7 +48,8 @@ invalid
 
 Two details of the code matter for what follows. Nesting is tracked in a small parser
 state that records which bracket was opened at each level, for checking that closers
-match:
+match. Here is the struct and the start of `container`, with `...` standing for the rest
+of the function:
 
 ```c
 typedef struct {
@@ -63,7 +66,8 @@ static bool container(Parser *s) {
     ...
 ```
 
-And a string may contain a `\uXXXX` escape: a backslash, `u` and four hex digits.
+And a string may contain a `\uXXXX` escape, a backslash, `u` and four hex digits. In
+`string`:
 
 ```c
             if (*s->p == 'u') {
@@ -77,8 +81,8 @@ You may already see both bugs. The point of the exercise is to find them the oth
 
 ## Step 1: the harness
 
-The harness is as small as the first lesson's, with one cast, since the parser wants
-`const char *`:
+The harness in `fuzz/fuzz.c` is as small as the first lesson's, with one cast, since the
+parser wants `const char *`:
 
 ```c
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -92,14 +96,15 @@ Build with the same flags and run two million inputs:
 ```console
 $ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c json.c -o json_fuzz
 $ ./json_fuzz -seed=1 -runs=2000000 2>&1 | grep -E 'ERROR|WRITE|overflows|Test unit'
-==98405==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x7ba667805bd8 at pc 0x557976def736 bp 0x7ffe4ad56c90 sp 0x7ffe4ad56c88
-WRITE of size 1 at 0x7ba667805bd8 thread T0
+==172850==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xfbffa68e48d8 at pc 0xaaaadc9b6c2c bp 0xffffc40f9450 sp 0xffffc40f9448
+WRITE of size 1 at 0xfbffa68e48d8 thread T0
     [32, 88) 's' (line 118) <== Memory access at offset 88 overflows this variable
-artifact_prefix='./'; Test unit written to ./crash-7f264df825f12f2139c81ed4ceb0829952c46ffd
+artifact_prefix='./'; Test unit written to ./crash-975499ce1b448ae3c9f3335ff351bdd3eb30f9fa
 ```
 
 A one-byte write past the end of `s`, the `Parser` variable in `json_valid`. ASan prints
-the variable's layout: `s` occupies offsets 32 to 88, and the write was at offset 88.
+the variable's layout. `s` occupies offsets 32 to 88 of the frame, and the write was at
+offset 88.
 That is `kind`, and the write is `kind[depth]` with a depth that has gone past the array.
 The input nests brackets deeper than 32 levels, and nothing stops it.
 
@@ -110,9 +115,7 @@ Keep the crash input and shrink it, as in the minimizing lesson:
 ```console
 $ mv crash-* depth.crash
 $ ./json_fuzz -minimize_crash=1 -runs=5000 -exact_artifact_path=depth.min depth.crash 2>&1 | grep -E 'minimizing crash input|failed to minimize'
-CRASH_MIN: minimizing crash input: 'depth.crash' (39 bytes)
-CRASH_MIN: minimizing crash input: 'depth.min' (38 bytes)
-CRASH_MIN: minimizing crash input: 'depth.min' (37 bytes)
+CRASH_MIN: minimizing crash input: 'depth.crash' (37 bytes)
 CRASH_MIN: failed to minimize beyond depth.min (37 bytes), exiting
 $ od -An -c depth.min
    [   [   [   [   [   [   [   [   [   [   [   [   [   [   [   [
@@ -120,8 +123,10 @@ $ od -An -c depth.min
    [   [   [   [   [
 ```
 
-Thirty-seven opening brackets and nothing else. But the array holds 32. Why not 33? Check
-the boundary:
+On this host the fuzzer's own crash was already minimal, and on x86-64 the same run saved
+39 bytes that shrank to the same 37. `od` prints a `*` for lines that repeat the one
+above. Thirty-seven opening brackets and nothing else. But the array holds 32. Why not
+33? Check the boundary:
 
 ```console
 $ head -c 36 depth.min > d36.bin
@@ -132,14 +137,18 @@ $ ./json_fuzz depth.min >/dev/null 2>&1; echo "37 brackets: exit $?"
 ```
 
 Thirty-three through thirty-six brackets write past `kind` and nothing reports it. The
-reason is layout. The `Parser` struct is 56 bytes, and `kind` starts at byte 20:
+reason is layout. The `Parser` struct is 56 bytes, and `kind` starts at byte 20. A small
+program, `sz.c`, prints both. Put it in a folder of its own, such as `~/sz`, because
+`cy-run` builds every `.c` file in the project folder and a second `main` would break it:
 
-```console
-$ cat sz.c
+```c
 #include <stdio.h>
 #include <stddef.h>
 typedef struct { const char *p; const char *end; int depth; char kind[32]; } Parser;
 int main(void) { printf("sizeof %zu, kind at %zu\n", sizeof(Parser), offsetof(Parser, kind)); }
+```
+
+```console
 $ gcc -std=c23 sz.c -o sz && ./sz
 sizeof 56, kind at 20
 ```
@@ -147,51 +156,55 @@ sizeof 56, kind at 20
 `kind` ends at byte 52, and the compiler pads the struct to 56 so its 8-byte pointers
 stay aligned. The writes to `kind[32]` through `kind[35]` land in those four padding
 bytes, which belong to the struct and have no red zone around them. ASan only sees the
-first byte *outside* the variable, `kind[36]`. This is the bug class the first lesson
+first byte outside the variable, `kind[36]`. This is the bug class the first lesson
 warned about in a smaller form: a sanitizer reports what its shadow memory can express,
 and an overflow that stays inside the object's padding is undetected. The bug starts at
-depth 32; the fuzzer's evidence starts at depth 36. Fix the code, not the evidence.
+depth 32, and the fuzzer's evidence starts at depth 36. Fix the code, not the evidence.
 
 ## Step 3: fix and replay
 
-Refuse to nest deeper than the array:
+Refuse to nest deeper than the array, in `container`:
 
 ```c
     if (s->depth >= (int)sizeof s->kind) return false;
     s->kind[s->depth++] = open;
 ```
 
-A document nested more than 32 deep is now reported invalid, which RFC 8259 allows
-(a parser may set a limit on nesting). Rebuild and replay the minimized crash, then fuzz
+A document nested more than 32 deep is now reported invalid, which RFC 8259 allows, since
+a parser may set a limit on nesting. Rebuild and replay the minimized crash, then fuzz
 again with the same seed:
 
 ```console
+$ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c json.c -o json_fuzz
 $ ./json_fuzz depth.min >/dev/null 2>&1; echo "replay depth.min: exit $?"
 replay depth.min: exit 0
 $ ./json_fuzz -seed=1 -runs=2000000 2>&1 | grep -E 'ERROR|READ|^    #[0-3] .*json.c|located|Test unit'
-==98455==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b21b3756415 at pc 0x5648f43342c1 bp 0x7fff99b01210 sp 0x7fff99b01208
-READ of size 1 at 0x7b21b3756415 thread T0
-    #0 0x5648f43342c0 in string /home/learner/lab/fuzzing/json/json.c:56:26
-    #1 0x5648f43339e8 in value /home/learner/lab/fuzzing/json/json.c:108:22
-    #2 0x5648f433375d in json_valid /home/learner/lab/fuzzing/json/json.c:120:10
-0x7b21b3756415 is located 0 bytes after 5-byte region [0x7b21b3756410,0x7b21b3756415)
-artifact_prefix='./'; Test unit written to ./crash-1516e120e55628440358eddd990d1a7ac2e13c2c
+==173368==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1fb27ea634 at pc 0xaaaae81f6684 bp 0xffffe0bb8200 sp 0xffffe0bb81f8
+READ of size 1 at 0xfc1fb27ea634 thread T0
+    #0 0xaaaae81f6680 in string /home/learner/lab/fuzzing/json/json.c:56:26
+    #1 0xaaaae81f5b38 in value /home/learner/lab/fuzzing/json/json.c:108:22
+    #2 0xaaaae81f57e0 in json_valid /home/learner/lab/fuzzing/json/json.c:120:10
+0xfc1fb27ea634 is located 0 bytes after 4-byte region [0xfc1fb27ea630,0xfc1fb27ea634)
+allocated by thread T0 here:
+artifact_prefix='./'; Test unit written to ./crash-49fbdef7749d27f44cd88b5cb57669183f0b5ac2
 ```
 
-The first bug no longer fires, so the fuzzer moved on to the second: a heap read one byte
-past a 5-byte input, in `string`, line 56. This is the other kind of overflow, and it
+The first bug no longer fires, so the fuzzer moved on to the second, a heap read one byte
+past a 4-byte input, in `string`, line 56. This is the other kind of overflow, and it
 only shows up because libFuzzer gives the target a heap block of exactly `size` bytes.
-The input, five bytes:
+The input, four bytes, kept under a name of its own for the replay later:
 
 ```console
 $ od -An -c crash-*
-   "   \   "   \   u
+   "   \   u   f
+$ mv crash-* escape.crash
 ```
 
-A quote, an escaped quote, then a backslash and `u` at the very end. The code saw `\u`
-and checked the four digits after it without first checking that four bytes were left.
-The test `s->p[i]` for `i` up to 4 read beyond the end of the input. Make sure the bytes
-exist before reading them:
+A quote, then a backslash, `u` and one hex digit at the very end. The code saw `\u` and
+checked the four digits after it without first checking that four bytes were left. The
+test `s->p[i]` for `i` up to 4 read beyond the end of the input. On x86-64 the same run
+found a 5-byte input instead, `"\"\u`, with the same flaw. Make sure the bytes exist
+before reading them:
 
 ```c
             if (*s->p == 'u') {
@@ -203,44 +216,45 @@ exist before reading them:
 
 ## Step 4: replay both, then run clean
 
-Both crash files now run clean, and a bounded run finds nothing:
+Rebuild, and both crash files now run clean, and a bounded run finds nothing:
 
 ```console
+$ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c json.c -o json_fuzz
 $ ./json_fuzz depth.min >/dev/null 2>&1; echo "replay depth.min: exit $?"
 replay depth.min: exit 0
 $ ./json_fuzz escape.crash >/dev/null 2>&1; echo "replay escape.crash: exit $?"
 replay escape.crash: exit 0
 $ ./json_fuzz -seed=1 -runs=2000000 2>&1 | grep -E '^(#.*DONE|Done)'
-#2000000	DONE   cov: 81 ft: 376 corp: 185/15540b lim: 4096 exec/s: 1000000 rss: 448Mb
-Done 2000000 runs in 2 second(s)
+#2000000	DONE   cov: 81 ft: 407 corp: 196/26Kb lim: 4096 exec/s: 500000 rss: 483Mb
+Done 2000000 runs in 4 second(s)
 ```
 
-Two million inputs in two seconds. Add `undefined` to the sanitizer list to also catch
-signed overflow and misaligned access in the same run; the build is slower but the
+Two million inputs in four seconds. Add `undefined` to the sanitizer list to also catch
+signed overflow and misaligned access in the same run. The build is slower, but the
 parser passes:
 
 ```console
 $ clang -std=c23 -g -fsanitize=fuzzer,address,undefined fuzz/fuzz.c json.c -o json_fuzz_ub
 $ ./json_fuzz_ub -seed=1 -runs=2000000 2>&1 | grep -E '^(#.*DONE|Done)|runtime error'
-#2000000	DONE   cov: 272 ft: 1784 corp: 212/8985b lim: 4096 exec/s: 166666 rss: 462Mb
+#2000000	DONE   cov: 270 ft: 1681 corp: 207/18Kb lim: 4096 exec/s: 166666 rss: 479Mb
 Done 2000000 runs in 12 second(s)
 ```
 
-(No `runtime error` line: UBSan found nothing. The higher `cov` is not a better result;
-the UBSan build has more instrumentation points to count.) Keep `depth.min` and
+There is no `runtime error` line, so UBSan found nothing. The higher `cov` is not a better
+result, since the UBSan build has more instrumentation points to count. Keep `depth.min` and
 `escape.crash` in the repository, in a `tests/crashes/` folder, and replay them with
 `./json_fuzz tests/crashes/*` in the ordinary test run. That is the regression
 test, and it fails before each fix and passes after.
 
 ## Making it a habit
 
-- **Fuzz anything that takes bytes you did not write.** Lexers, parsers, decoders,
+- Fuzz anything that takes bytes you did not write, lexers, parsers, decoders,
   deserializers, command-line option parsers.
-- **Bound every run.** `-runs=N` and `-seed=S` for a test that must be repeatable;
+- Bound every run, with `-runs=N` and `-seed=S` for a test that must be repeatable and
   `-max_total_time=T` for a longer soak. Never an unbounded fuzzer in a script.
-- **Keep the corpus and the crash files** in the repository, with a dictionary beside
-  them if the format has keywords.
-- **Fuzz for more than crashes.** A harness can also check a property, such as "parsing
+- Keep the corpus and the crash files in the repository, with a dictionary beside them
+  if the format has keywords.
+- Fuzz for more than crashes. A harness can also check a property, such as "parsing
   what you printed gives the same value", and call `abort()` when it breaks. Memory bugs
   are the cheap catch; wrong answers are the next level.
 
@@ -286,7 +300,7 @@ options:
   - text: -max_total_time is not supported by libFuzzer.
     why: It is supported and is the right choice for a soak run. It is just not repeatable.
   - text: -seed makes the fuzzer find more bugs.
-    why: It fixes the random choices; it does not make them better.
+    why: It fixes the random choices. It does not make them better.
   - text: -runs disables AddressSanitizer so the run is faster.
     why: -runs only stops after N executions. The sanitizer stays on.
 explain: A time limit measures the machine as much as the code. A run count with a seed does the same work every time, which is what a test needs.
@@ -500,8 +514,8 @@ Stopping at the first fix. The second bug was invisible while the first was aliv
 
 ```console
 $ ./json_fuzz -seed=1 -runs=2000000 2>&1 | grep -E 'ERROR|WRITE'
-==98405==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x7ba667805bd8 at pc 0x557976def736 bp 0x7ffe4ad56c90 sp 0x7ffe4ad56c88
-WRITE of size 1 at 0x7ba667805bd8 thread T0
+==172850==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xfbffa68e48d8 at pc 0xaaaadc9b6c2c bp 0xffffc40f9450 sp 0xffffc40f9448
+WRITE of size 1 at 0xfbffa68e48d8 thread T0
 ```
 
 A fuzzer stops at the first crash. After every fix, run it again. The run that comes back

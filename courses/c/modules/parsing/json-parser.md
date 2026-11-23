@@ -71,7 +71,7 @@ struct json {
 An object member is simply a value that also has a `key`. The siblings form a linked list inside
 the arena, so building an array needs no scratch buffer to copy out of, and an error halfway
 through a document leaks nothing: the caller frees the arena. Strings are a pointer and a
-**length**, not just a pointer, because a JSON string may legally contain the byte 0 (as
+*length*, not just a pointer, because a JSON string may legally contain the byte 0 (as
 `\u0000`), and a C string cannot.
 
 The public API is small. The tree lives and dies with the arena you pass in:
@@ -160,7 +160,7 @@ A JSON string is the one place the grammar is not tidy. Between the quotes, a ba
 an escape: `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, or `\uXXXX` with four hex digits. A
 raw control character (any byte below `0x20`, including a real newline or tab) is *not* allowed
 inside a string. The decoder turns each escape into bytes of UTF-8, which needs one more rule: a
-`\u` names a UTF-16 unit, and a character above U+FFFF is written as a **surrogate pair**, two
+`\u` names a UTF-16 unit, and a character above U+FFFF is written as a *surrogate pair*, two
 `\u` escapes. The high half is in `D800` to `DBFF`, the low half in `DC00` to `DFFF`, and together
 they give one code point:
 
@@ -291,20 +291,20 @@ options:
     why: "A leading zero must stand alone, so 01 is invalid."
   - text: ".5"
     why: "A number needs digits before the point."
-explain: "The grammar is `[-] (0 | 1-9 digits) [. digits] [e [+-] digits]`. Only -0.5e+3 fits; `strtod` would accept all four, which is why the parser validates first."
+explain: "The grammar is `[-] (0 | 1-9 digits) [. digits] [e [+-] digits]`. Only -0.5e+3 fits. `strtod` would accept all four, which is why the parser validates first."
 ```
 
 ```quiz
 id: json-surrogate-trace
 question: "`json_parse` is given the 12 bytes `\"\\ud83d\\ude00\"` (a string with a surrogate pair) and then `json_dump` is called on the result. What does the dump contain, and is anything undefined?"
 options:
-  - text: "A string containing the 4 UTF-8 bytes F0 9F 98 80, printed raw; nothing is undefined"
+  - text: "A string containing the 4 UTF-8 bytes F0 9F 98 80, printed raw. Nothing is undefined"
     correct: true
     why: "The pair decodes to U+1F600, stored as 4 UTF-8 bytes, and the serializer passes bytes above 0x1F through unescaped."
   - text: "The original text `\\ud83d\\ude00`, escaped as it came in"
-    why: "The tree stores decoded bytes, not the source text; the serializer escapes only quotes, backslashes and control bytes."
+    why: "The tree stores decoded bytes, not the source text, and the serializer escapes only quotes, backslashes and control bytes."
   - text: "Two 3-byte sequences, one per surrogate"
-    why: "Encoding each surrogate separately is CESU-8, not UTF-8; the decoder combines the pair first."
+    why: "Encoding each surrogate separately is CESU-8, not UTF-8, and the decoder combines the pair first."
   - text: "Undefined behaviour: the escapes are longer than the decoded string"
     why: "The decoded text is shorter (4 bytes against 12), which is why one allocation of the raw length always suffices."
 explain: "Escape sequences decode into at most as many bytes as they took to write, so the buffer is big enough, and the output is the real character."
@@ -537,7 +537,7 @@ goal: |
 hints:
   - "Write `dump_string(buf *b, const char *s, size_t n)` over `n` bytes, not `strlen`, since a string may contain a NUL byte."
   - "For `\\u00XX` use `snprintf(esc, sizeof esc, \"\\\\u%04x\", c)` into a small array, then `put_str`."
-  - "A recursive `dump_value` with a `switch` on `v->kind`; for arrays and objects loop over `v->first` and `->next`, with a comma before every child but the first."
+  - "A recursive `dump_value` with a `switch` on `v->kind`, and for arrays and objects loop over `v->first` and `->next`, with a comma before every child but the first."
 folder: /home/learner/lab/parsing/json-dump
 setup: |
   @include shared/json.sh
@@ -830,7 +830,7 @@ solution: |
 ```
 
 ````mistakes
-**Leaving the depth limit out.** The parser works on every ordinary document and falls over on
+Leaving the depth limit out. The parser works on every ordinary document and falls over on
 a hostile one, with no message from the program, only from the operating system or a sanitizer.
 Build the version without the guard under the AddressSanitizer and feed it a hundred thousand
 brackets:
@@ -853,7 +853,7 @@ attacker first meets it. The two frames `parse_array` and `parse_value` alternat
 trace, one pair per bracket. Any parser that recurses on its input needs a depth bound, or an
 explicit stack of its own.
 
-**Trusting `strtod` to validate.** Calling `strtod` straight on the input accepts `0x1F`, `inf`,
+Trusting `strtod` to validate. Calling `strtod` straight on the input accepts `0x1F`, `inf`,
 `nan`, `+7` and `010`, none of which is JSON, and the parser then holds data the format forbids
 and every other parser rejects. Validate the grammar yourself, then convert.
 ````

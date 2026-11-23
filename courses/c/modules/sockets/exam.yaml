@@ -22,7 +22,7 @@ questions:
     options:
       - text: "It leaks a little heap on every request, because each returned list is never freed."
         correct: true
-      - "Nothing; `getaddrinfo` reuses one static buffer."
+      - "Nothing. `getaddrinfo` reuses one static buffer."
       - "It crashes on the second call."
       - "The addresses go stale and `connect` starts failing."
     explain: "The returned addrinfo list is heap-allocated per call. Pair every `getaddrinfo` with a `freeaddrinfo` or the program leaks."
@@ -35,12 +35,12 @@ questions:
       - "The `-lsocket` linker flag."
       - "A forward declaration of `struct addrinfo`."
       - "The `-lnsl` linker flag."
-    explain: "The socket API is POSIX, which a strict C23 build hides. Define `_GNU_SOURCE` (or another feature-test macro) before including the headers to expose it."
+    explain: "The socket API is POSIX, which a strict C23 build hides. Define `_GNU_SOURCE`, or another feature-test macro, before including the headers to expose it."
 
   - id: e-accept-returns
     question: "What does `accept` return, and what happens to the listening socket?"
     options:
-      - text: "A new descriptor connected to one client; the listening socket stays open for the next accept."
+      - text: "A new descriptor connected to one client, and the listening socket stays open for the next accept."
         correct: true
       - "It reuses the listening descriptor, now connected to the client."
       - "The client's file descriptor number from the client process."
@@ -52,10 +52,10 @@ questions:
     options:
       - text: "It fails with `EADDRINUSE`, because the port is still held in TIME_WAIT."
         correct: true
-      - "It succeeds; TIME_WAIT only blocks new connections."
+      - "It succeeds. TIME_WAIT only blocks new connections."
       - "It blocks until TIME_WAIT expires, then returns."
       - "It crashes the program with a signal."
-    explain: "The just-closed port lingers in TIME_WAIT. `SO_REUSEADDR`, set before `bind`, lets the restart claim it immediately."
+    explain: "The just-closed port lingers in TIME_WAIT. A server that sets `SO_REUSEADDR` before `bind`, on every run, can claim it again immediately."
 
   - id: e-ai-passive
     question: "Why does a server pass `AI_PASSIVE` in the hints to `getaddrinfo` with a `NULL` host?"
@@ -70,20 +70,20 @@ questions:
   - id: e-short-read
     question: "`read(fd, buf, 255)` on a connected TCP socket returns 4. What does it mean?"
     options:
-      - text: "Four bytes were available now; more may come, so you must loop for the rest."
+      - text: "Four bytes were available now. More may come, so you must loop for the rest."
         correct: true
       - "The message was exactly 4 bytes and is complete."
-      - "An error; 4 is a partial-failure code."
+      - "An error. 4 is a partial-failure code."
       - "The connection closed after 4 bytes."
     explain: "A short read returns what is available right now. Loop, advancing by the returned count, until you have the bytes you need."
 
   - id: e-read-zero
     question: "In a `read_full` loop, `read` returns 0. What does that signal?"
     options:
-      - text: "End of stream: the peer closed, so there is no more data coming."
+      - text: "End of stream. The peer closed, so there is no more data coming."
         correct: true
-      - "A transient error; retry the `read`."
-      - "Zero bytes were ready, but the connection is fine; keep looping."
+      - "A transient error. Retry the `read`."
+      - "Zero bytes were ready, but the connection is fine. Keep looping."
       - "The buffer was full."
     explain: "A `read` of 0 on a stream socket means the peer closed the connection. `read_full` must stop rather than loop forever."
 
@@ -94,7 +94,7 @@ questions:
         correct: true
       - "Read 4000000000 bytes into `buf`, as the sender said."
       - "Read only 64 bytes and discard the rest silently."
-      - "Nothing special; `ntohl` caps the value at the buffer size."
+      - "Nothing special. `ntohl` caps the value at the buffer size."
     explain: "A length read from the wire is untrusted. Check `len > cap` and refuse an oversized frame, or you invite a buffer overflow."
 
   - id: e-udp-boundary
@@ -104,28 +104,28 @@ questions:
         correct: true
       - "One `recvfrom` returning 60 bytes, concatenated."
       - "Up to 60 bytes per `recvfrom`, chopped however the kernel likes."
-      - "A single `recvfrom` of 10 bytes; the rest is lost."
-    explain: "UDP preserves datagram boundaries: one `sendto` is one `recvfrom`, never split or merged."
+      - "A single `recvfrom` of 10 bytes, and the rest is lost."
+    explain: "UDP preserves datagram boundaries, so one `sendto` is one `recvfrom`, never split or merged."
 
   - id: e-udp-truncate
     question: "A 100-byte datagram arrives and you call `recvfrom(s, buf, 10, ...)`. What do you get?"
     options:
-      - text: "10 bytes; the other 90 are discarded, and the next `recvfrom` returns the next datagram."
+      - text: "10 bytes, while the other 90 are discarded, and the next `recvfrom` returns the next datagram."
         correct: true
       - "10 bytes now, and the remaining 90 on the next `recvfrom`."
       - "All 100 bytes, because `recvfrom` grows the buffer."
       - "An error, because the buffer is too small."
-    explain: "A datagram larger than the buffer is truncated; the unread bytes of that datagram are lost, not queued."
+    explain: "A datagram larger than the buffer is truncated, and the unread bytes of that datagram are lost, not queued."
 
   - id: e-udp-no-accept
     question: "You call `listen` then `accept` on a `SOCK_DGRAM` socket. What happens?"
     options:
-      - text: "It fails; a datagram socket is never connected, so there is nothing to accept."
+      - text: "It fails. A datagram socket is never connected, so there is nothing to accept."
         correct: true
       - "It works the same as for TCP."
       - "`accept` blocks until the first datagram arrives."
       - "`listen` silently converts the socket to `SOCK_STREAM`."
-    explain: "UDP is connectionless. A server binds and loops on `recvfrom`; `listen` and `accept` belong to stream sockets."
+    explain: "UDP is connectionless. A server binds and loops on `recvfrom`. `listen` and `accept` belong to stream sockets."
 
   - id: e-htons
     question: "You set `addr.sin_port = 443;` with no `htons`, on a little-endian machine. What port does the socket use?"
@@ -135,7 +135,7 @@ questions:
       - "443, because the kernel converts for you."
       - "0, because an unconverted port is rejected."
       - "A compile error, because `sin_port` requires `htons`."
-    explain: "`sin_port` must be network byte order. The raw little-endian bytes of 443 read big-endian are 0xBB01 = 47873. Always use `htons`."
+    explain: "`sin_port` must be network byte order. The raw little-endian bytes of 443 read big-endian are 0xBB01, which is 47873. Always use `htons`."
 
   - id: e-put-u32be
     question: "What four bytes does `put_u32be(b, 0x0A0B0C0D)` write, from `b[0]` to `b[3]`?"
@@ -145,7 +145,7 @@ questions:
       - "0x0D 0x0C 0x0B 0x0A"
       - "0x0D 0x0A 0x0B 0x0C"
       - "It depends on the machine's endianness."
-    explain: "Big-endian writes the most significant byte first: `v>>24`, `v>>16`, `v>>8`, `v`, giving `0x0A 0x0B 0x0C 0x0D` on any machine."
+    explain: "Big-endian writes the most significant byte first, `v>>24`, `v>>16`, `v>>8`, then `v`, giving `0x0A 0x0B 0x0C 0x0D` on any machine."
 
   - id: e-af-unspec
     question: "Why resolve with `ai_family = AF_UNSPEC` and loop over the results?"
@@ -155,14 +155,14 @@ questions:
       - "So `getaddrinfo` returns faster by skipping one family."
       - "So the port does not need `htons`."
       - "So `connect` retries automatically on failure."
-    explain: "`AF_UNSPEC` lets `getaddrinfo` return both families; the loop tries each, so the program is address-family independent."
+    explain: "`AF_UNSPEC` lets `getaddrinfo` return both families, and the loop tries each, so the program is address-family independent."
 
   - id: e-unix-path
     question: "What is the address of an `AF_UNIX` socket, and what must its server do that a TCP server does not?"
     options:
-      - text: "A filesystem path in `sun_path`; the server `unlink`s a stale socket file before `bind`."
+      - text: "A filesystem path in `sun_path`, and the server `unlink`s a stale socket file before `bind`."
         correct: true
-      - "An IP and port; the server calls `htons` on the port."
+      - "An IP and port, and the server calls `htons` on the port."
       - "A path, but `bind` overwrites an existing file, so no cleanup is needed."
       - "A numeric id the kernel assigns and the server prints."
     explain: "A Unix socket is named by a path. `bind` creates a socket file and will not overwrite one, so the server `unlink`s any stale file first."
@@ -170,7 +170,7 @@ questions:
   - id: e-scm-rights
     question: "Process A opens a file as descriptor 5 and sends it with `SCM_RIGHTS`. In B, `recv_fd` returns 7. What is descriptor 7 in B?"
     options:
-      - text: "A valid descriptor for the same open file; B can read it without having opened the file."
+      - text: "A valid descriptor for the same open file. B can read it without having opened the file."
         correct: true
       - "The number 5, since descriptor numbers are shared."
       - "Invalid, because a descriptor cannot leave its process."
@@ -183,7 +183,7 @@ questions:
     accept:
       - gcc -std=c23 -Wall -Wextra server.c -o server
     pattern: '^(gcc|cc) -std=c23 -W(all|extra) -W(all|extra) server\.c -o server$'
-    explain: "The course's build command: C23 with both warning flags, naming the output with `-o`."
+    explain: "This is the course's build command, C23 with both warning flags, naming the output with `-o`."
 
   - id: e-cmd-clang
     kind: command
@@ -191,7 +191,7 @@ questions:
     accept:
       - clang -std=c23 -Wall -Wextra client.c -o client
     pattern: '^clang -std=c23 -W(all|extra) -W(all|extra) client\.c -o client$'
-    explain: "Clang takes the same flags as GCC; reading both compilers' diagnostics is the point of using each."
+    explain: "Clang takes the same flags as GCC. Reading both compilers' diagnostics is the point of using each."
 
   - id: e-cmd-gnu-source
     kind: command
@@ -228,7 +228,7 @@ questions:
 
 practical:
   intro: |
-    Three tasks that recombine the module: a TCP client that makes a request, length-prefix framing over a stream, and network byte order. Each folder already has a header, a harness, and a stub to finish.
+    Three tasks that recombine the module, a TCP client that makes a request, length-prefix framing over a stream, and network byte order. Each folder already has a header, a harness, and a stub to finish.
   tasks:
     - id: p-tcp-request
       title: Send a request and read the reply
@@ -242,7 +242,7 @@ practical:
         echo: ping
         ```
       hints:
-        - "`getaddrinfo(\"127.0.0.1\", port, &hints, &res)` with `ai_family = AF_INET`, `ai_socktype = SOCK_STREAM`."
+        - "`getaddrinfo(\"127.0.0.1\", port, &hints, &res)` with `ai_family = AF_INET` and `ai_socktype = SOCK_STREAM`."
         - "After `connect`, `write(fd, \"ping\\n\", 5)`, then `read` the reply into a buffer."
         - "Terminate the buffer with `'\\0'` and `printf(\"%s\", buf)`."
       folder: /home/learner/lab/sockets/exam/request
@@ -359,14 +359,14 @@ practical:
       title: Frame a message over a stream
       goal: |
         In `~/lab/sockets/exam/framing`, `frame.c` has `write_full` and `read_full`.
-        Write `send_frame(fd, buf, len)` and `recv_frame(fd, buf, cap)` in it: send a
+        Write `send_frame(fd, buf, len)` and `recv_frame(fd, buf, cap)` in it. Send a
         4-byte big-endian length then the payload, and on receive read the length,
         reject a frame larger than `cap`, then read exactly that many bytes. The tests
         send frames through a `socketpair`.
       hints:
-        - "`send_frame`: `htonl(len)`, `write_full(fd, &net, 4)`, then `write_full(fd, buf, len)`."
-        - "`recv_frame`: `read_full` 4 bytes, `ntohl`, return -1 if the length is greater than `cap`, then `read_full` the payload."
-        - "`read_full` returns 1 for success; treat 0 (EOF) and -1 as failure."
+        - "`send_frame` does `htonl(len)`, `write_full(fd, &net, 4)`, then `write_full(fd, buf, len)`."
+        - "`recv_frame` does `read_full` of 4 bytes, `ntohl`, returns -1 if the length is greater than `cap`, then does `read_full` of the payload."
+        - "`read_full` returns 1 for success, so treat 0, which is EOF, and -1 as failure."
       folder: /home/learner/lab/sockets/exam/framing
       setup: |
         mkdir -p /home/learner/lab/sockets/exam/framing
@@ -498,13 +498,13 @@ practical:
       title: Serialize a length in network order
       goal: |
         In `~/lab/sockets/exam/netorder`, finish `put_u32be` and `get_u32be` in
-        `netorder.c` (declared in `netorder.h`) so a 32-bit value is stored as four
+        `netorder.c`, declared in `netorder.h`, so a 32-bit value is stored as four
         big-endian bytes and read back. Write them by hand with shifts and masks, most
-        significant byte first; do not call `htonl`. Build with `cy-build .`.
+        significant byte first, and do not call `htonl`. Build with `cy-build .`.
       hints:
-        - "`put_u32be`: `p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;` (cast each to `uint8_t`)."
-        - "`get_u32be`: `(uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]`."
-        - "Cast the shifted bytes to `uint32_t` so the shift does not overflow."
+        - "For `put_u32be`, write `p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;`, casting each to `uint8_t`."
+        - "For `get_u32be`, return `(uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]`."
+        - "Cast the shifted bytes to `uint32_t`, because a byte is promoted to `int`, and shifting a byte of 0x80 or more left by 24 overflows it."
       folder: /home/learner/lab/sockets/exam/netorder
       setup: |
         mkdir -p /home/learner/lab/sockets/exam/netorder

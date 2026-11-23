@@ -21,18 +21,18 @@ resources:
     note: Where the doubling strategy and its amortized constant-time push come from.
 ---
 
-The first container is the one every program reaches for: a **vector**, a growable array that
+The first container is the one every program reaches for, a *vector*, a growable array that
 starts empty and makes room as you push into it. The hard part in C is that there is no
 generic element type to lean on. A vector of packet lengths and a vector of 64-byte cache
 lines store different-sized things, and the container must handle both without knowing what an
-element *is*. The answer is to store bytes: the vector keeps one block, a count of elements, a
+element is. The answer is to store bytes. The vector keeps one block, a count of elements, a
 capacity, and the one number that makes it generic, the size of an element.
 
 ## Elements are bytes, addressed by stride
 
-The `vec` from the header holds `data` (the block), `len`, `cap`, and `elem_size`. Element
-`i` lives at `data + i * elem_size`, so with `elem_size` known, the vector can copy an element
-in or hand its address out without ever naming its type:
+The `vec` from the header holds `data`, the block, along with `len`, `cap` and `elem_size`.
+Element `i` lives at `data + i * elem_size`, so with `elem_size` known, the vector can copy an
+element in or hand its address out without ever naming its type:
 
 ```text
 elem_size = 4 (an int), len = 3, cap = 4
@@ -51,7 +51,8 @@ type.
 
 When `len` reaches `cap`, the block is full and the next push must enlarge it. The tool is
 `realloc`, which resizes a block and copies the old bytes into the new one if it has to move.
-The strategy that matters is *how much* to grow: doubling.
+The strategy that matters is how much to grow, and the answer is to double. This is the
+`vec_grow` helper and the `vec_push` that calls it:
 
 ```c
 static bool vec_grow(vec *v) {
@@ -72,11 +73,34 @@ bool vec_push(vec *v, const void *elem) {
 ```
 
 Doubling is not an arbitrary choice. If you grew by one element each time, pushing *n*
-elements would copy roughly *n²/2* elements in total, because every push past the first
-re-copies everything. Doubling copies each element only a handful of times across the whole
-sequence, so the *average* cost of a push stays constant however large the vector grows; that
-average-over-the-sequence cost is what **amortized** means. Watch the capacity climb in
-powers of two as seventeen integers go in:
+elements would copy roughly *n²/2* elements in total, because every push past the first may
+re-copy everything. With doubling, the copies across the whole sequence add up to fewer than
+*2n*, so the average cost of a push stays constant however large the vector grows. That
+average over the sequence is what *amortized* means. This lesson's demo `main.c` pushes
+seventeen integers and prints the capacity each time it changes:
+
+```c
+#include <stdio.h>
+#include "containers.h"
+
+int main(void) {
+    vec v = vec_new(sizeof(int));
+    size_t prev = 0;
+    printf("caps:");
+    for (int i = 1; i <= 17; i++) {
+        vec_push(&v, &i);
+        if (v.cap != prev) { printf(" %zu", v.cap); prev = v.cap; }
+    }
+    printf("\nlen=%zu\n", vec_len(&v));
+    int last = 0;
+    vec_pop(&v, &last);
+    printf("popped %d, len now %zu\n", last, vec_len(&v));
+    vec_free(&v);
+    return 0;
+}
+```
+
+Once your `vec.c` works, the capacity climbs in powers of two:
 
 ```console
 $ cy-run /home/learner/lab/project-containers/containers
@@ -85,8 +109,9 @@ len=17
 popped 17, len now 16
 ```
 
-Four pushes fit the first block; the fifth doubles it to 8, the ninth to 16, the seventeenth
-to 32. Seventeen pushes triggered four allocations, not seventeen.
+Four pushes fit the first block, the fifth doubles it to 8, the ninth to 16 and the seventeenth
+to 32. Seventeen pushes triggered four allocations, not seventeen. The pop then hands back the
+last element, 17, and leaves 16.
 
 ## Reading without reading too far
 
@@ -101,9 +126,9 @@ void *vec_at(const vec *v, size_t i) {
 ```
 
 The block may hold `cap` elements' worth of bytes, but only the first `len` of them have been
-written. Returning an address at index `len` or beyond hands back a pointer into
-uninitialized or unowned memory, and the caller's first read through it is undefined
-behavior. Bounding by `len` is the difference between a container and a trap.
+written. Returning an address at index `len` or beyond hands back a pointer into uninitialized
+or unowned memory, and reading through it gives garbage at best and undefined behaviour past
+the block. Bounding by `len` is the difference between a container and a trap.
 
 ```quiz
 id: why-double
@@ -111,13 +136,13 @@ question: Why does the vector double its capacity when it grows, rather than add
 options:
   - text: So the total copying across n pushes stays proportional to n, making each push amortized constant time.
     correct: true
-    why: Doubling re-copies each element only a few times over the whole sequence; growing by a constant re-copies order-n times, giving order-n-squared total.
+    why: With doubling the copies over the whole sequence add up to less than 2n, while growing by a constant re-copies order-n elements each time, giving order-n-squared in total.
   - text: Because realloc only accepts power-of-two sizes.
-    why: "`realloc` accepts any size; doubling is a performance choice, not a requirement."
+    why: "`realloc` accepts any size, and doubling is a performance choice."
   - text: To guarantee the block never moves in memory.
-    why: Doubling still reallocates and may move the block; it bounds the number of moves, not whether they happen.
+    why: Doubling still reallocates and may move the block. It bounds the number of moves, not whether they happen.
   - text: Because a vector may hold at most twice its initial capacity.
-    why: It can grow without limit; doubling just keeps the growth cost low.
+    why: It can grow without limit, and doubling keeps the growth cost low.
 explain: Doubling spreads the cost of copying over the whole sequence of pushes, so the average push is constant time even as the vector grows arbitrarily large.
 ```
 
@@ -125,16 +150,16 @@ explain: Doubling spreads the cost of copying over the whole sequence of pushes,
 id: realloc-move-trace
 question: "You hold `int *p = vec_at(&v, 0);` then push enough elements that the vector grows. What is now true of `p`?"
 options:
-  - text: "`p` may dangle: `realloc` can move the block, leaving `p` pointing at the freed old one."
+  - text: "`p` may dangle, because `realloc` can move the block, leaving `p` pointing at the freed old one."
     correct: true
     why: A growth that moves the block frees the old memory, so any pointer saved into it beforehand is invalid afterward.
   - text: "`p` always still points at element 0, because element 0 never moves."
-    why: If the block moves, element 0 moves with it; the old address is freed.
+    why: If the block moves, element 0 moves with it, and the old address is freed.
   - text: "`p` is fine because `vec_at` returns a copy of the element."
-    why: "`vec_at` returns the element's address, not a copy; after a move that address is stale."
+    why: "`vec_at` returns the element's address, not a copy, and after a move that address is stale."
   - text: The push fails, so nothing changes.
-    why: The push succeeds and may reallocate; it is the saved pointer, not the push, that becomes invalid.
-explain: "A saved element pointer is only valid until the next growth. After a `realloc` that moves the block, re-fetch the address with `vec_at`; do not keep one across a push."
+    why: The push succeeds and may reallocate. It is the saved pointer that becomes invalid.
+explain: "A saved element pointer is only valid until the next growth. After a `realloc` that moves the block, fetch the address again with `vec_at`, and do not keep one across a push."
 ```
 
 ## Build the vector
@@ -144,18 +169,18 @@ id: implement-vec
 title: Implement push, at and pop
 goal: |
   In `~/lab/project-containers/containers`, `vec.c` has `vec_new`, `vec_len` and `vec_free`
-  written, but `vec_push`, `vec_at` and `vec_pop` are stubs. Implement all three:
+  written, but `vec_push`, `vec_at` and `vec_pop` are stubs. Implement all three.
 
-  - `vec_push`: grow by doubling when `len == cap` (start at 4), then `memcpy` the element in
-    and bump `len`. Return `false` only if a growth fails.
-  - `vec_at`: return `data + i * elem_size` when `i < len`, otherwise `nullptr`.
-  - `vec_pop`: if the vector is non-empty, shrink `len` by one and, when `out` is not
-    `nullptr`, copy the removed element there. Return whether anything was popped.
+  - `vec_push` grows by doubling when `len == cap`, starting at 4, then copies the element in
+    with `memcpy` and bumps `len`. It returns `false` only if a growth fails.
+  - `vec_at` returns `data + i * elem_size` when `i < len`, otherwise `nullptr`.
+  - `vec_pop`, if the vector is not empty, shrinks `len` by one and, when `out` is not
+    `nullptr`, copies the removed element there. It returns whether anything was popped.
 
   The hidden tests push a hundred elements, read them back, check the out-of-range index, and
   run under the sanitizers and valgrind, so the block must be freed exactly once.
 hints:
-  - "Element `i` is at `v->data + i * v->elem_size`; copy `v->elem_size` bytes with `memcpy`."
+  - "Element `i` is at `v->data + i * v->elem_size`, so copy `v->elem_size` bytes with `memcpy`."
   - "Grow with `realloc(v->data, ncap * v->elem_size)` and only commit the new pointer and `cap` when it succeeds."
   - "`vec_pop` decrements `len` first, then copies from the new `len` offset."
 folder: /home/learner/lab/project-containers/containers
@@ -248,21 +273,50 @@ solution: |
 
 ````mistakes
 The tempting shortcut in `vec_at` is to skip the bounds check, or to bound by `cap` instead of
-`len`. Either way the vector hands back an address past what it has written, and the
-AddressSanitizer build the tests run under catches the read the moment it happens:
+`len`. Either way the vector hands back an address past what it has written. Skip the check,
+and a read past the block is one AddressSanitizer catches the moment it happens. To see it,
+copy the project with `cp -r ~/lab/project-containers/containers ~/vecbug`, delete the
+`if (i >= v->len)` line from the copy's `vec.c`, and replace the copy's `main.c` with this one,
+which reads one past the fourth element:
 
-```console
-==24246==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7b20c8fe0024 ...
-READ of size 4 at 0x7b20c8fe0024 thread T0
-    #0 0x55864002c3e8 in main /home/learner/lab/.../main.c:7
+```c
+#include <stdio.h>
+#include "containers.h"
 
-0x7b20c8fe0024 is located 4 bytes after 16-byte region [0x7b20c8fe0010,0x7b20c8fe0020)
-allocated by thread T0 here:
-    #1 0x55864002b5f1 in vec_grow /home/learner/lab/.../vec.c:5
-    #2 0x55864002b7fe in vec_push /home/learner/lab/.../vec.c:6
+int main(void) {
+    vec v = vec_new(sizeof(int));
+    for (int i = 1; i <= 4; i++) vec_push(&v, &i);   /* fills the first block of four */
+    int x = *(int *)vec_at(&v, 4);                    /* one past the last element */
+    printf("%d\n", x);
+    vec_free(&v);
+    return 0;
+}
 ```
 
-"4 bytes after a 16-byte region" is the sanitizer telling you the exact shape of the mistake:
-the block holds four ints, and the read landed one int past the end. The check `i >= v->len`
-is not defensive clutter; it is the invariant that makes an element address safe to return.
+```console
+$ cd ~/vecbug
+$ gcc -std=c23 -g -fsanitize=address *.c -o vecbug
+$ ./vecbug
+=================================================================
+==29679==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xfc1fb05e0020 at pc 0xaaaae1671424 bp 0xffffeb63dfe0 sp 0xffffeb63dfd0
+READ of size 4 at 0xfc1fb05e0020 thread T0
+    #0 0xaaaae1671420 in main /home/learner/vecbug/main.c:7
+…
+0xfc1fb05e0020 is located 0 bytes after 16-byte region [0xfc1fb05e0010,0xfc1fb05e0020)
+allocated by thread T0 here:
+    #0 0xffffb15b64e0 in realloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:81
+    #1 0xaaaae1671c14 in vec_grow /home/learner/vecbug/vec.c:11
+    #2 0xaaaae1671d0c in vec_push /home/learner/vecbug/vec.c:19
+    #3 0xaaaae16712dc in main /home/learner/vecbug/main.c:6
+…
+```
+
+The run is from an Arm64 machine, and the cut lines are the C library frames, the summary and
+the shadow memory dump. "0 bytes after 16-byte region" is the sanitizer telling you the exact
+shape of the mistake. The block holds four ints, and the read landed on the first byte past
+its end. The allocation trace names `vec_grow` on line 11, the `realloc`, called from the push
+on `main.c` line 6. Bounding by `cap` is the quieter bug. An index between `len` and `cap` stays
+inside the block, so AddressSanitizer says nothing, and the caller reads bytes nobody wrote.
+The check `i >= v->len` is not defensive clutter. It is the invariant that makes an element
+address safe to return.
 ````

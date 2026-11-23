@@ -16,12 +16,12 @@ questions:
       - text: 'The address in memory where an `int` lives.'
         correct: true
       - text: 'A copy of the `int`''s value.'
-        why: 'That is what dereferencing gives; the pointer holds the address.'
+        why: 'That is what dereferencing gives. The pointer holds the address.'
       - text: 'The variable''s name, as text.'
-        why: 'There are no names at run time; a pointer is a numeric address.'
+        why: 'There are no names at run time, and a pointer is a numeric address.'
       - text: 'An index into a runtime table.'
-        why: 'C keeps no such table; the pointer is the machine address.'
-    explain: 'A pointer holds an address; `*` follows it, and the type says how to read what is there.'
+        why: 'C keeps no such table, and the pointer is the machine address.'
+    explain: 'A pointer holds an address. `*` follows it, and the type says how to read what is there.'
 
   - id: e-trace-write-through
     question: '`int a = 5; int *p = &a; *p = *p + 3; printf("%d\n", a);`. What prints?'
@@ -31,23 +31,23 @@ questions:
       - text: '5'
         why: 'Writing through `p` changes `a`, because `p` holds `a`''s address.'
       - text: '3'
-        why: '`*p + 3` is 8; the old value 5 is read before the write.'
+        why: '`*p + 3` is 8, because the old value 5 is read before the write.'
       - text: 'It is undefined behaviour.'
         why: 'Changing a variable through a valid pointer is well defined.'
     explain: '`*p` names `a`, so the statement reads 5, adds 3, and stores 8 in `a`.'
 
   - id: e-pointer-size
-    question: On this x86-64 machine, how does `sizeof(char *)` compare with `sizeof(int *)`?
+    question: On 64-bit Linux, how does `sizeof(char *)` compare with `sizeof(int *)`?
     options:
-      - text: 'Equal: both hold an 8-byte address.'
+      - text: 'Equal, because both hold an 8-byte address.'
         correct: true
       - text: '`char *` is 1 byte and `int *` is 4 bytes.'
-        why: 'That is the pointed-to size; both pointers are 8 bytes.'
+        why: 'That is the pointed-to size, and both pointers are 8 bytes.'
       - text: 'It depends on how many objects each points at.'
         why: 'A pointer holds one fixed-width address regardless.'
       - text: '`int *` is larger because an `int` is larger.'
-        why: 'The pointed-to type governs dereferencing, not the pointer''s width.'
-    explain: 'Every object pointer here is an 8-byte address; the type governs dereferencing, not size.'
+        why: 'The pointed-to type decides how dereferencing reads memory. It does not change the pointer''s width.'
+    explain: 'Every object pointer on 64-bit Linux is an 8-byte address. The type decides how dereferencing reads memory, not the size.'
 
   - id: e-scaled-step
     question: '`p` is an `int *` holding `0x1000`. What address is `p + 2`?'
@@ -55,22 +55,22 @@ questions:
       - text: '`0x1008`, because each step is `sizeof(int)` = 4 bytes.'
         correct: true
       - text: '`0x1002`, two bytes along.'
-        why: 'Pointer arithmetic counts elements; two `int`s is 8 bytes.'
+        why: 'Pointer arithmetic counts elements, and two `int`s are 8 bytes.'
       - text: '`0x1004`, one `int` along.'
-        why: 'That is `p + 1`; `p + 2` advances two `int`s.'
+        why: 'That is `p + 1`. `p + 2` advances two `int`s.'
       - text: 'It is undefined without the array length.'
-        why: 'The address computation is defined; only an out-of-bounds read is not.'
+        why: 'The address computation is defined. Only an out-of-bounds read is not.'
     explain: '`p + n` moves `n * sizeof(*p)` bytes, so `p + 2` on an `int *` is 8 bytes on.'
 
   - id: e-one-past-trace
     question: '`int a[3] = {5,6,7}; int *e = a + 3; printf("%d\n", *e);`. What is the result?'
     options:
-      - text: 'Undefined behaviour: `a + 3` is one past the end and must not be dereferenced.'
+      - text: 'Undefined behaviour, because `a + 3` is one past the end and must not be dereferenced.'
         correct: true
       - text: '7, the last element.'
-        why: '`a + 2` is the 7; `a + 3` is past the last element.'
+        why: '`a + 2` is the 7, and `a + 3` is past the last element.'
       - text: '0, because memory past an array is zeroed.'
-        why: 'No such guarantee; the read is undefined.'
+        why: 'There is no such guarantee, and the read is undefined.'
       - text: 'The program always crashes here.'
         why: 'Undefined behaviour may crash, may print garbage, or may seem to work.'
     explain: 'A one-past-the-end pointer is valid to hold and compare but never to dereference.'
@@ -81,12 +81,12 @@ questions:
       - text: '4, an element count of type `ptrdiff_t`.'
         correct: true
       - text: '16, the number of bytes.'
-        why: 'Subtraction counts elements; cast to `char *` to count bytes.'
+        why: 'Subtraction counts elements. Cast to `char *` to count bytes.'
       - text: 'Undefined, because pointers cannot be subtracted.'
         why: 'Subtracting two pointers into the same array is defined.'
       - text: 'A `size_t`, which is unsigned.'
         why: 'A pointer difference is signed `ptrdiff_t`.'
-    explain: '`hi - lo` is 4 elements, typed `ptrdiff_t`; for bytes, subtract `char *` casts.'
+    explain: '`hi - lo` is 4 elements, typed `ptrdiff_t`. For bytes, subtract `char *` casts.'
 
   - id: e-const-target
     question: 'Given `const int *p;`, which assignment does the compiler reject?'
@@ -94,30 +94,30 @@ questions:
       - text: '`*p = 5;`, because the pointed-to int is const through `p`.'
         correct: true
       - text: '`p = &other;`, because the pointer is const.'
-        why: 'That is `int *const p`; here the pointer may move.'
+        why: 'That is `int *const p`. Here the pointer may move.'
       - text: 'Both assignments are rejected.'
-        why: 'Only the write through `*p` is; moving `p` is allowed.'
-      - text: 'Neither; `const` on a pointer is only a hint.'
-        why: '`const` is enforced; writing `*p` fails to compile.'
-    explain: '`const int *p` makes the target read-only through `p`, so `*p = 5` is illegal.'
+        why: 'Only the write through `*p` is rejected, and moving `p` is allowed.'
+      - text: 'Neither, because `const` on a pointer is only a hint.'
+        why: '`const` is enforced, and writing `*p` fails to compile.'
+    explain: '`const int *p` makes the target read-only through `p`, so `*p = 5` is not allowed.'
 
   - id: e-read-rtl
     question: How do you read `int *const q = &n;`?
     options:
-      - text: '`q` is a const pointer to int: `q` cannot be re-pointed, but `*q` is writable.'
+      - text: '`q` is a const pointer to int, so `q` cannot point elsewhere, but `*q` is writable.'
         correct: true
-      - text: '`q` is a pointer to const int: `*q` cannot be written.'
-        why: 'That is `const int *q`; the `const` here is right of the `*`.'
+      - text: '`q` is a pointer to const int, so `*q` cannot be written.'
+        why: 'That is `const int *q`. The `const` here is right of the `*`.'
       - text: 'Both `q` and `*q` are read-only.'
         why: 'That needs `const int *const q`.'
       - text: 'It is a syntax error.'
         why: 'It is a valid const-pointer declaration.'
-    explain: 'Read right to left: `q` is a const pointer to int; the pointer is fixed, its target writable.'
+    explain: 'Read right to left, `q` is a const pointer to int. The pointer is fixed, and its target is writable.'
 
   - id: e-void-cast
-    question: Which conversion involving `void *` needs an explicit cast in C?
+    question: Which use of a `void *` needs an explicit cast in C?
     options:
-      - text: 'Converting a `void *` back to `int *` before dereferencing it.'
+      - text: 'Reading the `int` it points at in one expression, as in `*(int *)p`.'
         correct: true
       - text: 'Assigning an `int *` to a `void *`.'
         why: 'An object pointer converts to `void *` implicitly.'
@@ -125,20 +125,20 @@ questions:
         why: 'That comparison needs no cast.'
       - text: 'Passing an `int *` to a function taking `void *`.'
         why: 'That conversion is implicit.'
-    explain: 'An object pointer becomes `void *` implicitly, but going back to a typed pointer to dereference needs a cast.'
+    explain: 'Object pointers convert to and from `void *` implicitly. Only reading through a `void *` directly needs a cast to a typed pointer first.'
 
   - id: e-null-trace
     question: '`int *p = nullptr; int x = *p;`. What happens at run time?'
     options:
-      - text: 'Undefined behaviour; on this system a segmentation fault.'
+      - text: 'Undefined behaviour, and on Linux a segmentation fault.'
         correct: true
       - text: '`x` becomes 0, since null is address zero.'
         why: 'The zero address does not make the read defined.'
       - text: 'The compiler rejects it.'
-        why: 'It compiles; the fault is at run time.'
+        why: 'It compiles, and the fault is at run time.'
       - text: '`x` gets garbage but the program continues.'
-        why: 'The access faults rather than returning garbage here.'
-    explain: 'Dereferencing `nullptr` is undefined; here it faults. Guard with `if (p != nullptr)` first.'
+        why: 'On Linux the access faults instead of returning garbage.'
+    explain: 'Dereferencing `nullptr` is undefined, and here it faults. Guard with `if (p != nullptr)` first.'
 
   - id: e-why-void-noderef
     question: Why does `*p` fail to compile when `p` is a `void *`?
@@ -148,10 +148,10 @@ questions:
       - text: 'Because a `void *` is always null.'
         why: 'A `void *` can hold any valid address.'
       - text: 'Because a `void *` is smaller than other pointers.'
-        why: 'It is the same width; the issue is the missing type.'
+        why: 'It is the same width. The issue is the missing type.'
       - text: 'It does compile and yields a `void` value.'
-        why: 'It is rejected; there is no `void` object to produce.'
-    explain: 'With no target type, `*` has no size or interpretation; cast to a concrete pointer first.'
+        why: 'It is rejected, because there is no `void` object to produce.'
+    explain: 'With no target type, `*` has no size or interpretation, so cast to a concrete pointer first.'
 
   - id: e-levels
     question: 'If `int v = 9; int *p = &v; int **pp = &p;`, what is `**pp`?'
@@ -159,25 +159,25 @@ questions:
       - text: '9, the `int` two levels down.'
         correct: true
       - text: 'The address of `v`.'
-        why: 'That is `*pp` (which equals `p`), after one dereference.'
+        why: 'That is `*pp`, which equals `p`, after one dereference.'
       - text: 'The address of `p`.'
         why: 'That is `pp` itself, before any dereference.'
-      - text: 'Undefined; you cannot chain dereferences.'
-        why: 'Chaining is defined: each `*` follows one level.'
-    explain: '`pp` points at `p`, which points at `v`; `**pp` is 9.'
+      - text: 'Undefined, because you cannot chain dereferences.'
+        why: 'Chaining is defined, and each `*` follows one level.'
+    explain: '`pp` points at `p`, which points at `v`, so `**pp` is 9.'
 
   - id: e-why-double-star
     question: Why must a function take `int **` to change which object the caller''s `int *` points at?
     options:
-      - text: 'Arguments are passed by value, so only the pointer''s address lets the function reach the caller''s pointer.'
+      - text: 'Arguments are passed by value, so the function can reach the caller''s pointer only through its address.'
         correct: true
       - text: 'Because `int *` cannot be a parameter type.'
-        why: 'It can; it just cannot re-point the caller''s pointer.'
+        why: 'It can, but it does not let the function change the caller''s pointer.'
       - text: 'Because `**` is faster than `*`.'
-        why: 'Speed is irrelevant; it is about reaching the caller''s pointer.'
-      - text: 'It does not; assigning to an `int *` parameter changes the caller''s pointer.'
+        why: 'Speed is beside the point. It is about reaching the caller''s pointer.'
+      - text: 'It does not, because assigning to an `int *` parameter changes the caller''s pointer.'
         why: 'That assigns only the local copy the caller never sees.'
-    explain: 'C passes copies; to modify the caller''s pointer, pass its address as `int **` and assign through it.'
+    explain: 'C passes copies. To modify the caller''s pointer, pass its address as `int **` and assign through it.'
 
   - id: e-fp-decl
     question: Which declares `f` as a pointer to a function taking two `int`s and returning `int`?
@@ -198,25 +198,25 @@ questions:
       - text: '20'
         correct: true
       - text: '9'
-        why: 'That is addition; the callback passed is `mul`.'
+        why: 'That is addition, and the callback passed is `mul`.'
       - text: 'The address of `mul`.'
         why: '`run` calls through the pointer and returns the result.'
       - text: 'Undefined, because you cannot pass a function.'
         why: 'Passing a function to a function-pointer parameter is defined.'
-    explain: '`run` invokes `op` (which is `mul`), computing `4 * 5` = 20.'
+    explain: '`run` invokes `op`, which is `mul`, computing `4 * 5`, which is 20.'
 
   - id: e-array-vs-pointer
     question: How do `int *a[4]` and `int (*b)[4]` differ?
     options:
-      - text: '`a` is an array of 4 pointers to int; `b` is a pointer to an array of 4 int.'
+      - text: '`a` is an array of 4 pointers to int, and `b` is a pointer to an array of 4 int.'
         correct: true
       - text: 'They are two spellings of the same type.'
         why: 'The parentheses change which of `*` and `[]` binds first.'
-      - text: '`a` is a pointer to an array; `b` is an array of pointers.'
+      - text: '`a` is a pointer to an array, and `b` is an array of pointers.'
         why: 'It is the other way around.'
       - text: 'Both are arrays of pointers.'
-        why: 'Only `a` is; `b` is a single pointer to an array.'
-    explain: '`int *a[4]` reads `[]` first (array of pointers); `int (*b)[4]` reads `*` first (pointer to array).'
+        why: 'Only `a` is. `b` is a single pointer to an array.'
+    explain: '`int *a[4]` reads `[]` first, giving an array of pointers, and `int (*b)[4]` reads `*` first, giving a pointer to an array.'
 
   - id: e-missing-parens
     question: 'You wrote `int *make(void)` meaning a pointer to a function. What did you declare?'
@@ -228,7 +228,7 @@ questions:
       - text: 'A pointer to an `int`.'
         why: 'The `(void)` makes it a function.'
       - text: 'A syntax error.'
-        why: 'It is valid; it declares a function.'
+        why: 'It is valid, and it declares a function.'
     explain: 'Without parentheses around `*make`, the `()` binds first, so it is a function returning `int *`.'
 
   - id: e-cmd-build
@@ -303,7 +303,7 @@ practical:
         level = 15
         ```
       hints:
-        - 'The parameter is `int *p`; inside, `*p += by;` changes the caller''s `level`.'
+        - 'The parameter is `int *p`, and inside the function `*p += by;` changes the caller''s `level`.'
         - 'Call it as `bump(&level, 10)`, passing the address of `level`.'
       folder: /home/learner/lab/pointers/exam/bump
       setup: |
@@ -355,7 +355,7 @@ practical:
         11 5
         ```
       hints:
-        - 'The callback parameter is `int (*op)(int, int)`; call `op(x, y)` inside `run`.'
+        - 'The callback parameter is `int (*op)(int, int)`, and you call `op(x, y)` inside `run`.'
         - 'Pass each function by name: `run(add, 8, 3)` and `run(sub, 8, 3)`.'
       folder: /home/learner/lab/pointers/exam/dispatch
       setup: |

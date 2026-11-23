@@ -21,29 +21,27 @@ resources:
   - title: "tcgetattr / tcsetattr on cppreference"
     url: https://en.cppreference.com/w/c/program
     kind: reference
-    note: Where the C standard stops and POSIX begins; termios is POSIX, not ISO C.
+    note: Where the C standard stops and POSIX begins, since termios is POSIX, not ISO C.
 ---
 
-When you type into a shell, something lets you press Backspace to fix a typo before
-the program ever sees the line. That something is the terminal, and it is editing
-your input for you. A shell is happy with that. A text editor, a password prompt, a
-game, or anything that must react to a single key the instant it is pressed is not:
-it needs the keys raw, one at a time, with nothing in between. This lesson is about
-the switch that turns the terminal's helpfulness off, and the discipline of turning
-it back on before you exit.
+When you type into a program at a terminal, you can press Backspace to fix a typo before the
+program ever sees the line. The terminal is doing that, editing your input for you. Many
+programs are happy with that. A text editor, a password prompt, a game, or anything that must
+react to a single key the instant it is pressed is not. It needs the keys raw, one at a time,
+with nothing in between. This lesson is about the switch that turns the terminal's helpfulness
+off, and the discipline of turning it back on before you exit.
 
 ## Cooked and raw
 
-By default a terminal runs in **canonical mode** (also called cooked mode): the kernel
-collects your keystrokes into a line, lets you edit that line with Backspace and a few
-other keys, and hands the whole line to the program only when you press Enter. It also
-runs **echo**: every key you press is printed back to the screen so you can see what
-you typed. Both are features of the terminal, not of your program, and both are in the
-way when you want each key as it happens.
+By default a terminal runs in *canonical mode*, also called cooked mode. The kernel collects
+your keystrokes into a line, lets you edit that line with Backspace and a few other keys, and
+hands the whole line to the program only when you press Enter. It also runs *echo*, so every
+key you press is printed back to the screen and you can see what you typed. Both are features
+of the terminal, not of your program, and both are in the way when you want each key as it
+happens.
 
-Here is a program that reads bytes from standard input one at a time and prints the
-numeric code of each. It does nothing special to the terminal, so it inherits canonical
-mode and echo:
+This `main.c` reads bytes from standard input one at a time and prints the numeric code of
+each. It does nothing special to the terminal, so it inherits canonical mode and echo:
 
 ```c
 #include <stdio.h>
@@ -60,10 +58,10 @@ int main(void) {
 }
 ```
 
-Driven with the keys `a`, `b`, Enter, then `q`, Enter, it behaves like this (the
-capture tool types the keys into a real terminal and prints the screen):
+Typed at a real terminal with the keys `a`, `b`, Enter, then `q`, Enter, it shows this:
 
 ```console
+$ gcc -std=c23 -Wall -Wextra main.c -o prog
 $ ./prog
 type, then Enter (q quits)
 ab
@@ -74,17 +72,18 @@ q
 got 113
 ```
 
-Read that output closely, because every line of it is the terminal getting in the way.
-The `ab` on its own line is the terminal **echoing** your keys before your program has
-seen a single byte. Nothing reaches `read` until you press Enter: only then do the
-three bytes `97` (`a`), `98` (`b`) and `10` (the newline from Enter) arrive together.
-The same holds for `q`. Your program never sees a keystroke; it sees a finished line.
+Read that output closely, because every line of it is the terminal getting in the way. The
+`ab` on its own line is the terminal echoing your keys before your program has seen a single
+byte. Nothing reaches `read` until you press Enter, and only then do the three bytes `97` for
+`a`, `98` for `b` and `10` for the newline from Enter arrive together. The same holds for `q`.
+Your program never sees a keystroke. It sees a finished line.
 
 ## The termios struct
 
-The terminal's behaviour lives in a `struct termios`, a POSIX structure of four flag
-sets and a control array. You read the current settings with `tcgetattr`, change the
-copy, and write it back with `tcsetattr`:
+The terminal's behaviour lives in a `struct termios`, a POSIX structure of four flag sets and a
+control array. You read the current settings with `tcgetattr`, change the copy, and write it
+back with `tcsetattr`. This is a simplified view, because glibc's definition also carries a
+line discipline number and the input and output speeds:
 
 ```c
 struct termios {
@@ -96,28 +95,28 @@ struct termios {
 };
 ```
 
-Two bits in `c_lflag` are the whole of this lesson. **`ICANON`** is canonical mode:
-clear it and the line discipline stops collecting lines, so a `read` returns as soon as
-a byte is available. **`ECHO`** is the echo: clear it and keys are no longer printed.
-Each is a single bit, so you turn it off by ANDing in its complement, and you leave
-every other bit exactly as it was:
+Two bits in `c_lflag` are what this lesson needs. `ICANON` is canonical mode, and clearing it
+stops the line discipline collecting lines, so a `read` returns as soon as a byte is
+available. `ECHO` is the echo, and clearing it means keys are no longer printed. Each is a
+single bit, so you turn it off by ANDing in its complement, and you leave every other bit
+exactly as it was:
 
 ```c
 raw.c_lflag &= ~(ECHO | ICANON);   // clear two bits, touch no others
 ```
 
-**Raw mode** is the name for a terminal with the line discipline turned off this way. A
-full editor clears more bits (`ISIG` so Ctrl-C does not kill it, `IXON` so Ctrl-S does
-not freeze it, `OPOST` so output is sent untouched), but `ICANON` and `ECHO` are the
-two that change what `read` returns, and they are enough to read keys.
+*Raw mode* is the name for a terminal with the line discipline turned off this way. A full
+editor clears more bits, `ISIG` so that Ctrl-C does not kill it, `IXON` so that Ctrl-S does not
+freeze it, and `OPOST` so that output is sent untouched. But `ICANON` and `ECHO` are the two
+that change what `read` returns, and they are enough to read keys.
 
 ## Reading keys one at a time
 
-The pattern is always the same: save the current settings, install a modified copy,
-and arrange to put the original back. `tcsetattr`'s second argument says when the change
-takes effect; **`TCSAFLUSH`** means "after everything queued for output is sent, and
-discard any input not yet read", which is what you want so a half-typed line does not
-leak into raw mode.
+The pattern is always the same. Save the current settings, install a modified copy, and
+arrange to put the original back. `tcsetattr`'s second argument says when the change takes
+effect, and `TCSAFLUSH` means "after everything queued for output is sent, and discard any
+input not yet read", which is what you want so that a half-typed line does not leak into raw
+mode. This `main.c` does all three:
 
 ```c
 #include <ctype.h>
@@ -155,11 +154,12 @@ int main(void) {
 }
 ```
 
-That program includes `<ctype.h>` for `iscntrl`, which is true for a control
-character (a byte below 32, or 127) that would make a mess if printed. Driven with `a`,
-`z`, Ctrl-A, then `q`:
+That program includes `<ctype.h>` for `iscntrl`, which is true for a control character, a
+byte below 32 or the byte 127, that would make a mess if printed. Typed with `a`, `z`, Ctrl-A,
+then `q`:
 
 ```console
+$ gcc -std=c23 -Wall -Wextra main.c -o prog
 $ ./prog
 press keys, q quits
  97 'a'
@@ -168,27 +168,40 @@ press keys, q quits
 113 'q'
 ```
 
-Now each key arrives the instant it is pressed, with no echo and no newline in sight.
-`a` is `97`, `z` is `122`, and `q` is `113`, each printed before the next key is typed.
-The line `  1` is Ctrl-A, the control byte 1: in canonical mode the terminal would have
-treated it specially, but in raw mode it is just a byte your program reads, which is
-exactly why an editor can bind it to a command.
+Now each key arrives the instant it is pressed, with no echo and no newline in sight. `a` is
+`97`, `z` is `122` and `q` is `113`, each printed before the next key is typed. The line `  1`
+is Ctrl-A, the control byte 1. Your program could not have seen it alone in canonical mode,
+because it would have waited inside a line, but in raw mode it is a byte your program reads at
+once, which is exactly why an editor can bind it to a command.
 
 ## atexit is the restore
 
 The most important line in that program is `atexit(disable_raw)`. The terminal is shared
-state: you changed it for the whole session, not just for your process, so if you exit
-without putting it back, the shell you return to is still in raw mode. Its prompt will
-not echo what you type and Enter will not submit a line, and the only way out is to run
-`reset` blind. Registering the restore with **`atexit`** runs it on every normal return
-from `main` and every `exit`, so the one place you set the terminal is matched by one
-place that restores it. Hook the restore up in the same breath as the change, before you
-have a chance to add an early `return` that skips it.
+state. You changed it for the whole session, not only for your process, so if you exit without
+putting it back, the terminal stays raw after your program is gone. In a simple shell nothing
+you type is echoed and Enter does not submit a line, and the way out is to type `reset` blind.
+Registering the restore with `atexit` runs it on
+every normal return from `main` and every `exit`, so the one place you set the terminal is
+matched by one place that restores it. Hook the restore up in the same breath as the change,
+before you have a chance to add an early `return` that skips it.
 
 ## Where the compilers differ
 
-The address-of in `tcsetattr(..., &raw)` is easy to forget, and the two compilers point
-at it differently. Passing `raw` instead of `&raw`:
+The address-of in `tcsetattr(..., &raw)` is easy to forget, and the two compilers point at it
+differently. `bad.c` passes `raw` instead of `&raw`:
+
+```c
+#include <termios.h>
+#include <unistd.h>
+
+int main(void) {
+    struct termios raw;
+    tcgetattr(STDIN_FILENO, &raw);
+    raw.c_lflag &= ~(ECHO | ICANON);
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, raw);
+    return 0;
+}
+```
 
 ```console
 $ gcc -std=c23 -Wall -Wextra bad.c -o prog
@@ -198,9 +211,14 @@ bad.c:8:40: error: incompatible type for argument 3 of 'tcsetattr'
       |                                        ^~~
       |                                        |
       |                                        struct termios
+In file included from bad.c:1:
+/usr/include/termios.h:91:45: note: expected 'const struct termios *' but argument is of type 'struct termios'
+   91 |                       const struct termios *__termios_p) __THROW;
+      |                       ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~
 ```
 
-GCC names the type mismatch. Clang names it too, and then tells you the fix:
+GCC names the type mismatch, and its note quotes the declaration from `<termios.h>`. Clang
+names it too, and then tells you the fix:
 
 ```console
 $ clang -std=c23 -Wall -Wextra bad.c -o prog
@@ -208,23 +226,27 @@ bad.c:8:40: error: passing 'struct termios' to parameter of incompatible type 'c
     8 |     tcsetattr(STDIN_FILENO, TCSAFLUSH, raw);
       |                                        ^~~
       |                                        &
+/usr/include/termios.h:91:31: note: passing argument to parameter '__termios_p' here
+   91 |                       const struct termios *__termios_p) __THROW;
+      |                                             ^
+1 error generated.
 ```
 
-The function wants a `const struct termios *`, a pointer to the settings, and you handed
-it the struct by value. Clang's `take the address with &`, with the `&` drawn in under
-the argument, is the whole correction.
+The function wants a `const struct termios *`, a pointer to the settings, and you handed it
+the struct by value. Clang's `take the address with &`, with the `&` drawn in under the
+argument, is the whole correction.
 
 ```quiz
 id: canonical-read-trace
 question: "The first program (no termios changes) is running. You type `h`, `i`, then press Enter. Before you press Enter, how many bytes has `read` returned, and what appears on screen?"
 options:
-  - text: "Zero bytes have been read; `hi` is already on screen because the terminal echoes it."
+  - text: "Zero bytes have been read, and `hi` is already on screen because the terminal echoes it."
     correct: true
-    why: In canonical mode the terminal echoes keys and buffers the line; read returns nothing until Enter.
-  - text: "Two bytes (`h` and `i`) have been read, and nothing is on screen until the program prints."
+    why: In canonical mode the terminal echoes keys and buffers the line, and read returns nothing until Enter.
+  - text: "Two bytes, `h` and `i`, have been read, and nothing is on screen until the program prints."
     why: That is raw mode. In canonical mode read is blocked until the line is complete.
   - text: "Nothing is on screen and nothing has been read, because echo is off by default."
-    why: Echo is on by default; `hi` is visible as you type it.
+    why: Echo is on by default, so `hi` is visible as you type it.
   - text: "Three bytes have been read, including the pending newline."
     why: The newline arrives only when you press Enter, which you have not yet done.
 explain: Canonical mode buffers a line and echoes it. The bytes reach the program together when Enter is pressed, including the `10` for the newline.
@@ -236,13 +258,13 @@ question: "Why install the raw settings with `TCSAFLUSH` rather than `TCSANOW`?"
 options:
   - text: "It applies the change after pending output drains and discards unread input, so a half-typed line does not spill into raw mode."
     correct: true
-    why: TCSAFLUSH waits for output and flushes the input queue; stray buffered bytes are dropped.
+    why: TCSAFLUSH waits for output and flushes the input queue, so stray buffered bytes are dropped.
   - text: "`TCSANOW` is not a valid argument to `tcsetattr`."
-    why: TCSANOW is valid; it applies the change immediately without flushing, which is the difference.
+    why: TCSANOW is valid. It applies the change immediately without flushing, which is the difference.
   - text: "`TCSAFLUSH` is required whenever you clear `ECHO`."
-    why: No flag is required for a given bit; the choice is only about when and whether to flush.
+    why: No flag is required for a given bit. The choice is only about when and whether to flush.
   - text: "It makes `tcsetattr` restore the original settings automatically."
-    why: Nothing restores automatically; you register `disable_raw` with `atexit` yourself.
+    why: Nothing restores automatically, and you register `disable_raw` with `atexit` yourself.
 explain: "`TCSAFLUSH` changes the terminal after output drains and throws away input not yet read, so leftover keystrokes do not arrive misinterpreted once raw mode is on."
 ```
 
@@ -327,9 +349,9 @@ solution: |
 ```
 
 ````mistakes
-The bug this lesson is really about is the one you cannot see in your program's output,
-because it happens after your program is gone. Clear `ECHO | ICANON` and then exit
-without restoring:
+The bug this lesson is mostly about is the one you cannot see in your program's output,
+because it happens after your program is gone. Clear `ECHO | ICANON`, and then exit without
+restoring:
 
 ```c
 int main(void) {
@@ -342,26 +364,30 @@ int main(void) {
 }
 ```
 
-The program runs fine. Then you are back at a shell that no longer echoes what you type
-and where Enter does nothing, because you left the terminal in raw mode for the whole
-session. Typing `reset` and pressing Enter (even though you cannot see it) is the way
-back. Register the restore with `atexit` the instant you change the terminal, and an
-early `return`, an error path, even a later `exit` deep in the code all put it back for
-you.
+The program runs fine. Then the terminal is left without echo and without line editing,
+because you left it in raw mode for the whole session. In a simple shell nothing you type
+shows and Enter does nothing, and typing `reset` and pressing Enter, even though you cannot see
+it, is the way back. Register the restore with `atexit` the instant you change the terminal,
+and an early `return`, an error path and even a later `exit` deep in the code all put it back
+for you.
 
-A second trap is a hard error, not a silent one: forgetting `#include <ctype.h>` before
-calling `iscntrl`, which under C23 is a mistake the compiler refuses outright.
+A second trap is a hard error, not a silent one, forgetting `#include <ctype.h>` before calling
+`iscntrl`. `noctype.c` is the raw-mode program above without that line:
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-main.c: In function 'main':
-main.c:25:13: error: implicit declaration of function 'iscntrl' [-Wimplicit-function-declaration]
+$ gcc -std=c23 -Wall -Wextra noctype.c -o prog
+noctype.c: In function 'main':
+noctype.c:25:13: error: implicit declaration of function 'iscntrl' [-Wimplicit-function-declaration]
    25 |         if (iscntrl((unsigned char)c))
       |             ^~~~~~~
-main.c:5:1: note: include '<ctype.h>' or provide a declaration of 'iscntrl'
+noctype.c:5:1: note: include '<ctype.h>' or provide a declaration of 'iscntrl'
+    4 | #include <unistd.h>
+  +++ |+#include <ctype.h>
+    5 |
 ```
 
-C23 removed the old rule that let an undeclared function be assumed to return `int`; now
-a missing header for a function you call is an error, and the fix is the `#include` it
-names.
+The note even shows the line to add, marked `+++`. C99 removed the old rule that let an
+undeclared function be assumed to return `int`, and GCC 14 made the leftover warning an error
+by default, so a missing header for a function you call stops the build. The fix is the
+`#include` it names.
 ````

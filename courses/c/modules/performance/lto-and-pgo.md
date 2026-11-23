@@ -27,30 +27,41 @@ resources:
 
 The last lesson ended with a function the compiler could not inline because its body was
 in another file. Splitting a program across files is how every real C project is
-organized, and it has a cost: the compiler optimizes one file at a time and treats each
+organized, and it has a cost. The compiler optimizes one file at a time and treats each
 call into another file as a black box. This lesson shows two ways to give the optimizer
 what it is missing, the whole program and a real run, and measures both by counting
-instructions. Both are build changes, not code changes: a flag, not a rewrite.
+instructions. Both are build changes, a flag and not a rewrite.
 
-## The problem: calls across files
+## The problem, calls across files
 
-A hash function called once per byte is the standard hot spot. Split the way real code
-is, with the step in its own file and a loop in `main.c`:
+A hash function called once per byte is the standard hot spot. The task at the end of
+this lesson starts from it, split the way real code is, with the step in its own file and
+a loop in `main.c`. `fnv.h` declares the step:
 
 ```c
-/* fnv.h */
+#ifndef FNV_H
+#define FNV_H
+
 #include <stdint.h>
 
 uint32_t fnv_step(uint32_t h, unsigned char byte);
 
-/* fnv.c */
+#endif
+```
+
+`fnv.c` defines it:
+
+```c
 #include "fnv.h"
 
 uint32_t fnv_step(uint32_t h, unsigned char byte) {
     return (h ^ byte) * 16777619u;
 }
+```
 
-/* main.c */
+And `main.c` hashes a 4 KiB buffer fifty times:
+
+```c
 #include <stdio.h>
 #include "fnv.h"
 
@@ -68,42 +79,54 @@ int main(void) {
 }
 ```
 
-`cy-count` builds the folder at `-O2` and prints the instructions executed, exactly the
-number cachegrind reports. When `main.c` is compiled it sees only the declaration of
-`fnv_step`, so the call stays, 204,800 times:
+`cy-count` builds the folder at `-O2` into `./prog` and prints the instructions executed,
+exactly the number cachegrind reports. When `main.c` is compiled it sees only the
+declaration of `fnv_step`, so the call stays, and runs 204,800 times. These captures come
+from an Arm host:
 
 ```console
 $ cy-count .
-2383537
+2158458
 $ ./prog
 127cfdc5
-$ objdump -d --no-show-raw-insn prog | grep call | grep fnv
-    11b7:	call   1300 <fnv_step>
+$ objdump -d --no-show-raw-insn prog | grep fnv_step
+ 7d4:	bl	980 <fnv_step>
+0000000000000980 <fnv_step>:
 ```
 
-The call is in the loop. Each trip pays for the call, the return and the moves around them,
-and the multiply it was written for is a small part of that.
+The first line is the call inside `main`. `bl`, branch with link, is Arm's call
+instruction, and on x86-64 the same line says `call`. The second is the start of the
+function itself. The call is in the loop, so each trip pays for the call, the return and
+the moves around them, and the multiply it was written for is a small part of that.
 
 ## Link-time optimization
 
-**LTO** (link-time optimization) moves optimization from the compile step to the link step
+*LTO*, link-time optimization, moves optimization from the compile step to the link step
 so the compiler can see every file at once. With `-flto`, the compiler does not turn
 `fnv.c` into machine code when it compiles it. It saves its intermediate form in the
 object file, and the real code generation, including inlining across files, happens when
 everything is linked.
 
-You can see the object file is not what it was. Compiled normally, `fnv.o` has the
-function's multiply; compiled with `-flto`, its code section is empty and the function
-lives in special sections for the link step to read:
+You can see the object file is not what it was. `objdump -h` lists an object's sections,
+and the second column is each one's size in hex. Compiled normally, `fnv.o` has 0x18
+bytes of code, the six Arm instructions of `fnv_step`. Compiled with `-flto`, its code
+section is empty and the function lives in special sections for the link step to read:
 
 ```console
-$ gcc -std=c23 -O2 -c fnv.c -o fnv.o && objdump -d --no-show-raw-insn fnv.o | grep -c imul
-1
-$ gcc -std=c23 -O2 -flto -c fnv.c -o fnv.o && objdump -d --no-show-raw-insn fnv.o | grep -c imul
-0
-$ objdump -h fnv.o | grep -E ' \.text '
+$ gcc -std=c23 -O2 -c fnv.c -o fnv.o && objdump -h fnv.o | grep -E ' \.text '
+  0 .text         00000018  0000000000000000  0000000000000000  00000040  2**5
+$ gcc -std=c23 -O2 -flto -c fnv.c -o fnv.o && objdump -h fnv.o | grep -E ' \.text '
   0 .text         00000000  0000000000000000  0000000000000000  00000040  2**0
+$ objdump -h fnv.o | grep -c 'gnu\.lto_'
+15
+$ objdump -h fnv.o | grep lto_fnv_step
+ 11 .gnu.lto_fnv_step.0.6a3c11ff24fb3fb8 0000011d  0000000000000000  0000000000000000  00000116  2**0
 ```
+
+Fifteen `.gnu.lto_` sections hold GCC's own form of the file. The one named after the
+function holds its body, 0x11d bytes of it, and the others hold the declarations, the
+symbol table and the summaries the link step uses to decide what to inline. The hex tail
+on each name is random per compile.
 
 The course's `cy-*` graders read extra compiler flags from a one-line file called `cflags`
 in the project folder. Writing `-flto` there turns LTO on for `cy-count`, which compiles
@@ -112,19 +135,21 @@ and links in one command:
 ```console
 $ echo "-flto" > cflags
 $ cy-count .
-1359630
+1134454
 $ ./prog
 127cfdc5
-$ objdump -d --no-show-raw-insn prog | grep -c "call.*fnv_step"
+$ objdump -d --no-show-raw-insn prog | grep -c fnv_step
 0
 ```
 
-The answer is the same, `127cfdc5`. The call is gone, and the count fell from 2,383,537
-to 1,359,630, to 57 percent of what it was. With the body visible, the compiler inlined
-`fnv_step` into the loop and kept the running hash in a register. In a real build you give
-`-flto` to every compile step and to the link step; a `Makefile` puts it in `CFLAGS` and
-`LDFLAGS`. Clang has a lighter variant, ThinLTO (`-flto=thin`), which scales to very
-large programs by optimizing in parallel from summaries.
+The answer is the same, `127cfdc5`. The count fell from 2,158,458 to 1,134,454, to 53
+percent of what it was. With the body visible, the compiler inlined `fnv_step` into the
+loop and kept the running hash in a register. Not only is the call gone, the function is
+gone too, because nothing calls it any more and LTO knows no other file can. In a real
+build you give `-flto` to every compile step and to the link step, which a `Makefile` does
+by putting it in both `CFLAGS` and `LDFLAGS`. Clang has a lighter variant, ThinLTO
+(`-flto=thin`), which scales to very large programs by optimizing in parallel from
+summaries.
 
 The price of LTO is build time and memory, since the whole program is optimized at once,
 and a build whose behavior now depends on what the linker sees, which makes some bugs
@@ -142,19 +167,20 @@ options:
   - text: "-flto makes the CPU run function calls faster."
     why: "The call is removed from the program, not sped up."
   - text: "-flto merges all the .c files into one source file before parsing."
-    why: "Each file is still compiled separately; what is deferred is code generation, using the saved intermediate form."
+    why: "Each file is still compiled separately. What is deferred is code generation, using the saved intermediate form."
 explain: "Without LTO each .c file is compiled alone, so a call into another file is opaque. With -flto the object files carry an intermediate form, and the link step optimizes the whole program, including cross-file inlining."
 ```
 
 ## Profile-guided optimization
 
-Inlining and layout decisions are guesses about which paths are hot. **PGO**
-(profile-guided optimization) replaces the guess with a measurement. You build an
+Inlining and layout decisions are guesses about which paths are hot. *PGO*,
+profile-guided optimization, replaces the guess with a measurement. You build an
 instrumented program, run it on a representative input so it records what happened, then
 rebuild using that record. It is three steps.
 
-Here is a small dispatcher: a stream of packets is classified by size and sent through a
-table of handlers. About 97 percent of packets are small:
+Here is a small dispatcher. A stream of packets is classified by size and sent through a
+table of handlers, and about 97 percent of packets are small. Save it as `main.c` in a
+folder of its own, such as `~/lab/performance/pgo`, where the captures below ran:
 
 ```c
 #include <stdio.h>
@@ -199,7 +225,7 @@ $ gcc -std=c23 -O2 main.c -o prog
 $ ./prog
 194072 7922 5901
 $ valgrind --tool=cachegrind --cachegrind-out-file=/dev/null ./prog 2>&1 | grep 'I refs'
-==71305== I refs:        4,345,258
+==112502== I refs:        3,752,915
 ```
 
 Step one builds with `-fprofile-generate`, which adds counters to every branch and call.
@@ -214,30 +240,35 @@ $ ls *.gcda
 prog-main.gcda
 $ gcc -std=c23 -O2 -fprofile-use main.c -o prog
 $ valgrind --tool=cachegrind --cachegrind-out-file=/dev/null ./prog 2>&1 | grep 'I refs'
-==71319== I refs:        3,174,898
+==112598== I refs:        2,363,427
 ```
 
-The output is the same, and the count dropped from 4,345,258 to 3,174,898, to 73 percent.
-Ask GCC what it did with the profile and it says so:
+The output is the same, and the count dropped from 3,752,915 to 2,363,427, to 63 percent.
+The number between the `==` signs is valgrind's process id and changes every run. Ask GCC
+what it did with the profile and it says so:
 
 ```console
-$ gcc -std=c23 -O2 -fprofile-use -fopt-info-optimized main.c -o prog 2>&1 | head -6
+$ gcc -std=c23 -O2 -fprofile-use -fopt-info-optimized main.c -o prog 2>&1 | head -7
 main.c:31:5: optimized:   Inlining printf/8 into main/19 (always_inline).
 main.c:29:18: optimized:  Inlining classify/18 into main/19.
 main.c:29:9: optimized: Indirect call -> direct call _3 => on_small (will resolve by ipa-profile)
 main.c:29:9: optimized: Indirect call -> direct call _3 => on_medium (will resolve by ipa-profile)
 main.c:29:9: optimized: Indirect call -> direct call _3 => on_huge (will resolve by ipa-profile)
 main.c:29:9: optimized:  Inlined on_small/21 into main/19 which now has time 2900694.000000 and size 34, net change of +1.
+main.c:25:23: optimized: loop unrolled 3 times (header execution count 200000)
 ```
 
-The profile showed that the call through `handlers[...]` goes to `on_small` about 97
-percent of the time, so the compiler inlined `on_small` into the loop (the last line)
-and left the other two handlers as an indirect call on the rare path. In the finished
-loop, the common packet is a single `addq` to `handled`. Nothing in the source says 97
-percent: it lives in the input data, which only a run can reveal.
+The `printf` line comes from Ubuntu's `_FORTIFY_SOURCE` and happens in every `-O2` build.
+The rest is the profile at work. It showed which handlers the call through `handlers[...]`
+reaches, so GCC turned the indirect call into direct calls to each one, then inlined
+`on_small`, the target of about 97 percent of the calls, into the loop. The last line says
+it unrolled the loop, which it does for a loop the profile proves hot. In the finished
+loop, the common packet is a load, an add and a store to `handled[SMALL]`, with no call at
+all. Nothing in the source says 97 percent. That number lives in the input data, which
+only a run can reveal.
 
-PGO has two limits worth stating. A profile is only as good as the run that made it: if the
-training input is not like production, the compiler optimizes the wrong path, which can
+PGO has two limits worth stating. A profile is only as good as the run that made it. If
+the training input is not like production, the compiler optimizes the wrong path, which can
 make things slower than no profile. And the profile is tied to the source. After you edit
 the code the old profile no longer matches, so the workflow has to be a build step you
 rerun. Clang does the same job with `-fprofile-instr-generate` and `-fprofile-instr-use`,
@@ -249,11 +280,11 @@ question: "Which sequence is the PGO workflow with GCC?"
 options:
   - text: "Build with -fprofile-generate, run on representative input, rebuild with -fprofile-use."
     correct: true
-    why: "The instrumented run records which branches and calls are hot; the final build reads that record."
+    why: "The instrumented run records which branches and calls are hot, and the final build reads that record."
   - text: "Build once with -fprofile-use and let the compiler guess the profile."
     why: "-fprofile-use reads a profile file. Without a previous instrumented run there is nothing to read."
   - text: "Build with -fprofile-use first, then run it to produce the profile."
-    why: "The order is reversed. -fprofile-generate makes the instrumented binary; -fprofile-use consumes its output."
+    why: "The order is reversed. -fprofile-generate makes the instrumented binary, and -fprofile-use consumes its output."
   - text: "Run valgrind on the program and give its output to the compiler."
     why: "Valgrind output is not a compiler profile. GCC reads the .gcda files its own instrumented build wrote."
 explain: "PGO is generate, run, use. The instrumented binary writes .gcda files when it exits, and the final build reads them to decide inlining and layout."
@@ -263,15 +294,15 @@ explain: "PGO is generate, run, use. The instrumented binary writes .gcda files 
 id: pgo-trace
 question: "A build runs `gcc -O2 -fprofile-generate a.c -o app`, then `./app`, then `gcc -O2 -fprofile-use a.c -o app2`. Is the profile used?"
 options:
-  - text: "No: the profile file is named after the output, `app-a.gcda`, and the last build looks for `app2-a.gcda`, so GCC warns it found no data."
+  - text: "No. The profile file is named after the output, `app-a.gcda`, and the last build looks for `app2-a.gcda`, so GCC warns it found no data."
     correct: true
     why: "Reusing the same -o name for the generate and use builds is what makes the files line up."
-  - text: "Yes: GCC finds any .gcda in the directory."
+  - text: "Yes, because GCC finds any .gcda in the directory."
     why: "It looks for the file by the output name. A different -o means a different expected name."
-  - text: "Yes: -fprofile-use is recorded in the executable app."
+  - text: "Yes, because -fprofile-use is recorded in the executable app."
     why: "The profile lives in the .gcda file, not the executable."
-  - text: "No: -fprofile-use cannot be used with -O2."
-    why: "It works with -O2; the problem is the missing data file for app2."
+  - text: "No, because -fprofile-use cannot be used with -O2."
+    why: "It works with -O2. The problem is the missing data file for app2."
 explain: "GCC names the profile after the output file. Using a different -o for the second build means it looks for a file that was never written, so it builds without a profile."
 ```
 
@@ -285,7 +316,8 @@ id: lto-hash
 title: Turn on LTO with a cflags file
 goal: |
   In `~/lab/performance/hash`, `main.c` calls `fnv_step` from `fnv.c` once per byte, and
-  `cy-count` reports about 2.4 million instructions. Do not edit any `.c` or `.h` file.
+  `cy-count` reports a little over 2 million instructions. Do not edit any `.c` or `.h`
+  file.
   Add a file called `cflags` containing `-flto`, so the build lets the compiler inline
   across the two files.
 
@@ -294,8 +326,8 @@ goal: |
   70 percent of the baseline copy in `ref/`.
 hints:
   - "`cy-count` reads extra compiler flags from a file named `cflags` in the project folder."
-  - "`echo -flto > cflags` writes it; run `cy-count .` to see the new total."
-  - "`objdump -d --no-show-raw-insn prog | grep call` lists the calls left in the program `cy-count` built."
+  - "`echo -flto > cflags` writes it, and `cy-count .` then shows the new total."
+  - "`objdump -d --no-show-raw-insn prog | grep fnv_step` shows any call to `fnv_step` left in the program `cy-count` built."
 folder: /home/learner/lab/performance/hash
 setup: |
   d=/home/learner/lab/performance/hash
@@ -340,7 +372,7 @@ checks:
     run: |
       d=/home/learner/lab/performance/hash
       cy-count $d >/dev/null
-      objdump -d --no-show-raw-insn $d/prog | grep -c 'call.*fnv_step'
+      objdump -d --no-show-raw-insn $d/prog | grep -c '<fnv_step>$'
     expect: "0"
   - name: same hash, far fewer instructions
     run: |
@@ -387,7 +419,7 @@ main.c:33:1: warning: '/home/learner/lab/performance/pgo/tuned-main.gcda' profil
       | ^
 ```
 
-The build still succeeds, which is what makes this easy to miss: you get a program built
+The build still succeeds, which is what makes this easy to miss. You get a program built
 with no profile at all. Keep `-o prog` the same in both builds, or give `-fprofile-use`
 an explicit path.
 

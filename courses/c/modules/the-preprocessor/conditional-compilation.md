@@ -21,20 +21,21 @@ resources:
     note: The standard header-probe operator, with the rules for when it is usable.
 ---
 
-One source file often has to build more than one way: a debug build that logs and a
-release build that does not, a program that uses a newer header when the system has it and
-a fallback when it does not. The preprocessor decides which lines the compiler even sees.
-A **conditional directive** keeps or drops a block of text before compilation, so the code
-you excluded is not compiled, not merely skipped at run time. This is how one file targets
-several configurations without carrying all of them into every binary.
+One source file often has to build in more than one way, such as a debug build that logs
+and a release build that does not, or a program that uses a newer header when the system
+has it and a fallback when it does not. The preprocessor decides which lines the compiler
+even sees. A *conditional directive* keeps or drops a block of text before compilation, so
+the code you excluded is not compiled at all, not merely skipped at run time. This is how
+one file targets several configurations without carrying all of them into every binary.
 
 ## `#if`, `#ifdef` and C23's `#elifdef`
 
 A conditional block opens with `#if`, `#ifdef` or `#ifndef`, may have `#elif` and `#else`
-branches, and closes with `#endif`. `#ifdef NAME` keeps its branch when `NAME` is defined;
-`#if expr` keeps it when the constant integer expression is non-zero. C23 adds `#elifdef`
-and `#elifndef`, the natural "else if defined" that older C made you spell as
-`#elif defined(...)`. This file picks a bind address three ways and gates a trace line:
+branches, and closes with `#endif`. `#ifdef NAME` keeps its branch when `NAME` is defined,
+and `#if expr` keeps it when the constant integer expression is non-zero. C23 adds
+`#elifdef` and `#elifndef`, the natural "else if defined" that older C made you spell as
+`#elif defined(...)`. This file, `cond.c`, picks a bind address in three ways and turns a
+trace line on or off:
 
 ```c
 #include <stdio.h>
@@ -56,9 +57,8 @@ int main(void) {
 }
 ```
 
-You set these macros from the command line: `-DNAME` defines `NAME` as 1, and
-`-DNAME=value` gives it a value, without touching the source. The default build takes the
-`#else`:
+You set these macros from the command line without touching the source. `-DNAME` defines
+`NAME` as 1, and `-DNAME=value` gives it a value. The default build takes the `#else`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra cond.c -o prog
@@ -81,17 +81,17 @@ $ ./prog
 binding to ::1
 ```
 
-`#elifdef USE_LOOPBACK` reads as plainly as it behaves: else, if `USE_LOOPBACK` is defined.
-Before C23 you wrote `#elif defined(USE_LOOPBACK)`, which still works and which you will
-still see; `#elifdef` is the shorter C23 spelling for the common case.
+`#elifdef USE_LOOPBACK` reads as plainly as it behaves, as else, if `USE_LOOPBACK` is
+defined. Before C23 you wrote `#elif defined(USE_LOOPBACK)`, which still works and which
+you will still see. `#elifdef` is the shorter C23 spelling for the common case.
 
 ## `__has_include` and feature-test macros
 
-Sometimes the question is not "did the build define a flag" but "does this system have this
-header at all". `__has_include(<header>)` answers it in a `#if`: it is 1 when the header
+Sometimes the question is not whether the build defined a flag but whether this system has
+a header at all. `__has_include(<header>)` answers it in a `#if`. It is 1 when the header
 could be included and 0 when it could not, so you can set a capability macro before you try
 to use the header. And every C compiler defines `__STDC_VERSION__` to the standard it is
-compiling, which lets code require a feature's edition:
+compiling, so code can require the edition that has a feature, as `hasinc.c` does:
 
 ```c
 #include <stdio.h>
@@ -141,9 +141,9 @@ older than C23
 ```
 
 `202311L` is C23's value of `__STDC_VERSION__`, the same number you saw in the first
-module. A macro like `HAVE_THREADS` that a build sets to say what the platform supports is
-a **feature-test macro**; probing with `__has_include` and `__STDC_VERSION__` is how you
-set one from what the compiler and system actually offer, rather than guessing.
+module. A macro like `HAVE_THREADS`, which a build sets to say what the platform supports,
+is a *feature-test macro*. Probing with `__has_include` and `__STDC_VERSION__` is how you
+set one from what the compiler and system really offer, instead of guessing.
 
 ```quiz
 id: elifdef-trace
@@ -151,14 +151,14 @@ question: "In the bind-address file, you build with `-DUSE_LOOPBACK -DUSE_IPV6`.
 options:
   - text: '`"::1"`, because `#if defined(USE_IPV6)` is the first branch and it is taken.'
     correct: true
-    why: "The chain stops at the first true branch; `USE_IPV6` is tested first, so the later `#elifdef` is never reached."
+    why: "The chain stops at the first true branch. `USE_IPV6` is tested first, so the later `#elifdef` is never reached."
   - text: '`"127.0.0.1"`, because `#elifdef USE_LOOPBACK` wins.'
-    why: "An `#elifdef` is only considered if every earlier branch was false; the `USE_IPV6` branch already matched."
+    why: "An `#elifdef` is considered only if every earlier branch was false, and the `USE_IPV6` branch already matched."
   - text: '`"0.0.0.0"`, the `#else`.'
-    why: "The `#else` runs only when no `#if`/`#elifdef` matched; here the first branch did."
+    why: "The `#else` is kept only when no `#if` or `#elifdef` matched, and here the first branch did."
   - text: "It fails to compile because two flags are defined."
-    why: "Defining both is allowed; the chain simply takes the first true branch."
-explain: "A `#if`/`#elifdef`/`#else` chain keeps only the first matching branch. `USE_IPV6` is tested first, so `BIND_ADDR` is `\"::1\"` regardless of `USE_LOOPBACK`."
+    why: "Defining both is allowed, and the chain takes the first true branch."
+explain: "A chain of `#if`, `#elifdef` and `#else` keeps only the first matching branch. `USE_IPV6` is tested first, so `BIND_ADDR` is `\"::1\"` regardless of `USE_LOOPBACK`."
 ```
 
 ```quiz
@@ -169,12 +169,12 @@ options:
     correct: true
     why: "`__has_include` is 0 when the header could not be included, so the block is dropped."
   - text: "A compile error, because the header is missing."
-    why: "`__has_include` reports absence as 0; it does not try to include the header, so there is no error."
+    why: "`__has_include` reports absence as 0. It does not include the header, so there is no error."
   - text: "1, because the macro always succeeds."
-    why: "It is 1 only when the header is available; here it is 0."
+    why: "It is 1 only when the header is available, and here it is 0."
   - text: "Undefined, because the header is not there."
-    why: "The result is defined: 0 for an unavailable header, 1 for an available one."
-explain: "`__has_include` evaluates to 1 when the named header could be included and 0 otherwise, so a missing header gives 0 and the branch is skipped rather than erroring."
+    why: "The result is defined, 0 for an unavailable header and 1 for an available one."
+explain: "`__has_include` evaluates to 1 when the named header could be included and 0 otherwise, so a missing header gives 0 and the branch is skipped instead of failing."
 ```
 
 ## Detect features at compile time
@@ -194,8 +194,8 @@ goal: |
   standard: c23
   ```
 hints:
-  - "`#if __has_include(<threads.h>)` sets one macro to the string `\"yes\"`, the `#else` to `\"no\"`."
-  - "`#if __STDC_VERSION__ >= 202311L` selects the `c23` line; the `#else` prints `older`."
+  - "`#if __has_include(<threads.h>)` sets one macro to the string `\"yes\"`, and the `#else` sets it to `\"no\"`."
+  - "`#if __STDC_VERSION__ >= 202311L` selects the `c23` line, and the `#else` prints `older`."
   - "The default build here is C23, so both probes take their first branch."
 folder: /home/learner/lab/the-preprocessor/probe
 setup: |
@@ -243,9 +243,26 @@ solution: |
 
 ````mistakes
 `#if` evaluates a constant expression, and in that expression any identifier that is not a
-defined macro is replaced by `0`. That rule is convenient, and it hides typos. Misspell the
-macro in `#if ENABLE_CACH` and the preprocessor does not complain; it treats the unknown
-name as 0 and quietly takes the `#else`:
+defined macro is replaced by `0`. That rule is convenient, and it hides typos. This
+`undef.c` misspells the macro as `ENABLE_CACH`:
+
+```c
+#include <stdio.h>
+
+#define ENABLE_CACHE 1
+
+int main(void) {
+#if ENABLE_CACH          /* typo: missing E */
+    puts("cache on");
+#else
+    puts("cache off");
+#endif
+    return 0;
+}
+```
+
+The preprocessor does not complain. It treats the unknown name as 0 and takes the
+`#else`:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra undef.c -o prog
@@ -275,7 +292,8 @@ undef.c:6:5: warning: 'ENABLE_CACH' is not defined, evaluates to 0 [-Wundef]
 ```
 
 `-Wundef` is not in `-Wall` or `-Wextra`, because treating an undefined macro as 0 is legal
-and sometimes intended. When a `#if` branch is mysteriously never taken, reach for
-`#ifdef`, which asks only whether the name is defined and cannot be fooled by a value, or
-build once with `-Wundef` to see every name the preprocessor silently read as 0.
+and sometimes intended. When a `#if` branch is mysteriously never taken, build once with
+`-Wundef` to see every name the preprocessor silently read as 0. Switching to `#ifdef` does
+not help with a typo, because a misspelled name is just as undefined there, and `-Wundef`
+does not check `#ifdef` at all.
 ````

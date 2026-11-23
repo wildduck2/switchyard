@@ -47,7 +47,7 @@ readable: each level of precedence is a function that calls the next tighter one
 ```
 
 Each level parses one operand with the next level down, then loops while it sees one of its own
-operators. The loop is what makes the operators **left-associative**: `10 - 2 - 3` is
+operators. The loop is what makes the operators *left-associative*: `10 - 2 - 3` is
 `(10 - 2) - 3`, because after building the first subtraction the loop wraps it as the left child
 of the second.
 
@@ -67,9 +67,9 @@ consults; it is the shape of the tree, decided by which function is called from 
 
 ## Evaluating a tree with one register
 
-How do you compute `2 * 3` plus `1` with the machine's registers? A **register allocator** decides
+How do you compute `2 * 3` plus `1` with the machine's registers? A *register allocator* decides
 which values live in which registers, and a good one is a project in itself. This compiler does
-not have one. It uses a **stack machine**: every expression leaves its value in `%rax`, and a
+not have one. It uses a *stack machine*: every expression leaves its value in `%rax`, and a
 binary operator uses the machine stack to hold the other operand while it computes the first.
 
 ```c
@@ -124,7 +124,7 @@ first, and inside it the multiplication's right operand `3` goes first: load `3`
 loaded, a second `pop` brings it into `%rdi`, and `add` finishes.
 
 ```console
-$ ./prog tests/s2-prec.c > prec.s && gcc prec.s -o prec && ./prec; echo $?
+$ ./prog tests/s2-prec.c > prec.s && x86_64-linux-gnu-gcc prec.s -o prec && cy-x86 ./prec; echo $?
 7
 ```
 
@@ -170,13 +170,13 @@ void gen_binop(struct Node *n) {
 `add`, `sub` and `imul` take two registers and write the second one, in AT&T syntax: the source
 comes first and the destination last, so `sub %rdi, %rax` is `rax = rax - rdi`.
 
-**Division** is the odd one out. `idiv` divides the 128-bit value in `rdx:rax` by its operand,
+*Division* is the odd one out. `idiv` divides the 128-bit value in `rdx:rax` by its operand,
 leaving the quotient in `rax`. To divide a 64-bit number you must first fill `rdx` with the
-**sign** of `rax`, which is what `cqo` does. Leave it out and `rdx` holds whatever it held, and
+*sign* of `rax`, which is what `cqo` does. Leave it out and `rdx` holds whatever it held, and
 the division either gives a wrong answer or raises a hardware exception:
 
 ```console
-$ ./prog tests/s2-div.c | grep -v cqo > nocqo.s && gcc nocqo.s -o nocqo && ./nocqo; echo $?
+$ ./prog tests/s2-div.c | grep -v cqo > nocqo.s && x86_64-linux-gnu-gcc nocqo.s -o nocqo && cy-x86 ./nocqo; echo $?
 Floating point exception (core dumped)
 136
 ```
@@ -185,7 +185,7 @@ Floating point exception (core dumped)
 x86 raises it for an integer quotient that does not fit in the result register. It is the same
 signal you saw for dividing by zero.
 
-**Comparisons** produce a value, 0 or 1, because in C a comparison is an `int`. `cmp %rdi, %rax`
+*Comparisons* produce a value, 0 or 1, because in C a comparison is an `int`. `cmp %rdi, %rax`
 subtracts without storing and sets the flags; `setl %al` writes 1 into the low byte of `rax` if
 the "less" condition holds and 0 otherwise; `movzbl %al, %eax` clears the rest of the register.
 The condition names are `sete`, `setne`, `setl` and `setle`; there are no `setg` or `setge` in the
@@ -232,7 +232,7 @@ options:
   - "Because C evaluates the right operand of every operator first"
   - text: "So that after the pop the left operand is in %rax and the right in %rdi, ready for `sub %rdi, %rax`"
     correct: true
-    why: "The second value computed stays in rax, so the left one is computed second to land there; the right one is parked on the stack and popped into rdi."
+    why: "The second value computed stays in rax, so the left one is computed second to land there, and the right one is parked on the stack and popped into rdi."
   - "Because `push` can only save `%rax`, never `%rdi`"
   - "To make the generated code shorter"
 explain: "The operand computed last is the one left in rax. Computing the right one first puts the left one there, which is the register `sub`, `idiv` and `cmp` treat as the left side."
@@ -377,7 +377,7 @@ goal: |
   `ND_LE`. Use `error("unknown binary operator")` for anything else.
 hints:
   - "In a `printf` format write `%%rax` and `%%rdi`, and end each instruction with `\\n`."
-  - "Compare first, then pick the `set` instruction by kind; the comparisons share their `cmp` and `movzbl`."
+  - "Compare first, then pick the `set` instruction by kind, and the comparisons share their `cmp` and `movzbl`."
   - "`-6 / 2` needs the sign extension: `cqo` goes right before `idiv %rdi`."
 folder: /home/learner/lab/project-compiler/cc
 setup: |
@@ -434,13 +434,13 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**Associativity from the wrong recursion.** If the additive level calls itself for its right
+Associativity from the wrong recursion. If the additive level calls itself for its right
 operand instead of looping, the tree leans the other way and `10 - 2 - 3` becomes
 `10 - (2 - 3)`. Change `new_sub(n, mul())` into `new_sub(n, add())` in `expr.c` and the
 compiler builds without a complaint:
 
 ```console
-$ cd bad && gcc -std=c23 *.c -o prog && ./prog ../tests/s2-leftassoc.c > ../la.s && cd .. && gcc la.s -o la && ./la; echo $?
+$ cd bad && gcc -std=c23 *.c -o prog && ./prog ../tests/s2-leftassoc.c > ../la.s && cd .. && x86_64-linux-gnu-gcc la.s -o la && cy-x86 ./la; echo $?
 11
 ```
 
@@ -448,10 +448,10 @@ It exits 11, not 5. Nothing crashes and no message appears: a precedence bug is 
 This is why the compiler has a test file with the expected status in its first line, and why
 the ninth lesson turns those files into a suite.
 
-**Forgetting `cqo` before `idiv`.** The program assembles and links, then dies when it runs:
+Forgetting `cqo` before `idiv`. The program assembles and links, then dies when it runs:
 
 ```console
-$ ./prog tests/s2-div.c | grep -v cqo > nocqo.s && gcc nocqo.s -o nocqo && ./nocqo; echo $?
+$ ./prog tests/s2-div.c | grep -v cqo > nocqo.s && x86_64-linux-gnu-gcc nocqo.s -o nocqo && cy-x86 ./nocqo; echo $?
 Floating point exception (core dumped)
 136
 ```

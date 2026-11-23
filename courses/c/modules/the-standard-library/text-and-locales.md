@@ -26,22 +26,23 @@ resources:
 ---
 
 A C string is an array of bytes. In English that is nearly the same as an array of
-characters, so the distinction is easy to miss, and then a program counts `"café"` as
-five bytes and calls it five characters, truncates a name in the middle of a letter, or
-rejects a valid input. The standard library draws the line in two places: `<ctype.h>`
-classifies one byte at a time, the **locale** decides what the bytes mean, and
-`<uchar.h>` turns a run of bytes into Unicode **code points**. This lesson keeps bytes
-and characters apart.
+characters, so the distinction is easy to miss, and then a program counts `"café"` as five
+bytes and calls it five characters, truncates a name in the middle of a letter, or rejects a
+valid input. The standard library draws the line in three places. `<ctype.h>` classifies one
+byte at a time, the *locale* decides what the bytes mean, and `<uchar.h>` turns a run of
+bytes into Unicode *code points*. This lesson keeps bytes and characters apart.
 
 ## Classifying bytes, with the cast that matters
 
-`<ctype.h>` answers yes-or-no questions about a single character: is it a letter
-(`isalpha`), a digit (`isdigit`), whitespace (`isspace`), and so on, plus `toupper` and
-`tolower` to convert case. There is one rule that is easy to get wrong and important to
-get right: these functions take an `int` whose value must be representable as an
-`unsigned char` (or be `EOF`). A plain `char` is signed on this platform, so a byte over
-127 sign-extends to a negative `int`, which is neither a valid `unsigned char` value nor
-`EOF`, and the call is undefined. Always cast through `unsigned char`.
+`<ctype.h>` answers yes-or-no questions about a single character, such as whether it is a
+letter with `isalpha`, a digit with `isdigit` or whitespace with `isspace`, plus `toupper`
+and `tolower` to convert case. One rule is easy to get wrong and important to get right.
+These functions take an `int` whose value must be representable as an `unsigned char`, or be
+`EOF`. A plain `char` is signed on x86-64 Linux, so there a byte over 127 sign-extends to a
+negative `int`, which is neither a valid `unsigned char` value nor `EOF`, and the call is
+undefined. On Arm64 Linux a plain `char` is unsigned, so the same code happens to work,
+which is how the bug survives until the program moves to x86-64. Always cast through
+`unsigned char`, as `ctype.c` does:
 
 ```c
 #include <stdio.h>
@@ -72,17 +73,18 @@ $ ./ctype
 upper: ACCEPT
 ```
 
-Eight of the ten characters in `"GET2/index"` are letters, one is a digit, and the slash
-is neither. These functions work one byte at a time, which is exactly right for ASCII and
-exactly wrong for anything else, because a letter like `é` is not one byte.
+Eight of the ten characters in `"GET2/index"` are letters, one is a digit, and the slash is
+neither. The program prints the count with a plain `%d`, hence "1 digits". These functions
+work one byte at a time, which is exactly right for ASCII and exactly wrong for anything
+else, because a letter like `é` is not one byte.
 
 ## The locale, and why it is "C" by default
 
-Every program starts in the minimal **`"C"` locale**, which knows only ASCII. The locale
-is what `<ctype.h>`, number formatting, and the multibyte functions consult to decide
-what the bytes mean, and you change it with `setlocale`. The decoding functions below
-need a UTF-8 locale to treat the bytes as UTF-8; in the default `"C"` locale, a byte over
-127 is not part of any valid character. The same decode run in two locales shows the
+Every program starts in the minimal `"C"` locale, which in glibc knows only ASCII. The
+locale is what `<ctype.h>`, number formatting and the multibyte functions consult to decide
+what the bytes mean, and you change it with `setlocale`. The decoding functions below need a
+UTF-8 locale to treat the bytes as UTF-8. In the default `"C"` locale, a byte over 127 is not
+part of any valid character. `loc.c` runs the same decode in two locales to show the
 reach:
 
 ```c
@@ -124,18 +126,18 @@ locale C.UTF-8  : decoded ok
   -> code points so far: 6
 ```
 
-In the `"C"` locale the decoder read `c`, `a`, `f`, then hit the first byte of `é` (the
-byte `0xC3`), which is not a character on its own in that locale, and stopped. In the
-UTF-8 locale it read all six code points. The bytes never changed; the locale changed
-what they are.
+In the `"C"` locale the decoder read `c`, `a` and `f`, then hit the first byte of `é`, the
+byte `0xC3`, which is not a character on its own in that locale, and stopped. In the UTF-8
+locale it read all six code points. The bytes never changed, only what the locale says they
+mean.
 
 ## Decoding UTF-8 into code points
 
-**`<uchar.h>`** provides `char32_t`, a type wide enough for any Unicode code point, and
-**`mbrtoc32`** ("multibyte to char32"), which decodes the next code point from a byte
-string and tells you how many bytes it consumed. Its partner **`c32rtomb`** encodes a
-code point back into bytes. The `mbstate_t` argument carries conversion state between
-calls; zero-initialise it before the first.
+`<uchar.h>` provides `char32_t`, a type wide enough for any Unicode code point, and
+`mbrtoc32`, "multibyte to char32", which decodes the next code point from a byte string and
+tells you how many bytes it consumed. Its partner `c32rtomb` encodes a code point back into
+bytes. The `mbstate_t` argument carries conversion state between calls, so zero-initialise it
+before the first. `utf8.c` does both:
 
 ```c
 #include <stdio.h>
@@ -179,13 +181,14 @@ code points      = 6
 U+20AC is 3 UTF-8 bytes: e2 82 ac
 ```
 
-`"café €"` is nine bytes but six code points: `c`, `a`, `f` are one byte each, the space
-is one, `é` is two bytes and `€` is three. `strlen` counts bytes, so it is the wrong tool
-for "how many characters", and `mbrtoc32` in a loop is the right one. The encode half
-confirms it: `U+20AC`, the euro sign, is the three UTF-8 bytes `e2 82 ac`. The error
-returns are worth remembering: `(size_t)-1` is an invalid sequence, `(size_t)-2` an
-incomplete one at the end of the buffer, and `(size_t)-3` a continuation of a pair; this
-loop treats any return larger than the buffer as a stop.
+`"café €"` is nine bytes but six code points. `c`, `a` and `f` are one byte each, the space
+is one, `é` is two bytes and `€` is three. `strlen` counts bytes, so it is the wrong tool for
+"how many characters", and `mbrtoc32` in a loop is the right one. The encode half confirms
+it, since `U+20AC`, the euro sign, is the three UTF-8 bytes `e2 82 ac`. The error returns are
+worth remembering. `(size_t)-1` is an invalid sequence and `(size_t)-2` an incomplete one at
+the end of the buffer. `(size_t)-3` means a code point left over from an earlier call was
+stored without reading any bytes, which never happens when decoding UTF-8 into `char32_t`.
+This loop treats any return larger than the buffer as a stop.
 
 ## Check yourself
 
@@ -195,14 +198,14 @@ question: Why must you write `isalpha((unsigned char)*p)` rather than `isalpha(*
 options:
   - text: A plain char can be negative here, and a negative value other than EOF is undefined for isalpha.
     correct: true
-    why: char is signed on this platform, so a byte over 127 sign-extends to a negative int, which isalpha does not accept.
+    why: char is signed on x86-64 Linux, so a byte over 127 sign-extends to a negative int, which isalpha does not accept.
   - text: isalpha returns a char, and the cast fixes the return type.
-    why: isalpha returns an int; the cast is about the argument's value, not the return.
+    why: isalpha returns an int, and the cast is about the argument's value.
   - text: The cast makes isalpha locale-independent.
-    why: The cast is about avoiding a negative argument; it does not change locale behaviour.
+    why: The cast is about avoiding a negative argument, and it does not change locale behaviour.
   - text: Without the cast the code does not compile.
-    why: It compiles; the bug is undefined behaviour at run time for bytes over 127, not a compile error.
-explain: "The ctype functions want a value that fits an unsigned char (or EOF). Cast through unsigned char so a high byte is not a negative int."
+    why: It compiles. The bug is undefined behaviour at run time for bytes over 127.
+explain: "The ctype functions want a value that fits an unsigned char, or EOF. Cast through unsigned char so that a high byte is not a negative int."
 ```
 
 ```quiz
@@ -215,9 +218,9 @@ options:
   - text: "4 bytes, 4 code points."
     why: "strlen counts bytes, and é is two bytes, so the byte count is 5, not 4."
   - text: "4 bytes, 5 code points."
-    why: There are 4 code points; the byte count is the larger number, 5, not the code-point count.
+    why: There are 4 code points, and the byte count is the larger number, 5.
   - text: "5 bytes, 5 code points."
-    why: There are only 4 characters; é is one code point stored in two bytes.
+    why: There are only 4 characters, and é is one code point stored in two bytes.
 explain: "strlen is a byte count. 'café' is 5 bytes but 4 code points, because é takes two bytes in UTF-8."
 ```
 
@@ -230,12 +233,12 @@ goal: |
   In `~/lab/the-standard-library/utf8len`, finish `cp_count()` in `cp_count.c` so it
   returns the number of UTF-8 code points in a string, not the number of bytes. A code
   point's first byte is any byte that is not a continuation byte, and a continuation byte
-  has its top two bits set to `10` (that is, `(b & 0xC0) == 0x80`). Count the bytes that
+  has its top two bits set to `10`, which is `(b & 0xC0) == 0x80`. Count the bytes that
   are not continuations. The starter returns `strlen`, the byte count.
 hints:
-  - "Walk every byte; count it only when `((unsigned char)*p & 0xC0) != 0x80`."
-  - "ASCII bytes (under 0x80) and multibyte lead bytes both count; only 0x80..0xBF do not."
-  - "You do not need a locale or <uchar.h> for this: it is pure byte inspection."
+  - "Walk every byte, and count it only when `((unsigned char)*p & 0xC0) != 0x80`."
+  - "ASCII bytes, under 0x80, and multibyte lead bytes both count. Only 0x80 to 0xBF do not."
+  - "You do not need a locale or <uchar.h> for this, because it is pure byte inspection."
 folder: /home/learner/lab/the-standard-library/utf8len
 setup: |
   mkdir -p /home/learner/lab/the-standard-library/utf8len
@@ -290,17 +293,44 @@ solution: |
 ```
 
 ````mistakes
-The subtle version of this bug uses `mbrtoc32` but forgets to set the locale, so it runs
-in the default `"C"` locale where no multibyte character is valid:
+The subtle version of this bug uses `mbrtoc32` but forgets to set the locale, so it runs in
+the default `"C"` locale, where no multibyte character is valid. `noloc.c` has no
+`setlocale` call:
+
+```c
+#include <stdio.h>
+#include <uchar.h>
+#include <string.h>
+
+int main(void) {
+    const char *s = "café €";           /* no setlocale call, so this runs in "C" */
+    size_t bytes = strlen(s), off = 0, cps = 0;
+    mbstate_t st = {0};
+    char32_t cp;
+    while (off < bytes) {
+        size_t n = mbrtoc32(&cp, s + off, bytes - off, &st);
+        if (n == (size_t)-1) {
+            printf("invalid byte sequence at byte %zu\n", off);
+            break;
+        }
+        if (n == 0) n = 1;
+        off += n;
+        cps++;
+    }
+    printf("code points so far: %zu\n", cps);
+    return 0;
+}
+```
 
 ```console
-$ ./a.out
-locale C        : invalid byte sequence
-  -> code points so far: 3
+$ gcc -std=c23 -Wall -Wextra noloc.c -o noloc
+$ ./noloc
+invalid byte sequence at byte 3
+code points so far: 3
 ```
 
 The decoder stops at the first non-ASCII byte and reports far too few characters, with no
-crash to warn you. A program that decodes UTF-8 must call `setlocale(LC_ALL, "C.UTF-8")`
-(or another UTF-8 locale) first, or do the byte inspection the task uses, which does not
+crash to warn you. A program that decodes UTF-8 must call `setlocale(LC_ALL, "C.UTF-8")`, or
+select another UTF-8 locale, first, or do the byte inspection the task uses, which does not
 depend on the locale at all.
 ````

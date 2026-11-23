@@ -21,18 +21,18 @@ resources:
     note: The inverse-video attribute the status bar uses, and how to turn it off.
 ---
 
-The editor works: it opens, edits, searches, highlights, and undoes. This last lesson is the
-polish that makes it safe and pleasant: it asks the terminal how big it is (with a sensible
-answer when it cannot), it shows in the status bar when there are unsaved changes, and, the one
-graded here, it refuses to throw away unsaved work on a careless Ctrl-Q. None of these change
-the text model; they guard the edges, which is what finishing a program is mostly about.
+The editor works. It opens, edits, searches, highlights, and undoes. This last lesson is the
+polish that makes it safe and pleasant. It asks the terminal how big it is, with a sensible
+answer when it cannot, it shows in the status bar when there are unsaved changes, and, the one
+graded here, it refuses to throw away unsaved work on a careless Ctrl-Q. None of these change the
+text model. They guard the edges, which is what finishing a program is mostly about.
 
 ## Knowing the size, even when you cannot ask
 
-The editor reads the terminal's rows and columns with the `TIOCGWINSZ` ioctl, as the terminals
-module taught. The polish is the fallback: if the query fails, output is a pipe, or an unusual
-terminal, it does not leave the size at zero and draw nothing, it assumes a standard 80 by 24
-so the program still runs:
+The editor reads the terminal's rows and columns with the `TIOCGWINSZ` ioctl, as [[terminals]]
+showed. The polish is the fallback. If the query fails, because output is a pipe or the terminal
+is unusual, it does not leave the size at zero and draw nothing. It assumes a standard 80 by 24
+so the program still runs. In `main.c`:
 
 ```c
 static void get_window_size(void) {
@@ -46,15 +46,15 @@ static void get_window_size(void) {
 }
 ```
 
-Two rows are held back: one for the status bar (drawn in inverse video with `\x1b[7m`) and one
+Two rows are held back, one for the status bar, drawn in inverse video with `\x1b[7m`, and one
 for the message line that shows prompts and notices.
 
 ## Showing unsaved changes, and guarding the quit
 
-The status bar already names the file and its line count; polish adds the dirty state, so a
+The status bar already names the file and its line count, and polish adds the dirty state, so a
 modified buffer reads `(modified)`. And the quit respects it. A clean buffer quits on Ctrl-Q at
 once, but a modified one warns and makes you press Ctrl-Q again, so a mistyped key never discards
-work:
+work. The finished handler's Ctrl-Q case reads:
 
 ```c
 case CTRL('q'):
@@ -68,31 +68,36 @@ case CTRL('q'):
     exit(0);
 ```
 
-`quit_times` is `static`, so it keeps its value between keypresses and counts down across them;
-any other key resets it, so the confirmation only counts consecutive Ctrl-Q presses. Driven with
-one typed byte and a Ctrl-Q, the warning appears instead of the editor vanishing:
+`quit_times` is `static`, so it keeps its value between keypresses and counts down across them.
+Any other key resets it, because the handler sets it back to `QUIT_TIMES` at its end, so the
+confirmation only counts consecutive Ctrl-Q presses. With the task below finished, drive it with
+one typed byte and a Ctrl-Q, and the warning appears instead of the editor vanishing:
 
 ```console
-$ printf 'x\nC-q\nC-q\n' | cy-tty . "$(cat)"
-...
+$ cy-tty . "x
+C-q"
+x
+~
+…
 [no name] - 1 lines (modified)                                               1/1
 WARNING! Unsaved changes. Press Ctrl-Q 1 more time to quit.
 ```
 
-The status bar shows `(modified)` because a byte was typed, and the first Ctrl-Q warns rather
-than quits. On a clean buffer, the same Ctrl-Q would have exited straight away.
+The cut lines are the tildes on rows 4 to 22. The status bar shows `(modified)` because a byte
+was typed, and the first Ctrl-Q warns instead of quitting. On a clean buffer, the same Ctrl-Q
+would have exited straight away.
 
 ```quiz
 id: winsize-fallback
 question: Why does `get_window_size` fall back to 80 by 24 when the `TIOCGWINSZ` ioctl fails?
 options:
-  - text: The query fails when output is not a terminal (a pipe), and a zero size would make the editor draw nothing; a default keeps it usable.
+  - text: The query fails when output is not a terminal, such as a pipe, and a zero size would make the editor draw nothing, so a default keeps it usable.
     correct: true
     why: Guarding the failure with a sane default means the program still runs instead of drawing an empty or broken screen.
   - text: 80 by 24 is the only size a terminal can be.
-    why: Terminals are many sizes; 80 by 24 is a conventional default, not the only one.
+    why: Terminals come in many sizes, and 80 by 24 is a conventional default.
   - text: The ioctl always fails, so the real size is never used.
-    why: It usually succeeds on a real terminal; the fallback is only for when it does not.
+    why: It usually succeeds on a real terminal, and the fallback is only for when it does not.
   - text: It makes the editor faster.
     why: The fallback is about robustness when the size is unknown, not speed.
 explain: '`TIOCGWINSZ` fails when there is no terminal to ask, for instance when output is a pipe. Rather than leave the size at zero and draw an empty screen, the editor assumes a standard 80 by 24 so it still works.'
@@ -106,11 +111,11 @@ options:
     correct: true
     why: A plain local would be reinitialised every call, so the count could never decrease across presses.
   - text: So it is shared between threads.
-    why: The editor is single-threaded; `static` here is about persistence across calls, not threads.
+    why: The editor is single-threaded, and `static` here is about persistence across calls, not threads.
   - text: Because `const` variables must be `static`.
-    why: It is neither const nor required to be static for that reason; static makes it keep its value.
+    why: It is neither const nor required to be static for that reason. static makes it keep its value.
   - text: To make it visible to other source files.
-    why: A function-local `static` has no external linkage; it is private to the function. The point is lifetime, not linkage.
+    why: A function-local `static` has no linkage and is private to the function. What it changes is lifetime, not linkage.
 explain: 'A function-local `static` keeps its value between calls. `quit_times` must count down across several keypresses, so it cannot be a plain local that resets to QUIT_TIMES each time the handler runs. Any non-Ctrl-Q key resets it on purpose.'
 ```
 
@@ -126,8 +131,8 @@ goal: |
   quit. Reset the counter at the end of the handler so only consecutive Ctrl-Q presses count.
   Driven with a typed byte then Ctrl-Q, the message line must warn about unsaved changes.
 hints:
-  - "The handler already has `static int quit_times = QUIT_TIMES;` and resets it at the end; add the guard in the Ctrl-Q case."
-  - "When `E.dirty` and `quit_times > 0`, `set_status_message(...)`, decrement, and `return` before the exit."
+  - "Declare `static int quit_times = QUIT_TIMES;` at the top of `process_keypress`, set it back to `QUIT_TIMES` at the end of the handler, and put the guard in the Ctrl-Q case."
+  - "When `E.dirty` and `quit_times > 0`, call `set_status_message(...)`, decrement, and `return` before the exit."
   - "A clean buffer skips the guard and quits at once, so the counter only matters when there are unsaved changes."
 folder: /home/learner/lab/project-editor/editor
 setup: |
@@ -501,7 +506,7 @@ solution: |
           E.cx = m.col;
           last_row = m.row;
           last_col = m.col;
-          E.rowoff = buf_nrows(&E.buf);   /* let scroll() centre it */
+          E.rowoff = buf_nrows(&E.buf);   /* scroll() then puts the match on the top row */
       }
   }
 
@@ -607,21 +612,33 @@ solution: |
 ```
 
 ````mistakes
-The guard needs both halves: set the warning *and* read the counter you set. Write half of it --
-reset `quit_times` but never read it in a working confirmation, and the compiler notices the
-variable is set and never used, which the grader treats as a failed build:
+The guard needs both halves, the counter you set and the check that reads it. Write half of it,
+declaring and resetting `quit_times` but never reading it in a working confirmation, and the
+compiler notices the variable is set and never used. Delete the `if` block from the finished
+Ctrl-Q case and `cy-build` reports it by its flag, which the grader treats as a failed build:
 
 ```console
 $ cy-build .
+-Wunused-but-set-variable
+```
+
+`cy-build` prints only the names of the warnings that fired. Compile the folder with plain `gcc`
+to see the warning itself:
+
+```console
+$ gcc -std=c23 -Wall -Wextra *.c -o x
+…
 main.c: In function 'process_keypress':
-main.c:4:16: warning: variable 'quit_times' set but not used [-Wunused-but-set-variable]
-    4 |     static int quit_times = QUIT_TIMES;
+main.c:388:16: warning: variable 'quit_times' set but not used [-Wunused-but-set-variable]
+  388 |     static int quit_times = QUIT_TIMES;
       |                ^~~~~~~~~~
 ```
 
-The warning is pointing at the real gap: a counter that nothing reads is a confirmation that
-never happens, and a Ctrl-Q on a modified buffer would quit and lose the work. The fix is to
-finish the guard so the counter is both read (in the Ctrl-Q case) and reset (at the end of the
-handler). Losing unsaved changes to a stray keystroke is the kind of bug a user never forgives,
+The cut lines are a warning that `main.c` redefines `CTRL`, a macro glibc's `<termios.h>`
+already defines, which carries no `-W` flag and so does not appear in `cy-build`'s list. The
+warning about `quit_times` is pointing at the real gap. A counter that nothing reads is a
+confirmation that never happens, and a Ctrl-Q on a modified buffer would quit and lose the work.
+The fix is to finish the guard so the counter is both read, in the Ctrl-Q case, and reset, at the
+end of the handler. Losing unsaved changes to a stray keystroke is the kind of bug a user never forgives,
 which is why the last thing the editor learns is to ask first.
 ````

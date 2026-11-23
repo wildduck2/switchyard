@@ -25,7 +25,7 @@ resources:
 
 For eleven lessons you build one program: a small SQL database. You type `insert into users values (1, 'ada', 36)` at a prompt, it stores the row in a file, and when you kill the process in the middle of a write and start it again, the file is still consistent. Nothing is imported. The file format, the tree inside the file, the parser, the virtual machine and the crash recovery are all yours, in C, on top of the file descriptors, structs and pointers you already know. It follows Let's Build a Simple Database (the `db_tutorial` by Connor Stack) for the pager and the B+tree, and takes its bytecode VM from SQLite's design.
 
-This first lesson draws the whole map and builds the outermost piece, the **REPL** (read, evaluate, print, loop): the loop that reads a line, runs it and prints the answer.
+This first lesson draws the whole map and builds the outermost piece, the *REPL* (read, evaluate, print, loop): the loop that reads a line, runs it and prints the answer.
 
 ## The plan
 
@@ -53,7 +53,7 @@ A statement travels down a stack of layers, and each layer knows only the one be
 
 The data is one table, `users(id, name, age)`: an unsigned 32-bit `id` that is the key, a `name` of at most 31 bytes, and an unsigned `age`. A real database has a schema catalog, many tables and many types; one hard-wired table keeps every on-disk detail small enough to read in one sitting, and the last lesson opens a file the real `sqlite3` wrote to show what the full version looks like.
 
-You work in one folder, `~/lab/project-database/db`, the whole way through. Each lesson's **Prepare** step lays down the finished pieces from earlier lessons as a working reference and leaves one file for you to write, with a stub that compiles and does the wrong thing. Everything from earlier lessons is rewritten each time, so a mistake in lesson 3 cannot spoil lesson 4. The one file you write is kept if it already exists, so your work survives a return to the lesson.
+You work in one folder, `~/lab/project-database/db`, the whole way through. Each lesson's *Prepare* step lays down the finished pieces from earlier lessons as a working reference and leaves one file for you to write, with a stub that compiles and does the wrong thing. Everything from earlier lessons is rewritten each time, so a mistake in lesson 3 cannot spoil lesson 4. The one file you write is kept if it already exists, so your work survives a return to the lesson.
 
 ## The loop
 
@@ -104,7 +104,7 @@ The prompt prints only when `isatty` says standard input is a terminal. A prompt
 
 `fflush(stdout)` runs after every line. When stdout is a pipe or a file, C buffers it in blocks, and a process killed with `kill -9` loses whatever is still in the buffer. Lesson 10 kills this program on purpose and counts the answers it gave before it died, so each answer is flushed as it is made.
 
-Lines starting with `.` are **dot-commands** (`.exit`, and later `.btree`, `.explain`), handled by `db_meta`. Everything else is a statement for `db_exec`. Both live in `db.c`, behind the interface in `db.h`:
+Lines starting with `.` are *dot-commands* (`.exit`, and later `.btree`, `.explain`), handled by `db_meta`. Everything else is a statement for `db_exec`. Both live in `db.c`, behind the interface in `db.h`:
 
 ```c
 #ifndef DB_H
@@ -154,7 +154,7 @@ typedef struct {
 
 `name[NAME_MAX_LEN + 1]` is 32 bytes: up to 31 characters and a terminating NUL, always, so `strlen` and `printf("%s")` are safe on a stored name. `ROW_SIZE` is 40: 4 for `id`, 4 for `age`, 32 for the name. It is written down as a constant now because lesson 2 puts exactly 40 bytes of each row into a file.
 
-Below `db.c` sits the **store**, the engine that holds rows. Its interface, `store.h`, is the one the rest of the project keeps:
+Below `db.c` sits the *store*, the engine that holds rows. Its interface, `store.h`, is the one the rest of the project keeps:
 
 ```c
 #ifndef STORE_H
@@ -190,7 +190,7 @@ void cursor_next(cursor *c);
 #endif
 ```
 
-A **cursor** is a position in the table: `cursor_first` puts it on the first row, `cursor_row` reads the row under it, and `cursor_next` moves on. Every query this database ever runs is a loop over a cursor. This lesson's store keeps rows in an array in memory, so everything is lost on exit; lesson 2 puts them in a file and lessons 3 to 5 sort them into a tree, without `store.h` changing:
+A *cursor* is a position in the table: `cursor_first` puts it on the first row, `cursor_row` reads the row under it, and `cursor_next` moves on. Every query this database ever runs is a loop over a cursor. This lesson's store keeps rows in an array in memory, so everything is lost on exit; lesson 2 puts them in a file and lessons 3 to 5 sort them into a tree, without `store.h` changing:
 
 ```c
 #include <stdlib.h>
@@ -270,7 +270,7 @@ prep_result prepare(const char *line, statement *st);
 #endif
 ```
 
-Parsing here means cutting the line at spaces and converting two of the pieces to numbers. `strtok_r` cuts: each call returns the next space-separated piece, writing a NUL over the space as it goes, so it needs a **copy** of the line it can scribble on (the `buf`). The `_r` version keeps its position in `save` instead of in a hidden static variable. `strtol` converts, and it is the part that is easy to get wrong in C: it returns a `long`, and it stops at the first character that is not a digit without saying so. The only way to know it consumed the whole token is its second argument, the **end pointer**. After the call, `*end` must be the NUL that ends the token, and `end` must differ from the start, or `"12abc"` would be accepted as 12 and `""` as 0.
+Parsing here means cutting the line at spaces and converting two of the pieces to numbers. `strtok_r` cuts: each call returns the next space-separated piece, writing a NUL over the space as it goes, so it needs a *copy* of the line it can scribble on (the `buf`). The `_r` version keeps its position in `save` instead of in a hidden static variable. `strtol` converts, and it is the part that is easy to get wrong in C: it returns a `long`, and it stops at the first character that is not a digit without saying so. The only way to know it consumed the whole token is its second argument, the *end pointer*. After the call, `*end` must be the NUL that ends the token, and `end` must differ from the start, or `"12abc"` would be accepted as 12 and `""` as 0.
 
 ```c
 #define _POSIX_C_SOURCE 200809L
@@ -352,9 +352,9 @@ question: "With lesson 1's in-memory store, what does this session print after `
 options:
   - text: "(2, bo, 20) then (1, ada, 36), the order the rows arrived"
     correct: true
-    why: "The store appends to an array and the cursor walks the array from the start; nothing sorts by id yet."
+    why: "The store appends to an array and the cursor walks the array from the start. Nothing sorts by id yet."
   - text: "(1, ada, 36) then (2, bo, 20), sorted by id"
-    why: "Key order needs a sorted structure. The B+tree of lessons 3 to 5 provides it; this array does not."
+    why: "Key order needs a sorted structure. The B+tree of lessons 3 to 5 provides it. This array does not."
   - text: "Only (1, ada, 36), because the newer row replaces the older"
     why: "Nothing replaces anything. Both rows are kept, and a duplicate id is not even detected yet."
   - text: "An error, because the ids are not in ascending order"
@@ -372,9 +372,9 @@ options:
   - text: "strtol itself returns an error code for non-digits"
     why: "strtol returns the value it parsed (12) and sets errno only for range errors. Without the end-pointer check a caller cannot tell 12 from 12abc."
   - text: "The line is longer than the 256-byte buffer"
-    why: "The buffer holds the whole line; length is a separate check that returns PREP_TOO_LONG, not this one."
+    why: "The buffer holds the whole line. Length is a separate check that returns PREP_TOO_LONG, not this one."
   - text: "strtok_r rejected the token before strtol ran"
-    why: "strtok_r only splits on spaces; it knows nothing about digits."
+    why: "strtok_r only splits on spaces. It knows nothing about digits."
 explain: "strtol is a prefix parser. The end pointer is the only evidence about what it did not consume, so a strict parser tests `*end == '\\0'` and `end != tok`."
 ```
 
@@ -389,7 +389,7 @@ goal: |
   word is `PREP_SYNTAX`. Anything else is `PREP_UNKNOWN`. Check the number with the `strtol` end
   pointer, and check the name length before copying it.
 hints:
-  - "`strtok_r(buf, \" \", &save)` returns the first piece; call it again with `nullptr` for each next piece, and one more time to prove nothing is left over."
+  - "`strtok_r(buf, \" \", &save)` returns the first piece. Call it again with `nullptr` for each next piece, and one more time to prove nothing is left over."
   - "`end != tok && *end == '\\0'` after `strtol(tok, &end, 10)` says the whole token was a number."
   - "Copy with `strcpy` only after `strlen(name) > NAME_MAX_LEN` has been ruled out, and zero the row's name first so the bytes after the NUL are not garbage."
 folder: /home/learner/lab/project-database/db

@@ -24,16 +24,19 @@ resources:
 A fuzzer finds a crash by accident, so the input it saves is full of accidents: bytes
 the mutator happened to leave behind, padding that has nothing to do with the bug. The
 file in front of you can be a hundred bytes of which four matter. You cannot see which
-four by looking, and neither can the developer you send the bug to. **Minimizing** (also
-called **shrinking** or **test case reduction**) removes everything that is not needed
-for the crash, and what remains is the bug stated as simply as it can be.
+four by looking, and neither can the developer you send the bug to. *Minimizing*, also
+called shrinking or test case reduction, removes everything that is not needed for the
+crash, and what remains is the bug stated as simply as it can be.
 
 ## A crash with noise in it
 
-Here is a crashing input for the `SET`/`GET`/`DEL` parser from the last lesson, 106 bytes
-long. The folder holds it as `crash.bin`:
+Here is a crashing input for the `SET`, `GET` and `DEL` parser from the last lesson, 106
+bytes long. The task at the end of this lesson sets up `~/lab/fuzzing/kv-min` with the
+parser and this input as `crash.bin`, and these captures ran there on an Arm host. Build
+the fuzz target first:
 
 ```console
+$ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o kv_fuzz
 $ wc -c crash.bin
 106 crash.bin
 $ od -An -c crash.bin
@@ -45,14 +48,14 @@ $ od -An -c crash.bin
    t   o   k   e   n   -   0   4   ;   s   e   s   s   i   o   n
    -   t   o   k   e   n   -   0   5   ;
 $ ./kv_fuzz crash.bin 2>&1 | grep -E "WRITE|kv_exec"
-WRITE of size 102 at 0x7b834bb00030 thread T0
-    #1 0x5628e14598ff in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
-    #0 0x5628e14595ef in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
+WRITE of size 102 at 0xfbff99700030 thread T0
+    #1 0xaaaad19351a4 in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
+    #0 0xaaaad1934e3c in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
 ```
 
 `od -An -c` prints each byte as a character, with `\0` and octal escapes for the
 unprintable ones. The input is the verb `SET`, a space, and a long value. ASan says the
-write was 102 bytes into a 16-byte buffer. The crash is real; the question is which
+write was 102 bytes into a 16-byte buffer. The crash is real, and the question is which
 parts of the 106 bytes it needs.
 
 ## Let the fuzzer shrink it
@@ -63,11 +66,13 @@ the result:
 ```console
 $ ./kv_fuzz -minimize_crash=1 -runs=5000 -exact_artifact_path=min.bin crash.bin 2>&1 | grep -E 'minimizing crash input|failed to minimize'
 CRASH_MIN: minimizing crash input: 'crash.bin' (106 bytes)
-CRASH_MIN: minimizing crash input: 'min.bin' (103 bytes)
-CRASH_MIN: minimizing crash input: 'min.bin' (99 bytes)
-CRASH_MIN: minimizing crash input: 'min.bin' (52 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (79 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (48 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (38 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (35 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (31 bytes)
 CRASH_MIN: minimizing crash input: 'min.bin' (28 bytes)
-CRASH_MIN: minimizing crash input: 'min.bin' (26 bytes)
+CRASH_MIN: minimizing crash input: 'min.bin' (24 bytes)
 CRASH_MIN: minimizing crash input: 'min.bin' (22 bytes)
 CRASH_MIN: minimizing crash input: 'min.bin' (21 bytes)
 CRASH_MIN: failed to minimize beyond min.bin (21 bytes), exiting
@@ -76,34 +81,35 @@ CRASH_MIN: failed to minimize beyond min.bin (21 bytes), exiting
 The three options do three jobs. `-minimize_crash=1` switches the engine from fuzzing to
 minimizing, `-runs=5000` is how many attempts it makes at each round (more attempts, a
 better chance of a smaller result), and `-exact_artifact_path=min.bin` is where the
-result goes. The log is the algorithm: each round tries to delete bytes, replace them
+result goes. The log is the algorithm. Each round tries to delete bytes or replace them
 with simpler ones, and keeps a change only if the program still crashes. It stops when a
-whole round makes no progress: `failed to minimize beyond min.bin (21 bytes)`. That is a
+whole round makes no progress, `failed to minimize beyond min.bin (21 bytes)`. That is a
 local minimum, not a proof that nothing smaller exists, which is why the run count
-matters. The result is stable on this input: ten runs of it gave 21 bytes every time.
+matters. The steps differ from run to run, but the result is stable on this input. Ten
+runs of it gave 21 bytes every time.
 
 ## Read the result
 
 ```console
 $ od -An -c min.bin
-   S   E   T     377   s 377 377 377  \0  \0  \0  \0   5   ;   o
-   k   e   n   -   ;
+   S   E   T       s   e   o   n   o   k   e   n   s   i   o  \0
+  \0  \0  \0   k   e
 $ ./kv_fuzz min.bin 2>&1 | grep -E "WRITE|kv_exec"
-WRITE of size 17 at 0x7ba945100030 thread T0
-    #1 0x5643203d78ff in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
-    #0 0x5643203d75ef in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
+WRITE of size 17 at 0xfbffafd00030 thread T0
+    #1 0xaaaaab0551a4 in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
+    #0 0xaaaaab054e3c in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
 ```
 
-Twenty-one bytes: `SET`, a space, and seventeen bytes of rubbish. The minimizer has replaced
-the readable `session-token` text with whatever bytes it liked, which tells you the
-content of the value does not matter. Only two facts do: the verb is `SET`, and the
-value is **seventeen** bytes long, one more than the 16-byte `slot`. The report agrees:
+Twenty-one bytes, `SET`, a space, and seventeen bytes of rubbish. The minimizer has chopped
+the readable `session-token` text into scraps and zero bytes, which tells you the content
+of the value does not matter. Only two facts do. The verb is `SET`, and the value is
+seventeen bytes long, one more than the 16-byte `slot`. The report agrees:
 `WRITE of size 17`. A developer reading `min.bin` sees the boundary at once. A reader of
 the 106-byte file sees a mess.
 
 You can confirm the boundary without any tool but `head`, which cuts a file to its first
-N bytes. Twenty-one bytes still crash, twenty do not (`SET ` is 4 bytes, so 20 bytes
-leaves a value of exactly 16):
+N bytes. Twenty-one bytes still crash and twenty do not, since `SET ` is 4 bytes and 20
+bytes leaves a value of exactly 16:
 
 ```console
 $ head -c 21 crash.bin > c21.bin; head -c 20 crash.bin > c20.bin
@@ -113,31 +119,36 @@ $ ./kv_fuzz c20.bin >/dev/null 2>&1; echo "20 bytes: exit $?"
 20 bytes: exit 0
 ```
 
-That is a minimizer in miniature, and it is the idea behind all of them: change the input,
-rerun, keep the change if the failure survives.
+That is a minimizer in miniature, and it is the idea behind all of them. Change the input,
+rerun, and keep the change if the failure survives.
 
 ## Why the sanitizer stays on
 
-Run the 21-byte file through the ordinary, unsanitized build:
+Run the 21-byte file through the ordinary build `cy-run` makes, GCC with Ubuntu's default
+stack protector and no sanitizer:
 
 ```console
 $ cy-run . min.bin
-handled 17
+*** stack smashing detected ***: terminated
+[1]    171117 abort      cy-run . min.bin
 $ echo $?
-0
+134
 ```
 
-No crash. The program overran its buffer by a single byte and nothing noticed: this is
-the undefined behaviour of the earlier modules, behaving politely today. A minimal
-reproducer is the case where the unsanitized build is *most* likely to hide the bug, since
-a big overrun tramples something visible and a small one may not. Replay and minimize with
-the same sanitized fuzz build that found it.
+On this Arm host the stack protector caught it, because GCC for Arm puts the canary right
+after `slot`, so even one byte too many lands on it. On x86-64 the same build printed
+`handled 17` and exited 0, and nothing noticed the overrun. This is the undefined behavior
+of the earlier modules, behaving differently on each machine. A minimal reproducer is the
+case where an unsanitized build is most likely to hide the bug, since a big overrun
+tramples something visible and a small one may not, and even when the protector fires it
+says only that the stack was smashed, not where. Replay and minimize with the same
+sanitized fuzz build that found it.
 
 ## Keep it as a regression test
 
 A minimized crash is the best regression test the bug will ever get: tiny, deterministic
-and specific. Commit it (a `tests/crashes/` folder next to the code is a common home),
-and replay it as part of the ordinary build. Fix the parser first:
+and specific. Commit it, and a `tests/crashes/` folder next to the code is a common home,
+then replay it as part of the ordinary build. Fix the parser first, in `kv.c`:
 
 ```c
     case VERB_SET: {
@@ -146,9 +157,10 @@ and replay it as part of the ordinary build. Fix the parser first:
         memcpy(slot, arg, n);
 ```
 
-Then replay: the minimized file and the original both run clean.
+Then rebuild and replay. The minimized file and the original both run clean.
 
 ```console
+$ clang -std=c23 -g -fsanitize=fuzzer,address fuzz/fuzz.c kv.c -o kv_fuzz
 $ ./kv_fuzz min.bin 2>&1 | grep Executed
 Executed min.bin in 0 ms
 $ ./kv_fuzz min.bin >/dev/null 2>&1; echo "exit $?"
@@ -158,9 +170,9 @@ exit 0
 ```
 
 The same file failed before the fix and passes after, which is the definition of a
-regression test. To shrink a whole *corpus* instead of one crash, libFuzzer has
-`-merge=1` and AFL++ has `afl-cmin`; for one crashing file AFL++ has `afl-tmin`. They do
-the same job from the other side: keep the inputs that matter, drop the rest.
+regression test. To shrink a whole corpus instead of one crash, libFuzzer has `-merge=1`
+and AFL++ has `afl-cmin`, and for one crashing file AFL++ has `afl-tmin`. They do the same
+job from the other side, keeping the inputs that matter and dropping the rest.
 
 ```quiz
 id: why-minimize
@@ -275,19 +287,14 @@ the crash, and check first that the file crashes:
 
 ```console
 $ ./kv_fuzz crash.bin 2>&1 | grep -E "WRITE|kv_exec"
-WRITE of size 102 at 0x7b834bb00030 thread T0
-    #1 0x5628e14598ff in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
-    #0 0x5628e14595ef in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
+WRITE of size 102 at 0xfbff99700030 thread T0
+    #1 0xaaaad19351a4 in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:23:9
+    #0 0xaaaad1934e3c in kv_exec /home/learner/lab/fuzzing/kv-min/kv.c:14
 ```
 
-Trusting an unsanitized replay. The 21-byte file made the ordinary build print a
-perfectly normal result:
-
-```console
-$ cy-run . min.bin
-handled 17
-```
-
-"It did not crash" is the answer you get from the build that cannot see the bug. Replay a
+Trusting an unsanitized replay. On x86-64 the 21-byte file made the ordinary build print
+a perfectly normal result, `handled 17`, and on Arm the stack protector only happened to
+catch it. "It did not crash" is the answer you get from the build that cannot see the
+bug. Replay a
 crash with the sanitizer on, or you may close a real bug as "cannot reproduce".
 ````

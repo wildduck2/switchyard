@@ -21,18 +21,18 @@ resources:
     note: Why an unchecked VLA length is a security bug, with the attack it enables.
 ---
 
-Every array so far had a size the compiler knew. A **variable-length array** (VLA) is
+Every array so far had a size the compiler knew. A *variable-length array*, or VLA, is
 an array whose length is an ordinary run-time value, worked out when control reaches
-the declaration. It lives on the stack like any local, but its size is not baked into
-the program. That makes it convenient for a scratch buffer whose size depends on the
-input, and dangerous for exactly the same reason: the size can be anything, including
-far more than the stack holds. C23 keeps VLAs but makes supporting them optional, so
-this lesson is as much about when not to reach for one.
+the declaration. It lives on the stack like any local, but its size is not fixed in the
+program. That makes it convenient for a scratch buffer whose size depends on the input,
+and dangerous for the same reason, because the size can be anything, including far
+more than the stack holds. Since C11, a compiler does not have to support VLAs on the
+stack, so this lesson is as much about when not to use one.
 
 ## A length chosen at run time
 
-Declare it like any array, but with a non-constant length. Here the length arrives as
-a function parameter, so the compiler cannot know it:
+Declare it like any array, but with a length that is not a constant. Here the length
+comes from a function parameter, so the compiler cannot know it:
 
 ```c
 #include <stdio.h>
@@ -60,22 +60,22 @@ sizeof scratch = 16 bytes (4 ints)
 last square = 9
 ```
 
-Run with three arguments, `argc` is 4, and `scratch` is four ints. The striking line
-is `sizeof scratch`. For every other array `sizeof` is a compile-time constant; for a
-VLA it is computed at run time, because the size is not known until the array exists.
-Here it reports 16, four 4-byte ints.
+Run with three arguments, `argc` is 4, and `scratch` is four ints. The interesting
+line is `sizeof scratch`. For every other array `sizeof` is a compile-time constant,
+but for a VLA it is computed at run time, because the size is not known until the array
+exists. Here it reports 16, four 4-byte ints.
 
 A VLA must be a plain local variable. It cannot be `static`, cannot live at file
-scope, and cannot have an initializer list, because the compiler would need its size
-to lay those out ahead of time.
+scope, and cannot have an initializer list with values, because the compiler would need
+its size to lay those out ahead of time. C23 does allow the empty initializer, `= {}`,
+which zeroes a VLA.
 
 ## Variably modified types: a 2D array with runtime bounds
 
-The real payoff is passing a multidimensional array whose column count is not a
-constant. The previous lesson needed the column count baked into the parameter type.
-A VLA lets the bounds be parameters, naming the dimensions right there in the
-declaration. A type built from a runtime size like this is a **variably modified
-type**:
+The main use is passing a multidimensional array whose column count is not a
+constant. The previous lesson needed the column count written into the parameter type.
+With a VLA type, the bounds can be parameters, named right there in the declaration. A
+type built from a run-time size like this is a *variably modified type*:
 
 ```c
 #include <stdio.h>
@@ -107,16 +107,19 @@ $ ./board
 sum = 15
 ```
 
-The parameters `rows` and `cols` appear before `m` so the compiler can use them in
+The parameters `rows` and `cols` come before `m` so that the compiler can use them in
 `m[rows][cols]`. Now `m[i][j]` is addressed as `i * cols + j`, with `cols` a value
-rather than a constant. This is the clean way to hand a function a grid whose width is
-not known until the program runs, without flattening it to one dimension by hand.
+instead of a constant. This is the clean way to hand a function a grid whose width is
+not known until the program runs, without flattening it to one dimension by hand. No
+array is created on the stack here, since `m` is a pointer, and C23 requires every
+compiler to support variably modified types like this one.
 
 ## The danger: the size is on the stack
 
-A VLA is carved out of the stack frame, and the stack is small, often around 8 MiB.
-An ordinary array that large would not compile; a VLA with a large or attacker-chosen
-length sails past the compiler and blows the stack at run time:
+A VLA is carved out of the stack frame, and the stack is small, 8 MiB by default on
+Linux. An ordinary local array that large crashes the same way, but its size is
+visible in the source. A VLA with a large or attacker-chosen length gets past the
+compiler and overflows the stack at run time:
 
 ```c
 #include <stdio.h>
@@ -139,20 +142,19 @@ int main(int argc, char **argv) {
 ```console
 $ gcc -std=c23 -Wall -Wextra sink.c -o sink
 $ ./sink
-Segmentation fault (core dumped)
+Segmentation fault
 ```
 
-No warning, no error, no chance to recover: the process touches memory far past its
-stack and the kernel kills it. A negative or zero length is undefined behaviour just
-the same. The rule that follows is strict: never build a VLA from a size you have not
-bounded. Check it against a sane maximum first, and if the input could be large, do
-not use a VLA at all. The next-but-one module introduces `malloc`, which allocates
-from the heap, reports failure instead of crashing, and is the right tool when a size
-is big or untrusted.
+There is no warning, no error and no chance to recover. The process touches memory far
+past its stack, and the kernel kills it. A negative or zero length is undefined
+behaviour too. So never build a VLA from a size you have not bounded. Check it against
+a sensible maximum first, and if the input could be large, do not use a VLA at all. The
+module after next introduces `malloc`, which allocates from the heap, reports failure
+instead of crashing, and is the right tool when a size is large or untrusted.
 
 ```tip
-Because C23 makes VLA support optional, a program can ask whether it has it. If the
-macro `__STDC_NO_VLA__` is defined as 1, the compiler does not support VLAs; on this
+Because VLAs on the stack are optional, a program can ask whether it has them. If the
+macro `__STDC_NO_VLA__` is defined as 1, the compiler does not support them. On this
 course's GCC and Clang it is not defined, so VLAs are available.
 ```
 
@@ -166,12 +168,12 @@ options:
     correct: true
     why: A VLA's size depends on a runtime value, so sizeof is computed when the array is created, not during compilation.
   - text: At compile time, like every other `sizeof`.
-    why: That holds for arrays of constant size; for a VLA the size is not known until the program runs.
-  - text: Never; `sizeof` on a VLA is a compile error.
-    why: sizeof on a VLA is allowed; it just yields a runtime value.
+    why: That holds for arrays of constant size, but for a VLA the size is not known until the program runs.
+  - text: Never, because `sizeof` on a VLA is a compile error.
+    why: sizeof on a VLA is allowed, and it yields a run-time value.
   - text: Once, the first time `f` is ever called.
     why: It is recomputed on every call, since `n` can differ each time.
-explain: "A VLA's `sizeof` is the one case where `sizeof` is not a compile-time constant; it is evaluated at run time from the current length."
+explain: "A VLA's `sizeof` is the one case where `sizeof` is not a compile-time constant. It is evaluated at run time from the current length."
 ```
 
 ```quiz
@@ -180,14 +182,14 @@ question: Which VLA declaration is illegal?
 options:
   - text: "`static int cache[n];` with `n` a parameter"
     correct: true
-    why: A VLA cannot have static storage; its size must be established when control reaches it, not before main runs.
+    why: A VLA cannot have static storage, because its size is set when control reaches it, not before main runs.
   - text: "`int scratch[n];` as a local, with `n` a parameter"
     why: A plain local VLA sized by a runtime value is exactly the allowed case.
   - text: "`int grid[rows][cols];` as a local"
     why: A local 2D VLA with runtime bounds is allowed.
   - text: "`int tmp[2 * n + 1];` as a local"
     why: Any runtime integer expression may be the length of a local VLA.
-explain: "A VLA must be an ordinary automatic (local) variable. `static`, file scope, and an initializer list are all forbidden."
+explain: "A VLA must be an ordinary automatic variable, a local. `static`, file scope and an initializer list with values are all forbidden."
 ```
 
 ```quiz
@@ -197,12 +199,12 @@ options:
   - text: A huge `n` overruns the stack and the program crashes or is exploited.
     correct: true
     why: An unbounded VLA length is attacker-controlled stack growth, a classic denial-of-service and memory-safety bug.
-  - text: Nothing; the compiler clamps `n` to a safe maximum.
-    why: There is no clamp; the length is used as given, and a large one blows the stack.
+  - text: Nothing, because the compiler clamps `n` to a safe maximum.
+    why: There is no clamp. The length is used as given, and a large one overflows the stack.
   - text: "`n` wraps to a small value, so `buf` is always small."
-    why: No wrapping happens; a large unsigned value asks for a large allocation on the stack.
+    why: No wrapping happens, and a large unsigned value asks for a large allocation on the stack.
   - text: The array is silently moved to the heap.
-    why: A VLA is always on the stack; it is never moved to the heap for you.
+    why: A VLA is always on the stack, and it is never moved to the heap for you.
 explain: "A VLA sized by untrusted input is a security hole. Bound the length against a maximum, or allocate on the heap, which can report failure."
 ```
 
@@ -214,11 +216,11 @@ title: Transpose a grid with runtime bounds
 goal: |
   In `~/lab/arrays-and-strings/transpose`, finish `transpose()` in `transpose.c`. It
   takes a `rows` by `cols` grid `src` and writes its transpose into `dst`, which is
-  `cols` by `rows`: `dst[j][i]` is `src[i][j]`. Use variably modified parameter types
-  so the function works for any size. The starter leaves `dst` untouched.
+  `cols` by `rows`, so `dst[j][i]` is `src[i][j]`. Use variably modified parameter types
+  so that the function works for any size. The starter leaves `dst` untouched.
 hints:
-  - "Declare the parameters as `int transpose(int rows, int cols, const int src[rows][cols], int dst[cols][rows])`: the sizes come first."
-  - "Two nested loops: `dst[j][i] = src[i][j];`"
+  - "Declare the parameters as `int transpose(int rows, int cols, const int src[rows][cols], int dst[cols][rows])`, with the sizes first."
+  - "Two nested loops assign `dst[j][i] = src[i][j];`."
 folder: /home/learner/lab/arrays-and-strings/transpose
 setup: |
   mkdir -p /home/learner/lab/arrays-and-strings/transpose
@@ -279,16 +281,17 @@ solution: |
 ```
 
 ````mistakes
-The failure mode to fear is not a diagnostic but a silent crash. This program sizes a
-VLA from a value the compiler cannot bound, and it is far too large for the stack:
+The failure to fear is a crash with no diagnostic before it. This program sizes a VLA
+from a value the compiler cannot bound, and the value is far too large for the stack:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra sink.c -o sink
 $ ./sink
-Segmentation fault (core dumped)
+Segmentation fault
 ```
 
 The build is clean, so nothing warns you. A VLA trusts its length completely, and the
-stack has no room to spare. Bound the size before the declaration, and reach for the
-heap (coming two modules on) when the size is large or comes from outside the program.
+stack has no room to spare. Bound the size before the declaration, and use the heap,
+which comes two modules on, when the size is large or comes from outside the program.
+In the sandbox's zsh terminal the crash reads `zsh: segmentation fault  ./sink`.
 ````

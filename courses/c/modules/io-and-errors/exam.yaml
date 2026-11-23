@@ -16,7 +16,7 @@ questions:
         correct: true
       - "`stdout`, in every case"
       - "`stdin`"
-      - None; all three flush only at exit
+      - None, since all three flush only at exit
     explain: "`stderr` is unbuffered so diagnostics are never trapped in a buffer. `stdout` is line-buffered to a terminal and fully buffered to a pipe or file."
 
   - id: e-pipe-buffering
@@ -37,7 +37,7 @@ questions:
       - "`A`, `B`, `C`"
       - "`A`, `C`, `B`"
       - "`C`, `B`, `A`"
-    explain: "Through a pipe `stdout` is fully buffered, so `A` and `C` wait until exit; `B` on unbuffered `stderr` leaves first, giving B, A, C."
+    explain: "Through a pipe `stdout` is fully buffered, so `A` and `C` wait until exit. `B`, on unbuffered `stderr`, leaves first, giving B, A, C."
 
   - id: e-fflush
     question: What does `fflush(stdout)` do?
@@ -57,7 +57,7 @@ questions:
       - Turns off buffering for `stdout` entirely
       - Allocates a 0-byte buffer, which disables output
       - Has no effect because the size is 0
-    explain: "`_IOLBF` selects line buffering; a `NULL` buffer lets the library allocate one. The size argument is ignored for the library's own buffer here."
+    explain: "`_IOLBF` selects line buffering. With a `NULL` buffer the library allocates its own, and glibc then ignores the size argument."
 
   - id: e-scanf-return
     question: What does `scanf` return?
@@ -67,7 +67,7 @@ questions:
       - The value it read
       - 1 for success and 0 for failure
       - A pointer to the converted value
-    explain: "`scanf` returns a count of stored items. You compare it against the number of fields you asked for; it is not the value and not a boolean."
+    explain: "`scanf` returns a count of stored items. You compare it against the number of fields you asked for. It is not the value and not a boolean."
 
   - id: e-scanf-trace
     question: "`int n = scanf(\"%d %d\", &a, &b);` is given the input `42 hello`. What is `n`?"
@@ -87,7 +87,7 @@ questions:
       - "`port` is set to 0"
       - "`scanf` loops until a number is typed"
       - The program fails to compile
-    explain: "On a failed conversion `scanf` stores nothing and `port` stays indeterminate. Reading it is undefined behaviour; you must check `scanf`'s return first."
+    explain: "On a failed conversion `scanf` stores nothing and `port` stays indeterminate. Reading it is undefined behaviour, so you must check `scanf`'s return first."
 
   - id: e-leftover-newline
     question: "`scanf(\"%d\", &n);` then `fgets(line, sizeof line, stdin);` on input `3\\nGET\\n` leaves `line` holding just a newline. Why?"
@@ -97,7 +97,7 @@ questions:
       - "`fgets` always skips the first line"
       - "`scanf` consumed `GET` as part of the number"
       - "`fgets` requires a width like `%d` does"
-    explain: "`%d` does not consume the trailing newline. `fgets` reads that leftover `\\n` and stops. A leading space in a later `scanf` (`\" %s\"`) skips it."
+    explain: "`%d` does not consume the trailing newline. `fgets` reads that leftover `\\n` and stops. A leading space in a later `scanf` format, as in `\" %63s\"`, skips it."
 
   - id: e-scanf-s-width
     question: "Why is `scanf(\"%s\", buf)` dangerous even when `buf` is large?"
@@ -117,7 +117,7 @@ questions:
       - "`%d`"
       - "`%lu`, guaranteed on every platform"
       - "`%s`"
-    explain: "`size_t` has the `z` length modifier: `%zu`. `%d` is a `-Wformat` warning and undefined behaviour; `%lu` only coincides where the types happen to match."
+    explain: "`size_t` has its own length modifier, `z`, so the conversion is `%zu`. `%d` is a `-Wformat` warning and undefined behaviour, and `%lu` only coincides where the types happen to match."
 
   - id: e-od-endian
     question: "`uint32_t v = 0xDEADBEEF; fwrite(&v, 4, 1, f);` on x86-64. What does `od -An -tx1` print for the four bytes?"
@@ -127,7 +127,7 @@ questions:
       - "`de ad be ef`"
       - "`ed ae db fe`"
       - "the text `DEADBEEF`"
-    explain: "x86-64 is little-endian, so the least significant byte is written first: `0xDEADBEEF` is stored as `ef be ad de`."
+    explain: "x86-64 is little-endian, so the least significant byte is written first, and `0xDEADBEEF` is stored as `ef be ad de`."
 
   - id: e-fread-short
     question: "`fread(buf, sizeof(int), 10, f)` runs on a file holding only 6 ints. What does it return?"
@@ -137,7 +137,7 @@ questions:
       - "10, zero-filling the rest"
       - "24, the number of bytes"
       - "-1, because the file was too short"
-    explain: "`fread` returns the number of whole elements read. A short read is not an error; comparing the return to what you asked for is how you detect truncation."
+    explain: "`fread` returns the number of whole elements read. A short read is not an error. Comparing the return to what you asked for is how you detect truncation."
 
   - id: e-struct-padding
     question: "`struct { uint8_t kind; uint32_t length; };` has `sizeof` 8, not 5. Why does that matter for `fwrite`?"
@@ -152,9 +152,9 @@ questions:
   - id: e-errno-valid
     question: When is `errno` meaningful after calling `fopen`?
     options:
-      - text: Only once the return value (`NULL`) has shown the call failed
+      - text: Only once the return value, `NULL`, has shown the call failed
         correct: true
-      - At any time; it always reflects the last call
+      - At any time, because it always reflects the last call
       - Only if you never call another function
       - After `perror` sets it
     explain: "`errno` is set on failure but not cleared on success. Check the return value first and read `errno` only on the failure path."
@@ -187,7 +187,7 @@ questions:
       - Because a function cannot both return and take arguments
       - Because out-parameters are faster
       - Because the compiler requires it for error handling
-    explain: "A single return would have to steal some value (like `atoi`'s `0`) to mean failure. A separate status keeps every result value meaningful."
+    explain: "A single return would have to take some value, like `atoi`'s `0`, to mean failure. A separate status keeps every result value meaningful."
 
   - id: e-goto-cleanup
     question: "In a `goto`-cleanup chain, a failed `fopen` jumps to `done` while a failure after it jumps to `close`. Why?"
@@ -197,17 +197,17 @@ questions:
       - "`goto` can only jump forward"
       - The two labels do the same thing
       - "`close` runs first, then `done`, regardless of the failure"
-    explain: "Labels are ordered by acquisition. Jumping to `close` after a failed `fopen` would `fclose` a NULL; `done` skips that, releasing only what was held."
+    explain: "Labels are ordered by acquisition. Jumping to `close` after a failed `fopen` would `fclose` a NULL. `done` skips that, releasing only what was held."
 
   - id: e-error-struct
-    question: When is returning an error struct (code plus message and context) the right choice?
+    question: When is returning an error struct, a code plus a message and context, the right choice?
     options:
       - text: When the caller needs more than a code, such as a message and where the input failed
         correct: true
       - In every function, to be safe
       - Only inside hot inner loops, for speed
       - Only when there are no resources to release
-    explain: "An error struct carries context a single integer cannot. It earns its copy cost at API boundaries where a human reads the diagnostic, not in hot loops."
+    explain: "An error struct carries context a single integer cannot. It earns its copy cost at API boundaries where a person reads the diagnostic, not in hot loops."
 
   - id: e-cmd-od-hex
     kind: command
@@ -239,7 +239,7 @@ questions:
     accept:
       - gcc -std=c23 -g -fsanitize=address,undefined main.c -o prog
     pattern: '^gcc -std=c23 -g -fsanitize=address,undefined (main\.c -o prog|-o prog main\.c)$'
-    explain: "`-fsanitize=address,undefined` instruments the program to catch over-reads (like an `fwrite` with the wrong element size) and undefined behaviour at run time; `-g` gives line numbers."
+    explain: "`-fsanitize=address,undefined` instruments the program to catch over-reads, such as an `fwrite` with the wrong element size, and undefined behaviour at run time, and `-g` gives line numbers."
 
   - id: e-cmd-redirect
     kind: command
@@ -260,7 +260,7 @@ practical:
         In `~/lab/io-and-errors/exam/sum`, write `main.c` that reads whitespace-separated
         integers from standard input until end of input and prints their sum on one line.
         Use the return value of `scanf` to stop at end of input. For the input `3 4 5` it
-        prints `12`; for empty input it prints `0`.
+        prints `12`, and for empty input it prints `0`.
       hints:
         - "`while (scanf(\"%d\", &x) == 1) sum += x;` reads until a non-number or EOF stops it."
         - "`%d` skips leading whitespace, so numbers may be on one line or many."
@@ -307,11 +307,11 @@ practical:
       title: Sum the integers in a binary file
       goal: |
         In `~/lab/io-and-errors/exam/bin`, implement `long file_sum(const char *path)` in
-        `fsum.c` (declared in `fsum.h`). It opens `path` as a binary file, reads every
+        `fsum.c`, declared in `fsum.h`. It opens `path` as a binary file, reads every
         `uint32_t` in it with `fread`, and returns their sum. If the file cannot be
         opened, it returns -1. The fixture `data.bin` holds the values 1, 2 and 3.
       hints:
-        - "`fopen(path, \"rb\")`; return -1 if it is `NULL`."
+        - "Open it with `fopen(path, \"rb\")`, and return -1 if that gives `NULL`."
         - "Read one `uint32_t` at a time in a loop: `while (fread(&v, sizeof v, 1, f) == 1) sum += v;`"
         - Close the file before returning the sum.
       folder: /home/learner/lab/io-and-errors/exam/bin
@@ -382,7 +382,7 @@ practical:
       title: Measure a file, report the failure through errno
       goal: |
         In `~/lab/io-and-errors/exam/size`, implement `long file_size(const char *path,
-        int *err)` in `fsize.c` (declared in `fsize.h`). It opens `path`, seeks to the
+        int *err)` in `fsize.c`, declared in `fsize.h`. It opens `path`, seeks to the
         end, and returns the byte count, setting `*err` to 0. If the file cannot be
         opened, it returns -1 and sets `*err` to the saved `errno`. The fixture
         `sized.txt` holds the 11 bytes `hello world`.

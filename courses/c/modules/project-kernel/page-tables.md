@@ -23,14 +23,14 @@ resources:
 
 Until now every pointer in the kernel has been a physical address. That cannot last: two programs
 cannot both believe they own address `0x1000000`, and a user program that can store anywhere can
-overwrite the kernel. **Paging** fixes both. The CPU translates every address a program uses
+overwrite the kernel. *Paging* fixes both. The CPU translates every address a program uses
 through a table the kernel owns, and a page the table does not mention simply does not exist for
 that program. This lesson builds the table, with one rule: the kernel keeps running at the same
 addresses before and after.
 
 ## Sv39
 
-RISC-V defines several translation schemes. **Sv39** gives each address space 39 bits of virtual
+RISC-V defines several translation schemes. *Sv39* gives each address space 39 bits of virtual
 address, 512 GiB, translated through a tree three levels deep. A virtual address splits into four
 fields:
 
@@ -72,8 +72,8 @@ An entry is 64 bits. The physical page number sits at bit 10 and above; the low 
 | `U` | user mode may touch it |
 | `A` `D` | accessed, dirty: the hardware may set them; this kernel sets them up front |
 
-If `R`, `W` and `X` are all clear the entry is a **pointer** to the next-level table. Otherwise it
-is a **leaf** that maps a page. A leaf at level 0 maps 4 KiB.
+If `R`, `W` and `X` are all clear the entry is a *pointer* to the next-level table. Otherwise it
+is a *leaf* that maps a page. A leaf at level 0 maps 4 KiB.
 
 To build one: `((pa >> 12) << 10) | flags`. Here is the real thing, from a build of the kernel that
 maps a frame at `0x1000000`:
@@ -133,14 +133,14 @@ void vm_enable(uint64_t *root) {
 invalid. And a table's address is turned into a pointer by `(*pte >> 10) << 12` because the kernel
 is still running on physical addresses.
 
-`vm_init` builds the kernel's own mappings **identity**: virtual address equals physical address,
+`vm_init` builds the kernel's own mappings *identity*: virtual address equals physical address,
 for the whole image from `__kernel_base` to `__free_ram_end` and for the UART page. This is the
 trick that makes turning paging on survivable. The instruction after `csrw satp` is fetched through
 the new table; if the table maps that address to itself, execution just continues.
 
 ## Turning it on
 
-`satp` holds the **mode** in its top four bits (8 selects Sv39) and the root table's frame number
+`satp` holds the *mode* in its top four bits (8 selects Sv39) and the root table's frame number
 in the low bits:
 
 ```c
@@ -148,7 +148,7 @@ w_csr(satp, SATP_SV39 | ((uint64_t)root >> 12));
 asm volatile("sfence.vma zero, zero");
 ```
 
-`sfence.vma` flushes the translation cache, the **TLB**, so the CPU forgets any stale answers. It
+`sfence.vma` flushes the translation cache, the *TLB*, so the CPU forgets any stale answers. It
 is cheap, and forgetting it is an intermittent bug that works until it does not.
 
 The demo `kmain` maps a fresh frame at `USER_BASE` (`0x1000000`) with the `U` bit, fills it by
@@ -164,7 +164,7 @@ survived the fault
 ```
 
 The same bytes were reached through a second name. The last access is the other half of the story:
-`scause=0xd` is a **load page fault**, and `stval` is the address that failed, `0x20000000`. The
+`scause=0xd` is a *load page fault*, and `stval` is the address that failed, `0x20000000`. The
 handler from lesson 3 reports it and steps over the load, so the kernel survives.
 
 One line in the demo is easy to miss: `w_csr(sstatus, r_csr(sstatus) | SSTATUS_SUM)`. A page with the
@@ -190,7 +190,7 @@ options:
   - text: "VPN[2] = 8, VPN[1] = 0, VPN[0] = 0"
     why: "The top index is the highest bits, which are zero for this address."
   - text: "VPN[2] = 1, VPN[1] = 0, VPN[0] = 0"
-    why: "0x1000000 is 2^24, not 2^30; the bit that is set lands in VPN[1]."
+    why: "0x1000000 is 2^24, not 2^30, and the bit that is set lands in VPN[1]."
   - text: "VPN[2] = 0, VPN[1] = 0, VPN[0] = 0x1000"
     why: "Each index is only 9 bits wide, at most 0x1ff."
 explain: "Drop the 12 offset bits, then slice the remaining bits into three groups of nine, lowest group last."
@@ -200,16 +200,16 @@ explain: "Drop the 12 offset bits, then slice the remaining bits into three grou
 id: vm-pte-trace
 question: "A leaf entry reads `0x200860d7`. Which frame does it map, and what may user mode do with it?"
 options:
-  - text: "Frame `0x80218000`; user mode may read and write it."
+  - text: "Frame `0x80218000`, and user mode may read and write it."
     correct: true
     why: "`0x200860d7 >> 10 = 0x80218`, so the frame is 0x80218000. The low byte 0xd7 has V, R, W, U, A and D set and X clear."
-  - text: "Frame `0x200860d7`; user mode may execute it."
+  - text: "Frame `0x200860d7`, and user mode may execute it."
     why: "The frame number is the entry shifted right by 10, not the entry itself, and X (0x08) is clear in 0xd7."
-  - text: "Frame `0x80218000`; only the kernel may touch it."
+  - text: "Frame `0x80218000`, and only the kernel may touch it."
     why: "The U bit (0x10) is set in 0xd7."
   - text: "Nothing: the entry is not valid."
     why: "Bit 0 of 0xd7 is 1."
-explain: "PPN = entry >> 10; permissions come from the low bits: 0xd7 = D A U W R V."
+explain: "PPN = entry >> 10. Permissions come from the low bits: 0xd7 = D A U W R V."
 ```
 
 ## Your turn
@@ -231,8 +231,8 @@ goal: |
 
   `kmain` then reads a mapped page through its virtual address and touches an unmapped one.
 hints:
-  - "Index at level `l` with `(va >> (12 + 9 * l)) & 0x1ff`; the leaf index is `(va >> 12) & 0x1ff`."
-  - "A pointer entry is `((next >> 12) << 10) | PTE_V` with no R, W or X; follow it with `(*pte >> 10) << 12`."
+  - "Index at level `l` with `(va >> (12 + 9 * l)) & 0x1ff`, and the leaf index is `(va >> 12) & 0x1ff`."
+  - "A pointer entry is `((next >> 12) << 10) | PTE_V` with no R, W or X. Follow it with `(*pte >> 10) << 12`."
   - "If the kernel dies right after `satp`, the kernel image itself is not mapped identity."
 folder: /home/learner/lab/project-kernel/kernel
 setup: |
@@ -288,10 +288,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **No supervisor access to the user page.** Without `SSTATUS_SUM` the kernel faults on its own mapping: `trap: scause=0xd sepc=0x80200128 stval=0x1000000`, and `hello from a mapped page` never appears.
-- **Leaving out `PTE_V`.** If the leaf (or a pointer entry) lacks the valid bit, the very next instruction after `csrw satp` has no translation. The trap vector is unmapped too, so nothing is printed; the run just ends with `qemu-system-riscv64: terminating on signal 15 from pid 136788 (timeout)`.
-- **Mapping the kernel but not the page tables' frames.** The tables live in the free-RAM region; the identity map must cover up to `__free_ram_end`, or the walker's own memory is unreachable once paging is on.
-- **No `sfence.vma`.** Stale TLB entries make the behaviour depend on what was cached: a bug that appears and disappears.
+- *No supervisor access to the user page.* Without `SSTATUS_SUM` the kernel faults on its own mapping: `trap: scause=0xd sepc=0x80200128 stval=0x1000000`, and `hello from a mapped page` never appears.
+- *Leaving out `PTE_V`.* If the leaf (or a pointer entry) lacks the valid bit, the very next instruction after `csrw satp` has no translation. The trap vector is unmapped too, so nothing is printed; the run just ends with `qemu-system-riscv64: terminating on signal 15 from pid 136788 (timeout)`.
+- *Mapping the kernel but not the page tables' frames.* The tables live in the free-RAM region; the identity map must cover up to `__free_ram_end`, or the walker's own memory is unreachable once paging is on.
+- *No `sfence.vma`.* Stale TLB entries make the behaviour depend on what was cached: a bug that appears and disappears.
 ```
 
 ## What you have

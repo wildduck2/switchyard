@@ -70,6 +70,24 @@
         "vite": "^8.3.1",
       },
     },
+    "courses/c": {
+      "name": "@switchyard/course-c",
+      "version": "0.0.0",
+      "dependencies": {
+        "@switchyard/diagrams": "workspace:*",
+      },
+      "devDependencies": {
+        "@switchyard/kit": "workspace:*",
+        "@switchyard/tsconfig": "workspace:*",
+        "@types/bun": "^1.3.10",
+        "@types/react": "^19.3.0",
+        "react": "^19.3.0",
+        "typescript": "~5.9.3",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
     "courses/docker": {
       "name": "@switchyard/course-docker",
       "version": "0.0.0",
@@ -474,6 +492,8 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.2.11", "", { "os": "win32", "cpu": "x64" }, "sha512-/PzKqzAJ03i19oy2ItPvyvaVjOjBCNnfaJs8yvUdGBKmiESgnrJSQ2awd81QzFbbnAmu7YO9ZnJrDCb9VSJPRA=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
+
+    "@switchyard/course-c": ["@switchyard/course-c@workspace:courses/c"],
 
     "@switchyard/course-docker": ["@switchyard/course-docker@workspace:courses/docker"],
 

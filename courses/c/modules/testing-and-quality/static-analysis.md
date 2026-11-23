@@ -21,21 +21,21 @@ resources:
     note: How to run the analyzer directly and through scan-build, and how to read its reports.
 ---
 
-Testing finds bugs by running the code on inputs you thought of. **Static analysis** finds them
-without running anything: the tool reads the source, models the paths the program could take, and
-reports the ones that go wrong. It catches bugs on paths your tests never hit, the error branch
-nobody exercised, the early return that forgot to free. It also reports things that can never
-actually happen, so its output is a list to triage, not a verdict. This lesson runs the four
-analyzers the course ships, each on a bug it is good at.
+Testing finds bugs by running the code on inputs you thought of. *Static analysis* finds them
+without running anything. The tool reads the source, models the paths the program could take,
+and reports the ones that go wrong. It catches bugs on paths your tests never take, such as the
+error branch nobody exercised or the early return that forgot to free. It also reports things
+that can never happen, so its output is a list to sort through, not a final judgment. This
+lesson runs the four analyzers the course ships, each on a bug it is good at. The examples sit
+in a directory called `analyze`.
 
 ## The compiler as analyzer: -fanalyzer
 
-GCC has a static analyzer built in, turned on with **`-fanalyzer`**. It runs during compilation
-and models memory across paths, so it finds the ownership bugs from [[memory-and-lifetimes]]
-before the program ever runs. Here a frame is freed twice on the short-frame path:
+GCC has a static analyzer built in, turned on with `-fanalyzer`. It runs during compilation and
+models memory across paths, so it finds the ownership bugs from [[memory-and-lifetimes]] before
+the program ever runs. In `frames.c` a frame is freed twice on the path for a short frame:
 
 ```c
-// frames.c
 #include <stdlib.h>
 
 /* release a frame; on a short frame it frees the payload, which the caller frees again */
@@ -49,7 +49,7 @@ void drop_frame(unsigned char *payload, int len) {
 `-fanalyzer` traces the exact path and numbers each step from the branch to the second free:
 
 ```console
-$ gcc -std=c23 -Wall -Wextra -fanalyzer -c frames.c
+$ gcc -std=c23 -Wall -Wextra -fanalyzer -fdiagnostics-path-format=separate-events -c frames.c
 frames.c: In function 'drop_frame':
 frames.c:7:5: warning: double-'free' of 'payload' [CWE-415] [-Wanalyzer-double-free]
     7 |     free(payload);         /* always frees: double free when len < 4 */
@@ -66,14 +66,14 @@ frames.c:7:5: note: (4) second 'free' here; first 'free' was at (3)
       |     ^~~~~~~~~~~~~
 ```
 
-The numbered notes are the whole point: `(1)` takes the `len < 4` branch, `(3)` frees, `(4)`
+The numbered notes are what matters. `(1)` takes the `len < 4` branch, `(3)` frees, and `(4)`
 frees the same block again. The warning name in brackets, `-Wanalyzer-double-free`, is the flag,
-so you can turn a whole class on or off. (The default path format draws the path with connecting
-arrows; `-fdiagnostics-path-format=separate-events`, used above, lists the events plainly.) The
-analyzer finds leaks the same way, pointing at the allocation and the path that drops the pointer:
+so you can turn a whole class of warning on or off. The default path format draws the path with
+connecting arrows, and `-fdiagnostics-path-format=separate-events`, used here, lists the events
+plainly. The analyzer finds leaks the same way, pointing at the allocation and the path that
+drops the pointer, as in `dup.c`:
 
 ```c
-// dup.c
 #include <stdlib.h>
 #include <string.h>
 
@@ -89,7 +89,7 @@ char *dup_prefix(const char *s, size_t n) {
 ```
 
 ```console
-$ gcc -std=c23 -Wall -Wextra -fanalyzer -c dup.c
+$ gcc -std=c23 -Wall -Wextra -fanalyzer -fdiagnostics-path-format=separate-events -c dup.c
 dup.c: In function 'dup_prefix':
 dup.c:8:16: warning: leak of 'buf' [CWE-401] [-Wanalyzer-malloc-leak]
     8 |         return nullptr;       /* leaks buf on this path */
@@ -112,11 +112,11 @@ of the build, which is how this module's task grades it.
 
 ## Linters: clang-tidy and cppcheck
 
-Two standalone linters cover ground the compiler does not. **clang-tidy** runs Clang's analyzer
-plus hundreds of named checks. Point it at a file and pass the compiler flags after `--`:
+Two standalone linters cover ground the compiler does not. *clang-tidy* runs Clang's analyzer
+plus hundreds of named checks. Point it at a file and pass the compiler flags after `--`, here
+for `decode.c`:
 
 ```c
-// decode.c
 #include <stdlib.h>
 
 /* copy n bytes into a heap buffer, sum them, then read after free (a bug) */
@@ -133,27 +133,37 @@ int decode(const unsigned char *in, int n) {
 
 ```console
 $ clang-tidy decode.c -- -std=c23
-/home/learner/cap/sa/decode.c:10:13: warning: Use of memory after it is freed [clang-analyzer-unix.Malloc]
+1 warning generated.
+/home/learner/analyze/decode.c:10:13: warning: Use of memory after it is freed [clang-analyzer-unix.Malloc]
    10 |     total = out[0];          /* use after free */
       |             ^~~~~~
-/home/learner/cap/sa/decode.c:5:16: note: Memory is allocated
+/home/learner/analyze/decode.c:5:16: note: Memory is allocated
     5 |     int *out = malloc((size_t)n * sizeof(int));
       |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-/home/learner/cap/sa/decode.c:9:5: note: Memory is released
+/home/learner/analyze/decode.c:7:21: note: Assuming 'i' is >= 'n'
+    7 |     for (int i = 0; i < n; i++)
+      |                     ^~~~~
+/home/learner/analyze/decode.c:7:5: note: Loop condition is false. Execution continues on line 9
+    7 |     for (int i = 0; i < n; i++)
+      |     ^
+/home/learner/analyze/decode.c:9:5: note: Memory is released
     9 |     free(out);
       |     ^~~~~~~~~
-/home/learner/cap/sa/decode.c:10:13: note: Use of memory after it is freed
+/home/learner/analyze/decode.c:10:13: note: Use of memory after it is freed
    10 |     total = out[0];          /* use after free */
       |             ^~~~~~
 ```
 
 The check name, `clang-analyzer-unix.Malloc`, tells you which check fired, and the notes trace
-the allocation, the release, and the use. (clang-tidy prints the full path of the file it
-analyzed; yours will show your own path.) **cppcheck** is a separate analyzer with its own engine,
-strong on the cases a compiler ignores. Give it a file and an enable level:
+the allocation, the release and the use. The two notes about the loop show the path the
+analyzer chose, one where `n` is 0 or less so the loop never runs. On that path `out[0]` was
+never written either, but the use after free is the bug it reports. clang-tidy prints the full
+path of the file it analyzed, and yours shows your own path. The `1 warning generated.` line is
+clang-tidy's count, written to standard error, so it can land before or after the report. *cppcheck* is a separate analyzer
+with its own engine, strong on the cases a compiler ignores. Give it a file and an enable
+level, here for `ring.c`:
 
 ```c
-// ring.c
 #include <stdlib.h>
 
 /* mean of a ring of samples; buggy: it never checks malloc for null */
@@ -184,18 +194,31 @@ ring.c:5:23: note: Assignment 'copy=malloc((unsigned long)n*sizeof(int))', assig
 ring.c:8:9: note: Null pointer dereference
         copy[i] = samples[i];
         ^
+ring.c:9:16: warning: If memory allocation fails, then there is a possible null pointer dereference: copy [nullPointerOutOfMemory]
+        sum += copy[i];
+               ^
+ring.c:5:23: note: Assuming allocation function fails
+    int *copy = malloc((size_t)n * sizeof(int));
+                      ^
+ring.c:5:23: note: Assignment 'copy=malloc((unsigned long)n*sizeof(int))', assigned value is 0
+    int *copy = malloc((size_t)n * sizeof(int));
+                      ^
+ring.c:9:16: note: Null pointer dereference
+        sum += copy[i];
+               ^
 ```
 
-cppcheck caught the unchecked `malloc`: if it returns null, `copy[i]` dereferences a null
-pointer. Running more than one analyzer is normal, because each models the program a little
-differently and so catches a different slice of bugs.
+cppcheck caught the unchecked `malloc`. If it returns null, `copy[i]` dereferences a null
+pointer, and cppcheck reports both uses, the write on line 8 and the read on line 9. Running
+more than one analyzer is normal, because each models the program a little differently and so
+catches a different set of bugs.
 
 ## scan-build: the analyzer over a whole build
 
-Running clang-tidy file by file is fine for one file. For a real project you want the analyzer to
-follow the actual build, seeing every file with its real flags. **scan-build** wraps your build
+Running clang-tidy file by file is fine for one file. For a real project you want the analyzer
+to follow the actual build, seeing every file with its real flags. *scan-build* wraps your build
 command, swapping in the analyzer as it compiles. The analyzer also runs on a single file as
-`clang --analyze`, which emits the report and no object:
+`clang --analyze`, which prints the report and produces no object:
 
 ```console
 $ clang --analyze -std=c23 decode.c
@@ -214,11 +237,15 @@ decode.c:10:13: warning: Use of memory after it is freed [unix.Malloc]
 1 warning generated.
 scan-build: Analysis run complete.
 scan-build: 1 bug found.
+scan-build: Run 'scan-view /tmp/scan-build-2026-11-21-142256-23308-1' to examine bug reports.
+$ echo $?
+1
 ```
 
-`scan-build make` would analyze an entire project the same way. The `--status-bugs` flag makes it
-return a non-zero status when it finds anything, which is what lets a CI job fail the build on a
-new defect, the same policy idea as the next lesson's warnings.
+scan-build also saved an HTML report, which `scan-view` opens. `scan-build make` would analyze
+an entire project the same way. The `--status-bugs` flag makes it return a non-zero status when
+it finds anything, which is how a CI job can fail the build on a new defect, the same policy
+idea as the next lesson's warnings.
 
 ```quiz
 id: analyzer-vs-test
@@ -226,14 +253,14 @@ question: Why can `-fanalyzer` find a double free that your passing test suite m
 options:
   - text: It models every path through the function, including error branches no test input happened to take.
     correct: true
-    why: Static analysis reasons about all paths symbolically, so it reaches the `len < 4` branch even if no test ran it.
+    why: Static analysis reasons about all paths without running them, so it reaches the `len < 4` branch even if no test ran it.
   - text: It runs the program faster, so it explores more inputs.
-    why: The analyzer does not run the program at all; it reasons about the source.
+    why: The analyzer does not run the program at all. It reasons about the source.
   - text: It instruments memory at run time like a sanitizer.
     why: That is ASan's approach, which needs the buggy path to actually execute. `-fanalyzer` works at compile time.
   - text: Tests cannot find double frees at all.
-    why: A test can, but only if its input drives the buggy path; the analyzer does not need that input.
-explain: A static analyzer explores all paths symbolically, so it reports bugs on branches your test inputs never exercised.
+    why: A test can, but only if its input drives the buggy path, and the analyzer does not need that input.
+explain: A static analyzer explores all paths without running them, so it reports bugs on branches your test inputs never exercised.
 ```
 
 ```quiz
@@ -242,11 +269,11 @@ question: "`gcc -fanalyzer` prints `warning: leak of 'buf' [CWE-401] [-Wanalyzer
 options:
   - text: "On the path from the allocation at (1) to the return at (4), `buf` is never freed, so that path leaks it."
     correct: true
-    why: The numbered events trace a path where the allocated block is dropped without a free; that path leaks.
+    why: The numbered events trace a path where the allocated block is dropped without a free, so that path leaks.
   - text: "`buf` is freed twice between (1) and (4)."
-    why: That would be `-Wanalyzer-double-free`; a `malloc-leak` is a block never freed on some path.
+    why: That would be `-Wanalyzer-double-free`, and a `malloc-leak` is a block never freed on some path.
   - text: "The allocation at (1) failed and returned null."
-    why: The leak is about losing the pointer, not about `malloc` failing; the diagnostic traces an un-freed block.
+    why: The leak is about losing the pointer, not about `malloc` failing, and the diagnostic traces a block that was never freed.
   - text: "`buf` is used after being freed on that path."
     why: That is a use-after-free. `malloc-leak` means the block is still allocated with no pointer left to free it.
 explain: "`-Wanalyzer-malloc-leak` traces a path from allocation to a return that drops the only pointer, leaking the block."
@@ -263,8 +290,8 @@ goal: |
   checking `malloc` for null. A `cflags` file turns on `-fanalyzer`, so `cy-build` compiles with
   the analyzer and reports the warnings it fires.
 
-  Rewrite `load` so no path leaks and no path dereferences a possibly-null pointer: check `n <= 0`
-  before allocating, and check the allocation before using it. `cy-build` must print `ok`, and the
+  Rewrite `load` so that no path leaks and no path dereferences a possibly null pointer. Check
+  `n <= 0` before allocating, and check the allocation before using it. `cy-build` must print `ok`, and the
   program must still print:
 
   ```
@@ -336,9 +363,9 @@ solution: |
 ```
 
 ````mistakes
-A static analyzer reports what *could* happen on some path, so it has false positives, and
-silencing one by reflex is a mistake. When a report is genuinely impossible, suppress that one
-line with a comment the tool understands rather than weakening the whole check. cppcheck takes an
+A static analyzer reports what could happen on some path, so it has false positives, and
+silencing one by reflex is a mistake. When a report really is impossible, suppress that one line
+with a comment the tool understands instead of weakening the whole check. cppcheck takes an
 inline suppression on the line above the finding, but only honours it when you also pass
 `--inline-suppr`:
 
@@ -350,13 +377,23 @@ copy[i] = samples[i];
 ```console
 $ cppcheck --inline-suppr --enable=warning,style --std=c23 ring.c
 Checking ring.c ...
-ring.c:8:16: warning: If memory allocation fails, then there is a possible null pointer dereference: copy [nullPointerOutOfMemory]
+ring.c:10:16: warning: If memory allocation fails, then there is a possible null pointer dereference: copy [nullPointerOutOfMemory]
+        sum += copy[i];
+               ^
+ring.c:5:23: note: Assuming allocation function fails
+    int *copy = malloc((size_t)n * sizeof(int));
+                      ^
+ring.c:5:23: note: Assignment 'copy=malloc((unsigned long)n*sizeof(int))', assigned value is 0
+    int *copy = malloc((size_t)n * sizeof(int));
+                      ^
+ring.c:10:16: note: Null pointer dereference
         sum += copy[i];
                ^
 ```
 
-The line-7 report is gone and the one on line 8, which you did not suppress, remains. Reach for
-suppression last: most of the time the analyzer is right and the "impossible" path is one you had
-not considered. A report you cannot immediately explain is a bug until you have proven otherwise,
-not noise to be silenced.
+The report for `copy[i] = samples[i]` is gone, and the one for `sum += copy[i]`, which you did
+not suppress, remains, now on line 10 because the comment added a line. Use suppression last.
+Most of the time the analyzer is right, and the impossible path is one you had not considered. A
+report you cannot immediately explain is a bug until you have proven otherwise, not noise to be
+silenced.
 ````

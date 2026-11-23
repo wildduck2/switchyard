@@ -27,7 +27,7 @@ The compiler from last lesson answers a `select` with a WHERE clause by refusing
 
 ## WHERE is a test before the body
 
-A scan that emits every row is a loop whose body is `Column ..., Result`. A WHERE clause adds a test in front of the body that skips the rest of the iteration when it fails. Skipping means jumping to `Next`, so the compiler's job is to produce, for any WHERE tree, code that **falls through when the condition is true and jumps to a known address when it is false**.
+A scan that emits every row is a loop whose body is `Column ..., Result`. A WHERE clause adds a test in front of the body that skips the rest of the iteration when it fails. Skipping means jumping to `Next`, so the compiler's job is to produce, for any WHERE tree, code that *falls through when the condition is true and jumps to a known address when it is false*.
 
 For a single comparison, `age > 25`, that is three instructions: load the column into a register, load the literal into another, and a conditional jump on the *opposite* relation. The jump is for the failing case, so `>` compiles to "jump if less than or equal":
 
@@ -64,7 +64,7 @@ body:   Column ..., Result
 Next:
 ```
 
-The difficulty is that the compiler writes `Jne` before it knows where `L1` or `Next` is. The solution is **backpatching**, the technique used by one-pass compilers: emit the jump with an empty target, remember its address in a list, and fill the targets in when they become known. The lists live in a small struct:
+The difficulty is that the compiler writes `Jne` before it knows where `L1` or `Next` is. The solution is *backpatching*, the technique used by one-pass compilers: emit the jump with an empty target, remember its address in a list, and fill the targets in when they become known. The lists live in a small struct:
 
 ```c
 static bool patch_add(patches *l, int at) {
@@ -489,7 +489,7 @@ options:
     why: "The sort key is age, not name. Both rows have the same key, so the names are never compared."
   - text: "Because the sorter sorts by id first and age second"
     why: "The sorter compares only the key column it was given. The order of ties is a property of the algorithm's stability."
-  - text: "It is a coincidence; ties come out in any order"
+  - text: "It is a coincidence. Ties come out in any order"
     why: "With a stable sort, the order of ties is guaranteed. That guarantee is why this project hand-writes the sort."
 explain: "A stable sort never reorders equal keys, so a query's output is the same on every run."
 ```

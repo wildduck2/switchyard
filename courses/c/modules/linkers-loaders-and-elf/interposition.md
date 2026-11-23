@@ -22,26 +22,46 @@ resources:
 ---
 
 Dynamic linking resolves each imported symbol by searching the loaded libraries in a
-fixed order. That order is a lever. **Interposition** means inserting a definition
+fixed order. That order is a lever. *Interposition* means inserting a definition
 earlier in the search so it wins over the real one, and the tool for it is the
-environment variable **`LD_PRELOAD`**, which loads a library of your choosing *before*
-all the others. The program is not recompiled or even aware; the loader simply finds
-your symbol first. This is how memory profilers, fault injectors and tracing shims
-attach to programs they do not own. The flip side is a library author's concern: if any
-exported symbol can be interposed, you want to export as few as possible. That is
-**visibility**.
+environment variable `LD_PRELOAD`, which loads a library of your choosing before all
+the others. The program is not recompiled and does not know. The loader finds your
+symbol first. This is how memory profilers, fault injectors and tracing shims attach to
+programs they do not own. The flip side is a library author's concern. If any exported
+symbol can be interposed, you want to export as few as possible. That is *visibility*.
 
-A small program that asks a library for a rate limit:
+`LD_PRELOAD` is read by the host's own loader, so on an Arm host build this lesson's
+programs with plain `gcc`. What they print is the same on either host, and only the
+addresses in `nm`'s output, captured from an x86-64 build like the rest of the module,
+differ.
+
+A small program asks a library for a rate limit. `rate.h` declares the function:
 
 ```c
-/* rate.c */           /* app.c */
-int rate_limit(void)   printf("limit is %d\n", rate_limit());
-{ return 100; }
+int rate_limit(void);
+```
+
+`rate.c` defines it:
+
+```c
+#include "rate.h"
+int rate_limit(void) { return 100; }
+```
+
+And `app.c` prints it:
+
+```c
+#include <stdio.h>
+#include "rate.h"
+int main(void) {
+    printf("limit is %d\n", rate_limit());
+    return 0;
+}
 ```
 
 ## Interposing a function with LD_PRELOAD
 
-Build the library and the program normally; it prints the library's answer:
+Build the library and the program normally, and it prints the library's answer:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -fPIC -shared rate.c -o librate.so
@@ -50,11 +70,10 @@ $ ./app
 limit is 100
 ```
 
-Now write a replacement with the same signature, build it as its own `.so`, and
-preload it:
+Now write a replacement with the same signature in `fake.c`, build it as its own `.so`,
+and preload it:
 
 ```c
-/* fake.c */
 #include <stdio.h>
 int rate_limit(void) {
     fprintf(stderr, "[interposed]\n");
@@ -71,25 +90,24 @@ limit is 5
 
 The program is the same binary. When it called `rate_limit`, the loader searched the
 preloaded `fake.so` first, found a `rate_limit` there, and bound the call to it. The
-real `rate_limit` in `librate.so` is still loaded, just shadowed. The `[interposed]`
-line on stderr proves your version ran, not the library's. Unset `LD_PRELOAD` and the
-original answer returns.
+real `rate_limit` in `librate.so` is still loaded, only shadowed. The `[interposed]`
+line on stderr proves your version ran. Unset `LD_PRELOAD` and the original answer
+returns.
 
-Interposition works because `rate_limit` is a dynamic symbol resolved through the
-PLT and GOT (the previous lesson). Two things can defeat it: a call the compiler resolved
-internally (a `static` function, or one inlined within the same object), and a symbol
-the target library never exported. The second is exactly what a careful library
-controls on purpose.
+Interposition works because `rate_limit` is a dynamic symbol resolved through the PLT
+and GOT, as the previous lesson showed. Two things defeat it. One is a call resolved
+before the loader runs, such as a call to a `static` function, an inlined one, or one
+defined in the executable itself. The other is a symbol the target library never
+exported. The second is exactly what a careful library controls on purpose.
 
 ## Visibility: export less
 
 By default every non-`static` function in a shared library is exported, visible to the
 dynamic linker and therefore interposable and part of your ABI. `nm -D` lists a
-library's **dynamic** (exported) symbols. Here a library has a public entry point and
-an internal helper, both global:
+library's dynamic, exported, symbols. Here `vis.c` has a public entry point and an
+internal helper, both global:
 
 ```c
-/* vis.c */
 static int base = 50;
 int scale_factor(void) { return base + 10; }   /* meant to be internal */
 
@@ -106,8 +124,8 @@ $ nm -D libvis_all.so | grep -E 'rate_limit2|scale_factor'
 0000000000001119 T scale_factor
 ```
 
-Compile with **`-fvisibility=hidden`** and the default flips: nothing is exported
-unless it is explicitly marked `visibility("default")`. Only `rate_limit2`, which
+Compile with `-fvisibility=hidden` and the default flips. Nothing is exported unless it
+is explicitly marked `visibility("default")`. Only `rate_limit2`, which
 carries the `PUBLIC` marker, survives in the dynamic table:
 
 ```console
@@ -117,10 +135,14 @@ $ nm -D libvis_hidden.so | grep -E 'rate_limit2|scale_factor'
 ```
 
 `scale_factor` is gone from the exported set. It still exists and `rate_limit2` still
-calls it internally; it is simply no longer part of the library's public surface. That
-is the right default for a library: it shrinks the ABI you have to keep stable, speeds
-up load-time symbol resolution, lets the optimizer be bolder about internal calls, and
-removes a symbol an attacker or an accident could interpose.
+calls it internally, but it is no longer part of the library's public surface. That is
+the right default for a library. It shrinks the ABI you have to keep stable, speeds up
+load-time symbol resolution, frees the optimizer to treat internal calls as internal,
+and removes a symbol an attacker or an accident could interpose. Even the library's own
+call is affected. In `libvis_all.so`, `rate_limit2` calls `scale_factor@plt`, so that
+call can be interposed too, while `libvis_hidden.so` calls `scale_factor` directly and
+needs no PLT entry for it. That is why `rate_limit2` moved from `0x112c` to `0x110c`,
+because 0x20 bytes of PLT went away in front of the code.
 
 ```text
   default visibility            -fvisibility=hidden
@@ -136,30 +158,30 @@ question: "`LD_PRELOAD=./fake.so ./app` makes `app` call `fake.so`'s `rate_limit
 options:
   - text: The loader searches preloaded libraries before the others, so the first matching symbol it finds for a dynamic reference is `fake.so`'s.
     correct: true
-    why: Interposition is about search order; `LD_PRELOAD` puts your library first.
+    why: Interposition is about search order, and `LD_PRELOAD` puts your library first.
   - text: "`fake.so` overwrites the code of `librate.so` in memory."
-    why: Nothing is overwritten; both are loaded, and the call simply binds to the earlier definition.
+    why: Nothing is overwritten. Both are loaded, and the call binds to the earlier definition.
   - text: "`app` was relinked against `fake.so` by `LD_PRELOAD`."
-    why: "`app` is unchanged; only the run-time search order changed."
+    why: "`app` is unchanged, and only the run-time search order changed."
   - text: "`fake.so` is larger, so it takes priority."
-    why: Size is irrelevant; position in the loader's search order decides.
-explain: "`LD_PRELOAD` loads a library ahead of the rest, so its symbols shadow later ones. The reference must be a dynamic symbol (through the PLT) for this to work."
+    why: Size is irrelevant, and position in the loader's search order decides.
+explain: "`LD_PRELOAD` loads a library ahead of the rest, so its symbols shadow later ones. The reference must be a dynamic symbol, through the PLT, for this to work."
 ```
 
 ```quiz
 id: visibility-hidden
-question: "A library is built with `-fvisibility=hidden`. A global function `scale_factor` has no visibility marker; `rate_limit2` is marked `visibility(\"default\")`. What does `nm -D` show?"
+question: "A library is built with `-fvisibility=hidden`. A global function `scale_factor` has no visibility marker, and `rate_limit2` is marked `visibility(\"default\")`. What does `nm -D` show?"
 options:
-  - text: Only `rate_limit2`; `scale_factor` is not exported, though it still exists and is callable within the library.
+  - text: Only `rate_limit2`. `scale_factor` is not exported, though it still exists and is callable within the library.
     correct: true
     why: "`-fvisibility=hidden` hides every symbol unless marked default, so only `rate_limit2` is in the dynamic table."
   - text: Both, because `nm -D` always lists every global.
-    why: "`nm -D` lists exported (dynamic) symbols; a hidden symbol is not among them."
+    why: "`nm -D` lists exported, dynamic, symbols, and a hidden symbol is not among them."
   - text: Neither, because hidden visibility removes the symbols entirely.
-    why: The symbols still exist in the code; hidden only keeps them out of the export table.
+    why: The symbols still exist in the code, and hidden only keeps them out of the export table.
   - text: Only `scale_factor`, since the unmarked symbol stays and the marked one is special.
-    why: "It is the reverse: the marked `default` symbol is the one that stays exported."
-explain: "With `-fvisibility=hidden` you opt symbols into the ABI one at a time. The internal helper is hidden; the public entry point is marked default and exported."
+    why: "It is the reverse. The marked `default` symbol is the one that stays exported."
+explain: "With `-fvisibility=hidden` you opt symbols into the ABI one at a time. The internal helper is hidden, and the public entry point is marked default and exported."
 ```
 
 ## Interpose a function
@@ -172,16 +194,16 @@ goal: |
   written. `app` prints `limit is 100` using `librate.so`. Without changing `app` or
   `librate.so`, make a preload library that overrides `rate_limit`:
 
-  - build `librate.so` and `app` (an rpath so `app` runs), then
+  - build `librate.so` and `app`, with an rpath so `app` runs
   - write `fake.c` with a `rate_limit` that prints `[interposed]` to stderr and
-    returns `5`, build it as `fake.so`, and run `app` under `LD_PRELOAD`.
+    returns `5`, build it as `fake.so`, and run `app` under `LD_PRELOAD`
 
-  One check runs `app` plainly (still `limit is 100`); another runs it under
-  `LD_PRELOAD=./fake.so` and expects `limit is 5`; a third confirms `fake.so` exports
-  `rate_limit`.
+  One check runs `app` plainly, still `limit is 100`, another runs it under
+  `LD_PRELOAD=./fake.so` and expects `limit is 5`, and a third confirms `fake.so`
+  exports `rate_limit`. Build with plain `gcc`, because the checks run `./app`.
 hints:
   - "The replacement must have the exact signature `int rate_limit(void)`."
-  - "Build each `.so` with `-fPIC -shared`; `LD_PRELOAD` takes a path to the library."
+  - "Build each `.so` with `-fPIC -shared`, and give `LD_PRELOAD` a path to the library."
   - "`nm -D fake.so` lists what `fake.so` exports."
 folder: /home/learner/lab/linkers-loaders-and-elf/interpose
 setup: |
@@ -234,17 +256,25 @@ solution: |
 
 ````mistakes
 When interposition silently does nothing, the usual cause is that the call was never a
-dynamic reference. A `static` function, or one the compiler inlined, is resolved at
-compile time and has no PLT entry to redirect:
+dynamic reference. A `static` function, an inlined one, or one defined in the program
+itself is resolved before the loader runs and has no PLT entry to redirect. Link
+`rate.c` straight into the executable and preload the same `fake.so`:
 
 ```console
-$ LD_PRELOAD=./fake.so ./app
+$ gcc -std=c23 -Wall -Wextra app.c rate.c -o app_direct
+$ LD_PRELOAD=./fake.so ./app_direct
 limit is 100
+$ nm app_direct | grep rate_limit
+00000000000007d0 T rate_limit
+$ nm -D app_direct | grep -c rate_limit
+0
 ```
 
-Here `app` was built with the real call inlined (say at `-O2` with the definition
-visible), so there is nothing for the loader to rebind. Interposition only reaches
-symbols that go through the PLT. The mirror-image mistake is on the library side:
+No `[interposed]` line. `rate_limit` is defined inside `app_direct`, the call to it was
+bound when the program was linked, and `nm -D` shows it is not even in the dynamic
+symbol table, so the loader has nothing to rebind. This capture is from a native build
+on an Arm host, which is where the address comes from. Interposition only reaches
+symbols that go through the PLT. The mirror-image mistake is on the library side,
 shipping a library without `-fvisibility=hidden`, so every internal helper is exported,
 interposable, and frozen into your ABI. Hide by default and mark the few symbols you
 mean to publish.

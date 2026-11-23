@@ -44,7 +44,7 @@ away. QEMU's virtual UART is fast enough that it works, but real hardware sends 
 rate, a byte takes about a tenth of a millisecond at 115200, and a write while the transmitter is
 busy is lost. The honest loop reads LSR until THRE is set, then writes.
 
-This is **polling**: the CPU spends cycles asking a device the same question until the answer
+This is *polling*: the CPU spends cycles asking a device the same question until the answer
 changes. It is wasteful and it is the simplest thing that works. The interrupt lessons later let
 the CPU do something else while it waits; for the console, polling stays.
 
@@ -66,7 +66,7 @@ you, so every `uart[...]` must be a real load. The `volatile` makes it so.
 
 ## Newlines and backspace
 
-A serial line is a terminal, and a terminal wants **CR LF**, carriage return then line feed, to
+A serial line is a terminal, and a terminal wants *CR LF*, carriage return then line feed, to
 start a new line. C's `'\n'` is only the line feed, so the staircase effect appears if you print it
 raw: each line starts where the last one ended. The fix belongs in `uart_putc`: when it is given
 `'\n'`, send `'\r'` first. Input goes the other way: Enter arrives as `'\r'` from a real terminal
@@ -111,8 +111,8 @@ you write `console.c`:
 - `print.c`: `put_hex` and `put_dec`, so the kernel can print numbers without a `printf`.
 - `kernel.c`: a `kmain` that prints a prompt, reads a line, and echoes it back with its length.
 
-`build.sh` now compiles all of them. There is also `run.sh`, which boots the kernel and **feeds
-its own stdin to the serial port**, so a check can type for you:
+`build.sh` now compiles all of them. There is also `run.sh`, which boots the kernel and *feeds
+its own stdin to the serial port*, so a check can type for you:
 
 ```sh
 timeout 10 qemu-system-riscv64 -nographic -machine virt -bios default -kernel kernel.elf < $d/in > $d/out &
@@ -149,7 +149,7 @@ options:
   - text: "The cable is unplugged."
     why: "The line status register has no such bit."
   - text: "The kernel holds the UART lock."
-    why: "There is no lock; one hart polls the device."
+    why: "There is no lock, and one hart polls the device."
 explain: "Polling THRE is how a driver paces itself to a device slower than the CPU."
 ```
 
@@ -159,13 +159,13 @@ question: "`readline` is given these bytes, one per `uart_getc`: `a`, `b`, `0x7f
 options:
   - text: "`\"ac\"` and 2."
     correct: true
-    why: "`a`, `b` stored (n=2); the DEL rewinds to n=1, dropping `b`; `c` is stored at index 1; the newline ends the line."
+    why: "`a`, `b` stored (n=2), and the DEL rewinds to n=1, dropping `b`. `c` is stored at index 1, and the newline ends the line."
   - text: "`\"abc\"` and 3."
-    why: "The DEL is not stored as a character; it moves `n` back by one."
+    why: "The DEL is not stored as a character. It moves `n` back by one."
   - text: "`\"a\"` and 1."
     why: "`c` is stored after the DEL, so the line is two characters."
   - text: "`\"ab\\x7fc\"` and 4."
-    why: "A line discipline would not keep the DEL byte; this `readline` interprets it."
+    why: "A line discipline would not keep the DEL byte. This `readline` interprets it."
 explain: "Backspace undoes one stored character, so the stream ab, DEL, c is the line ac."
 ```
 
@@ -190,7 +190,7 @@ goal: |
 hints:
   - "For the newline, call `uart_putc('\\r')` from inside `uart_putc` when `c == '\\n'`."
   - "`uart_getc` must not wait. The busy loop belongs in `readline`: `if (c < 0) continue;`."
-  - "When the byte is backspace and `n > 0`, do `n--` and `puts(\"\\b \\b\")`; when `n == 0`, do nothing."
+  - "When the byte is backspace and `n > 0`, do `n--` and `puts(\"\\b \\b\")`, and when `n == 0`, do nothing."
 folder: /home/learner/lab/project-kernel/kernel
 setup: |
   @include shared/kernel.sh
@@ -254,10 +254,10 @@ solution: |
 ```
 
 ```mistakes Common mistakes
-- **Forgetting the header.** A `kernel.c` without `#include "kernel.h"` fails with `error: call to undeclared function 'puts'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]`, once for each function it calls (`readline`, `put_dec` and `sbi_shutdown` as well). Clang treats a missing prototype as an error, which is what you want in a kernel.
-- **Blocking in `uart_getc`.** If it spins until a byte arrives, the shell lesson cannot poll it from a user program. Keep it non-blocking and loop in the caller.
-- **Typing before the firmware is done.** Piping input straight into `qemu` loses it: the run prints `console ready` and `> ` and then waits until `timeout` kills it (`qemu-system-riscv64: terminating on signal 15 from pid 133513 (timeout)`). `run.sh` waits for the banner first.
-- **No `\r`.** Without the carriage return each line begins where the last one ended, which on a real terminal looks like a staircase.
+- *Forgetting the header.* A `kernel.c` without `#include "kernel.h"` fails with `error: call to undeclared function 'puts'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]`, once for each function it calls (`readline`, `put_dec` and `sbi_shutdown` as well). Clang treats a missing prototype as an error, which is what you want in a kernel.
+- *Blocking in `uart_getc`.* If it spins until a byte arrives, the shell lesson cannot poll it from a user program. Keep it non-blocking and loop in the caller.
+- *Typing before the firmware is done.* Piping input straight into `qemu` loses it: the run prints `console ready` and `> ` and then waits until `timeout` kills it (`qemu-system-riscv64: terminating on signal 15 from pid 133513 (timeout)`). `run.sh` waits for the banner first.
+- *No `\r`.* Without the carriage return each line begins where the last one ended, which on a real terminal looks like a staircase.
 ```
 
 ## What you have

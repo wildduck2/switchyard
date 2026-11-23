@@ -27,17 +27,17 @@ resources:
 
 A mutex from [[threads-and-synchronization]] hides a decision: when a thread finds the lock
 taken, does it sit and keep trying, or does it go to sleep and let the scheduler wake it later?
-The first is a **spinlock**, the second a **blocking lock**, and a real mutex is a mix of both.
+The first is a *spinlock*, the second a *blocking lock*, and a real mutex is a mix of both.
 You now have everything needed to build each one from atomics, and building them shows what a
 `pthread_mutex_t` is doing underneath.
 
 ## A spinlock from atomic_flag
 
-A **spinlock** is one atomic flag. To lock it, a thread atomically sets the flag and looks at what
-it was: if it was already set, someone else holds the lock and the thread tries again. To unlock,
-the holder clears the flag. `atomic_flag` is the type for exactly this, and
-**`atomic_flag_test_and_set`** is the one instruction that sets the flag and returns the old
-value in a single step.
+A spinlock is one atomic flag. To lock it, a thread atomically sets the flag and looks at what
+it was. If it was already set, someone else holds the lock and the thread tries again. To
+unlock, the holder clears the flag. `atomic_flag` is the type for exactly this, and
+`atomic_flag_test_and_set` is the one operation that sets the flag and returns the old value in
+a single step. Here it is in `spin.c`:
 
 ```c
 #include <stdio.h>
@@ -87,15 +87,16 @@ $ ./spin
 total = 800000 (expected 800000)
 ```
 
-`total` is a plain `long`, not atomic, and it is exact: the lock makes it safe. That safety rests
-entirely on the orders. **Acquire** on the successful `test_and_set` means whatever the previous
-holder wrote before it unlocked is visible now. **Release** on the `clear` means this holder's
-writes are published to the next one. Together they are the happens-before edge between one
+`total` is a plain `long`, not atomic, and it is exact, because the lock makes it safe. That
+safety rests entirely on the orders. Acquire on the successful `test_and_set` means whatever the
+previous holder wrote before it unlocked is visible now. Release on the `clear` means this
+holder's writes are published to the next one. Together they are the happens-before edge between one
 critical section and the next, the same pairing as the last lesson, with the flag as the
-mailbox. Look at what the compiler made of the loop:
+mailbox. Look at what the compiler made of the loop. The `sed` prints from the loop's label to
+the first unlock:
 
 ```console
-$ cy-asm spin.c | sed -n 52,60p
+$ cy-asm spin.c | sed -n '/^\.LBB1_1:/,/byte ptr \[rip + lock\], 0/p'
 .LBB1_1:                                # =>This Loop Header: Depth=1
                                         #     Child Loop BB1_3 Depth 2
 	mov	cl, 1
@@ -107,38 +108,39 @@ $ cy-asm spin.c | sed -n 52,60p
 	mov	byte ptr [rip + lock], 0
 ```
 
-Lock is an `xchg` (set the flag, get the old one) and a branch back while the old value was 1.
-The protected `inc` is a plain instruction with no `lock` prefix: inside the critical section
-the lock itself provides the exclusion. Unlock is a plain `mov` of 0, which is all a release
-store costs on x86.
+Lock is an `xchg`, which sets the flag and gets the old one, and a branch back while the old
+value was 1. The protected `inc` is a plain instruction with no `lock` prefix, because inside
+the critical section the lock itself provides the exclusion. Unlock is a plain `mov` of 0, which
+is all a release store costs on x86. Clang unrolled the loop by two, so the same seven
+instructions follow once more under `.LBB1_3` before the loop counter moves on by 2.
 
 ## Why spinning is dangerous
 
 The spin loop burns a core doing nothing useful. That is a good trade only when the lock is held
 for a few instructions and every thread that wants it is running on its own core, because the
 wait is shorter than a sleep and wake-up would be. It is a terrible one when the holder is
-**descheduled**: the operating system takes the holder off its core in the middle of the critical
+descheduled. The operating system takes the holder off its core in the middle of the critical
 section, and every other thread spins at full speed, accomplishing nothing, until the holder is
 scheduled again. On a machine with more runnable threads than cores this is common. A spinlock
-also gives no fairness: a thread can lose every race to the same neighbor. Two rules follow.
-Never do anything slow while holding one (no system call, no allocation, no I/O), and use it
+also gives no fairness, so a thread can lose every race to the same neighbor. Two rules follow.
+Never do anything slow while holding one, no system call, no allocation and no I/O, and use it
 only where the critical section is a handful of instructions. A hot spin loop should also use the
-x86 `pause` hint so the core is polite to its hyperthread, but that is a tuning detail, not part
-of correctness.
+x86 `pause` hint, or `yield` on Arm, so the core is polite to its hyperthread, but that is a
+tuning detail, not part of correctness.
 
 ## A lock that sleeps: the futex
 
-To block, a thread needs the kernel's help. Linux provides it as the **futex** ("fast userspace
-mutex"): a system call, `futex(2)`, that works on an ordinary 32-bit integer in your own memory.
+To block, a thread needs the kernel's help. Linux provides it as the *futex*, "fast userspace
+mutex", a system call, `futex(2)`, that works on an ordinary 32-bit integer in your own memory.
 `FUTEX_WAIT` says "put me to sleep, but only if this address still holds the value I expect",
-and `FUTEX_WAKE` says "wake up to *n* threads sleeping on this address". The check in WAIT is
+and `FUTEX_WAKE` says "wake up to n threads sleeping on this address". The check in WAIT is
 done atomically by the kernel, so there is no gap between deciding to sleep and sleeping where a
-wake-up could be lost. The point of a futex is that the kernel is involved only for the slow
-case: an uncontended lock and unlock never leave user space.
+wake-up could be lost. The kernel is involved only for the slow case, and an uncontended lock
+and unlock never leave user space.
 
-glibc does not export a wrapper, so you call `syscall` yourself. The lock below has three
-states in one atomic integer: `0` free, `1` held with nobody waiting, `2` held with someone
-possibly asleep. That third state is what lets the unlock skip the wake system call when nobody
+glibc does not export a wrapper, so you call `syscall` yourself. The lock in `futex.c` has
+three states in one atomic integer, `0` free, `1` held with nobody waiting, and `2` held with
+someone possibly asleep. That third state is what lets the unlock skip the wake system call when nobody
 is waiting.
 
 ```c
@@ -210,15 +212,16 @@ $ ./futex
 total = 800000 (expected 800000)
 ```
 
-Follow `fm_lock`. First one compare-exchange tries to take a free lock (`0` to `1`); if it works
-the thread is done without a system call. If not, the thread marks the lock `2` ("held, and
-there is a waiter, so unlock must wake someone") with an exchange, and if that exchange returned
-`0` the lock was free after all and it now owns it. Otherwise it calls `futex_wait(&m->state, 2)`,
+Follow `fm_lock`. First one compare-exchange tries to take a free lock, `0` to `1`, and if it
+works the thread is done without a system call. If not, the thread marks the lock `2`, "held,
+and there is a waiter, so unlock must wake someone", with an exchange, and if that exchange
+returned `0` the lock was free after all and it now owns it. Otherwise it calls `futex_wait(&m->state, 2)`,
 which sleeps only if the word still reads `2`, and loops. `fm_unlock` sets the word to `0` with a
 release exchange and calls `futex_wake` only if it displaced a `2`. A lock taken without
 contention costs two atomic instructions and no kernel entry, which is why pthread mutexes are
-fast in the common case. The lock is correct only if the orders are, and both programs are clean
-under `-fsanitize=thread`, which is the check that counts.
+fast in the common case. The lock is correct only if the orders are, and both programs run
+clean under `-fsanitize=thread`, with no warning and the exact total, which is the check that
+counts.
 
 ```quiz
 id: spin-vs-sleep
@@ -226,13 +229,13 @@ question: "Eight runnable threads share four cores and one holds a spinlock when
 options:
   - text: "Those running keep spinning on their cores, doing no useful work, until the holder runs again."
     correct: true
-    why: "A spinlock cannot tell the holder is not running; the waiters burn their time slices."
+    why: "A spinlock cannot tell the holder is not running, and the waiters burn their time slices."
   - text: "The kernel notices the lock and puts the waiters to sleep."
-    why: "The kernel knows nothing about a spinlock; it is just a flag in memory."
+    why: "The kernel knows nothing about a spinlock. It is just a flag in memory."
   - text: "The lock is released automatically when the holder is preempted."
-    why: "Preemption does not release anything; the flag stays set."
+    why: "Preemption does not release anything, and the flag stays set."
   - text: "The waiters see an error and fall back to a mutex."
-    why: "atomic_flag operations never fail; there is no fallback."
+    why: "atomic_flag operations never fail. There is no fallback."
 explain: "A spinlock holds the waiters' cores hostage while the holder is off-core. That is why spinlocks suit only very short critical sections."
 ```
 
@@ -242,13 +245,13 @@ question: "Why does the futex mutex use a third state, `2`, instead of just 0 an
 options:
   - text: "So unlock can skip the wake system call when no thread is asleep, keeping the uncontended path syscall-free."
     correct: true
-    why: "Unlock only calls futex_wake if it finds 2; with 0 and 1 alone it would have to wake every time."
+    why: "Unlock only calls futex_wake if it finds 2. With 0 and 1 alone it would have to wake every time."
   - text: "Because a futex word must hold a value greater than 1."
-    why: "Any 32-bit value works; the third state is an optimization."
+    why: "Any 32-bit value works, and the third state is an optimization."
   - text: "To count how many threads hold the lock."
     why: "It is a mutex: at most one holder, and the state does not count waiters."
   - text: "To let two threads hold the lock at once."
-    why: "State 2 still means one holder; it records that someone is waiting."
+    why: "State 2 still means one holder. It records that someone is waiting."
 explain: "State 2 means held with a possible waiter. Unlock wakes only when it sees it, so the common case costs no system call."
 ```
 
@@ -258,11 +261,11 @@ question: "A thread calls `futex_wait(&m->state, 2)` but another thread unlocked
 options:
   - text: "It returns at once without sleeping, because the word no longer equals the expected value."
     correct: true
-    why: "The kernel compares the word to the expected value atomically; a mismatch means do not sleep."
+    why: "The kernel compares the word to the expected value atomically. A mismatch means do not sleep."
   - text: "It sleeps forever, because the wake-up already happened."
     why: "That lost wake-up is exactly what the atomic compare inside the kernel prevents."
   - text: "It crashes with an invalid address."
-    why: "The address is valid; a stale expected value is just a fast return."
+    why: "The address is valid. A stale expected value is just a fast return."
   - text: "It sleeps until some later FUTEX_WAKE."
     why: "It only sleeps if the word still equals the expected value."
 explain: "FUTEX_WAIT sleeps only while the word equals the value you saw. The kernel's atomic compare closes the gap in which a wake-up could be lost."
@@ -376,24 +379,25 @@ which is why ThreadSanitizer is the check. Here the two orders in the lesson's s
 changed to relaxed:
 
 ```console
+$ sed 's/memory_order_acquire/memory_order_relaxed/; s/memory_order_release/memory_order_relaxed/' spin.c > spin_bad.c
 $ gcc -std=c23 -g -O1 -fsanitize=thread spin_bad.c -o spin_bad_t -lpthread
 $ ./spin_bad_t 2>&1 | head -12 | sed "s/ (BuildId: [0-9a-f]*)//"
 ==================
-WARNING: ThreadSanitizer: data race (pid=80260)
-  Read of size 8 at 0x5559a480e018 by thread T2:
-    #0 work /home/learner/cap/d/spin_bad.c:25 (spin_bad_t+0x12d2)
+WARNING: ThreadSanitizer: data race (pid=124044)
+  Read of size 8 at 0xaaaaaebb0020 by thread T2:
+    #0 work /home/learner/spinlocks-and-futexes/spin_bad.c:25 (spin_bad_t+0xbf8)
 
-  Previous write of size 8 at 0x5559a480e018 by thread T1:
-    #0 work /home/learner/cap/d/spin_bad.c:25 (spin_bad_t+0x12e5)
+  Previous write of size 8 at 0xaaaaaebb0020 by thread T1:
+    #0 work /home/learner/spinlocks-and-futexes/spin_bad.c:25 (spin_bad_t+0xc08)
 
-  Location is global 'total' of size 8 at 0x5559a480e018 (spin_bad_t+0x4018)
+  Location is global 'total' of size 8 at 0xaaaaaebb0020 (spin_bad_t+0x20020)
 
-  Thread T2 (tid=80265, running) created by main thread at:
-    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5cb02)
+  Thread T2 (tid=124049, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5e83c)
 ```
 
 `total` at line 25 is the protected counter, and two threads touched it with no happens-before
 between them, because the unlock was not a release and the lock was not an acquire. Acquire on
-lock and release on unlock are not an optimization to relax: they are the half of a lock that
+lock and release on unlock are not an optimization to relax. They are the half of a lock that
 orders the data it protects.
 ````

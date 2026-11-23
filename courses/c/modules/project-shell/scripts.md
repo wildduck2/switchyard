@@ -19,18 +19,18 @@ resources:
     note: What shell scripts look like once the shell can run them from a file.
 ---
 
-The same shell that runs commands you type should run a file of them, and that is nearly free:
-the read-eval loop does not care whether its lines come from a terminal or a file. This last
-lesson makes the shell a **script runner**: it reads commands from a file named on the command
-line, and it handles **here-documents**, the `<<` form that feeds a block of inline text to a
+The same shell that runs commands you type should run a file of them, and that is nearly free,
+because the read-eval loop does not care whether its lines come from a terminal or a file. This
+last lesson makes the shell a *script runner*. It reads commands from a file named on the command
+line, and it handles *here-documents*, the `<<` form that feeds a block of inline text to a
 command as its input. With these, the shell is complete.
 
 ## A script is just a different line source
 
 The loop reads a line, runs it, and repeats. Interactively the lines come from the terminal
-through the line editor; for a script they come from a file opened with `fopen`, read with
-`getline`. One `main` serves both: if there is a filename argument, open it and read from it,
-non-interactively; otherwise read from the terminal or a pipe.
+through the line editor, and for a script they come from a file opened with `fopen`, read with
+`getline`. One `main` serves both. If there is a filename argument, open it and read from it,
+non-interactively, and otherwise read from the terminal or a pipe. In the finished `main.c`:
 
 ```c
 FILE *f = stdin;
@@ -47,12 +47,13 @@ only new wiring.
 
 ## Here-documents
 
-A **here-document**, `command <<WORD`, feeds the lines that follow, up to a line that is exactly
+A *here-document*, `command <<WORD`, feeds the lines that follow, up to a line that is exactly
 `WORD`, to the command as its standard input. The parser already turned `<<WORD` into a
-redirection whose target is the delimiter; what is left is to collect the body. After a line is
-parsed, the shell reads the following lines from the same input until it meets the delimiter,
-and stores them as the here-document's text, which the executor then feeds to the command
-through an in-memory file.
+redirection whose target is the delimiter, and what is left is to collect the body. After a line
+is parsed, the shell reads the following lines from the same input until it meets the delimiter,
+and stores them as the here-document's text. The executor then writes that text into an
+in-memory file made with `memfd_create` and `dup2`s it onto the command's standard input. The
+collecting loop reads:
 
 ```c
 for (;;) {
@@ -64,7 +65,8 @@ for (;;) {
 
 ## Running it
 
-A file of commands runs top to bottom, and a here-document feeds its lines to `cat`:
+With the task below finished, a file of commands runs top to bottom, and a here-document feeds
+its lines to `cat`:
 
 ```console
 $ printf 'echo from-file\necho second\n' > /tmp/script
@@ -77,23 +79,23 @@ beta
 status=1
 ```
 
-The file ran as a script; the here-document fed `alpha` and `beta` to `cat`; and `$?` reported
-that `false` had failed. That is the whole shell: a lexer, a parser, expansion, pipelines,
+The file ran as a script, the here-document fed `alpha` and `beta` to `cat`, and `$?` reported
+that `false` had failed. That is the whole shell, a lexer, a parser, expansion, pipelines,
 redirections, builtins, job control, a line editor, and now scripts, all behind one header.
 
 ```quiz
 id: script-line-source
 question: "Why does running a script need almost no new code in the read-eval loop?"
 options:
-  - text: "The loop already reads a line and runs it; a script just changes where the lines come from, a file instead of the terminal."
+  - text: "The loop already reads a line and runs it, and a script only changes where the lines come from, a file instead of the terminal."
     correct: true
-    why: The read-run-repeat structure is identical; only the line source differs, so one loop serves both.
+    why: The read-run-repeat structure is identical and only the line source differs, so one loop serves both.
   - text: "Because scripts are compiled to a different format first."
-    why: Scripts are plain text run line by line; there is no compilation step.
+    why: Scripts are plain text run line by line, with no compilation step.
   - text: "Because the shell runs a script in a separate process."
-    why: The same process reads the file; no new process is involved in reading lines.
+    why: The same process reads the file, and no new process is involved in reading lines.
   - text: "Because a file cannot contain pipelines or redirections."
-    why: A script can contain anything a typed line can; the executor handles them the same way.
+    why: A script can contain anything a typed line can, and the executor handles them the same way.
 explain: "The loop reads one line and runs it, over and over. A script only changes the source of those lines to a file, so almost all the machinery is already there."
 ```
 
@@ -101,13 +103,13 @@ explain: "The loop reads one line and runs it, over and over. A script only chan
 id: heredoc-delimiter
 question: "A here-document is `cat <<END`, and the following lines are `hello`, then `EOF`, then `echo done`, then end of input. What does `cat` receive?"
 options:
-  - text: "`hello`, `EOF` and `echo done`: every line up to end of input, because the delimiter `END` never appears."
+  - text: "`hello`, `EOF` and `echo done`, every line up to end of input, because the delimiter `END` never appears."
     correct: true
-    why: The body runs until a line equal to the delimiter; the delimiter is END, which never comes, so it swallows everything to EOF.
+    why: The body runs until a line equal to the delimiter, and the delimiter is END, which never comes, so it swallows everything to the end of input.
   - text: "Only `hello`, because `EOF` ends the here-document."
-    why: The delimiter is END, not EOF; EOF is just another body line here.
+    why: The delimiter is END, not EOF, so EOF is one more body line here.
   - text: "Nothing, because the delimiter was misspelled."
-    why: A missing delimiter does not empty the body; it extends it to end of input.
+    why: A missing delimiter does not empty the body. It extends it to end of input.
   - text: "`hello` and `EOF`, with `echo done` run as a command."
     why: Without the END delimiter, collection does not stop, so `echo done` is swallowed into the body too.
 explain: "A here-document collects lines until one exactly equals the delimiter. If the delimiter never appears, collection runs to end of input and swallows everything, including what you meant to run as a command."
@@ -120,8 +122,8 @@ id: write-scripts
 title: Run a script file and a here-document
 goal: |
   In `~/lab/project-shell/shell`, `main.c` reads only from standard input and ignores a
-  here-document's body. Rewrite `main.c` so it runs a script file named as `argv[1]` (open it
-  with `fopen`, read lines from it non-interactively), and so that after parsing a line it
+  here-document's body. Rewrite `main.c` so it runs a script file named as `argv[1]`, opening it
+  with `fopen` and reading lines from it non-interactively, and so that after parsing a line it
   collects each here-document's body from the input up to the delimiter and stores it on the
   redirection, before running the line. Keep reading from the terminal or a pipe when there is
   no file argument.
@@ -230,7 +232,7 @@ solution: |
 ```
 
 ````mistakes
-A here-document that never meets its delimiter does not fail; it eats the rest of the input.
+A here-document that never meets its delimiter does not fail. It eats the rest of the input.
 Here the body is closed with `EOF` but the shell was told to look for `END`:
 
 ```console

@@ -25,22 +25,25 @@ resources:
     note: The memory-error detector the graders build on, met first in the memory module.
 ---
 
-A **sanitizer** is instrumentation the compiler weaves into your program so that a
-specific class of bug, instead of silently corrupting a result, stops the program and
-prints a precise report: the kind of error, the address, and the stack trace. You met two
-in [[memory-and-lifetimes]]: AddressSanitizer for out-of-bounds and use-after-free, and
-LeakSanitizer (built into it) for leaks. This lesson completes the set. There is one
-sanitizer per bug class, each a compiler flag, and the skill is the same for all of them:
-read the report's first word, then follow its stack traces to the line. You turn one on
-by compiling and linking with `-fsanitize=<name>` and `-g` for line numbers.
+A *sanitizer* is extra code the compiler builds into your program so that a specific class
+of bug, instead of silently corrupting a result, stops the program or reports itself
+precisely, with the kind of error, the address and the stack trace. You met two in
+[[memory-and-lifetimes]], AddressSanitizer for out-of-bounds accesses and use after free,
+and LeakSanitizer, built into it, for leaks. This lesson completes the set. There is one
+sanitizer per class of bug, each a compiler flag, and the skill is the same for all of
+them. Read the report's first words, then follow its stack traces to the line. You turn one
+on by compiling and linking with `-fsanitize=<name>`, and `-g` for line numbers.
+
+The runs below come from the sandbox on an Apple silicon Mac, so the addresses are Arm64
+ones. Each program is saved as `main.c` in a directory called `san`.
 
 ## UBSan: undefined operations
 
-Some C operations are not out-of-bounds or use-after-free, they are simply *undefined*:
-signed integer overflow, shifting by too many bits, dereferencing a misaligned pointer.
-These compute a garbage value or get silently optimized away, with no crash to point at.
-**UndefinedBehaviorSanitizer** (UBSan), `-fsanitize=undefined`, makes each one announce
-itself:
+Some C operations are neither out-of-bounds accesses nor uses after free. They are simply
+undefined, such as signed integer overflow, shifting by too many bits or dereferencing a
+misaligned pointer. These compute a garbage value or get silently optimized away, with no
+crash to point at. *UndefinedBehaviorSanitizer*, or UBSan, `-fsanitize=undefined`, makes
+each one report itself:
 
 ```c
 #include <stdio.h>
@@ -57,32 +60,33 @@ int main(void) {
 
 ```console
 $ gcc -g -fsanitize=undefined main.c -o prog && ./prog
-main.c:6:9: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
-main.c:7:28: runtime error: shift exponent 40 is too large for 32-bit type 'int'
+main.c:7:9: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+main.c:8:28: runtime error: shift exponent 40 is too large for 32-bit type 'int'
 -2147483648 256
 ```
 
-Each line names the file, the position, and the exact rule broken. Unlike ASan, UBSan by
-default reports and keeps going, which is why the garbage results still print after.
-Clang finds the same two problems and adds a `SUMMARY` line for each, and reports the
-overflow at a different column because it points at the operator rather than the operand:
+Each line names the file, the position and the exact rule broken. Unlike ASan, UBSan by
+default reports and keeps going, which is why the garbage results still print afterward.
+Clang finds the same two problems and adds a `SUMMARY` line for each. It reports the
+overflow at column 15, the `+` operator, where GCC pointed at the variable `y` in column 9:
 
 ```console
 $ clang -g -fsanitize=undefined main.c -o prog && ./prog
-main.c:6:15: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior main.c:6:15
-main.c:7:28: runtime error: shift exponent 40 is too large for 32-bit type 'int'
-SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior main.c:7:28
+main.c:7:15: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior main.c:7:15
+main.c:8:28: runtime error: shift exponent 40 is too large for 32-bit type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior main.c:8:28
+-2147483648 256
 ```
 
-ASan and UBSan work together, `-fsanitize=address,undefined`, and that pairing is what the
+ASan and UBSan work together, as `-fsanitize=address,undefined`, and that pair is what the
 course's `cy-test` grader builds with, so a test that trips either one fails.
 
 ## TSan: data races
 
-When two threads touch the same memory and at least one writes, with nothing ordering
-them, the result is a **data race**: undefined, and invisible in most test runs because
-the timing has to line up. **ThreadSanitizer** (TSan), `-fsanitize=thread`, watches every
+When two threads touch the same memory and at least one writes, with nothing ordering them,
+the result is a *data race*, which is undefined and invisible in most test runs, because
+the timing has to line up. *ThreadSanitizer*, or TSan, `-fsanitize=thread`, watches every
 memory access and the synchronization between threads, and reports a race the first time
 it can happen:
 
@@ -111,28 +115,46 @@ int main(void) {
 
 ```console
 $ gcc -g -fsanitize=thread main.c -o prog -lpthread && ./prog
-WARNING: ThreadSanitizer: data race (pid=13463)
-  Read of size 4 at 0x5619bd58e014 by thread T2:
-    #0 bump /home/learner/cap/ts/main.c:6 (prog+0x129d)
+==================
+WARNING: ThreadSanitizer: data race (pid=21900)
+  Read of size 4 at 0xaaaac99b0014 by thread T2:
+    #0 bump /home/learner/san/main.c:8 (prog+0xb5c) (BuildId: 67b507d46ef91be826d3b28af4d8993f9122b90e)
 
-  Previous write of size 4 at 0x5619bd58e014 by thread T1:
-    #0 bump /home/learner/cap/ts/main.c:6 (prog+0x12b5)
+  Previous write of size 4 at 0xaaaac99b0014 by thread T1:
+    #0 bump /home/learner/san/main.c:8 (prog+0xb78) (BuildId: 67b507d46ef91be826d3b28af4d8993f9122b90e)
 
-  Location is global 'counter' of size 4 at 0x5619bd58e014 (prog+0x4014)
+  Location is global 'counter' of size 4 at 0xaaaac99b0014 (prog+0x20014)
 
-SUMMARY: ThreadSanitizer: data race /home/learner/cap/ts/main.c:6 in bump
+  Thread T2 (tid=21903, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5e83c) (BuildId: 92f14145646a32a217effb45501763763addc1bd)
+    #1 main /home/learner/san/main.c:15 (prog+0xc2c) (BuildId: 67b507d46ef91be826d3b28af4d8993f9122b90e)
+
+  Thread T1 (tid=21902, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1078 (libtsan.so.2+0x5e83c) (BuildId: 92f14145646a32a217effb45501763763addc1bd)
+    #1 main /home/learner/san/main.c:14 (prog+0xc10) (BuildId: 67b507d46ef91be826d3b28af4d8993f9122b90e)
+
+SUMMARY: ThreadSanitizer: data race /home/learner/san/main.c:8 in bump
+==================
+…
+ThreadSanitizer: reported 2 warnings
+counter = 200000
 ```
 
-The report pairs the two accesses that raced: a read by thread `T2` and a previous write
-by thread `T1`, both at `counter++` on line 6, and it names the object (`global
-'counter'`). The fix is to order the accesses, with a mutex or an atomic, which the
-concurrency modules cover. TSan runs in this sandbox because the node is privileged; on a
-locked-down container it often cannot start.
+The report pairs the two accesses that raced, a read by thread `T2` and a previous write by
+thread `T1`, both at `counter++` on line 8, and it names the object, `global 'counter'`.
+It also says where each thread was created, at lines 14 and 15. The second warning, cut
+here, is the same race seen as two writes. TSan's report does not depend on luck. The total
+came out right this time, 200000, yet the race was still reported, and the program exits
+with status 66 instead of 0 to make the failure visible. The fix is to order the accesses,
+with a mutex or an atomic, which the concurrency modules cover. TSan runs in this sandbox
+because the node is privileged, and in a more restricted container it often cannot
+start.
 
 ## MSan: reading uninitialized memory
 
-**MemorySanitizer** (MSan), `-fsanitize=memory`, catches a read of memory that was never
-written, the same class valgrind finds, but at ASan-like speed. It is **Clang only**:
+*MemorySanitizer*, or MSan, `-fsanitize=memory`, catches the use of memory that was never
+written, the same class of bug valgrind finds, but at a speed close to ASan's. It is
+available only in Clang:
 
 ```c
 #include <stdio.h>
@@ -148,17 +170,25 @@ int main(void) {
 
 ```console
 $ clang -g -fsanitize=memory main.c -o prog && ./prog
-==13486==WARNING: MemorySanitizer: use-of-uninitialized-value
-    #0 0x5570bd4de79e in main /home/learner/cap/ms/main.c:6:5
-SUMMARY: MemorySanitizer: use-of-uninitialized-value /home/learner/cap/ms/main.c:6:5 in main
+==21911==WARNING: MemorySanitizer: use-of-uninitialized-value
+    #0 0xaaaae60fa05c in main /home/learner/san/main.c:7:5
+    #1 0xffff99eb2f18 in __libc_start_call_main csu/../sysdeps/nptl/libc_start_call_main.h:59:16
+    #2 0xffff99eb3058 in __libc_start_main csu/../csu/libc-start.c:360:3
+    #3 0xaaaae605d7ac in _start (/home/learner/san/prog+0x3d7ac) (BuildId: cb4802610cefb3811c5b0417b7077828d442bb20)
+
+SUMMARY: MemorySanitizer: use-of-uninitialized-value /home/learner/san/main.c:7:5 in main
+Exiting
 ```
 
-There is a catch that keeps MSan out of the graders: to avoid false alarms it must see
-*every* byte's history, including inside the C library, so a correct run needs a
-standard library built with MSan too. With the ordinary system libc, a value that passes
-through a library function gets reported as uninitialized even when it is fine. So treat
-MSan as a Clang-only tool you reach for on a self-built stdlib, and rely on valgrind,
-which needs no instrumented libc, for uninitialized reads in this course.
+MSan reports where the undefined value is used, the call to `printf` on line 7, not where
+it was read on line 6, and it stops the program there, so `printf` never runs. There is a
+catch that keeps MSan out of the graders. To avoid false alarms it must see every byte's
+history, including inside the libraries the program uses, so the Clang documentation asks
+for all of them, even the C library, to be built with MSan too. With ordinary libraries, a
+value that passes through uninstrumented code can be reported as uninitialized even when
+it is fine. So treat MSan as a Clang-only tool for programs whose libraries you build
+yourself, and rely on valgrind, which needs no rebuilt libraries, for uninitialized reads
+in this course.
 
 ## One sanitizer per bug class
 
@@ -174,9 +204,9 @@ which needs no instrumented libc, for uninitialized reads in this course.
 ```
 
 ASan and UBSan combine freely and are the course default. The three heavy memory
-sanitizers, ASan, TSan and MSan, each rewrite memory layout their own way, so you can run
-only one of them at a time: ask for two and the compiler refuses. Between ASan+UBSan for
-memory and undefined behaviour and valgrind for uninitialized reads, the graders cover the
+sanitizers, ASan, TSan and MSan, each lay out memory their own way, so you can run only one
+of them at a time, and if you ask for two the compiler refuses. Between ASan with UBSan for
+memory and undefined behaviour, and valgrind for uninitialized reads, the graders cover the
 bugs this course meets.
 
 ## Check yourself
@@ -185,31 +215,31 @@ bugs this course meets.
 id: which-sanitizer-race
 question: A program's two threads increment the same global with no lock, and the total comes out wrong only sometimes. Which sanitizer names the bug?
 options:
-  - text: "ThreadSanitizer (`-fsanitize=thread`), which reports a data race between the two accesses."
+  - text: "ThreadSanitizer, `-fsanitize=thread`, which reports a data race between the two accesses."
     correct: true
-    why: TSan tracks inter-thread ordering and flags the unsynchronized read and write.
+    why: TSan tracks the ordering between threads and flags the unsynchronized read and write.
   - text: "AddressSanitizer, as a heap-buffer-overflow."
-    why: There is no out-of-bounds access; the bug is unsynchronized sharing, which ASan does not track.
+    why: There is no out-of-bounds access. The bug is unsynchronized sharing, which ASan does not track.
   - text: "UBSan, as signed overflow."
-    why: The arithmetic is fine; the problem is the race, which is TSan's domain.
+    why: The arithmetic is fine. The problem is the race, which is TSan's job.
   - text: "LeakSanitizer."
-    why: Nothing leaks; the memory is a global touched by two threads.
-explain: "A data race, two threads accessing one object with at least one write and no ordering, is exactly what ThreadSanitizer detects. The other tools watch different bug classes."
+    why: Nothing leaks, and the memory is a global touched by two threads.
+explain: "A data race, two threads accessing one object with at least one write and no ordering, is exactly what ThreadSanitizer detects. The other tools watch different classes of bug."
 ```
 
 ```quiz
 id: ubsan-keeps-going
 question: "Under UBSan a program prints `runtime error: signed integer overflow …` and then prints a result anyway. Why does it not stop like an ASan crash?"
 options:
-  - text: UBSan by default reports the undefined operation and continues; the operation still produced some value, which then prints.
+  - text: UBSan by default reports the undefined operation and continues, and the operation still produced some value, which then prints.
     correct: true
-    why: UBSan's default is report-and-continue, unlike ASan which halts on a memory error.
-  - text: The overflow was actually fine, so the program was right to continue.
-    why: Signed overflow is undefined; UBSan flagged a real bug and merely chose to continue.
+    why: UBSan's default is to report and continue, unlike ASan, which halts on a memory error.
+  - text: The overflow was fine after all, so the program was right to continue.
+    why: Signed overflow is undefined, and UBSan flagged a real bug and chose to continue.
   - text: The report came from a previous run still buffered.
     why: It is from this run, printed the moment the overflow executed.
   - text: UBSan only warns at compile time, so run time is unaffected.
-    why: UBSan instruments run time; the message is produced as the operation executes.
+    why: UBSan adds checks that run with the program, and the message appears as the operation executes.
 explain: "UBSan defaults to reporting and continuing, so you may see several reports and the garbage values they produced. ASan, by contrast, halts at the first memory error."
 ```
 
@@ -217,16 +247,16 @@ explain: "UBSan defaults to reporting and continuing, so you may see several rep
 id: msan-why-not-graded
 question: Why do the graders use valgrind rather than MemorySanitizer to catch uninitialized reads?
 options:
-  - text: MSan needs the whole program, including the C library, built with MSan, or it falsely reports fine values as uninitialized; valgrind needs no instrumented libc.
+  - text: MSan needs the whole program, including its libraries, built with MSan, or it can report fine values as uninitialized, while valgrind needs no rebuilt libraries.
     correct: true
-    why: Without an instrumented stdlib, values that pass through libc get flagged, so MSan is impractical on the system libc.
+    why: Values that pass through uninstrumented library code can get flagged, so MSan is impractical with the system's ordinary libraries.
   - text: MSan cannot detect uninitialized reads at all.
-    why: It can, and well; the obstacle is that it needs an instrumented standard library to avoid false positives.
+    why: It can, and well. The obstacle is that it needs instrumented libraries to avoid false reports.
   - text: valgrind is faster than MSan.
-    why: MSan is faster; the reason is the instrumented-libc requirement, not speed.
+    why: MSan is faster, and the reason is the need for instrumented libraries, not speed.
   - text: MSan works only on data races.
-    why: That is TSan; MSan targets uninitialized reads.
-explain: "MSan must track every byte's definedness, including inside libc, so it needs a standard library built with it. On the ordinary system libc it raises false positives, which is why the course relies on valgrind for uninitialized reads."
+    why: That is TSan, and MSan targets uninitialized reads.
+explain: "MSan must track whether every byte is defined, including inside libraries, so it needs them built with it. With ordinary libraries it can raise false reports, which is why the course relies on valgrind for uninitialized reads."
 ```
 
 ## Build it yourself
@@ -241,7 +271,7 @@ goal: |
   bound so the function reads only the `n` bytes it was given, and `cy-test` reports `ok`.
 hints:
   - "A loop with `i <= n` makes `n + 1` iterations, reading `data[n]`, one past the last valid index."
-  - "Indices `0` to `n - 1` are the valid ones; the condition should be `i < n`."
+  - "Indices `0` to `n - 1` are the valid ones, so the condition should be `i < n`."
 folder: /home/learner/lab/debugging/checksum
 setup: |
   mkdir -p /home/learner/lab/debugging/checksum
@@ -302,14 +332,21 @@ solution: |
 
 ````mistakes
 The three heavy memory sanitizers cannot share a build, because each lays out memory its
-own way. Ask for two and the compiler stops before it even starts:
+own way. Ask for two, and the compiler stops before it starts. GCC says:
 
 ```console
 $ gcc -g -fsanitize=address,thread main.c -o prog
 cc1: error: '-fsanitize=thread' is incompatible with '-fsanitize=address'
 ```
 
-Run one at a time: ASan (with UBSan) for a memory or undefined-behaviour pass, then TSan
-for a threading pass. UBSan is the exception, it adds checks without changing memory
-layout, so it rides along with any of them.
+Clang says the same thing in its own words:
+
+```console
+$ clang -g -fsanitize=address,thread main.c -o prog
+clang: error: invalid argument '-fsanitize=address' not allowed with '-fsanitize=thread'
+```
+
+Run one at a time, ASan with UBSan for a pass over memory and undefined behaviour, then TSan
+for a pass over threading. UBSan is the exception. It adds checks without changing the
+memory layout, so it can join any of them.
 ````

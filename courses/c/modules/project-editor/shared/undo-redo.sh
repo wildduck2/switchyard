@@ -805,7 +805,7 @@ static void find_cb(char *query, int key) {
         E.cx = m.col;
         last_row = m.row;
         last_col = m.col;
-        E.rowoff = buf_nrows(&E.buf);   /* let scroll() centre it */
+        E.rowoff = buf_nrows(&E.buf);   /* scroll() then puts the match on the top row */
     }
 }
 

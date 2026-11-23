@@ -15,22 +15,22 @@ questions:
       - text: '`p->length`'
         correct: true
       - text: '`p.length`'
-        why: '`.` works on a struct value, not a pointer; use `->` on a pointer.'
+        why: '`.` works on a struct value, not a pointer. Use `->` on a pointer.'
       - text: '`*p.length`'
         why: 'This parses as `*(p.length)`, and `p` is not a struct.'
       - text: '`length(p)`'
-        why: 'A member is not a function; there is no call syntax.'
-    explain: 'Use `.` on a struct value and `->` on a pointer to one; `p->length` is `(*p).length`.'
+        why: 'A member is not a function, and there is no call syntax.'
+    explain: 'Use `.` on a struct value and `->` on a pointer to one. `p->length` means `(*p).length`.'
 
   - id: e-partial-init
     question: '`struct packet b = { .dest_port = 80 };`. What are `b.source_port` and `b.length`?'
     options:
-      - text: 'Both 0: any member left out of an initializer is zero-initialized.'
+      - text: 'Both 0, because any member left out of an initializer is zero-initialized.'
         correct: true
       - text: 'Indeterminate, so reading them is undefined.'
-        why: 'That is true only with no initializer at all; naming one member zeroes the rest.'
+        why: 'That is true only with no initializer at all, and naming one member zeroes the rest.'
       - text: 'Both 80, copied from `dest_port`.'
-        why: 'A designated initializer sets only the named member; others default to zero.'
+        why: 'A designated initializer sets only the named member, and the others default to zero.'
       - text: 'It does not compile with members missing.'
         why: 'A designated initializer may set any subset of members.'
     explain: 'Once an aggregate has an initializer, every unmentioned member is zero-initialized.'
@@ -41,20 +41,20 @@ questions:
       - text: '3, because `b = a` copied the members.'
         correct: true
       - text: '99, because `b` references the same object.'
-        why: 'A struct is a value; assignment copies it, so `a` and `b` are independent.'
+        why: 'A struct is a value, and assignment copies it, so `a` and `b` are independent.'
       - text: 'Indeterminate.'
-        why: 'The copy is well defined; `a` keeps its value.'
-      - text: 'It does not compile; structs cannot be assigned.'
+        why: 'The copy is well defined, and `a` keeps its value.'
+      - text: 'It does not compile, because structs cannot be assigned.'
         why: 'Whole-struct assignment is allowed and copies every member.'
-    explain: 'Struct assignment copies all members; `a` and `b` are separate objects.'
+    explain: 'Struct assignment copies all members, so `a` and `b` are separate objects.'
 
   - id: e-pad-size
-    question: 'On x86-64, `struct s { char a; long b; char c; };` with `long` 8-aligned. What is `sizeof(struct s)`?'
+    question: 'On 64-bit Linux, `struct s { char a; long b; char c; };` with `long` 8-aligned. What is `sizeof(struct s)`?'
     options:
       - text: '24'
         correct: true
       - text: '10'
-        why: 'That ignores alignment; `b` cannot sit at offset 1.'
+        why: 'That ignores alignment, and `b` cannot sit at offset 1.'
       - text: '16'
         why: '`c` is at offset 16, so the struct rounds up past 16 to 24.'
       - text: '17'
@@ -80,9 +80,9 @@ questions:
       - text: 'The byte offset of `value` from the start of the struct.'
         correct: true
       - text: 'The size of the `value` member in bytes.'
-        why: 'That is `sizeof`; `offsetof` gives the position, not the size.'
+        why: 'That is `sizeof`. `offsetof` gives the position, not the size.'
       - text: 'The alignment `value` requires.'
-        why: 'That is `alignof`; `offsetof` gives the member''s offset.'
+        why: 'That is `alignof`. `offsetof` gives the member''s offset.'
       - text: 'The address of `value` at run time.'
         why: 'It is a compile-time offset from the struct''s base, not an address.'
     explain: '`offsetof(type, member)` from `<stddef.h>` is the member''s byte offset within the type.'
@@ -90,15 +90,15 @@ questions:
   - id: e-alignas
     question: 'What can `alignas(N)` do to a member''s alignment?'
     options:
-      - text: 'Only strengthen it: raise it to `N`, never below what the type needs.'
+      - text: 'Only strengthen it, raising it to `N`, never below what the type needs.'
         correct: true
       - text: 'Set it to any value, including less than the type requires.'
         why: 'Asking for weaker alignment than the type needs is an error.'
       - text: 'Remove all padding from the struct.'
-        why: 'It controls alignment, not packing; it can add padding, not strip it.'
+        why: 'It controls alignment, not packing, so it can add padding but not strip it.'
       - text: 'Change the member''s size.'
         why: 'It changes the boundary the member starts on, not its size.'
-    explain: '`alignas` can only increase an alignment; requesting less than the type''s natural alignment is rejected.'
+    explain: '`alignas` can only increase an alignment, and requesting less than the type''s natural alignment is rejected.'
 
   - id: e-bitfield-wrap
     question: '`struct s { unsigned n : 2; }; struct s x = { .n = 3 }; x.n = x.n + 2; printf("%u\n", x.n);`. What prints?'
@@ -106,12 +106,12 @@ questions:
       - text: '1'
         correct: true
       - text: '5'
-        why: '5 does not fit in two bits; the field keeps only the low two.'
+        why: '5 does not fit in two bits, so the field keeps only the low two.'
       - text: '3'
-        why: 'A bit-field truncates rather than saturating at its maximum.'
+        why: 'A bit-field truncates instead of stopping at its maximum.'
       - text: 'It is undefined behaviour.'
-        why: 'Storing out of range into an unsigned bit-field truncates; it is defined.'
-    explain: 'A 2-bit field keeps the low two bits of 5 (`101`), which is `01` = 1.'
+        why: 'Storing an out-of-range value into an unsigned bit-field truncates it, which is defined.'
+    explain: 'A 2-bit field keeps the low two bits of 5, `101`, which are `01`, or 1.'
 
   - id: e-bitfield-portable
     question: 'Why is a bit-field struct a poor overlay for a packet''s header word?'
@@ -121,10 +121,10 @@ questions:
       - text: 'Bit-fields cannot be read back, only written.'
         why: 'They read and write like any member.'
       - text: 'A struct with bit-fields cannot be put in an array.'
-        why: 'It can; the problem is the bit layout, not aggregation.'
+        why: 'It can. The problem is the bit layout, not aggregation.'
       - text: 'Bit-fields are always slower than masks.'
         why: 'The compiler emits equivalent shifts and masks.'
-    explain: 'Packing order and alignment are implementation-defined; for an external format use explicit shifts and masks.'
+    explain: 'Packing order and alignment are implementation-defined, so for an external format use explicit shifts and masks.'
 
   - id: e-bitfield-signed
     question: 'Why should a one-bit flag be declared `unsigned x : 1;` rather than `int x : 1;`?'
@@ -132,17 +132,17 @@ questions:
       - text: 'Whether a plain `int` bit-field is signed is implementation-defined, so `int x : 1` may hold 0 and -1.'
         correct: true
       - text: 'A plain `int` bit-field does not compile.'
-        why: 'It compiles; its signedness is just not guaranteed.'
+        why: 'It compiles, but its signedness is not guaranteed.'
       - text: 'A one-bit field must always be `int`.'
-        why: 'Any integer base type is allowed; `unsigned` is the safe choice.'
+        why: 'The standard allows `int`, `signed int`, `unsigned int` and `bool`, and `unsigned` is the safe choice for a flag.'
       - text: '`unsigned` makes the field take less space.'
-        why: 'Both take one bit; the difference is the value set, 0/1 versus 0/-1.'
+        why: 'Both take one bit. The difference is the set of values, 0 and 1 against 0 and -1.'
     explain: 'The signedness of a bare `int` bit-field is implementation-defined, so write `unsigned` (or `signed`) explicitly.'
 
   - id: e-fam-sizeof
     question: 'For `struct message { int topic; size_t len; unsigned char data[]; };`, what does `sizeof(struct message)` measure?'
     options:
-      - text: 'Only the header (`topic`, `len` and padding); the flexible array member adds nothing.'
+      - text: 'Only the header, meaning `topic`, `len` and padding, because the flexible array member adds nothing.'
         correct: true
       - text: 'The header plus one byte for `data`.'
         why: 'An empty-bracket array contributes zero to the type''s size.'
@@ -150,7 +150,7 @@ questions:
         why: '`sizeof` is a compile-time property and cannot know a run-time allocation.'
       - text: 'It does not compile.'
         why: 'An unsized trailing array is a valid flexible array member.'
-    explain: 'A flexible array member has no size in the type; `sizeof` gives the header size.'
+    explain: 'A flexible array member has no size in the type, so `sizeof` gives the header size.'
 
   - id: e-fam-alloc
     question: 'To hold a `struct message` whose tail is `n` bytes, which allocation is right?'
@@ -163,32 +163,32 @@ questions:
         why: 'That leaves no room for the header members.'
       - text: '`malloc(sizeof *m * n)`'
         why: 'That is far more than needed and still the wrong shape.'
-    explain: 'Allocate the header plus the tail: `sizeof(struct) + count * element_size`, here `sizeof *m + n`.'
+    explain: 'Allocate the header plus the tail, `sizeof(struct) + count * element_size`, here `sizeof *m + n`.'
 
   - id: e-union-size
-    question: '`union u { char c; int i; double d; };` on x86-64. What is `sizeof(union u)`?'
+    question: '`union u { char c; int i; double d; };` on 64-bit Linux. What is `sizeof(union u)`?'
     options:
       - text: '8'
         correct: true
       - text: '13'
-        why: 'A union does not sum its members; they overlap.'
+        why: 'A union does not sum its members, because they overlap.'
       - text: '4'
         why: '`double` is larger than `int`, so the union must fit 8 bytes.'
       - text: '16'
-        why: 'It is sized to its largest member (8), not twice that.'
+        why: 'It is sized to its largest member, 8, not twice that.'
     explain: 'A union is as large as its largest member, and they share storage from offset 0.'
 
   - id: e-strict-aliasing
     question: '`float f = 2.0f; int x = *(int *)&f;` built with `-O2`. What is guaranteed about `x`?'
     options:
-      - text: 'Nothing: reading a `float` through an `int *` is undefined under strict aliasing.'
+      - text: 'Nothing, because reading a `float` through an `int *` is undefined under strict aliasing.'
         correct: true
       - text: '`x` holds the bits of `2.0f`, 0x40000000.'
-        why: 'It may, but it is not guaranteed; relying on it relies on undefined behaviour.'
+        why: 'It may, but it is not guaranteed, and relying on it means relying on undefined behaviour.'
       - text: '`x` is 2, the value converted.'
-        why: 'A pointer cast reinterprets bytes, it does not convert, and the read is undefined anyway.'
+        why: 'A pointer cast reinterprets bytes instead of converting them, and the read is undefined anyway.'
       - text: 'The program always crashes.'
-        why: 'Undefined behaviour need not crash; it often prints a wrong-looking value.'
+        why: 'Undefined behaviour need not crash, and it often prints a wrong-looking value.'
     explain: 'To reinterpret bytes legally, use a union member or `memcpy`, not a cast between unrelated pointer types.'
 
   - id: e-enum-running
@@ -202,20 +202,20 @@ questions:
         why: '`D` follows `C`=10, so it is 11.'
       - text: 'It does not compile.'
         why: 'Enum values may be set freely and need not be contiguous.'
-    explain: 'An unvalued enum constant is one more than the previous, so `D` follows `C`=10.'
+    explain: 'An enum constant without a value is one more than the previous one, so `D` follows `C`=10.'
 
   - id: e-enum-unchecked
     question: '`enum dir { NORTH, EAST, SOUTH, WEST }; enum dir d = 99;`. What does the compiler do?'
     options:
-      - text: 'Accepts it: an enum variable is an integer and is not restricted to the listed constants.'
+      - text: 'Accepts it, because an enum variable is an integer and is not restricted to the listed constants.'
         correct: true
-      - text: 'Rejects it: 99 is not a listed constant.'
+      - text: 'Rejects it, because 99 is not a listed constant.'
         why: 'C does not range-check an enum variable against its constants.'
       - text: 'Wraps 99 to one of the four constants.'
-        why: 'No wrapping happens; `d` simply holds 99.'
+        why: 'No wrapping happens, and `d` holds 99.'
       - text: 'Warns and sets `d` to `NORTH`.'
-        why: 'There is no such fallback; the value is stored as is.'
-    explain: 'An enum constant is just a named `int`, and C does not constrain an enum variable to the set.'
+        why: 'There is no such fallback, and the value is stored as is.'
+    explain: 'An enum constant is a named integer, and C does not limit an enum variable to the set.'
 
   - id: e-enum-fixed
     question: 'In C23, `enum color : unsigned char { RED, GREEN, BLUE };`. What is `sizeof(enum color)` and `sizeof(RED)`?'
@@ -231,42 +231,42 @@ questions:
     explain: 'A C23 fixed underlying type sizes both the enum and its constants, here at one byte.'
 
   - id: e-tagged-size
-    question: '`struct token` has an `unsigned char kind` and an anonymous union of `long`, `bool` and `const char *`. What is `sizeof(struct token)` on x86-64?'
+    question: '`struct token` has an `unsigned char kind` and an anonymous union of `long`, `bool` and `const char *`. What is `sizeof(struct token)` on 64-bit Linux?'
     options:
       - text: '16'
         correct: true
       - text: '10'
         why: 'The union must start on an 8-byte boundary, so the tag is followed by padding.'
       - text: '24'
-        why: 'The union overlaps its members in 8 bytes; it does not sum them.'
+        why: 'The union overlaps its members in 8 bytes instead of summing them.'
       - text: '8'
         why: 'The tag needs a byte outside the union, and alignment rounds the total past 8.'
     explain: 'One tag byte, 7 padding, and an 8-byte union give 16.'
 
   - id: e-tagged-wrong-read
-    question: 'A token has `kind == TOK_INT` and `as_int == 1500`; code reads `t.as_word` (a `const char *`) with `%s`. What happens?'
+    question: 'A token has `kind == TOK_INT` and `as_int == 1500`, and code reads `t.as_word` (a `const char *`) with `%s`. What happens?'
     options:
-      - text: 'Undefined behaviour: 1500 is read as a pointer and dereferenced, usually crashing.'
+      - text: 'Undefined behaviour, because 1500 is read as a pointer and dereferenced, usually crashing.'
         correct: true
       - text: 'It prints `1500` as text.'
-        why: '`%s` follows the bytes as a pointer, it does not format the integer.'
+        why: '`%s` follows the bytes as a pointer instead of formatting the integer.'
       - text: 'The compiler rejects the mismatch.'
         why: 'The compiler cannot check the run-time tag against the member read.'
       - text: 'It prints an empty string.'
-        why: 'There is no defined result; the bytes are not a valid string pointer.'
-    explain: 'The tag is the only record of the active member, and it is not enforced; always switch on it before reading.'
+        why: 'There is no defined result, because the bytes are not a valid string pointer.'
+    explain: 'The tag is the only record of the active member, and nothing enforces it, so always switch on it before reading.'
 
   - id: e-switch-warn
     question: 'A `switch` on an `enum dir` value handles NORTH, EAST and SOUTH but not WEST, with no `default`. What does `-Wall` do?'
     options:
       - text: 'Warns that `WEST` is not handled in the switch (`-Wswitch`).'
         correct: true
-      - text: 'Nothing; a `switch` need not cover every case.'
+      - text: 'Nothing, because a `switch` need not cover every case.'
         why: '`-Wswitch`, part of `-Wall`, warns on a missing enum case when there is no `default`.'
       - text: 'Errors, because the switch is not exhaustive.'
         why: 'It is a warning, not an error, unless you promote it with `-Werror`.'
       - text: 'Warns only if a `default` is present.'
-        why: 'Adding a `default` silences the warning; its absence is what triggers it.'
+        why: 'Adding a `default` silences the warning, and its absence is what triggers it.'
     explain: 'An exhaustive `switch` on an enum with no `default` makes `-Wswitch` flag any constant you forget.'
 
   - id: e-cmd-build
@@ -291,7 +291,7 @@ questions:
     accept:
       - clang -std=c23 -Wall -Wextra main.c -o prog
     pattern: '^clang -std=c23 -Wall -Wextra (main\.c -o prog|-o prog main\.c)$'
-    explain: 'Clang takes the same flags as gcc; reading both compilers'' diagnostics is part of the course.'
+    explain: 'Clang takes the same flags as gcc, and reading both compilers'' diagnostics is part of the course.'
 
   - id: e-cmd-werror-switch
     kind: command
@@ -307,7 +307,7 @@ questions:
     accept:
       - gcc -std=c23 -save-temps main.c -o prog
     pattern: '^(gcc|cc|clang) -std=c23 -save-temps (main\.c -o prog|-o prog main\.c)$'
-    explain: '`-save-temps` leaves the preprocessed and assembly files (`main.s`) beside the output.'
+    explain: '`-save-temps` keeps the files from each stage, named after the output, so this leaves `prog-main.i`, `prog-main.s` and `prog-main.o` beside `prog`.'
 
 practical:
   intro: |
@@ -327,9 +327,9 @@ practical:
         sizeof(struct frame) = 16
         ```
       hints:
-        - 'Padding aligns each member; list the widest members first.'
+        - 'Padding aligns each member, so list the widest members first.'
         - 'A `double` is 8-aligned, an `int` 4-aligned, a `short` 2-aligned, a `char` needs none.'
-        - '`sizeof` reports the real size; make the struct that size, do not type the number.'
+        - '`sizeof` reports the real size, so make the struct that size instead of typing the number.'
       folder: /home/learner/lab/structs-unions-and-enums/exam/frame
       setup: |
         mkdir -p /home/learner/lab/structs-unions-and-enums/exam/frame
@@ -433,7 +433,7 @@ practical:
         kind and checks the result.
       hints:
         - '`switch (e.kind)` with a `case` per constant, returning the matching string.'
-        - 'The tag alone names the kind; you need not read the union payload.'
+        - 'The tag alone names the kind, so you need not read the union payload.'
         - 'Leave off `default` so a forgotten case warns.'
       folder: /home/learner/lab/structs-unions-and-enums/exam/event
       setup: |

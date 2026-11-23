@@ -60,7 +60,7 @@ truncate the log to nothing
 
 The frames of a transaction are held in memory and written into the file only when its commit frame arrives. That is the one place the algorithm can be wrong in a way that looks right. Apply each frame as soon as it is read, and a transaction torn halfway reaches the file halfway, and you have rebuilt exactly the broken tree lesson 9 started from, only now with the log's blessing. The mistakes section below does it on purpose.
 
-The order at the end is the other half. The database file is synced before the log is truncated. If the machine dies between the two, the log is still there, and the next open replays it again onto pages that already hold the same bytes. Recovery is **idempotent**: running it twice gives the same file as running it once, so a crash during recovery is just another crash for recovery to recover from.
+The order at the end is the other half. The database file is synced before the log is truncated. If the machine dies between the two, the log is still there, and the next open replays it again onto pages that already hold the same bytes. Recovery is *idempotent*: running it twice gives the same file as running it once, so a crash during recovery is just another crash for recovery to recover from.
 
 ## The code you write
 
@@ -158,7 +158,7 @@ Some details, all about what C makes you spell out.
 
 There are three ways to interrupt a write, and a trustworthy recovery test uses all of them.
 
-**On demand.** `.crash` kills the process at a chosen moment. Three inserts, then death:
+*On demand.* `.crash` kills the process at a chosen moment. Three inserts, then death:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra -g -fsanitize=address,undefined *.c -o prog
@@ -182,7 +182,7 @@ $ ls -l tiny.db tiny.db.wal
 
 The first start after the crash found a database file of 0 bytes and a log of five frames. Recovery wrote the pages into the file, truncated the log, and the pager opened a database with three rows in it. Last lesson the same sequence printed nothing.
 
-**By tearing the log by hand.** A file is just bytes, and `truncate` can cut it where a crash might have. The 13th insert is the one that splits, so its transaction is four frames. Cut 100 bytes off the end of the log, into the middle of its last frame:
+*By tearing the log by hand.* A file is just bytes, and `truncate` can cut it where a crash might have. The 13th insert is the one that splits, so its transaction is four frames. Cut 100 bytes off the end of the log, into the middle of its last frame:
 
 ```console
 $ rm tiny.db tiny.db.wal
@@ -210,7 +210,7 @@ $ printf "select * from users\n.exit\n" | ./prog tiny.db
 (1, ada, 36)
 ```
 
-**By a real kill.** The cases above are the ones you thought of. A real kill lands anywhere. Feed the REPL twenty thousand inserts, kill it after one second without warning, and compare what it acknowledged with what it kept:
+*By a real kill.* The cases above are the ones you thought of. A real kill lands anywhere. Feed the REPL twenty thousand inserts, kill it after one second without warning, and compare what it acknowledged with what it kept:
 
 ```console
 $ rm -f tiny.db tiny.db.wal
@@ -228,7 +228,7 @@ The numbers change every run, since the kill lands at a different instruction ev
 id: recovery-which-pages
 question: "The log holds three transactions: A (2 frames, commit mark on the second), B (3 frames, commit mark on the third) and C (2 frames, no commit mark). Recovery runs. Which frames are written into the database file?"
 options:
-  - text: "The 5 frames of A and B; C's 2 frames are dropped"
+  - text: "The 5 frames of A and B. C's 2 frames are dropped"
     correct: true
     why: "A and B each end in a commit frame, so each is applied as a whole. C never reached its commit frame, so it is not part of the database."
   - text: "All 7 frames, since they are all valid frames"
@@ -285,8 +285,8 @@ goal: |
   the end drop the uncommitted frames, `fsync` the file, then truncate the log. Return -1 on an
   I/O error. The pager already calls it before it opens anything.
 hints:
-  - "A frame is valid when `wal_checksum(wal_checksum(ck, f, 8), f + FRAME_HEADER, PAGE_SIZE)` equals `get_u32(f + 8)`; the next frame's `ck` is that value."
-  - "Keep the pending frames in one `realloc`ed buffer and apply them all at the commit frame; the commit field is `get_u32(f + 4)`."
+  - "A frame is valid when `wal_checksum(wal_checksum(ck, f, 8), f + FRAME_HEADER, PAGE_SIZE)` equals `get_u32(f + 8)`, and the next frame's `ck` is that value."
+  - "Keep the pending frames in one `realloc`ed buffer and apply them all at the commit frame, and the commit field is `get_u32(f + 4)`."
   - "Sync the database file first (`fsync(dfd)`), then `ftruncate(wfd, 0)`: the log must outlive the changes it describes."
 folder: /home/learner/lab/project-database/db
 setup: |

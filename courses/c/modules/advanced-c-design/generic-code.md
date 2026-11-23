@@ -155,7 +155,7 @@ own copy, so nothing collides at link time.
 ## Dispatch with _Generic
 
 Typed containers leave one inconvenience: every call names its type, `int_vec_push` or
-`f64_vec_push`. **`_Generic`** (generic selection) picks an expression by the *type* of
+`f64_vec_push`. *`_Generic`* (generic selection) picks an expression by the *type* of
 its first operand, at compile time:
 
 ```c

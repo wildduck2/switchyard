@@ -21,17 +21,17 @@ resources:
     note: How a production allocator carves sizes into classes, the idea this lesson introduces.
 ---
 
-One free list is better than scanning the whole heap, but it still has a bad case: a list full of
-small free blocks that a large request must walk past, one by one, before giving up and growing the
-heap. The more varied the sizes, the longer the wrong-sized blocks a search steps over. The fix is
-to stop keeping one list, and keep many: a **segregated free list**, one list per **size class**, a
-band of block sizes.
+One free list is better than scanning the whole heap, but it still has a bad case, a list full of
+small free blocks that a large request must walk past, one by one, before it finds a fit or gives
+up and grows the heap. The more varied the sizes, the more wrong-sized blocks a search steps over.
+The fix is to stop keeping one list and keep many, a *segregated free list*, one list per *size
+class*, a band of block sizes.
 
 ## Classes by powers of two
 
-A size class is a range. This allocator uses twelve, doubling: the smallest holds blocks up to the
+A size class is a range. This allocator uses twelve, doubling. The smallest holds blocks up to the
 minimum size, the next up to twice that, and so on, with the last class catching everything larger.
-`size_class` maps a size to its class by counting doublings:
+In `alloc.c`, the finished `size_class` maps a size to its class by counting doublings:
 
 ```c
 #define CLASSES 12
@@ -45,14 +45,16 @@ static int size_class(size_t size) {
 ```
 
 `bins[c]` is the head of the free list for class `c`. `list_insert` and `list_remove` now compute
-the class from the block's size and touch that list, so a 40-byte free block lives on a different
-list from a 9000-byte one, and the two never appear in each other's searches.
+the class from the block's size and touch that list, so a 48-byte free block, in class 0, lives on
+a different list from a 9000-byte one, in class 8, and the two never appear in each other's
+searches.
 
 ## Search from the class up
 
-A request finds its class, then scans that list first; if nothing there fits, it tries the next
-larger class, and so on. A block in a given class is always at least that class's lower bound, so
-the first block found at or above the request's class is guaranteed big enough:
+A request finds its class and scans that list first, and if nothing there fits, it tries the next
+larger class, and so on. In the request's own class a block can still be smaller than the
+request, so the search checks each block's size. In any higher class every block is bigger than
+anything the request's class holds, so the first block it meets there fits:
 
 ```c
 static void *small_malloc(size_t need) {
@@ -66,18 +68,53 @@ static void *small_malloc(size_t need) {
 }
 ```
 
-The demo frees a middle-sized block with live neighbours (so it is not merged away), then asks for a
-block in the same class, which the search finds at once:
+The folder's `main.c` builds the case one list handles badly. It frees 300 large blocks and 1500
+small ones, each with a live neighbour so nothing merges, and then asks for 300 large blocks
+again:
+
+```c
+#include <stdio.h>
+#include "alloc.h"
+#define BIGN 300
+#define SMALLN 1500
+/* A workload that punishes one long free list: many small free blocks that large,
+ * exact-fit requests would otherwise have to scan past. Segregated fits skips them. */
+int main(void) {
+    static void *bigf[BIGN], *smallf[SMALLN], *keepB[BIGN], *keepS[SMALLN];
+    for (int i = 0; i < BIGN; i++)   { bigf[i]   = my_malloc(2000); keepB[i] = my_malloc(16); }
+    for (int i = 0; i < SMALLN; i++) { smallf[i] = my_malloc(16);   keepS[i] = my_malloc(16); }
+    for (int i = 0; i < BIGN; i++)   my_free(bigf[i]);
+    for (int i = 0; i < SMALLN; i++) my_free(smallf[i]);
+    static void *again[BIGN];
+    for (int i = 0; i < BIGN; i++) again[i] = my_malloc(2000);   /* reuse the large holes */
+    int ok = 1;
+    for (int i = 0; i < BIGN; i++) if (!again[i]) ok = 0;
+    printf("served %d large requests from the free lists: %s\n", BIGN, ok ? "yes" : "no");
+    for (int i = 0; i < BIGN; i++)   { my_free(again[i]); my_free(keepB[i]); }
+    for (int i = 0; i < SMALLN; i++) my_free(keepS[i]);
+    return 0;
+}
+```
+
+With the task below finished, every large request succeeds:
 
 ```console
 $ cy-run /home/learner/lab/project-allocator/alloc
-served from the matching size class: yes
+served 300 large requests from the free lists: yes
 ```
 
-The real test is the pathological case one list handles badly: many small free blocks that large,
-exact-fit requests would otherwise scan past. Measured with `cy-count`, the one-list version of that
-workload runs about 4.2 million instructions; segregated fits runs well under three million, because
-large requests skip straight to the large class. The check below demands that margin.
+The `yes` only says no request came back `NULL`. The instruction count shows where the work went:
+
+```console
+$ cy-count /home/learner/lab/project-allocator/alloc
+1559856
+```
+
+The starter, which files every block in class 0 so there is really one list, runs 3729040
+instructions on this Arm machine, because each large request walks past the small free blocks
+first. Segregated fits sends a 2000-byte request straight to the large classes. The task's third
+check passes only if the count is under 70% of a baseline of 4193509, the one-list version
+measured on an x86-64 machine, so the starter fails it and segregated fits passes.
 
 ```quiz
 id: why-search-up
@@ -87,11 +124,11 @@ options:
     correct: true
     why: Classes are ranges with rising lower bounds, so a block in a higher class is larger than anything the request needs.
   - text: Class 4 blocks are always exactly twice the request's size.
-    why: They are somewhere in class 4's range, not a fixed multiple; what matters is that the range's floor exceeds the request.
-  - text: It is not safe; the allocator must split a class-3 block.
+    why: They are somewhere in class 4's range, not a fixed multiple, and what matters is that the range's floor exceeds the request.
+  - text: It is not safe, and the allocator must split a class-3 block.
     why: Searching upward is exactly how segregated fits serves a request when its own class is empty.
   - text: Because class 4 is sorted, so its first block is the smallest.
-    why: The lists are not sorted; correctness comes from the class floor, not from ordering.
+    why: The lists are not sorted, and correctness comes from the class floor, not from ordering.
 explain: Size classes have increasing lower bounds, so any block in a higher class already exceeds the request. Searching upward from the request's class always yields a block big enough.
 ```
 
@@ -103,11 +140,11 @@ options:
     correct: true
     why: Partitioning by size means the search never steps over blocks from unrelated classes.
   - text: It uses less memory per block, so more blocks fit in cache.
-    why: The per-block overhead is unchanged; the speedup is from searching fewer blocks, not smaller ones.
+    why: The per-block overhead is unchanged, and the speedup is from searching fewer blocks, not smaller ones.
   - text: It keeps every list sorted, so the search is binary.
-    why: The lists are unsorted; the gain is from partitioning into classes, not from sorted search.
+    why: The lists are unsorted, and the gain is from partitioning into classes, not from sorted search.
   - text: It never has to grow the heap.
-    why: It still grows the heap when nothing fits; the gain is in the search, not in heap growth.
+    why: It still grows the heap when nothing fits, and the gain is in the search, not in heap growth.
 explain: One list forces a request to walk past every wrong-sized free block. Segregating by class means the search only visits blocks near the requested size, which is where the instruction count drops.
 ```
 
@@ -119,10 +156,10 @@ title: Split the free list into size classes
 goal: |
   In `~/lab/project-allocator/alloc`, the bins array, `list_insert`, `list_remove` and the
   class-aware `small_malloc` are written to call `size_class`, but `size_class` is a stub that puts
-  every block in class 0, so there is really still one list. Implement `size_class`: return 0 for a
+  every block in class 0, so there is still one list. Implement `size_class`. Return 0 for a
   size up to `MIN`, 1 up to `2*MIN`, and so on by doubling, capped at `CLASSES - 1`.
 hints:
-  - "Start with `limit = MIN` and class 0; while the size is above `limit` and you are not at the last class, double `limit` and increment the class."
+  - "Start with `limit = MIN` and class 0, and while the size is above `limit` and you are not at the last class, double `limit` and increment the class."
   - "The final class must catch every size larger than the rest, so stop at `CLASSES - 1`."
   - "Insertion and search both call `size_class`, so getting it right routes a block and finds it again in the same class."
 folder: /home/learner/lab/project-allocator/alloc
@@ -338,14 +375,17 @@ off-by-one starts the search one class too high:
 for (int c = size_class(need) + 1; c < CLASSES; c++)   /* skips the request's own class */
 ```
 
-Now a freed block sitting in its exact class is never looked at, so a matching request walks past it
-and grows the heap instead. The hidden test catches the block that should have been reused:
+Put that on line 116 of the finished `alloc.c`, and a freed block sitting in its exact class is
+never looked at, so a matching request walks past it and takes memory from somewhere else. The
+task's second check frees a 500-byte block `m` between two live 16-byte blocks and asks for 480
+bytes, which falls in the same class, and fails:
 
 ```console
-FAIL cy_grade_test.c:8 expected again==m
+FAIL cy_grade_test.c:10 expected again == m
 ```
 
-The block `m` was freed into its class, and a same-sized request should find it there. Searching
-from `size_class(need)`, not one above it, is what makes the class that holds a block the same class
-that finds it.
+`cy_grade_test.c` is the test file `cy-test` builds from the check, and line 10 is its
+`CY_ASSERT(again == m)`. The block `m` was freed into its class, and a request from the same class
+should find it there. Searching from `size_class(need)`, not one above it, is what makes the class
+that holds a block the same class that finds it.
 ````

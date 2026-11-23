@@ -22,16 +22,16 @@ resources:
 ---
 
 The previous lesson used `sizeof array / sizeof array[0]` to count elements, and said
-it only works for a real array. Here is the catch that makes C arrays feel slippery:
-in almost every expression, an array's name is not the array. It silently becomes a
-pointer to the array's first element. This is **array-to-pointer decay**, and once
-you see where it happens and where it does not, a whole family of bugs stops being
-mysterious.
+it works only for a real array. The reason is what makes C arrays feel slippery. In
+almost every expression, an array's name is not the array. It becomes a pointer to the
+array's first element, without any sign in the code. This is *array-to-pointer decay*,
+and once you see where it happens and where it does not, a whole family of bugs stops
+being mysterious.
 
 ## Indexing is pointer arithmetic
 
 When you write `ring[2]`, the name `ring` decays to a pointer to `ring[0]`, and the
-index is added to it. `ring[i]` is defined as `*(ring + i)`, which is why these all
+index is added to it. `ring[i]` is defined as `*(ring + i)`, which is why all of these
 name the same element:
 
 ```c
@@ -60,24 +60,25 @@ p[2]       = 30
 &ring[0]==p? 1
 ```
 
-`int *p = ring;` needs no `&`: the array decayed to the address of its first element,
-which is exactly what `p` wants. And because `ring[2]` is just `*(ring + 2)`, and
-addition does not care about order, `2[ring]` is `*(2 + ring)`, the same byte. Nobody
-writes `2[ring]` on purpose, but it proves that indexing is nothing but pointer
-arithmetic in disguise.
+`int *p = ring;` needs no `&`, because the array decayed to the address of its first
+element, which is what `p` wants. And because `ring[2]` is `*(ring + 2)`, and addition
+does not care about order, `2[ring]` is `*(2 + ring)`, the same element. Nobody writes
+`2[ring]` on purpose, but it shows that indexing is pointer arithmetic written another
+way.
 
 ## Where decay does not happen
 
-An array name decays everywhere except three places, and these are the ones to
+An array name decays everywhere except in four places, and these are the ones to
 memorize:
 
-- as the operand of **`sizeof`**, which measures the whole array;
-- as the operand of **`&`**, which yields a pointer to the array, not to its first
-  element;
-- a string literal initializing a `char` array (the next-but-one lesson's territory).
+- as the operand of `sizeof`, which measures the whole array,
+- as the operand of `typeof` in C23, which gives the array type,
+- as the operand of `&`, which yields a pointer to the array, not to its first element,
+- as a string literal that initializes a `char` array, which the lesson after next
+  covers.
 
 The `&` case is worth seeing, because the two pointers look identical but step by
-different amounts. `frame` decays to `int *`, so `frame + 1` moves by one `int`;
+different amounts. `frame` decays to `int *`, so `frame + 1` moves by one `int`, while
 `&frame` is a pointer to the whole `int[4]`, so `&frame + 1` moves by the whole
 array:
 
@@ -102,14 +103,15 @@ frame       + 1 advances 4 bytes
 &frame      + 1 advances 16 bytes
 ```
 
-Four bytes versus sixteen: `frame + 1` is the next element, `&frame + 1` is the next
-array. They point at the same byte at first but mean different strides.
+The steps are four bytes and sixteen. `frame + 1` is the next element, and
+`&frame + 1` is the next array. The two pointers start at the same byte but step by
+different amounts.
 
 ## The sizeof trap, across a function call
 
 Now the bug this all leads to. Inside the function that owns an array, `sizeof` sees
-the array. Pass that array to another function and the parameter is a pointer (a
-function parameter written as `int p[]` is adjusted to `int *p`), so `sizeof` there
+the array. Pass that array to another function, and the parameter is a pointer, because
+a function parameter written as `int p[]` is adjusted to `int *p`. So `sizeof` there
 measures the pointer, eight bytes, not the data:
 
 ```c
@@ -148,9 +150,9 @@ inside:  sizeof packet = 8
 inside:  sizeof packet[0] = 4
 ```
 
-Outside, `sizeof packet` is 24 (six 4-byte ints). Inside, it is 8, the size of a
-pointer on this machine, and `sizeof packet / sizeof packet[0]` would compute 2, not
-6. Clang names the same flag with different wording:
+Outside, `sizeof packet` is 24, six 4-byte ints. Inside, it is 8, the size of a
+pointer on 64-bit Linux, and `sizeof packet / sizeof packet[0]` would compute 2, not 6.
+Clang names the same flag with different wording:
 
 ```console
 $ clang -std=c23 -Wall -Wextra trap.c -o trap
@@ -163,7 +165,7 @@ trap.c:3:22: note: declared here
 1 warning generated.
 ```
 
-The fix is the one every C API uses: when a function takes an array, it takes the
+The fix is the one every C API uses. When a function takes an array, it takes the
 length too, as a separate `size_t` parameter. The size does not travel with the
 pointer, so you carry it yourself.
 
@@ -173,15 +175,15 @@ pointer, so you carry it yourself.
 id: sizeof-param
 question: "A function is `void f(int a[10])` on a machine with 8-byte pointers. What is `sizeof a` inside `f`?"
 options:
-  - text: "8, because the parameter is really a pointer."
+  - text: "8, because the parameter is a pointer."
     correct: true
     why: An array parameter is adjusted to a pointer, so sizeof measures the pointer, even with a 10 written in the brackets.
   - text: "40, the size of ten ints."
-    why: The `[10]` is ignored for a parameter; it decays to `int *`, so sizeof is the pointer size.
+    why: The `[10]` is ignored for a parameter, which is adjusted to `int *`, so sizeof is the pointer size.
   - text: "10, the element count."
-    why: sizeof yields a byte size, not a count, and here it is the pointer's size.
+    why: sizeof yields a size in bytes, not a count, and here it is the pointer's size.
   - text: It is a compile error.
-    why: It compiles; GCC and Clang warn with -Wsizeof-array-argument, but it is legal.
+    why: It compiles. GCC and Clang warn with -Wsizeof-array-argument, but it is legal.
 explain: A parameter declared `int a[10]` is adjusted to `int *a`. The size never travels with the pointer, so pass the length separately.
 ```
 
@@ -191,14 +193,14 @@ question: In which expression does the array `int v[8];` NOT decay to a pointer?
 options:
   - text: "`sizeof v`"
     correct: true
-    why: sizeof is one of the three contexts where the array keeps its array type, so this measures all 32 bytes.
+    why: sizeof is one of the contexts where the array keeps its array type, so this measures all 32 bytes.
   - text: "`v + 1`"
     why: Arithmetic decays the array to a pointer to its first element, then adds one.
   - text: "`printf(\"%p\", (void *)v)`"
     why: Passing v as an argument decays it to a pointer.
   - text: "`int *p = v;`"
     why: Initializing a pointer from the array decays it to the address of v[0].
-explain: "Arrays keep their type only under sizeof, under &, and as a string-literal initializer. Everywhere else they decay."
+explain: "Arrays keep their type only under sizeof, typeof and &, and as a string literal initializer. Everywhere else they decay."
 ```
 
 ```quiz
@@ -209,12 +211,12 @@ options:
     correct: true
     why: 40 total bytes divided by 8 bytes per element is 5, the element count.
   - text: "40"
-    why: That is `sizeof s` alone, in bytes; dividing by the element size gives the count.
+    why: That is `sizeof s` alone, in bytes, and dividing by the element size gives the count.
   - text: "8"
     why: That is the size of one double, `sizeof s[0]`.
   - text: "1"
-    why: "The two operands differ: the whole array is 40 bytes, one element is 8."
-explain: "`sizeof s / sizeof s[0]` is the count only while `s` is a real array; through a function parameter it would be pointer-size over element-size."
+    why: "The two operands differ, because the whole array is 40 bytes and one element is 8."
+explain: "`sizeof s / sizeof s[0]` is the count only while `s` is a real array. Through a function parameter it would be the pointer's size over the element's size."
 ```
 
 ## Build it yourself
@@ -226,9 +228,9 @@ goal: |
   In `~/lab/arrays-and-strings/above`, finish `count_above()` in `count.c` so it
   returns how many of the first `n` elements of `data` are strictly greater than
   `threshold`. The starter tries to work out the length itself with `sizeof`, which
-  measures the pointer, not the array. Use the `n` the caller passed instead.
+  measures the pointer instead of the array. Use the `n` the caller passed.
 hints:
-  - "`sizeof data` inside the function is the size of a pointer (8 here), not the array. Delete that line."
+  - "`sizeof data` inside the function is the size of a pointer, 8 here, instead of the array's size. Delete that line."
   - "Loop `for (size_t i = 0; i < n; i++)` and count `data[i] > threshold`."
 folder: /home/learner/lab/arrays-and-strings/above
 setup: |
@@ -292,8 +294,8 @@ solution: |
 
 ````mistakes
 The trap in the task is worth seeing on its own. This program means to average an
-array, but `avg` takes the array by a parameter, so `sizeof v` inside is the pointer
-size:
+array, but `avg` takes the array as a parameter, so `sizeof v` inside is the size of a
+pointer:
 
 ```console
 $ gcc -std=c23 -Wall -Wextra avg.c -o avg
@@ -306,7 +308,7 @@ avg.c:3:16: note: declared here
       |            ~~~~^~~
 ```
 
-On this machine the function would divide 8 by 4 and average only the first two
-elements, no matter how long the array really is. The caller knows the length; make
-it an argument and the bug cannot happen.
+On 64-bit Linux the function would divide 8 by 4 and average only the first two
+elements, however long the array is. The caller knows the length, so make it an
+argument, and the bug cannot happen.
 ````

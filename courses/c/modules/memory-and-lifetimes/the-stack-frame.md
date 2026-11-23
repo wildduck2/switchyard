@@ -21,19 +21,19 @@ resources:
     note: What the sanitizer detects and how it is turned on.
 ---
 
-A function's automatic variables all have the same lifetime: the call. When the function
-is entered the machine reserves a block of stack for them, its **stack frame**, and when
-the function returns it hands that block straight back for the next call to reuse. Nothing
-is cleared; the frame is simply declared free. So a pointer to a local is valid for exactly
-as long as the call that owns the local, and not one instruction longer. This lesson makes
-that frame concrete, because the single most common memory bug a C beginner writes is
-handing back a pointer into a frame that is already gone.
+A function's automatic variables live in a block of stack that the function's code
+reserves when it is entered, its *stack frame*. When the function returns, it hands that
+block straight back for the next call to reuse. Nothing is cleared, and the frame is only
+marked free. So a pointer to a local is valid only while the call that owns the local is
+running, and in fact only until the end of the block that declares it. This lesson makes
+the frame concrete, because handing back a pointer into a frame that is already gone is
+one of the most common memory bugs in C.
 
 ## A frame is reserved, then given back
 
-Picture the stack while `main` calls `seen`, which calls `stamp`. Each call owns one frame;
-the newest is on top. When a call returns, its frame is popped, and the space is the next
-call's to overwrite.
+Picture the stack while `main` calls `seen`, which calls `stamp`. Each call owns one
+frame, and the newest is on top. When a call returns, its frame is popped, and the space
+is the next call's to overwrite.
 
 ```text
          while stamp() runs            after stamp() returns
@@ -47,15 +47,15 @@ top -> | stamp: buf[16], id  |       |  (free: reused by   |
                                      +---------------------+
 ```
 
-The address of `buf` is a real address while `stamp` runs. The instant `stamp` returns,
-that address still names the same bytes, but they no longer belong to `buf`: the next call
-will put its own locals there. A pointer holding that address is now **dangling**, pointing
-at storage whose lifetime has ended.
+The address of `buf` is a real address while `stamp` runs. The moment `stamp` returns,
+that address still names the same bytes, but they no longer belong to `buf`, and the next
+call will put its own locals there. A pointer holding that address is now *dangling*,
+pointing at storage whose lifetime has ended.
 
 ## Returning a local's address
 
-Here is the bug in its purest form. `stash` saves the address of its local into a global,
-then returns; `main` reads through the saved pointer after the frame is gone.
+This is the bug in its simplest form. `stash` saves the address of its local into a
+global and returns, and `main` reads through the saved pointer after the frame is gone:
 
 ```c
 #include <stdio.h>
@@ -74,12 +74,12 @@ int main(void) {
 }
 ```
 
-Reading `*saved` is **undefined behaviour**: the object `frame_id` no longer exists, so the
-standard says nothing about what the read does. It might print `48879`, might print
-garbage, might crash, and may change with the optimizer. Undefined behaviour is not a value
-you can reason about; it is the absence of any guarantee. The way to see it clearly is to
-build with **AddressSanitizer** (ASan), a compiler instrumentation that watches every
-memory access and stops the program at the first invalid one:
+Reading `*saved` is *undefined behaviour*. The object `frame_id` no longer exists, so
+the standard says nothing about what the read does. It might print `48879`, might print
+garbage or might crash, and the result can change with the optimizer. Undefined behaviour
+is not a value you can reason about. It is the absence of any guarantee. The way to see
+it clearly is to build with *AddressSanitizer*, or ASan, which adds a check to the
+program's memory accesses and stops it at the first invalid one:
 
 ```console
 $ gcc -g -fsanitize=address,undefined main.c -o prog
@@ -96,22 +96,42 @@ Address 0x7b38012f0020 is located in stack of thread T0 at offset 32 in frame
 SUMMARY: AddressSanitizer: stack-use-after-return /home/learner/cap/sar2/main.c:12 in main
 ```
 
-Read the report top to bottom. The kind is **stack-use-after-return**: a read of a stack
+Read the report from the top. The kind is *stack-use-after-return*, a read of a stack
 slot after the frame that owned it returned. The `READ of size 4` is the `int`. The two
-stack traces are the two halves of the bug: the access happened in `main` at line 12, and
-the address belongs to `frame_id`, declared in `stash`'s frame at line 6. ASan names the
-dead variable for you. The whole module uses this habit: build with `-fsanitize=address`
-and let the tool point at the exact line.
+stack traces are the two halves of the bug. The access happened in `main` at line 12, and
+the address belongs to `frame_id`, declared on line 6 in the frame of `stash`, the
+function that starts on line 5. ASan names the dead variable for you. The addresses
+change from run to run.
+
+The report is cut here after its summary line. The full one also lists the C library
+frames below `main`, a hint about false positives and a map of ASan's shadow memory, but
+the lines above carry the diagnosis. This check is on by default in current GCC and Clang.
+Run the same program with `ASAN_OPTIONS=detect_stack_use_after_return=0` and it prints
+`48879`, the stale value, with no complaint. The rest of the module uses the same habit,
+building with `-fsanitize=address` and letting the tool point at the exact line.
 
 ## The compiler often warns first
 
-When the address of a local escapes through the return value directly, the compiler can see
-it without running anything. GCC:
+When a function returns the address of its local directly, the compiler can see the
+mistake without running anything. Here is `latest.c`:
+
+```c
+int *latest(void) {
+    int frame_id = 0xBEEF;
+    return &frame_id;
+}
+
+int main(void) {
+    return *latest() == 0xBEEF;
+}
+```
+
+GCC warns:
 
 ```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-main.c: In function 'latest':
-main.c:3:12: warning: function returns address of local variable [-Wreturn-local-addr]
+$ gcc -std=c23 -Wall -Wextra latest.c -o latest
+latest.c: In function 'latest':
+latest.c:3:12: warning: function returns address of local variable [-Wreturn-local-addr]
     3 |     return &frame_id;
       |            ^~~~~~~~~
 ```
@@ -119,26 +139,49 @@ main.c:3:12: warning: function returns address of local variable [-Wreturn-local
 Clang catches the same mistake under a different flag name and wording:
 
 ```console
-$ clang -std=c23 -Wall -Wextra main.c -o prog
-main.c:3:13: warning: address of stack memory associated with local variable 'frame_id' returned [-Wreturn-stack-address]
+$ clang -std=c23 -Wall -Wextra latest.c -o latest
+latest.c:3:13: warning: address of stack memory associated with local variable 'frame_id' returned [-Wreturn-stack-address]
     3 |     return &frame_id;
       |             ^~~~~~~~
 1 warning generated.
 ```
 
-GCC calls it `-Wreturn-local-addr`, Clang calls it `-Wreturn-stack-address`, and both are
-on with `-Wall`. The warning is only possible for the direct case; launder the address
-through a global or an out-parameter, as `stash` did, and the compiler can no longer prove
-it, which is exactly when ASan earns its place.
+GCC calls it `-Wreturn-local-addr` and Clang calls it `-Wreturn-stack-address`. Both are
+on by default, even without `-Wall`.
+
+GCC can also follow the address one step further. Its `-Wdangling-pointer` warning, part
+of `-Wall`, sees `stash` store the address of its local in a global, so building the first
+program in this lesson already warns:
+
+```console
+$ gcc -std=c23 -Wall -Wextra main.c -o prog
+main.c: In function 'stash':
+main.c:7:11: warning: storing the address of local variable 'frame_id' in 'saved' [-Wdangling-pointer=]
+    7 |     saved = &frame_id;       // keep its address past the return
+      |     ~~~~~~^~~~~~~~~~~
+main.c:6:9: note: 'frame_id' declared here
+    6 |     int frame_id = 0xBEEF;   // lives only while stash runs
+      |         ^~~~~~~~
+main.c:3:13: note: 'saved' declared here
+    3 | static int *saved;
+      |             ^~~~~
+```
+
+The first line names the store and the two notes name the local and the global. GCC
+catches an out-parameter, `*out = &frame_id`, the same way. Clang says nothing about
+either. Neither compiler can follow the address once it is passed to a function defined
+in another file, such as `keep(&frame_id)`, or along any other path it cannot see while
+compiling one file. That is where ASan earns its place, because it checks the read itself
+at run time.
 
 ## The fixes
 
-You have met one fix already: give the data a longer storage duration. A `static` local
-lives for the whole run, so its address never dangles (at the cost that every call shares
-the one object). The other fix, for data that must be per-call and outlive the call, is the
-heap: `malloc` storage lives until you free it, independent of any frame, which is what the
-next lesson is for. What you must never do is return, or save, a pointer into a frame that
-is about to be popped.
+You have met one fix already, which is to give the data a longer storage duration. A
+`static` local lives for the whole run, so its address never dangles, at the cost that
+every call shares the one object. The other fix, for data that belongs to one call and
+must outlive it, is the heap. `malloc` storage lives until you free it, independent of
+any frame, and the next lesson covers it. What you must never do is return, or save, a
+pointer into a frame that is about to be popped.
 
 ## Check yourself
 
@@ -146,15 +189,15 @@ is about to be popped.
 id: frame-lifetime
 question: When does the stack frame for a function call stop being valid?
 options:
-  - text: When the call returns; its space is then free for the next call to reuse.
+  - text: When the call returns, and its space is then free for the next call to reuse.
     correct: true
     why: A frame is reserved on entry and released on return, regardless of pointers still aimed at it.
   - text: When the program exits.
-    why: That is static duration; a frame is released as soon as its call returns.
+    why: That is static duration. A frame is released as soon as its call returns.
   - text: When you call `free` on it.
-    why: Stack frames are not freed by hand; only heap blocks are.
+    why: Stack frames are not freed by hand. Only heap blocks are.
   - text: When the variable goes out of scope but the frame stays alive.
-    why: The frame itself is handed back on return; the whole block is gone.
+    why: The frame itself is handed back on return, and the whole block is gone.
 explain: A frame lives for exactly one call. On return its storage is released, so any pointer into it dangles.
 ```
 
@@ -162,32 +205,32 @@ explain: A frame lives for exactly one call. On return its storage is released, 
 id: trace-dangling-return
 question: "A function does `int n = 5; return &n;` and the caller reads `*p` through the returned pointer. What is the result?"
 options:
-  - text: "Undefined behaviour: the pointer dangles into a frame that has returned."
+  - text: "Undefined behaviour, because the pointer dangles into a frame that has returned."
     correct: true
     why: "`n`'s lifetime ended with the call, so the read has no defined result."
   - text: Always 5, because the bytes are not cleared on return.
-    why: The bytes may still read 5, or may not; undefined behaviour guarantees nothing, and the optimizer can change it.
+    why: The bytes may still read 5, or may not. Undefined behaviour guarantees nothing, and the optimizer can change it.
   - text: Always a crash.
-    why: It may crash, print 5, or print garbage; a crash is only one possibility.
+    why: It may crash, print 5 or print garbage, and a crash is only one possibility.
   - text: A compile error, because you cannot take the address of a local.
-    why: Taking the address is fine; using it after the frame is gone is the bug.
-explain: Returning a local's address gives a dangling pointer; reading through it is undefined, and ASan reports stack-use-after-return.
+    why: Taking the address is fine. Using it after the frame is gone is the bug.
+explain: Returning a local's address gives a dangling pointer. Reading through it is undefined, and ASan reports stack-use-after-return.
 ```
 
 ```quiz
 id: which-tool-catches
-question: A function saves `&local` into a global and returns; the bug only shows when another call reuses the frame. Which tool is most likely to catch it?
+question: A function passes `&local` to `keep()`, which is defined in another file and saves the pointer in a global. Later code reads through that pointer. Which tool catches the bug?
 options:
   - text: AddressSanitizer at run time, reporting stack-use-after-return.
     correct: true
-    why: The address escapes through a global, so the compiler cannot prove it statically; ASan watches the access at run time.
-  - text: The `-Wreturn-local-addr` warning at compile time.
-    why: That warning fires only for a direct `return &local`; laundering through a global hides it from the compiler.
+    why: Neither compiler can see into `keep()` while compiling this file, so only a check at run time sees the stale read.
+  - text: GCC's `-Wdangling-pointer` warning at compile time.
+    why: It catches a store into a global or an out-parameter inside the same function, but it cannot follow the pointer into a function in another file.
   - text: The linker.
-    why: The linker resolves symbols; it does not reason about object lifetimes.
+    why: The linker resolves symbols. It does not reason about object lifetimes.
   - text: Nothing can catch this class of bug.
-    why: ASan is built for exactly this; building with `-fsanitize=address` reports it.
-explain: When the address escapes indirectly the compiler goes quiet, and the runtime sanitizer is what flags the stale access.
+    why: ASan is built for this, and building with `-fsanitize=address` reports it.
+explain: The compilers warn only about what they can see in one file. Once the address leaves through a call they cannot follow, the run-time sanitizer is what flags the stale access.
 ```
 
 ## Build it yourself
@@ -198,11 +241,11 @@ title: Stop a label from dangling
 goal: |
   In `~/lab/memory-and-lifetimes/idlabel`, `id_label()` formats a request id as a string
   like `id=7` and returns it, but it builds the string in an automatic local array and
-  returns a pointer into its own frame: by the time the caller reads the result, the frame
-  is gone. The test builds with AddressSanitizer and fails on the stale pointer. Give the
+  returns a pointer into its own frame, so by the time the caller reads the result, the
+  frame is gone. The test builds with AddressSanitizer and fails on the stale pointer. Give the
   buffer a storage duration that outlives the call so the returned pointer stays valid.
 hints:
-  - "The buffer is declared inside `id_label`; its frame is released when the function returns."
+  - "The buffer is declared inside `id_label`, and its frame is released when the function returns."
   - "A `static` buffer lives for the whole run, so a pointer into it never dangles."
 folder: /home/learner/lab/memory-and-lifetimes/idlabel
 setup: |
@@ -257,20 +300,30 @@ solution: |
 ```
 
 ````mistakes
-A seductive variant is to return a pointer to a compound literal or array built in the
-frame. The compiler sees this one and warns:
+A tempting variant is to build a string in a local array and return the array, as the
+task's `id_label` does. The compiler sees this one too:
 
-```console
-$ gcc -std=c23 -Wall -Wextra main.c -o prog
-main.c: In function 'latest':
-main.c:3:12: warning: function returns address of local variable [-Wreturn-local-addr]
-    3 |     return &frame_id;
-      |            ^~~~~~~~~
+```c
+#include <stdio.h>
+
+const char *id_label(int id) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "id=%d", id);
+    return buf;
+}
 ```
 
-Do not reach for a cast or a `(void)` to quiet it: the warning is correct, and silencing it
-leaves a dangling pointer. The `static` buffer above is one honest fix; it has a catch worth
-stating, that every call shares the one buffer, so a second call overwrites the first call's
-string. When each result must stand on its own, allocate it on the heap instead, which the
-next lesson introduces.
+```console
+$ gcc -std=c23 -Wall -Wextra -c label.c
+label.c: In function 'id_label':
+label.c:6:12: warning: function returns address of local variable [-Wreturn-local-addr]
+    6 |     return buf;
+      |            ^~~
+```
+
+Do not reach for a cast to quiet it. The warning is correct, and silencing it leaves a
+dangling pointer. The `static` buffer from the task is one fix, with a catch worth
+stating. Every call shares the one buffer, so a second call overwrites the first call's
+string. When each result must stand on its own, allocate it on the heap instead, which
+the next lesson introduces.
 ````

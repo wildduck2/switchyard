@@ -13,7 +13,7 @@ sources:
   - title: "cppreference: Dynamic memory management"
     url: https://en.cppreference.com/w/c/memory
   - title: "System V AMD64 ABI: data representation and alignment"
-    url: https://gitlab.com/x86-psABIs/x86-64-ABI
+    url: https://github.com/ARM-software/abi-aa/releases
 resources:
   - title: "Effective C, 2nd edition: Dynamically allocated memory"
     url: https://nostarch.com/effective-c-2nd-edition
@@ -39,7 +39,7 @@ static inline long sys_mmap(void *addr, size_t len, int prot, int flags, int fd,
 }
 ```
 
-An **anonymous** mapping is memory backed by no file: zero-filled pages the kernel
+An *anonymous* mapping is memory backed by no file: zero-filled pages the kernel
 hands over on first touch. You ask for one with `fd` of `-1`, offset `0`, and flags
 `MAP_PRIVATE | MAP_ANONYMOUS`. `PROT_READ | PROT_WRITE` makes it readable and writable.
 The constants come from `<sys/mman.h>`, a header of macros that works without a
@@ -62,8 +62,8 @@ past the threshold.
 
 ## The design: one arena, a header on each block
 
-The allocator asks for one **arena** of 1 MiB on first use and hands out pieces of it.
-Each piece is a **block**: a small header the allocator keeps, then the payload the caller
+The allocator asks for one *arena* of 1 MiB on first use and hands out pieces of it.
+Each piece is a *block*: a small header the allocator keeps, then the payload the caller
 gets.
 
 ```text
@@ -81,15 +81,15 @@ that is only meaningful while the block is free.
 
 Two policies make it work.
 
-- **Bump allocation.** A `used` counter marks the end of what has been handed out.
+- *Bump allocation.* A `used` counter marks the end of what has been handed out.
   A new block is carved at `used`, and `used` moves forward. It is the cheapest
   allocator there is.
-- **A free list.** `mini_free` does not give anything back to the kernel. It pushes the
+- *A free list.* `mini_free` does not give anything back to the kernel. It pushes the
   block onto a singly linked list. `mini_malloc` looks there first and takes the first
-  block that is big enough (**first fit**) before bumping.
+  block that is big enough (*first fit*) before bumping.
 
 Sizes are rounded up to a multiple of 16, because `malloc` must return memory aligned
-for any type and 16 is what the x86-64 ABI needs. The header is exactly 16 bytes, so the
+for any type and 16 is what the ABI needs for the widest types. The header is exactly 16 bytes, so the
 payload, which follows the header at a multiple of 16 in a page-aligned arena, stays
 aligned.
 
@@ -165,7 +165,7 @@ A program that uses it, built with the compilers you already know:
 #include "../mini_malloc.h"
 #include "../sys.h"
 
-[[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+[[noreturn]] void _start(void) {
     char *a = mini_malloc(100);
     char *b = mini_malloc(100);
     for (int i = 0; i < 99; i++)
@@ -203,14 +203,14 @@ essential idea of a real `malloc` too.
 This allocator is correct but plain, and each gap is a lesson in why `malloc`
 is hard:
 
-- **No splitting.** A free 1000-byte block serves a 16-byte request and wastes 984 bytes
+- *No splitting.* A free 1000-byte block serves a 16-byte request and wastes 984 bytes
   of it until it is freed again. A real allocator splits the block.
-- **No coalescing.** Two adjacent free blocks are never joined, so memory fragments into
+- *No coalescing.* Two adjacent free blocks are never joined, so memory fragments into
   pieces too small for a large request.
-- **A fixed arena.** When the 1 MiB runs out it returns `nullptr`. A real one calls
+- *A fixed arena.* When the 1 MiB runs out it returns `nullptr`. A real one calls
   `mmap` again or extends the heap with `brk`.
-- **No thread safety.** Two threads calling `mini_malloc` at once corrupt the list.
-- **No checks.** A double free puts the block on the list twice, and the two next callers
+- *No thread safety.* Two threads calling `mini_malloc` at once corrupt the list.
+- *No checks.* A double free puts the block on the list twice, and the two next callers
   get the same pointer, which is the bug you saw in [[memory-and-lifetimes]].
 
 ```quiz
@@ -220,11 +220,11 @@ options:
   - text: "Treat it as failure, because values from -4095 to -1 are errors, and return `nullptr` without touching `r` as a pointer."
     correct: true
     why: The kernel reports failure as a small negative number. Reading it as unsigned makes it enormous, and that comparison is the test.
-  - text: "Use `r` as the arena; it is a valid address, just a high one."
+  - text: "Use `r` as the arena. It is a valid address, just a high one."
     why: The top 4095 values are never valid mappings. Writing there faults, as the mistake below shows.
   - text: "Check `errno`, which the call sets."
-    why: There is no errno in a program with no C library; the error comes back in the result.
-  - text: "Retry once; mmap errors are always temporary."
+    why: There is no errno in a program with no C library, and the error comes back in the result.
+  - text: "Retry once, and mmap errors are always temporary."
     why: ENOMEM and EINVAL do not go away by retrying, and the real fix depends on the code.
 explain: "A raw system call returns `-errno` in the same register as a success value. For `mmap`, a result in `-4095..-1` (as an unsigned value, above `-4096UL`) is an error."
 ```
@@ -262,7 +262,7 @@ goal: |
 hints:
   - "Map the arena lazily on the first call, with `PROT_READ | PROT_WRITE` and `MAP_PRIVATE | MAP_ANONYMOUS`."
   - "Round the size up to a multiple of 16 and keep a 16-byte header in front of each payload."
-  - "`mini_free` pushes the block's header onto a list; `mini_malloc` walks that list before it bumps."
+  - "`mini_free` pushes the block's header onto a list. `mini_malloc` walks that list before it bumps."
 folder: /home/learner/lab/freestanding-c/mini-malloc
 setup: |
   @include shared/lib.sh
@@ -283,7 +283,7 @@ setup: |
   #include "../mini_malloc.h"
   #include "../sys.h"
 
-  [[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+  [[noreturn]] void _start(void) {
       char *a = mini_malloc(100);
       char *b = mini_malloc(100);
       for (int i = 0; i < 99; i++)
@@ -443,7 +443,7 @@ a flag combination the kernel rejects, here `MAP_ANONYMOUS` without `MAP_PRIVATE
 #include <sys/mman.h>
 #include "sys.h"
 
-[[noreturn]] __attribute__((force_align_arg_pointer)) void _start(void) {
+[[noreturn]] void _start(void) {
     char *p = (char *)sys_mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_ANONYMOUS, -1, 0);
     p[0] = 'x';
     sys_exit(0);
@@ -464,7 +464,7 @@ freestanding program faults at an address that is almost all `f`s, look for a sy
 result used without a check.
 
 Two quieter allocator bugs are worth knowing. Forgetting to round the size up to a
-multiple of 16 hands out misaligned blocks, which works on x86-64 until a vector
+multiple of 16 hands out misaligned blocks, which works until a vector
 instruction needs the alignment. And forgetting the `n > ARENA_SIZE` test before
 rounding lets a request near the maximum `size_t` round up to a small number and return a
 block far too small for what the caller thinks it has.

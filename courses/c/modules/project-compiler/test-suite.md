@@ -44,23 +44,25 @@ int bump() { g = g + 1; return 1; }
 int main() { g = 5; if (0 && bump()) return 99; return 20; }
 ```
 
-The expectation is the **exit status**. It is crude, a byte, but it needs no output capture and
+The expectation is the *exit status*. It is crude, a byte, but it needs no output capture and
 no files, and any behavior can be reduced to it by writing the program to return a number. The
 runner is a short shell script. For each test it compiles with whatever compiler `CC` names,
-assembles and links with `gcc`, runs the program and compares:
+assembles the x86-64 output and runs it under `cy-x86`, then compares:
 
 ```sh
 #!/bin/sh
 # run-tests.sh: compile every tests/*.c with $CC (default ./prog), run it, and compare its exit
 # status with the "// exit: N" on the file's first line.
 CC=${CC:-./prog}
+# The self-hosted stages are x86-64 binaries; run such a compiler under cy-x86.
+CCRUN=""; case "$(file -b "$CC" 2>/dev/null)" in *x86-64*) CCRUN=cy-x86;; esac
 tmp=$(mktemp -d)
 pass=0
 fail=0
 for t in tests/*.c; do
     want=$(sed -n '1s,^// exit: ,,p' "$t")
-    if "$CC" "$t" > "$tmp/t.s" 2> /dev/null && gcc "$tmp/t.s" -o "$tmp/t" 2> /dev/null; then
-        "$tmp/t" > /dev/null
+    if $CCRUN "$CC" "$t" > "$tmp/t.s" 2> /dev/null && x86_64-linux-gnu-gcc "$tmp/t.s" -o "$tmp/t" 2> /dev/null; then
+        cy-x86 "$tmp/t" > /dev/null
         got=$?
     else
         got=compile-error
@@ -79,7 +81,8 @@ echo "$pass passed, $fail failed"
 
 A test that does not compile counts as a failure with the word `compile-error`, so a crash in the
 compiler and a wrong answer both show up in the same report. Because the compiler is a variable,
-the same script can test the stage 2 compiler in the last lesson.
+the same script can test the stage 2 compiler in the last lesson, which is itself an x86-64
+binary, so the `CCRUN` line runs it under the emulator.
 
 ## A red suite is a to-do list
 
@@ -135,7 +138,7 @@ checked 103 programs
 gcc agrees with 102 of the 103 programs. The one it does not agree with is `s8-ifdef`, which asks
 whether the macro `MYCC` is defined: your compiler's preprocessor step defines it, and gcc does
 not. The disagreement is the point of that test. Checking a compiler against another one, a
-**differential test**, is how real compilers find whole classes of bugs.
+*differential test*, is how real compilers find whole classes of bugs.
 
 ## Short-circuit evaluation
 
@@ -346,7 +349,7 @@ solution: |
 ## When it goes wrong
 
 ````mistakes
-**A report that is all red.** When every test fails with `compile-error`, the compiler itself
+A report that is all red. When every test fails with `compile-error`, the compiler itself
 is broken, not the programs. Run it by hand on one file, which shows the compiler's own message
 instead of the summary:
 
@@ -357,7 +360,7 @@ cc: && is not implemented yet
 
 That is the stub's message, and the summary line alone would not have told you.
 
-**Trusting a test that passes for the wrong reason.** A test that returns the right number by
+Trusting a test that passes for the wrong reason. A test that returns the right number by
 accident proves nothing: a loop sum that is right modulo 256, or an exit status that happens to
 match garbage. When you add a test, make it fail on the compiler without the feature, and check the
 expectation with gcc as above, before relying on it.
