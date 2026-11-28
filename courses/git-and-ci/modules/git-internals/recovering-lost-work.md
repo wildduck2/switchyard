@@ -247,7 +247,7 @@ $ git fsck --unreachable --no-reflogs | wc -l
 
 `git fsck --lost-found` does the same search and writes what it finds into `.git/lost-found`: one file per dangling commit, named after the commit, which gives you something to `git show` your way through at leisure.
 
-Two words that are easy to confuse: **unreachable** means nothing reaches it; **dangling** means nothing reaches it *and* no other unreachable object reaches it either, a root of the lost part of the graph. The popped stash is dangling again, because popping dropped the entry; its index commit is merely unreachable, since the stash commit is its parent. Four unreachable objects, one dangling commit.
+Two words that are easy to confuse: **unreachable** means nothing reaches it; **dangling** means nothing reaches it *and* no other unreachable object reaches it either, a root of the lost part of the graph. The popped stash is dangling again, because popping dropped the entry; its index commit is merely unreachable, since it is the stash commit's parent. Four unreachable objects, one dangling commit.
 
 None of this lasts forever. These objects are kept because they are young and because reflog entries name some of them; a `git gc --prune=now` after `git reflog expire --expire-unreachable=now --all` would end the story, which is why those two commands belong on a schedule you chose rather than in a panic.
 
