@@ -98,7 +98,7 @@ The same test as the commit-graph deserves: with the index switched off, every a
 
 ## A bitmap that spans packs
 
-The last lesson's `git repack -b` has a hard requirement: a pack bitmap describes objects by their position in *one* pack, so writing one means putting every object in that pack. On a large repository that is the expensive thing you were trying to avoid.
+The `git repack -b` from earlier in this module has a hard requirement: a pack bitmap describes objects by their position in *one* pack, so writing one means putting every object in that pack. On a large repository that is the expensive thing you were trying to avoid.
 
 A multi-pack index gives every object a position in a single global ordering, and a bitmap can be written against that instead.
 

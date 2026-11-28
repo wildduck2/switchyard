@@ -99,7 +99,7 @@ chain length = 1: 10 objects
 
 `git verify-pack` takes the `.idx` file, not the pack, and `-v` makes it print one line per object. The columns are the object name, its type, its size, its size in the packfile, its offset in the packfile, and then, only for a delta, the depth of its delta chain and the name of the object it is a delta against.
 
-The commits are all stored in full, two hundred and nineteen bytes each, compressed to about a hundred and fifty. The blobs are where the interesting thing happens. One blob is stored in full at six hundred and fifty-nine bytes, compressed to a hundred and seventeen; eleven more carry a depth of 1 and a base, and all eleven name that same blob as their base; and one small blob is stored in full.
+The commits are all stored in full, two hundred and nineteen bytes each, compressed to about a hundred and fifty. The blobs are where the interesting thing happens. One blob is stored in full at six hundred and fifty-nine bytes, compressed to a hundred and seventeen; ten more carry a depth of 1 and a base, and all ten name that same blob as their base; and two small blobs are stored in full.
 
 Now the field that catches everybody. The third column for those delta blobs reads 7, 6 and 5, not the size of the file. For a delta object, that column is the size of the delta data, the instructions, not the size of the object they reconstruct. The next column is that same delta data compressed in the pack: eighteen bytes. An object whose content is six hundred bytes is occupying eighteen bytes of pack. To get the object's own size, ask `git cat-file -s`, which is what the next section does.
 
