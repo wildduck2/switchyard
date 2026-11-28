@@ -279,7 +279,7 @@ true
 The build printed a warning first, and then the program ran. Line by line:
 
 - `0.1 + 0.2` is `0.30000000000000004` in `f64`: neither 0.1 nor 0.2 has an exact binary form, and the sum shows the error. In `f32`, `0.3`: the result rounds to the `f32` nearest 0.3, which prints as `0.3`.
-- `{:.20}` prints 20 decimal places, and shows what `0.1` really holds.
+- `{:.20}` prints 20 decimal places, and shows what `0.1` holds.
 - `16_777_217.0_f32` prints `16777216`. An `f32` has 24 bits of precision, and 16 777 217 is 2<sup>24</sup> + 1, the first whole number it cannot hold. `f32::DIGITS` and `f64::DIGITS`, on the last line, are the decimal digits each type always keeps: 6 and 15.
 - Dividing by zero is not an error for floats: it gives `inf`, `-inf`, or `NaN`, "not a number", for `0.0 / 0.0`.
 - `NaN` is not equal to anything, itself included, so `f64::NAN == f64::NAN` is `false`. That comparison is always false, so rustc warns about it, from the `invalid_nan_comparisons` lint, and its help shows the method to use instead: `is_nan()`.
