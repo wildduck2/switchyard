@@ -24,7 +24,7 @@ resources:
 
 ## Init services
 
-The [[compose]] module ordered startup with `service_healthy`: wait until a long-running dependency is ready. The third condition waits for a dependency to **finish**:
+[[compose]] ordered startup with `service_healthy`: wait until a long-running dependency is ready. The third condition waits for a dependency to **finish**:
 
 ```yaml
 services:

@@ -34,7 +34,7 @@ resources:
 
 ## Four merge rules
 
-The [[compose]] module stacked files with `-f` and used `!override` and `!reset`. What Compose does with each attribute follows from its type, and there are only four cases:
+[[compose]] stacked files with `-f` and used `!override` and `!reset`. What Compose does with each attribute follows from its type, and there are only four cases:
 
 ```figure compose-merge-rules
 Each attribute merges according to its kind; `docker compose config` shows the result.
@@ -152,7 +152,7 @@ $ docker compose -f x1.yaml -f x2.yaml config --format json | jq -c '.services.w
 
 Two secrets written, one survives: both wanted `/run/secrets/token`, so the later source replaced the earlier. The two configs went to different paths and both stayed. Worth knowing before wondering which secret a container is actually holding.
 
-When a rule gives the wrong answer, the tags from the [[compose]] module change it: `!override` replaces the whole attribute, `!reset` removes it.
+When a rule gives the wrong answer, the tags from [[compose]] change it: `!override` replaces the whole attribute, `!reset` removes it.
 
 ```console runnable
 $ docker compose -f a.yaml -f o2.yaml config --format json | jq -c '.services.web | {ports: [.ports[].published], environment, dns}'

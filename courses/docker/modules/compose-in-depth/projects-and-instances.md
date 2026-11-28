@@ -369,7 +369,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' localhost:8172
 
 Two containers, two volumes, two networks, two ports, one file. Nothing is shared and nothing had to be renamed.
 
-For instances you keep, write each one's values to its own file and pass it with `--env-file`, as the [[compose]] module showed, instead of typing them each time.
+For instances you keep, write each one's values to its own file and pass it with `--env-file`, as [[compose]] showed, instead of typing them each time.
 
 ### The three collisions, each one measured
 

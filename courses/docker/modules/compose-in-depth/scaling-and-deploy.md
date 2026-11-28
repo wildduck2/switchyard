@@ -28,7 +28,7 @@ resources:
 
 ## Replicas
 
-`deploy.replicas` sets how many containers a service runs, and unlike `--scale` from the [[compose]] module it is part of the file, so every `up` keeps it:
+`deploy.replicas` sets how many containers a service runs, and unlike `--scale` from [[compose]] it is part of the file, so every `up` keeps it:
 
 ```yaml
 services:
@@ -60,7 +60,7 @@ Each replica takes a free port from the published range, and the service name re
 Three things follow from it:
 
 - **Ports come from the range in no set order.** Each replica takes a free port from `8100-8102` - above, `api-2` got 8102 and `api-3` got 8101.
-- **The service name resolves to every replica.** Clients inside the project connect to `api` and DNS spreads them, as round-robin aliases did in the [[advanced-networking]] module.
+- **The service name resolves to every replica.** Clients inside the project connect to `api` and DNS spreads them, as round-robin aliases did in [[advanced-networking]].
 - **`container_name` and replicas exclude each other.** Container names must be unique, so Compose refuses the combination.
 
 A fourth replica has no port left, and the whole message is worth seeing, because the part that
@@ -165,7 +165,7 @@ options:
     why: "Scaling down removes from the top: `api-3` went first."
   - text: "Compose refuses the plain up, since it conflicts with the earlier --scale"
     why: "There is no stored conflict to detect; the file is simply authoritative again."
-explain: "That is the difference from `--scale` as the [[compose]] module used it: `deploy.replicas` is part of the file, so every `up` restores it. One thing `replicas` cannot be combined with is `container_name` - names have to be unique - and that is refused before anything runs, by a message reported against `services.deploy.replicas`."
+explain: "That is the difference from `--scale` as [[compose]] used it: `deploy.replicas` is part of the file, so every `up` restores it. One thing `replicas` cannot be combined with is `container_name` - names have to be unique - and that is refused before anything runs, by a message reported against `services.deploy.replicas`."
 ```
 
 ## Resources
@@ -192,7 +192,7 @@ $ docker inspect t5-api-1 -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{
 500000000 134217728 67108864 100 on-failure:3
 ```
 
-These are the same settings as `docker run --cpus 0.5 --memory 128m --memory-reservation 64m --pids-limit 100 --restart on-failure:3`, whose effect the [[configuring-containers]] module showed.
+These are the same settings as `docker run --cpus 0.5 --memory 128m --memory-reservation 64m --pids-limit 100 --restart on-failure:3`, whose effect [[configuring-containers]] showed.
 
 The older service-level keys `cpus`, `mem_limit`, `pids_limit` and `restart` set the same things. Use one style per service: once a service has `deploy.resources.limits`, a service-level limit beside it is an error unless `limits` sets the same value, even when `limits` does not mention that resource at all:
 
