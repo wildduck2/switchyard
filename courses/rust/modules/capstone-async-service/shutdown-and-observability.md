@@ -801,7 +801,7 @@ test server::tests::two_clients_share_one_store ... ok
 test server::tests::a_connection_that_says_nothing_is_let_go ... ok
 ```
 
-- 41 unit tests and the doc test: ten of them are the server's, and three of those three are new. The suite still takes a quarter of a second, still binds port 0, and still has no process in it: the binary's own behaviour, signals included, is what the next lesson's integration tests are for.
+- 41 unit tests and the doc test: ten of them are the server's, and three of those are new. The suite still takes a quarter of a second, still binds port 0, and still has no process in it: the binary's own behaviour, signals included, is what the next lesson's integration tests are for.
 - The ten server tests run in one process with a subscriber that was never installed, which is exactly what `tracing` does when nothing is listening: the macros expand to a level check against a global that says nothing is interested, and the events go nowhere. A library that logs does not need the tests to care.
 
 ## Clean
