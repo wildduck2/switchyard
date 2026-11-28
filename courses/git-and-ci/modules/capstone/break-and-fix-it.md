@@ -635,7 +635,7 @@ hints:
   - 'The run needs an event first. `tools/event.sh`, then act with `-W .github/workflows/ci.yml`.'
   - 'A job is selected with `-j <name>`, and `--verbose` is act''s debug logging. Redirect both streams into the file.'
   - '`git bisect start <bad> <good>` takes the bad commit first. `main` is bad and the commit `v0.1.0` names is good.'
-  - 'The command bisect runs has to be evaluated at each commit, so keep the substitutions inside single quotes: `git bisect run sh -c ''sh tools/test.sh $(cat VERSION) $(git rev-parse --short=12 HEAD)'''
+  - 'The command bisect runs has to be evaluated at each commit, so keep the substitutions inside single quotes: `git bisect run sh -c ''sh tools/test.sh $(cat VERSION) $(git rev-parse --short=12 HEAD)''`'
   - '`git bisect reset` puts you back on the branch you started from.'
 checks:
   - name: The pipeline ran on the tip of main and recorded a failing test

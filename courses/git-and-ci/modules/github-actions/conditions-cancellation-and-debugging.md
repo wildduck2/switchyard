@@ -485,10 +485,10 @@ goal: |
   - `first.txt`: the condition the verbose run quotes for the step named `the flag is on`, exactly as it appears between the quotation marks at the end of that line;
   - `flag.txt`: the value the workflow sets for the environment variable that condition reads.
 hints:
-  - 'Step output lines all carry the same prefix, which is what distinguishes them from the runner`s own lines.'
+  - 'Step output lines all carry the same prefix, which is what distinguishes them from the runner''s own lines.'
   - 'Each skipped step gets one line, naming the step and then the condition after the words due to.'
   - 'The condition is the text between the last pair of quotation marks on that line, and it contains quotation marks of its own.'
-  - 'The value is in the workflow`s own env block, which yq will read without running anything.'
+  - 'The value is in the workflow''s own env block, which yq will read without running anything.'
 checks:
   - name: Two of the four steps printed anything
     run: 'cd /home/learner/lab/github-actions/tracing && cat quiet.txt'
