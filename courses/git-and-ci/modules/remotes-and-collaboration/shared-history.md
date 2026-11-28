@@ -142,7 +142,7 @@ $ git log --oneline -1 origin/specials
 
 `--force-with-lease` is the forced push with a condition. The lease is `origin/specials`: Git sends the update only if the server's branch is still at the commit your remote-tracking ref says it is. If somebody pushed in between, the server is not where you last saw it, and the push is refused.
 
-The output marks it: `+ 84e44c4...6f8a73a specials -> specials (forced update)`. The `+` and the three dots are how a forced update is reported, as opposed to the two dots of a fast-forward.
+The output marks it: `+ 84e44c4...63451c2 specials -> specials (forced update)`. The `+` and the three dots are how a forced update is reported, as opposed to the two dots of a fast-forward.
 
 Plain `--force` has no condition. It overwrites whatever is there, including a colleague's commit pushed two minutes ago, which is then only recoverable from their clone or from the server's reflog, if it has one. Use `--force-with-lease`, and configure your shell alias to use it too.
 
@@ -226,7 +226,7 @@ $ git log --oneline origin/specials..specials
 f7d741c Start the specials board
 ```
 
-Their first `git status -sb` says nothing is wrong, because they have not fetched. The fetch reports `+ 84e44c4...6f8a73a specials -> origin/specials (forced update)`: the plus sign again, this time on a remote-tracking ref, which is the sign that the upstream was rewritten.
+Their first `git status -sb` says nothing is wrong, because they have not fetched. The fetch reports `+ 84e44c4...63451c2 specials -> origin/specials (forced update)`: the plus sign again, this time on a remote-tracking ref, which is the sign that the upstream was rewritten.
 
 Then `git status -sb` says `[ahead 3, behind 2]`, which reads alarmingly and is not: the three commits it thinks they are ahead by are the old versions of the same work.
 
