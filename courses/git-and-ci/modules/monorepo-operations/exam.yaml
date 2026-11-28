@@ -301,7 +301,7 @@ questions:
     explain: "The fixture's remotes are local paths, so object transfer happens between directories on disk."
 
   - id: e-many-merge-base-diff
-    question: "Why does the lesson use `git diff --name-only --merge-base main...rota` to find changed paths?"
+    question: "Why does the lesson use `git diff --name-only --merge-base main` to find changed paths?"
     options:
       - text: "It compares the branch with its merge base, avoiding unrelated changes made later on `main`"
         correct: true
