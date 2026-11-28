@@ -362,7 +362,7 @@ That is the dividing line. A ref lives under `refs/`, is enumerated by the ref s
 - `git update-ref` will write one, as the fourth command shows, because it recognises the capitalised names, but it is not creating a ref, it is writing a file;
 - asking for one that does not exist fails as an unresolvable revision, `fatal: Needed a single revision`, status 128, rather than as a missing ref.
 
-`HEAD` is the exception that earns its own treatment: it is a pseudoref by location, but it is symbolic, every worktree has one, and reachability very much does count it. Everything else in `$GIT_DIR` with a capitalised name is scaffolding for an operation that has not finished. The storage that *does* enumerate (loose files, `packed-refs`, reftable) is the next two lessons, and recovering from the moves recorded here is [[undo-and-recovery]].
+`HEAD` is the exception that earns its own treatment: it is a pseudoref by location, but it is symbolic, every worktree has one, and reachability very much does count it. Everything else in `$GIT_DIR` with a capitalised name is scaffolding for an operation that has not finished. The storage that *does* enumerate (loose files, `packed-refs`, reftable) is covered later in this module, and recovering from the moves recorded here is [[undo-and-recovery]].
 
 ## Practice
 
