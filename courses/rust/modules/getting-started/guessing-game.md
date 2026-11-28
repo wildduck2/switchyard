@@ -113,7 +113,7 @@ The `6` is what was typed: the terminal shows it as you type. After `You guessed
 
 ### Leaving out expect
 
-A `Result` that nothing looks at is a warning. Here is the same program with `io::stdin().read_line(&mut guess);` and no `expect`:
+A `Result` that nothing looks at is a warning. The same program, with `io::stdin().read_line(&mut guess);` and no `expect`:
 
 ```console runnable
 $ cargo build

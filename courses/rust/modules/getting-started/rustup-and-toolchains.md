@@ -565,7 +565,7 @@ options:
   - text: "`1.99.0` names one exact release, which never changes, while `nightly` names a channel that moves, so only the second can have something newer"
     correct: true
   - text: "Because `check` only looks at the active toolchain"
-    why: "It asks about the installed ones; the stable release simply has no update to report under that name."
+    why: "It asks about the installed ones; the stable release has no update to report under that name."
   - text: "Because a version-named toolchain has to be updated with `rustup update` instead"
     why: "There is nothing to update: the release it names is fixed."
   - text: "Because the nightly was installed more recently"
