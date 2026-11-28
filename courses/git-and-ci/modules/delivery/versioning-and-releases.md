@@ -483,7 +483,7 @@ notes 2a15fd5037d1249b
 signer day@yard.example
 ```
 
-`git rev-parse v1.1.0` prints `f2e78835cf12…` and `git cat-file -t` says that object is a `tag`, while `git rev-parse v1.1.0^{commit}` prints `bcaf329ccfc1…`. Two different ids for the same release: the annotated tag object, and the commit it points at. Lesson [[ci-fundamentals]] met this already on the CI side: a tag push carries the **tag object's** id, so `github.sha` in a tag run is not a commit, and anything that wants the commit has to ask with `^{commit}`.
+`git rev-parse v1.1.0` prints `f2e78835cf12…` and `git cat-file -t` says that object is a `tag`, while `git rev-parse v1.1.0^{commit}` prints `bcaf329ccfc1…`. Two different ids for the same release: the annotated tag object, and the commit it points at. [[ci-fundamentals]] met this already on the CI side: a tag push carries the **tag object's** id, so `github.sha` in a tag run is not a commit, and anything that wants the commit has to ask with `^{commit}`.
 
 `meta.sh` writes both, plus the tree, plus `git describe --tags --long v1.1.0` (`v1.1.0-0-gbcaf329`: zero commits past the tag, by construction), plus a short hash of the notes so that an altered changelog is visible as a changed number, plus the signer. It refuses twice before writing anything: no such tag, or a signature that does not verify.
 

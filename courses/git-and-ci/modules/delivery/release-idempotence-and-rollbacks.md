@@ -206,7 +206,7 @@ Stage  Job ID   Job name  Workflow name  Workflow file  Events
 0      publish  publish   publish        publish.yml    push  
 ```
 
-An event file is the JSON GitHub would have posted to the runner, and `[[ci-fundamentals]]` has the full mechanism; what matters here are the fields this job reads. `ref` is `refs/tags/v1.1.0`, which becomes `GITHUB_REF`, and the last path component becomes `GITHUB_REF_NAME` (`v1.1.0`). `ref_type` becomes `GITHUB_REF_TYPE` (`tag`). `head_commit.id` is there because a real tag push event carries it, and because a job that wants to know what it is publishing should be able to read it from the event rather than from whatever the working tree is on.
+An event file is the JSON GitHub would have posted to the runner, and [[ci-fundamentals]] has the full mechanism; what matters here are the fields this job reads. `ref` is `refs/tags/v1.1.0`, which becomes `GITHUB_REF`, and the last path component becomes `GITHUB_REF_NAME` (`v1.1.0`). `ref_type` becomes `GITHUB_REF_TYPE` (`tag`). `head_commit.id` is there because a real tag push event carries it, and because a job that wants to know what it is publishing should be able to read it from the event rather than from whatever the working tree is on.
 
 The workflow turns that into a version with one substitution: `${GITHUB_REF_NAME#v}` strips a leading `v`, so `v1.1.0` becomes `1.1.0`. No argument, no input, no guess. The version is a property of the event.
 

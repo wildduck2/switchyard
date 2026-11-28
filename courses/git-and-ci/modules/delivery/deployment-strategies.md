@@ -446,7 +446,7 @@ blue 1.2.0 sha256:998fd336ad37f167ab378caa73e60f14d636ac408ed1e3fd4eff63f4661e95
 
 The ledger's last two lines are the current release and the one before it, so a rollback is: take the previous line, start that digest on the idle slot, and point the router at it. `rollback to 1.2.0 sha256:998fd336ad37…`, the slot answers `app v1.2.0 bd2984c8b07d`, the router switches, and the probe is `6 app v1.2.0`.
 
-Nothing was rebuilt. There was no `git checkout`, no revert, no guessing which commit was the good one: the digest was written down when it was deployed, and `crane digest` shows the registry still serves the same bytes under `1.2.0`. Rolling back to a *version* means hoping the tag still means what it meant; rolling back to a *digest* means the bytes that were running are the bytes that will be running. Lesson [[signing-and-releases]] is what makes the record worth trusting; the record is what makes this one command.
+Nothing was rebuilt. There was no `git checkout`, no revert, no guessing which commit was the good one: the digest was written down when it was deployed, and `crane digest` shows the registry still serves the same bytes under `1.2.0`. Rolling back to a *version* means hoping the tag still means what it meant; rolling back to a *digest* means the bytes that were running are the bytes that will be running. [[signing-and-releases]] is what makes the record worth trusting; the record is what makes this one command.
 
 Also notice what the rollback did **not** do: slot-green is still running 1.3.0. It is simply getting no traffic. The bad version is still there to be looked at, with its logs intact, which is the difference between a rollback and a panic.
 
