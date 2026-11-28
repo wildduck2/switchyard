@@ -446,7 +446,7 @@ test ring::tests::the_elements_go_round_the_slots ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.26s
 ```
 
-- `cargo +nightly miri test` builds the test binary for Miri's interpreter and runs it. It needs nightly because Miri ships with the nightly toolchain, and the sandbox already has one with the component installed. The module [[unsafe-rust]] used it to look at aliasing.
+- `cargo +nightly miri test` builds the test binary for Miri's interpreter and runs it. It needs nightly because Miri ships with the nightly toolchain, and the sandbox already has one with the component installed. [[unsafe-rust]] used it to look at aliasing.
 - What it checks is the part the compiler cannot: out-of-bounds pointer arithmetic, reads of uninitialised memory, misaligned accesses, double frees, use after free, data races, and leaks. Each of those is a thing this lesson's code could have got wrong and the tests could have missed.
 - Two tests, a quarter of a second. That is not a suite you run once before release; it is a suite you run every time you touch the unsafe code. Lesson 5 runs all fourteen under both of Miri's aliasing models and adds the tests that only exist for unsafe code.
 

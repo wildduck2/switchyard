@@ -34,7 +34,7 @@ resources:
 
 ## One file for the language
 
-The service can list events and read one by id. What it cannot do is answer a question, and the question people actually have (every error from the api service over five hundred bytes) is the one the [[parsing]] module built a language for.
+The service can list events and read one by id. What it cannot do is answer a question, and the question people actually have (every error from the api service over five hundred bytes) is the one [[parsing]] built a language for.
 
 That language arrives here as one file. The lexer and the parser are the ones that module ended with: tokens carrying spans, one function per precedence level, brackets handled by recursion with a depth limit. What is new is the last third of the file, where a tree becomes SQL, and the rule that holds the whole design together: a value never becomes text in a statement.
 
