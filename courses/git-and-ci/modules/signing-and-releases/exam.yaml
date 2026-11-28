@@ -155,12 +155,12 @@ questions:
   - id: e-ssh-signature-header
     question: "What header marks an SSH signature inside a commit object?"
     options:
-      - text: "`gpgsig-sha256`"
+      - text: "`gpgsig`"
         correct: true
       - "`ssh-signature`"
       - "`allowedSignersFile`"
       - "`gpg.format`"
-    explain: "SSH commit signatures are stored in the commit as `gpgsig-sha256`, so they travel with the object just like other commit signatures."
+    explain: "SSH commit signatures are stored in the same `gpgsig` header that GPG signatures use, so they travel with the object and are covered by the commit's own hash. Git did not invent a new header for the SSH format."
 
   - id: e-ssh-file-namespace
     question: 'An allowed signer entry restricts a key to `namespaces="file"`. What happens when that key signed a Git commit?'
