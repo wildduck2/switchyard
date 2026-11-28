@@ -126,7 +126,7 @@ $ git log --oneline -1
 3606a7a deps: move yardlib to the side gate
 ```
 
-Committing in the superproject is what turns a moved checkout into a pin. Now the superproject says `3e7d060` and the dependency's server has never heard of it.
+Committing in the superproject is what turns a moved checkout into a pin. Now the superproject says `3606a7a` and the dependency's server has never heard of it.
 
 ## The check
 
