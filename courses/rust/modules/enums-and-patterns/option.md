@@ -694,7 +694,7 @@ options:
   - text: "Only when `opt` is `None`"
     why: "That is `unwrap_or_else(load_default)`, which takes the function and calls it only for a `None`."
   - text: "Never; `unwrap_or` only takes plain values"
-    why: "It takes any value of type `T`, including one returned by a call. The call simply happens first."
+    why: "It takes any value of type `T`, including one returned by a call. The call happens first."
 explain: "Arguments are evaluated before the call. Pass a function or closure to `unwrap_or_else` to put the work off."
 ```
 

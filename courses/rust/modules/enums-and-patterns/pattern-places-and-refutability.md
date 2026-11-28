@@ -479,7 +479,7 @@ options:
     correct: false
   - text: "Nothing at all: an irrefutable pattern is always welcome"
     correct: false
-explain: "The same lint reports an `else` that can never run. Both are warnings rather than errors, because the code does what it says: there is simply a shorter and clearer way to say it."
+explain: "The same lint reports an `else` that can never run. Both are warnings rather than errors, because the code does what it says: there is a shorter and clearer way to say it."
 ```
 
 ```command
