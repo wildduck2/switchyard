@@ -83,7 +83,7 @@ Nothing in this lab is a service. `origin.git` is a bare repository (no working 
 
 `work/.env` is how the jobs find the lab. act reads a `.env` beside the workflow by default and passes what it finds to every step, so `$LAB` inside the workflow is this directory. The file is in `.gitignore`: it is local configuration, not part of the project.
 
-The workflow has three jobs (`check`, `release` and `deploy`) and the two `if:` lines and the two `needs:` lines are the entire policy. Those twelve numbered lines are the lesson: everything below is what they do when a ref moves.
+The workflow has three jobs (`check`, `release` and `deploy`) and the two `if:` lines and the two `needs:` lines are the entire policy. Those sixteen numbered lines are the lesson: everything below is what they do when a ref moves.
 
 ## The push is the trigger
 
