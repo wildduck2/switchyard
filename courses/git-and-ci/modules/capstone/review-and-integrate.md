@@ -711,7 +711,7 @@ Removing note for object HEAD~1
 
 Copying a note from one commit onto another is caught, and by the cheapest possible test: the field
 inside the note that says what it is about. The note is attached to the first commit of the project
-now, and it still says it is about `59d41f56cb79`, so `evidence.sh` says so and refuses. That is the
+now, and it still says it is about `4c3a1a759169`, so `evidence.sh` says so and refuses. That is the
 same redundancy the status files carried in the previous lesson, for the same reason: a reader that
 trusted the attachment alone would believe whatever it was handed.
 
