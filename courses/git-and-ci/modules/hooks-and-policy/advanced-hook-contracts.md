@@ -170,7 +170,7 @@ To ../server.git
 
 The opening line now reads `version=1 push-options`. In the packet itself those two are separated by a zero byte, not a space; the hook turns it into a space so it can be printed.
 
-The push report has changed shape too. The first push said `[new reference]`; this one says `551d442..a9ef682`, because the hook looked up what `refs/changes/main/stalls` held before and reported that as `option old-oid`. The pushing side only knows what the hook tells it.
+The push report has changed shape too. The first push said `[new reference]`; this one says `60de12b..ec38c11`, because the hook looked up what `refs/changes/main/stalls` held before and reported that as `option old-oid`. The pushing side only knows what the hook tells it.
 
 ## Refusing from inside the conversation
 
