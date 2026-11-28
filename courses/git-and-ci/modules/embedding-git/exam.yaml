@@ -255,12 +255,12 @@ questions:
   - id: e-library-hooks
     question: "The `hooks` fixture has `core.hooksPath` set to `policy`. What happens when Git and the library porcelain try to commit with the refusing pre-commit hook?"
     options:
-      - text: "Git refuses, and the Dulwich porcelain commit also refuses by raising a hook error"
+      - text: "Git refuses, but the Dulwich porcelain commit succeeds, because it does not honour `core.hooksPath` and the standard `.git/hooks` is empty"
         correct: true
       - "Git refuses, but the library always bypasses hooks"
       - "Git commits, but the library refuses because it cannot read hook paths"
       - "Both commit because only server-side hooks can refuse a commit"
-    explain: "The lesson runs the actual fixture: Git exits 1, and Dulwich raises `CommitError` naming the hook and non-zero status. Hook behaviour must be probed for the library version in use."
+    explain: "The lesson runs the actual fixture: Git exits 1 on the policy hook, but Dulwich does not honour `core.hooksPath`; it looks in the standard `.git/hooks`, finds nothing, and commits. Dulwich does run a hook that lives in `.git/hooks`, so hook behaviour must be probed for the library version in use."
 
   - id: e-library-eol
     question: "A library adds CRLF bytes to a repository with `* text=auto`. What difference does the lesson show?"
@@ -275,12 +275,12 @@ questions:
   - id: e-library-clean-filter
     question: "In the filter fixture, a file named `shouted.txt` has a configured clean filter. What does the library example show?"
     options:
-      - text: "The library does not run that clean filter, so its blob can differ from Git's cleaned blob"
+      - "The library does not run that clean filter, so its blob can differ from Git's cleaned blob"
+      - text: "The library runs the configured clean filter when it stages the file, so its blob matches Git's cleaned blob"
         correct: true
-      - "The library invokes the configured filter process as part of every add"
       - "Git ignores clean filters for files added by a library"
       - "The filter changes only the displayed `git status` text"
-    explain: "The lesson contrasts Git's `filter.upper.clean` result with the bytes added directly by the library. Do not assume a library runs Git filters."
+    explain: "The lesson's filter fixture shows Dulwich reading the attributes, finding `filter=upper`, and running `filter.upper.clean`, so its blob is cleaned exactly as Git's is. The same library skips `text=auto` normalisation, so test each rule against the version you have."
 
   - id: e-library-ignore
     question: "`git add local.env` refuses because the path is ignored. What does the library add example teach?"
