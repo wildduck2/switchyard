@@ -1,7 +1,7 @@
 id: databases-and-tablespaces-exam
 title: "[[databases-and-tablespaces]] exam: laying out a cluster"
 intro: |
-  Eighty questions on the layout of a cluster above the level of a table - the databases a server holds and the templates they are copied from, the schemas inside one database and the path that resolves an unqualified name, the directories on disk a relation can be put in, the four columns every row carries without being asked, the hierarchy one table can form with another, and the parameters that can be attached to a database or a role instead of a file. Fifteen drawn per attempt.
+  Eighty questions on the layout of a cluster above the level of a table - the databases a server holds and the templates they are copied from, the schemas inside one database and the path that resolves an unqualified name, the directories on disk a relation can be put in, the six columns every row carries without being asked, the hierarchy one table can form with another, and the parameters that can be attached to a database or a role instead of a file. Fifteen drawn per attempt.
 
   The practical part asks you to create a database from the bare template and read what it inherited and what it refused, to put the same table name in two schemas and make the path decide which one answers, to create a tablespace and move a table in and out of it while a setting on the database decides where unqualified creates land, and to build a hierarchy and tell its rows apart with nothing but the columns you did not declare.
 passPercent: 80
