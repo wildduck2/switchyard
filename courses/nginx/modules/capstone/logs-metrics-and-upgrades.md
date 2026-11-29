@@ -128,7 +128,7 @@ $ jq -r '.status' /var/log/nginx/front.log | sort | uniq -c
       1 404
 
 $ jq -r 'select(.upstream_addr != "") | .upstream_addr' /var/log/nginx/front.log | sort | uniq -c
-      2 127.0.0.1:8081
+      1 127.0.0.1:8081
       1 127.0.0.1:8082
       1 unix:/run/php/php-fpm.sock
 
