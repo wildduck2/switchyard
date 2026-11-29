@@ -184,7 +184,7 @@ gRPC metadata is HTTP/2 headers, lowercase, so the client's `x-pool: canary` is 
 
 ## The source address and the socket
 
-The rest of the connection's settings are the `proxy_` ones under another name, with the same syntax, defaults and contexts; module [[buffering-timeouts-and-errors]] has the full table of twins, and [[reverse-proxy-basics]] showed `proxy_bind`.
+The rest of the connection's settings are the `proxy_` ones under another name, with the same syntax, defaults and contexts; [[buffering-timeouts-and-errors]] has the full table of twins, and [[reverse-proxy-basics]] showed `proxy_bind`.
 
 - **[`grpc_bind`](https://nginx.org/en/docs/http/ngx_http_grpc_module.html#grpc_bind)** `address [transparent] | off;` "Makes outgoing connections to a gRPC server originate from the specified local IP address with an optional port." It takes variables; `off` cancels an inherited one; `transparent` connects from an address that is not the machine's, "for example, from a real IP address of a client" (`grpc_bind $remote_addr transparent;`), which needs the kernel's routing to bring the answers back through nginx.
 - **[`grpc_socket_keepalive`](https://nginx.org/en/docs/http/ngx_http_grpc_module.html#grpc_socket_keepalive)** `on | off;` (1.15.6), off by default: "the SO_KEEPALIVE socket option is turned on for the socket". gRPC streams can sit idle for minutes, and a firewall or NAT between nginx and the back end may forget a quiet connection; TCP keepalive probes keep it known, with the kernel's timings.
