@@ -227,7 +227,7 @@ $ cd /home/learner/lab/ce && printf 'ok,1\n\351lan,2\n' > words.csv && od -c wor
 $ cd /home/learner/lab/ce && file words.csv
 words.csv: ISO-8859 text
 ```
-The file is fourteen bytes: `o k , 1 \n` then `351 l a n , 2 \n`. And `file` has a guess about it: `ISO-8859 text`. That guess is only a guess - it is pattern matching on byte ranges, there is no encoding declaration in a text file to read, and `file` will tell you a UTF-8 file with no accented characters in it is `ASCII text`. Treat it as a hint, never as an answer.
+The file is twelve bytes: `o k , 1 \n` then `351 l a n , 2 \n`. And `file` has a guess about it: `ISO-8859 text`. That guess is only a guess - it is pattern matching on byte ranges, there is no encoding declaration in a text file to read, and `file` will tell you a UTF-8 file with no accented characters in it is `ASCII text`. Treat it as a hint, never as an answer.
 
 Load it into a table with the client-side copy command, saying nothing about the encoding.
 ```console runnable
