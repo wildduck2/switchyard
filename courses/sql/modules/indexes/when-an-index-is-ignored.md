@@ -33,7 +33,7 @@ sandbox:
 
 The most common question about indexes is why the one you created is not being used. The answer is almost never that the server is broken, and it is often that the server is right.
 
-This lesson reproduces the reasons on purpose. Three of them are the planner correctly deciding that reading the table is cheaper, three are the condition not being about the indexed value at all, and two are the planner working from information that is wrong.
+This lesson reproduces the reasons on purpose. Three of them are the planner correctly deciding that reading the table is cheaper, one is the condition not being about the indexed value at all, and three are the planner working from information that is wrong.
 
 ```console runnable
 $ psql -q -c "drop table if exists wi_t" -c "create table wi_t (id bigserial primary key, cat int not null, cat_name text not null, status text not null, big_id bigint not null, scatter int not null, flag boolean not null, note text) with (parallel_workers = 0)" -c "insert into wi_t (cat, cat_name, status, big_id, scatter, flag, note) select (g % 100) + 1, 'cat' || ((g % 100) + 1), case when g % 100 = 0 then 'pending' else 'done' end, g, ((g::bigint * 7919) % 500000)::int, g > 499900, 'n' || g from generate_series(1, 500000) g" -c "create index wi_cat on wi_t (cat)" -c "create index wi_status on wi_t (status)" -c "create index wi_big on wi_t (big_id)" -c "create index wi_sc on wi_t (scatter)" -c "analyze wi_t" && psql -tA -F'|' -c "select count(*), count(*) filter (where status = 'pending'), count(*) filter (where flag), count(distinct scatter) from wi_t" && psql -tA -F'|' -c "select pg_size_pretty(pg_relation_size('wi_t')), pg_size_pretty(pg_indexes_size('wi_t'))"

@@ -220,7 +220,7 @@ ui_plain|1440 kB|f|0
 16 MB|34 MB
 ```
 
-Six indexes, and the column on the right is the one to read: it counts the constraints that point at each index. The email index is required by two of them, the unique constraint and the foreign key from the other table. Two of the six are required by nothing and can be dropped by anybody.
+Six indexes, and the column on the right is the one to read: it counts the constraints that point at each index. The email index is required by two of them, the unique constraint and the foreign key from the other table. Three of the six are required by nothing and can be dropped by anybody.
 
 ## MySQL
 
