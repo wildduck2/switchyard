@@ -377,7 +377,7 @@ questions:
       - "An error saying the version has no timestamp"
     explain: "The same function returns a real timestamp for a version 7 value, and the version function returns null for the nil uuid, which has no version field either."
   - id: e-bytea-formats
-    question: "The same five bytes print as `\x48656c6c6f` in one session and as `Hello` in another. What differs?"
+    question: "The same five bytes print as `\\x48656c6c6f` in one session and as `Hello` in another. What differs?"
     options:
       - text: "The bytea_output setting, which is hex by default and can be set to the older escape format"
         correct: true
@@ -395,7 +395,7 @@ questions:
       - "Because the string is too short and was padded with zeroes"
     explain: "The same text is valid hex and valid base64 and means different things in each. A column holding encoded bytes has to record its encoding elsewhere or hold only one."
   - id: e-getbit
-    question: "`get_bit` on a byte of `\x80` returns 0 for bit 0 and 1 for bit 7. How are the bits numbered?"
+    question: "`get_bit` on a byte of `\\x80` returns 0 for bit 0 and 1 for bit 7. How are the bits numbered?"
     options:
       - text: "From the least significant end within each byte, while the bytes are numbered from the left"
         correct: true
