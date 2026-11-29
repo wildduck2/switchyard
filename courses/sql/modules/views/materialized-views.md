@@ -78,7 +78,7 @@ $ echo "the live query took ${A}ms"
 the live query took 34ms
 ```
 
-Five rows out of two hundred thousand, in seventy-two milliseconds. Some of that is psql starting up
+Five rows out of two hundred thousand, in thirty-four milliseconds. Some of that is psql starting up
 and connecting; the rest is the sequential scan and the hash aggregate. Run it a thousand times an
 hour from a dashboard and you have bought yourself a permanent sequential scan of the whole table.
 
@@ -95,8 +95,8 @@ the create took 38ms
 ```
 
 Look at the command tag. A CREATE VIEW reports `CREATE VIEW`; this reports `SELECT 5`, the tag of
-the query that ran inside it, with the number of rows it stored. Sixty-six milliseconds, which is
-the seventy-two from before plus the writing. Creating a materialized view costs one run of the
+the query that ran inside it, with the number of rows it stored. Thirty-eight milliseconds, which is
+the thirty-four from before plus the writing. Creating a materialized view costs one run of the
 query, and on a big one that is a maintenance window, not a statement you fire during the day.
 
 Now read the stored result.
@@ -113,10 +113,10 @@ $ echo "reading the matview took ${C}ms"
 reading the matview took 16ms
 ```
 
-The same five rows in thirty-two milliseconds. Do not read too much into the ratio: most of those
-thirty-two milliseconds are psql connecting, and the part that is actually the query has gone from a
+The same five rows in sixteen milliseconds. Do not read too much into the ratio: most of those
+sixteen milliseconds are psql connecting, and the part that is actually the query has gone from a
 scan of two hundred thousand rows to a scan of one page. The saving in the server is far larger than
-the saving on the clock, and it grows with the table while the thirty-two does not.
+the saving on the clock, and it grows with the table while the sixteen does not.
 
 ## It is a table that remembers a query
 
