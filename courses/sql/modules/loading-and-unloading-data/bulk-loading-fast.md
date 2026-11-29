@@ -614,8 +614,8 @@ $ psql -tA -c "select count(*) from pg_class where relnamespace = 'public'::regn
 10
 ```
 
-Ten objects in the public schema with names starting bl - the tables, their indexes and the
-function. Take them all away, and the directory with them.
+Ten objects in the public schema with names starting bl - the tables and their indexes. Take
+them all away, the function with them, and the directory too.
 ```console runnable
 $ psql -q -c "DROP TABLE bl_t, bl_ins, bl_src, bl_marks, bl_c, bl_p, bl_tf" -c "DROP FUNCTION bl_wal(text, text)"
 $ sudo rm -rf /var/lib/postgresql/xbulk
