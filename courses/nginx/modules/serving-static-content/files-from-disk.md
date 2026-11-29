@@ -210,7 +210,7 @@ $ i=0; until [ "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' http://static.ex
 /photos/cat.txt  404
 /thumbs/cat.txt  200
 open() "/home/learner/lab/site/images/images/cat.txt"
-open() "/home/learner/lab/site/images/imagescat.txt"
+open() "/home/learner/lab/site/imagescat.txt"
 ```
 <!-- capture: the four codes, and the two paths of the failures in this order -->
 
