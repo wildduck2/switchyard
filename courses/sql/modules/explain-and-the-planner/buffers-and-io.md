@@ -45,7 +45,7 @@ $ psql -tAq -c "show shared_buffers" -c "select buffers_evicted || ' evicted, ' 
 838 evicted, 838 flushed, 0 skipped
 ```
 
-That cache holds sixteen thousand three hundred and eighty-four buffers of eight kilobytes each, so this table fits in it five times over. How large it should be is a server setting and belongs to the [[configuration]] module; what matters here is that it is a cache and that a plan tells you whether it was any use. The second command is from the `pg_buffercache` extension and it is what makes the rest of this lesson reproducible: it throws every page of one table out of the cache. Eight hundred and thirty-eight is four more pages than the table has, because a table has two small companion files, the free space map and the visibility map, and their pages live in the same cache.
+That cache holds sixteen thousand three hundred and eighty-four buffers of eight kilobytes each, so this table fits in it nearly twenty times over. How large it should be is a server setting and belongs to the [[configuration]] module; what matters here is that it is a cache and that a plan tells you whether it was any use. The second command is from the `pg_buffercache` extension and it is what makes the rest of this lesson reproducible: it throws every page of one table out of the cache. Eight hundred and thirty-eight is four more pages than the table has, because a table has two small companion files, the free space map and the visibility map, and their pages live in the same cache.
 
 Evicting pages by hand is a measurement tool, not something you do to a running system.
 
