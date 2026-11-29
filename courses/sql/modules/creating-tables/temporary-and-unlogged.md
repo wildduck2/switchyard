@@ -522,7 +522,7 @@ $ psql -h ~/lab/crash -p 5433 -d postgres -tA -F '|' -c "select nextval('us'), n
 
 They moved in opposite directions. The logged sequence jumped forward to thirty-three, because
 every time the server touches a logged sequence it writes a record claiming the next thirty-two
-values, and recovery believes the claim: the next value is thirty-four, and three to thirty-three
+values, and recovery believes the claim: the next value is thirty-four, and four to thirty-three
 are burnt. Values lost that way are an accounting detail, and nothing in the database is wrong
 afterwards.
 
