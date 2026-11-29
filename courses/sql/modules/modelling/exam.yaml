@@ -1,7 +1,7 @@
 id: modelling-exam
 title: "[[modelling]] exam: the shapes a schema can take and what each one costs"
 intro: |
-  Seventy questions on the five dependencies a wide table hides and the query that finds each one, the key made of data against the number the table generates and the values a sequence loses, the side of a relationship that can hold a column and the five actions a delete can take, the table in the middle and the questions only it can answer, the kind and the number that no foreign key can police and the four designs that can, the past kept in a second table and in the row and in a column that marks it, and the copy stored on purpose with the trigger and the audit query that are the only things keeping it true, fifteen drawn per attempt.
+  Eighty-six questions on the five dependencies a wide table hides and the query that finds each one, the key made of data against the number the table generates and the values a sequence loses, the side of a relationship that can hold a column and the five actions a delete can take, the table in the middle and the questions only it can answer, the kind and the number that no foreign key can police and the four designs that can, the past kept in a second table and in the row and in a column that marks it, and the copy stored on purpose with the trigger and the audit query that are the only things keeping it true, fifteen drawn per attempt.
 
   The practical part asks you to normalise a wide table into four and prove the split lossless, to break a generated key and repair its sequence, to build the three kinds of link and collect the refusals each one earns, and to keep the past three ways and measure what the copies cost.
 passPercent: 80
@@ -649,7 +649,7 @@ questions:
       - A partition detached from the table, which buys speed
     explain: "The two statements in one keep the row from being in both tables or neither. The real delete also has to answer for the row's children, which the soft delete silently skipped."
   - id: e-hs-partial-index-size
-    question: "Four rows in five are soft deleted, and a partial index on the live rows is a fifth the size of the primary key. Why?"
+    question: "Four rows in five are soft deleted, and a partial index on the live rows is a tenth the size of the primary key. Why?"
     options:
       - text: It holds an entry only for the rows that satisfy its WHERE clause
         correct: true
