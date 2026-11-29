@@ -311,7 +311,7 @@ $ psql -c "EXPLAIN (COSTS OFF) SELECT id FROM books WHERE NOT price < 13 AND yea
 (2 rows)
 ```
 
-The planner went one step further and turned `NOT price < 13` into `price >= 13`, which is the same thing for a column with no nulls in it. Two books cost 13 or more and none of them is newer than 1969, so the answer is empty:
+The planner went one step further and turned `NOT price < 13` into `price >= 13`, which is the same thing for a column with no nulls in it. One book costs 13 or more and it is not newer than 1969, so the answer is empty:
 
 ```console runnable
 $ psql -c "SELECT id FROM books WHERE NOT price < 13 AND year > 1969 ORDER BY id"
