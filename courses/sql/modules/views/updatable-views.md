@@ -256,7 +256,7 @@ uv_w|NO|NO
 uv_win|NO|NO
 ```
 
-Two YES and eight NO, and no statement had to be attempted to find that out. This query is worth
+Three YES and seven NO, and no statement had to be attempted to find that out. This query is worth
 remembering: it answers the question the application is really asking, which is whether a write
 through this view will work, for every view in the schema at once.
 
