@@ -353,8 +353,8 @@ $ psql -tA -c "select count(*) from wr_cte"
 5
 ```
 
-The delete removed a row and the count in the same statement says the row is still there. Five rows
-before, five rows counted, four rows afterwards. Every part of one statement sees the same snapshot,
+The delete removed a row and the count in the same statement says the row is still there. Six rows
+before, six rows counted, five rows afterwards. Every part of one statement sees the same snapshot,
 taken before the statement ran, so the outer query is reading the table as it was and the delete is
 not in it. The only part of the statement that can see what the delete did is the delete's own
 RETURNING rows.
