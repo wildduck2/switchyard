@@ -789,7 +789,7 @@ $ psql -w -X -d learner -tAc "select count(*) from pg_depend d join pg_proc p on
 4
 ```
 
-The dependency is written when the aggregate is created and it runs one way: the transition function cannot be dropped while any aggregate names it, and the listing is every aggregate that does. Four normal dependencies for one aggregate, which are the schema, the argument type, the transition function and the final function.
+The dependency is written when the aggregate is created and it runs one way: the transition function cannot be dropped while any aggregate names it, and the listing is every aggregate that does. Four normal dependencies for one aggregate, which are the schema, the argument type, the transition function and the inverse function.
 
 ```console runnable
 $ psql -w -X -q -d learner -c "drop aggregate ag_cnt(ag_v)" -c "drop aggregate ag_cnt_m(ag_v)" -c "drop aggregate ag_t10(ag_v)" -c "drop aggregate ag_t10w(ag_v)"
