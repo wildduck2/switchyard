@@ -221,7 +221,7 @@ ssl                99 files
 subscription       40 files
 ```
 
-Seventeen entries under `src/test`, and the regression suite is one of them. The file
+Eighteen entries under `src/test`, and the regression suite is one of them. The file
 counts are the map.
 
 `modules` is the biggest at five hundred and thirteen files, and it is not a suite but a
