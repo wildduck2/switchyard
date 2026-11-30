@@ -564,7 +564,7 @@ $ psql -w -c "select name, setting, context from pg_settings where name in ('fsy
 (4 rows)
 ```
 
-`fsync` is the one that decides whether the log is forced to disk at all, and turning it off is the only setting in Postgres that can lose a committed transaction on a power failure. `full_page_writes` is the subject of this section. `wal_log_hints` forces an image for a hint bit change even without checksums. `wal_compression` is the next section. Note the contexts, because two of the four cannot be changed without a restart.
+`fsync` is the one that decides whether the log is forced to disk at all, and turning it off is the only setting in Postgres that can lose a committed transaction on a power failure. `full_page_writes` is the subject of this section. `wal_log_hints` forces an image for a hint bit change even without checksums. `wal_compression` is the next section. Note the contexts, because one of the four cannot be changed without a restart.
 
 A full page write is the log carrying a copy of a whole eight kilobyte page rather than a description of the change to it. The server writes one the first time a page is modified after a checkpoint, and the reason is torn pages: if the machine dies while the operating system is halfway through writing an eight kilobyte page, the page on disk is part old and part new, and no description of a change can be applied to a page in that state. A whole copy can simply replace it.
 
@@ -827,7 +827,7 @@ $ sudo ls /var/lib/mysql/'#innodb_redo' | grep -c '_tmp$'
 30
 ```
 
-Thirty two files of which thirty one are spares, named with a suffix saying so. InnoDB keeps the spare files so that growing the active set never means creating a file.
+Thirty two files of which thirty are spares, named with a suffix saying so. InnoDB keeps the spare files so that growing the active set never means creating a file.
 
 The log's own positions are in the engine status, under a section of its own. The numbers vary by the microsecond so they are masked here, but the labels are the interesting part.
 

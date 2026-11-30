@@ -41,7 +41,7 @@ $ psql -w -c "select name, setting, context, vartype from pg_settings where name
 
 Thirteen settings, and the shape of the group is the first thing to read.
 
-Nine of them begin with `recovery_target` and are `postmaster` context, which from the module on [[configuration]] means they are read once when the server starts and cannot be changed afterwards. That is not an oversight. A recovery target is a decision about which history the cluster is going to have, and a cluster cannot be asked to change its mind halfway through replaying one.
+Eight of them begin with `recovery_target` and are `postmaster` context, which from the module on [[configuration]] means they are read once when the server starts and cannot be changed afterwards. That is not an oversight. A recovery target is a decision about which history the cluster is going to have, and a cluster cannot be asked to change its mind halfway through replaying one.
 
 `restore_command` and `recovery_end_command` are `sighup`, so they can be fixed by a reload while recovery is running, which matters because a wrong `restore_command` is the most common reason a restore stalls.
 
@@ -1136,7 +1136,7 @@ A point-in-time restore is a copy of the data directory, the WAL since it, and a
 
 An empty file called `recovery.signal` in the data directory is what turns a start into a restore. Without it, every recovery setting is read and ignored, and the cluster comes up writable at the moment the backup ended with nothing in the log to say so.
 
-The nine target settings are `postmaster` context, so a target is chosen before the server starts and cannot be changed while it recovers. `restore_command` and `recovery_end_command` are `sighup` and can be fixed mid-flight.
+The eight target settings are `postmaster` context, so a target is chosen before the server starts and cannot be changed while it recovers. `restore_command` and `recovery_end_command` are `sighup` and can be fixed mid-flight.
 
 An archive command must never lie about success. A restore command must be honest about failure, because a nonzero exit status for a missing file is how recovery finds the end of the archive.
 

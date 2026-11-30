@@ -181,7 +181,7 @@ questions:
       - The amount of WAL kept for a replica
     explain: "WAL cannot be thrown away while it is still needed for recovery or for a replica, so the only thing that happens when the cluster passes it is the checkpointer trying harder."
   - id: e-dr-mysql-redo-names
-    question: "InnoDB's redo log directory holds thirty-two files, thirty-one of them with a suffix saying they are spares. Why keep spares?"
+    question: "InnoDB's redo log directory holds thirty-two files, thirty of them with a suffix saying they are spares. Why keep spares?"
     options:
       - text: So that growing the active set never means creating a file
         correct: true
@@ -683,7 +683,7 @@ questions:
       - One page per period, since only the used part is copied
       - Nothing, since the segment would have been archived anyway
       - One flush per period and no extra storage
-    explain: "That is a hundred and ninety gigabytes a day at five seconds, which makes the setting a direct trade between how much work can be lost and how much is spent storing nearly empty segments."
+    explain: "That is two hundred and seventy gigabytes a day at five seconds, which makes the setting a direct trade between how much work can be lost and how much is spent storing nearly empty segments."
   - id: e-dr-aw-timeout-idle
     question: "archive_timeout is set and nothing is written for twelve seconds. How many segments are archived?"
     options:
@@ -737,7 +737,7 @@ questions:
       - A dump, the log since it, and a target
       - A copy of the data directory and a timeline
       - A base backup and nothing else
-    explain: "Three things and nothing else, and the fourteenth thing is an empty file whose presence is the difference between a start and a restore."
+    explain: "Three things and nothing else, and the fourth thing is an empty file whose presence is the difference between a start and a restore."
   - id: e-dr-pr-signal-file
     question: "Every recovery setting is in place and the signal file is left out. What happens?"
     options:
@@ -748,7 +748,7 @@ questions:
       - The server restores to the target and promotes itself
     explain: "The missing log lines are the point. No line about point-in-time recovery, none about a restored log file, and no mention of the target."
   - id: e-dr-pr-target-contexts
-    question: "The nine settings naming a recovery target are postmaster context. What does that mean in practice?"
+    question: "The eight settings naming a recovery target are postmaster context. What does that mean in practice?"
     options:
       - text: A target is chosen before the server starts and cannot be changed while it recovers
         correct: true

@@ -785,7 +785,7 @@ $ stat -c '%s' arch/* | sort -u
 16777216
 ```
 
-Every file in the archive is the same size, and it is the full size of a segment. That is the cost in one number. A cluster with any write activity at all and a five second timeout archives sixteen megabytes every five seconds, which is a hundred and ninety gigabytes a day, for however many rows happened to be written in each period.
+Every file in the archive is the same size, and it is the full size of a segment. That is the cost in one number. A cluster with any write activity at all and a five second timeout archives sixteen megabytes every five seconds, which is two hundred and seventy gigabytes a day, for however many rows happened to be written in each period.
 
 So the setting is a direct trade between how much work can be lost and how much is spent storing it. A minute is a common choice. Five seconds is a choice somebody makes without doing this arithmetic.
 
