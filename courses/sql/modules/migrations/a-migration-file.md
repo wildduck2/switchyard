@@ -126,7 +126,7 @@ after an edit to an already-applied file, the checksum no longer matches:
   001_create_authors.sql recorded da033e71aeb68a22e23b9202c79eebd8 now 931e9acc11fa5ac4b268925448405dce
 ```
 
-When `001` was applied, the runner recorded the checksum of its bytes. After someone edits that already-applied file, its checksum no longer matches the recorded one, and the runner can refuse to continue instead of silently ignoring a change that will never be applied. This matters because an edited migration has already run on some databases and not others: changing it means two databases that both report `001` as applied actually have different schemas. The checksum turns a silent divergence into a loud error. The forward-only rule and this check are the same idea from two sides, and the next lesson, on [[changing-a-live-schema]], depends on it: once a migration is out, the only way to change its effect is a new migration, never an edit.
+When `001` was applied, the runner recorded the checksum of its bytes. After someone edits that already-applied file, its checksum no longer matches the recorded one, and the runner can refuse to continue instead of silently ignoring a change that will never be applied. This matters because an edited migration has already run on some databases and not others: changing it means two databases that both report `001` as applied actually have different schemas. The checksum turns a silent divergence into a loud error. The forward-only rule and this check are the same idea from two sides, and the next lesson, on forward-only migrations, depends on it: once a migration is out, the only way to change its effect is a new migration, never an edit.
 
 ## What cannot run in a transaction
 
