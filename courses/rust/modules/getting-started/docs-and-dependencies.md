@@ -199,7 +199,7 @@ $ cargo add serde --features derive
              - unstable
 ```
 
-`+ derive` is on now, and so is `+ serde_derive`: the `derive` feature switches on serde's optional dependency `serde_derive`, the crate that has the macros. There is no `Locking` line, because `Cargo.lock` had `serde_derive` and the four crates it uses from the start. Here is the lock right after `cargo add serde serde_json`, 12 packages, `crates_tour` and the 11 that `Locking` counted:
+`+ derive` is on now, and so is `+ serde_derive`: the `derive` feature switches on serde's optional dependency `serde_derive`, the crate that has the macros. There is no `Locking` line, because `Cargo.lock` had `serde_derive` and the four crates it uses from the start. The lock right after `cargo add serde serde_json` has 12 packages, `crates_tour` and the 11 that `Locking` counted:
 
 ```console runnable
 $ grep '^name = ' Cargo.lock

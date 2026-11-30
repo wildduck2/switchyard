@@ -265,7 +265,7 @@ libstd-d76bf28282d3b4a7.rmeta
 libstd-d76bf28282d3b4a7.so
 ```
 
-Here is the standard library, compiled ahead of time:
+The standard library, compiled ahead of time:
 
 - **`.rlib`** is a Rust library in compiled form; rustc copies what a program uses out of it into the program.
 - **`.rmeta`** holds just the library's metadata: its types and function signatures, which the compiler reads to check your code against it.

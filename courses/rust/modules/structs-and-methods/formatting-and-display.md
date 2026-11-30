@@ -741,7 +741,7 @@ solution: |
 id: pad-the-tag
 title: Pad the tag
 goal: |
-  `~/lab/records/tag` prints a `Tag` right-aligned, left-aligned and centerd in 8 columns, but its `Display` ignores the width, and all three lines print `[#rust]`. Change only the `fmt` method so that the three lines print `#rust` padded to 8: three spaces before it, then three after it, then one before and two after.
+  `~/lab/records/tag` prints a `Tag` right-aligned, left-aligned and centered in 8 columns, but its `Display` ignores the width, and all three lines print `[#rust]`. Change only the `fmt` method so that the three lines print `#rust` padded to 8: three spaces before it, then three after it, then one before and two after.
 hints:
   - "`write!` sends the text straight to the `Formatter`, and nothing applies the width."
   - "Build the text with `format!`, then end `fmt` with `f.pad(&text)`: `pad` applies width, fill and alignment."

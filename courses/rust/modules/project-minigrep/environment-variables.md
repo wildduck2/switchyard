@@ -159,7 +159,7 @@ running 0 tests
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ```
 
-- `let query = query.to_lowercase();` shadows the parameter. The new `query` is a `String`: "calling to_lowercase creates new data rather than referencing existing data." `rUsT` has no lowercase `u` or `t` for a slice to point to, so `rust` is in a new `String`."
+- `let query = query.to_lowercase();` shadows the parameter. The new `query` is a `String`: "calling to_lowercase creates new data rather than referencing existing data." `rUsT` has no lowercase `u` or `t` for a slice to point to, so `rust` is in a new `String`.
 - `line.to_lowercase().contains(&query)`: a lowercased copy of the line, which lives only for the test. The `&` gives `contains` a `&String`, which it takes as a string slice.
 - `results.push(line)` pushes the line itself, a slice of `contents`, so the function keeps `search`'s signature and returns the lines as they are.
 - `2 passed` in the library's tests. The binary's unit tests and the doc tests run none, as before.

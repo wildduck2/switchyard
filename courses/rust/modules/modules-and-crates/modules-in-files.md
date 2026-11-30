@@ -342,7 +342,7 @@ options:
   - text: "It compiles it as a module named `helpers` of the library"
     why: "The compiler starts from the crate root and loads a file only when a declaration asks for it."
   - text: "It fails with an error about an unused file"
-    why: "There is no such error; the file is simply not read."
+    why: "There is no such error; the file is not read."
 explain: "Files join a crate through `mod` declarations; even a file with syntax errors is ignored until it is declared."
 ```
 

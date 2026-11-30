@@ -45,7 +45,7 @@ The reason the first lesson is safe code is not gentleness. It is that an unsafe
 
 - The structure is deliberately small. Everything interesting in this capstone is in how the insides are built and proved, not in how clever the data structure is, and a ring buffer is the smallest structure that needs real pointer work: an allocation, an index that wraps, elements that are live in some slots and absent in others.
 - It is also a structure the standard library has, in [`VecDeque`](https://doc.rust-lang.org/std/collections/struct.VecDeque.html), a growable ring. Ours does not grow, which is the point: a fixed capacity is what makes the allocation a single `alloc` call in lesson 2 and what makes a ring useful in the places rings are used, like the last N log lines or a bounded channel.
-- The module [[unsafe-rust]] already wrote a small `Vec` to learn `alloc`, `ptr::read` and `ptr::write`. That was an exercise with a known answer. This is the same machinery aimed at a structure nobody handed you the code for.
+- [[unsafe-rust]] already wrote a small `Vec` to learn `alloc`, `ptr::read` and `ptr::write`. That was an exercise with a known answer. This is the same machinery aimed at a structure nobody handed you the code for.
 
 ## The spec, in words
 
@@ -495,7 +495,7 @@ mod tests {
 
 Eleven tests, and the point of every one of them is that lesson 2 will not be allowed to change them.
 
-- `Noisy` is a value that counts its own drop, through a shared `Arc<AtomicUsize>`. There is no other way to test that a structure drops what it holds: dropping is something that happens *to* a value, so the value has to be the witness. `Ordering::Relaxed` is enough because the test reads the counter after the drops have happened, on the same thread, with no other synchronisation in question. The module [[concurrency]] is where the stronger orderings earn their keep.
+- `Noisy` is a value that counts its own drop, through a shared `Arc<AtomicUsize>`. There is no other way to test that a structure drops what it holds: dropping is something that happens *to* a value, so the value has to be the witness. `Ordering::Relaxed` is enough because the test reads the counter after the drops have happened, on the same thread, with no other synchronisation in question. [[concurrency]] is where the stronger orderings earn their keep.
 - `a_new_ring_is_empty_and_knows_its_room` pins the constructor's four answers. It also fixes the type with a turbofish-free annotation, `let ring: Ring<i32>`, because nothing in the test gives the compiler a `T` to infer.
 - `what_goes_in_comes_out_in_the_order_it_went` is the FIFO promise, and `the_elements_go_round_the_slots` is the wrap: fill a ring of three, pop one, push a fourth into the slot that just emptied, and insist the order is still 2, 3, 4. That one test is the reason `slot` exists.
 - `a_full_ring_gives_the_element_back` checks the refusal, and that the ring is unchanged after it, and that the refused element can be pushed once there is room.

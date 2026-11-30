@@ -471,7 +471,7 @@ options:
     why: "The lock is rewritten, not numbered by generation."
   - text: "Cargo's own version"
     why: "Cargo prints that with `cargo --version`; the format number changes far more rarely."
-explain: "The other thing worth knowing about this file: commit it with a program, so every build of that commit uses the same versions."
+explain: "Commit it with a program, so every build of that commit uses the same versions."
 ```
 
 ```quiz

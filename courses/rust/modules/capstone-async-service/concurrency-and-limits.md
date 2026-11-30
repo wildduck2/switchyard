@@ -362,7 +362,7 @@ mod tests {
 }
 ```
 
-- `Limits` is the whole configuration of the server in one `Copy` struct: a count and a `Duration`. It is `Copy` because the accept loop needs it in every iteration (a type that moved would be gone after the first connection), and copying sixteen bytes per accept is not a cost worth thinking about.
+- `Limits` is the whole configuration of the server in one `Copy` struct: a count and a `Duration`. It is `Copy` because the accept loop needs it in every iteration (a type that moved would be gone after the first connection), and copying twenty-four bytes per accept is not a cost worth thinking about.
 - `Default` is written out rather than derived, because the defaults are 128 and 300 seconds and a derived default is zero of everything: no connections served and no patience at all. Writing it by hand also puts the spec's two numbers in one place a reader can find.
 - `serve` takes the limits by value and makes one `Semaphore` with `limits.connections` permits. A semaphore is a counter with a queue: permits go out, permits come back, and a task that asks when there are none either waits or is told there are none. This one is wrapped in an `Arc` because every connection task needs to hold one of its permits, and tokio's owned permits are the shape that allows it.
 - `Arc::clone(&connections).try_acquire_owned()` is the whole cap. `try_acquire_owned` takes `self: Arc<Self>`, which is why the clone is on the calling side rather than inside: the permit it gives back owns a share of the semaphore, so the semaphore cannot be dropped while a permit is out, and the permit can be moved into a task that outlives this iteration of the loop.

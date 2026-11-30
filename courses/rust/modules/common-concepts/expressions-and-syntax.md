@@ -203,7 +203,7 @@ $ rustc --edition 2024 crlf.rs && ./crlf
 [97, 10, 98]
 ```
 
-`cat -A` ends each line with a `$` and writes a carriage return as `^M`, so the file really does have a CRLF inside the raw string, and the program still prints 97, 10, 98: an `a`, one line feed, a `b`. The replacement is made once over the file, not repeatedly, and a carriage return that is not part of a pair is left alone: "Other occurrences of the character U+000D (CR) are left in place (they are treated as whitespace)."
+`cat -A` ends each line with a `$` and writes a carriage return as `^M`, so the file does have a CRLF inside the raw string, and the program still prints 97, 10, 98: an `a`, one line feed, a `b`. The replacement is made once over the file, not repeatedly, and a carriage return that is not part of a pair is left alone: "Other occurrences of the character U+000D (CR) are left in place (they are treated as whitespace)."
 
 ### The same three, inside include!
 

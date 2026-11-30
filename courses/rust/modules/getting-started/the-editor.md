@@ -499,7 +499,7 @@ options:
   - text: "Renames it in the open file only, which is why the other file still says `calc`"
     why: "Rename follows the item across the project; a search is what is limited to where you point it."
   - text: "Renames the item and leaves the uses for the compiler to flag"
-    why: "The uses are changed too, which is the whole point of asking the language server rather than the text."
+    why: "The uses are changed too, which is why you ask the language server rather than a text search."
   - text: "The same thing, with a preview step"
     why: "A preview is available with `Ctrl+Enter`, but the difference is what gets changed, not whether you see it first."
 explain: "Because the files are saved, a check in the terminal sees the rename at once, no `Ctrl+S` round trip before building."
@@ -517,7 +517,7 @@ options:
     why: "Rename works in the browser."
   - text: "`Ctrl+.`, which the browser uses to zoom"
     why: "Quick fixes work; zoom is on `Ctrl+-` and `Ctrl++`."
-explain: "`Ctrl+N` and, in one browser, `Ctrl+Shift+P` go the same way. `F1` opens the Command Palette in every browser, which is why it is the one worth remembering."
+explain: "`Ctrl+N` and, in one browser, `Ctrl+Shift+P` go the same way. `F1` opens the Command Palette in every browser, which is why it is the one to remember."
 ```
 
 ## Run and debug
