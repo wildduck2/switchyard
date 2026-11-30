@@ -746,7 +746,7 @@ $ MYSQL_PWD=labpass mysql -h 127.0.0.1 -u tls --ssl-mode=VERIFY_IDENTITY --ssl-c
 ERROR 2026 (HY000): SSL connection error: error:0A000086:SSL routines::certificate verify failed
 ```
 
-Four refusals, and each one is the counterpart of something in the Postgres half of this lesson. A protocol version outside the server's list is refused by the client library before a connection is made. Asking to verify the authority without naming one is refused as incomplete rather than silently downgraded. Naming the generated authority makes verification succeed, which proves the file that was copied out is the one in use. And verifying the identity fails, because the generated certificate is issued to a name that is not any host name, which is the same name mismatch as earlier in this lesson arriving in a different sentence.
+Four commands, and each one is the counterpart of something in the Postgres half of this lesson. A protocol version outside the server's list is refused by the client library before a connection is made. Asking to verify the authority without naming one is refused as incomplete rather than silently downgraded. Naming the generated authority makes verification succeed, which proves the file that was copied out is the one in use. And verifying the identity fails, because the generated certificate is issued to a name that is not any host name, which is the same name mismatch as earlier in this lesson arriving in a different sentence.
 
 There is one more setting on the server side, and it is the counterpart of `hostssl`.
 

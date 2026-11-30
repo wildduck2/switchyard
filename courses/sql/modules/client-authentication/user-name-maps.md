@@ -255,7 +255,7 @@ $ psql -w -U lear -tAq -c "select 1" 2>&1 | grep -o 'FATAL.*'
 FATAL:  Peer authentication failed for user "lear"
 ```
 
-The view prints the same four characters either way, with no quotes and no error, so the difference between a map that permits every role and a map that permits nothing at all is invisible in the view and visible only in whether connections work.
+The view prints the same three characters either way, with no quotes and no error, so the difference between a map that permits every role and a map that permits nothing at all is invisible in the view and visible only in whether connections work.
 
 The keyword belongs to the third field and not to the second. A bare `all` in the second field is an ordinary external name, matched as text, and nothing authenticates under that name.
 
@@ -677,7 +677,7 @@ The view that parses the file is restricted to a superuser or a role granted `pg
 
 A leading plus in the third field permits any member of that group, and the bare keyword `all` permits every role.
 
-Quoted, `all` is an ordinary role name that nothing is called, and the view prints the same four characters either way.
+Quoted, `all` is an ordinary role name that nothing is called, and the view prints the same three characters either way.
 
 The keyword belongs to the third field only. In the second field `all` is an external name matched as text, and the second field is matched exactly, case included.
 

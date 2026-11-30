@@ -226,7 +226,7 @@ $ pg_ctl -D pg reload > /dev/null; sleep 0.4; psql -c "select rule_number, datab
 (6 rows)
 ```
 
-`all` matches every database. `sameuser` matches when the database name equals the connecting role name, which is the pattern for a cluster where every tenant has a database of their own named after them. `samerole` matches when the connecting role is a member of a role whose name equals the database name. `replication` matches a physical replication connection and nothing else, which is why the default file has separate lines for it. And a name beginning with a slash is a file holding names, the same form the user field takes.
+`all` matches every database. `sameuser` matches when the database name equals the connecting role name, which is the pattern for a cluster where every tenant has a database of their own named after them. `samerole` matches when the connecting role is a member of a role whose name equals the database name. `replication` matches a physical replication connection and nothing else, which is why the default file has separate lines for it. And a name beginning with an at sign is a file holding names, the same form the user field takes.
 
 `sameuser` is worth proving because it is the one keyword whose match depends on two halves of the request at once.
 
@@ -277,7 +277,7 @@ $ pg_ctl -D pg reload > /dev/null; sleep 0.4; psql -w "replication=true" -tAq -c
 
 ## The user field
 
-The third field names the roles. It takes a role name, a comma separated list, `all`, a group with a plus in front of it, or a file of names with a slash in front of it.
+The third field names the roles. It takes a role name, a comma separated list, `all`, a group with a plus in front of it, or a file of names with an at sign in front of it.
 
 The plus form is the one to know, because it is the only place in this file where something is looked up in the database rather than matched as text. A record whose user field is `+team` matches any role that is a member of `team`, directly or through another group, which means adding a role to a group changes who may connect without the file changing at all.
 
