@@ -106,7 +106,7 @@ tcp        0      0 :::80                   :::*                    LISTEN      
 
 `-l` lists listening sockets only, `-t` TCP only, `-n` prints numbers instead of names, and `-p` adds the process, here PID 1, the nginx master process (the column is cut at 20 characters). `0.0.0.0:80` is port 80 on every IPv4 address of the container, `:::80` port 80 on every IPv6 address. The `Foreign Address` of a listening socket is always a wildcard: it waits for anyone.
 
-From the node, without touching the container, `nsenter` runs the node's own `ss` inside the container's network namespace, with `sudo` because entering it is root's (the [[under-the-hood]] module covers namespaces):
+From the node, without touching the container, `nsenter` runs the node's own `ss` inside the container's network namespace, with `sudo` because entering it is root's ([[under-the-hood]] covers namespaces):
 
 ```console runnable
 $ pid=$(docker inspect -f '{{.State.Pid}}' web); echo $pid; sudo nsenter -t $pid -n ss -ltnp

@@ -290,7 +290,7 @@ On Linux, the CLI follows the context, but SDKs and tools that connect directly 
 $ export DOCKER_HOST=$(docker context inspect desktop-linux --format '{{ .Endpoints.docker.Host }}')
 ```
 
-The [[contexts-api-and-plugins]] module covers contexts and the API in depth.
+[[contexts-api-and-plugins]] covers contexts and the API in depth.
 
 ```quiz
 id: two-clis

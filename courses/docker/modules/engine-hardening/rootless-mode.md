@@ -993,7 +993,7 @@ $ nsenter -U --preserve-credentials -n -t $(cat $XDG_RUNTIME_DIR/dockerd-rootles
 -A DOCKER -d 127.0.0.1/32 ! -i docker0 -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.17.0.2:80
 ```
 
-- **`-A DOCKER -d 127.0.0.1/32 ! -i docker0 -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.17.0.2:80`**: the rule the [[networking]] module showed on a rootful host, with the child address where the host address would be.
+- **`-A DOCKER -d 127.0.0.1/32 ! -i docker0 -p tcp -m tcp --dport 8081 -j DNAT --to-destination 172.17.0.2:80`**: the rule [[networking]] showed on a rootful host, with the child address where the host address would be.
 
 ### The client's address
 
