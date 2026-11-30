@@ -501,7 +501,7 @@ $ timeout 30 sh -c 'until pgrep -x pg_recvlogical > /dev/null; do sleep 0.2; don
 exit 0
 ```
 
-The program from the last lesson, with the streaming option turned on, writing to a file, and left running. Now a transaction that writes forty-one thousand rows, waits two seconds, and abandons them.
+The program from the last lesson, with the streaming option turned on, writing to a file, and left running. Now a transaction that writes forty thousand rows, waits two seconds, and abandons them.
 
 ```console runnable
 $ psql -w -q -p 5986 -d shop -c "begin; insert into orders select i, i from generate_series(100000, 140000) i; select pg_sleep(2); rollback;" > /dev/null
@@ -993,7 +993,7 @@ options:
 
 ```quiz
 id: st-q7
-question: A streaming consumer was running when a transaction wrote forty-one thousand rows and then rolled back. What did it receive
+question: A streaming consumer was running when a transaction wrote forty thousand rows and then rolled back. What did it receive
 options:
   - text: Blocks of changes as they happened, then one line saying the transaction was aborted, for rows that never existed
     correct: true
@@ -1177,7 +1177,7 @@ setup: |
   mkdir -p "$d"
   rm -f "$d"/*.txt
 goal: |
-  Build a cluster on port 6000 at the logical log level with a decoding memory limit of sixty-four kilobytes, a database called shop and a table orders with an int id and a numeric amount of two decimal places. Create a slot on it with test_decoding, start a streaming consumer in the background that asks for streaming and writes to a file, then write forty-one thousand rows in one transaction and roll it back. Write four files:
+  Build a cluster on port 6000 at the logical log level with a decoding memory limit of sixty-four kilobytes, a database called shop and a table orders with an int id and a numeric amount of two decimal places. Create a slot on it with test_decoding, start a streaming consumer in the background that asks for streaming and writes to a file, then write forty thousand rows in one transaction and roll it back. Write four files:
 
   1. `words.txt` -- one line, the distinct first words of the consumer's file in order, separated by single spaces
   2. `aborted.txt` -- the first line of the consumer's file that says the transaction was abandoned

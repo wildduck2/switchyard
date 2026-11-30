@@ -193,7 +193,7 @@ $ psql -w -p 5985 -d shop -c "select data from pg_logical_slot_peek_changes('s_t
 
 That is the shape this module has been reading all along. The table is named with its schema, every column carries its type in square brackets, and the delete carries the key.
 
-The option list is the plugin's own, and the only way to know what it accepts is to ask it. Seven of these are real and two are not, and the answers say which.
+The option list is the plugin's own, and the only way to know what it accepts is to ask it. Seven of these are real and one is not, and the answers say which.
 
 ```console runnable
 $ for O in include-xids include-timestamp skip-empty-xacts only-local include-rewrites force-binary stream-changes include-sequences; do printf '%s ' "$O"; psql -w -p 5985 -d shop -tAc "select count(*) from pg_logical_slot_peek_changes('s_td', null, null, '$O', 'on')" 2>&1 | head -1; done
