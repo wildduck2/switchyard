@@ -240,12 +240,12 @@ questions:
   - id: e-revision-tag-branch-name
     question: "Both a branch and a tag are named `dup`. What does an unqualified `git rev-parse dup` resolve first?"
     options:
-      - text: "The branch, because branch names precede tags in revision name resolution"
+      - text: "The tag, because `refs/tags/` is searched before `refs/heads/` in the revision name resolution order"
         correct: true
-      - "The tag, because tags are immutable"
+      - "The branch, because branch names precede tags in revision name resolution"
       - "Git rejects the name as ambiguous every time"
       - "The file named `dup`, if one exists"
-    explain: "An ambiguous short ref resolves by Git's documented precedence; spell out `refs/heads/dup` or `refs/tags/dup` when the distinction matters."
+    explain: "The lookup order puts `refs/tags/` ahead of `refs/heads/`, so an ambiguous short name resolves to the tag, with a warning; spell out `refs/heads/dup` or `refs/tags/dup` when the distinction matters."
 
   - id: e-rev-parse-verify-type
     question: "Why add `^{commit}` to `git rev-parse --verify` when an input must name a commit?"

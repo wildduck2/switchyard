@@ -145,7 +145,7 @@ Its workspace holds **0 files**. Nothing carried over; the file the first job bu
 - **`GET`** the container, asking for `itemPath=app`, which lists the items: one file, `app/app.bin`, with the URL to fetch it from.
 - **`GET`** that URL, which is the bytes. Eighteen of them, written to `app.bin` in a workspace that was empty a moment ago.
 
-`ls -A` then shows the file, and `cat` shows the line the other job built. The handover that lesson 212 said had to be deliberate is these three requests, or the action that sends them for you. Note what travelled: not a filesystem, not a path, but a name and an HTTP conversation.
+`ls -A` then shows the file, and `cat` shows the line the other job built. The handover that the last lesson said had to be deliberate is these three requests, or the action that sends them for you. Note what travelled: not a filesystem, not a path, but a name and an HTTP conversation.
 
 ## The same name, the same run
 

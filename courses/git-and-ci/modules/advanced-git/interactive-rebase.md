@@ -327,7 +327,7 @@ prices.md
 
 Both worked without a conflict, because `hours.md` is a file no other commit on this branch touches. That is the thing to check before reordering: two commits can be swapped freely when they do not touch the same lines, and swapping two that do means resolving the conflict in the middle of the rebase.
 
-Look at what the hashes did. In the reordered branch every commit changed, including `Add the loaf prices`, which is now first. Its content is the same but its parent is not, and a commit's hash covers its parent. In the dropped branch, `0ccdd95 Add the loaf prices` is the same hash as in the reordered one, for exactly the same reason: in both of them it sits directly on `6bbb1f9`.
+Look at what the hashes did. In the reordered branch every commit changed, including `Add the loaf prices`, which is now first. Its content is the same but its parent is not, and a commit's hash covers its parent. In the dropped branch, `7cc9795 Add the loaf prices` is the same hash as in the reordered one, for exactly the same reason: in both of them it sits directly on `6bbb1f9`.
 
 After the drop, `hours.md` is gone from the working tree. Nothing on the branch creates it any more, so nothing restores it. The commit itself is not destroyed: it is still in the reflog, and `messy` still points at the series that contained it, but the branch no longer has it.
 
@@ -376,7 +376,7 @@ Add the pasties and start the allergen list
 
 With `squash`, Git opens an editor holding both messages, one after the other, for you to edit into one. `GIT_EDITOR=true` is a program that exits straight away without changing the file, so the proposed message is kept exactly as offered: both subjects, with a blank line between them. That is almost never what you want to keep; the point of `squash` is that you write the combined message there.
 
-With `fixup`, there is no editor and no choice. The commit above keeps its message and the folded commit's message is thrown away. The resulting tree is identical (`8fe18f8` and `77983fd` have the same content) and only the message differs.
+With `fixup`, there is no editor and no choice. The commit above keeps its message and the folded commit's message is thrown away. The resulting tree is identical (`5eb49ce` and `99f67f1` have the same content) and only the message differs.
 
 The rule of thumb: `squash` when the second commit is real work that deserves a mention, `fixup` when it is a correction to the first.
 
@@ -429,7 +429,7 @@ Add the loaf prices
  1 file changed, 2 insertions(+)
 ```
 
-The todo list printed here is the interesting part. The lines came out of `--autosquash` already reordered: `fixup 46a5324` is under `pick aaed053`, even though the fixup commit was made last and sits at the tip. Printing it with `grep -v` instead of `cat` leaves out the help text, which is the same every time.
+The todo list printed here is the interesting part. The lines came out of `--autosquash` already reordered: `fixup a4eb937` is under `pick aaed053`, even though the fixup commit was made last and sits at the tip. Printing it with `grep -v` instead of `cat` leaves out the help text, which is the same every time.
 
 After the rebase there are four commits again, the `fixup!` commit is gone, and `Add the loaf prices` is a two-line change that has the price right the first time. Nobody reading this branch later will know the price was ever wrong.
 

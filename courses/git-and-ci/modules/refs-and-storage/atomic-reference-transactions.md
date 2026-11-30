@@ -358,7 +358,7 @@ d382c36 refs/heads/winter@{0}: winter follows the mill
 
 `-m` records a message in the reflog alongside the change. Without it the reflog entry still happens, with an empty message, which is much less useful six months later when you are trying to work out which tool moved a branch.
 
-`git reflog show` lists the entries newest first with the object name each change produced: `winter follows the mill` at `@{0}`, `winter opens` at `@{1}`. Branch reflogs are kept by default; refs outside `refs/heads` need `--create-reflog` before they get one. Recovering from a reflog is [[undo-and-recovery]]; the policy that decides how long the entries survive is two lessons further on in this module.
+`git reflog show` lists the entries newest first with the object name each change produced: `winter follows the mill` at `@{0}`, `winter opens` at `@{1}`. Branch reflogs are kept by default; refs outside `refs/heads` need `--create-reflog` before they get one. Recovering from a reflog is [[undo-and-recovery]]; the policy that decides how long the entries survive is later in this module.
 
 ## When the input is wrong
 

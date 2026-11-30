@@ -417,7 +417,7 @@ $ git notes --ref=releases show main
 }
 ```
 
-A notes ref is an ordinary branch of ordinary commits whose trees hold one file per annotated object, named after that object's full sha. That is all the identification you need. `git show --stat --format=` prints a commit's diffstat with no header, and for a notes commit the file name in that diffstat is the commit the note is *about*: both of these are notes on `f897616`, the repaired merge, one of twenty-five lines and one of eight.
+A notes ref is an ordinary branch of ordinary commits whose trees hold one file per annotated object, named after that object's full sha. That is all the identification you need. `git show --stat --format=` prints a commit's diffstat with no header, and for a notes commit the file name in that diffstat is the commit the note is *about*: both of these are notes on `f9402fd`, the repaired merge, one of twenty-five lines and one of eight.
 
 Length is a hint, not evidence. The twenty-five-line note is the pipeline evidence (four checks with their conclusions and their one-line summaries) and the eight-line note is the release record. `git update-ref` puts each one on its ref, as the tag got its ref, and then the notes are readable with the normal commands: `git notes --ref=pipeline show main` prints the evidence, where `conclusion` is what the hook's checker reads, and `git notes --ref=releases show main` prints the release note, with the tag, the version, the commit, the image name and the `digest` that is the only durable record of which image this release published.
 
@@ -452,7 +452,7 @@ To /home/learner/lab/capstone/recovering/origin.git
 error: failed to push some refs to '/home/learner/lab/capstone/recovering/origin.git'
 ```
 
-`policy: the branch merged into main was never accepted here: f2b614d8523e`. The hook looks at the merge's second parent, looks for a line in `policy.log` that says that commit was accepted as a contribution, and finds none. It is reading the file that came out of the tar, and that file is honest: this origin never saw that contribution. [[hooks-and-policy]] built this rule; here it is the thing that tells you what order to work in.
+`policy: the branch merged into main was never accepted here: 98be08ee819b`. The hook looks at the merge's second parent, looks for a line in `policy.log` that says that commit was accepted as a contribution, and finds none. It is reading the file that came out of the tar, and that file is honest: this origin never saw that contribution. [[hooks-and-policy]] built this rule; here it is the thing that tells you what order to work in.
 
 Six pushes, in the only order that works.
 
@@ -501,7 +501,7 @@ Read them one at a time.
 
 `refs/notes/reviews` comes from `../ash`, and that is not a stylistic choice. The review of the repair was written in the contributor's clone and pushed from there, and the maintainer's clone never fetched it before everything went wrong. The only surviving copy of somebody else's approval is in their own repository. `git -C ../ash push origin refs/notes/reviews` runs the push from that directory without leaving this one.
 
-`main` is now accepted, and the single line `origin: main is now f89761691714` is the post-receive hook, which only prints when the pre-receive hook has let everything through. The merge rule needed three separate things that the previous three pushes supplied: the contribution accepted in the log, the evidence in `refs/notes/pipeline`, and an approval in `refs/notes/reviews` from somebody other than the author.
+`main` is now accepted, and the single line `origin: main is now f9402fd71778` is the post-receive hook, which only prints when the pre-receive hook has let everything through. The merge rule needed three separate things that the previous three pushes supplied: the contribution accepted in the log, the evidence in `refs/notes/pipeline`, and an approval in `refs/notes/reviews` from somebody other than the author.
 
 `v0.1.1` is accepted as a release, `signed by day@yard.example`. The tag rule checks five things: the tag is annotated and signed, the signature verifies against the origin's own keyring, the fingerprint is in `authorized`, the commit is on `main` with green evidence, and the tree's `VERSION` matches the tag name. All five were restored: four of them from the clones, and the keyring and `authorized` from the tar.
 

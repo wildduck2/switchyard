@@ -147,7 +147,7 @@ $ git log --oneline --abbrev=12 -1
 b1066779316f book: the opening page
 ```
 
-An abbreviation is just a prefix: `git rev-parse --short` gives the length Git thinks is safe for this repository's size, `--short=<n>` gives exactly `<n>` characters, and any prefix long enough to be unambiguous can be typed wherever a full name can.
+An abbreviation is just a prefix: `git rev-parse --short` gives the length Git thinks is safe for this repository's size, `--short=<n>` gives at least `<n>` characters, and any prefix long enough to be unambiguous can be typed wherever a full name can.
 
 Git lengthens the default as a repository grows, because a prefix that is unique among four objects will not stay unique among four million. That is why log output in [[inspecting-history]] shows seven characters here and ten or twelve in a large project, and why a script should store full names and abbreviate only for display.
 

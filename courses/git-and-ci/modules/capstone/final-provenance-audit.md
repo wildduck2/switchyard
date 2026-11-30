@@ -232,7 +232,7 @@ $ git notes --ref=releases show main | grep digest | cut -d\" -f4
 sha256:20c2f24465e955cd8e47489b192ce96d5f3a6e8676b0ef58b39448d7d8894dac
 ```
 
-Five fields, written by the release workflow in [[github-actions]] and attached to the released commit as a note on `refs/notes/releases`. The digest matches the one the registry serves under `production`. The commit matches `main` and matches the label. The tag field matches the tag the note hangs under, which is what `released.sh` checks before it will answer at all.
+Six fields, written by the release workflow in [[github-actions]] and attached to the released commit as a note on `refs/notes/releases`. The digest matches the one the registry serves under `production`. The commit matches `main` and matches the label. The tag field matches the tag the note hangs under, which is what `released.sh` checks before it will answer at all.
 
 Notice where the note lives: on the commit, not on the tag. The tag is one object away and could be deleted and rewritten; the note travels with the commit it describes, and [[refs-and-storage]] is why that namespace is a ref like any other and can be pushed, fetched and, as the previous lesson found, pruned.
 

@@ -264,7 +264,7 @@ references.format=files
 
 `git refs optimize --all` does what `git pack-refs --all` does. The `git refs` command is the backend-neutral front end for all of this: `optimize` means "make the ref store as efficient as this backend can", which for the files backend means writing `packed-refs`, and for reftable means compacting its tables. It takes the same `--no-prune`, `--include` and `--exclude`, plus `--auto`, which optimizes only if the store looks like it needs it, which is what `git gc` and `git maintenance` call.
 
-`git refs list` is `git for-each-ref` under another name, with the same formatting and selection options. `git refs exists` is the one from two lessons ago: nothing printed and status 0 when the ref is there, `error: reference does not exist` and status 2 when it is not.
+`git refs list` is `git for-each-ref` under another name, with the same formatting and selection options. `git refs exists` is the one from the first lesson of this module: nothing printed and status 0 when the ref is there, `error: reference does not exist` and status 2 when it is not.
 
 `git repo info references.format` names the backend, `files` here. The other value is `reftable`, which is two lessons away, and the point of doing all of this through `git refs` is that the commands do not change when the answer does.
 
