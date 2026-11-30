@@ -724,7 +724,7 @@ are gone. That is not a bug in the program, it is what the program is
 for, and it is the reason the decision about which side to rewind is
 not one you make twice.
 
-The control file now shows the new timeline.
+The control file's latest checkpoint is still the one on timeline 1 that both clusters shared, even though the server now follows the new primary on timeline 2.
 
 ```console runnable
 $ pg_controldata p | grep "TimeLineID"

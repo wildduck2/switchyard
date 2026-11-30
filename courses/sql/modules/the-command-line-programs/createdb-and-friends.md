@@ -538,7 +538,7 @@ CREATE ROLE boss SUPERUSER CREATEDB CREATEROLE INHERIT LOGIN NOREPLICATION NOBYP
 exit 0
 ```
 
-Four options changed five words there: the superuser, createdb and createrole
+Five options changed five words there: the superuser, createdb and createrole
 options flipped their three, the connection limit option added a clause, and
 the valid-until option added another with its argument quoted as a literal.
 
@@ -1310,7 +1310,7 @@ solution: |
   sqlite3 s.db "create user bob" 2>&1 | head -1 >> other.txt
   pg_ctl -D p -m fast stop > /dev/null
 checks:
-  - name: "Every attribute is written out, and four options change five words"
+  - name: "Every attribute is written out, and five options change five words"
     run: cd /home/learner/lab/cf-roles && test -s attrs.txt && cat attrs.txt
     expect: |
       CREATE ROLE app1 NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT LOGIN NOREPLICATION NOBYPASSRLS;
