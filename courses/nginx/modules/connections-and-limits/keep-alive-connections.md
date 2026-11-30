@@ -151,7 +151,7 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 $ i=0; until curl -sS -m 10 http://api.example.test/ 2>/dev/null | grep -q '^conn=' || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done; curl -sS -m 10 -D - http://example.test/ | tr -d '\r' | grep -v -e '^Date:' -e '^Server:'
 HTTP/1.1 200 OK
 Content-Type: text/plain
-Content-Length: 50
+Content-Length: 33
 Connection: keep-alive
 Keep-Alive: timeout=5
 

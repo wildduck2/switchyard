@@ -78,7 +78,7 @@ Each resource belongs to one of them:
 | HTTPRoute | Application developer | HTTP routing: matches, filters, back ends | v1.0 |
 | GRPCRoute | Application developer | gRPC routing by service and method | v1.1 (2024-05-09) |
 | BackendTLSPolicy | Application developer | TLS from the gateway to a back end | v1.4 (2025-10-06) |
-| TLSRoute | Application developer | TLS routing by SNI, passed through or terminated | v1.5 (2026-02-27) |
+| TLSRoute | Application developer | TLS routing by SNI, passed through or terminated | v1.5 (2026-04-21) |
 | ListenerSet | Cluster operator or application developer | Listeners defined apart from a Gateway and merged onto it, "more than 64 listeners" on one Gateway | v1.5 |
 | ReferenceGrant | The owner of the namespace referred to | Permission for objects in another namespace to refer to this one's Services or Secrets | v1 in v1.5 |
 | TCPRoute, UDPRoute | Application developer | Layer-4 routing | v1.6 (2026-06-29) |
