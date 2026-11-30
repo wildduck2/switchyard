@@ -120,7 +120,7 @@ The include clause works, and so does a second key column, which is what the nex
 
 ## The constraint this index type exists for
 
-A unique constraint, from the [[indexes]] module, says no two rows may have the same value in this column. An exclusion constraint says no two rows may have values that stand in this relation, with the relation given by an operator. Uniqueness is the special case where the operator is equality.
+A unique constraint, from [[indexes]], says no two rows may have the same value in this column. An exclusion constraint says no two rows may have values that stand in this relation, with the relation given by an operator. Uniqueness is the special case where the operator is equality.
 
 ```console runnable
 $ psql -tAq -c "create table gi_b (id bigserial primary key, room int not null, during tstzrange not null)" -c "insert into gi_b (room, during) values (1, tstzrange('2026-03-01 09:00+00', '2026-03-01 10:00+00')), (1, tstzrange('2026-03-01 11:00+00', '2026-03-01 12:00+00')), (2, tstzrange('2026-03-01 09:00+00', '2026-03-01 10:00+00'))"; psql -c "alter table gi_b add constraint gi_b_no_overlap exclude using gist (room with =, during with &&)" 2>&1 | grep -E "^(ERROR|HINT)"; psql -q -c "create extension btree_gist" -c "alter table gi_b add constraint gi_b_no_overlap exclude using gist (room with =, during with &&)" && echo "the constraint was accepted"
@@ -280,7 +280,7 @@ NULL	ALL	NULL	NULL
 ERROR 1064 (42000) at line 1: You have an error in your SQL syntax
 ```
 
-Three things to read. The first plan considered the spatial index and did not use it, which is the shape the [[indexes]] module ended on: the index is in the considered column and nothing is in the chosen one. Forcing it gives a range scan over the index, so the index works and the optimiser priced it above a scan of fifty thousand rows.
+Three things to read. The first plan considered the spatial index and did not use it, which is the shape [[indexes]] ended on: the index is in the considered column and nothing is in the chosen one. Forcing it gives a range scan over the index, so the index works and the optimiser priced it above a scan of fifty thousand rows.
 
 The second plan is the one that matters for the comparison. Ordering by distance gets no index at all, because MySQL has no nearest-neighbour search: the function is evaluated for every row and the result is sorted, which is the plan PostgreSQL produced only when the index scan was turned off by hand.
 

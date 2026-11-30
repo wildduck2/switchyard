@@ -24,7 +24,7 @@ resources:
     url: https://www.sqlite.org/eqp.html
 ---
 
-Everything in the [[indexes]] module was read off a plan, and the plans were kept deliberately short. This module takes them apart properly, and it starts with the one command the rest of it depends on.
+Everything in [[indexes]] was read off a plan, and the plans were kept deliberately short. This module takes them apart properly, and it starts with the one command the rest of it depends on.
 
 `EXPLAIN` asks the planner for the plan it would use and prints it. It does not run the query. That is worth saying twice, because it is the reason you can safely explain a statement against production and the reason an explained plan can be wrong about how long the query will take: nothing has been measured. The next lesson adds the measuring.
 

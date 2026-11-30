@@ -9,7 +9,7 @@ objectives:
   - "Say what an abandoned prepared transaction holds, and how it is finished."
 ---
 
-An ordinary `COMMIT` is one decision taken in one server, and the [[durability-and-recovery]] module showed what makes it durable: the commit record reaches the disk and the transaction has happened. Two-phase commit splits that decision in two. `PREPARE TRANSACTION` makes everything durable except the decision itself, so that the transaction can no longer fail for any reason the server controls, and then goes away and leaves it there. Later, somebody says `COMMIT PREPARED` or `ROLLBACK PREPARED` and the decision is taken. In between, the transaction exists with no session attached to it: it holds its locks, it holds its transaction id, it has rows on pages that nobody can see, and it survives a restart and a crash.
+An ordinary `COMMIT` is one decision taken in one server, and [[durability-and-recovery]] showed what makes it durable: the commit record reaches the disk and the transaction has happened. Two-phase commit splits that decision in two. `PREPARE TRANSACTION` makes everything durable except the decision itself, so that the transaction can no longer fail for any reason the server controls, and then goes away and leaves it there. Later, somebody says `COMMIT PREPARED` or `ROLLBACK PREPARED` and the decision is taken. In between, the transaction exists with no session attached to it: it holds its locks, it holds its transaction id, it has rows on pages that nobody can see, and it survives a restart and a crash.
 
 That gap is the point of the feature. A transaction manager outside the database can prepare the same work in two servers, see that both of them said yes, and only then commit both, which is how a distributed transaction is made atomic. It is also the thing that makes a prepared transaction a well known operational hazard: one left behind by a crashed application server holds everything it held at the moment it prepared, and nothing in the database will ever clean it up.
 
@@ -143,7 +143,7 @@ orders-7
 
 ## What it writes to the log
 
-The durable fact is a log record, and with the [[the-supplied-modules]] module's `pg_walinspect` we can name it.
+The durable fact is a log record, and with [[the-supplied-modules]]'s `pg_walinspect` we can name it.
 
 ```console runnable
 $ $Q -tAc "select resource_manager, record_type, record_length from pg_get_wal_records_info('$(cat lsn1.txt)', pg_current_wal_lsn()) where resource_manager = 'Transaction' order by start_lsn"
@@ -163,7 +163,7 @@ ERROR:  canceling statement due to lock timeout
 ROLLBACK
 ```
 
-Three hundred milliseconds of waiting and then the cancellation, for a table that nothing is using, because the thing holding the lock is a transaction with no session. It also holds its transaction id, which pins the horizons the [[mvcc-and-vacuum]] module's vacuum needs to advance, and that is the failure mode worth remembering: a prepared transaction forgotten on a Friday is a table that cannot be altered, rows that cannot be vacuumed, and a wraparound counter that stops moving.
+Three hundred milliseconds of waiting and then the cancellation, for a table that nothing is using, because the thing holding the lock is a transaction with no session. It also holds its transaction id, which pins the horizons [[mvcc-and-vacuum]]'s vacuum needs to advance, and that is the failure mode worth remembering: a prepared transaction forgotten on a Friday is a table that cannot be altered, rows that cannot be vacuumed, and a wraparound counter that stops moving.
 
 ## Who may finish it
 
@@ -238,7 +238,7 @@ Both are still there, with a file each, and the ids they had. A restart of a dat
 
 ## It survives a crash
 
-The harder case is the one the [[durability-and-recovery]] module's recovery handles.
+The harder case is the one [[durability-and-recovery]]'s recovery handles.
 
 ```console runnable
 $ $Q -q -c "checkpoint" && pg_ctl -D pgd -m immediate stop > /dev/null 2>&1 ; pg_ctl -D pgd -l lab.log start > /dev/null 2>&1 ; for I in 1 2 3 4 5 6 7 8; do pg_isready -h $W -p 5554 -q && break; sleep 1; done; grep -m 1 -o "database system was interrupted; last known up at .*" lab.log | sed -E "s/at [0-9].*/at a time this reading masks/" ; grep -o "recovering prepared transaction [0-9]* from shared memory" lab.log | sed -E "s/[0-9]+/N/g" | head -2
@@ -285,7 +285,7 @@ Nothing prepared, no files, no locks held by nobody, and three rows: the two we 
 
 ## Prepared transactions and logical decoding
 
-A detail worth knowing if you build on this: a logical replication slot can be told to decode prepared transactions, so that a subscriber sees the prepare and the commit separately rather than a single transaction at commit time. The [[logical-decoding]] module's slot function has an argument for it.
+A detail worth knowing if you build on this: a logical replication slot can be told to decode prepared transactions, so that a subscriber sees the prepare and the commit separately rather than a single transaction at commit time. [[logical-decoding]]'s slot function has an argument for it.
 
 ```console runnable
 $ $Q -tAc "select proname, pg_get_function_arguments(oid) as arguments from pg_proc where proname = 'pg_create_logical_replication_slot'"

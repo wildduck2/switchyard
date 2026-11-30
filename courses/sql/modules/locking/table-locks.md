@@ -136,7 +136,7 @@ analyze tl_t   ShareUpdateExclusiveLock
 
 The same two statements, the same server, a different answer: the fourth mode, exactly as documented. The lookup lock was granted this time, because the weakest mode and a share lock do not conflict, and the statement got far enough to ask for the lock it actually needs.
 
-Two things follow. The first is a habit: when a statement is waiting, the mode in the view is the mode of the request it is stuck on, which may not be the mode it will hold. The second is practical, and it is why the [[mvcc-and-vacuum]] module's autovacuum lesson could leave this out: the lock a vacuum holds is compatible with selects, inserts, updates and deletes, so an ordinary vacuum never blocks an application. It conflicts with another vacuum, with an index build, and with a migration, which is the whole of its conflict list.
+Two things follow. The first is a habit: when a statement is waiting, the mode in the view is the mode of the request it is stuck on, which may not be the mode it will hold. The second is practical, and it is why [[mvcc-and-vacuum]]'s autovacuum lesson could leave this out: the lock a vacuum holds is compatible with selects, inserts, updates and deletes, so an ordinary vacuum never blocks an application. It conflicts with another vacuum, with an index build, and with a migration, which is the whole of its conflict list.
 
 ## The queue behind one waiting ALTER TABLE
 
@@ -219,7 +219,7 @@ virtualxid|ExclusiveLock|1
 
 A hundred thousand rows changed by one transaction, and three lock rows in total: one weak lock on the table saying somebody in here is writing rows, one on the transaction's own id, and one on its virtual id. The row locks themselves are in the pages, which the row locks lesson read out by hand, and they cost no memory in the lock view at all.
 
-So the number of entries in that view does not grow with the number of rows a statement touches. It grows with the number of tables, indexes and transactions, which is why the setting that sizes the lock table is per transaction and small, and why a query against the view is cheap enough to run from a monitoring check - which is what the [[monitoring]] module does with it.
+So the number of entries in that view does not grow with the number of rows a statement touches. It grows with the number of tables, indexes and transactions, which is why the setting that sizes the lock table is per transaction and small, and why a query against the view is cheap enough to run from a monitoring check - which is what [[monitoring]] does with it.
 
 ## MySQL has two kinds of table lock
 

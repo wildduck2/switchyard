@@ -279,7 +279,7 @@ The update ran. Inside the transaction the total for that customer is two thousa
 
 Note the top line. `Update on ea_t (actual rows=0.00 loops=1)` reports no rows because a modifying statement produces none unless you ask for `RETURNING`. The row count you want is on the scan underneath.
 
-The habit worth forming is simple. Wrap every `EXPLAIN (ANALYZE)` of an `INSERT`, `UPDATE`, `DELETE` or `MERGE` in a transaction you roll back, and type the rollback before you type the explain. What the [[transactions]] module said about a rollback holds here unchanged: the rows come back as they were, and nothing outside the transaction ever saw the change.
+The habit worth forming is simple. Wrap every `EXPLAIN (ANALYZE)` of an `INSERT`, `UPDATE`, `DELETE` or `MERGE` in a transaction you roll back, and type the rollback before you type the explain. What [[transactions]] said about a rollback holds here unchanged: the rows come back as they were, and nothing outside the transaction ever saw the change.
 
 ## MySQL
 

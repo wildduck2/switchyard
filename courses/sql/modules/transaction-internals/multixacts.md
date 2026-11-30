@@ -9,9 +9,9 @@ objectives:
   - "Name the two horizons and the settings that keep the multixact counter from wrapping around."
 ---
 
-A row version has one `xmax` and it is four bytes wide, which is a problem the moment two transactions want to lock the same row at the same time. The [[locking]] module's `SELECT ... FOR SHARE` is the plain case: two sessions both hold a share lock on one row, both of them have transaction ids, and there is one field to record them in. The server's answer is to put a different kind of number there and set a bit saying which kind it is, and that number is a MultiXactId: an entry in a second counter whose job is to name a set of transactions and the lock mode each of them holds.
+A row version has one `xmax` and it is four bytes wide, which is a problem the moment two transactions want to lock the same row at the same time. The `SELECT ... FOR SHARE` from [[locking]] is the plain case: two sessions both hold a share lock on one row, both of them have transaction ids, and there is one field to record them in. The server's answer is to put a different kind of number there and set a bit saying which kind it is, and that number is a MultiXactId: an entry in a second counter whose job is to name a set of transactions and the lock mode each of them holds.
 
-That is the whole idea, and everything else in this lesson follows from it. A multixact is allocated from a counter of its own which is 32 bits wide and can wrap around, so it has its own freezing machinery and its own age settings beside the ones the [[mvcc-and-vacuum]] module's wraparound work uses. Its contents live in two directories of fixed size files under the data directory, one mapping a multixact id to a position and one holding the members themselves, both readable by hand. And because the thing that takes a key share lock on a row is a foreign key check, multixacts are not an exotic case: an ordinary schema from the [[constraints]] module with children pointing at parents and updates landing on the parents generates them in the normal course of business, which is why multixact wraparound is a real operational problem rather than a curiosity.
+That is the whole idea, and everything else in this lesson follows from it. A multixact is allocated from a counter of its own which is 32 bits wide and can wrap around, so it has its own freezing machinery and its own age settings beside the ones [[mvcc-and-vacuum]]'s wraparound work uses. Its contents live in two directories of fixed size files under the data directory, one mapping a multixact id to a position and one holding the members themselves, both readable by hand. And because the thing that takes a key share lock on a row is a foreign key check, multixacts are not an exotic case: an ordinary schema from [[constraints]] with children pointing at parents and updates landing on the parents generates them in the normal course of business, which is why multixact wraparound is a real operational problem rather than a curiosity.
 
 The lab is a cluster of our own with autovacuum off, because we are going to read pages and two counters that a vacuum rewrites.
 
@@ -101,7 +101,7 @@ $ $Q -tAc "select t_xmax as the_multixact, m.xid as the_member, m.mode as the_mo
 1|757|sh
 ```
 
-Two members, both holding a share lock, which is the set the row could not record any other way. The mode strings are short forms of the lock modes the [[locking]] module names, so `sh` here is a share lock on each.
+Two members, both holding a share lock, which is the set the row could not record any other way. The mode strings are short forms of the lock modes [[locking]] names, so `sh` here is a share lock on each.
 
 ## The number that is not a transaction id
 
@@ -389,7 +389,7 @@ $ (mysql learner -e "start transaction; select id from mx_m where id = 1 for upd
 transactions now 3 of which waiting 1 while the row itself holds 5 columns of which two are mine
 ```
 
-Three transactions, one of them waiting, and the row itself unchanged throughout at five columns of which two are ours, the other three being the hidden row id and transaction id and rollback pointer the [[physical-storage]] module found. There is no list of lockers anywhere in the row, which is the whole difference: the lockers are in memory and disappear with the transaction that held them.
+Three transactions, one of them waiting, and the row itself unchanged throughout at five columns of which two are ours, the other three being the hidden row id and transaction id and rollback pointer [[physical-storage]] found. There is no list of lockers anywhere in the row, which is the whole difference: the lockers are in memory and disappear with the transaction that held them.
 
 ```console runnable
 $ for I in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do [ "$(mysql learner -N -e "select count(*) from information_schema.innodb_trx")" = "0" ] && break; sleep 1; done ; mysql learner -N -e "select concat('open transactions at the end ', count(*)) from information_schema.innodb_trx"
@@ -421,7 +421,7 @@ and it still says one
 exit 0
 ```
 
-A writer inside a transaction holds the file, and the second writer is refused rather than queued, which is the behaviour the [[transactions]] module met. There is no row level sharing to represent, so there is nothing like a multixact and nothing in a row to put it in.
+A writer inside a transaction holds the file, and the second writer is refused rather than queued, which is the behaviour [[transactions]] met. There is no row level sharing to represent, so there is nothing like a multixact and nothing in a row to put it in.
 
 ```console runnable
 $ stdbuf -oL sqlite3 mx.db "pragma integrity_check" "select count(*) as rows_at_the_end from r" && rm -f mx.db

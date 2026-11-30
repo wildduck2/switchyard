@@ -112,7 +112,7 @@ Limit (actual rows=5.00 loops=1)
         Buffers: shared hit=5
 ```
 
-An index on the ordering column means the rows arrive in order already, so there is no sort node and the limit stops the scan after five rows. Five pages for the five smallest customers in two hundred thousand rows. The [[indexes]] module has the mechanics; here the point is only that a missing `Sort` node is the win.
+An index on the ordering column means the rows arrive in order already, so there is no sort node and the limit stops the scan after five rows. Five pages for the five smallest customers in two hundred thousand rows. [[indexes]] has the mechanics; here the point is only that a missing `Sort` node is the win.
 
 ## An incremental sort
 
