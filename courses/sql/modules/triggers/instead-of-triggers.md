@@ -8,7 +8,7 @@ objectives:
   - "Attach an INSTEAD OF trigger and read the one bit in the catalogue that makes it one"
   - "Route an insert, an update and a delete to the right base tables from one function"
   - "Explain what RETURNING gives back, and what returning null does to the command tag"
-  - "Name the seven places an INSTEAD OF trigger is refused, and what to use instead of a check option"
+  - "Name the eight places an INSTEAD OF trigger is refused, and what to use instead of a check option"
 ---
 
 A view is a query with a name, which the module on [[views]] took apart from the
@@ -703,9 +703,9 @@ That is the real cost of an INSTEAD OF trigger: the write now means whatever the
 author of the function decided it means, and the only place that is written down
 is the function.
 
-## The seven refusals
+## The eight refusals
 
-The boundary of the feature is seven refusals, and they read as a list of
+The boundary of the feature is eight refusals, and they read as a list of
 everything an INSTEAD OF trigger is not.
 
 ```console runnable
