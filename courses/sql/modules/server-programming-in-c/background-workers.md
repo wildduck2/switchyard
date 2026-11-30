@@ -744,7 +744,7 @@ $ grep -a -c "exited with exit code 1" pg.log
 1
 ```
 
-Two exits with a status of one, two restarts, and then one exit with a status of zero and it is over. The postmaster's own line is the one to read: a worker that exits with any status other than zero has crashed as far as the postmaster is concerned, and a crashed worker with a restart interval is started again after that interval. A worker that exits with zero has finished, and is not started again whatever its restart interval says.
+One exit with a status of one, one restart, and then one exit with a status of zero and it is over. The postmaster's own line is the one to read: a worker that exits with any status other than zero has crashed as far as the postmaster is concerned, and a crashed worker with a restart interval is started again after that interval. A worker that exits with zero has finished, and is not started again whatever its restart interval says.
 
 That is the whole rule, and it is the one surprise in this feature. The restart interval is not a schedule. It is what happens after a failure.
 
@@ -758,7 +758,7 @@ $ $Q -tAc "select count(*) as rows_the_crasher_wrote from obw_ticks where who = 
 2
 ```
 
-Three rows, one per run, which is also what made the worker stop: it read its own history out of the database and decided. A real worker that must give up after so many failures does exactly this, because there is nowhere else to keep a count across restarts. The process it ran in last time is gone.
+Two rows, one per run, which is also what made the worker stop: it read its own history out of the database and decided. A real worker that must give up after so many failures does exactly this, because there is nowhere else to keep a count across restarts. The process it ran in last time is gone.
 
 ## Asking it to stop
 

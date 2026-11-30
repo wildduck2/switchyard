@@ -106,7 +106,7 @@ typedef enum
 /*
 ```
 
-Seven of them, in order from the least changeable to the most. `PGC_INTERNAL` is for values the server computes and nobody sets. `PGC_POSTMASTER` is read once at startup and cannot be changed without a restart. `PGC_SIGHUP` can be changed in the file and reloaded. The two backend ones are fixed for the life of a connection and set at connection time. `PGC_SUSET` needs privilege to change. `PGC_USERSET` is anybody's to change at any time. Our module uses four of the seven.
+Seven of them, in order from the least changeable to the most. `PGC_INTERNAL` is for values the server computes and nobody sets. `PGC_POSTMASTER` is read once at startup and cannot be changed without a restart. `PGC_SIGHUP` can be changed in the file and reloaded. The two backend ones are fixed for the life of a connection and set at connection time. `PGC_SUSET` needs privilege to change. `PGC_USERSET` is anybody's to change at any time. Our module uses three of the seven.
 
 The three hooks are the other half of a definition.
 
@@ -261,7 +261,7 @@ $ grep -n "DefineCustom\|MarkGUCPrefixReserved" obg.c
 146:	MarkGUCPrefixReserved("obg");
 ```
 
-And this is the entry point, as six definitions and one claim on the prefix. Everything about each setting is in its own call: the name, what it is for, where the value goes, the default, who may change it, and what the value means. Four contexts are used here. The bool, the integer with a time unit, the string with the check hook and the enum are all `PGC_USERSET`, so any session may change them. The second string is `PGC_SUSET` with the superuser flag, which is the shape of a setting that names a file or carries anything a module would rather not show everybody. The second integer is `PGC_POSTMASTER` with a size unit, which is the shape of a setting a module reads once while it is reserving something at startup, and which is about to cost us a restart.
+And this is the entry point, as six definitions and one claim on the prefix. Everything about each setting is in its own call: the name, what it is for, where the value goes, the default, who may change it, and what the value means. Three contexts are used here. The bool, the integer with a time unit, the string with the check hook and the enum are all `PGC_USERSET`, so any session may change them. The second string is `PGC_SUSET` with the superuser flag, which is the shape of a setting that names a file or carries anything a module would rather not show everybody. The second integer is `PGC_POSTMASTER` with a size unit, which is the shape of a setting a module reads once while it is reserving something at startup, and which is about to cost us a restart.
 
 ## Building and installing it
 
