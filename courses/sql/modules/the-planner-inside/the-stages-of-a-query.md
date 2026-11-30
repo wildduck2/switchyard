@@ -288,9 +288,9 @@ $ PGOPTIONS="-c debug_print_plan=on -c debug_pretty_print=on -c client_min_messa
       1 {CONST
 ```
 
-Eleven nodes for `select id from t where id = 3`, and every one of them is something the stages put there. `PLANNEDSTMT` is the top of the plan. `SEQSCAN` is the one real plan node. `RANGETBLENTRY` and `ALIAS` are the range table the planner carried over from the `Query`. `RTEPERMISSIONINFO` is the list of privilege checks the executor has to make before it reads anything. `TARGETENTRY` is the one column you asked for, `OPEXPR` is the `=`, and the two `VAR` nodes and one `CONST` are its arguments: the column reference in the target list, the column reference in the qualification, and the number 3.
+Ten nodes for `select id from t where id = 3`, and every one of them is something the stages put there. `PLANNEDSTMT` is the top of the plan. `SEQSCAN` is the one real plan node. `RANGETBLENTRY` and `ALIAS` are the range table the planner carried over from the `Query`. `RTEPERMISSIONINFO` is the list of privilege checks the executor has to make before it reads anything. `TARGETENTRY` is the one column you asked for, `OPEXPR` is the `=`, and the two `VAR` nodes and one `CONST` are its arguments: the column reference in the target list, the column reference in the qualification, and the number 3.
 
-That is the whole chain for one statement: text, a raw tree nobody can see, a `Query` with a range table, a rewritten `Query` with the same shape, a `PlannedStmt` with eleven nodes, and then rows.
+That is the whole chain for one statement: text, a raw tree nobody can see, a `Query` with a range table, a rewritten `Query` with the same shape, a `PlannedStmt` with ten nodes, and then rows.
 
 ## The plans the server keeps
 

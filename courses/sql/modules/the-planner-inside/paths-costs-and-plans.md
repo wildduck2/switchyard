@@ -48,7 +48,7 @@ random_page_cost|4
 seq_page_cost|1
 ```
 
-A sequential page read costs one. A random page read costs four, which is the model's statement that reading a page out of order is four times as expensive as reading the next one, a ratio chosen for spinning disks and left alone since. Processing one row costs a hundredth of a page read, evaluating one operator or function call a four hundredth, and processing one index entry two hundredths.
+A sequential page read costs one. A random page read costs four, which is the model's statement that reading a page out of order is four times as expensive as reading the next one, a ratio chosen for spinning disks and left alone since. Processing one row costs a hundredth of a page read, evaluating one operator or function call a four hundredth, and processing one index entry a two hundredth.
 
 Those five numbers are the whole model for a single scan. There is no constant for memory, none for network, and none for how busy the machine is.
 
