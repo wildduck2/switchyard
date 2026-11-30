@@ -627,7 +627,7 @@ $ psql -p 5902 -Xw -c "select count(*) as orders, (select count(*) from pg_subsc
 (1 row)
 ```
 
-Two thousand and one rows in orders and one table in the subscription. The new table's row went nowhere, because a publication with no subscriber is a rule the decoder never evaluates.
+Two thousand rows in orders and one table in the subscription. The new table's row went nowhere, because a publication with no subscriber is a rule the decoder never evaluates.
 
 Now add the table to the publication that does have a subscriber.
 
