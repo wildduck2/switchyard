@@ -427,7 +427,7 @@ $ psql -c "select name, setting, context from pg_settings where name like 'jit%'
 (10 rows)
 ```
 
-Four of those ten are developer options and the pattern in the context column is the interesting part. The two that need the connection to start with them set are the ones that hook into an external debugger or profiler, which has to be attached before anything is compiled, while the two that switch off a part of the compilation are ordinary session settings and are the two to reach for when a query is slower with compilation than without it.
+Five of those ten are developer options and the pattern in the context column is the interesting part. The two that need the connection to start with them set are the ones that hook into an external debugger or profiler, which has to be attached before anything is compiled, while the two that switch off a part of the compilation are ordinary session settings and are the two to reach for when a query is slower with compilation than without it. The fifth writes the compiled bitcode to disk for inspection.
 
 ```console runnable
 $ psql -c "select name, enumvals from pg_settings where name in ('debug_parallel_query', 'debug_logical_replication_streaming', 'debug_discard_caches') order by name"

@@ -412,7 +412,7 @@ $ psql -c "select name, setting, unit, context, boot_val from pg_settings where 
 (15 rows)
 ```
 
-Read the context column first. Thirteen of the fifteen are sighup, which means a running cluster's whole autovacuum policy can be changed with a reload. Two are postmaster. One of those two is the freeze age, which is postmaster because it participates in a calculation the server makes at startup about how close the cluster is to wraparound. The other is the worker slot count, which is postmaster for the reason every slot count in this module has been postmaster, because it sizes an array.
+Read the context column first. Twelve of the fifteen are sighup, which means a running cluster's whole autovacuum policy can be changed with a reload. Three are postmaster. Two of those three are the freeze ages, which are postmaster because they participate in a calculation the server makes at startup about how close the cluster is to wraparound. The other is the worker slot count, which is postmaster for the reason every slot count in this module has been postmaster, because it sizes an array.
 
 Two of these names are new in version 18. The maximum threshold at a hundred million is one, and the worker slot count at sixteen is the other, and the second of those changed the context of a third setting, which is covered below.
 
