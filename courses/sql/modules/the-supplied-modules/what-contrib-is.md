@@ -27,7 +27,7 @@ $ dpkg -l | awk '/^ii  postgresql/ {print $2}' | sort | tr '\n' ' '; echo
 postgresql postgresql-18 postgresql-18-jit postgresql-client-18 postgresql-client-common postgresql-common postgresql-plperl-18 postgresql-plpython3-18 postgresql-pltcl-18 postgresql-server-dev-18 
 ```
 
-Nine packages, and the names say what each is. `postgresql` is a tiny metapackage that depends on the current major version. `postgresql-18` is the server. `postgresql-client-18` is `psql` and the dump programs. The two `-common` packages are the Debian and Ubuntu machinery that lets several major versions live side by side. `postgresql-server-dev-18` is the headers, which the module on [[extending-sql]] will need. And three packages are procedural languages: `postgresql-plperl-18`, `postgresql-plpython3-18`, `postgresql-pltcl-18`.
+Ten packages, and the names say what each is. `postgresql` is a tiny metapackage that depends on the current major version. `postgresql-18` is the server, and `postgresql-18-jit` is the just in time compiler it can use. `postgresql-client-18` is `psql` and the dump programs. The two `-common` packages are the Debian and Ubuntu machinery that lets several major versions live side by side. `postgresql-server-dev-18` is the headers, which the module on [[extending-sql]] will need. And three packages are procedural languages: `postgresql-plperl-18`, `postgresql-plpython3-18`, `postgresql-pltcl-18`.
 
 What is not in the list is the package most documentation tells you to install.
 
