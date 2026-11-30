@@ -507,7 +507,7 @@ $ M=$(sudo wc -l $SL | cut -d' ' -f1); mysql learner -e "set global log_slow_ext
 # Query_time: T  Lock_time: T Rows_sent: 1  Rows_examined: 200000 Thread_id: N Errno: 0 Killed: 0 Bytes_received: B Bytes_sent: B Read_first: 1 Read_last: 0 Read_key: 1 Read_next: 0 Read_prev: 0 Read_rnd: 0 Read_rnd_next: 200001 Sort_merge_passes: 0 Sort_range_count: 0 Sort_rows: 0 Sort_scan_count: 0 Created_tmp_disk_tables: 0 Created_tmp_tables: 0 Start: TS End: TS
 ```
 
-With `log_slow_extra` on, that one line becomes twenty-two fields. A thread id, an error number, a kill flag, bytes in and out, seven `Read_` counters, four `Sort_` counters, two for temporary tables, and the start and end timestamps. `Read_rnd_next` at two hundred thousand and one is the full scan again, counted by the storage engine. This is more per-statement information than PostgreSQL's log gives for any statement, and it is one variable away.
+With `log_slow_extra` on, that one line becomes twenty-four fields. A thread id, an error number, a kill flag, bytes in and out, seven `Read_` counters, four `Sort_` counters, two for temporary tables, and the start and end timestamps. `Read_rnd_next` at two hundred thousand and one is the full scan again, counted by the storage engine. This is more per-statement information than PostgreSQL's log gives for any statement, and it is one variable away.
 ```console runnable
 $ mysql learner -e "set global log_slow_extra = off; set global log_output = 'TABLE'" ; mysql learner -e "select count(*) from sq_m where amount = 9" > /dev/null; mysql learner -e "select query_time, rows_sent, rows_examined, db, convert(sql_text using utf8mb4) as sql_text from mysql.slow_log where sql_text like '%amount = 9%'" | sed -E 's/00:00:00\.[0-9]+/T/'
 query_time	rows_sent	rows_examined	db	sql_text
@@ -620,7 +620,7 @@ The log does not truncate statements; `pg_stat_activity` cuts them at one byte l
 
 `csvlog` and `jsonlog` need the collector, which is a `postmaster` setting, so asking for them with a reload changes nothing and warns about nothing.
 
-MySQL's slow log is global and dynamic with a threshold in seconds, and its entry carries `Lock_time` and `Rows_sent` and `Rows_examined`, which PostgreSQL's log does not have; `log_slow_extra` turns one line into twenty-two fields.
+MySQL's slow log is global and dynamic with a threshold in seconds, and its entry carries `Lock_time` and `Rows_sent` and `Rows_examined`, which PostgreSQL's log does not have; `log_slow_extra` turns one line into twenty-four fields.
 
 MySQL can write the slow log into a table, so reading it is a query, and it can log on a criterion PostgreSQL has none of: statements that used no index.
 

@@ -21,7 +21,7 @@ It has to have a threshold you can defend out loud, because every threshold is a
 
 It has to have an action, since a page that leaves the person reading it with nothing to do trains everybody to ignore the next one.
 
-Ten checks pass all three tests on a PostgreSQL server. This lesson builds each of them, puts them in one view, and wraps that in nine lines of shell.
+Ten checks pass all three tests on a PostgreSQL server. This lesson builds each of them, puts them in one view, and wraps that in six lines of shell.
 
 ## Is it there at all
 
