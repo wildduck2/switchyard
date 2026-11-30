@@ -37,7 +37,7 @@ $ psql -c "select name, setting, unit, context from pg_settings where name in ('
 (9 rows)
 ```
 
-The last column is the one to read first. Six of the nine are `postmaster`, which the module on [[configuration]] explains in full and which means a restart. The other three are `internal`, a context that means the server computed the value and nobody can set it. `shared_memory_size` is how much memory this cluster will ask for, `shared_memory_size_in_huge_pages` is how many huge pages that would be, and `num_os_semaphores` is how many semaphores it needs. Those three are the lesson's most useful readings, and they were added precisely because the arithmetic in the manual was too easy to get wrong.
+The last column is the one to read first. Five of the nine are `postmaster`, which the module on [[configuration]] explains in full and which means a restart. The other four are `internal`, a context that means the server computed the value and nobody can set it. `shared_memory_size` is how much memory this cluster will ask for, `shared_memory_size_in_huge_pages` is how many huge pages that would be, and `num_os_semaphores` is how many semaphores it needs. Those three are the lesson's most useful readings, and they were added precisely because the arithmetic in the manual was too easy to get wrong.
 
 `huge_pages_status` is also computed, and it is not the same thing as `huge_pages`. One is what you asked for and the other is what you got.
 
@@ -982,7 +982,7 @@ Ver Cluster Port Status Owner    Data directory              Log file
 The packaged cluster is where it started, which is the one thing every section of this lesson was careful about: the cluster being experimented on was always the other one.
 ## What to remember
 
-Nine settings describe a cluster's demand on the kernel, and three of them have a context of internal because the server computes them, `shared_memory_size`, `shared_memory_size_in_huge_pages` and `num_os_semaphores`.
+Nine settings describe a cluster's demand on the kernel, and four of them have a context of internal because the server computes them, `shared_memory_size`, `shared_memory_size_in_huge_pages`, `num_os_semaphores` and `huge_pages_status`.
 
 `postgres -C` reads a setting out of a stopped cluster's data directory, which is the only way to ask these questions of a server that will not start.
 

@@ -162,7 +162,7 @@ $ sudo -u postgres psql -tAq -c "select current_user, inet_client_addr() is null
 postgres|t
 ```
 
-All of that comes from six lines in one file.
+All of that comes from seven lines in one file.
 
 ```console runnable
 $ sudo grep -vE '^[[:space:]]*#|^[[:space:]]*$' /etc/postgresql/18/main/pg_hba.conf
@@ -175,7 +175,7 @@ host    replication     all             127.0.0.1/32            scram-sha-256
 host    replication     all             ::1/128                 scram-sha-256
 ```
 
-Four of them are `local`, which means the socket, and three are `host`, which means TCP. The methods differ because the questions differ, and the module on [[client-authentication]] is where that file gets the attention it deserves. For this lesson the point is narrower. Reaching a server and being let in are two separate steps, and the error messages tell you which one you failed.
+Three of them are `local`, which means the socket, and four are `host`, which means TCP. The methods differ because the questions differ, and the module on [[client-authentication]] is where that file gets the attention it deserves. For this lesson the point is narrower. Reaching a server and being let in are two separate steps, and the error messages tell you which one you failed.
 ## A cluster to experiment on
 
 Changing any of those five settings on the packaged cluster means restarting the server the rest of the course is using, so the experiments happen on a cluster of our own. The previous lesson made one of these; this time its authentication file is the point of it.
@@ -199,7 +199,7 @@ host    replication     all             127.0.0.1/32            trust
 host    replication     all             ::1/128                 trust
 ```
 
-Six lines, three for the socket and three for TCP, and every method is `trust`. From here on, a refusal means the connection did not arrive, not that it was turned away.
+Six lines, two for the socket and four for TCP, and every method is `trust`. From here on, a refusal means the connection did not arrive, not that it was turned away.
 
 Start it with no TCP listener at all. The empty string is a real value for `listen_addresses` and it means exactly what it says.
 
