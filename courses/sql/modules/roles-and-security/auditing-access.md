@@ -227,7 +227,7 @@ $ grep 'update app.items set price = 9.00' pg.log | tail -2
 [app@shop] LOG:  statement: update app.items set price = 9.00 where price > 1000
 ```
 
-Two identical lines for two statements, one of which changed three rows and one of which changed none. The log records what was asked, not what happened, so a statement that found nothing and a statement that rewrote the table look the same. The command tags that said `UPDATE 3` and `UPDATE 0` went to the client and were never written down.
+Two identical lines for two statements, one of which changed four rows and one of which changed none. The log records what was asked, not what happened, so a statement that found nothing and a statement that rewrote the table look the same. The command tags that said `UPDATE 4` and `UPDATE 0` went to the client and were never written down.
 
 The third is that the log says what was sent rather than what was meant: when a client uses the extended protocol the statement text holds placeholders and the values arrive in a separate detail line, which can be truncated or turned off with the parameter length setting, so a log can hold a statement whose effect cannot be reconstructed from it.
 
