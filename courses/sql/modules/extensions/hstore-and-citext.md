@@ -160,7 +160,7 @@ $ psql -w -d learner -q -tA -F '|' -c "select ('a=>1, b=>2'::hstore - 'a'::text)
 "b"=>"2"||"b"=>"2"|"a"=>"1", "b"=>"2"|"a"=>"9"
 ```
 
-Minus a key removes it. Minus an array removes several. Minus another hstore removes the pairs that match in both key and value, which is why the first one came back empty: everything in the left side was in the right side too. The double pipe merges, and when both sides have the same key the right side wins. All of those return a new value; none of them change anything in place.
+Minus a key removes it. Minus an array removes several, and this one came back empty because everything in the left side was in the right side too. Minus another hstore removes the pairs that match in both key and value. The double pipe merges, and when both sides have the same key the right side wins. All of those return a new value; none of them change anything in place.
 
 ## A table of two thousand
 
