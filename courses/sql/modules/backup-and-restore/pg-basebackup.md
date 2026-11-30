@@ -986,7 +986,7 @@ $ ls inc1/base/16385 | grep -c "^INCREMENTAL"
 217
 ```
 
-Two hundred and fourteen of the files are twelve bytes: a header saying this file is unchanged and nothing else. Two of them are larger.
+Two hundred and fourteen of the files are twelve bytes: a header saying this file is unchanged and nothing else. Three of them are larger.
 
 ```console runnable
 $ ls -l inc1/base/16385/INCREMENTAL.* | awk '{print $5}' | sort -n | uniq -c | head -3

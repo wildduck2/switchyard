@@ -364,7 +364,7 @@ $ psql -w -p 5882 -d shop -c "select count(*) as rows, sum(cents) as total from 
 (1 row)
 ```
 
-Five hundred and fifteen thousand rows, which is the five hundred thousand the load made plus the ten thousand the two nights of work added, and a total that can be compared against the source.
+Five hundred and fifteen thousand rows, which is the five hundred thousand the load made plus the fifteen thousand added since, and a total that can be compared against the source.
 
 ```console runnable
 $ psql -w -p 5882 -d shop -tAq -c "select 'restore test passed, ' || count(*) || ' rows, ' || pg_size_pretty(pg_database_size('shop')) from orders" > backups/restore-test.txt
