@@ -5,7 +5,7 @@ summary: Pick between SQL, PL/pgSQL, an untrusted language, C and application co
 minutes: 50
 objectives:
   - Read a plan and say whether the body of a SQL function was folded into it or left as a call
-  - Name the four things that stop the folding and the two that do not
+  - Name the two things that stop the folding and the two that do not
   - Explain why a function can be the cheapest kind and still not appear in the function statistics
   - Say what a parallel unsafe marking costs even when the body disappears
   - Choose between a quoted SQL body and a parsed one, and say what each records in the catalogue
@@ -754,7 +754,7 @@ $ psql -w -d learner -tA -F '|' -c "select count(*) as languages, (select count(
 
 A SQL function body is folded into the calling plan when it can be, which means it costs what writing the expression costs and leaves no call behind. A PL/pgSQL body cannot be folded, so it is a call per row and the planner cannot see inside it.
 
-Four things stop the folding and are worth knowing by heart. Security definer stops it, a clause that sets a parameter stops it, and volatile and strict do not.
+Four things are worth knowing by heart. Security definer stops it, a clause that sets a parameter stops it, and volatile and strict do not.
 
 A set returning PL/pgSQL function is estimated at a thousand rows whatever it returns, because that is the catalogue default. One clause on the function changes the number, and nothing checks it.
 
