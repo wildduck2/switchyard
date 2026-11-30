@@ -1264,7 +1264,7 @@ $ sqlite3 ms.db "pragma cache_size = -8000" "pragma cache_size"
 -8000
 ```
 
-A hundred means a hundred pages, which at four kilobytes a page is four hundred kilobytes, a quarter of the default. Minus eight thousand means eight thousand kibibytes, four times the default. And neither survives the process.
+A hundred means a hundred pages, which at four kilobytes a page is four hundred kilobytes, a fifth of the default. Minus eight thousand means eight thousand kibibytes, four times the default. And neither survives the process.
 
 ```console runnable
 $ sqlite3 ms.db "pragma cache_size"
