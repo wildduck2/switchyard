@@ -790,7 +790,7 @@ the document|2026-1-10
 
 The column says the newest date is the first of February and the document says
 it is the tenth of January, because the document compared text and the
-characters 2026-1-10 sort after 2026-02-01 at the fourth character. Both
+characters 2026-1-10 sort after 2026-02-01 at the sixth character. Both
 answers are correct for what they compared, and only one of them answers the
 question that was asked.
 
