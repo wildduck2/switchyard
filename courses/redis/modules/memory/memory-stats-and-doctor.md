@@ -29,7 +29,7 @@ $ redis-cli -p 6394 SHUTDOWN NOSAVE 2> /dev/null; mkdir -p ~/lab/mem && redis-se
 
 ## MEMORY STATS
 
-`MEMORY STATS` breaks `used_memory` into its parts. Load 200,000 keys first, so there is something to see:
+`MEMORY STATS` breaks `used_memory` into its parts. Load 400,000 keys first, so there is something to see:
 
 ```console runnable
 $ redis-cli -p 6394 DEBUG POPULATE 400000 item 100
