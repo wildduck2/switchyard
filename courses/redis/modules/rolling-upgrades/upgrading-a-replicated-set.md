@@ -374,7 +374,7 @@ Every server runs 8.10.3 with all 204 orders, and there wasn't a single full syn
 
 ## Handing it back, with FORCE
 
-Your clients still have 6390 in their configuration. A write sent there now gets a `READONLY` error, because it's a replica. With Sentinel, clients would ask where the primary is, as the [[sentinel]] module showed. Here, the simplest fix is to give the role back.
+Your clients still have 6390 in their configuration. A write sent there now gets a `READONLY` error, because it's a replica. With Sentinel, clients would ask where the primary is, as [[sentinel]] showed. Here, the simplest fix is to give the role back.
 
 `FORCE` changes what happens when `TIMEOUT` runs out. It only works together with `TO` and `TIMEOUT`. Instead of rolling back, the primary goes ahead with the failover to that replica. The pause has a ceiling, and the failover still happens. Make 6390 lag again, and hand the role back with a one-second limit:
 
@@ -424,7 +424,7 @@ $ rlab stop
 
 The order is the same everywhere: back up, replicas first, move the primary role, then upgrade the old primary. What changes is who moves the role.
 
-When Sentinel watches the set, let Sentinel do the hand-over with `SENTINEL FAILOVER`, from the [[sentinel]] module. Sentinel then records the new primary in its configuration, and its clients follow. A plain `FAILOVER` would change the roles behind Sentinel's back. `SENTINEL FAILOVER` picks the replica itself, so steer it with `replica-priority`: a lower number wins, and 0 means never. Sentinels run the same `redis-server` binary. Upgrade them one at a time too, so a majority keeps running at every step.
+When Sentinel watches the set, let Sentinel do the hand-over with `SENTINEL FAILOVER`, from [[sentinel]]. Sentinel then records the new primary in its configuration, and its clients follow. A plain `FAILOVER` would change the roles behind Sentinel's back. `SENTINEL FAILOVER` picks the replica itself, so steer it with `replica-priority`: a lower number wins, and 0 means never. Sentinels run the same `redis-server` binary. Upgrade them one at a time too, so a majority keeps running at every step.
 
 In a cluster, the upgrade guide says to `SAVE` on every node, primaries and replicas both, then to upgrade one node at a time, starting with the replicas. Each shard moves its primary role with `CLUSTER FAILOVER`, run on a replica: the cluster's own version of `FAILOVER`. Redis Search isn't fully working until every primary is upgraded, and until then queries can fail or answer "Waiting for all nodes to connect". The guide ends with `redis-cli --cluster check` along with `INFO server`. The cluster modules later in the course run those commands.
 

@@ -47,7 +47,7 @@ sentinel 26381
 
 ## The connection
 
-Make a project, as in the other TypeScript lessons. `redis.ts` creates one Sentinel client, as in the [[sentinel]] module, logged in on every server as `shop`, for every file of the application to share:
+Make a project, as in the other TypeScript lessons. `redis.ts` creates one Sentinel client, as in [[sentinel]], logged in on every server as `shop`, for every file of the application to share:
 
 ```console runnable
 $ mkdir -p ~/app/shop && cd ~/app/shop && echo '{ "type": "module" }' > package.json
@@ -161,12 +161,12 @@ types ok
 
 What each part does, and where the course covered it:
 
-1. **Search**, from the [[search-indexes]] and [[search-queries]] modules. The index is created before the products, so each `HSET` is indexed as it happens; an index created over existing keys scans them in the background, and a search right after would miss some. `SORTBY price` sorts the two matches.
-2. **Cache-aside**, from the [[caching-and-sessions]] module: the first request builds the page slowly and caches it with a TTL, the second is served from Redis.
+1. **Search**, from [[search-indexes]] and [[search-queries]]. The index is created before the products, so each `HSET` is indexed as it happens; an index created over existing keys scans them in the background, and a search right after would miss some. `SORTBY price` sorts the two matches.
+2. **Cache-aside**, from [[caching-and-sessions]]: the first request builds the page slowly and caches it with a TTL, the second is served from Redis.
 3. **Sessions**: a hash per session, with a TTL that a real application renews on each request.
-4. **Rate limiting**, from the [[rate-limiters]] module: a counter per user per minute, with a TTL so old windows vanish. The sixth and seventh requests were refused.
-5. **A job queue**, from the [[streams]] module: `XREADGROUP` hands each job to one consumer of the group, and `XACK` marks it done, so none is left pending.
-6. **A leaderboard**, from the [[sorted-sets]] module: `ZINCRBY` adds each sale, and `ZRANGE ... REV` reads the top.
+4. **Rate limiting**, from [[rate-limiters]]: a counter per user per minute, with a TTL so old windows vanish. The sixth and seventh requests were refused.
+5. **A job queue**, from [[streams]]: `XREADGROUP` hands each job to one consumer of the group, and `XACK` marks it done, so none is left pending.
+6. **A leaderboard**, from [[sorted-sets]]: `ZINCRBY` adds each sale, and `ZRANGE ... REV` reads the top.
 
 ## What's on the server
 

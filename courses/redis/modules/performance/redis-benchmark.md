@@ -111,7 +111,7 @@ $ redis-cli -p 6400 DBSIZE
 
 ## Pipelining
 
-`-P` sends that many requests at once on each connection before reading the replies, which is **pipelining**, as the [[pipelining]] module showed:
+`-P` sends that many requests at once on each connection before reading the replies, which is **pipelining**, as [[pipelining]] showed:
 
 ```console runnable
 $ for p in 1 4 16 64; do echo "-P $p: $(bench -q -n 50000 -t get -P $p | sed 's/.*: //')"; done
@@ -144,7 +144,7 @@ $ bench -n 20000 -t get --csv | tail -2
 - `--threads` runs the benchmark itself on several threads, when one client process can't saturate a fast server.
 - `--cluster` benchmarks a cluster, sending each command to its slot's node.
 - `-l` loops forever, for a steady load while you watch something else, and `-I` opens idle connections.
-- `-a`, `--user`, `--tls` and the TLS options connect as the [[security-and-acls]] module's servers require.
+- `-a`, `--user`, `--tls` and the TLS options connect as [[security-and-acls]]'s servers require.
 
 ## Traps
 

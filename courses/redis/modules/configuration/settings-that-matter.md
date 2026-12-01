@@ -37,7 +37,7 @@ $ free -m | head -2
 Mem:            1972         921         417           8         730        1051
 ```
 
-`maxmemory 0` means no limit: the server grows until the machine runs out, and then the kernel kills it. Always set it. The [[eviction]] module covered the policies; the rule for the limit is to leave room for what isn't data:
+`maxmemory 0` means no limit: the server grows until the machine runs out, and then the kernel kills it. Always set it. [[eviction]] covered the policies; the rule for the limit is to leave room for what isn't data:
 
 - A snapshot or AOF rewrite forks the server, and every page written during the fork is copied. A write-heavy server can need up to twice its data during a `BGSAVE`.
 - Client output buffers, replication buffers and the replication backlog count outside the data.
@@ -61,7 +61,7 @@ $ redis-cli -p 6400 CONFIG GET appendfsync
 2) "everysec"
 ```
 
-The lab's servers turn persistence off, since they're thrown away. A server whose data matters runs AOF with `appendfsync everysec`, and snapshots for backups; a pure cache can run without either. The [[rdb]], [[aof]] and [[persistence-strategy]] modules weighed the choices.
+The lab's servers turn persistence off, since they're thrown away. A server whose data matters runs AOF with `appendfsync everysec`, and snapshots for backups; a pure cache can run without either. [[rdb]], [[aof]] and [[persistence-strategy]] weighed the choices.
 
 ## Clients
 
@@ -123,10 +123,10 @@ $ redis-cli -p 6400 CONFIG GET busy-reply-threshold
 2) "5000"
 ```
 
-- `io-threads` moves reading and writing sockets to extra threads; commands still run on one. On a server with many clients and several cores, 4 or more threads can multiply throughput, as the [[performance]] module measures. It can only be set at startup.
+- `io-threads` moves reading and writing sockets to extra threads; commands still run on one. On a server with many clients and several cores, 4 or more threads can multiply throughput, as [[performance]] measures. It can only be set at startup.
 - `hz`, 10, is how many times a second the server runs its background tasks: expiring keys, closing timed-out clients, rehashing. `dynamic-hz` raises it with the number of clients. Raising `hz` makes expiry and timeouts more precise, at a small CPU cost.
 - The `lazyfree-lazy-*` settings make the server free big values in a background thread instead of blocking: on eviction, on expiry, on server-side deletes such as `RENAME` over a key, on `DEL` itself with `lazyfree-lazy-user-del`, and on `FLUSHALL` and `FLUSHDB` with `lazyfree-lazy-user-flush`. With them off, clients can use `UNLINK` and `FLUSHALL ASYNC` themselves.
-- `busy-reply-threshold`, 5000 ms, is how long a script or function may run before the server starts answering other clients with `BUSY`, so `SCRIPT KILL` can reach it, as the [[lua-scripting]] module showed.
+- `busy-reply-threshold`, 5000 ms, is how long a script or function may run before the server starts answering other clients with `BUSY`, so `SCRIPT KILL` can reach it, as [[lua-scripting]] showed.
 
 ## Logging and supervision
 

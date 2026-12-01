@@ -146,7 +146,7 @@ results = index.query(VectorQuery(vector=query_vector, vector_field_name="embedd
                                   return_fields=["title"], num_results=3))
 ```
 
-It also ships the building blocks the [[vector-search]] module described: vectorizers that call embedding models, a semantic cache for LLM answers, semantic routing and session memory. Its command-line tool `rvl` creates and inspects indexes.
+It also ships the building blocks [[vector-search]] described: vectorizers that call embedding models, a semantic cache for LLM answers, semantic routing and session memory. Its command-line tool `rvl` creates and inspects indexes.
 
 ```mistakes
 - **Forgetting decode_responses.** Replies come back as bytes, and string comparisons silently fail.

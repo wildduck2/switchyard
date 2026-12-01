@@ -90,7 +90,7 @@ $ redis-cli -p 6400 CONFIG SET slowlog-log-slower-than 10000
 OK
 ```
 
-`DEL` held the server for milliseconds while it freed 300000 fields. `UNLINK` took microseconds: it removed the key from the keyspace, and left the freeing to a background thread. Use `UNLINK` for anything big, or turn on `lazyfree-lazy-user-del` so `DEL` behaves the same, as the [[configuration]] module showed. Expiry and eviction of big keys block too, unless `lazyfree-lazy-expire` and `lazyfree-lazy-eviction` are on.
+`DEL` held the server for milliseconds while it freed 300000 fields. `UNLINK` took microseconds: it removed the key from the keyspace, and left the freeing to a background thread. Use `UNLINK` for anything big, or turn on `lazyfree-lazy-user-del` so `DEL` behaves the same, as [[configuration]] showed. Expiry and eviction of big keys block too, unless `lazyfree-lazy-expire` and `lazyfree-lazy-eviction` are on.
 
 ## KEYS and SCAN
 
@@ -136,7 +136,7 @@ $ redis-cli -p 6400 CONFIG SET slowlog-log-slower-than 10000
 OK
 ```
 
-`KEYS` took milliseconds on 200000 keys, and would take seconds on millions. Each `SCAN` call looked at about 1000 keys, took a fraction of that, and returned a cursor to continue from, so other clients ran in between. The [[keys-and-the-keyspace]] module covered `SCAN`'s guarantees.
+`KEYS` took milliseconds on 200000 keys, and would take seconds on millions. Each `SCAN` call looked at about 1000 keys, took a fraction of that, and returned a cursor to continue from, so other clients ran in between. [[keys-and-the-keyspace]] covered `SCAN`'s guarantees.
 
 ## Latency from the client's side
 
@@ -187,7 +187,7 @@ $ redis-cli -p 6400 DEBUG DIGEST
 f199f075fc1db7aebf6ab3447057518b6f776c94
 ```
 
-- `DEBUG OBJECT` gives a key's encoding, `listpack` for the small hash and `hashtable` for the big one, as the [[memory]] module explained, and its `serializedlength`, the size it would take in an RDB file.
+- `DEBUG OBJECT` gives a key's encoding, `listpack` for the small hash and `hashtable` for the big one, as [[memory]] explained, and its `serializedlength`, the size it would take in an RDB file.
 - `DEBUG HTSTATS` gives the main hash table of a database: its size and number of elements, and whether it's rehashing.
 - `DEBUG DIGEST` gives a checksum of the whole dataset. Two servers with the same digest hold the same data: a quick check that a replica, or a restored backup, matches.
 - `DEBUG POPULATE` makes test keys, and `DEBUG SLEEP` blocks the server, both used across this course.

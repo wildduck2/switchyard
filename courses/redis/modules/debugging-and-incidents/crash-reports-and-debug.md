@@ -73,7 +73,7 @@ EIP:
 ------ STACK TRACE DONE ------
 ```
 
-On this build, the trace names only the function that crashed: `debugCommand`, the code behind `DEBUG`, and the offset inside it. Where the platform supports it, the trace lists the whole chain of calls that led there. A real crash points at a real function, and the client sections say which command and which client triggered it. Redis keeps nothing after a crash but what's on disk, so a crash is also a test of the persistence the [[persistence-strategy]] module chose.
+On this build, the trace names only the function that crashed: `debugCommand`, the code behind `DEBUG`, and the offset inside it. Where the platform supports it, the trace lists the whole chain of calls that led there. A real crash points at a real function, and the client sections say which command and which client triggered it. Redis keeps nothing after a crash but what's on disk, so a crash is also a test of the persistence [[persistence-strategy]] chose.
 
 ## A failed assertion
 
@@ -126,7 +126,7 @@ $ redis-check-rdb ~/cut.rdb | sed -n '/ERROR/,$p'
 $ rm ~/cut.rdb
 ```
 
-The check of the whole file says `RDB looks OK`. The cut copy fails with the offset, the key being read, and how many keys were read before: a server would refuse to start from it. The [[rdb]] and [[aof]] modules used both tools.
+The check of the whole file says `RDB looks OK`. The cut copy fails with the offset, the key being read, and how many keys were read before: a server would refuse to start from it. [[rdb]] and [[aof]] used both tools.
 
 ## A snapshot from a live server
 
@@ -162,7 +162,7 @@ For a crash that a report doesn't explain, or a server that hangs, the debugging
 2. `bt` prints the stack of the main thread, `info registers` the registers, and `continue` lets the server run until it crashes.
 3. `gcore` writes a core file, a snapshot of the process's memory, which can be read later, away from production. It contains all the data, so treat it as such.
 
-What to send with a bug report: the whole crash report from the log, `INFO everything`, the version, the operating system, and what the server was doing. `DEBUG` has more subcommands for developers; `DEBUG HELP` lists them, and the [[performance]] module used the ones that help tuning.
+What to send with a bug report: the whole crash report from the log, `INFO everything`, the version, the operating system, and what the server was doing. `DEBUG` has more subcommands for developers; `DEBUG HELP` lists them, and [[performance]] used the ones that help tuning.
 
 ```console runnable
 $ rlab stop

@@ -73,7 +73,7 @@ With the command given as arguments, redis-cli followed the `MOVED` without a wo
 
 ## A slot on the move
 
-Moving a slot from one primary to another takes several steps, during which its keys are on both: the ones already moved on the new primary, the rest on the old one. The [[resharding]] module, later in this part, does it with the tools. Here, do the first step by hand, so you can see what clients meet in the middle of a move. Put two keys with the hash tag `{cart:7}` into slot 9546, served by 7001:
+Moving a slot from one primary to another takes several steps, during which its keys are on both: the ones already moved on the new primary, the rest on the old one. [[resharding]], later in this part, does it with the tools. Here, do the first step by hand, so you can see what clients meet in the middle of a move. Put two keys with the hash tag `{cart:7}` into slot 9546, served by 7001:
 
 ```console runnable
 $ s=$(redis-cli -p 7000 CLUSTER KEYSLOT '{cart:7}'); echo $s
@@ -175,7 +175,7 @@ $ redis-cli -c -p 7000 GET '{cart:7}:c'
 
 ## MIGRATE and RESTORE-ASKING
 
-The tools move keys with `MIGRATE`, which the [[keys-and-the-keyspace]] module showed: it dumps a key, restores it on the other node, and deletes it here. Move `{cart:7}:a`:
+The tools move keys with `MIGRATE`, which [[keys-and-the-keyspace]] showed: it dumps a key, restores it on the other node, and deletes it here. Move `{cart:7}:a`:
 
 ```console runnable
 $ redis-cli -p 7001 MIGRATE 127.0.0.1 7002 '{cart:7}:a' 0 5000
@@ -256,7 +256,7 @@ $ redis-cli -p 7002 GET '{cart:7}:c'
 $ rlab stop
 ```
 
-7001 now answers `MOVED`, and a client that gets it remembers that slot 9546 lives on 7002. The [[resharding]] module, later in this part, runs all these steps for whole ranges of slots with `redis-cli --cluster reshard`, and shows the atomic slot migration of Redis 8.4, which moves slots another way.
+7001 now answers `MOVED`, and a client that gets it remembers that slot 9546 lives on 7002. [[resharding]], later in this part, runs all these steps for whole ranges of slots with `redis-cli --cluster reshard`, and shows the atomic slot migration of Redis 8.4, which moves slots another way.
 
 ```quiz
 id: ma-moved

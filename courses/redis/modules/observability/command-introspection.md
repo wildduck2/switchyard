@@ -128,7 +128,7 @@ $ redis-cli -p 6400 COMMAND GETKEYSANDFLAGS LMOVE src dst LEFT RIGHT
       2) insert
 ```
 
-`SORT ... STORE result` has two keys, `list` and `result`, the second known only from the `STORE` option: key specs describe such cases, so a client needn't hard-code them. `LMOVE` reads and writes both its keys, `RW`: it `delete`s from `src` and `insert`s into `dst`. These flags are what ACL key permissions check, as the [[security-and-acls]] module's `%R~` and `%W~` showed.
+`SORT ... STORE result` has two keys, `list` and `result`, the second known only from the `STORE` option: key specs describe such cases, so a client needn't hard-code them. `LMOVE` reads and writes both its keys, `RW`: it `delete`s from `src` and `insert`s into `dst`. These flags are what ACL key permissions check, as [[security-and-acls]]'s `%R~` and `%W~` showed.
 
 ## COMMAND DOCS
 
@@ -160,7 +160,7 @@ since
 $ rlab stop
 ```
 
-A summary, the version it appeared in, its group and complexity, then its arguments, each with its name, type and options. The [[what-redis-is]] module read a command's page on the website; this is the same information, from the server itself, for exactly the version that runs.
+A summary, the version it appeared in, its group and complexity, then its arguments, each with its name, type and options. [[what-redis-is]] read a command's page on the website; this is the same information, from the server itself, for exactly the version that runs.
 
 ```quiz
 id: ci-count-list

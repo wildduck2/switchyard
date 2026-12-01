@@ -21,7 +21,7 @@ sources:
 
 ## 16384 slots
 
-A cluster spreads its keys over several primaries, each called a shard, so the data and the load can be bigger than one server. It doesn't map keys to servers directly. There are exactly 16384 hash slots: every key belongs to one slot, and every slot belongs to one primary. To move data from one server to another, you move slots, and the keys in them go along. The [[resharding]] module, later in this part, does that.
+A cluster spreads its keys over several primaries, each called a shard, so the data and the load can be bigger than one server. It doesn't map keys to servers directly. There are exactly 16384 hash slots: every key belongs to one slot, and every slot belongs to one primary. To move data from one server to another, you move slots, and the keys in them go along. [[resharding]], later in this part, does that.
 
 `rlab cluster 3` starts three servers in cluster mode on ports 7000 to 7002, and joins them into a cluster with no replicas. `CLUSTER NODES` describes every node in one line. Its second, third and ninth fields are the address, the flags and the slots:
 
@@ -79,7 +79,7 @@ $ redis-cli -c -p 7000 GET user:1
 "alice"
 ```
 
-Only 7001 takes the write. The others don't forward it. They answer with a `MOVED` error that names the key's slot and the node that serves it, and the client has to go there. `redis-cli -c` turns on cluster mode in the client, which follows those redirects by itself. The [[redirects-and-clients]] module, later in this part, covers `MOVED` and its partner `ASK` in depth.
+Only 7001 takes the write. The others don't forward it. They answer with a `MOVED` error that names the key's slot and the node that serves it, and the client has to go there. `redis-cli -c` turns on cluster mode in the client, which follows those redirects by itself. [[redirects-and-clients]], later in this part, covers `MOVED` and its partner `ASK` in depth.
 
 ## Commands with several keys need one slot
 
@@ -202,7 +202,7 @@ $ redis-cli -p 7001 EVAL "return redis.call('GET', KEYS[1])" 2 user:1 user:2
 (error) CROSSSLOT Keys in request don't hash to the same slot
 ```
 
-A key the script touches without declaring it is checked while the script runs, and how strictly depends on its first line. The [[lua-scripting]] module showed the `#!lua` line that declares a script's flags. A script without one runs in a mode kept for scripts older than Redis 7.0:
+A key the script touches without declaring it is checked while the script runs, and how strictly depends on its first line. [[lua-scripting]] showed the `#!lua` line that declares a script's flags. A script without one runs in a mode kept for scripts older than Redis 7.0:
 
 ```console runnable
 $ redis-cli -p 7001 EVAL "return redis.call('GET', 'user:2')" 1 user:1

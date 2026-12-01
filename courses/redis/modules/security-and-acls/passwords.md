@@ -63,7 +63,7 @@ OK
 PONG
 ```
 
-A wrong password answers `WRONGPASS`, and the connection stays unauthenticated. `HELLO`, which switches to RESP3 as the [[resp-protocol]] module showed, refuses to run before authentication, so it takes the credentials itself:
+A wrong password answers `WRONGPASS`, and the connection stays unauthenticated. `HELLO`, which switches to RESP3 as [[resp-protocol]] showed, refuses to run before authentication, so it takes the credentials itself:
 
 ```console runnable
 $ redis-cli -p 6400 HELLO 3

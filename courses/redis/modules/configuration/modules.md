@@ -111,7 +111,7 @@ $ redis-cli -p 6401 CONFIG GET ts-retention-policy
 2) "0"
 ```
 
-The argument `ERROR_RATE` became the config `bf-error-rate`. The [[probabilistic]] and [[time-series]] modules used these defaults, and the [[search-features]] module the query engine's `search-*` configs.
+The argument `ERROR_RATE` became the config `bf-error-rate`. [[probabilistic]] and [[time-series]] used these defaults, and [[search-features]] the query engine's `search-*` configs.
 
 ## MODULE UNLOAD
 

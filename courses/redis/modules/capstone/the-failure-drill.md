@@ -16,7 +16,7 @@ sources:
 
 ## The guarantee
 
-Replication is asynchronous: a primary acknowledges a write before its replicas have it, so a failover can lose the last writes, as the [[replication-guarantees]] module showed. `WAIT numreplicas timeout` closes that gap for the writes that matter: it blocks until that many replicas have acknowledged every write the connection made so far, or the timeout runs out, and returns how many did.
+Replication is asynchronous: a primary acknowledges a write before its replicas have it, so a failover can lose the last writes, as [[replication-guarantees]] showed. `WAIT numreplicas timeout` closes that gap for the writes that matter: it blocks until that many replicas have acknowledged every write the connection made so far, or the timeout runs out, and returns how many did.
 
 The shop's rule: **an order is confirmed to the customer only when `WAIT` says both replicas have it.** Sentinel always promotes one of the replicas, so whichever it picks has every confirmed order. Orders that `WAIT` couldn't confirm in time are kept, but not promised: the customer is told to check again.
 
@@ -70,7 +70,7 @@ EOF
 
 ## The order writer
 
-`WAIT` counts the writes of the connection it's sent on. A Sentinel client spreads commands over its connections, so `acquire()` leases one connection for the `SET` and its `WAIT`, as the [[sentinel]] module showed for transactions. The program writes 80 orders, 100 ms apart, records which were confirmed, and prints a line every 20 orders, and whenever the primary changes:
+`WAIT` counts the writes of the connection it's sent on. A Sentinel client spreads commands over its connections, so `acquire()` leases one connection for the `SET` and its `WAIT`, as [[sentinel]] showed for transactions. The program writes 80 orders, 100 ms apart, records which were confirmed, and prints a line every 20 orders, and whenever the primary changes:
 
 ```console runnable
 $ cat > orders.ts <<'EOF'
