@@ -269,7 +269,7 @@ goal: |
 setup: mkdir -p /home/learner/lab
 hints:
   - 'With `--raw`, redis-cli prints each element of the nested reply on its own line: the name, the arity, then the flags.'
-  - 'The flags are lines 3 and 4 here: `sed -n 3,4p`.'
+  - 'The flags are lines 3, 4 and 5 here: `sed -n 3,5p`.'
 checks:
   - name: flags.txt lists INCR's flags
     run: cat /home/learner/lab/flags.txt
