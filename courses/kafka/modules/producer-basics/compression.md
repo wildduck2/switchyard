@@ -101,7 +101,7 @@ WARNING: Restricted methods will be blocked in a future release unless native ac
 producer-metrics:compression-rate-avg:{client-id=perf-producer-client}                      : 0.105
 ```
 
-`>/dev/null` hides the topic tool's "Created topic" line, and `echo "== $c"` labels each run. Read the ratios as "the compressed batch is this fraction of the original": `0.105` means zstd stored the batches in about a tenth of the space, gzip close behind at `0.115`, then lz4 at `0.173` and snappy at `0.200`. zstd and gzip compressed the most, lz4 and snappy less but cheaply. Throughput moved little on one local broker, where the network is free; across a real network a batch a tenth the size is a tenth the bytes to send and to replicate.
+`>/dev/null` hides the topic tool's "Created topic" line, and `echo "== $c"` labels each run. Read the ratios as "the compressed batch is this fraction of the original": `0.105` means zstd stored the batches in about a tenth of the space, gzip close behind at `0.117`, then lz4 at `0.175` and snappy at `0.199`. zstd and gzip compressed the most, lz4 and snappy less but cheaply. Throughput moved little on one local broker, where the network is free; across a real network a batch a tenth the size is a tenth the bytes to send and to replicate.
 
 The `WARNING` lines come from Java 25, not from Kafka. snappy, lz4 and zstd are native libraries that their Java wrappers load through JNI, and since Java 24 the JVM warns the first time code loads native code without `--enable-native-access`. The warning is harmless and goes to standard error, which is why `grep` let it through. gzip uses the JDK's own zlib and prints none.
 
@@ -116,7 +116,7 @@ $ ls -l /var/lib/kafka/data/comp-*-0/*.log | awk '{print $5, $9}'
 231519 /var/lib/kafka/data/comp-zstd-0/00000000000000000000.log
 ```
 
-The sizes follow the ratios: the zstd segment, 230233 bytes, is about a tenth of the uncompressed one's 2146272, and gzip, lz4 and snappy come in the same order as their `compression-rate-avg`. `ls` lists the five names in alphabetical order, and `awk` keeps the size in bytes (field 5) and the name (field 9).
+The sizes follow the ratios: the zstd segment, 231519 bytes, is about a tenth of the uncompressed one's 2146272, and gzip, lz4 and snappy come in the same order as their `compression-rate-avg`. `ls` lists the five names in alphabetical order, and `awk` keeps the size in bytes (field 5) and the name (field 9).
 
 ## The data decides
 
@@ -156,7 +156,7 @@ size: 1763
 compresscodec: zstd
 ```
 
-`head -2` keeps the first two batches, and `grep -o` prints only the parts that match, each on its own line. The first batch holds 145 records of about 95 bytes of value plus each record's own overhead, about 16 KB before compression, the `batch.size`, in 1765 bytes on disk.
+`head -2` keeps the first two batches, and `grep -o` prints only the parts that match, each on its own line. The first batch holds 145 records of about 95 bytes of value plus each record's own overhead, about 16 KB before compression, the `batch.size`, in 1766 bytes on disk.
 
 With compression on, `batch.size` bounds the producer's estimate of the batch's compressed size. The estimate starts at a ratio of 1, as if nothing compressed, and each batch moves it towards the ratio it observed for that topic: down by at most 0.005 per batch when batches compress better, up faster when they compress worse ([CompressionRatioEstimator.java](https://raw.githubusercontent.com/apache/kafka/4.4.0/clients/src/main/java/org/apache/kafka/common/record/internal/CompressionRatioEstimator.java)). So the first batches of a run hold about `batch.size` of uncompressed records, and the batches of a long-running producer hold more.
 
