@@ -110,12 +110,12 @@ producer-metrics:produce-throttle-time-max:{client-id=shard-writer}             
 ```
 
 - **`--command-property client.id=shard-writer`**: the perf test's producer takes the quota's client-id; the metric line's `{client-id=shard-writer}` shows it did.
-- **`3.27 MB/sec`**: the rate the run reached, in the tool's MB of 1024 × 1024 bytes. That is more than three times the 1 MiB a second of the quota.
+- **`5.42 MB/sec`**: the rate the run reached, in the tool's MB of 1024 × 1024 bytes. That is more than five times the 1 MiB a second of the quota.
 - **`produce-throttle-time-max ... : 0.000`**: the longest throttle the broker asked for, in milliseconds. None: the broker never held this producer back.
 
 The quota was set and the client-id matched, yet nothing was throttled. The reason is how Kafka measures a rate. The broker keeps `quota.window.num` samples (11 by default) of `quota.window.size.seconds` (1 second) each, and while fewer than that have passed it still divides by about ten seconds. The run sent 3 MB in under a second, which the broker counted as roughly 0.3 MB a second, under the quota. A producer that kept writing for longer than the window would be slowed to about 1 MiB a second, and `produce-throttle-time-max` would then be above 0.
 
-Kinesis states its shard limits per second, and this burst, about 3,430 records and 3.27 MB a second, is over both of a shard's write limits. The two limits differ in other ways too, and the differences matter when you port an application:
+Kinesis states its shard limits per second, and this burst, about 5,680 records and 5.42 MB a second, is over both of a shard's write limits. The two limits differ in other ways too, and the differences matter when you port an application:
 
 | | Kinesis shard | Kafka client-id quota |
 | --- | --- | --- |
