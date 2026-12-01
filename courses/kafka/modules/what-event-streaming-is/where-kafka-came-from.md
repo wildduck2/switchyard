@@ -56,7 +56,7 @@ Most of what makes Kafka Kafka was in that first paper:
 - **The page cache and `sendfile`.** Kafka leaves caching to the operating system and sends file data to the network without copying it through the application, which [[the-log-on-disk]] and the design document come back to.
 - **At-least-once delivery.** "Kafka only guarantees at-least-once delivery." Exactly-once was not offered, and applications that cared about duplicates had to remove them.
 
-Some of that changed. The paper's brokers did not replicate data, and ZooKeeper held the list of brokers and each group's offsets. Replication came in Kafka 0.8; offsets moved into a Kafka topic, `__consumer_offsets`; idempotent and transactional producers made exactly-once processing possible within Kafka (the [[transactions-and-exactly-once]] module); and Kafka 4 removed ZooKeeper altogether.
+Some of that changed. The paper's brokers did not replicate data, and ZooKeeper held the list of brokers and each group's offsets. Replication came in Kafka 0.8; offsets moved into a Kafka topic, `__consumer_offsets`; idempotent and transactional producers made exactly-once processing possible within Kafka ([[transactions-and-exactly-once]]); and Kafka 4 removed ZooKeeper altogether.
 
 ## Apache, and fifteen years
 

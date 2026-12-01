@@ -199,7 +199,7 @@ Six lines are a whole worker:
 - **`bootstrap.servers`**: the Kafka cluster the worker's own clients connect to.
 - **`key.converter`**, **`value.converter`**: the default converters, here JSON for both; every connector can override them.
 - **`listeners`**: where the REST API listens. The default is `http://:8083`, every interface; klab binds it to `localhost` only, because the API has no authentication by default.
-- **`plugin.path`**: the FileStream jar, so the worker can load it. klab adds `/opt/kafka-plugins` to the list when that folder exists, which happens only in the [[change-data-capture]] module: its lab unpacks Debezium's PostgreSQL connector there. In this module the folder does not exist, so the line ends at the jar.
+- **`plugin.path`**: the FileStream jar, so the worker can load it. klab adds `/opt/kafka-plugins` to the list when that folder exists, which happens only in [[change-data-capture]]: its lab unpacks Debezium's PostgreSQL connector there. In this module the folder does not exist, so the line ends at the jar.
 - **`offset.storage.file.filename`**: standalone only, the file where source offsets are kept.
 
 The worker's log is in `/var/lib/klab/connect/logs/connect.log`.
