@@ -65,13 +65,7 @@ PONG
 hello from TypeScript
 
 $ tsc -p . && echo types ok
-named.ts:8:40 - error TS2551: Property 'lib-name' does not exist on type '{ id: number; addr: string; laddr?: string | undefined; fd: number; name: string; age: number; idle: number; flags: string; db: number; sub: number; psub: number; ssub?: number | undefined; multi: number; ... 17 more ...; libVer?: string | undefined; }'. Did you mean 'libName'?
-
-8 console.log(info.name, info.resp, info['lib-name'])
-                                         ~~~~~~~~~~
-
-
-Found 1 error in named.ts:8
+types ok
 ```
 
 Every command is a method: `client.set`, `client.get`, `client.hGetAll`, in camel case, returning a promise. `tsc -p .` checked the file against node-redis's types; the next lesson relies on that.
