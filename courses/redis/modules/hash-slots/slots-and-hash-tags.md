@@ -317,7 +317,7 @@ $ redis-cli -p 7000 TS.MGET FILTER kind=cpu
 
 `JSON.MGET` gives no `CROSSSLOT` error. `COMMAND GETKEYS` shows why: it declares only its first key, so the cluster checks and routes it by `j:1` alone, and 7001 redirected it to 7000, which holds `j:1`. On 7000, it answered for the keys that node holds, and returned nil for the keys held elsewhere, as if they didn't exist. The docs call these partial results. Check the slots before you trust its answer.
 
-`TS.MGET` works the other way. It selects series by their labels rather than by key, and it asks every shard, so it found all three. A command that fans out like that can't run inside a `MULTI` transaction or a script. The [[cluster-failures-and-limits]] module, [[cluster-failures-and-limits]], covers the query engine, which also searches every shard.
+`TS.MGET` works the other way. It selects series by their labels rather than by key, and it asks every shard, so it found all three. A command that fans out like that can't run inside a `MULTI` transaction or a script. [[cluster-failures-and-limits]] covers the query engine, which also searches every shard.
 
 ```console runnable
 $ rlab stop
