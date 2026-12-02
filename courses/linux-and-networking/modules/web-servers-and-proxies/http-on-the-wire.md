@@ -218,7 +218,7 @@ Content-Length: 98
 HTTP/1.1 200 OK
 ```
 
-**`-I`** sends **`HEAD`**: the answer `GET` would get, without its body. `Content-Length: 98` is the size the body would have: the 79 bytes of the `nc` request's report, less `Connection: close`, plus curl's `User-Agent` and `Accept`. A client uses `HEAD` to learn a file's size or date without fetching it. **`OPTIONS`** asks what the server allows at a path; the back end answers every method with its report, and **`-i`** prints the status line and the header before the body.
+**`-I`** sends **`HEAD`**: the answer `GET` would get, without its body. `Content-Length: 98` is the size the body would have: the 79 bytes of the `nc` request's report, with `HEAD` in the echoed request line for `GET`, less `Connection: close`, plus curl's `User-Agent` and `Accept`. A client uses `HEAD` to learn a file's size or date without fetching it. **`OPTIONS`** asks what the server allows at a path; the back end answers every method with its report, and **`-i`** prints the status line and the header before the body.
 
 The back end writes one line to the journal for each request:
 
