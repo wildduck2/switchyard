@@ -106,8 +106,8 @@ $ curl -s -0 -v -o /dev/null -o /dev/null http://localhost/ http://localhost/ind
 * shutting down connection #1
 ```
 
-- **HTTP/1.1 keeps connections open** unless one side says `Connection: close`. nginx answers `Connection: keep-alive`, curl leaves **connection #0** "intact", and the next request is **"Reusing existing http: connection"**: no new TCP handshake, from local port 59512 both times.
-- **HTTP/1.0 closes the connection after each answer** unless the client asks to keep it, with `Connection: keep-alive`. nginx answers `Connection: close`, and curl opens **connection #1** from a new port, 59538, for the second request.
+- **HTTP/1.1 keeps connections open** unless one side says `Connection: close`. nginx answers `Connection: keep-alive`, curl leaves **connection #0** "intact", and the next request is **"Reusing existing http: connection"**: no new TCP handshake, from local port 55366 both times.
+- **HTTP/1.0 closes the connection after each answer** unless the client asks to keep it, with `Connection: keep-alive`. nginx answers `Connection: close`, and curl opens **connection #1** from a new port, 55384, for the second request.
 
 Each new connection costs a round trip for the TCP handshake, and with TLS another one or two, before the first byte of the request; on a link with 100 ms of delay, that is a fifth of a second per request. Keep-alive pays it once. nginx sets how long an idle connection waits for its next request, and how many requests it serves:
 
