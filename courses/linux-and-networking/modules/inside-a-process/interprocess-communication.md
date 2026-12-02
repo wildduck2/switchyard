@@ -60,7 +60,7 @@ $ sleep 1 | ls -l /proc/self/fd/0 | cut -c34-
 ov  7 04:45 /proc/self/fd/0 -> pipe:[10600047]
 ```
 
-`pipe:[10562193]` is what a pipe's name looks like: no path, only a number the kernel uses to identify it. Two descriptors with the same number are two ends of one pipe.
+`pipe:[10600047]` is what a pipe's name looks like: no path, only a number the kernel uses to identify it. Two descriptors with the same number are two ends of one pipe.
 
 ## Named pipes
 
@@ -129,7 +129,7 @@ python3 13021 learner 3u  unix 0x0000000000000000      0t0 10600591 s.sock type=
 ```
 
 - **`s`** at the start of the mode says it is a socket.
-- **`ss -x`** lists Unix sockets, and `-l` only those listening. `u_str` is a stream socket, like TCP. `10517481` is its inode.
+- **`ss -x`** lists Unix sockets, and `-l` only those listening. `u_str` is a stream socket, like TCP. `10600591` is its inode.
 - **`lsof -U`** lists Unix sockets with their processes, so it says who is behind one.
 
 The file's permissions decide who may connect, which is how `docker.sock` is limited to one group. To talk to it from the shell, use **`nc -U`**:
