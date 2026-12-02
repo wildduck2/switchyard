@@ -161,7 +161,7 @@ DONE
 - **`depth=2` to `depth=0`**: the check, from the root down. `verify return:1` is a good step; a bad one prints `verify error:num=` and its reason.
 - **`Certificate chain`**: what the server sent, `0` the leaf and `1` the issuing CA. **`s:`** is the subject, **`i:`** the issuer, **`a:`** the key and signature algorithms, **`v:`** the validity. Each `i:` is the next `s:`; the root, `depth=2`, came from `-CAfile`, not from the server.
 - **`No client certificate CA names sent`**: the server did not ask for a client certificate, which *Mutual TLS* does.
-- **`SSL handshake has read 2373 bytes and written 1631 bytes`**: the ML-KEM key share makes the ClientHello large, about 1.2 kB of it.
+- **`SSL handshake has read 2372 bytes and written 1631 bytes`**: the ML-KEM key share makes the ClientHello large, about 1.2 kB of it.
 - **`New`**: a full handshake; a resumed one says `Reused`. **`No ALPN negotiated`**: `s_client` offered no application protocol; curl offers `h2` and `http/1.1`.
 - **`Verify return code: 0 (ok)`**: the same result as `Verification`, as a number.
 
