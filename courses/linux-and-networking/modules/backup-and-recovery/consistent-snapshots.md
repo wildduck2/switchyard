@@ -251,7 +251,7 @@ A freeze makes the filesystem consistent, not the programs using it: a database 
 
 ## Backing up from an LVM snapshot
 
-A freeze holds writes up for as long as the copy takes, which for a big filesystem is too long. A **snapshot** needs the freeze only for an instant: the filesystem is frozen, the snapshot taken, and it's thawed again, and the backup then reads the snapshot at its own pace while the original goes on changing. The [[advanced-storage]] module covers LVM snapshots in full; here is the backup they're for:
+A freeze holds writes up for as long as the copy takes, which for a big filesystem is too long. A **snapshot** needs the freeze only for an instant: the filesystem is frozen, the snapshot taken, and it's thawed again, and the backup then reads the snapshot at its own pace while the original goes on changing. [[advanced-storage]] covers LVM snapshots in full; here is the backup they're for:
 
 ```console runnable
 $ vm run 'pvcreate -q /dev/vdc && vgcreate -q data /dev/vdc && lvcreate -q -n web -L 256M data && mkfs.ext4 -q /dev/data/web && mkdir -p /srv/web && mount /dev/data/web /srv/web && echo v1 > /srv/web/index.html'

@@ -525,7 +525,7 @@ ff02::2 ip6-allrouters
 Press ENTER or type command to continue
 ```
 
-**E212: Can't open file for writing**: `!` overrides Vim's `readonly`, but not the kernel's permissions. `Press ENTER or type command to continue` waits whenever the messages need more than the one line. Type **`:q!`** and Enter. To change a root file, quit and run `sudoedit /etc/hosts`, which the [[users-and-permissions]] module showed: it copies the file, opens your editor on the copy, and copies it back as root when you quit.
+**E212: Can't open file for writing**: `!` overrides Vim's `readonly`, but not the kernel's permissions. `Press ENTER or type command to continue` waits whenever the messages need more than the one line. Type **`:q!`** and Enter. To change a root file, quit and run `sudoedit /etc/hosts`, which [[users-and-permissions]] showed: it copies the file, opens your editor on the copy, and copies it back as root when you quit.
 
 **`rvim`** and **`rview`** are restricted: no shell commands, so someone given only Vim cannot reach a shell from it. `:!ls` runs `ls` in normal Vim:
 

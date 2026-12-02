@@ -269,7 +269,7 @@ lrwxrwxrwx 1 root root 26 Jan 16  2026 /etc/alternatives/updatedb -> /usr/sbin/u
 lrwxrwxrwx 1 root root 26 Jan 16  2026 /usr/bin/updatedb -> /etc/alternatives/updatedb
 ```
 
-- **`OnCalendar=daily`** runs it once a day, and the module [[systemd]] reads timer files. On a system without systemd, `/etc/cron.daily/plocate` does the same, through cron, from [[automation]].
+- **`OnCalendar=daily`** runs it once a day, and [[systemd]] reads timer files. On a system without systemd, `/etc/cron.daily/plocate` does the same, through cron, from [[automation]].
 - This sandbox runs neither, so here the database is only as new as your last `sudo updatedb`. The add-on that installed `plocate` built the first one.
 - **`updatedb`** is a link to **`updatedb.plocate`**, the program itself, through the same alternatives.
 
