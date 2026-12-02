@@ -167,7 +167,7 @@ ns.nic.test.		86400	IN	A	10.53.0.2
 
 Every DNS message, question or reply, has this shape. Line by line:
 
-- **`opcode: QUERY`**: an ordinary question. **`status: NOERROR`**: nothing went wrong, which is not the same as an answer. **`id: 33585`**: the number dig chose for the question, which the reply must carry back.
+- **`opcode: QUERY`**: an ordinary question. **`status: NOERROR`**: nothing went wrong, which is not the same as an answer. **`id: 28746`**: the number dig chose for the question, which the reply must carry back.
 - **`flags: qr`**: **qr**, this is a reply. Missing here: **aa**, *authoritative answer*, which a server sets when the name is in a zone it serves; **rd**, *recursion desired*, which `+norecurse` left off; and **ra**, *recursion available*, which a resolver sets.
 - **`QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 2`**: how many records each section holds.
 - **`OPT PSEUDOSECTION`**: **EDNS**, the extension that lets a reply over UDP be larger than DNS's first limit of 512 bytes: up to **1232** here, the size that fits in one packet on nearly every path. **`COOKIE`** is a token the server and dig trade, so that each can tell a real reply or question from one sent with a forged address; `good` means the reply carried back the half dig sent. The OPT record counts as one of the 2 additional records.
