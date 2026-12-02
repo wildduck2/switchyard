@@ -433,7 +433,7 @@ $ echo "status $?"
 status 0
 ```
 
-**`Err:1`** is the `InRelease` file, and **`NO_PUBKEY 3CD32DC6544FBF50`** the ID of the key that signed it, the local archive's, which is not in the file `Signed-By` named. apt refused the new index and kept **the previous index files**, the ones the last `apt update` fetched, so the machine goes on installing what it knew yesterday, and the command's status was 0. The refusal itself is a `Warning`: a script that runs `apt update` and checks only the status never sees it. **`--error-on=any`** makes every failure an error:
+**`Err:1`** is the `InRelease` file, and **`NO_PUBKEY 0436FD4D12D7A7C8`** the ID of the key that signed it, the local archive's, which is not in the file `Signed-By` named. apt refused the new index and kept **the previous index files**, the ones the last `apt update` fetched, so the machine goes on installing what it knew yesterday, and the command's status was 0. The refusal itself is a `Warning`: a script that runs `apt update` and checks only the status never sees it. **`--error-on=any`** makes every failure an error:
 
 ```console runnable
 $ sudo apt-get update --error-on=any
