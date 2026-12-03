@@ -137,9 +137,11 @@ PING nb (172.18.0.3) 56(84) bytes of data.
 rtt min/avg/max/mdev = 0.110/0.648/5.262/0.893 ms
 ```
 
-The loss percentage comes back near twenty but rarely exactly twenty -- it is sampled per packet, so
-fifty packets give you an estimate, not the setting. That is the first reason a check never asserts
-the exact number: the fault guarantees *some* loss, not a specific count. Heal it before the next
+The loss comes back near forty, not the twenty you dialled: `netsim` shapes each direction, and a ping
+round trip is lost if either its request or its reply is dropped, so 20% each way leaves about
+1 - 0.8 x 0.8 = 36% of round trips losing a packet. It is also sampled per packet, so fifty packets
+give you an estimate, not an exact figure. That is the first reason a check never asserts the exact
+number: the fault guarantees *some* loss, not a specific count. Heal it before the next
 fault so we measure one thing at a time:
 
 ```console runnable
