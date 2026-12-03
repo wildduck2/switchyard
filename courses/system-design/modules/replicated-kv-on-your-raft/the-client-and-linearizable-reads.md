@@ -11,7 +11,7 @@ objectives:
   - "Build a client that redirects off a follower that cannot prove freshness, and reads linearizably from a node that can"
   - "Capture the stale read and the refused read as evidence and assert the freshness invariant rather than a timing race"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 9: Linearizability)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 10: Linearizability)"
     url: https://dataintensive.net/
   - title: "In Search of an Understandable Consensus Algorithm (Extended Version) -- Ongaro & Ousterhout (Section 8: Client interaction, read-only queries)"
     url: https://raft.github.io/raft.pdf

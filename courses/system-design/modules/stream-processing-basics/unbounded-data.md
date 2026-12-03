@@ -10,7 +10,7 @@ objectives:
   - "Restate a batch question as a streaming one: maintain an answer as data arrives, or answer over a window"
   - "Say why completeness becomes a belief rather than a fact once the input never ends"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 11)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 12)"
     url: https://dataintensive.net/
   - title: "The Dataflow Model (Akidau et al., 2015)"
     url: https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf

@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "System Design Interview, vol 1 -- Design a Search Autocomplete System (Chapter 13)"
     url: https://bytebytego.com/
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Full-text search and fuzzy indexes (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Full-text search and fuzzy indexes (Chapter 4)"
     url: https://dataintensive.net/
 resources:
   - title: "Trie (prefix tree)"

@@ -10,7 +10,7 @@ objectives:
   - "Show on a running database that a write is consistent only against the rules you declared"
   - "Capture the aborted-transaction and constraint behaviour as evidence and assert the invariants"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Transactions (Chapter 7)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Transactions (Chapter 8)"
     url: https://dataintensive.net/
   - title: "Haerder & Reuter, Principles of Transaction-Oriented Database Recovery (1983)"
     url: https://dl.acm.org/doi/10.1145/289.291

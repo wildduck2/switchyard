@@ -13,7 +13,7 @@ objectives:
 sources:
   - title: "System Design Interview, vol 1-2 -- Back-of-the-envelope estimation and defending a design"
     url: https://bytebytego.com/
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Describing Performance (Chapter 1)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Describing Performance (Chapter 2)"
     url: https://dataintensive.net/
 resources:
   - title: "Latency Numbers Every Programmer Should Know"

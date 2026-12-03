@@ -11,7 +11,7 @@ objectives:
   - "Heal the partition and prove the follower catches up from the log with nothing lost"
   - "Explain what a leader must retain for an absent follower, and how that retention can itself fail"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Replication (Chapter 6) and The Trouble with Distributed Systems (Chapter 8)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Replication (Chapter 6) and The Trouble with Distributed Systems (Chapter 9)"
     url: https://dataintensive.net/
   - title: "Jepsen -- analyses of partition behaviour in distributed databases"
     url: https://jepsen.io/analyses

@@ -10,7 +10,7 @@ objectives:
   - "Map the one-machine pipeline onto a reduce-side join: tag, shuffle, secondary sort, merge"
   - "Say when sort-merge wins -- both sides large, bounded memory, streaming -- and what it costs"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 10)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 11)"
     url: https://dataintensive.net/
   - title: "MapReduce: Simplified Data Processing on Large Clusters (Dean and Ghemawat, 2004)"
     url: https://research.google.com/archive/mapreduce.html

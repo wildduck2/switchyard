@@ -10,7 +10,7 @@ objectives:
   - "Find the size threshold where the small side no longer fits and the join must fall back to sort-merge"
   - "Choose between broadcast and sort-merge from the sizes of the two sides"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 10)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 11)"
     url: https://dataintensive.net/
   - title: "Spark SQL: Relational Data Processing in Spark (Armbrust et al., 2015)"
     url: https://dl.acm.org/doi/10.1145/2723372.2742797

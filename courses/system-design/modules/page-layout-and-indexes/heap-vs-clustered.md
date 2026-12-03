@@ -9,7 +9,7 @@ objectives:
   - "Use CLUSTER to physically order a heap by an index and measure the jump in correlation"
   - "Explain the trade: a clustered layout makes one key's ranges cheap and every other access a hop"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 4)"
     url: https://dataintensive.net/
   - title: "Database Internals -- B-Tree Variants and Clustered Indexes (Part 1)"
     url: https://www.databass.dev/

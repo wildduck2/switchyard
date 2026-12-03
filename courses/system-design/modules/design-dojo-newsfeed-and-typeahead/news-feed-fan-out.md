@@ -13,7 +13,7 @@ objectives:
 sources:
   - title: "System Design Interview, vol 2 -- Design a News Feed System"
     url: https://bytebytego.com/
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Describing Load (Chapter 1, the Twitter fan-out example)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Describing Load (Chapter 2, the Twitter fan-out example)"
     url: https://dataintensive.net/
 resources:
   - title: "Redis commands -- LPUSH and LRANGE"

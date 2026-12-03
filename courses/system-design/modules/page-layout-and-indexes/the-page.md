@@ -9,7 +9,7 @@ objectives:
   - "Predict pd_lower and pd_upper from the number and size of the rows on a page"
   - "Show that inserting a row grows the line-pointer array down and the tuple area up"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 4)"
     url: https://dataintensive.net/
   - title: "Database Internals -- File Formats and B-Tree Pages (Part 1)"
     url: https://www.databass.dev/

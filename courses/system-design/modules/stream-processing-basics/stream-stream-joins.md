@@ -10,7 +10,7 @@ objectives:
   - "Show a record whose partner arrives after the window closes being dropped rather than joined"
   - "State the trade-off the window size sets: matches caught against state held and latency to a final result"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 11)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 12)"
     url: https://dataintensive.net/
   - title: "The Dataflow Model (Akidau et al., 2015)"
     url: https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf

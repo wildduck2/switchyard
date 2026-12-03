@@ -10,7 +10,7 @@ objectives:
   - "Explain why isolation is a ladder of named bargains rather than a single on/off guarantee"
   - "Capture what a concurrent reader saw before and after a commit, and assert the invariant"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Weak Isolation Levels (Chapter 7)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Weak Isolation Levels (Chapter 8)"
     url: https://dataintensive.net/
   - title: "Berenson et al., A Critique of ANSI SQL Isolation Levels (1995)"
     url: https://www.microsoft.com/en-us/research/publication/a-critique-of-ansi-sql-isolation-levels/

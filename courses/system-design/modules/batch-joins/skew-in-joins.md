@@ -10,7 +10,7 @@ objectives:
   - "Explain why the other side of the join must be replicated across the salt values to stay correct"
   - "Recognize the hot-key problem in production and name the engine features that handle it"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 10)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing (Chapter 11)"
     url: https://dataintensive.net/
   - title: "MapReduce: Simplified Data Processing on Large Clusters (Dean and Ghemawat, 2004)"
     url: https://research.google.com/archive/mapreduce.html

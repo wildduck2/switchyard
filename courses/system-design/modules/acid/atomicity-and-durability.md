@@ -10,7 +10,7 @@ objectives:
   - "State atomicity and durability as the two halves of one guarantee: committed present, uncommitted invisible"
   - "Capture the post-crash state as evidence and assert the invariants rather than exact values"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Transactions (Chapter 7)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Transactions (Chapter 8)"
     url: https://dataintensive.net/
   - title: "Database Internals (Petrov) -- Recovery, WAL and atomicity"
     url: https://www.databass.dev/

@@ -13,7 +13,7 @@ objectives:
 sources:
   - title: "The Phi Accrual Failure Detector (Hayashibara, Defago, Yared, Katayama, 2004)"
     url: https://ieeexplore.ieee.org/document/1353004
-  - title: "Designing Data-Intensive Applications, 2nd ed -- The Trouble with Distributed Systems (Chapter 8)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- The Trouble with Distributed Systems (Chapter 9)"
     url: https://dataintensive.net/
 resources:
   - title: "Unreliable Failure Detectors for Reliable Distributed Systems (Chandra and Toueg, 1996)"

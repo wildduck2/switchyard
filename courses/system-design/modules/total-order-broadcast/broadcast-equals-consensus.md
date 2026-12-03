@@ -10,7 +10,7 @@ objectives:
   - "Conclude that the two are equivalent, so each is exactly as hard as the other"
   - "Explain why FLP impossibility and the need for a failure detector carry over to both"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 9)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 10)"
     url: https://dataintensive.net/
   - title: "Unreliable Failure Detectors for Reliable Distributed Systems (Chandra, Toueg, 1996)"
     url: https://dl.acm.org/doi/10.1145/226643.226647

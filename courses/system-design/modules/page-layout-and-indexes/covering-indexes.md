@@ -9,7 +9,7 @@ objectives:
   - "Read Heap Fetches in an EXPLAIN plan and explain why the visibility map and VACUUM control it"
   - "Decide when the extra width of a covering index is worth the read it removes"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 4)"
     url: https://dataintensive.net/
   - title: "Database Internals -- Ubiquitous B-Trees (Part 1)"
     url: https://www.databass.dev/
