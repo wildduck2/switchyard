@@ -211,7 +211,7 @@ and that reader pays the full cold miss. Stale-while-revalidate smooths the late
 same keys that stampede; it does nothing for cold ones, which never had a herd to worry about anyway.
 The three tools stack: coalescing caps the backend, stale-while-revalidate hides the refresh latency,
 and a stale horizon long enough to cover the gaps between reads keeps a hot key from ever going fully
-cold. The [[cache-patterns]] lesson's staleness window and this one's are the same window; the
+cold. The staleness window in [[cache-patterns]] and the one here are the same window; the
 difference is that here you are setting it on purpose.
 
 ## Assert on the capture, not on the race
