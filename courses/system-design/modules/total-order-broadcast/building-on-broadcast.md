@@ -10,7 +10,7 @@ objectives:
   - "Show why a naive local read is not linearizable, and fix it by syncing through the log before reading"
   - "Say what total-order broadcast does not give you directly: knowing your own write's outcome, which you learn by waiting for it to be delivered back"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 9)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 10)"
     url: https://dataintensive.net/
   - title: "Implementing Fault-Tolerant Services Using the State Machine Approach (Schneider, 1990)"
     url: https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf

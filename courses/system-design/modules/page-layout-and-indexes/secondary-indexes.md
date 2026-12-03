@@ -10,7 +10,7 @@ objectives:
   - "Capture which plan the query used as evidence and assert the invariant on the capture"
 sandbox: { profile: linux, addons: [docker, docker-tools], nodes: 1 }
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 4)"
     url: https://dataintensive.net/
   - title: "Database Internals -- Ubiquitous B-Trees (Part 1)"
     url: https://www.databass.dev/

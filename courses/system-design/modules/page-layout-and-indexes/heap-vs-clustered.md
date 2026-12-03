@@ -9,7 +9,7 @@ objectives:
   - "Use CLUSTER to physically order a heap by an index and measure the jump in correlation"
   - "Explain the trade: a clustered layout makes one key's ranges cheap and every other access a hop"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 3)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Storage and Retrieval (Chapter 4)"
     url: https://dataintensive.net/
   - title: "Database Internals -- B-Tree Variants and Clustered Indexes (Part 1)"
     url: https://www.databass.dev/
@@ -110,7 +110,7 @@ $ docker exec pg psql -U postgres -c "SELECT k, ctid FROM t ORDER BY k LIMIT 10"
 (10 rows)
 ```
 
-The ten smallest values of `k` sit on ten unrelated blocks. A query for `k BETWEEN 1 AND 100` has to
+The ten smallest values of `k` sit on unrelated blocks all over the heap. A query for `k BETWEEN 1 AND 100` has to
 visit up to a hundred different pages to collect a hundred consecutive values, even though the values
 are consecutive. The heap stored them by arrival, not by key.
 

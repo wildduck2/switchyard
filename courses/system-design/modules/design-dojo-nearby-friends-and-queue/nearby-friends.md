@@ -175,7 +175,7 @@ sh: syntax error: unexpected word (expecting ")")
 ```
 
 Both of those are comfortable. The design does not fall over on the index or the query; it falls over
-on the deliveries they trigger. If each of a million active users sends an update every five seconds
+on the deliveries they trigger. If each of a hundred million active users sends an update every five seconds
 and each update fans out to a hundred nearby friends, that is twenty million index-and-intersect
 operations a second feeding two billion inbox writes a second -- and the inbox writes, not the
 geo-queries, are the number that decides how many machines you buy. That is why "measure the thing

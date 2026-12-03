@@ -325,4 +325,3 @@ its job: it stays out of the way of honest slow responses and it turns a hang in
 handle. The next lesson takes the single call you have now bounded and asks the harder question: when
 a request fans out across a chain of calls, how do you make the *whole chain* give up together instead
 of each hop running its own private stopwatch?
-</content>

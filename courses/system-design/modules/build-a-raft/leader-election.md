@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "In Search of an Understandable Consensus Algorithm (Raft, Ongaro, Ousterhout, 2014)"
     url: https://raft.github.io/raft.pdf
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 9)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 10)"
     url: https://dataintensive.net/
 resources:
   - title: "The Raft website: visualization and the extended paper"

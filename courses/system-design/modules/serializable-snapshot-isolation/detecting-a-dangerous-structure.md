@@ -155,7 +155,7 @@ One session commits; the other is told, at its commit, that it was identified as
 
 ```
 ERROR:  could not serialize access due to read/write dependencies among transactions
-DETAIL:  Reason code: Canceled on identification as a pivot, during commit attempt.
+DETAIL:  Reason code: Canceled on identification as a pivot, during write.
 HINT:  The transaction might succeed if retried.
 ```
 

@@ -10,7 +10,7 @@ objectives:
   - "Identify which operators are narrow (pipelineable) and which force a shuffle"
   - "Express one multi-step job as an operator pipeline and compare it with the MapReduce chain"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing: Beyond MapReduce (Chapter 10)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing: Beyond MapReduce (Chapter 11)"
     url: https://dataintensive.net/
   - title: "Resilient Distributed Datasets: A Fault-Tolerant Abstraction for In-Memory Cluster Computing (Zaharia et al., 2012)"
     url: https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/zaharia

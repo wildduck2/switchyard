@@ -10,7 +10,7 @@ objectives:
   - "Show a stateful operator losing its answer on restart because its state was only in memory"
   - "Checkpoint the state to durable storage so a restart resumes the aggregation instead of starting over"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 11)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Stream Processing (Chapter 12)"
     url: https://dataintensive.net/
   - title: "The Dataflow Model (Akidau et al., 2015)"
     url: https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf

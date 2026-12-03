@@ -155,8 +155,8 @@ wall elapsed: -3593s ; monotonic elapsed: 3.9s
 ```
 
 The wall figure is about minus 3600 seconds: the stopwatch says the work finished an hour before it
-started, which is nonsense a duration should never be able to produce. The monotonic figure is a
-fraction of a second, the real gap between the two reads. Same interval, two clocks, one answer usable.
+started, which is nonsense a duration should never be able to produce. The monotonic figure is a few
+seconds, the real gap between the two reads. Same interval, two clocks, one answer usable.
 
 ## When you actually want the wall clock
 

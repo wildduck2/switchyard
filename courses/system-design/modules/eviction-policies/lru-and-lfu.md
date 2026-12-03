@@ -85,11 +85,11 @@ This property has a name: **scan resistance**. LFU has it; plain LRU does not.
 ```mermaid The scan sweeps LRU clean and leaves LFU's hot set standing
 flowchart LR
   subgraph before["Cache before the scan"]
-    H["hot set<br/>h1..h20, used 100x each"]
+    H["hot set<br/>h1..h20, used 10x each"]
   end
   before --> SCAN["Scan: c1..c500,<br/>each used once"]
   SCAN --> LRU["LRU after:<br/>only recent scan keys<br/>hot set evicted"]
-  SCAN --> LFU["LFU after:<br/>hot set survives<br/>(count 100 >> count 1),<br/>scan keys churn in one slot"]
+  SCAN --> LFU["LFU after:<br/>hot set survives<br/>(count 10 >> count 1),<br/>scan keys churn in one slot"]
   LRU --> R1["Replay hot set:<br/>all misses"]
   LFU --> R2["Replay hot set:<br/>all hits"]
 ```
@@ -174,7 +174,7 @@ The overall hit rates are close -- both policies breeze through the warm phase a
 one-shot scan key, because a key seen for the first time is a miss under any policy. The story is in
 the **tail**, the 200-access replay of the hot set after the scan. Under LRU the scan evicted all 20
 hot keys, so the first round of the replay is 20 straight misses and the tail hit rate lands near
-0.90. Under LFU the hot keys carried counts near 100 while every scan key sat at 1, so not one hot key
+0.90. Under LFU the hot keys carried counts of 10 while every scan key sat at 1, so not one hot key
 was evicted -- the replay is a clean sweep of hits and the tail hit rate is 1.00. Same cache, same
 trace, and LFU kept serving the thing you cared about straight through a scan that wiped LRU out.
 

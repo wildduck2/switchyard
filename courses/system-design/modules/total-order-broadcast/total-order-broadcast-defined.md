@@ -10,7 +10,7 @@ objectives:
   - "Show with a deterministic state machine that the order of operations, not just the set, decides the final state"
   - "Name where the order is fixed and why it can never be changed after delivery"
 sources:
-  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 9)"
+  - title: "Designing Data-Intensive Applications, 2nd ed -- Consistency and Consensus (Chapter 10)"
     url: https://dataintensive.net/
   - title: "Time, Clocks, and the Ordering of Events in a Distributed System (Lamport, 1978)"
     url: https://lamport.azurewebsites.net/pubs/time-clocks.pdf

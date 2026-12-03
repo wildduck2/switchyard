@@ -361,4 +361,3 @@ single absolute deadline, decided once and propagated with a shrinking budget, f
 is done by the budget whatever its depth, and no hop spends effort it cannot afford. This is the last
 piece of the timeout story and the foundation for the next modules -- retries, circuit breakers and
 bulkheads all assume a request that knows when it is out of time and gives up as one.
-</content>

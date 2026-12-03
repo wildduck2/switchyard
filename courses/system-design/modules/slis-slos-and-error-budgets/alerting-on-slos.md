@@ -65,7 +65,7 @@ error 0.1000  -> burn  100.0  -> budget gone in     7.2 h
 
 That last column is the whole reason burn rate is the right thing to alert on: it is directly "how
 long until I am out of budget," which is exactly how urgent the problem is. A 0.5% error rate that a
-1% static threshold ignored turns out to drain the budget in 1440 hours -- faster than the 720-hour
+1% static threshold ignored turns out to drain the budget in 144 hours -- faster than the 720-hour
 window, so it *will* miss the SLO, just slowly. Burn rate sees it; the threshold did not.
 
 ## Turning a burn rate into an alert

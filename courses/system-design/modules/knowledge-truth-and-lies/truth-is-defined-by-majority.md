@@ -100,7 +100,7 @@ you can form two disjoint groups -- {1,2} and {3,4} -- that never share a member
 ratify opposite decisions, which is split brain by construction. Only once the threshold crosses half
 does every pair of quorums collide in at least one node, and that one node is the referee that keeps
 the whole set consistent. It is also why an even number of nodes buys you nothing over the next odd
-number down: six nodes still need four for a majority and tolerate one failure, exactly like five, so
+number down: six nodes still need four for a majority and tolerate two failures, exactly like five, so
 you pay for a node that only raises the quorum. Clusters are sized odd for this reason.
 
 The majority also decides *who* is in the majority. A node partitioned away from the others is, by
@@ -329,7 +329,7 @@ options:
     correct: false
   - text: "Because the standard requires an odd number of votes"
     correct: false
-explain: "Overlap is the whole mechanism. With a threshold above half, every pair of quorums collides in at least one node, and that node is the referee that cannot ratify two contradictory decisions. A threshold at or below half lets you form two disjoint groups that never share a member and can approve opposite outcomes -- split brain by construction. This is also why an even node count buys nothing over the odd number below it: six still need four and tolerate one failure, exactly like five."
+explain: "Overlap is the whole mechanism. With a threshold above half, every pair of quorums collides in at least one node, and that node is the referee that cannot ratify two contradictory decisions. A threshold at or below half lets you form two disjoint groups that never share a member and can approve opposite outcomes -- split brain by construction. This is also why an even node count buys nothing over the odd number below it: six still need four and tolerate two failures, exactly like five."
 ```
 
 ```quiz

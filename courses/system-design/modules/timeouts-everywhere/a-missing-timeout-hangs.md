@@ -332,5 +332,3 @@ silent dependency pin your whole service while every process in it is healthy an
 unglamorous -- put a bound on every call that can block -- and the rest of this part is what you build
 once that bound exists. The next lesson is about the number itself: not whether to set a timeout, but
 how to choose one that catches the hang without turning every slow-but-fine response into a failure.
-</content>
-</invoke>

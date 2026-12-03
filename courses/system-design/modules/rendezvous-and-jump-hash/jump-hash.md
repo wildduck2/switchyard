@@ -179,9 +179,9 @@ routing with 9 instead of 10 moved 0.100 of keys
 and bucket 3 was not the one emptied -- bucket 9 was
 ```
 
-Going from 10 to 9 empties bucket 9, not bucket 3, and it reshuffles far more than bucket 3's share
-because the keys that were on bucket 9 scatter. There is no sequence of count changes that removes an
-interior bucket and leaves the rest fixed. So a cleanly failing arbitrary node -- the everyday event the
+Going from 10 to 9 empties bucket 9, not bucket 3, and it reshuffles a whole bucket's worth of keys
+without removing bucket 3 at all, because the keys that were on bucket 9 scatter instead. There is no
+sequence of count changes that removes an interior bucket and leaves the rest fixed. So a cleanly failing arbitrary node -- the everyday event the
 ring and rendezvous handle without blinking -- is the one thing jump hash cannot do. And because buckets
 are bare integers, there are no weights either: you cannot make bucket 4 twice the size of bucket 5.
 

@@ -12,7 +12,7 @@ objectives:
 sources:
   - title: "MapReduce: Simplified Data Processing on Large Clusters (Dean and Ghemawat, 2004)"
     url: https://research.google.com/archive/mapreduce.html
-  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing: The Shuffle (Chapter 10)"
+  - title: "Designing Data-Intensive Applications, 2nd ed. -- Batch Processing: The Shuffle (Chapter 11)"
     url: https://dataintensive.net/
 resources:
   - title: "Apache Spark -- Shuffle operations and performance"

@@ -96,7 +96,8 @@ $ docker exec vttest mysql -h127.0.0.1 -P33577 -e \
 ERROR 1105 (HY000) at line 1: table customer not found
 ```
 
-The error says the table has no primary vindex. This is Vitess being honest in the same way a
+The error is blunt -- `table customer not found` -- because to vtgate a table with no vindex is not a
+routable table at all. This is Vitess being honest in the same way a
 not-null constraint is honest: it will not invent a placement it cannot justify. A row with no vindex
 has no keyspace ID, no keyspace ID means no range, and no range means no shard. The insert has nowhere
 to go, so it fails loudly instead of landing somewhere arbitrary.

@@ -318,9 +318,9 @@ goal: |
   Reproduce the stale-set race and capture it.
 
   1. On `rc`, run `read_begin.sh price` so the reader reads 100 and is about to cache it.
-  2. Freeze the reader with `docker pause r`.
+  2. Freeze the reader with `docker pause rc`.
   3. On `wr`, run `write.sh price 120` so the database becomes 120 and the key is deleted.
-  4. Thaw the reader with `docker unpause r` and run `read_commit.sh price`, which writes its stale
+  4. Thaw the reader with `docker unpause rc` and run `read_commit.sh price`, which writes its stale
      100 into the cache.
   5. Capture event `state` with `cache=<the value of GET price>` and `db=<the contents of /db/price>`.
 
@@ -328,7 +328,7 @@ goal: |
   assert the invariant rather than reading the live race.
 hints:
   - "`docker exec rc sh /root/read_begin.sh price` reads the database into `/root/intended`; the pause falls after it and before `read_commit.sh`."
-  - "`docker pause r` freezes the reader mid-miss; `docker unpause r` resumes it exactly where it stopped."
+  - "`docker pause rc` freezes the reader mid-miss; `docker unpause rc` resumes it exactly where it stopped."
   - "Read both stores into the capture: `c=$(docker exec rc redis-cli -h redis GET price); d=$(docker exec wr cat /db/price); cap state cache=$c db=$d`."
   - "The bug is that `cache` and `db` disagree -- `assert-evidence state --where cache=100` and `--where db=120` both holding is the stale set."
 setup: |
