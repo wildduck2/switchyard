@@ -52,7 +52,7 @@ is the one that explodes.
 To see response time and throughput come apart you need a server whose capacity is low enough to
 saturate on one box, and whose per-request cost is fixed so the numbers are clean. We will build one:
 a server that handles exactly one request at a time and spends 50 ms on each. That is a capacity of
-about 66 requests per second, and no amount of concurrency from the client can make it go faster,
+about 20 requests per second, and no amount of concurrency from the client can make it go faster,
 because the server is serial.
 
 Then we drive load at it at two concurrency levels -- one request at a time, and fifty at a time -- and
