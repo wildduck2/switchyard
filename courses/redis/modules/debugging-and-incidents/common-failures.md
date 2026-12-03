@@ -47,7 +47,7 @@ maxmemory_human:2.00M
 maxmemory_policy:noeviction
 ```
 
-Under `noeviction`, a server past `maxmemory` refuses commands that may add memory, with `OOM`, and keeps serving reads and deletes. The fixes: raise `maxmemory` if the machine has room, delete or expire data, or choose an eviction policy if the data is a cache, as the [[eviction]] module showed. A full server shows in `INFO errorstats` as a growing `errorstat_OOM`.
+Under `noeviction`, a server past `maxmemory` refuses commands that may add memory, with `OOM`, and keeps serving reads and deletes. The fixes: raise `maxmemory` if the machine has room, delete or expire data, or choose an eviction policy if the data is a cache, as [[eviction]] showed. A full server shows in `INFO errorstats` as a growing `errorstat_OOM`.
 
 ## MISCONF: a snapshot failed
 
@@ -93,7 +93,7 @@ $ for i in $(seq 50); do redis-cli -p 6400 INFO persistence | grep -q 'rdb_last_
 OK
 ```
 
-`stop-writes-on-bgsave-error no` would keep accepting writes despite failed saves, which only makes sense where losing them is acceptable. With AOF, a failed write to the AOF also stops writes, until the disk works again, and `INFO persistence` shows `aof_last_write_status:err`. A fork that fails, `Can't save in background: fork: Cannot allocate memory`, has the same effect; its fix is `vm.overcommit_memory = 1`, from the [[configuration]] module.
+`stop-writes-on-bgsave-error no` would keep accepting writes despite failed saves, which only makes sense where losing them is acceptable. With AOF, a failed write to the AOF also stops writes, until the disk works again, and `INFO persistence` shows `aof_last_write_status:err`. A fork that fails, `Can't save in background: fork: Cannot allocate memory`, has the same effect; its fix is `vm.overcommit_memory = 1`, from [[configuration]].
 
 ## Too many clients
 
@@ -184,16 +184,16 @@ $ for i in $(seq 150); do redis-cli -p 6401 INFO replication | grep -q 'master_l
 master_link_status:up
 ```
 
-The default limit, `256mb 64mb 60`, suits most servers; a big dataset with heavy writes needs more. The [[replication]] module covered full syncs.
+The default limit, `256mb 64mb 60`, suits most servers; a big dataset with heavy writes needs more. [[replication]] covered full syncs.
 
 ## Failures without an error
 
 Some incidents never produce an error, only slowness, or nothing at all:
 
-- **Slow commands**, which make every client wait: the slow log and the latency monitor, from the [[observability]] module, find them, and the [[performance]] module showed the usual culprits.
+- **Slow commands**, which make every client wait: the slow log and the latency monitor, from [[observability]], find them, and [[performance]] showed the usual culprits.
 - **Swapping**, which turns microseconds into milliseconds: `mem_fragmentation_ratio` below 1, and the operating system's swap counters.
-- **A cluster with a slot down**, which answers `CLUSTERDOWN` to everyone by default, as the [[cluster-failures-and-limits]] module showed.
-- **A silent data loss** after a failover, when writes acknowledged by a primary hadn't reached its replica. `WAIT` and `min-replicas-to-write`, from the [[replication-guarantees]] module, narrow that window.
+- **A cluster with a slot down**, which answers `CLUSTERDOWN` to everyone by default, as [[cluster-failures-and-limits]] showed.
+- **A silent data loss** after a failover, when writes acknowledged by a primary hadn't reached its replica. `WAIT` and `min-replicas-to-write`, from [[replication-guarantees]], narrow that window.
 
 ```console runnable
 $ rlab stop; pkill -f 'port 6402'; rm -rf /var/lib/rlab/6402

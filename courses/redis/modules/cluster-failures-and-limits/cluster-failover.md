@@ -71,7 +71,7 @@ $ grep 'Failover auth granted' /var/lib/rlab/7000/log | cut -d ' ' -f 5-
 
 What happened, step by step:
 
-1. After the 3 second timeout, the nodes flagged 7001 `fail?`, then one of them, with reports from a majority of primaries, marked it `fail` and told everyone, as the [[creating-a-cluster]] module showed for a replica.
+1. After the 3 second timeout, the nodes flagged 7001 `fail?`, then one of them, with reports from a majority of primaries, marked it `fail` and told everyone, as [[creating-a-cluster]] showed for a replica.
 2. The replica didn't ask for votes at once. The spec sets its delay to 500 ms, plus a random 0 to 500 ms, plus 1000 ms for each replica of the same primary that has more of the replication stream than it: its **rank**. The best-informed replica goes first, and the random part keeps two replicas from asking at the same moment. Its log gives the delay and rank #0, the only replica.
 3. It started an election for a new epoch, one above the highest it knew, and asked every primary for its vote. A primary votes once per epoch, and only for a replica of a primary it also sees as failed. 7000's log shows the vote it granted.
 4. With votes from a majority of the primaries, two of three here, it won, took 7001's slots under the new config epoch, and told everyone. That epoch is higher than 7001's, so every node believes the new claim, as the config epoch rules of the creating-a-cluster module say.
@@ -112,7 +112,7 @@ $ grep 'Reconfiguring myself' /var/lib/rlab/7001/log | cut -d ' ' -f 5-
 00:57:30.731 * Configuration change detected. Reconfiguring myself as a replica of 363bf46115a3f8991b116852c78495b199b021f1 ()
 ```
 
-Writes 7001 took before it hung, but hadn't sent to its replica, are lost: replication is asynchronous, as with Sentinel in the [[sentinel]] module.
+Writes 7001 took before it hung, but hadn't sent to its replica, are lost: replication is asynchronous, as with Sentinel in [[sentinel]].
 
 ## CLUSTER FAILOVER
 
@@ -209,7 +209,7 @@ $ redis-cli -p 7000 CONFIG GET cluster-allow-replica-migration
 2) "yes"
 ```
 
-Once 7001's replica was marked failed, one of 7002's replicas moved to 7001 several seconds later, and logged `Migrating to orphaned master`. 7000 was left alone. With replica migration, a few spare replicas protect every primary: put them under any primaries, and they move to wherever a replica fails. `cluster-allow-replica-migration no` turns it off; the same setting also lets a primary that lost all its slots become a replica, as the [[resharding]] module saw.
+Once 7001's replica was marked failed, one of 7002's replicas moved to 7001 several seconds later, and logged `Migrating to orphaned master`. 7000 was left alone. With replica migration, a few spare replicas protect every primary: put them under any primaries, and they move to wherever a replica fails. `cluster-allow-replica-migration no` turns it off; the same setting also lets a primary that lost all its slots become a replica, as [[resharding]] saw.
 
 ## Settings
 

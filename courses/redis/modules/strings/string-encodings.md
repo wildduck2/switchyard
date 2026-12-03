@@ -157,7 +157,7 @@ hints:
   - '`GETRANGE profile:bio 0 29` reads the first 30 bytes.'
   - 'A plain SET picks the encoding again; SETRANGE would leave it raw.'
 checks:
-  - name: the bio is 40 bytes
+  - name: the bio is 30 bytes
     run: redis-cli --raw STRLEN profile:bio
     expect: "30"
   - name: it is embstr

@@ -101,7 +101,7 @@ $ redis-cli -p 7000 SELECT 0
 OK
 ```
 
-Applications that used databases as namespaces use key prefixes instead. Commands about the keyspace as a whole only see the node they're sent to: `DBSIZE`, `KEYS`, `SCAN`, `RANDOMKEY`, `FLUSHALL`, `INFO keyspace`. To cover a cluster, run them on every primary, with `redis-cli --cluster call` or a client that does, as node-redis did with `dbSize` in the [[redirects-and-clients]] module:
+Applications that used databases as namespaces use key prefixes instead. Commands about the keyspace as a whole only see the node they're sent to: `DBSIZE`, `KEYS`, `SCAN`, `RANDOMKEY`, `FLUSHALL`, `INFO keyspace`. To cover a cluster, run them on every primary, with `redis-cli --cluster call` or a client that does, as node-redis did with `dbSize` in [[redirects-and-clients]]:
 
 ```console runnable
 $ redis-cli -p 7000 DBSIZE
@@ -117,7 +117,7 @@ $ redis-cli --cluster call 127.0.0.1:7000 DBSIZE
 127.0.0.1:7002: 1
 ```
 
-Commands with several keys, transactions and scripts need their keys in one slot, with hash tags to put them there: the [[hash-slots]] module covered that rule, and the resharding module showed `TRYAGAIN` while a slot moves.
+Commands with several keys, transactions and scripts need their keys in one slot, with hash tags to put them there: [[hash-slots]] covered that rule, and the resharding module showed `TRYAGAIN` while a slot moves.
 
 ## Pub/sub in a cluster
 
@@ -182,7 +182,7 @@ $ for p in 7000 7001 7002; do echo "$p $(redis-cli -p $p CLUSTER INFO | tr -d '\
 $ rm ~/sub.out ~/ssub.out
 ```
 
-The subscriber received an `smessage`, and the bus counters didn't move: no bus message was sent, since the shard has no other node here. The counters only grow, and `CONFIG RESETSTAT` doesn't reset them. With replicas, the primary sends it only to them. Channel names follow the slot rules of keys, hash tags included, and cluster clients route them like keys: `sSubscribe` in node-redis. `cluster-allow-pubsubshard-when-down`, on by default, keeps sharded pub/sub working on healthy shards while the cluster is down. The [[pub-sub]] module covered both kinds on a single server.
+The subscriber received an `smessage`, and the bus counters didn't move: no bus message was sent, since the shard has no other node here. The counters only grow, and `CONFIG RESETSTAT` doesn't reset them. With replicas, the primary sends it only to them. Channel names follow the slot rules of keys, hash tags included, and cluster clients route them like keys: `sSubscribe` in node-redis. `cluster-allow-pubsubshard-when-down`, on by default, keeps sharded pub/sub working on healthy shards while the cluster is down. [[pub-sub]] covered both kinds on a single server.
 
 ## The query engine across shards
 
@@ -216,7 +216,7 @@ Error: Server closed the connection
 Error: Server closed the connection
 ```
 
-`FT.CREATE` sent to one node created the index on every shard. Each node holds a few documents, but a search sent to any node found all six: the node that gets the query sends it to every shard, and merges the results, sorting included. The [[search-indexes]] module built indexes on one server, and they work the same way here, with one cost: every query reaches every shard, so a cluster spreads the data and the indexing, while each search still involves every primary.
+`FT.CREATE` sent to one node created the index on every shard. Each node holds a few documents, but a search sent to any node found all six: the node that gets the query sends it to every shard, and merges the results, sorting included. [[search-indexes]] built indexes on one server, and they work the same way here, with one cost: every query reaches every shard, so a cluster spreads the data and the indexing, while each search still involves every primary.
 
 ```quiz
 id: lim-full-coverage

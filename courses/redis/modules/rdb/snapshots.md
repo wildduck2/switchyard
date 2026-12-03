@@ -80,7 +80,7 @@ total_forks:1
 
 The command returned in milliseconds. Two costs remain:
 
-- **The fork.** `latest_fork_usec` is how long `fork()` held up the main thread: under a millisecond here, for 100 MB. The kernel copies the page tables, so the pause grows with the dataset: tens of milliseconds for tens of gigabytes, and more inside some virtual machines.
+- **The fork.** `latest_fork_usec` is how long `fork()` held up the main thread: about a millisecond here, for 100 MB. The kernel copies the page tables, so the pause grows with the dataset: tens of milliseconds for tens of gigabytes, and more inside some virtual machines.
 - **Copy-on-write.** Parent and child share memory pages until one of them writes. Every page the parent modifies during the save is copied first. `rdb_last_cow_size` is how much was copied, under 1 MB here since nothing was writing. On a busy server it can approach the size of the data, which is why a server needs free memory beyond its dataset to save safely.
 
 ## Save points and LASTSAVE

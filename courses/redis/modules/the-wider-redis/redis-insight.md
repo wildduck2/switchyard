@@ -24,13 +24,13 @@ This course works in a terminal, so you see every command. **Redis Insight** doe
 - **Browser.** Lists keys, grouped by prefix as a tree, with their type, TTL and size, and lets you view and edit every type, JSON included, formatted as text, JSON, hexadecimal and more. Behind it: `SCAN`, `TYPE`, `TTL`, `MEMORY USAGE`, and each type's commands. **Bulk actions** delete every key matching a filter.
 - **CLI and Workbench.** A built-in command line with help for every command, and the Workbench, an editor with autocomplete, including the fields of your search indexes, and results drawn as tables or charts.
 - **Search.** A workspace for the query engine: browse indexes, create them from data, build queries, and run `FT.PROFILE` and `FT.EXPLAIN` on them, as the search modules of this course did by hand.
-- **Analysis tools.** **Database analysis** scans up to 10000 keys and reports memory by type and prefix, the biggest keys and those without a TTL, like `redis-cli --memkeys`. **Slow Log** shows `SLOWLOG GET`, and sets its threshold. **Profiler** streams commands live, which is `MONITOR`, with its cost, as the [[observability]] module warned.
+- **Analysis tools.** **Database analysis** scans up to 10000 keys and reports memory by type and prefix, the biggest keys and those without a TTL, like `redis-cli --memkeys`. **Slow Log** shows `SLOWLOG GET`, and sets its threshold. **Profiler** streams commands live, which is `MONITOR`, with its cost, as [[observability]] warned.
 - **Streams.** Browse a stream's entries, its consumer groups and pending messages, and acknowledge or claim them: `XRANGE`, `XINFO`, `XPENDING`, `XACK` and `XCLAIM`.
 - **Redis Copilot**, an AI assistant that answers questions about Redis and builds queries from plain language, after signing in.
 
 ## Connecting safely
 
-Redis Insight is a client like any other: everything the [[security-and-acls]] module said applies. Give it its own ACL user, with a password, over TLS when it crosses a network. The docs note that the user must be able to run `INFO`. A read-only user, such as `+@read` with a few admin commands, keeps a mistaken click in the Browser from deleting data, and running the Profiler or a database analysis on a busy production server costs it as `MONITOR` and `SCAN` would.
+Redis Insight is a client like any other: everything [[security-and-acls]] said applies. Give it its own ACL user, with a password, over TLS when it crosses a network. The docs note that the user must be able to run `INFO`. A read-only user, such as `+@read` with a few admin commands, keeps a mistaken click in the Browser from deleting data, and running the Profiler or a database analysis on a busy production server costs it as `MONITOR` and `SCAN` would.
 
 ## Redis for VS Code
 

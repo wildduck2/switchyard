@@ -24,7 +24,7 @@ sources:
 The last lesson followed redirects by hand. A cluster client does it in code, and does better, by keeping a table of which node serves which slot:
 
 1. At startup it connects to one of a few nodes you give it, the root nodes, and asks for the table with `CLUSTER SLOTS` or `CLUSTER SHARDS`. Then it opens a connection to every primary.
-2. For each command, it computes the key's slot, CRC16 modulo 16384 as in the [[hash-slots]] module, and sends the command to the primary the table names.
+2. For each command, it computes the key's slot, CRC16 modulo 16384 as in [[hash-slots]], and sends the command to the primary the table names.
 3. On `MOVED`, it reloads the table, since slots usually move many at a time, and sends the command again.
 4. On `ASK`, it sends `ASKING` and the command to the node in the reply, and leaves its table alone.
 5. On `TRYAGAIN`, it waits and retries, or returns the error to your code.
@@ -72,7 +72,7 @@ OK
 - `SET` is a write, and a replica never takes one: `MOVED` to the primary.
 - `READWRITE` turned the connection back to normal, and the next `GET` was redirected again.
 
-A read from a replica can be stale: replication is asynchronous, so a write acknowledged by the primary may not have reached the replica yet. The [[replication]] module showed the lag. Read from replicas only what can be a moment old. A connection in `READONLY` mode shows the flag `r` in `CLIENT INFO`:
+A read from a replica can be stale: replication is asynchronous, so a write acknowledged by the primary may not have reached the replica yet. [[replication]] showed the lag. Read from replicas only what can be a moment old. A connection in `READONLY` mode shows the flag `r` in `CLIENT INFO`:
 
 ```console runnable
 $ printf 'READONLY\nCLIENT INFO\n' | redis-cli -p $r | tr ' ' '\n' | grep '^flags'

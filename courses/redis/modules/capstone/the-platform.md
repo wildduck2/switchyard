@@ -20,10 +20,10 @@ sources:
 
 The capstone is an online shop's backend, built from what this course covered. The application, in the next lesson, uses Redis for search over the catalog, a page cache, sessions, a rate limiter, a job queue and a best-seller leaderboard. The last lesson fails the primary while orders come in. Its Redis must therefore:
 
-- **keep its data**: AOF with `appendfsync everysec`, as the [[aof]] and [[persistence-strategy]] modules chose for data that matters.
-- **survive a failed primary**: two replicas and three Sentinels, as in the [[sentinel]] module, so a majority can agree and promote a replica.
-- **refuse writes it can't replicate**: `min-replicas-to-write 1`, from the [[replication-guarantees]] module, so a primary cut off from both replicas stops accepting writes it would lose.
-- **give the application only what it needs**: an ACL user limited to the `shop:` keys and the commands it uses, from the [[security-and-acls]] module.
+- **keep its data**: AOF with `appendfsync everysec`, as [[aof]] and [[persistence-strategy]] chose for data that matters.
+- **survive a failed primary**: two replicas and three Sentinels, as in [[sentinel]], so a majority can agree and promote a replica.
+- **refuse writes it can't replicate**: `min-replicas-to-write 1`, from [[replication-guarantees]], so a primary cut off from both replicas stops accepting writes it would lose.
+- **give the application only what it needs**: an ACL user limited to the `shop:` keys and the commands it uses, from [[security-and-acls]].
 
 Everything runs on this machine, on the course's server, port 6379, and `rlab`'s ports, as the Sentinel modules did. In production, each server and each Sentinel gets a machine of its own.
 

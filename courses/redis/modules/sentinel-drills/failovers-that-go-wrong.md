@@ -108,7 +108,7 @@ Line by line:
 - **`+sdown master`**, then **`+odown`** with `#quorum 1/1`, in the same millisecond: alone, 26379 meets the quorum of 1, so the primary is objectively down as soon as 26379 thinks so.
 - **`+new-epoch 1`** and **`+try-failover`**: it opens epoch 1 and starts a failover.
 - **`+vote-for-leader`** with its own ID: it votes for itself and asks the other two for their votes. Nobody answers.
-- **`-failover-abort-not-elected`**: eleven seconds later, it gives up. One vote of three isn't a majority.
+- **`-failover-abort-not-elected`**: ten seconds later, it gives up. One vote of three isn't a majority.
 
 The primary is still 6379. Lowering the quorum let a lone Sentinel *detect* a failure, but it could never *act* on it. That is the point of the majority: a Sentinel cut off with the primary, like S1 in the last lesson, sees the same as this one and must not promote anything.
 

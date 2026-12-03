@@ -78,7 +78,7 @@ watching_clients:0
 
 - `uptime_in_seconds` shows a restart you didn't plan, and `process_id` changes with it.
 - `connected_clients` close to `maxclients` means new clients will be refused. A steady climb means an application leaks connections.
-- `blocked_clients` counts clients in `BLPOP` and the like; `client_recent_max_output_buffer` large means a client reads its replies slowly, which the [[pub-sub]] module showed for subscribers.
+- `blocked_clients` counts clients in `BLPOP` and the like; `client_recent_max_output_buffer` large means a client reads its replies slowly, which [[pub-sub]] showed for subscribers.
 
 ## Memory
 
@@ -101,7 +101,7 @@ mem_clients_normal_unshared:0
 - `mem_fragmentation_ratio`, RSS over used memory, above 1.5 means memory is lost to fragmentation, and below 1 that the server is swapping. On a small server like this one, the ratio is high just because the process's fixed overhead dominates.
 - `used_memory_peak` is the high-water mark; `used_memory_dataset_perc` the share that's data.
 
-The [[memory]] module read these fields, and `MEMORY STATS` and `MEMORY DOCTOR` in depth.
+[[memory]] read these fields, and `MEMORY STATS` and `MEMORY DOCTOR` in depth.
 
 ## Persistence
 
@@ -169,7 +169,7 @@ $ redis-cli -p 6400 INFO errorstats
 errorstat_ERR:count=1
 ```
 
-- `replication`, which the [[replication]] module read field by field, gives the role, the replicas and their lag.
+- `replication`, which [[replication]] read field by field, gives the role, the replicas and their lag.
 - `used_cpu_sys` and `used_cpu_user` are seconds of CPU since the start: sample them like the counters. A server near one full core per second is at its limit, since commands run on one thread.
 - `errorstats` counts error replies by their first word: here one `ERR`, from the `INCR` on a value that isn't a number. A rising `NOAUTH`, `WRONGPASS` or `NOPERM` count points at clients with the wrong credentials, and `OOM` at a full server.
 
@@ -194,7 +194,7 @@ latency_percentiles_usec_incr:p50=3.007,p99=3.007,p99.9=3.007
 - `commandstats` gives, for each command, its calls, total and average microseconds, and how many calls were refused before running (`rejected_calls`, such as a wrong number of arguments) or failed while running (`failed_calls`, such as the `INCR`).
 - `latencystats` gives each command's latency percentiles, the 50th, 99th and 99.9th by default, from the histograms the next lesson reads with `LATENCY HISTOGRAM`.
 
-`CONFIG RESETSTAT`, from the [[configuration]] module, zeroes `stats`, `commandstats`, `errorstats` and `latencystats`, but not the keyspace or the memory.
+`CONFIG RESETSTAT`, from [[configuration]], zeroes `stats`, `commandstats`, `errorstats` and `latencystats`, but not the keyspace or the memory.
 
 ```console runnable
 $ rlab stop

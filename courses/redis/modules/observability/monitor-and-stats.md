@@ -110,7 +110,7 @@ $ redis-cli -p 6400 HOTKEYS GET
 (nil)
 ```
 
-A hot key is a key one node can't serve fast enough, however many nodes the cluster has, since a key lives in one slot. The fixes are a client-side cache, as the [[client-side-caching]] module built, or splitting the key, as the [[hash-slots]] module discussed. In a cluster, `SLOTS` limits tracking to some slots.
+A hot key is a key one node can't serve fast enough, however many nodes the cluster has, since a key lives in one slot. The fixes are a client-side cache, as [[client-side-caching]] built, or splitting the key, as [[hash-slots]] discussed. In a cluster, `SLOTS` limits tracking to some slots.
 
 ## The key scanners
 
@@ -159,7 +159,7 @@ Biggest   hash found "profile:1" has 59 bytes
 Biggest string found "blob:1" has 57369 bytes
 ```
 
-`--hotkeys` ranks keys by their LFU counter, which only exists under an LFU eviction policy, as the [[eviction]] module explained. Switch the policy, read one key often, and scan:
+`--hotkeys` ranks keys by their LFU counter, which only exists under an LFU eviction policy, as [[eviction]] explained. Switch the policy, read one key often, and scan:
 
 ```console runnable
 $ redis-cli -p 6400 --hotkeys | tail -2
