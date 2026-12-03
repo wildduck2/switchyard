@@ -239,7 +239,7 @@ $ wait %1; cat syn.log
 nc: connect to 10.101.0.1 port 8081 (tcp) timed out: Operation now in progress
 ```
 
-**`-z`** has `nc` connect and close without sending anything, **`-v`** says what happened, and **`-w 5`** gives up after five seconds. The timer `on` is the **retransmission** timer: 411 milliseconds until the SYN is sent again, and `3` resends so far. `Send-Q` 1 is the SYN, which counts like a byte, sent and not acknowledged. The kernel sends the SYN again a second after the last for the first five resends, as `tcp_syn_linear_timeouts` asks, and after that doubles the wait each time, 2, 4, 8 seconds and on. `tcp_syn_retries` sets how long it keeps trying: as long as that many resends would take with the wait doubling from one second, 127 seconds for 6, so `connect` fails after about two minutes:
+**`-z`** has `nc` connect and close without sending anything, **`-v`** says what happened, and **`-w 5`** gives up after five seconds. The timer `on` is the **retransmission** timer: 411 milliseconds until the SYN is sent again, and `3` resends so far. `Send-Q` 1 is the SYN, which counts like a byte, sent and not acknowledged. The kernel sends the SYN again a second after the last for the first four resends, as `tcp_syn_linear_timeouts` asks, and after that doubles the wait each time, 2, 4, 8 seconds and on. `tcp_syn_retries` sets how long it keeps trying: as long as that many resends would take with the wait doubling from one second, 127 seconds for 6, so `connect` fails after about two minutes:
 
 ```console runnable
 $ sudo ip netns exec client sysctl net.ipv4.tcp_syn_retries net.ipv4.tcp_syn_linear_timeouts

@@ -99,7 +99,7 @@ eth0@if11        UP             10.0.0.1/24 fe80::ff:fe00:1/64
 eth0@if11        UP             10.0.0.2/24 fe80::ff:fe00:2/64
 ```
 
-`-br` prints one brief line an interface. `eth0@if2` is the interface and, after the `@`, the index of its other end, here in the other namespace. Each end has the address you gave it, and an IPv6 address starting `fe80::` it gave itself, made from its MAC address, which *IP and ICMP* reads. The `/24` says that the first 24 bits are the network, so `client` knows that every address from `10.0.0.0` to `10.0.0.255` is on this cable. *Addresses and subnets* explains it.
+`-br` prints one brief line an interface. `eth0@if11` is the interface and, after the `@`, the index of its other end, here in the other namespace. Each end has the address you gave it, and an IPv6 address starting `fe80::` it gave itself, made from its MAC address, which *IP and ICMP* reads. The `/24` says that the first 24 bits are the network, so `client` knows that every address from `10.0.0.0` to `10.0.0.255` is on this cable. *Addresses and subnets* explains it.
 
 Reading a namespace with `ip -n` needs `sudo` too: `ip` has to enter it first, and entering a namespace takes `CAP_SYS_ADMIN`. **`ip netns exec NAME COMMAND`** runs any program inside one. `ping`, run in `client`, reaches `server`:
 

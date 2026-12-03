@@ -119,10 +119,10 @@ ffffd0bed000-ffffd0c0e000 rw-p 00000000 00:00 0                          [stack]
 
 Each line is one **mapping**, a run of addresses that are all the same kind of thing:
 
-- **`aaaadb4f0000-aaaadb4f1000`**: its start and end addresses. Compare `hog.out`: `code` falls in the first line, and `data` and `bss` in the third.
+- **`aaaacaae0000-aaaacaae1000`**: its start and end addresses. Compare `hog.out`: `code` falls in the first line, and `data` and `bss` in the third.
 - **`r-xp`**: its permissions, read, write and execute, and `p` for private, meaning a write here is this process's own and never reaches the file. `s` would be shared.
 - **`00000000`**: where in the file it starts.
-- **`00:4d 62346`**: the device and the inode of the file.
+- **`00:4d 95742`**: the device and the inode of the file.
 - **the last column**: the file, or a name in brackets, or nothing for plain memory.
 
 Read from the top:
@@ -173,7 +173,7 @@ $ pmap $pid
  total            68600K
 ```
 
-**`[ anon ]`** is **anonymous** memory, which no file backs. The 65540K line is the 64 MiB and 4 KiB for `malloc`'s own notes. The total, 69244K, is what `ps` calls `VSZ`:
+**`[ anon ]`** is **anonymous** memory, which no file backs. The 65540K line is the 64 MiB and 4 KiB for `malloc`'s own notes. The total, 68600K, is what `ps` calls `VSZ`:
 
 ```console runnable
 $ ps -o pid,vsz,rss,comm -p $pid
@@ -287,7 +287,7 @@ Swap:                  0 kB
 - **`Size`**, **`Rss`**: as in `pmap`.
 - **`Shared_Clean`**: pages other processes also have mapped, unchanged. All 1084K of this one.
 - **`Private_Dirty`**: pages only this process has, written to. This is the memory that would truly come back if it ended.
-- **`Pss`**, **proportional set size**: each page divided by the number of processes sharing it. 1084K of `Rss` is only 45K of `Pss`, which means about 24 processes on this machine share these pages.
+- **`Pss`**, **proportional set size**: each page divided by the number of processes sharing it. 1084K of `Rss` is only 36K of `Pss`, which means about 30 processes on this machine share these pages.
 - **`Anonymous`**, **`Swap`**: no file behind it, and how much of it has gone to swap.
 
 **`Pss`** is the fair number, since adding it up over every process does give the real total. `smaps_rollup` is the sum for the whole process, so you need not add it up yourself:
@@ -319,7 +319,7 @@ SwapPss:               0 kB
 Locked:                0 kB
 ```
 
-So this program would give back 16480 kB if it ended, its `Private_Dirty`. Its `Rss` of 17724 kB overstates that by the libraries it shares. `/proc/PID/status` carries a shorter version, which splits `RSS` by kind:
+So this program would give back 16480 kB if it ended, its `Private_Dirty`. Its `Rss` of 17736 kB overstates that by the libraries it shares. `/proc/PID/status` carries a shorter version, which splits `RSS` by kind:
 
 ```console runnable
 $ grep -E 'VmSize|VmRSS|RssAnon|RssFile|RssShmem' /proc/$pid/status

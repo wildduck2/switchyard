@@ -335,7 +335,7 @@ warning: commands will be executed using /bin/sh
 job 1 at Wed Oct 28 19:26:00 2026
 ```
 
-- **`now + 1 minute`** is the time. at works in whole minutes, so the job runs at the start of the next one, `19:11:00`.
+- **`now + 1 minute`** is the time. at works in whole minutes, so the job runs at the start of the next one, `19:26:00`.
 - **`job 1`** is the job's number, which the other commands take.
 - **`warning: commands will be executed using /bin/sh`** is printed every time, to remind you that the job runs in `sh`, dash, whatever your shell is. Bash's `{1..3}` and `[[ ]]` do not work there.
 

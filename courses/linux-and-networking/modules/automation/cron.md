@@ -146,7 +146,7 @@ $ sudo journalctl -u cron | grep CMD
 Oct 28 18:51:01 lab1 CRON[205]: (learner) CMD (date >> $HOME/lab/automation/cron/ticks.txt)
 ```
 
-- **`CRON[188]`** is the process cron started to run the job, a new one each time.
+- **`CRON[205]`** is the process cron started to run the job, a new one each time.
 - **`(learner)`** is whose crontab the job is in, and whom it runs as.
 - **`CMD (…)`** is the command as you wrote it. `$HOME` is still there: the shell that runs the job expands it, not cron.
 

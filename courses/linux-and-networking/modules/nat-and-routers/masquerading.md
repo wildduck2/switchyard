@@ -164,7 +164,7 @@ tcp      6 119 TIME_WAIT src=192.168.10.11 dst=198.51.100.10 sport=34568 dport=8
 conntrack v1.4.9 (conntrack-tools): 1 flow entries have been shown.
 ```
 
-The first four fields after the state are the **original direction**, as `pc1` sent the first packet: from `192.168.10.11` port 51672 to `198.51.100.10` port 80. The next four are the **reply direction**, as replies arrive: from `198.51.100.10` port 80 to **`198.51.100.2`** port 51672. Without NAT the reply direction is the original one turned around; here its destination is the router. A packet that arrives on `wan0` and matches the reply direction is a reply to `pc1`, and its destination is changed back to `192.168.10.11` before it is routed.
+The first four fields after the state are the **original direction**, as `pc1` sent the first packet: from `192.168.10.11` port 34568 to `198.51.100.10` port 80. The next four are the **reply direction**, as replies arrive: from `198.51.100.10` port 80 to **`198.51.100.2`** port 34568. Without NAT the reply direction is the original one turned around; here its destination is the router. A packet that arrives on `wan0` and matches the reply direction is a reply to `pc1`, and its destination is changed back to `192.168.10.11` before it is routed.
 
 **`--src-nat`** lists only the flows whose source was translated:
 

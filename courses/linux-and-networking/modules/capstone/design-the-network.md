@@ -244,7 +244,7 @@ deaggregate 10.20.0.100 - 10.20.0.199
 10.20.0.192/29
 ```
 
-Five prefixes cover the 100 addresses, of five different sizes; nothing about DHCP needs them to be one. The VPN gets one address for each machine, at the number of its lab machine: `gw` `10.20.3.1`, `www` `10.20.3.2` and `ops` `10.20.3.3`, with the rest for the admins' laptops.
+Five prefixes cover the 100 addresses, of four different sizes; nothing about DHCP needs them to be one. The VPN gets one address for each machine, at the number of its lab machine: `gw` `10.20.3.1`, `www` `10.20.3.2` and `ops` `10.20.3.3`, with the rest for the admins' laptops.
 
 ## Names
 

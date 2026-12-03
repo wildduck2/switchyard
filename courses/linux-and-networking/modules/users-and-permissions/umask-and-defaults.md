@@ -316,7 +316,7 @@ UMask=0022
 $ lab stop
 ```
 
-Units, and `UMask=` in them, are the [[systemd]] module's.
+Units, and `UMask=` in them, are [[systemd]]'s.
 
 ## Where a umask comes from
 

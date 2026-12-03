@@ -65,7 +65,7 @@ $ touch -d '8 days ago' proj/src/util.h
 $ touch -d '36 hours ago' proj/src/main.c
 ```
 
-- **`proj/{src,docs,…}`** is brace expansion, from the module [[the-command-line]]: one `mkdir` makes five directories.
+- **`proj/{src,docs,…}`** is brace expansion, from [[the-command-line]]: one `mkdir` makes five directories.
 - **`head -c 3000000 /dev/zero`** writes 3,000,000 zero bytes, a large file; **`1500`** a small one.
 - The `touch -d` lines give three files older times, so there is something to search by. GNU `touch` reads **`8 days ago`** and **`36 hours ago`** as well as dates.
 

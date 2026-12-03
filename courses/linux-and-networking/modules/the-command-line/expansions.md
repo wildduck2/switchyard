@@ -110,7 +110,7 @@ Bash expands a line in this order:
 Only brace expansion, word splitting and pathname expansion can turn one word into several. The others turn one word into one word, apart from `"$@"` and arrays, which come with scripts. Here is one line followed through the five steps, with `v` holding `one two`; the words a step changed are in amber:
 
 ```figure expansion-order
-The line echo {a,b}.txt ~ $v "$v" *.md taken through Bash's expansions in order: braces first, then ~ and $v, then splitting of the unquoted $v, then the file names for *.md, and last the quotes taken away. echo gets nine words.
+The line echo {a,b}.txt ~ $v "$v" *.md taken through Bash's expansions in order: braces first, then ~ and $v, then splitting of the unquoted $v, then the file names for *.md, and last the quotes taken away. echo gets eight words.
 ```
 
 The rest of the lesson takes the steps one at a time, and then comes back to this line.
@@ -572,7 +572,7 @@ $ (set -x; echo {a,b}.txt ~ $v "$v" *.md)
 a.txt b.txt /home/learner one two one two notes.md todo.md
 ```
 
-Nine words. The trace puts `'one two'` in quotes to show it is one word, the one `"$v"` gave; `echo` printed it without them, with a space between its words, so the output cannot show where one word ends and the next starts. `printf '[%s]\n'` or the trace can.
+Eight words, though the output looks like nine. The trace puts `'one two'` in quotes to show it is one word, the one `"$v"` gave; `echo` printed it without them, with a space between its words, so the output cannot show where one word ends and the next starts. `printf '[%s]\n'` or the trace can.
 
 ```quiz
 id: expansions-range

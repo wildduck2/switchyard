@@ -352,7 +352,7 @@ copy/site/css
 copy/site/css/style.css
 ```
 
-The second line is a copy that keeps modes and times, and the pipe can cross machines: `tar -cf - site | ssh host tar -xf - -C /srv` copies the tree to another computer, as the [[ssh]] module shows.
+The second line is a copy that keeps modes and times, and the pipe can cross machines: `tar -cf - site | ssh host tar -xf - -C /srv` copies the tree to another computer, as [[ssh]] shows.
 
 ## Compressing the archive
 
