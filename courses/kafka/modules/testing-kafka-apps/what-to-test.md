@@ -30,7 +30,7 @@ resources:
 
 ## Five things that can be wrong
 
-Modules [[node-clients]] and [[other-clients]] wrote programs that produce and consume. Before testing one, ask what could be wrong with it, because each kind of fault needs a different kind of test:
+[[node-clients]] and [[other-clients]] wrote programs that produce and consume. Before testing one, ask what could be wrong with it, because each kind of fault needs a different kind of test:
 
 | Layer | What it checks | Needs a broker? | Example fault it catches |
 | --- | --- | --- | --- |

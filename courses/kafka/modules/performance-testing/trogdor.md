@@ -146,7 +146,7 @@ $ curl -s localhost:8889/coordinator/status; echo
 - **`nohup ... > file 2>&1 &`**: in the background, its output in a log, kept running if the terminal closes. Each log starts with `Starting agent process.` or `Starting coordinator process.`.
 - **`-c`** the platform file, **`-n node0`** which node this process is.
 - **The `until` loop** asks each REST API for its status once a second and stops when both answer, or gives up after 60 tries so a process that never starts cannot hang the terminal. **`curl -sf`** is silent and fails on an HTTP error, so the loop goes on while a port is not ready.
-- **`/coordinator/status`** returns one field, `serverStartMs`: when the coordinator started, in ms since 1970. `1794766017493` is 18:06:57 UTC; the task below finished eleven seconds later.
+- **`/coordinator/status`** returns one field, `serverStartMs`: when the coordinator started, in ms since 1970. `1794777557153` is 21:19:17 UTC; the task below finished eleven seconds later.
 
 ## Submitting a task
 
@@ -172,7 +172,7 @@ Status: {
 - **`showTask -i produce1`** prints one line: the ID, the type, the state and, for a finished task, `FINISHED`, `CANCELLED` or `FAILED`, when (in the node's time zone, UTC here, hence the `Z`) and how long it ran. The states are `PENDING` (waiting for `startMs`), `RUNNING`, `STOPPING` and `DONE`. **The `until` loop** waits for `DONE` and gives up after 60 tries, so a task that never finishes cannot hang the terminal; each `showTask` is a short JVM, so a try takes a second or two.
 - **`--show-status`** adds the worker's last status: **`totalSent`**, the sends that completed (a failed send is logged as an error and still counted); **`averageLatencyMs`** and **`p50LatencyMs`**, **`p95LatencyMs`**, **`p99LatencyMs`**, from a histogram of send-to-callback times in ms; **`transactionsCommitted`**. The status is updated every 30 seconds while the task runs, and once at the end.
 
-Here `totalSent` is the spec's `maxMessages`, 10000, and the task ran for 7 seconds. 10000 records at 2000 a second need five; the other two went to creating the topics and starting the producer. The latencies spread wide: 7 ms at the median and 29 ms at the 95th percentile, but 185 ms at the 99th, a tail that pulls the average up to 15.8 ms. One run on a shared machine is not a measurement, which is why this module repeats runs and takes the median.
+Here `totalSent` is the spec's `maxMessages`, 10000, and the task ran for 6 seconds. 10000 records at 2000 a second need five; the other second went to creating the topics and starting the producer. The latencies spread wide: 8 ms at the median and 44 ms at the 95th percentile, but 275 ms at the 99th, a tail that pulls the average up to 22.3 ms. One run on a shared machine is not a measurement, which is why this module repeats runs and takes the median.
 
 The records are in the two topics, spread over six partitions:
 

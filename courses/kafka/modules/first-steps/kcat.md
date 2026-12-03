@@ -179,7 +179,7 @@ $ kcat -b localhost:9092 -Q -t inbox:2:$T
 inbox [2] offset 1
 ```
 
-The warning from before comes first, then the answer, `inbox [2] offset 0`: the topic, the partition in brackets and the offset. The time asked for, `$T`, is the clock saved just before the tombstone was written, so the first record at or after it is the tombstone. `-Q` sends the same request as `kafka-get-offsets.sh --time`, and the same rule applies: the first offset whose timestamp is at or after the time.
+The warning from before comes first, then the answer, `inbox [2] offset 1`: the topic, the partition in brackets and the offset. The time asked for, `$T`, is the clock saved just before the tombstone was written, so the first record at or after it is the tombstone. `-Q` sends the same request as `kafka-get-offsets.sh --time`, and the same rule applies: the first offset whose timestamp is at or after the time.
 
 ## What kcat shows that the console tools hide
 

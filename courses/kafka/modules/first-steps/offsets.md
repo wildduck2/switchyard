@@ -121,7 +121,7 @@ ledger:1:4
 $ kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic ledger --partitions 1 --time $(( $(date +%s%3N) + 60000 ))
 ```
 
-The consumer shows partition 1 as it now is: offsets 2 and 3 are `a:3` and `c:1` from the first batch, with one timestamp, and offsets 4 and 5 are the new `a:4` and `a:5`, written about twelve seconds later. Both new records went to partition 1, as every `a` does.
+The consumer shows partition 1 as it now is: offsets 2 and 3 are `a:3` and `c:1` from the first batch, with one timestamp, and offsets 4 and 5 are the new `a:4` and `a:5`, written about thirty seconds later. Both new records went to partition 1, as every `a` does.
 
 `T=$(date +%s%3N)` saved the clock, in milliseconds since 1970, just before the second batch was written. `--time` with a millisecond timestamp returns the first offset whose record's timestamp is at or after it, so `--time $T` answers with the offset where the second batch starts. The second lookup asks for a time a minute in the future, after every record, and prints no line for that partition. Consumers use the same lookup to start at a time, which is how a team replays "everything since the bad deploy".
 
