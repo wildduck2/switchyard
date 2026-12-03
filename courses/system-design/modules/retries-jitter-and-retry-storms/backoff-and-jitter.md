@@ -274,4 +274,3 @@ options:
     correct: false
 explain: "All three strategies decorrelate clients and all three beat no jitter; the AWS study found full jitter gives the lowest peak load and competitive total work for most workloads, which is why it is the sensible default. Equal jitter keeps a guaranteed minimum wait (cap/2) if you specifically want that, and decorrelated jitter derives each delay from the previous one to spread long retry sequences. The important decision is to jitter at all -- a deterministic schedule, however cleverly spaced, keeps the herd synchronised."
 ```
-</content>
