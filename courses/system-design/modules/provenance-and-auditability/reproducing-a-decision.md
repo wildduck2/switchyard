@@ -155,9 +155,9 @@ specific decision re-run to the same result.
 
 ## Breaking it the common way: reading live config
 
-Here is the trap that turns a reproduction into a fresh decision. Suppose someone tightens the rule --
-lowers `risk-v1`'s threshold from 1000 to 2000 (making the rule *stricter* in the other direction, or
-looser, it does not matter which), which is a perfectly normal policy change.
+Here is the trap that turns a reproduction into a fresh decision. Suppose someone changes the rule --
+raises `risk-v1`'s threshold from 1000 to 2000 (loosening it, though whether it ends up tighter or
+looser does not matter for the point), which is a perfectly normal policy change.
 
 ```console runnable
 $ docker exec pg psql -U postgres -v ON_ERROR_STOP=1 \
