@@ -344,4 +344,3 @@ options:
     correct: false
 explain: "Retrying at every layer is usually an accident -- each team adds a reasonable-looking retry to its own client -- and the result is a multiplied count. Choosing a single layer to own retries collapses the product to that one layer's count: if only the edge retries three times, the multiplier is three, not nine. Retry budgets and deadlines bound it further, but the first and cheapest move is simply not retrying the same logical work at multiple levels of the stack."
 ```
-</content>
