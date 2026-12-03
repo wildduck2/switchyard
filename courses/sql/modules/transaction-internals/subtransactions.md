@@ -11,7 +11,7 @@ objectives:
 
 A transaction in this server is not always one transaction. `SAVEPOINT` opens a nested one, and so does every `BEGIN ... EXCEPTION` block in a plpgsql function, and the server calls them subtransactions. The reason they exist is the behaviour you have already met from the other side: an error in this server aborts the whole transaction, so if you want to try something that might fail and carry on afterwards, somebody has to be able to abort a part of it. A subtransaction is that part.
 
-What makes them worth a lesson of their own is that they are not free and the cost is not where you would look for it. A subtransaction that writes gets a transaction id of its own, out of the same counter the [[transactions]] module's commits come from. It takes a lock. It occupies a slot in a fixed size array in shared memory, and when that array overflows every other backend in the cluster pays for it. It needs a second on disk structure, beside the commit log, whose only job is to record who its parent was. And an exception handler inside a loop over a million rows means a million transaction ids, which is a wraparound problem rather than a style question.
+What makes them worth a lesson of their own is that they are not free and the cost is not where you would look for it. A subtransaction that writes gets a transaction id of its own, out of the same counter [[transactions]]'s commits come from. It takes a lock. It occupies a slot in a fixed size array in shared memory, and when that array overflows every other backend in the cluster pays for it. It needs a second on disk structure, beside the commit log, whose only job is to record who its parent was. And an exception handler inside a loop over a million rows means a million transaction ids, which is a wraparound problem rather than a style question.
 
 Everything in this lesson is readable: the ids in the rows, the parent map on disk, the locks, the cache counter, and the records in the log. The lab is a cluster of our own with autovacuum off, because we want to read pages and a parent map that nothing else is rewriting.
 
@@ -108,7 +108,7 @@ INSERT 0 1
 COMMIT
 ```
 
-Four rows visible, five line pointers, which is the shape the [[mvcc-and-vacuum]] module would predict: the abandoned row is still on the page.
+Four rows visible, five line pointers, which is the shape [[mvcc-and-vacuum]] would predict: the abandoned row is still on the page.
 
 ```console runnable
 $ $Q -tAc "select count(*) as rows_i_can_see, (select count(*) from heap_page_items(get_raw_page('s', 0))) as line_pointers from s"
@@ -233,7 +233,7 @@ $ pg_ctl -D pgd -l lab.log start > /dev/null 2>&1 && for I in 1 2 3 4 5; do pg_i
 *
 ```
 
-Zeros. Nothing read the file and nothing deleted it: at startup the server zeroes the page the counter is currently on, because every transaction that was in flight before a restart has been aborted, as the [[durability-and-recovery]] module's recovery does, and nobody will ever need to know who the parent of one of their subtransactions was. The rows are all still there with their ids, and whether they are visible is decided by the commit log rather than by this file.
+Zeros. Nothing read the file and nothing deleted it: at startup the server zeroes the page the counter is currently on, because every transaction that was in flight before a restart has been aborted, as [[durability-and-recovery]]'s recovery does, and nobody will ever need to know who the parent of one of their subtransactions was. The rows are all still there with their ids, and whether they are visible is decided by the commit log rather than by this file.
 
 ## From the outside, while it runs
 
@@ -244,7 +244,7 @@ $ (psql -w -X -h $W -p 5511 -d postgres -c "begin" -c "savepoint a" -c "insert i
 766|766|active
 ```
 
-The activity view reports the top level id as `backend_xid`, and only that one. The snapshot machinery of the [[isolation-levels]] module is the same: a snapshot's running list holds top level ids, with subtransaction ids kept separately.
+The activity view reports the top level id as `backend_xid`, and only that one. The snapshot machinery of [[isolation-levels]] is the same: a snapshot's running list holds top level ids, with subtransaction ids kept separately.
 
 The row on the page carries the subtransaction's own id, and the commit log says in progress, which is the honest answer because the id has not been settled either way.
 
@@ -311,7 +311,7 @@ $ $Q -tAc "select count(pg_terminate_backend(pid)) as sessions_ended from pg_sta
 
 ## The settings and the cache
 
-There is one setting, sized in blocks like the commit log cache the previous lesson read, and the [[configuration]] module's rule about it applies here too: it is attached at startup, so changing it needs a restart.
+There is one setting, sized in blocks like the commit log cache the previous lesson read, and [[configuration]]'s rule about it applies here too: it is attached at startup, so changing it needs a restart.
 
 ```console runnable
 $ $Q -tAc "select name, setting, unit from pg_settings where name like '%subtrans%'"
@@ -389,7 +389,7 @@ $ $Q -tAc "select lp, t_xmin, pg_xact_status(t_xmin::text::xid8) as the_commit_l
 6|851|committed|0
 ```
 
-So a loop with an exception handler is a subtransaction per iteration, which means a transaction id per iteration, a dead row per failed attempt, and the same cache overflow the seventy savepoints caused if the loop is long enough. For a loop over a million rows that is a million ids out of the two billion the counter has before the [[mvcc-and-vacuum]] module's wraparound work becomes urgent, and it is the reason the advice about catching exceptions row by row in a big loop is to find a way not to.
+So a loop with an exception handler is a subtransaction per iteration, which means a transaction id per iteration, a dead row per failed attempt, and the same cache overflow the seventy savepoints caused if the loop is long enough. For a loop over a million rows that is a million ids out of the two billion the counter has before [[mvcc-and-vacuum]]'s wraparound work becomes urgent, and it is the reason the advice about catching exceptions row by row in a big loop is to find a way not to.
 
 ## An error with and without a savepoint
 

@@ -117,7 +117,7 @@ The same plan and the same cost as the one the sixth execution used. This is the
 
 The decision is one comparison. The server keeps the total cost of each custom plan it makes; from the sixth planning it compares the generic plan's cost against the average of those, plus a small allowance for the planning work the generic plan saves. If the generic plan is no more expensive than that, it wins and no further planning happens.
 
-The allowance is a thousand times the per-operator cost from the previous lesson, which is a quarter of a cost unit at the default. The numbers above are inside it: the custom plan cost 4.50 and the generic plan 4.70, so the generic plan is more expensive, and it was chosen anyway because 0.20 is less than 0.25.
+The allowance is a hundred times the per-operator cost from the previous lesson, which is a quarter of a cost unit at the default. The numbers above are inside it: the custom plan cost 4.50 and the generic plan 4.70, so the generic plan is more expensive, and it was chosen anyway because 0.20 is less than 0.25.
 
 Set the operator cost to zero and the allowance goes with it.
 
@@ -518,7 +518,7 @@ options:
     why: No execution time enters the decision. It is entirely a comparison of estimated costs.
   - text: The row estimates of the two plans
     why: Row estimates feed the costs, but the comparison itself is on cost.
-explain: Estimated costs only. The allowance is a thousand times the per-operator cost, which is a quarter of a cost unit at the defaults, and it exists because the generic plan also saves the planning work.
+explain: Estimated costs only. The allowance is a hundred times the per-operator cost, which is a quarter of a cost unit at the defaults, and it exists because the generic plan also saves the planning work.
 ```
 
 ```quiz
@@ -619,7 +619,7 @@ explain: A SQLite statement is prepared, then bound, then stepped, and the plan 
 - claim: The switch to a generic plan is about how long the executions took.
   reality: No timing enters the decision. It compares the generic plan's estimated cost against the average estimated cost of the five custom plans.
 - claim: If the generic plan is more expensive it will not be chosen.
-  reality: It can be more expensive by up to a thousand times the per-operator cost, which is a quarter of a unit at the defaults, because it also saves the planning.
+  reality: It can be more expensive by up to a hundred times the per-operator cost, which is a quarter of a unit at the defaults, because it also saves the planning.
 - claim: A better statistics target fixes a bad generic plan.
   reality: It makes the custom plans and the average better. The generic plan still has no parameter value to look up, so the shape it picks for the average does not change.
 - claim: EXPLAIN with the generic plan option can be combined with ANALYZE.

@@ -31,9 +31,9 @@ $ CPORT=6395 python3 su.py accessx
 the changes that take ACCESS EXCLUSIVE, the lock that blocks every reader and writer:
   add a column:          AccessExclusiveLock
   drop a column:         AccessExclusiveLock
+  rename a column:       AccessExclusiveLock
   set a column not null: AccessExclusiveLock
-  change a column's type: AccessExclusiveLock, ShareLock
-all four take the same lock; what differs is whether they also rewrite the table
+all four take the same ACCESS EXCLUSIVE lock; what else each does, a rewrite or a scan or nothing, is the next few sections
 ```
 
 Adding a column, dropping a column, renaming a column, and setting a column `NOT NULL` all take `AccessExclusiveLock`. The lock itself is the same in every case, so from the point of view of who is blocked, they look identical. What separates a change you can run on a live table from one that causes an outage is not the lock's strength but how long it is held, and that comes down to what else the change does while holding it: nothing, a full scan, or a full rewrite. The next three sections take those apart.

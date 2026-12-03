@@ -120,7 +120,7 @@ COPYRIGHT GNUmakefile.in HISTORY Makefile README.md aclocal.m4 config configure
 configure.ac contrib doc meson.build meson_options.txt src
 ```
 
-Thirteen entries, and six of them are the build system: `configure` is the generated autoconf script, `configure.ac` is its source, `aclocal.m4` holds the macros it uses, `config` is a directory of more of them, and `meson.build` with `meson_options.txt` is the second build system, which Postgres has supported since version 16 and which the last section of this lesson sets up. `GNUmakefile.in` becomes the top level makefile once configure has run, which is why it is not simply `GNUmakefile` yet.
+Fourteen entries, and six of them are the build system: `configure` is the generated autoconf script, `configure.ac` is its source, `aclocal.m4` holds the macros it uses, `config` is a directory of more of them, and `meson.build` with `meson_options.txt` is the second build system, which Postgres has supported since version 16 and which the last section of this lesson sets up. `GNUmakefile.in` becomes the top level makefile once configure has run, which is why it is not simply `GNUmakefile` yet.
 
 ```console runnable
 $ du -sh postgresql-18.6

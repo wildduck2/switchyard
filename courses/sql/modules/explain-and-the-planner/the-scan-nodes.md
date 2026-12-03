@@ -111,7 +111,7 @@ Same index, same four thousand rows, two hundred and sixty-eight times the pages
 
 The node is a pair. The `Bitmap Index Scan` at the bottom reads the index and builds a bitmap of the pages that hold matching rows. The `Bitmap Heap Scan` above it then reads those pages in physical order, which is the whole point: a plain index scan would visit the same pages in index order, jumping backwards and forwards, while the bitmap sorts them first.
 
-`Heap Blocks: exact=1869` is how many pages the bitmap named, and `Recheck Cond` is there because a bitmap can be approximate: when it holds too many pages to track row by row it keeps whole pages instead, those pages are reported as `lossy`, and every row on them is tested again. The [[the-other-index-types]] module has a scan where every block is lossy; here the bitmap fitted and nothing needed rechecking.
+`Heap Blocks: exact=1869` is how many pages the bitmap named, and `Recheck Cond` is there because a bitmap can be approximate: when it holds too many pages to track row by row it keeps whole pages instead, those pages are reported as `lossy`, and every row on them is tested again. [[the-other-index-types]] has a scan where every block is lossy; here the bitmap fitted and nothing needed rechecking.
 
 ## The same query, three ways
 

@@ -736,7 +736,7 @@ Fourteen readings from one connection, and every one of them is a question a dri
 
 `PQprotocolVersion` is 3 and `PQfullProtocolVersion` is 30000, the second being major times ten thousand plus minor. Two lessons ago the Python driver reported the same 30000 for the same reason.
 
-`PQserverVersion` is 180006, which is 18.0.6 in the same arithmetic. This is how a driver decides whether a feature exists: not by asking the server what it supports, but by comparing a number.
+`PQserverVersion` is 180006, which is 18.6 in the same arithmetic. This is how a driver decides whether a feature exists: not by asking the server what it supports, but by comparing a number.
 
 `PQbackendPID` is the process id of the backend on the other side, and the lesson prints only that it is positive, because it is different in every run. It matters for exactly one thing, which is the subject of a later lesson: a cancel request has to name the backend it wants to interrupt.
 

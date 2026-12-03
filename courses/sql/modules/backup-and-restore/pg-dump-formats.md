@@ -11,7 +11,7 @@ objectives:
   - "Predict what happens when a dump is restored over objects that already exist"
 ---
 
-The [[durability-and-recovery]] module was about physical backup. Pages, segments, positions, a copy of a data directory and a log to replay through it. Every one of those things is tied to the version of the server that wrote it and the architecture it ran on.
+[[durability-and-recovery]] was about physical backup. Pages, segments, positions, a copy of a data directory and a log to replay through it. Every one of those things is tied to the version of the server that wrote it and the architecture it ran on.
 
 A dump is the other kind. It is a description of what a database contains, written in terms of tables, rows and definitions rather than blocks and offsets. It is slower to take and much slower to restore, and it cannot give you the state of the database at a moment five minutes ago. In exchange it can be restored into a different major version on a different machine with a different page size and a different byte order, and you can read it.
 

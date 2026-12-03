@@ -131,7 +131,7 @@ databases. If two sets of tables need to be joined, they belong in two schemas o
 in two databases - which is why the schema, not the database, is the unit people usually want. (The
 exception is a foreign data wrapper: `postgres_fdw` opens a second connection to the other database
 and makes its tables look local. That is a second connection doing the work, not a cross-database
-query, and it belongs to the [[extensions]] module.)
+query, and it belongs to [[extensions]].)
 
 The hard boundary is not an abstraction. A database is a directory.
 
@@ -275,7 +275,7 @@ sorting text is a property of the database, fixed when it was created. Which mea
 `GROUP BY` on text, every comparison in a `WHERE` clause, every b-tree index on a text column and
 every unique constraint over text depend on a decision made by whoever typed `CREATE DATABASE`. It
 is not quite irrevocable - a column or a query can name a different collation explicitly, which is
-the [[localization]] module's subject - but the database's own default cannot be changed afterwards.
+[[localization]]'s subject - but the database's own default cannot be changed afterwards.
 To move `shop` to ICU you would create a new database and copy the data in.
 
 There is one piece of collation maintenance you can do in place.
@@ -331,7 +331,7 @@ built-in defaults apply, and the built-in default on a database is `CONNECT` and
 plus everything for the owner. `has_database_privilege` is how you ask without parsing an ACL
 string: `public` - the pseudo-role meaning everyone - may `CONNECT` to `shop`, and `shopkeeper` may
 `CREATE` in `shop_owned`, which is the right to create schemas in it. The first `REVOKE` or `GRANT`
-on the database is what makes `datacl` non-null, and that is the [[roles-and-security]] module's
+on the database is what makes `datacl` non-null, and that is [[roles-and-security]]'s
 work.
 
 That default `CONNECT` for everyone is the hole in most people's mental model of a private database,

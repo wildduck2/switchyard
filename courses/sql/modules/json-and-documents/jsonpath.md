@@ -574,11 +574,11 @@ jsonb_path_query_tz|4|s|jsonb|t
 ```
 
 Twelve rows, which is five functions plus the two that implement the operators,
-in two families. The six with four arguments are the ones a query calls, taking
+in two families. The ten with four arguments are the ones a query calls, taking
 a document, a path, a variables document and the silent flag. The two whose
-names end in opr take two arguments and exist only to be the operators. The six
-whose names end in tz are stable and the other six are immutable. One of the
-twelve returns a set, which is the one that produces rows.
+names end in opr take two arguments and exist only to be the operators. The five
+whose names end in tz are stable and the other seven are immutable. Two of the
+twelve return a set, which are the ones that produce rows.
 
 ```console runnable
 $ psql -w -d learner -tA -F '|' -c "select oprname, oprright::regtype as right_argument, oprcode::text as implemented_by from pg_operator where oprleft = 'jsonb'::regtype and oprname in ('@?', '@@') order by oprname"
@@ -1190,7 +1190,7 @@ goal: |
 hints:
   - 'The variables are the third argument of the functions, which is why an operator cannot take one.'
   - 'Every method is a step, so it can be followed by another step.'
-  - 'Six of the twelve catalogue rows are the ones a query calls and two of them exist only to be the operators.'
+  - 'Ten of the twelve catalogue rows are the ones a query calls and two of them exist only to be the operators.'
   - 'In MySQL a dollar and two stars is the recursive descent, and in SQLite a hash is the length of the array.'
 solution: |
   cd /home/learner/lab/jsonpath-methods

@@ -948,7 +948,7 @@ explain: "The file on disk is untouched, which you can prove by comparing relfil
 id: nn-pk-unique
 question: "A table has id int PRIMARY KEY and a int UNIQUE. Which columns can hold a null?"
 options:
-  - text: "Only a. A primary key implies NOT NULL, and a unique constraint permits nulls, including several of them"
+  - text: "Both, because a primary key is just a unique constraint and unique columns accept nulls"
     correct: false
   - text: "Only a, and only one null, because the second one would be a duplicate"
     correct: false

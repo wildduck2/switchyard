@@ -58,7 +58,7 @@ gin_index_check(index regclass)
 ```
 Four functions. The three starting with `bt_` are for btree indexes and take an index name, which the `regclass` type means the server resolves to an actual index and rejects at parse time if it does not exist. The flags are optional and additive. The fourth, for GIN indexes, arrived more recently and is the beginning of coverage for the other access methods.
 
-The parent check does not appear in that list because its name ends differently. There are three btree functions in all, and they do progressively more work: `bt_index_check` reads the leaf level and tests that consecutive entries are in order, `bt_index_parent_check` additionally walks down from the root and tests that every parent key really bounds its children, and the `heapallindexed` flag on either one adds a pass over the table to confirm that every live row has an index entry.
+The parent check does not appear in that list because its name ends differently. There are three btree checks in all, and they do progressively more work: `bt_index_check` reads the leaf level and tests that consecutive entries are in order, `bt_index_parent_check` additionally walks down from the root and tests that every parent key really bounds its children, and the `heapallindexed` flag on either one adds a pass over the table to confirm that every live row has an index entry.
 
 The index access methods the server has are worth seeing at the same time, because only one of them is a sorted structure built out of collation comparisons.
 

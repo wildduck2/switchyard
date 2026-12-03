@@ -34,7 +34,7 @@ $ psql -w -c "select name, setting, coalesce(enumvals::text, 'free text') as val
 
 synchronous_commit is an enumeration of five values and its context is user, which means any session can change it for itself and any transaction can change it for itself. synchronous_standby_names is free text and its context is sighup, which means a reload is enough and a restart is never needed.
 
-The five levels are a list of how far a commit has to get before the client is told about it. off means not even the primary's own log has been flushed, which is the setting the [[durability-and-recovery]] module measured on its own. local means the primary's log is flushed and nothing else is waited for, which is what the first three lessons of this module were doing without saying so. remote_write means the bytes have reached a standby's process. on means a standby has flushed them to its own disk. remote_apply means a standby has replayed them, so a query there can see the row.
+The five levels are a list of how far a commit has to get before the client is told about it. off means not even the primary's own log has been flushed, which is the setting [[durability-and-recovery]] measured on its own. local means the primary's log is flushed and nothing else is waited for, which is what the first three lessons of this module were doing without saying so. remote_write means the bytes have reached a standby's process. on means a standby has flushed them to its own disk. remote_apply means a standby has replayed them, so a query there can see the row.
 
 Four of those five are positions in pg_stat_replication: sent, written, flushed, replayed. That is the whole of the subject, and the rest of this lesson is that sentence with the numbers filled in.
 
@@ -149,7 +149,7 @@ $ psql -w -c "select pg_reload_conf()"
 (1 row)
 ```
 
-The function returns true and nothing was interrupted. A reload is the whole of the change, for the reason the [[configuration]] module gave it: the setting's context is sighup.
+The function returns true and nothing was interrupted. A reload is the whole of the change, for the reason [[configuration]] gave it: the setting's context is sighup.
 
 ```console runnable
 $ timeout 60 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication where sync_priority > 0")" = "1" ]; do sleep 0.5; done'; echo "exit $?"

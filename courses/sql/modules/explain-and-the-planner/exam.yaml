@@ -606,7 +606,7 @@ questions:
   - id: e-pl-the-allowance
     question: "The generic plan costs slightly more than the average custom plan and is chosen anyway. Why?"
     options:
-      - text: The comparison adds an allowance for the planning work the generic plan saves, a thousand times the per operator cost
+      - text: The comparison adds an allowance for the planning work the generic plan saves, a hundred times the per operator cost
         correct: true
       - The server always prefers the generic plan from the sixth execution
       - The costs are compared only to one significant figure

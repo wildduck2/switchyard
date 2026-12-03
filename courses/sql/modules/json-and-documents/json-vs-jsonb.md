@@ -478,7 +478,7 @@ The thirty five in that list have no json twin at all, and reading down it is
 a quick tour of everything the second type bought. The comparison and hashing
 support functions are there because they are what the index access methods
 call. `set`, `insert`, `delete_path` and `concat` are there because a document
-you can modify has to be a document rather than a string. The nine `path`
+you can modify has to be a document rather than a string. The twelve `path`
 entries are the jsonpath implementation. `subscript_handler` is there because
 a jsonb value can be read with brackets.
 
@@ -851,7 +851,7 @@ compressed size depends on the content rather than on the type.
 json has four operators and twenty eight functions, and no equality, so a json
 column cannot be compared, grouped, made unique or indexed.
 
-jsonb has twenty operators and eighty one functions, three operator classes,
+jsonb has twenty operators and eighty one functions, four operator classes,
 containment, key existence and jsonpath, and that is the list people are
 actually choosing when they choose a type.
 

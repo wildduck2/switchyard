@@ -592,7 +592,7 @@ CONTEXT:  PL/pgSQL function pl_one(integer) line 5 at SQL statement
 exit 1
 ```
 
-A limit of twenty finds four rows, and `strict` refuses that too, with a
+A limit of twenty finds three rows, and `strict` refuses that too, with a
 hint suggesting a limit clause. Both halves matter. Without `strict` the
 first row of an unordered query is assigned, which is a bug waiting for the
 day the planner picks a different scan.
@@ -641,7 +641,7 @@ $ psql -tAc "select pl_multi(20)"
 bolt
 ```
 
-Four rows match, and the function returns the first one the scan produced.
+Three rows match, and the function returns the first one the scan produced.
 No complaint.
 
 ```console runnable

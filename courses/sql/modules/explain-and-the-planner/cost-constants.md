@@ -195,7 +195,7 @@ cpu_tuple_cost 0.1: Bitmap Heap Scan on cn_t  (cost=446.30..6016.30 rows=40000 w
 
 Forty thousand rows, three values of the per-row cost, and the plan never changes.
 
-The cost went up by sixteen hundred each time, which is forty thousand rows at the four hundredths the setting went up by. The startup figure did not move at all, because that part of the plan is the bitmap index scan, which pays the index row cost and the operator cost and not this one.
+The cost went up by forty thousand rows times each rise in the setting: sixteen hundred for the step from a hundredth to five hundredths, and two thousand for the step from five hundredths to a tenth. The startup figure did not move at all, because that part of the plan is the bitmap index scan, which pays the index row cost and the operator cost and not this one.
 
 Raising these settings does not usually flip a plan, because every plan pays them on the same rows. It tips the balance only between plans that process different numbers of rows, which is why a very high row cost favours an index scan: this plan would have gone up by sixteen hundred while a sequential scan of the same table would have gone up by eight thousand.
 

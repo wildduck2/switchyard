@@ -67,7 +67,7 @@ $ psql -c "select category, count(*) from pg_settings where category like 'Resou
 
 Six categories, and the one that dominates by count is the one we have already
 covered. Memory is twenty two settings and was the second half of the lesson on
-connections and memory. The other five are forty five settings between them,
+connections and memory. The other five are twenty two settings between them,
 and they are what this lesson is about.
 
 Two of those names are new in version 18. There was no `Resource Usage / I/O`
@@ -95,7 +95,7 @@ $ psql -c "select context, count(*) from pg_settings where category like 'Resour
 (4 rows)
 ```
 
-Nine of the twenty three settings outside Memory can be changed by any session
+Nine of the twenty two settings outside Memory can be changed by any session
 for itself, six need a restart, six take a reload, and exactly one is reserved
 to a superuser. That last one is unusual enough to be worth remembering now:
 `temp_file_limit` is the only `superuser` context setting in the group, and we
@@ -768,7 +768,7 @@ $ psql -tAq -c "select current_setting('vacuum_cost_limit')::int * (1000 / 10) a
 
 Two hundred cost units per ten milliseconds is twenty thousand units a second.
 At two units per page read that is ten thousand pages a second at worst, which
-is eighty megabytes a second, and at one unit per cached page it is four times
+is eighty megabytes a second, and at one unit per cached page it is twice
 that. Those are the numbers to reason with when somebody says a vacuum is
 saturating the disk.
 
@@ -1116,7 +1116,7 @@ does in Postgres.
 
 ## What to remember
 
-There are six resource usage categories and the largest of them, Memory, was the previous lesson. The other five are forty five settings about processes, descriptors, reads and rates.
+There are six resource usage categories and the largest of them, Memory, was the previous lesson. The other five are twenty two settings about processes, descriptors, reads and rates.
 
 Version 18 added a `Resource Usage / I/O` category that did not exist before and removed the Asynchronous Behavior one, and the cost based vacuum delay settings moved out of this group into `Vacuuming / Cost-Based Vacuum Delay`.
 

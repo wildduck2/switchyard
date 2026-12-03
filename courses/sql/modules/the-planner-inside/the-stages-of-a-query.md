@@ -13,9 +13,9 @@ A statement arrives at this server as a string of bytes and leaves as rows. Betw
 
 The parser takes the text and produces a raw parse tree: a structure that says this is a `SELECT`, its target list has one entry, its `FROM` clause names one thing. The parser knows the grammar and nothing else. It has never heard of your tables. Then parse analysis takes that raw tree and resolves it against the catalogs: the name `t` becomes an oid, the name `id` becomes an attribute number of a type, the operator `=` becomes a particular function, and anything that cannot be resolved is an error. What comes out is a `Query` node, which is the server's internal form of your statement.
 
-The rewriter takes the `Query` and applies rules. You probably think of rules as an exotic feature, and the explicit `CREATE RULE` form is, but the rewriter runs for every statement because a view is a rule, and expanding a view is the rewriter's main job: everything the [[views]] module did rests on this stage. What comes out is zero or more `Query` nodes.
+The rewriter takes the `Query` and applies rules. You probably think of rules as an exotic feature, and the explicit `CREATE RULE` form is, but the rewriter runs for every statement because a view is a rule, and expanding a view is the rewriter's main job: everything [[views]] did rests on this stage. What comes out is zero or more `Query` nodes.
 
-The planner takes each `Query` and produces a `PlannedStmt`: a tree of plan nodes with costs attached, which is the thing `EXPLAIN` prints and the thing the [[explain-and-the-planner]] module read from the outside. Then the executor walks that tree and produces rows.
+The planner takes each `Query` and produces a `PlannedStmt`: a tree of plan nodes with costs attached, which is the thing `EXPLAIN` prints and the thing [[explain-and-the-planner]] read from the outside. Then the executor walks that tree and produces rows.
 
 Those four stages are not a teaching abstraction. Each one has a setting that dumps its output into the log, the errors they raise are distinguishable, and the stage boundaries are where the server caches things. This lesson reads all of that.
 
@@ -168,7 +168,7 @@ The range table is the part of a `Query` worth understanding, because the stages
 
 ## The rewriter
 
-A view is a rule. That is not an analogy, it is how views are implemented, and the catalog the [[the-catalogs]] module walked shows it.
+A view is a rule. That is not an analogy, it is how views are implemented, and the catalog [[the-catalogs]] walked shows it.
 
 ```console runnable
 $ $Q -tAc "select c.relname as on_what, r.rulename, r.ev_type, r.is_instead from pg_rewrite as r join pg_class as c on c.oid = r.ev_class where c.relname = 'v'"
@@ -217,7 +217,7 @@ The plan names `public.t`, not `v`. The filter `t.id > 2` is the view's own `WHE
 
 ## Rules that add, and rules that cancel
 
-The explicit rule system, which the [[event-triggers-and-rules]] module wrote by hand, is the same machinery with the training wheels off. A rule can add a query to the list the rewriter produces.
+The explicit rule system, which [[event-triggers-and-rules]] wrote by hand, is the same machinery with the training wheels off. A rule can add a query to the list the rewriter produces.
 
 ```console runnable
 $ $Q -q -c "create table parent (id int primary key, note text)" -c "create table audit (id int, what text)" -c "create rule logins as on insert to parent do also insert into audit values (new.id, 'inserted')" && $Q -tAc "select r.rulename, r.ev_type, r.is_instead from pg_rewrite as r join pg_class as c on c.oid = r.ev_class where c.relname = 'parent'"
@@ -261,7 +261,7 @@ $ $Q -tAc "select count(*) as rows_still_there from parent"
 1
 ```
 
-The row is still there, because the delete never reached a plan, let alone the executor. That is a rule, and it is also exactly what the row level security of the [[roles-and-security]] module does under the covers: a policy is a qualification the rewriter adds to your query, which is why `EXPLAIN` on a table with policies shows filters you did not write.
+The row is still there, because the delete never reached a plan, let alone the executor. That is a rule, and it is also exactly what the row level security of [[roles-and-security]] does under the covers: a policy is a qualification the rewriter adds to your query, which is why `EXPLAIN` on a table with policies shows filters you did not write.
 
 ## The plan tree
 
@@ -288,13 +288,13 @@ $ PGOPTIONS="-c debug_print_plan=on -c debug_pretty_print=on -c client_min_messa
       1 {CONST
 ```
 
-Eleven nodes for `select id from t where id = 3`, and every one of them is something the stages put there. `PLANNEDSTMT` is the top of the plan. `SEQSCAN` is the one real plan node. `RANGETBLENTRY` and `ALIAS` are the range table the planner carried over from the `Query`. `RTEPERMISSIONINFO` is the list of privilege checks the executor has to make before it reads anything. `TARGETENTRY` is the one column you asked for, `OPEXPR` is the `=`, and the two `VAR` nodes and one `CONST` are its arguments: the column reference in the target list, the column reference in the qualification, and the number 3.
+Ten nodes for `select id from t where id = 3`, and every one of them is something the stages put there. `PLANNEDSTMT` is the top of the plan. `SEQSCAN` is the one real plan node. `RANGETBLENTRY` and `ALIAS` are the range table the planner carried over from the `Query`. `RTEPERMISSIONINFO` is the list of privilege checks the executor has to make before it reads anything. `TARGETENTRY` is the one column you asked for, `OPEXPR` is the `=`, and the two `VAR` nodes and one `CONST` are its arguments: the column reference in the target list, the column reference in the qualification, and the number 3.
 
-That is the whole chain for one statement: text, a raw tree nobody can see, a `Query` with a range table, a rewritten `Query` with the same shape, a `PlannedStmt` with eleven nodes, and then rows.
+That is the whole chain for one statement: text, a raw tree nobody can see, a `Query` with a range table, a rewritten `Query` with the same shape, a `PlannedStmt` with ten nodes, and then rows.
 
 ## The plans the server keeps
 
-Doing all four stages for every statement would be wasteful for a statement the application sends a thousand times a second, so the server can keep the result. `PREPARE` is the explicit form of that, and every client library that uses the extended protocol of the [[the-wire-protocol]] module does the same thing without telling you.
+Doing all four stages for every statement would be wasteful for a statement the application sends a thousand times a second, so the server can keep the result. `PREPARE` is the explicit form of that, and every client library that uses the extended protocol of [[the-wire-protocol]] does the same thing without telling you.
 
 ```console runnable
 $ $Q -tA -c "prepare p1 as select id, note from t where id = \$1" -c "select name, parameter_types::text as parameter_types, generic_plans, custom_plans from pg_prepared_statements" | grep -v "^PREPARE$"
@@ -419,7 +419,7 @@ Zero is off. One makes the server discard its catalog and relation caches at eve
 
 ## One entry for every constant
 
-The stage boundaries are also where the statistics extension of the [[monitoring]] module hooks in. `pg_stat_statements` records one row per statement, and the normalization it does is a parse-tree walk: constants are replaced with parameter markers after parse analysis, before anything is planned.
+The stage boundaries are also where the statistics extension of [[monitoring]] hooks in. `pg_stat_statements` records one row per statement, and the normalization it does is a parse-tree walk: constants are replaced with parameter markers after parse analysis, before anything is planned.
 
 ```console runnable
 $ $Q -q -c "select pg_stat_statements_reset()" > /dev/null && $Q -q -c "select id from t where id = 1" -c "select id from t where id = 2" -c "select id from t where id = 3" > /dev/null && $Q -tAc "select calls, query from pg_stat_statements where query like 'select id from t where%'"

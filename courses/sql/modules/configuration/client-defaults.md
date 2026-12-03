@@ -292,7 +292,7 @@ $ psql -c "select name, setting, context from pg_settings where name like '%time
 (13 rows)
 ```
 
-Thirteen settings match and only five of them are client defaults. The other eight are the cluster's own: an archive timeout, an authentication timeout, a checkpoint timeout, a deadlock detection interval, two replication timeouts and a socket option. A search by name is a bad way to find a group, which is the reason this module reads categories instead.
+Thirteen settings match and only five of them are client defaults. The other eight are the cluster's own: an archive timeout, an authentication timeout, a checkpoint timeout, a deadlock detection interval, three replication timeouts and a socket option. A search by name is a bad way to find a group, which is the reason this module reads categories instead.
 
 The first clock bounds one statement.
 

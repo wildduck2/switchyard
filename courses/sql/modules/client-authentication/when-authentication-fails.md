@@ -7,7 +7,7 @@ objectives:
   - "Name the five lines a successful connection can write, and the setting that selects each one."
   - "Read a failure's DETAIL line and say which record in which file matched the connection."
   - "Tell a failure before authentication from one during it and one after it, by which lines are in the log."
-  - "Name the four failures that leave nothing in the server log at all, and say why."
+  - "Name the three failures that leave nothing in the server log at all, and say why."
   - "Find the five digit code for a refusal, and read the same failures on a MySQL server and on a SQLite file."
 ---
 
@@ -408,7 +408,7 @@ DETAIL:  Connection matched file "/home/learner/lab/wn/pg/pg_hba.conf" line 2: "
 LOCATION:  auth_failed, auth.c:317
 ```
 
-Three things were added. The code `28P01` sits between the level and the sentence, the DETAIL is unchanged, and there is a LOCATION line naming the function and the file and line in the server's own source that produced the message. That last line is for somebody reading the source, and the first is for somebody writing a monitor, because a code is a stable thing to match on and a sentence is not.
+Three things to notice. The code `28P01` sits between the level and the sentence, the DETAIL is unchanged, and there is a LOCATION line naming the function and the file and line in the server's own source that produced the message. That last line is for somebody reading the source, and the first is for somebody writing a monitor, because a code is a stable thing to match on and a sentence is not.
 
 ```console runnable
 $ PGPASSWORD=labpass psql -w "user=nolog dbname=postgres" -tAq -c "select 1" > /dev/null 2>&1; sleep 0.3; tail -2 pg.log | head -1
@@ -865,7 +865,7 @@ No pg_hba entry means no line matched. Rejects connection means a line matched a
 
 A wrong password, a role that does not exist, an expired password and a missing password give the client one identical sentence, and the log distinguishes them in a reason line above the record.
 
-Four failures write nothing in the server log at all, because the client library refused before connecting. A client error naming a function or a system call is the client's own.
+Three failures write nothing in the server log at all, because the client library refused before connecting. A client error naming a function or a system call is the client's own.
 
 `log_error_verbosity` set to verbose adds the five digit code, which is the stable thing for a monitor to match on. Terse drops the DETAIL and with it the record, which is the opposite of what debugging wants.
 

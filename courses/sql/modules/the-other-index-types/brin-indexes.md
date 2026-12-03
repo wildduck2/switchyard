@@ -51,7 +51,7 @@ sensor|0.0
 5000 distinct sensors and 201 distinct owners
 ```
 
-Correlation is the statistic the [[indexes]] module ended on, and it is the single number that decides whether BRIN will work. One means the order of the column matches the order of the rows on disk exactly. Zero means there is no relationship. The two scattered columns differ in a way this number does not capture, which the lesson gets to below.
+Correlation is the statistic [[indexes]] ended on, and it is the single number that decides whether BRIN will work. One means the order of the column matches the order of the rows on disk exactly. Zero means there is no relationship. The two scattered columns differ in a way this number does not capture, which the lesson gets to below.
 
 ## Forty-three megabytes against twenty-four kilobytes
 

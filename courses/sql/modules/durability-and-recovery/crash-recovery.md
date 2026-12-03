@@ -371,7 +371,7 @@ LOG:  checkpoint starting: end-of-recovery immediate wait
 LOG:  database system is ready to accept connections
 ```
 
-Six lines, and the first two are the ones to look for in a real log. The server names the process, the signal, and, in a detail line, the statement it was running when it died, which is often the whole diagnosis.
+Nine lines, and the first two are the ones to look for in a real log. The server names the process, the signal, and, in a detail line, the statement it was running when it died, which is often the whole diagnosis.
 
 Then `terminating any other active server processes`, which is the part people find hard to accept. One backend died, and the postmaster deliberately killed every other session in the cluster. It does that because a backend that was killed in the middle of modifying a shared buffer may have left that buffer half written, and shared memory is shared: there is no way to isolate the damage to the session that caused it. So the only safe move is to throw away all of shared memory and rebuild it, which means ending every session.
 
@@ -754,7 +754,7 @@ $ tail -n +$((P7 + 1)) $HOME/lab/cr/my/err.log | grep -E 'found checkpoint|parse
 [Note] [MY-013015] [InnoDB] Rollback of non-prepared transactions completed
 ```
 
-Twelve lines, and they tell the story in order.
+Eleven lines, and they tell the story in order.
 
 The latest checkpoint is found, in a named redo log file, and parsing starts from there. That is `redo starts at` under another name.
 

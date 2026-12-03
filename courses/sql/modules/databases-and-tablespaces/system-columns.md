@@ -110,8 +110,8 @@ ctid|-1
 
 
 Six rows, `attnum` running from -1 to -6, and no gaps. There used to be a seventh, `oid`, which
-tables had only if they were created `WITH OIDS`; that option was removed in PostgreSQL 12 and its
-attribute number was reused for `tableoid`. Asking for the column that no longer exists gives a plain
+tables had only if they were created `WITH OIDS`; that option was removed in PostgreSQL 12 and the
+remaining columns were renumbered to close the gap it left. Asking for the column that no longer exists gives a plain
 error, and the names are reserved, so you cannot declare a column that collides with one.
 
 ```console runnable

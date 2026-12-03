@@ -74,7 +74,7 @@ $ psql -w -X -h /home/learner/lab/iam -p 5605 -d postgres -tAc "select count(*) 
 20000|207|57
 ```
 
-Twenty thousand rows in 187 heap pages, with the primary key index at 57 pages.
+Twenty thousand rows in 207 heap pages, with the primary key index at 57 pages.
 
 ```console runnable
 $ psql -w -X -h /home/learner/lab/iam -p 5605 -d postgres -c "select pg_index_has_property('t_pkey'::regclass, 'clusterable') as clusterable, pg_index_has_property('t_pkey'::regclass, 'index_scan') as index_scan, pg_index_has_property('t_pkey'::regclass, 'bitmap_scan') as bitmap_scan, pg_index_has_property('t_pkey'::regclass, 'backward_scan') as backward_scan"

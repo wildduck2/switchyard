@@ -32,7 +32,7 @@ sandbox:
   nodes: 1
 ---
 
-The previous module [[isolation-levels]] kept saying that a transaction sees a version of a row, that a write lands on a row whose version moved, that vacuum cannot remove a row some snapshot can still see. All of that assumed something never shown directly, which is that a row in PostgreSQL is not one thing in one place. It is a sequence of copies, each stamped with the transaction that wrote it and the transaction that superseded it, and a reader picks the copy it is allowed to see. Everything here happens inside the transactions of [[transactions]], and the columns below are the raw material those rules work on.
+The previous module, [[isolation-levels]], kept saying that a transaction sees a version of a row, that a write lands on a row whose version moved, that vacuum cannot remove a row some snapshot can still see. All of that assumed something never shown directly, which is that a row in PostgreSQL is not one thing in one place. It is a sequence of copies, each stamped with the transaction that wrote it and the transaction that superseded it, and a reader picks the copy it is allowed to see. Everything here happens inside the transactions of [[transactions]], and the columns below are the raw material those rules work on.
 
 This lesson shows the copies. Everything in the rest of the module - bloat, vacuum, autovacuum, freezing, the horizon - is a consequence of them being there.
 

@@ -161,7 +161,7 @@ One gigabyte, and the reason is the length header. A variable width value carrie
 
 ## The index entry limit
 
-A btree entry has a tighter limit than a row, because a btree page has to hold at least three entries for the tree to work at all. Compression hides this too, so the demonstration needs a value that will not compress: four hundred md5 hashes glued together are 3200 characters of hexadecimal that `pglz` can do nothing with.
+A btree entry has a tighter limit than a row, because a btree page has to hold at least three entries for the tree to work at all. Compression hides this too, so the demonstration needs a value that will not compress: one hundred md5 hashes glued together are 3200 characters of hexadecimal that `pglz` can do nothing with.
 
 ```console runnable
 $ cd /home/learner/lab/lr && Q="psql -w -X -h /home/learner/lab/lr -p 5496 -d postgres" && $Q -c "create table lr_idx (t text)" -c "insert into lr_idx select string_agg(md5(g::text), '') from generate_series(1, 100) g" > /dev/null && $Q -c "select length(t) as characters, pg_column_size(t) as bytes_stored, pg_column_size(t) = length(t) + 4 as it_did_not_compress from lr_idx"

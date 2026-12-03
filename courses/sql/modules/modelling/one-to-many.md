@@ -541,7 +541,7 @@ om_orders|4|4
 ```
 
 
-Eight on the parent, because four foreign keys currently reference it, and two for each foreign key on the child side. They are internal, they are called constraint triggers, and they are the reason a foreign key costs something on every insert and every delete - see [[triggers]] for the user-visible kind.
+Six on the parent, because three foreign keys currently reference it, and two for each foreign key on the child side. They are internal, they are called constraint triggers, and they are the reason a foreign key costs something on every insert and every delete - see [[triggers]] for the user-visible kind.
 
 Now the thing that catches everybody.
 

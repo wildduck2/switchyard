@@ -712,7 +712,7 @@ $ psql -w -X -d learner -c "select proname, pronargs, pg_get_function_result(oid
 ```
 
 Eleven functions, every one of them immutable and parallel safe, which is the
-best thing about them. Four names appear once and three appear twice because
+best thing about them. Seven names appear once and two appear twice because
 they have an optional group of cost arguments.
 
 The edit distance function, four ways.
@@ -1257,8 +1257,8 @@ T5125	T525	0	5
 
 The phonetic code is there as a function, and the code it gives is not the one
 Postgres gives. Five characters rather than four, because MySQL does not
-truncate the code at four, and the two names therefore disagree where the four
-character codes would have agreed.
+truncate the code at four, and the two names disagree under it as their four
+character codes do too.
 
 There is also an operator for it.
 
@@ -1269,8 +1269,8 @@ sounds_like	robert_rupert
 ```
 
 The comparison is a soundex equality test with its own syntax, and it answers
-false for the pair that the four character code would have matched and true for
-a pair that is phonetically closer.
+false for the first pair, whose codes differ, and true for the second, which is
+close enough to share a code.
 
 The edit distance is not there.
 

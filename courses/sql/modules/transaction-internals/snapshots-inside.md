@@ -273,7 +273,7 @@ COMMIT
 6
 ```
 
-One snapshot, read twice, and the same count twice, while a session that starts afterwards sees the new row. The snapshot was taken once and carried for the whole transaction, which is the entire difference between the two levels at this layer. Everything the [[isolation-levels]] module says about repeatable read follows from this one fact.
+One snapshot, read twice, and the same count twice, while a session that starts afterwards sees the new row. The snapshot was taken once and carried for the whole transaction, which is the entire difference between the two levels at this layer. Everything [[isolation-levels]] says about repeatable read follows from this one fact.
 
 The two runs counted, as a pair of numbers: two snapshot readings each, two distinct values in the first and one in the second.
 
@@ -400,7 +400,7 @@ removable cutoff: 771, which was 0 XIDs old when operation ended
 (3 rows)
 ```
 
-That pair of readings is the whole of the advice about long transactions. A session that holds a snapshot for an hour does not block any writer and does not hold any row lock, and it still stops every vacuum in the cluster from removing anything newer than its horizon, which on a busy table is how you get a table that keeps growing while the row count stays flat. The [[mvcc-and-vacuum]] module measures the damage; this is the mechanism, and the [[monitoring]] module's queries against `pg_stat_activity` are usually looking for exactly this.
+That pair of readings is the whole of the advice about long transactions. A session that holds a snapshot for an hour does not block any writer and does not hold any row lock, and it still stops every vacuum in the cluster from removing anything newer than its horizon, which on a busy table is how you get a table that keeps growing while the row count stays flat. [[mvcc-and-vacuum]] measures the damage; this is the mechanism, and [[monitoring]]'s queries against `pg_stat_activity` are usually looking for exactly this.
 
 ## Handing a snapshot to another session
 
@@ -427,7 +427,7 @@ COMMIT
 772:772:
 ```
 
-That is how a backup with several workers gets a consistent dump: the first worker exports its snapshot and every other worker adopts it, so all of them read the database as of one instant without any of them taking a lock. The [[backup-and-restore]] module's parallel dumps are this mechanism, and the restriction that comes with it, that the exporting transaction must still be open, is why a parallel dump holds one long transaction for its whole run.
+That is how a backup with several workers gets a consistent dump: the first worker exports its snapshot and every other worker adopts it, so all of them read the database as of one instant without any of them taking a lock. [[backup-and-restore]]'s parallel dumps are this mechanism, and the restriction that comes with it, that the exporting transaction must still be open, is why a parallel dump holds one long transaction for its whole run.
 
 When the exporting transaction ends, the file goes with it, and two settings are worth knowing beside it. `default_transaction_isolation` decides which level a transaction gets when it does not say, and `idle_in_transaction_session_timeout` is the usual defence against a forgotten transaction holding a horizon forever, at zero here meaning no limit. A third setting that used to exist, `old_snapshot_threshold`, is gone in this version: it let the server throw away row versions an old snapshot still needed and then fail that snapshot's queries with a snapshot too old error, and it was removed because it was never made reliable.
 

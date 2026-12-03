@@ -649,14 +649,14 @@ $ $Q -c "select * from fsm_page_contents(get_raw_page('fv_big', 'fsm', 2))" | he
  63: 2            +
 ```
 
-The path from the root slot down to the leaf slot for the last page, with 200 in every node, and 200 times 32 is 6400.
+The path from the root slot down to the leaf slot for the last page, with 198 in every node, and 198 times 32 is 6336.
 
 ```console runnable
 $ $Q -tAc "select (select count(*) from pg_freespace('fv_big') where avail = 0) as pages_with_nothing_free, (select count(*) from pg_freespace('fv_big') where avail > 0) as pages_with_something_free, (select max(avail) from pg_freespace('fv_big')) as the_most_any_page_has_free"
 215|2|6336
 ```
 
-215 pages have nothing free, two have something, and the largest free space is 6400 bytes. One of those two is the last page, where the rows ran out; the other is the page whose dead tuple the vacuum removed two sections ago.
+215 pages have nothing free, two have something, and the largest free space is 6336 bytes. One of those two is the last page, where the rows ran out; the other is the page whose dead tuple the vacuum removed two sections ago.
 
 ## MySQL
 
@@ -790,7 +790,7 @@ $ sqlite3 fv.db "delete from fv_q where id % 4 = 0" && sqlite3 -table fv.db "sel
 +------------+----------------+----------------------------+
 ```
 
-A quarter of the rows deleted and the page count has not changed and the free list is still empty. The unused bytes inside the pages went up by about 5500, which is the space those rows used, and it is reusable by an insert into the same page.
+A quarter of the rows deleted and the page count has not changed and the free list is still empty. The unused bytes inside the pages went up by about 1400, which is the space those rows used, and it is reusable by an insert into the same page.
 
 A page joins the free list only when it empties completely.
 

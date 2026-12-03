@@ -338,7 +338,7 @@ $ psql -c "explain (costs off) select count(*) from qp_a where amount = 7"
 (3 rows)
 ```
 
-A query that touches two hundred rows out of a million gets an index-only scan and no boundary at all. There is nothing to divide: the whole plan is cheaper than starting a worker.
+A query that touches a thousand rows out of a million gets an index-only scan and no boundary at all. There is nothing to divide: the whole plan is cheaper than starting a worker.
 
 Most plans on most databases look like this, which is the thing to hold on to when a parallel plan appears somewhere unexpected. Parallel query is for the plans that read a large fraction of a large table, and the planner's own costing is what keeps it away from the rest.
 

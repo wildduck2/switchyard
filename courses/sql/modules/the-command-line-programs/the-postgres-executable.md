@@ -1162,7 +1162,7 @@ First log segment after reset:        000000010000000000000002
 
 Then the part that says what would change, and on a cleanly stopped
 cluster there is exactly one thing: the first log segment after the
-reset. The name is the forty eight character segment name, one past the
+reset. The name is the twenty four character segment name, one past the
 one the cluster was using, which is the program choosing a starting point
 that cannot collide with anything that already exists.
 

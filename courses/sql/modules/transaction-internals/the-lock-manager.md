@@ -9,7 +9,7 @@ objectives:
   - "Size the shared lock table from max_locks_per_transaction, and recognise the error when it runs out."
 ---
 
-The [[locking]] module was about lock modes: which of them conflict, which statement takes which, and what to do when two sessions want the same row. This lesson is about the thing that holds them. Every lock in this server is an entry in a hash table in shared memory, and that table is sized once at startup out of three settings and never grows on demand the way a cache does. A lock is a tag of a few bytes saying what is locked, a mode, and a queue of waiters; granting one is a hash lookup and a couple of pointer writes, and that is why this server can hold hundreds of thousands of them without noticing.
+[[locking]] was about lock modes: which of them conflict, which statement takes which, and what to do when two sessions want the same row. This lesson is about the thing that holds them. Every lock in this server is an entry in a hash table in shared memory, and that table is sized once at startup out of three settings and never grows on demand the way a cache does. A lock is a tag of a few bytes saying what is locked, a mode, and a queue of waiters; granting one is a hash lookup and a couple of pointer writes, and that is why this server can hold hundreds of thousands of them without noticing.
 
 Two things make reading it interesting. The first is that most locks never go into that table at all. A plain select takes the weakest relation lock there is, and if nothing strong is held on that relation the backend writes it into a small array of its own instead, with no shared memory touched and no lock on the lock table taken. That is the fast path, and `pg_locks` has a column that tells you which side of it a lock is on. The second is what happens when a strong locker arrives: every fast path lock on that relation has to be found and moved into the shared table before the strong lock can be considered, which is work the strong locker does on everybody else's behalf, and it is visible.
 
@@ -215,7 +215,7 @@ The other transaction was never touched and committed normally, which is why bot
 
 ## Predicate locks
 
-The [[isolation-levels]] module's serializable level needs to know which rows a transaction read, not just which ones it wrote, and it records that in a second lock manager of its own. The locks it takes are called SIRead locks and they appear in the same view.
+[[isolation-levels]]'s serializable level needs to know which rows a transaction read, not just which ones it wrote, and it records that in a second lock manager of its own. The locks it takes are called SIRead locks and they appear in the same view.
 
 ```console runnable
 $ $Q -tA -c "begin isolation level serializable" -c "select count(*) from t where id = 1" -c "select locktype, mode, granted from pg_locks where mode = 'SIReadLock' order by locktype" -c "commit" | sed -n '3,4p'

@@ -201,7 +201,7 @@ issuer=CN=lab-ca
 
 ## Turning TLS on
 
-Four settings, and all four of them take effect on a reload. Every one of the sixteen settings whose name begins with those three letters has a context of `sighup`, which means that turning TLS on does not need a restart, whatever is commonly said about it. The server is stopped here all the same, because the next step is a deliberate mistake in the key file, and a server that refuses to start says so more plainly than a reload that quietly keeps the configuration it already had.
+Four settings, and all four of them take effect on a reload. Fifteen of the sixteen settings whose name begins with those three letters have a context of `sighup`, which means that turning TLS on does not need a restart, whatever is commonly said about it. The server is stopped here all the same, because the next step is a deliberate mistake in the key file, and a server that refuses to start says so more plainly than a reload that quietly keeps the configuration it already had.
 
 ```console runnable
 $ pg_ctl -D pg -m fast stop | tail -1

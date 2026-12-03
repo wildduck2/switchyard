@@ -808,7 +808,7 @@ _record any anyarray anycompatible anycompatiblearray anycompatiblemultirange an
 
 Twenty six names and they do three different jobs.
 
-Thirteen of them begin with `any`, and those are polymorphism. A function
+Twelve of them begin with `any`, and those are polymorphism. A function
 declared over `anyelement` is one function serving every type, with the server
 working out at the call site which type you meant and requiring consistency
 across the arguments. The `anycompatible` family is the looser version, which
@@ -817,7 +817,7 @@ allows the arguments to differ as long as a common type can be found. And
 ones that match only within a family, which is the mechanism the enum section
 above was about.
 
-Seven of them end in `handler`, and those are return types that exist to be
+Five of them end in `handler`, and those are return types that exist to be
 returned by nothing else. A function returning `index_am_handler` can only
 usefully be the handler of an index method, and declaring the return type that
 way is how the server is sure you did not point an access method at an

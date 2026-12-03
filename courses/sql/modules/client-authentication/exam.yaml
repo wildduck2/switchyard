@@ -530,7 +530,7 @@ questions:
       - The plus permits the group itself and all permits every database
       - The plus is a comment marker and all is a role name
       - The plus requires membership and all requires a password
-    explain: "Quoted, all is an ordinary role name that nothing is called, and the view prints the same four characters either way."
+    explain: "Quoted, all is an ordinary role name that nothing is called, and the view prints the same three characters either way."
   - id: e-ca-um-all-second-field
     question: "What does all mean in the second field of an entry?"
     options:

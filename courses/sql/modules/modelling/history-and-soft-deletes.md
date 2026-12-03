@@ -500,7 +500,7 @@ Forty thousand rows matter.
 $ psql -tA -F '|' -c "select count(*) as all_rows, count(*) filter (where deleted_at is null) as live from hs_big"
 200000|40000
 ```
-And the count of the ones that matter reads the whole table, because a column that is null four times in five is not selective enough for an index over the whole table to help.
+And the count of the ones that matter reads the whole table, because a column that is null one time in five is not selective enough for an index over the whole table to help.
 ```console runnable
 $ psql -c "EXPLAIN (COSTS OFF) select count(*) from hs_big where deleted_at is null"
               QUERY PLAN
@@ -524,12 +524,12 @@ $ psql -q -c "ANALYZE hs_big" -c "EXPLAIN (COSTS OFF) select count(*) from hs_bi
    ->  Index Only Scan using hs_big_live on hs_big
 (2 rows)
 ```
-And it is a fifth of the size of the index that covers everything.
+And it is a tenth of the size of the index that covers everything.
 ```console runnable
 $ psql -tA -F '|' -c "select pg_size_pretty(pg_relation_size('hs_big_live')) as partial, pg_size_pretty(pg_relation_size('hs_big_pkey')) as full"
 896 kB|8792 kB
 ```
-That number is the honest summary of this whole section: the partial index holds a fifth of the rows and costs a fifth as much, and the dead rows are still in the table, still in every full index, still read by every sequential scan, and the only way to stop paying for them in a particular query is to build something that excludes them. [[query-tuning]] is where that gets systematic.
+That number is the honest summary of this whole section: the partial index holds a fifth of the rows and costs a tenth as much, and the dead rows are still in the table, still in every full index, still read by every sequential scan, and the only way to stop paying for them in a particular query is to build something that excludes them. [[query-tuning]] is where that gets systematic.
 
 ## Other engines
 
@@ -740,7 +740,7 @@ explain: "A soft delete is an UPDATE of a column the key does not include, so th
 
 ```quiz
 id: hs-partial-index-size
-question: "On a table where four rows in five are soft deleted, why is a partial index on the live rows a fifth of the size of the primary key?"
+question: "On a table where four rows in five are soft deleted, why is a partial index on the live rows a tenth of the size of the primary key?"
 options:
   - text: Because it has an entry only for the rows that satisfy its WHERE clause
     correct: true

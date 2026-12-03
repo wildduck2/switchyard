@@ -777,7 +777,7 @@ $ psql -w -p 5996 -d shop -c "select privilege_type from pg_class, aclexplode(re
 (4 rows)
 ```
 
-MAINTAIN is the m that has been in the owner's eight letters all lesson, and it is new in PostgreSQL 17. It allows VACUUM, ANALYZE, REINDEX, CLUSTER, REFRESH MATERIALIZED VIEW and LOCK TABLE, which before that version could be done only by the owner or a superuser, so a maintenance job of the kind [[mvcc-and-vacuum]] is about needed one of those two. Now it can be a role holding one privilege, and the reason this matters for reading older documentation is that any list of eight privileges on a table is from before 17 and any list of seven is wrong.
+MAINTAIN is the m that has been in the owner's eight letters all lesson, and it is new in PostgreSQL 17. It allows VACUUM, ANALYZE, REINDEX, CLUSTER, REFRESH MATERIALIZED VIEW and LOCK TABLE, which before that version could be done only by the owner or a superuser, so a maintenance job of the kind [[mvcc-and-vacuum]] is about needed one of those two. Now it can be a role holding one privilege, and the reason this matters for reading older documentation is that any list of seven privileges on a table is from before 17 and any list of eight is current.
 
 ## The two views that answer in words
 

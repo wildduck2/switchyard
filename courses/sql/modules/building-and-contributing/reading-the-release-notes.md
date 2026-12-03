@@ -649,7 +649,7 @@ CVE-2026-6476 CVE-2026-6477 CVE-2026-6478 CVE-2026-6479 CVE-2026-6575
 CVE-2026-6637 CVE-2026-6638
 ```
 
-Forty seven identifiers, and two of them are 2025 numbers appearing in a 2026
+Forty seven identifiers, and three of them are 2025 numbers appearing in a 2026
 release, which is what a CVE assigned before the fix shipped looks like.
 
 ## Which of these are about my cluster

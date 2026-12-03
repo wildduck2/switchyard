@@ -426,7 +426,7 @@ $ psql -tAq -c "select pg_size_pretty(((select setting::bigint from pg_settings 
 192 MB
 ```
 
-Two numbers that are not predictions. The first says that if every one of the ten slots were full and every session ran one query with one sort in it, the cluster would want eighty megabytes on top of its shared memory. The second says that three autovacuum workers each entitled to sixty four megabytes is a hundred and ninety two.
+Two numbers that are not predictions. The first says that if every one of the twenty slots were full and every session ran one query with one sort in it, the cluster would want eighty megabytes on top of its shared memory. The second says that three autovacuum workers each entitled to sixty four megabytes is a hundred and ninety two.
 
 The honest version of the first number multiplies by the number of memory hungry nodes a plan typically has, which on a reporting workload is rarely one. A cluster with two hundred connections and four megabytes of `work_mem` is already eight hundred megabytes at one node each, and a dashboard query with six sorts and two hashes turns that into something no machine has.
 

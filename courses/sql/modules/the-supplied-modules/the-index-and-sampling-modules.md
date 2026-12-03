@@ -354,7 +354,7 @@ $ psql -w -X -d learner -c "select pg_size_pretty(pg_relation_size('ix_bl')) as 
 (1 row)
 ```
 
-Two hundred and fifty six bits instead of eighty, and the index is nine hundred and thirty six pages instead of three hundred and ninety four, which is slightly larger than the whole five column B-tree. The planner notices.
+Two hundred and fifty six bits instead of eighty, and the index is nine hundred and thirty six pages instead of three hundred and ninety four, which is slightly smaller than the whole five column B-tree. The planner notices.
 
 ```console runnable
 $ psql -w -X -d learner -c "explain (costs off) select count(f) from ix_t where d = 'd10'"

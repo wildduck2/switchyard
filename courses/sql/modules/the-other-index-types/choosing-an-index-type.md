@@ -28,7 +28,7 @@ Five lessons, five access methods, each measured on the data it was built for. T
 
 The rule the whole lesson turns on is short. The access method is decided by the operator in the condition, not by the data type of the column. A `timestamptz` column can take a B-tree or a BRIN index and the choice between them depends on whether anything orders by it. A `text` column can take a B-tree, a hash index or a trigram index, and the choice depends on whether the condition is an equality, a prefix or a pattern. Nothing about the type narrows it.
 
-The second rule is how to check your work, and it is the habit the [[indexes]] module spent ten lessons building. A plan that names an index has not necessarily looked anything up in it. Read the line under the scan node, not the scan node.
+The second rule is how to check your work, and it is the habit [[indexes]] spent ten lessons building. A plan that names an index has not necessarily looked anything up in it. Read the line under the scan node, not the scan node.
 
 ## The table
 

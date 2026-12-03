@@ -251,8 +251,8 @@ lesson read; `src/Makefile.global` is eleven hundred lines of every variable the
 needs; `pg_config.h` is the C header that tells the source what this machine has; and the
 last three are the symbolic links from the section above, which `wc` follows.
 
-`config.log` is eight thousand lines for a successful run, which is twice what the failed
-one wrote because it got five times as far.
+`config.log` is eight thousand lines for a successful run, which is five times what the
+failed one wrote because it got five times as far.
 
 ```console runnable
 $ cd /home/learner/lab/bd/postgresql-18.6 && ./config.status --version | sed -n 1,3p

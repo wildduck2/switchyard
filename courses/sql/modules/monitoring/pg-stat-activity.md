@@ -652,7 +652,7 @@ With a busy timeout it retries for two seconds and then fails the same way. That
 
 `pg_stat_activity` needs nothing installed. It is one row per process the server is running, as of the moment you read it, and nothing in it survives.
 
-Not every row is a session. Five of the seven kinds of process on an idle server are the server's own, with no database, no user and no statement, so a connection count that forgets `backend_type = 'client backend'` is wrong.
+Not every row is a session. Six of the seven kinds of process on an idle server are the server's own, with no database, no user and no statement, so a connection count that forgets `backend_type = 'client backend'` is wrong.
 
 Your own row is always `active` and always running the query you are using to look.
 
@@ -694,7 +694,7 @@ SQLite has no process list because it has no server. Its only answer is `busy_ti
 id: pa-q1
 question: A query counts the rows in pg_stat_activity to report how many connections the server has. What is wrong with it?
 options:
-  - text: Five of the seven kinds of process on an idle server are the server's own, so it needs backend_type = 'client backend'
+  - text: Six of the seven kinds of process on an idle server are the server's own, so it needs backend_type = 'client backend'
     correct: true
   - text: Nothing, as long as it is run by a superuser
     why: Privileges change what the query column shows, not which rows exist. The checkpointer is still a row.

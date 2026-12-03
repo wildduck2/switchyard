@@ -114,7 +114,7 @@ $ psql -w -X -d learner -c "select proname, min(pronargs) as fewest, max(pronarg
 
 The twenty one names, with the fewest and most arguments any of their signatures take, how many signatures there are, and whether any of them returns a set.
 
-The four names with four signatures each are the ones that can be called either with a connection name or with a connection string, and either with or without a trailing flag that says whether a failure should be an error or a notice. Two by two is four. The pattern is worth knowing because it means almost every function in the module has a form that takes a string and opens a connection for the duration of the call, and a form that takes the name of a connection you opened earlier.
+The five names with four signatures each are the ones that can be called either with a connection name or with a connection string, and either with or without a trailing flag that says whether a failure should be an error or a notice. Two by two is four. The pattern is worth knowing because it means almost every function in the module has a form that takes a string and opens a connection for the duration of the call, and a form that takes the name of a connection you opened earlier.
 
 Five of the twenty one return a set, and they are the five that produce rows rather than a status: the main function, the fetch, the result reader, the notification reader and the primary key reader. Everything else returns a single value, which is either a status string or a flag.
 

@@ -9,9 +9,9 @@ objectives:
   - "Say what the server does on its own when a cluster gets close, and what it prints when it will not do any more."
 ---
 
-The counter that hands out transaction ids is 32 bits wide, so it has four billion values and no more. A row version carries two of those numbers in its header, as the [[physical-storage]] module read field by field, and the whole of visibility is a comparison between the numbers in the row and the numbers in a snapshot. A comparison between 32 bit counters that go round and round cannot be a plain less-than: the server treats an id as being in the past when the difference between it and the current counter is less than two billion and a bit, which means the usable distance is half the counter and every id older than that would start to look like the future.
+The counter that hands out transaction ids is 32 bits wide, so it has four billion values and no more. A row version carries two of those numbers in its header, as [[physical-storage]] read field by field, and the whole of visibility is a comparison between the numbers in the row and the numbers in a snapshot. A comparison between 32 bit counters that go round and round cannot be a plain less-than: the server treats an id as being in the past when the difference between it and the current counter is less than two billion and a bit, which means the usable distance is half the counter and every id older than that would start to look like the future.
 
-That is the whole problem, and freezing is the whole answer. A vacuum that freezes a row stops the row from depending on its inserting transaction at all: it sets two bits in the header that say this row is visible to everybody, and from then on nobody has to ask the commit log about the id that is written there. The [[mvcc-and-vacuum]] module introduced this from the outside, as something autovacuum does; this lesson reads the numbers that drive it, the horizons that record how far the freezing has got, the four settings that escalate as the distance grows, and the three things in a real cluster that stop a horizon from moving.
+That is the whole problem, and freezing is the whole answer. A vacuum that freezes a row stops the row from depending on its inserting transaction at all: it sets two bits in the header that say this row is visible to everybody, and from then on nobody has to ask the commit log about the id that is written there. [[mvcc-and-vacuum]] introduced this from the outside, as something autovacuum does; this lesson reads the numbers that drive it, the horizons that record how far the freezing has got, the four settings that escalate as the distance grows, and the three things in a real cluster that stop a horizon from moving.
 
 The lab is a cluster of our own with autovacuum off, because most of this lesson is about what a vacuum may and may not do and we want to decide when one runs.
 
@@ -132,7 +132,7 @@ t|0
 
 ## A transaction that is still open
 
-A horizon can only move to where the oldest snapshot in the cluster allows, so the first thing that holds one back is an ordinary open transaction. A background session takes an id and sits there, and the activity view reports both its id and the snapshot it is holding, as the [[monitoring]] module's `backend_xmin` column.
+A horizon can only move to where the oldest snapshot in the cluster allows, so the first thing that holds one back is an ordinary open transaction. A background session takes an id and sits there, and the activity view reports both its id and the snapshot it is holding, as [[monitoring]]'s `backend_xmin` column.
 
 ```console runnable
 $ (psql -w -X -h $W -p 5529 -d postgres -c "begin" -c "select pg_current_xact_id()" -c "select pg_sleep(60)" > /dev/null 2>&1 &) ; for I in 1 2 3 4 5 6 7 8; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xid is not null")" = "1" ] && break; sleep 1; done; $Q -tAc "select backend_xid as the_id_it_holds, backend_xmin as the_snapshot_it_holds, age(backend_xmin) as the_snapshot_age from pg_stat_activity where backend_xid is not null"
@@ -196,7 +196,7 @@ $ $Q -q -c "commit prepared 'p1'" -c "vacuum (freeze) t" && $Q -tAc "select relf
 
 ## A replication slot
 
-The third is a replication slot, which exists so that a standby or a logical consumer can be behind and still catch up, as the [[replication]] and [[logical-decoding]] modules set up. The way it keeps its promise is by holding a horizon.
+The third is a replication slot, which exists so that a standby or a logical consumer can be behind and still catch up, as [[replication]] and [[logical-decoding]] set up. The way it keeps its promise is by holding a horizon.
 
 ```console runnable
 $ $Q -tAc "select slot_name is not null as the_slot_was_made from pg_create_logical_replication_slot('wa_slot', 'test_decoding')"
