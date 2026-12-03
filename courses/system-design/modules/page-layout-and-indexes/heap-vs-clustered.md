@@ -110,7 +110,7 @@ $ docker exec pg psql -U postgres -c "SELECT k, ctid FROM t ORDER BY k LIMIT 10"
 (10 rows)
 ```
 
-The ten smallest values of `k` sit on ten unrelated blocks. A query for `k BETWEEN 1 AND 100` has to
+The ten smallest values of `k` sit on unrelated blocks all over the heap. A query for `k BETWEEN 1 AND 100` has to
 visit up to a hundred different pages to collect a hundred consecutive values, even though the values
 are consecutive. The heap stored them by arrival, not by key.
 
