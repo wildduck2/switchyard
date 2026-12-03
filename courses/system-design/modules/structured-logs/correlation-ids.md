@@ -58,7 +58,7 @@ sequenceDiagram
   G-->>U: 402
 ```
 
-Every log line that request produced now carries `cid=req-1a2b`. Filtering four streams for that one
+Every log line that request produced now carries `cid=req-1a2b`. Filtering three streams for that one
 value returns the four events, in the order they happened, and the failure is no longer a decline
 *somewhere* and a failure *somewhere else* -- it is one request, one timeline, one story.
 
