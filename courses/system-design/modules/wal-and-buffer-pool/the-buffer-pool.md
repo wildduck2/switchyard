@@ -104,7 +104,7 @@ $ docker exec -u postgres pg psql -tAc \
 1472|0
 ```
 
-`heap_blks_read` is in the hundreds -- that is the table's pages, each one a disk read. Now run the
+`heap_blks_read` is over a thousand -- that is the table's pages, each one a disk read. Now run the
 exact same scan again. Every page it needs is now sitting in the pool from the first scan:
 
 ```console runnable
