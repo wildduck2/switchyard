@@ -359,5 +359,3 @@ solution: |
   docker exec rxclient wget -q -T 3 -O- http://rxsvc:8080/charge/op-77
   m=$(docker exec rxsvc sh -c 'grep -c op-77 /tmp/ledger_idem'); cap keyed n=$m
 ```
-</content>
-</invoke>
