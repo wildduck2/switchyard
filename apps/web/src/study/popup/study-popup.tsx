@@ -8,6 +8,7 @@ import { study, useStudy } from "../store"
 import { StudyPopupView } from "./study-popup-view"
 
 const NoteEditor = React.lazy(() => import("../editor/note-editor"))
+const BookmarksPanel = React.lazy(() => import("../bookmarks/bookmarks-panel"))
 
 const MARGIN = 16
 
@@ -142,16 +143,17 @@ export function StudyPopup({ route }: { route: Route }) {
 
   const style: React.CSSProperties = pos ? { right: pos.right, bottom: pos.bottom } : { right: MARGIN, bottom: MARGIN }
 
-  const body =
-    tab === "highlights" ? (
-      <TabPlaceholder>Select text in a lesson to highlight it.</TabPlaceholder>
-    ) : tab === "bookmarks" ? (
-      <TabPlaceholder>No bookmarks yet.</TabPlaceholder>
-    ) : (
-      <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading editor…</div>}>
+  const body = (
+    <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading…</div>}>
+      {tab === "highlights" ? (
+        <TabPlaceholder>Select text in a lesson to highlight it.</TabPlaceholder>
+      ) : tab === "bookmarks" ? (
+        <BookmarksPanel context={context} />
+      ) : (
         <StudyBody context={context} />
-      </React.Suspense>
-    )
+      )}
+    </React.Suspense>
+  )
 
   return (
     <div ref={ref} className="fixed z-50" style={style}>
