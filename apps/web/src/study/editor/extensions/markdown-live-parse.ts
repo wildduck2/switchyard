@@ -19,8 +19,8 @@
 export function createLiveMarkdownParseHook(tag: string, delimiter: string) {
   return (element: HTMLElement) => {
     for (const el of Array.from(element.querySelectorAll(tag))) {
-      const open = element.ownerDocument.createElement('span')
-      open.setAttribute('data-markdown-delimiter', '')
+      const open = element.ownerDocument.createElement("span")
+      open.setAttribute("data-markdown-delimiter", "")
       open.textContent = delimiter
       const close = open.cloneNode(true) as HTMLElement
       el.prepend(open)

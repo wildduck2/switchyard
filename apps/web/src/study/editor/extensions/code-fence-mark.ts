@@ -1,4 +1,4 @@
-import { Mark, mergeAttributes } from '@tiptap/core'
+import { Mark, mergeAttributes } from "@tiptap/core"
 
 /**
  * The composer's ` ```lang ... ``` ` fence, built the same way as
@@ -24,22 +24,22 @@ import { Mark, mergeAttributes } from '@tiptap/core'
  * range instead of replacing it with a dedicated `codeBlock` node.
  */
 export const CodeFenceMark = Mark.create({
-  name: 'codeFence',
-  excludes: 'bold italic underline strike spoiler code codeFence',
+  name: "codeFence",
+  excludes: "bold italic underline strike spoiler code codeFence",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'span[data-code-fence]' }]
+    return [{ tag: "span[data-code-fence]" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-code-fence': '', 'data-slot': 'code-fence' }), 0]
+    return ["span", mergeAttributes(HTMLAttributes, { "data-code-fence": "", "data-slot": "code-fence" }), 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
         parse: { updateDOM: parseCodeFenceHTML },
       },
     }
@@ -64,34 +64,34 @@ export const CodeFenceMark = Mark.create({
 function parseCodeFenceHTML(element: HTMLElement): void {
   const doc = element.ownerDocument
 
-  for (const codeEl of Array.from(element.querySelectorAll('pre > code'))) {
+  for (const codeEl of Array.from(element.querySelectorAll("pre > code"))) {
     const pre = codeEl.parentElement
     if (!pre) continue
 
-    const lang = /(?:^|\s)language-(\S+)/.exec(codeEl.className)?.[1] ?? ''
-    const text = (codeEl.textContent ?? '').replace(/\n$/, '')
+    const lang = /(?:^|\s)language-(\S+)/.exec(codeEl.className)?.[1] ?? ""
+    const text = (codeEl.textContent ?? "").replace(/\n$/, "")
 
-    const wrapper = doc.createElement('span')
-    wrapper.setAttribute('data-code-fence', '')
+    const wrapper = doc.createElement("span")
+    wrapper.setAttribute("data-code-fence", "")
 
-    const openDelimiter = doc.createElement('span')
-    openDelimiter.setAttribute('data-markdown-delimiter', '')
-    openDelimiter.textContent = '```'
+    const openDelimiter = doc.createElement("span")
+    openDelimiter.setAttribute("data-markdown-delimiter", "")
+    openDelimiter.textContent = "```"
     wrapper.append(openDelimiter)
     if (lang) wrapper.append(doc.createTextNode(lang))
-    wrapper.append(doc.createElement('br'))
+    wrapper.append(doc.createElement("br"))
 
-    for (const line of text.split('\n')) {
+    for (const line of text.split("\n")) {
       wrapper.append(doc.createTextNode(line))
-      wrapper.append(doc.createElement('br'))
+      wrapper.append(doc.createElement("br"))
     }
 
-    const closeDelimiter = doc.createElement('span')
-    closeDelimiter.setAttribute('data-markdown-delimiter', '')
-    closeDelimiter.textContent = '```'
+    const closeDelimiter = doc.createElement("span")
+    closeDelimiter.setAttribute("data-markdown-delimiter", "")
+    closeDelimiter.textContent = "```"
     wrapper.append(closeDelimiter)
 
-    const paragraph = doc.createElement('p')
+    const paragraph = doc.createElement("p")
     paragraph.append(wrapper)
     pre.replaceWith(paragraph)
   }

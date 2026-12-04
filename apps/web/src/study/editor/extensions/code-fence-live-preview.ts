@@ -1,7 +1,7 @@
-import { Extension } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Extension } from "@tiptap/core"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
 
 const BACKTICK_RUN_RE = /`+/g
 
@@ -14,18 +14,18 @@ const BACKTICK_RUN_RE = /`+/g
 // construct yet-once one of these marks lands, this plugin steps aside
 // and `SlateLeafDecorations` takes over, seamlessly (same class, see
 // `LIVE_DELIMITER_CLASS` below).
-const OWNED_MARK_NAMES = new Set(['code', 'codeFence', 'markdownDelimiter'])
+const OWNED_MARK_NAMES = new Set(["code", "codeFence", "markdownDelimiter"])
 
 // Matches `slate-leaf-decorations.ts`'s own muted-delimiter treatment
 // (`text-muted` plus its `CODE_FENCE` class)-a preview of exactly what
 // these characters will look like once they're actually part of a
 // confirmed fence or inline code span, not a visual style of its own.
-const LIVE_DELIMITER_CLASS = 'text-muted font-mono text-[13.6px]!'
+const LIVE_DELIMITER_CLASS = "text-muted font-mono text-[13.6px]!"
 // A valid delimiter is never more than three backticks long (a fence's own
 // three)-a fourth or later backtick in the same run can't still be
 // "becoming" a delimiter, so it renders as ordinary text instead of
 // inheriting the first three characters' muted/mono look.
-const EXCESS_CLASS = 'text-accent'
+const EXCESS_CLASS = "text-accent"
 
 function buildLivePreviewDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
@@ -34,7 +34,7 @@ function buildLivePreviewDecorations(doc: ProseMirrorNode): DecorationSet {
     if (!node.isText) return true
     if (node.marks.some((mark) => OWNED_MARK_NAMES.has(mark.type.name))) return false
 
-    const text = node.text ?? ''
+    const text = node.text ?? ""
     for (const match of text.matchAll(BACKTICK_RUN_RE)) {
       const runStart = pos + (match.index ?? 0)
       const runEnd = runStart + match[0].length
@@ -52,7 +52,7 @@ function buildLivePreviewDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-export const codeFenceLivePreviewKey = new PluginKey<DecorationSet>('codeFenceLivePreview')
+export const codeFenceLivePreviewKey = new PluginKey<DecorationSet>("codeFenceLivePreview")
 
 /**
  * Mutes a run of backtick characters live, character by character, as soon
@@ -76,7 +76,7 @@ export const codeFenceLivePreviewKey = new PluginKey<DecorationSet>('codeFenceLi
  * where a real fence is allowed to open or close.
  */
 export const CodeFenceLivePreview = Extension.create({
-  name: 'codeFenceLivePreview',
+  name: "codeFenceLivePreview",
 
   addProseMirrorPlugins() {
     const key = codeFenceLivePreviewKey

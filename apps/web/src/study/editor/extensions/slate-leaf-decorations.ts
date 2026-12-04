@@ -1,9 +1,9 @@
-import { Extension } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Extension } from "@tiptap/core"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
 
-const FORMATTING_MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'spoiler', 'codeFence'] as const
+const FORMATTING_MARKS = ["bold", "italic", "underline", "strike", "code", "spoiler", "codeFence"] as const
 type FormattingMark = (typeof FORMATTING_MARKS)[number]
 
 // Every formatting mark's visual treatment on its own *content* leaf. Plain
@@ -33,7 +33,7 @@ type FormattingMark = (typeof FORMATTING_MARKS)[number]
 // markdown-instance.ts's `HEADING_CLASS` comment for the same mechanism).
 // Without `!` here, code-inline or fenced-silently rendered at the
 // wrapper's 16px instead of 13.6px.
-const CODE_BG = 'bg-muted/20 py-0.5 font-mono text-[13.6px]!'
+const CODE_BG = "bg-muted/20 py-0.5 font-mono text-[13.6px]!"
 
 // A code *fence*'s content-unlike inline `code`-deliberately carries
 // no background/padding: the composer's design intent (see
@@ -42,15 +42,15 @@ const CODE_BG = 'bg-muted/20 py-0.5 font-mono text-[13.6px]!'
 // message flow, not as a bordered "pill" or "note" sitting apart from it.
 // Same mono font and size (and the same `!important` need) as inline
 // `code`'s own `CODE_BG` regardless.
-const CODE_FENCE = 'font-mono text-[13.6px]!'
+const CODE_FENCE = "font-mono text-[13.6px]!"
 
 const CONTENT_CLASS: Record<FormattingMark, string> = {
-  bold: 'font-semibold',
-  italic: 'italic',
-  underline: 'underline',
-  strike: 'line-through',
+  bold: "font-semibold",
+  italic: "italic",
+  underline: "underline",
+  strike: "line-through",
   code: CODE_BG,
-  spoiler: 'rounded-sm bg-forth px-1',
+  spoiler: "rounded-sm bg-forth px-1",
   codeFence: CODE_FENCE,
 }
 
@@ -96,21 +96,18 @@ const DELIMITER_MATCH_CLASS: Partial<Record<FormattingMark, string>> = {
   codeFence: CODE_FENCE,
 }
 
-function delimiterClass(active: FormattingMark[], syntax: 'before' | 'after'): string {
-  const classes = [
-    'text-muted',
-    ...active.map((mark) => DELIMITER_MATCH_CLASS[mark]).filter((cls): cls is string => !!cls),
-  ]
-  if (active.includes('code')) classes.push(syntax === 'before' ? 'rounded-l-sm pl-1' : 'rounded-r-sm pr-1')
-  return classes.join(' ')
+function delimiterClass(active: FormattingMark[], syntax: "before" | "after"): string {
+  const classes = ["text-muted", ...active.map((mark) => DELIMITER_MATCH_CLASS[mark]).filter((cls): cls is string => !!cls)]
+  if (active.includes("code")) classes.push(syntax === "before" ? "rounded-l-sm pl-1" : "rounded-r-sm pr-1")
+  return classes.join(" ")
 }
 
 export type Leaf = {
   from: number
   to: number
-  kind: 'content' | 'delimiter'
+  kind: "content" | "delimiter"
   class: string
-  syntax?: 'before' | 'after'
+  syntax?: "before" | "after"
 }
 
 function activeFormattingMarks(markNames: Set<string>): FormattingMark[] {
@@ -170,7 +167,7 @@ export function computeLeaves(doc: ProseMirrorNode): Leaf[] {
       return false
     }
 
-    current.push({ from: pos, to: pos + node.nodeSize, active, isDelimiter: markNames.has('markdownDelimiter') })
+    current.push({ from: pos, to: pos + node.nodeSize, active, isDelimiter: markNames.has("markdownDelimiter") })
     return false
   })
   flush()
@@ -186,11 +183,11 @@ export function computeLeaves(doc: ProseMirrorNode): Leaf[] {
     group.forEach((raw, index) => {
       if (raw.isDelimiter) {
         const isBefore = raw.active.every((mark) => !seen.has(mark))
-        const syntax = isBefore ? 'before' : 'after'
+        const syntax = isBefore ? "before" : "after"
         leaves.push({
           from: raw.from,
           to: raw.to,
-          kind: 'delimiter',
+          kind: "delimiter",
           class: delimiterClass(raw.active, syntax),
           syntax,
         })
@@ -201,8 +198,8 @@ export function computeLeaves(doc: ProseMirrorNode): Leaf[] {
         leaves.push({
           from: raw.from,
           to: raw.to,
-          kind: 'content',
-          class: raw.active.map((mark) => CONTENT_CLASS[mark]).join(' '),
+          kind: "content",
+          class: raw.active.map((mark) => CONTENT_CLASS[mark]).join(" "),
         })
         for (const mark of raw.active) seen.add(mark)
       }
@@ -248,17 +245,15 @@ export function computeLeaves(doc: ProseMirrorNode): Leaf[] {
 function buildLeafDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
   for (const leaf of computeLeaves(doc)) {
-    decorations.push(
-      Decoration.inline(leaf.from, leaf.to, { nodeName: 'span', class: leaf.class, 'data-slate-string': 'true' }),
-    )
+    decorations.push(Decoration.inline(leaf.from, leaf.to, { nodeName: "span", class: leaf.class, "data-slate-string": "true" }))
     decorations.push(
       Decoration.inline(leaf.from, leaf.to, {
-        nodeName: 'span',
-        'data-slate-leaf': 'true',
-        ...(leaf.syntax ? { 'data-markdown-syntax': leaf.syntax } : {}),
+        nodeName: "span",
+        "data-slate-leaf": "true",
+        ...(leaf.syntax ? { "data-markdown-syntax": leaf.syntax } : {}),
       }),
     )
-    decorations.push(Decoration.inline(leaf.from, leaf.to, { nodeName: 'span', 'data-slate-node': 'text' }))
+    decorations.push(Decoration.inline(leaf.from, leaf.to, { nodeName: "span", "data-slate-node": "text" }))
   }
   return DecorationSet.create(doc, decorations)
 }
@@ -276,10 +271,10 @@ function buildLeafDecorations(doc: ProseMirrorNode): DecorationSet {
  * same `DecorationSet` object when the doc hasn't changed keeps the DOM
  * (and the click) stable.
  */
-export const slateLeafDecorationsKey = new PluginKey<DecorationSet>('slateLeafDecorations')
+export const slateLeafDecorationsKey = new PluginKey<DecorationSet>("slateLeafDecorations")
 
 export const SlateLeafDecorations = Extension.create({
-  name: 'slateLeafDecorations',
+  name: "slateLeafDecorations",
 
   addProseMirrorPlugins() {
     const key = slateLeafDecorationsKey

@@ -1,4 +1,4 @@
-import Text from '@tiptap/extension-text'
+import Text from "@tiptap/extension-text"
 
 type MarkdownState = { write: (s?: string) => void; out: string; atBlockStart: boolean }
 type TextNode = { text?: string | null }
@@ -25,10 +25,10 @@ type TextNode = { text?: string | null }
  */
 function escapeMarkdownExceptHeading(str: string, startOfLine: boolean): string {
   let out = str.replace(/[`*\\~[\]_]/g, (m, i: number) =>
-    m === '_' && i > 0 && i + 1 < str.length && /\w/.test(str[i - 1]) && /\w/.test(str[i + 1]) ? m : `\\${m}`,
+    m === "_" && i > 0 && i + 1 < str.length && /\w/.test(str[i - 1]) && /\w/.test(str[i + 1]) ? m : `\\${m}`,
   )
   if (startOfLine) {
-    out = out.replace(/^(\+[ ]|[-*>])/, '\\$&').replace(/^(\s*\d+)\.\s/, '$1\\. ')
+    out = out.replace(/^(\+[ ]|[-*>])/, "\\$&").replace(/^(\s*\d+)\.\s/, "$1\\. ")
   }
   return out
 }
@@ -38,12 +38,12 @@ export const TextNode = Text.extend({
     return {
       markdown: {
         serialize(state: MarkdownState, node: TextNode) {
-          const text = (node.text ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-          const lines = text.split('\n')
+          const text = (node.text ?? "").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          const lines = text.split("\n")
           for (let i = 0; i < lines.length; i++) {
             state.write()
-            state.out += escapeMarkdownExceptHeading(lines[i] ?? '', state.atBlockStart)
-            if (i !== lines.length - 1) state.out += '\n'
+            state.out += escapeMarkdownExceptHeading(lines[i] ?? "", state.atBlockStart)
+            if (i !== lines.length - 1) state.out += "\n"
           }
         },
         parse: {

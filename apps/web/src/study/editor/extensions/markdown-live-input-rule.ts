@@ -1,5 +1,5 @@
-import { InputRule } from '@tiptap/core'
-import type { MarkType } from '@tiptap/pm/model'
+import { InputRule } from "@tiptap/core"
+import type { MarkType } from "@tiptap/pm/model"
 
 /**
  * Live-typing input rule for a symmetric markdown delimiter (e.g.
@@ -14,12 +14,7 @@ import type { MarkType } from '@tiptap/pm/model'
  * group 1-e.g. bold's `/(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/`,
  * the same shape tiptap's own Bold/Italic/Strike extensions use internally.
  */
-export function createLiveMarkdownRule(
-  find: RegExp,
-  markType: MarkType,
-  delimiterMarkType: MarkType,
-  delimiterLength: number,
-) {
+export function createLiveMarkdownRule(find: RegExp, markType: MarkType, delimiterMarkType: MarkType, delimiterLength: number) {
   return new InputRule({
     find,
     handler: ({ state, range, match }) => {

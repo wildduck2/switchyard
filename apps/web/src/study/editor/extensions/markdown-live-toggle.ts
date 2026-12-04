@@ -1,6 +1,6 @@
-import { type CommandProps, getMarkRange } from '@tiptap/core'
-import type { MarkType } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import { type CommandProps, getMarkRange } from "@tiptap/core"
+import type { MarkType } from "@tiptap/pm/model"
+import { TextSelection } from "@tiptap/pm/state"
 
 /**
  * Toolbar/keyboard-shortcut counterpart to `createLiveMarkdownRule` (same

@@ -1,9 +1,9 @@
-import { Mark } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '`'
+const DELIMITER = "`"
 // Same whitespace-boundary shape as bold/italic/strike, rather than stock
 // Code's own mid-word-friendly matcher-consistency with the other three
 // live-markdown marks matters more here than backtick's usual permissiveness.
@@ -34,24 +34,24 @@ const codeInputRegex = /(?:^|\s)(`(?!\s+`)((?:[^`]+))`(?!\s+`))$/
  * regardless of how it was added (toolbar toggle, input rule, or typing).
  */
 export const CodeMark = Mark.create({
-  name: 'code',
-  excludes: 'bold italic underline strike spoiler code',
+  name: "code",
+  excludes: "bold italic underline strike spoiler code",
   code: true,
   exitable: true,
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'code' }]
+    return [{ tag: "code" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['code', HTMLAttributes, 0]
+    return ["code", HTMLAttributes, 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
         // `code:not(pre > code)`, not bare `code`: `parse.updateDOM` hooks
         // across every registered extension all run over the *same* shared
         // element (see `MarkdownParser.parse`), and a fenced code block's
@@ -65,15 +65,13 @@ export const CodeMark = Mark.create({
         //-would pick up those extra backticks as if they'd been part of
         // the code all along, corrupting a pasted or `content`-prop-loaded
         // fence regardless of which extension's hook happens to run first.
-        parse: { updateDOM: createLiveMarkdownParseHook('code:not(pre > code)', DELIMITER) },
+        parse: { updateDOM: createLiveMarkdownParseHook("code:not(pre > code)", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(codeInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length),
-    ]
+    return [createLiveMarkdownRule(codeInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -91,11 +89,11 @@ export const CodeMark = Mark.create({
   },
 
   addKeyboardShortcuts() {
-    return { 'Mod-e': () => this.editor.commands.toggleCode() }
+    return { "Mod-e": () => this.editor.commands.toggleCode() }
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     code: { setCode: () => ReturnType; toggleCode: () => ReturnType; unsetCode: () => ReturnType }
   }

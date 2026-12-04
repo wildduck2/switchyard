@@ -1,9 +1,9 @@
-import { Extension } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { common, createLowlight } from 'lowlight'
-import { findFenceMatches, type Line } from './code-fence-integrity'
+import { Extension } from "@tiptap/core"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
+import { common, createLowlight } from "lowlight"
+import { findFenceMatches, type Line } from "./code-fence-integrity"
 
 const lowlight = createLowlight(common)
 
@@ -11,7 +11,7 @@ const lowlight = createLowlight(common)
 // `hast` ships no usable types under this project's module settings, so the
 // tree shape is derived from `lowlight.highlight`'s own return type.
 type Root = ReturnType<typeof lowlight.highlight>
-type RootContent = Root['children'][number]
+type RootContent = Root["children"][number]
 
 type Segment = { charFrom: number; charTo: number; docFrom: number; docTo: number }
 
@@ -69,22 +69,16 @@ function mapRangeToDocRanges(segments: Segment[], from: number, to: number): { f
  * way `renderer/plugins/code-block.tsx`'s `hastToReact` joins a single
  * element's own `className` array.
  */
-function collectTokenRanges(
-  node: RootContent,
-  cursor: { pos: number },
-  classes: string[],
-  out: { from: number; to: number; className: string }[],
-): void {
-  if (node.type === 'text') {
+function collectTokenRanges(node: RootContent, cursor: { pos: number }, classes: string[], out: { from: number; to: number; className: string }[]): void {
+  if (node.type === "text") {
     const from = cursor.pos
     cursor.pos += node.value.length
-    if (classes.length) out.push({ from, to: cursor.pos, className: classes.join(' ') })
+    if (classes.length) out.push({ from, to: cursor.pos, className: classes.join(" ") })
     return
   }
-  if (node.type === 'element') {
+  if (node.type === "element") {
     const ownClasses = Array.isArray(node.properties?.className) ? (node.properties.className as string[]) : []
-    for (const child of node.children)
-      collectTokenRanges(child as RootContent, cursor, [...classes, ...ownClasses], out)
+    for (const child of node.children) collectTokenRanges(child as RootContent, cursor, [...classes, ...ownClasses], out)
   }
 }
 
@@ -97,7 +91,7 @@ function collectTokenRanges(
 export function highlightContentDecorations(lang: string, contentLines: Line[]): Decoration[] {
   if (!lang || !lowlight.registered(lang)) return []
 
-  const joined = contentLines.map((line) => line.text).join('\n')
+  const joined = contentLines.map((line) => line.text).join("\n")
   if (!joined) return []
 
   const tree = lowlight.highlight(lang, joined)
@@ -119,7 +113,7 @@ function buildHighlightDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
 
   doc.forEach((node, pos) => {
-    if (node.type.name !== 'paragraph') return
+    if (node.type.name !== "paragraph") return
     for (const fence of findFenceMatches(node, pos)) {
       decorations.push(...highlightContentDecorations(fence.lang, fence.contentLines))
     }
@@ -128,7 +122,7 @@ function buildHighlightDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-export const codeFenceHighlightKey = new PluginKey<DecorationSet>('codeFenceHighlight')
+export const codeFenceHighlightKey = new PluginKey<DecorationSet>("codeFenceHighlight")
 
 /**
  * Live syntax-highlight colors for a code fence's content, the composer-side
@@ -143,7 +137,7 @@ export const codeFenceHighlightKey = new PluginKey<DecorationSet>('codeFenceHigh
  * sync with what's actually typed.
  */
 export const CodeFenceHighlight = Extension.create({
-  name: 'codeFenceHighlight',
+  name: "codeFenceHighlight",
 
   addProseMirrorPlugins() {
     const key = codeFenceHighlightKey

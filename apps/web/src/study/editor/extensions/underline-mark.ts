@@ -1,9 +1,9 @@
-import { Mark } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '__'
+const DELIMITER = "__"
 // CommonMark has no underline concept, and `__text__` is canonically Bold's
 // own alternate syntax in every standard markdown parser (including
 // markdown-it, which renderer/markdown-instance.ts and tiptap-markdown's
@@ -22,35 +22,28 @@ const underlineInputRegex = /(?:^|\s)(__(?!\s+__)((?:[^_]+))__(?!\s+__))$/
  * `**`, `<u>` instead of `<strong>`. `inclusive: false` too, same reason.
  */
 export const UnderlineMark = Mark.create({
-  name: 'underline',
+  name: "underline",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'u' }]
+    return [{ tag: "u" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['u', HTMLAttributes, 0]
+    return ["u", HTMLAttributes, 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
-        parse: { updateDOM: createLiveMarkdownParseHook('u', DELIMITER) },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
+        parse: { updateDOM: createLiveMarkdownParseHook("u", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(
-        underlineInputRegex,
-        this.type,
-        this.editor.schema.marks.markdownDelimiter,
-        DELIMITER.length,
-      ),
-    ]
+    return [createLiveMarkdownRule(underlineInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -69,13 +62,13 @@ export const UnderlineMark = Mark.create({
 
   addKeyboardShortcuts() {
     return {
-      'Mod-u': () => this.editor.commands.toggleUnderline(),
-      'Mod-U': () => this.editor.commands.toggleUnderline(),
+      "Mod-u": () => this.editor.commands.toggleUnderline(),
+      "Mod-U": () => this.editor.commands.toggleUnderline(),
     }
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     underline: { setUnderline: () => ReturnType; toggleUnderline: () => ReturnType; unsetUnderline: () => ReturnType }
   }

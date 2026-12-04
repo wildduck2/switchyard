@@ -1,13 +1,13 @@
-import type { DOMOutputSpec } from '@tiptap/pm/model'
+import type { DOMOutputSpec } from "@tiptap/pm/model"
 
 /** Muted, non-editable delimiter glyph shown around a mark's styled content - reset against every mark's own styling (bold/italic/underline/strike) since the same span gets nested inside any of them. */
 function delimiterSpan(delimiter: string): DOMOutputSpec {
   return [
-    'span',
+    "span",
     {
-      'data-slot': 'markdown-delimiter',
-      contenteditable: 'false',
-      class: 'select-none font-normal text-muted not-italic no-underline',
+      "data-slot": "markdown-delimiter",
+      contenteditable: "false",
+      class: "select-none font-normal text-muted not-italic no-underline",
     },
     delimiter,
   ]
@@ -29,5 +29,5 @@ function delimiterSpan(delimiter: string): DOMOutputSpec {
  * usage is fine as-is.
  */
 export function withMarkdownPrefix(tag: string, attrs: Record<string, unknown>, prefix: string): DOMOutputSpec {
-  return [tag, attrs, delimiterSpan(prefix), ['span', { 'data-slot': 'markdown-content' }, 0]]
+  return [tag, attrs, delimiterSpan(prefix), ["span", { "data-slot": "markdown-content" }, 0]]
 }

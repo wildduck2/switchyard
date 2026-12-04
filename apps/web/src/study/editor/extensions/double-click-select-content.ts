@@ -1,7 +1,7 @@
-import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
-import type { EditorView } from '@tiptap/pm/view'
-import { computeLeaves, type Leaf } from './slate-leaf-decorations'
+import { Extension } from "@tiptap/core"
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state"
+import type { EditorView } from "@tiptap/pm/view"
+import { computeLeaves, type Leaf } from "./slate-leaf-decorations"
 
 /**
  * Finds the leaf (see slate-leaf-decorations.ts) a document position falls
@@ -25,16 +25,16 @@ export function leafAt(doc: Parameters<typeof computeLeaves>[0], pos: number): L
  * past the content is still just a normal manual selection away.
  */
 export const DoubleClickSelectContent = Extension.create({
-  name: 'doubleClickSelectContent',
+  name: "doubleClickSelectContent",
 
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        key: new PluginKey('doubleClickSelectContent'),
+        key: new PluginKey("doubleClickSelectContent"),
         props: {
           handleDoubleClick(view: EditorView, pos: number) {
             const leaf = leafAt(view.state.doc, pos)
-            if (leaf?.kind !== 'content') return false
+            if (leaf?.kind !== "content") return false
 
             view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, leaf.from, leaf.to)))
             return true

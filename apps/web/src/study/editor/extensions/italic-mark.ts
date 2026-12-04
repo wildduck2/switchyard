@@ -1,9 +1,9 @@
-import { Mark } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '*'
+const DELIMITER = "*"
 const italicInputRegex = /(?:^|\s)(\*(?!\s+\*)((?:[^*]+))\*(?!\s+\*))$/
 
 /**
@@ -11,30 +11,28 @@ const italicInputRegex = /(?:^|\s)(\*(?!\s+\*)((?:[^*]+))\*(?!\s+\*))$/
  * `**`, `<em>` instead of `<strong>`. `inclusive: false` too, same reason.
  */
 export const ItalicMark = Mark.create({
-  name: 'italic',
+  name: "italic",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'em' }, { tag: 'i' }]
+    return [{ tag: "em" }, { tag: "i" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['em', HTMLAttributes, 0]
+    return ["em", HTMLAttributes, 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
-        parse: { updateDOM: createLiveMarkdownParseHook('em', DELIMITER) },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
+        parse: { updateDOM: createLiveMarkdownParseHook("em", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(italicInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length),
-    ]
+    return [createLiveMarkdownRule(italicInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -52,11 +50,11 @@ export const ItalicMark = Mark.create({
   },
 
   addKeyboardShortcuts() {
-    return { 'Mod-i': () => this.editor.commands.toggleItalic(), 'Mod-I': () => this.editor.commands.toggleItalic() }
+    return { "Mod-i": () => this.editor.commands.toggleItalic(), "Mod-I": () => this.editor.commands.toggleItalic() }
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     italic: { setItalic: () => ReturnType; toggleItalic: () => ReturnType; unsetItalic: () => ReturnType }
   }

@@ -1,9 +1,9 @@
-import { Mark } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '~~'
+const DELIMITER = "~~"
 const strikeInputRegex = /(?:^|\s)(~~(?!\s+~~)((?:[^~]+))~~(?!\s+~~))$/
 
 /**
@@ -11,30 +11,28 @@ const strikeInputRegex = /(?:^|\s)(~~(?!\s+~~)((?:[^~]+))~~(?!\s+~~))$/
  * `**`, `<s>` instead of `<strong>`. `inclusive: false` too, same reason.
  */
 export const StrikeMark = Mark.create({
-  name: 'strike',
+  name: "strike",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }]
+    return [{ tag: "s" }, { tag: "del" }, { tag: "strike" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['s', HTMLAttributes, 0]
+    return ["s", HTMLAttributes, 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
-        parse: { updateDOM: createLiveMarkdownParseHook('s', DELIMITER) },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
+        parse: { updateDOM: createLiveMarkdownParseHook("s", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(strikeInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length),
-    ]
+    return [createLiveMarkdownRule(strikeInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -52,11 +50,11 @@ export const StrikeMark = Mark.create({
   },
 
   addKeyboardShortcuts() {
-    return { 'Mod-Shift-s': () => this.editor.commands.toggleStrike() }
+    return { "Mod-Shift-s": () => this.editor.commands.toggleStrike() }
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     strike: { setStrike: () => ReturnType; toggleStrike: () => ReturnType; unsetStrike: () => ReturnType }
   }

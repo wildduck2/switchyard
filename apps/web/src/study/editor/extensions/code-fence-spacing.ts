@@ -1,15 +1,15 @@
-import { Extension } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { findFenceMatches } from './code-fence-integrity'
+import { Extension } from "@tiptap/core"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
+import { findFenceMatches } from "./code-fence-integrity"
 
-const SPACER_HEIGHT = 'block h-3'
+const SPACER_HEIGHT = "block h-3"
 
 function spacerWidget(): HTMLElement {
-  const el = document.createElement('span')
+  const el = document.createElement("span")
   el.className = SPACER_HEIGHT
-  el.setAttribute('data-slot', 'code-fence-spacer')
+  el.setAttribute("data-slot", "code-fence-spacer")
   return el
 }
 
@@ -38,7 +38,7 @@ function buildSpacingDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
 
   doc.forEach((node, pos) => {
-    if (node.type.name !== 'paragraph') return
+    if (node.type.name !== "paragraph") return
     const contentEnd = pos + node.nodeSize - 1
 
     for (const target of findFenceMatches(node, pos)) {
@@ -54,10 +54,10 @@ function buildSpacingDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-export const codeFenceSpacingKey = new PluginKey<DecorationSet>('codeFenceSpacing')
+export const codeFenceSpacingKey = new PluginKey<DecorationSet>("codeFenceSpacing")
 
 export const CodeFenceSpacing = Extension.create({
-  name: 'codeFenceSpacing',
+  name: "codeFenceSpacing",
 
   addProseMirrorPlugins() {
     const key = codeFenceSpacingKey

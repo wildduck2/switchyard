@@ -1,11 +1,11 @@
-import HardBreak from '@tiptap/extension-hard-break'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import HardBreak from "@tiptap/extension-hard-break"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 
 type MarkdownState = { write: (s?: string) => void; inTable: boolean }
 type MarksBearing = { type: unknown; marks: { type: { name: string } }[] }
 type ParentNode = { childCount: number; child: (i: number) => MarksBearing }
 
-const hasCodeFence = (node: MarksBearing) => node.marks.some((mark) => mark.type.name === 'codeFence')
+const hasCodeFence = (node: MarksBearing) => node.marks.some((mark) => mark.type.name === "codeFence")
 
 /**
  * Overrides `tiptap-markdown`'s own default `hardBreak` serializer
@@ -52,20 +52,20 @@ export const HardBreakNode = HardBreak.extend({
   // keypress - tiptap's keymap layer can sometimes double-fire when
   // browser extensions or IME compositors replay keydown events.
   addKeyboardShortcuts() {
-    return { 'Mod-Enter': () => this.editor.commands.setHardBreak() }
+    return { "Mod-Enter": () => this.editor.commands.setHardBreak() }
   },
 
   addProseMirrorPlugins() {
     const editor = this.editor
     return [
       new Plugin({
-        key: new PluginKey('hardBreakShiftEnter'),
+        key: new PluginKey("hardBreakShiftEnter"),
         props: {
           // `handleKeyDown` runs BEFORE ProseMirror's own keymap plugins,
           // so returning `true` here stops the event from reaching any
           // other handler - no double-fire is possible.
           handleKeyDown(_view, event) {
-            if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
               event.preventDefault()
               const now = Date.now()
               const diff = now - lastShiftEnterTime
@@ -92,13 +92,13 @@ export const HardBreakNode = HardBreak.extend({
           const prev = index > 0 ? parent.child(index - 1) : null
 
           if (hasCodeFence(node) || (prev && hasCodeFence(prev))) {
-            state.write('\n')
+            state.write("\n")
             return
           }
 
           for (let i = index + 1; i < parent.childCount; i++) {
             if (parent.child(i).type !== node.type) {
-              state.write('\\\n')
+              state.write("\\\n")
               return
             }
           }

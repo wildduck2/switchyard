@@ -1,6 +1,6 @@
-import { Extension } from '@tiptap/core'
-import type { MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Extension } from "@tiptap/core"
+import type { MarkType, Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 
 // Whole fence typed on one line, no language: "```content```"-content
 // can't itself contain a backtick, same restriction inline code's own
@@ -51,16 +51,16 @@ export type Line = { text: string; from: number; to: number }
 export function paragraphLines(paragraph: ProseMirrorNode, paragraphPos: number): Line[] {
   const lines: Line[] = []
   let lineStart = paragraphPos + 1
-  let lineText = ''
+  let lineText = ""
   let childPos = paragraphPos + 1
 
   paragraph.forEach((child) => {
-    if (child.type.name === 'hardBreak') {
+    if (child.type.name === "hardBreak") {
       lines.push({ text: lineText, from: lineStart, to: childPos })
       lineStart = childPos + child.nodeSize
-      lineText = ''
+      lineText = ""
     } else if (child.isText) {
-      lineText += child.text ?? ''
+      lineText += child.text ?? ""
     }
     childPos += child.nodeSize
   })
@@ -113,7 +113,7 @@ type Close = { closeFrom: number; closeTo: number; staleBackslashAt: number | nu
  */
 function findLineClose(line: Line): Close | null {
   if (CLOSE_FENCE_RE.test(line.text)) {
-    const staleBackslashAt = line.text.endsWith('\\') ? line.to - 1 : null
+    const staleBackslashAt = line.text.endsWith("\\") ? line.to - 1 : null
     return { closeFrom: line.from, closeTo: line.to, staleBackslashAt }
   }
   const trailing = CLOSE_FENCE_TRAILING_RE.exec(line.text)
@@ -182,7 +182,7 @@ function scanFences(lines: Line[]): ScanResult {
         openTo: line.from + 3,
         closeFrom: line.to - 3,
         closeTo: line.to,
-        lang: '',
+        lang: "",
         contentLines: [{ text: line.text.slice(3, -3), from: line.from + 3, to: line.to - 3 }],
         staleBackslashAt: null,
       })
@@ -277,11 +277,7 @@ function rangeFullyHasMark(doc: ProseMirrorNode, from: number, to: number, markT
 }
 
 /** Every maximal contiguous run of `markType` within `paragraph`'s own children-used to find stale `codeFence` marks left over once a once-valid fence no longer reads as one (a backtick got deleted, a hardBreak got merged away, ...), or once sitting outside every currently-recognized fence in the paragraph. */
-function findMarkedRuns(
-  paragraph: ProseMirrorNode,
-  paragraphPos: number,
-  markType: MarkType,
-): { from: number; to: number }[] {
+function findMarkedRuns(paragraph: ProseMirrorNode, paragraphPos: number, markType: MarkType): { from: number; to: number }[] {
   const runs: { from: number; to: number }[] = []
   let current: { from: number; to: number } | null = null
   let pos = paragraphPos + 1
@@ -326,12 +322,12 @@ function findMarkedRuns(
  *   self-healing when *their* delimiters break.
  */
 export const CodeFenceIntegrity = Extension.create({
-  name: 'codeFenceIntegrity',
+  name: "codeFenceIntegrity",
 
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        key: new PluginKey('codeFenceIntegrity'),
+        key: new PluginKey("codeFenceIntegrity"),
         appendTransaction(transactions, _oldState, newState) {
           if (!transactions.some((transaction) => transaction.docChanged)) return null
 
@@ -354,7 +350,7 @@ export const CodeFenceIntegrity = Extension.create({
           // after against the now-clean text, same as any other pass.
           const staleBackslashes: number[] = []
           newState.doc.forEach((node, pos) => {
-            if (node.type.name !== 'paragraph') return
+            if (node.type.name !== "paragraph") return
             for (const target of findFenceMatches(node, pos)) {
               if (target.staleBackslashAt !== null) staleBackslashes.push(target.staleBackslashAt)
             }
@@ -369,7 +365,7 @@ export const CodeFenceIntegrity = Extension.create({
           let changed = false
 
           newState.doc.forEach((node, pos) => {
-            if (node.type.name !== 'paragraph') return
+            if (node.type.name !== "paragraph") return
 
             const matches = findFenceMatches(node, pos)
 

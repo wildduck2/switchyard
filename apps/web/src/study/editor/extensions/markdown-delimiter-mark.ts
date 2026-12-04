@@ -1,4 +1,4 @@
-import { Mark, mergeAttributes } from '@tiptap/core'
+import { Mark, mergeAttributes } from "@tiptap/core"
 
 /**
  * Tags the literal delimiter characters (`**`, `*`, `~~`, `` ` ``) of a
@@ -28,20 +28,20 @@ import { Mark, mergeAttributes } from '@tiptap/core'
  * orphaned `markdownDelimiter` mark with no real delimiter text under it.
  */
 export const MarkdownDelimiterMark = Mark.create({
-  name: 'markdownDelimiter',
+  name: "markdownDelimiter",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'span[data-markdown-delimiter]' }]
+    return [{ tag: "span[data-markdown-delimiter]" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-markdown-delimiter': '' }), 0]
+    return ["span", mergeAttributes(HTMLAttributes, { "data-markdown-delimiter": "" }), 0]
   },
 
   addStorage() {
     return {
-      markdown: { serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true } },
+      markdown: { serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true } },
     }
   },
 })

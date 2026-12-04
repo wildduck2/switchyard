@@ -1,18 +1,18 @@
-import { Extension } from '@tiptap/core'
-import type { MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Extension } from "@tiptap/core"
+import type { MarkType, Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 
 // Every mark this system knows how to live-toggle, paired with its
 // delimiter-kept here rather than imported from each mark file since
 // this needs the (markName, delimiter) pairing as plain data, not the mark
 // extensions themselves.
 const DELIMITERS: Record<string, string> = {
-  bold: '**',
-  italic: '*',
-  underline: '__',
-  strike: '~~',
-  code: '`',
-  spoiler: '||',
+  bold: "**",
+  italic: "*",
+  underline: "__",
+  strike: "~~",
+  code: "`",
+  spoiler: "||",
 }
 
 type Range = { from: number; to: number }
@@ -47,12 +47,8 @@ function findBrokenRanges(doc: ProseMirrorNode): Map<string, Range[]> {
 
   const closeIfBroken = (markName: string, range: Range) => {
     const delimiter = DELIMITERS[markName]
-    const opens =
-      doc.textBetween(range.from, range.from + delimiter.length) === delimiter &&
-      doc.resolve(range.from + delimiter.length).textOffset === 0
-    const closes =
-      doc.textBetween(range.to - delimiter.length, range.to) === delimiter &&
-      doc.resolve(range.to - delimiter.length).textOffset === 0
+    const opens = doc.textBetween(range.from, range.from + delimiter.length) === delimiter && doc.resolve(range.from + delimiter.length).textOffset === 0
+    const closes = doc.textBetween(range.to - delimiter.length, range.to) === delimiter && doc.resolve(range.to - delimiter.length).textOffset === 0
     if (opens && closes && range.to - range.from >= delimiter.length * 2) return
     const list = broken.get(markName)
     if (list) list.push(range)
@@ -105,11 +101,7 @@ function findBrokenRanges(doc: ProseMirrorNode): Map<string, Range[]> {
  * exactly where plain lookaround regex couldn't disambiguate.
  */
 function isCleanDelimiterAt(doc: ProseMirrorNode, pos: number, delimiter: string): boolean {
-  return (
-    doc.textBetween(pos, pos + delimiter.length) === delimiter &&
-    doc.resolve(pos).textOffset === 0 &&
-    doc.resolve(pos + delimiter.length).textOffset === 0
-  )
+  return doc.textBetween(pos, pos + delimiter.length) === delimiter && doc.resolve(pos).textOffset === 0 && doc.resolve(pos + delimiter.length).textOffset === 0
 }
 
 /**
@@ -122,12 +114,7 @@ function isCleanDelimiterAt(doc: ProseMirrorNode, pos: number, delimiter: string
  * earlier false match (e.g. starting inside a longer run of the same
  * character) doesn't hide a real one right next to it.
  */
-function findCleanDelimiterPositions(
-  doc: ProseMirrorNode,
-  blockPos: number,
-  text: string,
-  delimiter: string,
-): number[] {
+function findCleanDelimiterPositions(doc: ProseMirrorNode, blockPos: number, text: string, delimiter: string): number[] {
   const positions: number[] = []
   let searchFrom = 0
   for (;;) {
@@ -224,12 +211,12 @@ function findRepairableRanges(doc: ProseMirrorNode, schema: { marks: Record<stri
  *   (`findRepairableRanges`).
  */
 export const MarkdownDelimiterIntegrity = Extension.create({
-  name: 'markdownDelimiterIntegrity',
+  name: "markdownDelimiterIntegrity",
 
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        key: new PluginKey('markdownDelimiterIntegrity'),
+        key: new PluginKey("markdownDelimiterIntegrity"),
         appendTransaction(transactions, _oldState, newState) {
           if (!transactions.some((transaction) => transaction.docChanged)) return null
 

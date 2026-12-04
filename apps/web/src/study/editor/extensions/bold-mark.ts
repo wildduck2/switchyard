@@ -1,9 +1,9 @@
-import { Mark } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '**'
+const DELIMITER = "**"
 const boldInputRegex = /(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/
 
 /**
@@ -34,30 +34,28 @@ const boldInputRegex = /(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/
  *   fail to extend it onto the new character.
  */
 export const BoldMark = Mark.create({
-  name: 'bold',
+  name: "bold",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'strong' }, { tag: 'b' }]
+    return [{ tag: "strong" }, { tag: "b" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['strong', HTMLAttributes, 0]
+    return ["strong", HTMLAttributes, 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
-        parse: { updateDOM: createLiveMarkdownParseHook('strong', DELIMITER) },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
+        parse: { updateDOM: createLiveMarkdownParseHook("strong", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(boldInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length),
-    ]
+    return [createLiveMarkdownRule(boldInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -75,11 +73,11 @@ export const BoldMark = Mark.create({
   },
 
   addKeyboardShortcuts() {
-    return { 'Mod-b': () => this.editor.commands.toggleBold(), 'Mod-B': () => this.editor.commands.toggleBold() }
+    return { "Mod-b": () => this.editor.commands.toggleBold(), "Mod-B": () => this.editor.commands.toggleBold() }
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     bold: { setBold: () => ReturnType; toggleBold: () => ReturnType; unsetBold: () => ReturnType }
   }

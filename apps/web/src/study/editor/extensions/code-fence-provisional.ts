@@ -1,16 +1,16 @@
-import { Extension } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { highlightContentDecorations } from './code-fence-highlight'
-import { findProvisional } from './code-fence-integrity'
+import { Extension } from "@tiptap/core"
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
+import { Decoration, DecorationSet } from "@tiptap/pm/view"
+import { highlightContentDecorations } from "./code-fence-highlight"
+import { findProvisional } from "./code-fence-integrity"
 
 // Same classes a real, completed fence's own delimiter/content leaves get
 // from `slate-leaf-decorations.ts`-this is a preview of exactly what
 // they'll look like once `CodeFenceIntegrity` actually applies the real
 // mark, not a distinct style of its own.
-const DELIMITER_CLASS = 'text-muted font-mono text-[13.6px]!'
-const CONTENT_CLASS = 'font-mono text-[13.6px]!'
+const DELIMITER_CLASS = "text-muted font-mono text-[13.6px]!"
+const CONTENT_CLASS = "font-mono text-[13.6px]!"
 
 /**
  * Treats the still-open fence at the end of a paragraph (if any --
@@ -35,7 +35,7 @@ function buildProvisionalDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
 
   doc.forEach((node, pos) => {
-    if (node.type.name !== 'paragraph') return
+    if (node.type.name !== "paragraph") return
 
     const provisional = findProvisional(node, pos)
     if (!provisional) return
@@ -56,10 +56,10 @@ function buildProvisionalDecorations(doc: ProseMirrorNode): DecorationSet {
   return DecorationSet.create(doc, decorations)
 }
 
-export const codeFenceProvisionalKey = new PluginKey<DecorationSet>('codeFenceProvisional')
+export const codeFenceProvisionalKey = new PluginKey<DecorationSet>("codeFenceProvisional")
 
 export const CodeFenceProvisional = Extension.create({
-  name: 'codeFenceProvisional',
+  name: "codeFenceProvisional",
 
   addProseMirrorPlugins() {
     const key = codeFenceProvisionalKey

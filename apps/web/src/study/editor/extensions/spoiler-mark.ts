@@ -1,9 +1,9 @@
-import { Mark, mergeAttributes } from '@tiptap/core'
-import { createLiveMarkdownRule } from './markdown-live-input-rule'
-import { createLiveMarkdownParseHook } from './markdown-live-parse'
-import { toggleLiveMarkdownMark } from './markdown-live-toggle'
+import { Mark, mergeAttributes } from "@tiptap/core"
+import { createLiveMarkdownRule } from "./markdown-live-input-rule"
+import { createLiveMarkdownParseHook } from "./markdown-live-parse"
+import { toggleLiveMarkdownMark } from "./markdown-live-toggle"
 
-const DELIMITER = '||'
+const DELIMITER = "||"
 const spoilerInputRegex = /(?:^|\s)(\|\|(?!\s+\|\|)((?:[^|]+))\|\|(?!\s+\|\|))$/
 
 /**
@@ -30,21 +30,21 @@ const spoilerInputRegex = /(?:^|\s)(\|\|(?!\s+\|\|)((?:[^|]+))\|\|(?!\s+\|\|))$/
  * mark from the whole original range, not just failing to extend.
  */
 export const SpoilerMark = Mark.create({
-  name: 'spoiler',
+  name: "spoiler",
   inclusive: false,
 
   parseHTML() {
-    return [{ tag: 'span[data-spoiler]' }]
+    return [{ tag: "span[data-spoiler]" }]
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-spoiler': '', 'data-slot': 'spoiler' }), 0]
+    return ["span", mergeAttributes(HTMLAttributes, { "data-spoiler": "", "data-slot": "spoiler" }), 0]
   },
 
   addStorage() {
     return {
       markdown: {
-        serialize: { open: '', close: '', escape: false, mixable: true, expelEnclosingWhitespace: true },
+        serialize: { open: "", close: "", escape: false, mixable: true, expelEnclosingWhitespace: true },
         // Only takes effect once markdown-it itself knows to parse
         // `||text||` into a `span[data-spoiler]` in the first place, which
         // it doesn't yet-standard markdown-it has no built-in spoiler
@@ -54,20 +54,13 @@ export const SpoilerMark = Mark.create({
         // text rather than becoming a real spoiler mark; this hook is
         // future-proofing for whenever that gap gets closed, not something
         // that does anything today.
-        parse: { updateDOM: createLiveMarkdownParseHook('span[data-spoiler]', DELIMITER) },
+        parse: { updateDOM: createLiveMarkdownParseHook("span[data-spoiler]", DELIMITER) },
       },
     }
   },
 
   addInputRules() {
-    return [
-      createLiveMarkdownRule(
-        spoilerInputRegex,
-        this.type,
-        this.editor.schema.marks.markdownDelimiter,
-        DELIMITER.length,
-      ),
-    ]
+    return [createLiveMarkdownRule(spoilerInputRegex, this.type, this.editor.schema.marks.markdownDelimiter, DELIMITER.length)]
   },
 
   addCommands() {
@@ -77,7 +70,7 @@ export const SpoilerMark = Mark.create({
   },
 })
 
-declare module '@tiptap/core' {
+declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     spoiler: { toggleSpoiler: () => ReturnType }
   }
