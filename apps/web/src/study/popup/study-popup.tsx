@@ -1,13 +1,11 @@
 import * as React from "react"
 
 import type { Route } from "@/app/router"
-import type { StudyContext } from "../context"
 import { studyContext } from "../context"
-import { isEmptyDoc } from "../notes/excerpt"
 import { study, useStudy } from "../store"
 import { StudyPopupView } from "./study-popup-view"
 
-const NoteEditor = React.lazy(() => import("../editor/note-editor"))
+const NotesPanel = React.lazy(() => import("../notes/notes-panel"))
 const BookmarksPanel = React.lazy(() => import("../bookmarks/bookmarks-panel"))
 
 const MARGIN = 16
@@ -30,29 +28,6 @@ export function clampCorner(
     right: Math.min(Math.max(pos.right, margin), maxRight),
     bottom: Math.min(Math.max(pos.bottom, margin), maxBottom),
   }
-}
-
-/** The lesson's note, reloaded whenever the lesson changes (the key). An emptied note is deleted. */
-function LessonNote({ lessonKey }: { lessonKey: string }) {
-  const note = useStudy((s) => s.notes.byLesson[lessonKey] ?? null)
-  return (
-    <NoteEditor
-      key={lessonKey}
-      value={note?.json ?? null}
-      onChange={(json, text) => (isEmptyDoc(json) ? study.deleteNote(lessonKey) : study.setNote(lessonKey, json, text))}
-    />
-  )
-}
-
-/** The single global note, shown on every non-lesson page. */
-function GlobalNote() {
-  const note = useStudy((s) => s.notes.global)
-  return <NoteEditor key="global" value={note?.json ?? null} onChange={(json, text) => study.setGlobalNote(json, text)} />
-}
-
-function StudyBody({ context }: { context: StudyContext }) {
-  if (context.mode === "lesson") return <LessonNote lessonKey={context.lessonKey} />
-  return <GlobalNote />
 }
 
 /** a centered, muted line for a tab with nothing to show yet */
@@ -150,7 +125,7 @@ export function StudyPopup({ route }: { route: Route }) {
       ) : tab === "bookmarks" ? (
         <BookmarksPanel context={context} />
       ) : (
-        <StudyBody context={context} />
+        <NotesPanel context={context} />
       )}
     </React.Suspense>
   )
