@@ -266,11 +266,13 @@ export const study = {
   },
 
   /* ---------- whole store ---------- */
-  export: () => JSON.stringify(state, null, 2),
+  // ui (popup position, collapsed, last tab) is device-local, so a portable backup leaves it out
+  export: () => JSON.stringify({ v: state.v, notes: state.notes, bookmarks: state.bookmarks, highlights: state.highlights }, null, 2),
   import(json: string) {
     const parsed = JSON.parse(json) as { v?: unknown }
     if (parsed?.v !== 1) throw new Error("Not Switchyard study data")
-    commit(loadStudy(json, aliases))
+    // keep this browser's current popup ui; importing data should not move or restyle the popup
+    commit({ ...loadStudy(json, aliases), ui: state.ui })
   },
   clear: () => commit(emptyStudy()),
 }

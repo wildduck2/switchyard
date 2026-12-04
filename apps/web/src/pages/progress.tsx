@@ -7,7 +7,7 @@ import { Collapse } from "@/ui/collapse"
 import { examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
 import { study } from "@/study/store"
-import { makeBackup, splitBackup } from "@/app/backup"
+import { importBackup, makeBackup } from "@/app/backup"
 import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { CourseIcon } from "@/blocks/course-icon"
@@ -190,10 +190,7 @@ export function ProgressPage() {
                 const f = input.files?.[0]
                 if (!f) return
                 try {
-                  const parts = splitBackup(await f.text())
-                  if (!parts.progress && !parts.study) throw new Error("Not a Switchyard backup file")
-                  if (parts.progress) progress.import(parts.progress)
-                  if (parts.study) study.import(parts.study)
+                  importBackup(await f.text())
                   setMsg("Imported.")
                 } catch (err) {
                   setMsg((err as Error).message)

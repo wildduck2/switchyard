@@ -119,6 +119,22 @@ test("export and import round-trip the whole study store", () => {
   expect(study.get().highlights["c/m/l"][0].quote).toBe("q")
 })
 
+test("importing study data keeps this browser's popup ui and does not carry ui in the export", () => {
+  study.setPos({ right: 99, bottom: 88 })
+  study.setTab("bookmarks")
+  const dump = JSON.stringify({
+    v: 1,
+    notes: { global: null, byLesson: { "a/b/c": { json: {}, text: "x", updatedAt: 1 } } },
+    bookmarks: [],
+    highlights: {},
+    ui: { pos: { right: 1, bottom: 1 }, collapsed: true, lastTab: "highlights" },
+  })
+  study.import(dump)
+  expect(study.get().notes.byLesson["a/b/c"]).toMatchObject({ text: "x" })
+  expect(study.get().ui).toMatchObject({ pos: { right: 99, bottom: 88 }, lastTab: "bookmarks" })
+  expect(JSON.parse(study.export()).ui).toBeUndefined()
+})
+
 test("importing a non-study file throws instead of wiping the store", () => {
   study.setNote("c/m/l", { type: "doc" }, "keep")
   expect(() => study.import(JSON.stringify({ v: 9, not: "study" }))).toThrow()

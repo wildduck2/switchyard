@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 
-import { makeBackup, splitBackup } from "../backup"
+import { progress } from "@/progress/store"
+import { study } from "@/study/store"
+import { importBackup, makeBackup, splitBackup } from "../backup"
 
 test("makeBackup bundles progress and study; splitBackup recovers both", () => {
   const p = JSON.stringify({ v: 1, lessons: { a: 1 } })
@@ -24,4 +26,24 @@ test("splitBackup tolerates a bundle that carries only one half", () => {
   const parts = splitBackup(JSON.stringify({ kind: "switchyard-backup", v: 1, progress: { v: 1 } }))
   expect(parts.progress).not.toBeNull()
   expect(parts.study).toBeNull()
+})
+
+test("splitBackup rejects a half from a different version before anyone commits", () => {
+  expect(() => splitBackup(JSON.stringify({ kind: "switchyard-backup", v: 1, progress: { v: 1 }, study: { v: 9 } }))).toThrow()
+  expect(() => splitBackup("{not json")).toThrow()
+})
+
+test("importBackup is atomic: a bad study half leaves progress untouched", () => {
+  progress.clear()
+  study.clear()
+  progress.import(JSON.stringify({ v: 1, enrolled: { docker: 1 } }))
+  study.setNote("c/m/l", { type: "doc" }, "keep")
+  const progressBefore = progress.export()
+
+  const bundle = JSON.stringify({ kind: "switchyard-backup", v: 1, progress: { v: 1, enrolled: { git: 2 } }, study: { v: 9 } })
+  expect(() => importBackup(bundle)).toThrow()
+
+  // progress was never overwritten, study note is intact
+  expect(progress.export()).toBe(progressBefore)
+  expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "keep" })
 })
