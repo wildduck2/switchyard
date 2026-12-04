@@ -1,9 +1,12 @@
 import { isValidElement, type ReactElement, type ReactNode, useContext, useMemo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import type { PluggableList } from "unified"
 
 import { cn } from "@/lib/utils"
 import { useScrollable } from "@/lib/use-scrollable"
+import { useStudyHighlights } from "@/study/highlights/context"
+import { rehypeHighlights } from "@/study/highlights/mark-plugin"
 import { CodeBlock } from "./code-block"
 import { headingId } from "./heading-id"
 import { ModuleLinksContext, remarkModuleLinks } from "./module-links"
@@ -118,9 +121,12 @@ function usePlugins(plain = false) {
 /** lesson Markdown (GitHub flavored), with shell blocks and console sessions that run where their fence says `runnable` */
 export function Markdown({ children, className }: { children: string; className?: string }) {
   const plugins = usePlugins()
+  const anchors = useStudyHighlights()
+  // only a lesson with saved highlights pays for the rehype pass; everywhere else it is left off
+  const rehypePlugins = useMemo<PluggableList | undefined>(() => (anchors.length ? [[rehypeHighlights, anchors]] : undefined), [anchors])
   return (
     <div className={cn("prose-lesson", className)}>
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
+      <ReactMarkdown remarkPlugins={plugins} rehypePlugins={rehypePlugins} components={components}>
         {children}
       </ReactMarkdown>
     </div>

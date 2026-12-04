@@ -74,6 +74,26 @@ test("a bookmark under an old module id moves to the new id on load", () => {
   expect(s.bookmarks[0]).toMatchObject({ module: "storage", lesson: "volumes" })
 })
 
+test("addHighlight stores a highlight with an id and timestamp; deleteHighlight removes it and drops the empty lesson key", () => {
+  const id = study.addHighlight("c/m/l", { quote: "fox", prefix: "the ", suffix: " jumps", color: "yellow" })
+  const h = study.get().highlights["c/m/l"][0]
+  expect(h).toMatchObject({ id, quote: "fox", color: "yellow" })
+  expect(h.createdAt).toBeNumber()
+  study.deleteHighlight("c/m/l", id)
+  expect(study.get().highlights["c/m/l"]).toBeUndefined()
+})
+
+test("highlights under an old module id move to the new id on load", () => {
+  const s = loadStudy(
+    JSON.stringify({
+      ...emptyStudy(),
+      highlights: { "docker/m06/volumes": [{ id: "h", quote: "q", prefix: "", suffix: "", color: "green", createdAt: 1 }] },
+    }),
+    map,
+  )
+  expect(Object.keys(s.highlights)).toEqual(["docker/storage/volumes"])
+})
+
 test("ui position and collapsed persist in the store", () => {
   study.setPos({ right: 10, bottom: 20 })
   study.setCollapsed(true)

@@ -86,15 +86,33 @@ function moveBookmarks(list: Bookmark[], map: AliasMap): Bookmark[] | null {
   return changed ? out : null
 }
 
-/** move notes and bookmarks kept under old ids to their current ids; returns the same object when nothing moved */
+/** highlight lists saved under an old lesson key move to the current one, but only when nothing is saved there yet; null when nothing moved */
+function moveHighlights(rec: Record<string, Highlight[]>, map: AliasMap): Record<string, Highlight[]> | null {
+  let out: Record<string, Highlight[]> | null = null
+  for (const [key, value] of Object.entries(rec)) {
+    const [c, m, l] = key.split("/")
+    const to = c && m && l ? resolveLesson(map, c, m, l) : null
+    if (!to) continue
+    const target = `${c}/${to.module}/${to.lesson}`
+    if (target === key || target in (out ?? rec)) continue
+    out ??= { ...rec }
+    out[target] = value
+    delete out[key]
+  }
+  return out
+}
+
+/** move notes, bookmarks and highlights kept under old ids to their current ids; returns the same object when nothing moved */
 export function migrateStudy(s: Study, map: AliasMap): Study {
   const byLesson = moveNotes(s.notes.byLesson, map)
   const bookmarks = moveBookmarks(s.bookmarks, map)
-  if (!byLesson && !bookmarks) return s
+  const highlights = moveHighlights(s.highlights, map)
+  if (!byLesson && !bookmarks && !highlights) return s
   return {
     ...s,
     notes: byLesson ? { ...s.notes, byLesson } : s.notes,
     bookmarks: bookmarks ?? s.bookmarks,
+    highlights: highlights ?? s.highlights,
   }
 }
 
@@ -227,6 +245,24 @@ export const study = {
 
   setBookmarkLabel(id: string, label: string) {
     commit({ ...state, bookmarks: state.bookmarks.map((b) => (b.id === id ? { ...b, label } : b)) })
+  },
+
+  addHighlight(lessonKey: string, input: Omit<Highlight, "id" | "createdAt">): string {
+    const id = crypto.randomUUID()
+    const highlight: Highlight = { id, createdAt: now(), ...input }
+    const list = state.highlights[lessonKey] ?? []
+    commit({ ...state, highlights: { ...state.highlights, [lessonKey]: [highlight, ...list] } })
+    return id
+  },
+
+  deleteHighlight(lessonKey: string, id: string) {
+    const list = state.highlights[lessonKey]
+    if (!list) return
+    const next = list.filter((h) => h.id !== id)
+    const highlights = { ...state.highlights }
+    if (next.length === 0) delete highlights[lessonKey]
+    else highlights[lessonKey] = next
+    commit({ ...state, highlights })
   },
 
   clear: () => commit(emptyStudy()),
