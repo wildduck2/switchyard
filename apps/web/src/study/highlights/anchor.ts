@@ -38,9 +38,12 @@ function commonPrefix(a: string, b: string): number {
 }
 
 /**
- * Find the quote in a block's text and return its [start, end) range, or null if it does not occur.
- * Among several occurrences, the one whose neighbours best match the stored prefix and suffix wins,
- * so a highlight lands back on the same words even when the quote repeats in the block.
+ * Find the quote in a block's text and return its [start, end) range, or null if it does not occur
+ * with matching context. The quote may repeat across the lesson's blocks, so a plain substring hit is
+ * not enough: the stored context is a gate, not just a tiebreaker. The best occurrence must agree with
+ * at least half of the stored prefix+suffix (the part next to the quote, which survives a small edit
+ * further out); below that, the highlight orphans rather than landing on the wrong text. With no stored
+ * context to judge by, only a single unambiguous occurrence is accepted.
  */
 export function findMatch(text: string, anchor: QuoteAnchor): { start: number; end: number } | null {
   if (anchor.quote === "") return null
@@ -56,6 +59,13 @@ export function findMatch(text: string, anchor: QuoteAnchor): { start: number; e
       bestScore = score
       best = i
     }
+  }
+
+  const stored = anchor.prefix.length + anchor.suffix.length
+  if (stored === 0) {
+    if (occurrences.length !== 1) return null
+  } else if (bestScore * 2 < stored) {
+    return null
   }
   return { start: best, end: best + anchor.quote.length }
 }

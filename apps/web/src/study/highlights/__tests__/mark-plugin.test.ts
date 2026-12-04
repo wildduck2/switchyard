@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { type Hast, type MarkAnchor, rehypeHighlights } from "../mark-plugin"
+import { type Hast, type HastNode, type MarkAnchor, rehypeHighlights } from "../mark-plugin"
 
 const p = (text: string): Hast => ({
   type: "root",
@@ -47,6 +47,20 @@ test("does not paint inside code or pre", () => {
   const code = tree.children[0]
   if (code.type !== "element") throw new Error("expected code")
   expect(code.children).toEqual([{ type: "text", value: "beta" }])
+})
+
+test("a repeated quote paints only where its context matches, not in a sibling block", () => {
+  const tree: Hast = {
+    type: "root",
+    children: [
+      { type: "element", tagName: "p", properties: {}, children: [{ type: "text", value: "first you build the container by hand" }] },
+      { type: "element", tagName: "p", properties: {}, children: [{ type: "text", value: "later you run the container with a flag" }] },
+    ],
+  }
+  rehypeHighlights([anchor({ quote: "the container", prefix: "first you build ", suffix: " by hand" })])(tree)
+  const markCount = (n: HastNode) => (n.type === "element" ? n.children.filter((c) => c.type === "element" && c.tagName === "mark").length : 0)
+  expect(markCount(tree.children[0])).toBe(1)
+  expect(markCount(tree.children[1])).toBe(0)
 })
 
 test("marks two highlights in one text node in reading order", () => {

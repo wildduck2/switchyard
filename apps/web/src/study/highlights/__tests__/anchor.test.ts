@@ -24,3 +24,14 @@ test("findMatch disambiguates repeated quotes by their context", () => {
 test("findMatch returns null when the quote is gone (an orphan)", () => {
   expect(findMatch("hello world", { quote: "xyzzy", prefix: "", suffix: "" })).toBeNull()
 })
+
+test("findMatch orphans a unique occurrence whose context no longer matches (wrong is worse than absent)", () => {
+  // the lesson once read "red ball"; an edit left only "blue ball" -- the highlight must orphan, not jump to it
+  expect(findMatch("now only the blue ball remains", { quote: "ball", prefix: "red ", suffix: "" })).toBeNull()
+})
+
+test("findMatch still matches when the context around the quote is intact after a small edit", () => {
+  // the prefix is unchanged next to the quote; a change further out must not orphan it
+  const anchor = { quote: "fox", prefix: "the quick brown ", suffix: " jumps" }
+  expect(findMatch("a lazy quick brown fox jumps far", anchor)).toEqual({ start: 19, end: 22 })
+})
