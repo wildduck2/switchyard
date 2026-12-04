@@ -54,6 +54,11 @@ function StudyBody({ context }: { context: StudyContext }) {
   return <GlobalNote />
 }
 
+/** a centered, muted line for a tab with nothing to show yet */
+function TabPlaceholder({ children }: { children: React.ReactNode }) {
+  return <div className="px-3 py-8 text-center text-muted-foreground text-sm">{children}</div>
+}
+
 /**
  * The floating study popup, mounted once for the whole app. It reads the route to decide which
  * note to show, persists its collapsed state and dragged position, and loads the editor lazily
@@ -63,6 +68,7 @@ export function StudyPopup({ route }: { route: Route }) {
   const context = studyContext(route)
   const collapsed = useStudy((s) => s.ui.collapsed)
   const pos = useStudy((s) => s.ui.pos)
+  const tab = useStudy((s) => s.ui.lastTab) ?? "notes"
   const ref = React.useRef<HTMLDivElement>(null)
   const moved = React.useRef(false)
 
@@ -136,14 +142,21 @@ export function StudyPopup({ route }: { route: Route }) {
 
   const style: React.CSSProperties = pos ? { right: pos.right, bottom: pos.bottom } : { right: MARGIN, bottom: MARGIN }
 
+  const body =
+    tab === "highlights" ? (
+      <TabPlaceholder>Select text in a lesson to highlight it.</TabPlaceholder>
+    ) : tab === "bookmarks" ? (
+      <TabPlaceholder>No bookmarks yet.</TabPlaceholder>
+    ) : (
+      <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading editor…</div>}>
+        <StudyBody context={context} />
+      </React.Suspense>
+    )
+
   return (
     <div ref={ref} className="fixed z-50" style={style}>
-      <StudyPopupView context={context} collapsed={collapsed} onToggle={onToggle} handleProps={{ onPointerDown: startDrag(!collapsed) }}>
-        {collapsed ? null : (
-          <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading editor…</div>}>
-            <StudyBody context={context} />
-          </React.Suspense>
-        )}
+      <StudyPopupView collapsed={collapsed} onToggle={onToggle} tab={tab} onTab={study.setTab} handleProps={{ onPointerDown: startDrag(!collapsed) }}>
+        {collapsed ? null : body}
       </StudyPopupView>
     </div>
   )

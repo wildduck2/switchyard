@@ -35,11 +35,14 @@ export interface Highlight {
   createdAt: number
 }
 
+/** the popup's three surfaces, remembered across visits */
+export type StudyTab = "notes" | "highlights" | "bookmarks"
+
 export interface UiState {
   /** distance from the viewport's right and bottom edges to the popup's, so the pill and the card share a corner */
   pos: { right: number; bottom: number } | null
   collapsed: boolean
-  lastTab?: string
+  lastTab?: StudyTab
 }
 
 export interface Study {
@@ -188,6 +191,10 @@ export const study = {
 
   setCollapsed(collapsed: boolean) {
     commit({ ...state, ui: { ...state.ui, collapsed } })
+  },
+
+  setTab(tab: StudyTab) {
+    commit({ ...state, ui: { ...state.ui, lastTab: tab } })
   },
 
   clear: () => commit(emptyStudy()),

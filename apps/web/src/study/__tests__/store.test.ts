@@ -54,6 +54,12 @@ test("ui position and collapsed persist in the store", () => {
   expect(study.get().ui).toMatchObject({ pos: { right: 10, bottom: 20 }, collapsed: true })
 })
 
+test("the active tab persists in the store", () => {
+  expect(study.get().ui.lastTab).toBeUndefined()
+  study.setTab("bookmarks")
+  expect(study.get().ui.lastTab).toBe("bookmarks")
+})
+
 test("a write survives a throwing storage", () => {
   const g: { localStorage?: Storage } = globalThis as never
   const orig = g.localStorage
