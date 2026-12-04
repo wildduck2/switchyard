@@ -7,6 +7,7 @@ import { StudyPopupView } from "./study-popup-view"
 
 const NotesPanel = React.lazy(() => import("../notes/notes-panel"))
 const BookmarksPanel = React.lazy(() => import("../bookmarks/bookmarks-panel"))
+const HighlightsPanel = React.lazy(() => import("../highlights/highlights-panel"))
 
 const MARGIN = 16
 
@@ -28,11 +29,6 @@ export function clampCorner(
     right: Math.min(Math.max(pos.right, margin), maxRight),
     bottom: Math.min(Math.max(pos.bottom, margin), maxBottom),
   }
-}
-
-/** a centered, muted line for a tab with nothing to show yet */
-function TabPlaceholder({ children }: { children: React.ReactNode }) {
-  return <div className="px-3 py-8 text-center text-muted-foreground text-sm">{children}</div>
 }
 
 /**
@@ -121,7 +117,7 @@ export function StudyPopup({ route }: { route: Route }) {
   const body = (
     <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading…</div>}>
       {tab === "highlights" ? (
-        <TabPlaceholder>Select text in a lesson to highlight it.</TabPlaceholder>
+        <HighlightsPanel context={context} />
       ) : tab === "bookmarks" ? (
         <BookmarksPanel context={context} />
       ) : (
