@@ -48,6 +48,32 @@ test("the global note round-trips", () => {
   expect(study.get().notes.global).toMatchObject({ text: "g" })
 })
 
+test("addBookmark stores a bookmark with an id and timestamp; deleteBookmark removes it", () => {
+  const id = study.addBookmark({ course: "c", module: "m", lesson: "l", anchorId: "intro", label: "Intro" })
+  const b = study.get().bookmarks[0]
+  expect(b).toMatchObject({ id, course: "c", module: "m", lesson: "l", anchorId: "intro", label: "Intro" })
+  expect(b.createdAt).toBeNumber()
+  study.deleteBookmark(id)
+  expect(study.get().bookmarks).toHaveLength(0)
+})
+
+test("setBookmarkLabel renames a bookmark", () => {
+  const id = study.addBookmark({ course: "c", module: "m", lesson: "l", anchorId: null, label: "old" })
+  study.setBookmarkLabel(id, "new")
+  expect(study.get().bookmarks.find((b) => b.id === id)?.label).toBe("new")
+})
+
+test("a bookmark under an old module id moves to the new id on load", () => {
+  const s = loadStudy(
+    JSON.stringify({
+      ...emptyStudy(),
+      bookmarks: [{ id: "x", course: "docker", module: "m06", lesson: "volumes", anchorId: null, label: "v", createdAt: 1 }],
+    }),
+    map,
+  )
+  expect(s.bookmarks[0]).toMatchObject({ module: "storage", lesson: "volumes" })
+})
+
 test("ui position and collapsed persist in the store", () => {
   study.setPos({ right: 10, bottom: 20 })
   study.setCollapsed(true)

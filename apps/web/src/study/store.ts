@@ -74,11 +74,28 @@ function moveNotes(rec: Record<string, Note>, map: AliasMap): Record<string, Not
   return out
 }
 
-/** move notes kept under old ids to their current ids; returns the same object when nothing moved */
+/** rewrite each bookmark's module/lesson to the current id; returns null when nothing moved (canonical ids resolve to null) */
+function moveBookmarks(list: Bookmark[], map: AliasMap): Bookmark[] | null {
+  let changed = false
+  const out = list.map((b) => {
+    const to = resolveLesson(map, b.course, b.module, b.lesson)
+    if (!to || (to.module === b.module && to.lesson === b.lesson)) return b
+    changed = true
+    return { ...b, module: to.module, lesson: to.lesson }
+  })
+  return changed ? out : null
+}
+
+/** move notes and bookmarks kept under old ids to their current ids; returns the same object when nothing moved */
 export function migrateStudy(s: Study, map: AliasMap): Study {
   const byLesson = moveNotes(s.notes.byLesson, map)
-  if (!byLesson) return s
-  return { ...s, notes: { ...s.notes, byLesson } }
+  const bookmarks = moveBookmarks(s.bookmarks, map)
+  if (!byLesson && !bookmarks) return s
+  return {
+    ...s,
+    notes: byLesson ? { ...s.notes, byLesson } : s.notes,
+    bookmarks: bookmarks ?? s.bookmarks,
+  }
 }
 
 /** parse saved study data, filling missing fields and migrating renamed lesson keys; junk or a wrong version loads empty */
@@ -195,6 +212,21 @@ export const study = {
 
   setTab(tab: StudyTab) {
     commit({ ...state, ui: { ...state.ui, lastTab: tab } })
+  },
+
+  addBookmark(input: Omit<Bookmark, "id" | "createdAt">): string {
+    const id = crypto.randomUUID()
+    const bookmark: Bookmark = { id, createdAt: now(), ...input }
+    commit({ ...state, bookmarks: [bookmark, ...state.bookmarks] })
+    return id
+  },
+
+  deleteBookmark(id: string) {
+    commit({ ...state, bookmarks: state.bookmarks.filter((b) => b.id !== id) })
+  },
+
+  setBookmarkLabel(id: string, label: string) {
+    commit({ ...state, bookmarks: state.bookmarks.map((b) => (b.id === id ? { ...b, label } : b)) })
   },
 
   clear: () => commit(emptyStudy()),
