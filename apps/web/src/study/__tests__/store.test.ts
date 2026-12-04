@@ -14,7 +14,10 @@ test("junk, nothing, and a wrong version load as an empty study", () => {
 })
 
 test("a note under an old module id moves to the new id on load", () => {
-  const s = loadStudy(JSON.stringify({ ...emptyStudy(), notes: { global: null, byLesson: { "docker/m06/volumes": { json: {}, text: "hi", updatedAt: 1 } } } }), map)
+  const s = loadStudy(
+    JSON.stringify({ ...emptyStudy(), notes: { global: null, byLesson: { "docker/m06/volumes": { json: {}, text: "hi", updatedAt: 1 } } } }),
+    map,
+  )
   expect(Object.keys(s.notes.byLesson)).toEqual(["docker/storage/volumes"])
 })
 
@@ -22,7 +25,10 @@ test("an old-id note does not overwrite a note already saved under the new id", 
   const s = loadStudy(
     JSON.stringify({
       ...emptyStudy(),
-      notes: { global: null, byLesson: { "docker/m06/volumes": { json: {}, text: "old", updatedAt: 1 }, "docker/storage/volumes": { json: {}, text: "new", updatedAt: 2 } } },
+      notes: {
+        global: null,
+        byLesson: { "docker/m06/volumes": { json: {}, text: "old", updatedAt: 1 }, "docker/storage/volumes": { json: {}, text: "new", updatedAt: 2 } },
+      },
     }),
     map,
   )
@@ -43,15 +49,24 @@ test("the global note round-trips", () => {
 })
 
 test("ui position and collapsed persist in the store", () => {
-  study.setPos({ x: 10, y: 20 })
+  study.setPos({ right: 10, bottom: 20 })
   study.setCollapsed(true)
-  expect(study.get().ui).toMatchObject({ pos: { x: 10, y: 20 }, collapsed: true })
+  expect(study.get().ui).toMatchObject({ pos: { right: 10, bottom: 20 }, collapsed: true })
 })
 
 test("a write survives a throwing storage", () => {
   const g: { localStorage?: Storage } = globalThis as never
   const orig = g.localStorage
-  g.localStorage = { length: 0, clear() {}, getItem: () => null, key: () => null, removeItem() {}, setItem() { throw new Error("full") } }
+  g.localStorage = {
+    length: 0,
+    clear() {},
+    getItem: () => null,
+    key: () => null,
+    removeItem() {},
+    setItem() {
+      throw new Error("full")
+    },
+  }
   try {
     expect(() => study.setNote("c/m/l", { type: "doc" }, "x")).not.toThrow()
   } finally {

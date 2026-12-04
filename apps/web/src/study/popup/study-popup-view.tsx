@@ -13,8 +13,8 @@ export interface StudyPopupViewProps {
   context: StudyContext
   collapsed: boolean
   onToggle: () => void
-  /** spread onto the drag handle so the container can start a drag from the header */
-  handleProps?: HTMLAttributes<HTMLDivElement>
+  /** spread onto the drag handle so the container can start a drag from the pill or the header */
+  handleProps?: HTMLAttributes<HTMLElement>
   children?: ReactNode
 }
 
@@ -28,10 +28,11 @@ export function StudyPopupView({ context, collapsed, onToggle, handleProps, chil
     return (
       <button
         type="button"
+        {...handleProps}
         onClick={onToggle}
         aria-label="Open study notes"
         aria-expanded={false}
-        className="flex items-center gap-2 rounded-full border border-border bg-background/95 py-2 pr-4 pl-3 text-sm shadow-lg backdrop-blur transition-colors hover:bg-accent"
+        className="flex touch-none cursor-grab select-none items-center gap-2 rounded-full border border-border bg-background/95 py-2 pr-4 pl-3 text-sm shadow-lg backdrop-blur transition-colors hover:bg-accent active:cursor-grabbing"
       >
         <NotebookPen className="size-4 text-muted-foreground" aria-hidden />
         <span className="font-medium">Study notes</span>

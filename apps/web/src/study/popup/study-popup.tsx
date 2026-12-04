@@ -11,18 +11,23 @@ const NoteEditor = React.lazy(() => import("../editor/note-editor"))
 
 const MARGIN = 16
 
-/** Keep a top-left position within the viewport, leaving a margin. A popup bigger than the viewport pins to the top-left. */
-export function clampToViewport(
-  pos: { x: number; y: number },
+/**
+ * Keep the popup on screen by its bottom-right corner, leaving a margin. The position is the
+ * distance from the viewport's right and bottom edges to the popup's, so the pill and the larger
+ * card share the corner you grab and opening never makes it jump. A popup bigger than the viewport
+ * pins to the bottom-right margin.
+ */
+export function clampCorner(
+  pos: { right: number; bottom: number },
   size: { w: number; h: number },
   viewport: { w: number; h: number },
   margin = MARGIN,
-): { x: number; y: number } {
-  const maxX = Math.max(margin, viewport.w - size.w - margin)
-  const maxY = Math.max(margin, viewport.h - size.h - margin)
+): { right: number; bottom: number } {
+  const maxRight = Math.max(margin, viewport.w - size.w - margin)
+  const maxBottom = Math.max(margin, viewport.h - size.h - margin)
   return {
-    x: Math.min(Math.max(pos.x, margin), maxX),
-    y: Math.min(Math.max(pos.y, margin), maxY),
+    right: Math.min(Math.max(pos.right, margin), maxRight),
+    bottom: Math.min(Math.max(pos.bottom, margin), maxBottom),
   }
 }
 
@@ -59,57 +64,81 @@ export function StudyPopup({ route }: { route: Route }) {
   const collapsed = useStudy((s) => s.ui.collapsed)
   const pos = useStudy((s) => s.ui.pos)
   const ref = React.useRef<HTMLDivElement>(null)
-  const dragOffset = React.useRef<{ dx: number; dy: number } | null>(null)
+  const moved = React.useRef(false)
 
-  // after mount, and whenever the saved position changes, pull it back onto the current viewport
+  // Keep the saved corner on screen: after mount, whenever the popup's own size changes (expanding
+  // to the card, collapsing to the pill, the editor growing) via a ResizeObserver, and when the
+  // window resizes. Measuring the live element, not the pill, is why opening a card near an edge no
+  // longer overhangs.
   React.useEffect(() => {
     const el = ref.current
     if (!el || !pos) return
-    const clamped = clampToViewport(pos, { w: el.offsetWidth, h: el.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
-    if (clamped.x !== pos.x || clamped.y !== pos.y) study.setPos(clamped)
+    const fit = () => {
+      const clamped = clampCorner(pos, { w: el.offsetWidth, h: el.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
+      if (clamped.right !== pos.right || clamped.bottom !== pos.bottom) study.setPos(clamped)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(el)
+    window.addEventListener("resize", fit)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", fit)
+    }
   }, [pos])
 
-  const onHandlePointerDown = (event: React.PointerEvent) => {
+  // Drag from the pill (collapsed) or the header (expanded). On the header a press on the collapse
+  // button is left alone; on the pill the whole thing is the handle, and a plain tap still opens it.
+  // The pointer offset is measured from the bottom-right corner so the anchored corner tracks the cursor.
+  const startDrag = (skipButtons: boolean) => (event: React.PointerEvent) => {
     const el = ref.current
     if (!el || event.button !== 0) return
-    if ((event.target as HTMLElement).closest("button")) return // let the collapse control take its own click
+    if (skipButtons && (event.target as HTMLElement).closest("button")) return
+    moved.current = false
     const rect = el.getBoundingClientRect()
-    dragOffset.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top }
+    const grabX = rect.right - event.clientX
+    const grabY = rect.bottom - event.clientY
+    const startX = event.clientX
+    const startY = event.clientY
 
     const onMove = (e: PointerEvent) => {
-      const off = dragOffset.current
-      if (!off) return
-      const next = clampToViewport(
-        { x: e.clientX - off.dx, y: e.clientY - off.dy },
+      if (!moved.current && Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 4) return
+      moved.current = true
+      const next = clampCorner(
+        { right: window.innerWidth - (e.clientX + grabX), bottom: window.innerHeight - (e.clientY + grabY) },
         { w: el.offsetWidth, h: el.offsetHeight },
         { w: window.innerWidth, h: window.innerHeight },
       )
-      el.style.left = `${next.x}px`
-      el.style.top = `${next.y}px`
-      el.style.right = "auto"
-      el.style.bottom = "auto"
+      el.style.right = `${next.right}px`
+      el.style.bottom = `${next.bottom}px`
+      el.style.left = "auto"
+      el.style.top = "auto"
     }
     const onUp = () => {
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", onUp)
-      dragOffset.current = null
+      if (!moved.current) return // a tap, not a drag: leave the click to open or collapse
       const r = el.getBoundingClientRect()
-      study.setPos({ x: r.left, y: r.top })
+      study.setPos({ right: window.innerWidth - r.right, bottom: window.innerHeight - r.bottom })
     }
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp)
   }
 
-  const style: React.CSSProperties = pos ? { left: pos.x, top: pos.y } : { right: MARGIN, bottom: MARGIN }
+  // the click that ends a drag must not also toggle collapsed
+  const onToggle = () => {
+    if (moved.current) {
+      moved.current = false
+      return
+    }
+    study.setCollapsed(!collapsed)
+  }
+
+  const style: React.CSSProperties = pos ? { right: pos.right, bottom: pos.bottom } : { right: MARGIN, bottom: MARGIN }
 
   return (
     <div ref={ref} className="fixed z-50" style={style}>
-      <StudyPopupView
-        context={context}
-        collapsed={collapsed}
-        onToggle={() => study.setCollapsed(!collapsed)}
-        handleProps={collapsed ? undefined : { onPointerDown: onHandlePointerDown }}
-      >
+      <StudyPopupView context={context} collapsed={collapsed} onToggle={onToggle} handleProps={{ onPointerDown: startDrag(!collapsed) }}>
         {collapsed ? null : (
           <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading editor…</div>}>
             <StudyBody context={context} />

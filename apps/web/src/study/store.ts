@@ -36,7 +36,8 @@ export interface Highlight {
 }
 
 export interface UiState {
-  pos: { x: number; y: number } | null
+  /** distance from the viewport's right and bottom edges to the popup's, so the pill and the card share a corner */
+  pos: { right: number; bottom: number } | null
   collapsed: boolean
   lastTab?: string
 }
@@ -84,12 +85,16 @@ export function loadStudy(raw: string | null, map: AliasMap): Study {
     const s = JSON.parse(raw) as Partial<Study>
     if (s?.v !== 1) return emptyStudy()
     const base = emptyStudy()
+    const savedUi: Partial<UiState> = s.ui ?? {}
+    const savedPos = savedUi.pos
+    const pos =
+      savedPos && typeof savedPos.right === "number" && typeof savedPos.bottom === "number" ? { right: savedPos.right, bottom: savedPos.bottom } : null
     const normalized: Study = {
       v: 1,
       notes: { global: s.notes?.global ?? null, byLesson: s.notes?.byLesson ?? {} },
       bookmarks: Array.isArray(s.bookmarks) ? s.bookmarks : [],
       highlights: s.highlights && typeof s.highlights === "object" ? s.highlights : {},
-      ui: { ...base.ui, ...(s.ui ?? {}) },
+      ui: { ...base.ui, ...savedUi, pos },
     }
     return migrateStudy(normalized, map)
   } catch {
@@ -177,7 +182,7 @@ export const study = {
     commit({ ...state, notes: { ...state.notes, global: { json, text, updatedAt: now() } } })
   },
 
-  setPos(pos: { x: number; y: number } | null) {
+  setPos(pos: { right: number; bottom: number } | null) {
     commit({ ...state, ui: { ...state.ui, pos } })
   },
 
