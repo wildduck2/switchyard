@@ -106,6 +106,25 @@ test("the active tab persists in the store", () => {
   expect(study.get().ui.lastTab).toBe("bookmarks")
 })
 
+test("export and import round-trip the whole study store", () => {
+  study.setNote("c/m/l", { type: "doc" }, "note")
+  const id = study.addBookmark({ course: "c", module: "m", lesson: "l", anchorId: null, label: "b" })
+  study.addHighlight("c/m/l", { quote: "q", prefix: "", suffix: "", color: "pink" })
+  const dump = study.export()
+  study.clear()
+  expect(study.get().bookmarks).toHaveLength(0)
+  study.import(dump)
+  expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "note" })
+  expect(study.get().bookmarks.find((b) => b.id === id)?.label).toBe("b")
+  expect(study.get().highlights["c/m/l"][0].quote).toBe("q")
+})
+
+test("importing a non-study file throws instead of wiping the store", () => {
+  study.setNote("c/m/l", { type: "doc" }, "keep")
+  expect(() => study.import(JSON.stringify({ v: 9, not: "study" }))).toThrow()
+  expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "keep" })
+})
+
 test("a write survives a throwing storage", () => {
   const g: { localStorage?: Storage } = globalThis as never
   const orig = g.localStorage

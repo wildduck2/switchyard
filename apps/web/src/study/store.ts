@@ -265,5 +265,12 @@ export const study = {
     commit({ ...state, highlights })
   },
 
+  /* ---------- whole store ---------- */
+  export: () => JSON.stringify(state, null, 2),
+  import(json: string) {
+    const parsed = JSON.parse(json) as { v?: unknown }
+    if (parsed?.v !== 1) throw new Error("Not Switchyard study data")
+    commit(loadStudy(json, aliases))
+  },
   clear: () => commit(emptyStudy()),
 }
