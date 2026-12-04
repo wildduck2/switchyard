@@ -1,0 +1,61 @@
+import { beforeEach, expect, test } from "bun:test"
+
+import { buildAliasMap } from "@switchyard/kit/aliases"
+import { emptyStudy, loadStudy, study } from "../store"
+
+const map = buildAliasMap([{ id: "docker", modules: [{ id: "storage", aliases: ["m06"], lessons: [{ id: "volumes", aliases: [] }] }] }] as never)
+
+beforeEach(() => study.clear())
+
+test("junk, nothing, and a wrong version load as an empty study", () => {
+  expect(loadStudy("{nope", map)).toEqual(emptyStudy())
+  expect(loadStudy(null, map)).toEqual(emptyStudy())
+  expect(loadStudy(JSON.stringify({ v: 9 }), map)).toEqual(emptyStudy())
+})
+
+test("a note under an old module id moves to the new id on load", () => {
+  const s = loadStudy(JSON.stringify({ ...emptyStudy(), notes: { global: null, byLesson: { "docker/m06/volumes": { json: {}, text: "hi", updatedAt: 1 } } } }), map)
+  expect(Object.keys(s.notes.byLesson)).toEqual(["docker/storage/volumes"])
+})
+
+test("an old-id note does not overwrite a note already saved under the new id", () => {
+  const s = loadStudy(
+    JSON.stringify({
+      ...emptyStudy(),
+      notes: { global: null, byLesson: { "docker/m06/volumes": { json: {}, text: "old", updatedAt: 1 }, "docker/storage/volumes": { json: {}, text: "new", updatedAt: 2 } } },
+    }),
+    map,
+  )
+  expect(s.notes.byLesson["docker/storage/volumes"].text).toBe("new")
+})
+
+test("setNote stores json, text and a timestamp; deleteNote removes it", () => {
+  study.setNote("c/m/l", { type: "doc" }, "hello")
+  expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "hello" })
+  expect(study.get().notes.byLesson["c/m/l"].updatedAt).toBeNumber()
+  study.deleteNote("c/m/l")
+  expect(study.get().notes.byLesson["c/m/l"]).toBeUndefined()
+})
+
+test("the global note round-trips", () => {
+  study.setGlobalNote({ type: "doc" }, "g")
+  expect(study.get().notes.global).toMatchObject({ text: "g" })
+})
+
+test("ui position and collapsed persist in the store", () => {
+  study.setPos({ x: 10, y: 20 })
+  study.setCollapsed(true)
+  expect(study.get().ui).toMatchObject({ pos: { x: 10, y: 20 }, collapsed: true })
+})
+
+test("a write survives a throwing storage", () => {
+  const g: { localStorage?: Storage } = globalThis as never
+  const orig = g.localStorage
+  g.localStorage = { length: 0, clear() {}, getItem: () => null, key: () => null, removeItem() {}, setItem() { throw new Error("full") } }
+  try {
+    expect(() => study.setNote("c/m/l", { type: "doc" }, "x")).not.toThrow()
+  } finally {
+    g.localStorage = orig
+  }
+  expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "x" })
+})
