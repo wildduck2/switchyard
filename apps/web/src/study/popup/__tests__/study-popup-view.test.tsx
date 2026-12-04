@@ -30,11 +30,11 @@ test("expanded is a labelled dialog with a drag handle, a collapse control, and 
   expect(html).toContain("hello body")
 })
 
-test("the title reflects the context", () => {
+test("the title says 'Lesson note' on a lesson and 'Your notes' elsewhere", () => {
   const lesson: StudyContext = { mode: "lesson", course: "c", module: "m", lesson: "l", lessonKey: "c/m/l" }
   const course: StudyContext = { mode: "scope", course: "c" }
-  const mod: StudyContext = { mode: "scope", course: "c", module: "m" }
+  const over: StudyContext = { mode: "overview" }
   expect(renderToStaticMarkup(<StudyPopupView context={lesson} collapsed={false} onToggle={() => {}} />)).toContain("Lesson note")
-  expect(renderToStaticMarkup(<StudyPopupView context={course} collapsed={false} onToggle={() => {}} />)).toContain("Course note")
-  expect(renderToStaticMarkup(<StudyPopupView context={mod} collapsed={false} onToggle={() => {}} />)).toContain("Module note")
+  expect(renderToStaticMarkup(<StudyPopupView context={course} collapsed={false} onToggle={() => {}} />)).toContain("Your notes")
+  expect(renderToStaticMarkup(<StudyPopupView context={over} collapsed={false} onToggle={() => {}} />)).toContain("Your notes")
 })

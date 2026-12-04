@@ -3,6 +3,7 @@ import { EditorContent, useEditor } from "@tiptap/react"
 import * as React from "react"
 
 import { excerptFromDoc } from "../notes/excerpt"
+import "./editor.css"
 import { studyExtensions } from "./extensions"
 import { StudyToolbar } from "./toolbar"
 

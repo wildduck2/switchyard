@@ -4,10 +4,9 @@ import type { HTMLAttributes, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { StudyContext } from "../context"
 
+// Slice 1 stores a note per lesson plus one global note; non-lesson pages all edit the global note.
 function title(context: StudyContext): string {
-  if (context.mode === "lesson") return "Lesson note"
-  if (context.mode === "scope") return context.module ? "Module note" : "Course note"
-  return "Study notes"
+  return context.mode === "lesson" ? "Lesson note" : "Your notes"
 }
 
 export interface StudyPopupViewProps {
