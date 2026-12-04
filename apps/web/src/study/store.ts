@@ -51,7 +51,8 @@ export interface Study {
 
 const KEY = "switchyard.study.v1"
 
-export const emptyStudy = (): Study => ({ v: 1, notes: { global: null, byLesson: {} }, bookmarks: [], highlights: {}, ui: { pos: null, collapsed: false } })
+// collapsed by default: a quiet pill in the corner, not an editor open over every page
+export const emptyStudy = (): Study => ({ v: 1, notes: { global: null, byLesson: {} }, bookmarks: [], highlights: {}, ui: { pos: null, collapsed: true } })
 
 /** entries saved under an old lesson key move to the current one, but only when nothing is saved there yet; null when nothing moved */
 function moveNotes(rec: Record<string, Note>, map: AliasMap): Record<string, Note> | null {
