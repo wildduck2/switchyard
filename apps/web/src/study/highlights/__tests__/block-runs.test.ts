@@ -21,7 +21,13 @@ test("one paragraph is one run joining its inline text across an element", () =>
 })
 
 test("two sibling blocks are two separate runs", () => {
-  const r = runs({ tag: "root", kids: [{ tag: "p", kids: ["one"] }, { tag: "p", kids: ["two"] }] })
+  const r = runs({
+    tag: "root",
+    kids: [
+      { tag: "p", kids: ["one"] },
+      { tag: "p", kids: ["two"] },
+    ],
+  })
   expect(r.map((x) => x.text)).toEqual(["one", "two"])
 })
 
@@ -38,6 +44,12 @@ test("a nested block inside a list item is its own run", () => {
 })
 
 test("a fenced pre block is skipped entirely", () => {
-  const r = runs({ tag: "root", kids: [{ tag: "pre", kids: [{ tag: "code", kids: ["big block"] }] }, { tag: "p", kids: ["after"] }] })
+  const r = runs({
+    tag: "root",
+    kids: [
+      { tag: "pre", kids: [{ tag: "code", kids: ["big block"] }] },
+      { tag: "p", kids: ["after"] },
+    ],
+  })
   expect(r.map((x) => x.text)).toEqual(["after"])
 })
