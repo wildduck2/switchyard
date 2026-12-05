@@ -318,6 +318,49 @@ main [data-card] {
   @apply min-w-0 animate-rise;
 }
 
+/* ---------- study highlights (the personal study layer) ----------
+   Translucent marks the study popup paints over lesson prose. The fill keeps the text colour, so a
+   highlight over a link or a bold word stays readable; the dark page takes a little less alpha. */
+mark.study-hl {
+  background-color: transparent;
+  color: inherit;
+  border-radius: 0.125rem;
+  padding: 0 0.1em;
+  cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* a highlight that carries a comment wears a dotted underline so its note is discoverable */
+mark.study-hl-noted {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+mark.study-hl-yellow {
+  background-color: color-mix(in oklab, #fde047 45%, transparent);
+}
+mark.study-hl-green {
+  background-color: color-mix(in oklab, #86efac 48%, transparent);
+}
+mark.study-hl-blue {
+  background-color: color-mix(in oklab, #93c5fd 48%, transparent);
+}
+mark.study-hl-pink {
+  background-color: color-mix(in oklab, #f9a8d4 48%, transparent);
+}
+.dark mark.study-hl-yellow {
+  background-color: color-mix(in oklab, #fde047 30%, transparent);
+}
+.dark mark.study-hl-green {
+  background-color: color-mix(in oklab, #4ade80 30%, transparent);
+}
+.dark mark.study-hl-blue {
+  background-color: color-mix(in oklab, #60a5fa 32%, transparent);
+}
+.dark mark.study-hl-pink {
+  background-color: color-mix(in oklab, #f472b6 32%, transparent);
+}
+
 /* ---------- the landing page (the Braimy-style home) ----------
    The app runs on Inter now; `.landing` adds Poppins for the display headings, one highlighter
    yellow as the only accent, and the hill colours with their hairline contour. */

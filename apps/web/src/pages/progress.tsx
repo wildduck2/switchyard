@@ -6,6 +6,8 @@ import { Button } from "@/ui/button"
 import { Collapse } from "@/ui/collapse"
 import { examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
+import { study } from "@/study/store"
+import { importBackup, makeBackup } from "@/app/backup"
 import type { Course } from "@switchyard/kit/types"
 import { Confirm } from "@/blocks/confirm"
 import { CourseIcon } from "@/blocks/course-icon"
@@ -131,7 +133,8 @@ export function ProgressPage() {
           Your <Marker>progress</Marker>
         </h1>
         <p className="max-w-2xl text-lg leading-7 text-muted-foreground">
-          Every lesson you finish, answer you get right and exam you sit, kept in this browser. Export it to carry it to another machine.
+          Every lesson you finish, answer you get right and exam you sit, kept in this browser alongside your study notes, bookmarks and highlights. Export it
+          to carry all of it to another machine.
         </p>
       </header>
 
@@ -161,10 +164,10 @@ export function ProgressPage() {
             <Button
               variant="outline"
               onClick={() => {
-                const url = URL.createObjectURL(new Blob([progress.export()], { type: "application/json" }))
+                const url = URL.createObjectURL(new Blob([makeBackup(progress.export(), study.export())], { type: "application/json" }))
                 const a = document.createElement("a")
                 a.href = url
-                a.download = "switchyard-progress.json"
+                a.download = "switchyard-backup.json"
                 a.click()
                 URL.revokeObjectURL(url)
               }}
@@ -187,8 +190,8 @@ export function ProgressPage() {
                 const f = input.files?.[0]
                 if (!f) return
                 try {
-                  progress.import(await f.text())
-                  setMsg("Progress imported.")
+                  importBackup(await f.text())
+                  setMsg("Imported.")
                 } catch (err) {
                   setMsg((err as Error).message)
                 }
@@ -197,10 +200,13 @@ export function ProgressPage() {
             />
             <Confirm
               title="Erase all progress?"
-              description="Lessons, answers and exam attempts in this browser are deleted. This cannot be undone."
+              description="Lessons, answers and exam attempts in this browser are deleted, along with your study notes, bookmarks and highlights. This cannot be undone."
               action="Erase"
               destructive
-              onConfirm={() => progress.clear()}
+              onConfirm={() => {
+                progress.clear()
+                study.clear()
+              }}
             >
               <Button variant="ghost" className="text-destructive">
                 <Trash2Icon />

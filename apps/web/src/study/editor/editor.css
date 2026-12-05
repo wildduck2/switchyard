@@ -1,0 +1,86 @@
+/* The study note editor. Plain CSS (loaded with the lazy editor chunk), scoped to .prose-study,
+   styling both the real tags the marks render and the data-attributes the ported extensions emit. */
+.prose-study {
+  color: var(--foreground);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.prose-study:focus {
+  outline: none;
+}
+.prose-study > * + * {
+  margin-top: 0.5rem;
+}
+
+.prose-study h1,
+.prose-study h2,
+.prose-study h3 {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.prose-study h1 {
+  font-size: 1.2rem;
+}
+.prose-study h2 {
+  font-size: 1.05rem;
+}
+.prose-study h3 {
+  font-size: 0.95rem;
+}
+
+.prose-study ul,
+.prose-study ol {
+  padding-left: 1.25rem;
+}
+.prose-study ul {
+  list-style: disc;
+}
+.prose-study ol {
+  list-style: decimal;
+}
+.prose-study li > ul,
+.prose-study li > ol {
+  margin-top: 0.125rem;
+}
+
+.prose-study blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.prose-study code {
+  background: var(--surface);
+  border-radius: var(--radius-sm, 0.25rem);
+  padding: 0.05rem 0.3rem;
+}
+
+/* The live markdown delimiters (the ** * ` ~~ || a mark leaves in the text) stay visible but
+   dimmed, the way Discord shows them while you edit. */
+.prose-study [data-markdown-delimiter],
+.prose-study [data-markdown-syntax] {
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+
+/* Code fences get the same surface as inline code, as a block. */
+.prose-study .code-fence {
+  display: inline-block;
+  width: 100%;
+  background: var(--surface);
+  border-radius: var(--radius-sm, 0.25rem);
+  padding: 0.3rem 0.5rem;
+}
+
+/* A spoiler reads as a covered pill until the pointer or focus is on it. The mark already paints
+   the text the muted colour, so against the muted fill it hides; hover lifts it to the foreground. */
+.prose-study [data-spoiler] {
+  background: var(--muted);
+  border-radius: var(--radius-sm, 0.25rem);
+  padding: 0 0.2rem;
+  transition: color 0.1s ease;
+}
+.prose-study [data-spoiler]:hover,
+.prose-study [data-spoiler]:focus-within {
+  color: var(--foreground);
+}
