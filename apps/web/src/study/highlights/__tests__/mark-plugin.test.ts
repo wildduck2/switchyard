@@ -63,6 +63,55 @@ test("a repeated quote paints only where its context matches, not in a sibling b
   expect(markCount(tree.children[1])).toBe(0)
 })
 
+test("paints a quote that spans an inline element, across all three text nodes", () => {
+  const tree: Hast = {
+    type: "root",
+    children: [
+      {
+        type: "element",
+        tagName: "p",
+        properties: {},
+        children: [
+          { type: "text", value: "use the " },
+          { type: "element", tagName: "strong", properties: {}, children: [{ type: "text", value: "docker" }] },
+          { type: "text", value: " command here" },
+        ],
+      },
+    ],
+  }
+  rehypeHighlights([anchor({ quote: "the docker command", prefix: "use ", suffix: " here" })])(tree)
+  const children = kids(tree)
+  expect(children.map((c) => (c.type === "text" ? c.value : c.tagName))).toEqual(["use ", "mark", "strong", "mark", " here"])
+  const strong = children[2]
+  if (strong.type !== "element") throw new Error("expected strong")
+  expect(strong.children[0]).toMatchObject({ tagName: "mark", children: [{ type: "text", value: "docker" }] })
+  // every piece carries the one highlight's id, so a click on any of them finds the same highlight
+  const ids = children.filter((c) => c.type === "element" && c.tagName === "mark").map((c) => (c as { properties: { "data-hl": string } }).properties["data-hl"])
+  expect(ids).toEqual(["h1", "h1"])
+})
+
+test("a highlight that carries a note gets the noted class so it can show an indicator", () => {
+  const tree = p("alpha beta gamma")
+  rehypeHighlights([anchor({ quote: "beta", prefix: "alpha ", suffix: " gamma", noted: true })])(tree)
+  const mark = kids(tree)[1]
+  if (mark.type !== "element") throw new Error("expected mark")
+  expect(mark.properties).toMatchObject({ className: ["study-hl", "study-hl-yellow", "study-hl-noted"] })
+})
+
+test("does not run a highlight across a paragraph break", () => {
+  const tree: Hast = {
+    type: "root",
+    children: [
+      { type: "element", tagName: "p", properties: {}, children: [{ type: "text", value: "end of one" }] },
+      { type: "element", tagName: "p", properties: {}, children: [{ type: "text", value: "start of two" }] },
+    ],
+  }
+  // the quote only exists if the two blocks are joined; scoped per block it must not match
+  rehypeHighlights([anchor({ quote: "one start", prefix: "end of ", suffix: " of two" })])(tree)
+  const marks = tree.children.filter((b) => b.type === "element" && b.children.some((c) => c.type === "element" && c.tagName === "mark"))
+  expect(marks).toHaveLength(0)
+})
+
 test("marks two highlights in one text node in reading order", () => {
   const tree = p("one two three four")
   rehypeHighlights([anchor({ id: "b", quote: "three", prefix: "two ", suffix: " four" }), anchor({ id: "a", quote: "one", prefix: "", suffix: " two" })])(tree)
