@@ -265,6 +265,12 @@ export const study = {
     return id
   },
 
+  setHighlightColor(lessonKey: string, id: string, color: string) {
+    const list = state.highlights[lessonKey]
+    if (!list) return
+    commit({ ...state, highlights: { ...state.highlights, [lessonKey]: list.map((h) => (h.id === id ? { ...h, color } : h)) } })
+  },
+
   setHighlightNote(lessonKey: string, id: string, note: string) {
     const list = state.highlights[lessonKey]
     if (!list) return

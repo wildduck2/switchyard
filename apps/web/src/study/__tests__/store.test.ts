@@ -149,6 +149,12 @@ test("setHighlightNote attaches a note to a highlight, and an empty note clears 
   expect(study.get().highlights["c/m/l"][0].note).toBeUndefined()
 })
 
+test("setHighlightColor recolors a highlight in place", () => {
+  const id = study.addHighlight("c/m/l", { quote: "fox", prefix: "", suffix: "", color: "yellow" })
+  study.setHighlightColor("c/m/l", id, "green")
+  expect(study.get().highlights["c/m/l"][0].color).toBe("green")
+})
+
 test("a highlight note round-trips through export and import", () => {
   const id = study.addHighlight("c/m/l", { quote: "fox", prefix: "", suffix: "", color: "yellow" })
   study.setHighlightNote("c/m/l", id, "keep me")

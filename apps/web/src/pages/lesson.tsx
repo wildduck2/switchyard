@@ -32,7 +32,7 @@ import { ModuleLinksContext } from "@/blocks/module-links"
 import { LessonResources } from "@/blocks/resources"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
 import { StudyHighlightsContext } from "@/study/highlights/context"
-import { SelectionToolbar } from "@/study/highlights/selection-toolbar"
+import { HighlightLayer } from "@/study/highlights/highlight-layer"
 import { type Highlight, useStudy } from "@/study/store"
 import { TableOfContents } from "@/app/toc"
 import { NotFound } from "./not-found"
@@ -285,7 +285,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
                 </SandboxGate>
               </ModuleLinksContext>
             </HighlightsContext>
-            <SelectionToolbar container={body} lessonKey={key} />
+            <HighlightLayer container={body} lessonKey={key} />
           </StudyHighlightsContext>
         </article>
         <aside aria-label="On this page" className="hidden w-56 shrink-0 text-sm @min-[60rem]:block">

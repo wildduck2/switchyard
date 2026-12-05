@@ -135,7 +135,10 @@ function wrapRun(run: Run<HastElement | Hast, HastText>, anchors: MarkAnchor[]) 
   const byOwner = new Map<HastElement | Hast, Map<HastText, HastNode[]>>()
   for (const s of run.segs) {
     let m = byOwner.get(s.owner)
-    if (!m) byOwner.set(s.owner, (m = new Map()))
+    if (!m) {
+      m = new Map()
+      byOwner.set(s.owner, m)
+    }
     m.set(s.node, paintNode(s.node, s.start, kept))
   }
   for (const [owner, replace] of byOwner) {
