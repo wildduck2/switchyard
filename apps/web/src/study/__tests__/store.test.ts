@@ -141,6 +141,29 @@ test("importing a non-study file throws instead of wiping the store", () => {
   expect(study.get().notes.byLesson["c/m/l"]).toMatchObject({ text: "keep" })
 })
 
+test("setHighlightNote attaches a note to a highlight, and an empty note clears it", () => {
+  const id = study.addHighlight("c/m/l", { quote: "fox", prefix: "", suffix: "", color: "yellow" })
+  study.setHighlightNote("c/m/l", id, "worth remembering")
+  expect(study.get().highlights["c/m/l"][0].note).toBe("worth remembering")
+  study.setHighlightNote("c/m/l", id, "   ")
+  expect(study.get().highlights["c/m/l"][0].note).toBeUndefined()
+})
+
+test("a highlight note round-trips through export and import", () => {
+  const id = study.addHighlight("c/m/l", { quote: "fox", prefix: "", suffix: "", color: "yellow" })
+  study.setHighlightNote("c/m/l", id, "keep me")
+  const dump = study.export()
+  study.clear()
+  study.import(dump)
+  expect(study.get().highlights["c/m/l"][0].note).toBe("keep me")
+})
+
+test("ui size persists in the store but stays out of the export", () => {
+  study.setSize({ w: 420, h: 380 })
+  expect(study.get().ui.size).toEqual({ w: 420, h: 380 })
+  expect(JSON.parse(study.export()).ui).toBeUndefined()
+})
+
 test("a write survives a throwing storage", () => {
   const g: { localStorage?: Storage } = globalThis as never
   const orig = g.localStorage

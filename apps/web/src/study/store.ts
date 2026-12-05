@@ -32,6 +32,8 @@ export interface Highlight {
   prefix: string
   suffix: string
   color: string
+  /** an optional comment the reader attaches to the highlight; absent until one is written */
+  note?: string
   createdAt: number
 }
 
@@ -41,6 +43,8 @@ export type StudyTab = "notes" | "highlights" | "bookmarks"
 export interface UiState {
   /** distance from the viewport's right and bottom edges to the popup's, so the pill and the card share a corner */
   pos: { right: number; bottom: number } | null
+  /** the card's size when the reader has resized it; absent means the default square */
+  size?: { w: number; h: number }
   collapsed: boolean
   lastTab?: StudyTab
 }
@@ -127,12 +131,14 @@ export function loadStudy(raw: string | null, map: AliasMap): Study {
     const savedPos = savedUi.pos
     const pos =
       savedPos && typeof savedPos.right === "number" && typeof savedPos.bottom === "number" ? { right: savedPos.right, bottom: savedPos.bottom } : null
+    const savedSize = savedUi.size
+    const size = savedSize && typeof savedSize.w === "number" && typeof savedSize.h === "number" ? { w: savedSize.w, h: savedSize.h } : undefined
     const normalized: Study = {
       v: 1,
       notes: { global: s.notes?.global ?? null, byLesson: s.notes?.byLesson ?? {} },
       bookmarks: Array.isArray(s.bookmarks) ? s.bookmarks : [],
       highlights: s.highlights && typeof s.highlights === "object" ? s.highlights : {},
-      ui: { ...base.ui, ...savedUi, pos },
+      ui: { ...base.ui, ...savedUi, pos, size },
     }
     return migrateStudy(normalized, map)
   } catch {
@@ -228,6 +234,10 @@ export const study = {
     commit({ ...state, ui: { ...state.ui, collapsed } })
   },
 
+  setSize(size: { w: number; h: number }) {
+    commit({ ...state, ui: { ...state.ui, size } })
+  },
+
   setTab(tab: StudyTab) {
     commit({ ...state, ui: { ...state.ui, lastTab: tab } })
   },
@@ -253,6 +263,19 @@ export const study = {
     const list = state.highlights[lessonKey] ?? []
     commit({ ...state, highlights: { ...state.highlights, [lessonKey]: [highlight, ...list] } })
     return id
+  },
+
+  setHighlightNote(lessonKey: string, id: string, note: string) {
+    const list = state.highlights[lessonKey]
+    if (!list) return
+    const trimmed = note.trim()
+    const next = list.map((h) => {
+      if (h.id !== id) return h
+      // an empty comment drops the field rather than storing "", so a noted highlight is simply one with a note
+      const { note: _drop, ...rest } = h
+      return trimmed ? { ...rest, note: trimmed } : rest
+    })
+    commit({ ...state, highlights: { ...state.highlights, [lessonKey]: next } })
   },
 
   deleteHighlight(lessonKey: string, id: string) {
