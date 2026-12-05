@@ -63,16 +63,20 @@ export function StudyPopup({ route }: { route: Route }) {
   // longer overhangs.
   React.useEffect(() => {
     const el = ref.current
-    if (!el || !pos) return
+    if (!el) return
     const fit = () => {
       const view = { w: window.innerWidth, h: window.innerHeight }
-      // a viewport too small for the saved size shrinks the card, then the corner is re-clamped to what fits
+      // A viewport too small for the saved size shrinks the card. This runs even before a first drag
+      // (pos still null), so an oversized card can never strand its header and resize grip off-screen.
       if (!collapsed) {
         const fitted = clampSize(size, view)
         if (fitted.w !== size.w || fitted.h !== size.h) study.setSize(fitted)
       }
-      const clamped = clampCorner(pos, { w: el.offsetWidth, h: el.offsetHeight }, view)
-      if (clamped.right !== pos.right || clamped.bottom !== pos.bottom) study.setPos(clamped)
+      // The corner is re-clamped only once the card has a dragged-to position.
+      if (pos) {
+        const clamped = clampCorner(pos, { w: el.offsetWidth, h: el.offsetHeight }, view)
+        if (clamped.right !== pos.right || clamped.bottom !== pos.bottom) study.setPos(clamped)
+      }
     }
     fit()
     const observer = new ResizeObserver(fit)

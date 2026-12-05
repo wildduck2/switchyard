@@ -62,6 +62,9 @@ function readSelection(container: Element): Pending | null {
   const range = sel.getRangeAt(0)
   const block = blockOf(range.startContainer, container)
   if (!block?.closest("div.prose-lesson")) return null
+  // Code is never highlightable. The painter skips pre/code, so a selection starting inside a code
+  // block or other non-prose figure would store a highlight that never paints: a silent orphan.
+  if (block.closest("pre, .not-prose")) return null
 
   const runs = buildRuns(block, dom, INLINE, SKIP)
   const startNode =
@@ -76,8 +79,17 @@ function readSelection(container: Element): Pending | null {
   const endNode =
     range.endContainer.nodeType === Node.TEXT_NODE ? (range.endContainer as Text) : edgeText(range.endContainer.childNodes[range.endOffset - 1], true)
   const endSeg = endNode ? run.segs.find((s) => s.node === endNode) : undefined
-  // the selection ending in a later block (or in code) is clamped to the end of this block's run
-  const end = endSeg ? endSeg.start + (range.endContainer === endNode ? range.endOffset : (endNode?.data.length ?? 0)) : run.text.length
+  const end = endSeg
+    ? endSeg.start + (range.endContainer === endNode ? range.endOffset : (endNode?.data.length ?? 0))
+    : endNode && block.contains(endNode)
+      ? // the selection ends inside this block but in a skipped region (an inline code chip): clamp to
+        // the end of the last run segment before it, not to the whole block
+        run.segs.reduce(
+          (e, s) => (s.node.compareDocumentPosition(endNode) & Node.DOCUMENT_POSITION_FOLLOWING ? Math.max(e, s.start + s.node.data.length) : e),
+          0,
+        )
+      : // the selection runs past this block into a later one (or into code at the block's end): clamp to the block's end
+        run.text.length
   if (end <= start) return null
 
   return { anchor: createAnchor(run.text, start, end), rect: range.getBoundingClientRect() }
