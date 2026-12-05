@@ -150,6 +150,8 @@ const required = (items: Gradable[]) => items.filter((i) => !("optional" in i &&
 function LessonView({ course, module, entry, lesson }: { course: Course; module: Module; entry: LessonRef; lesson: Lesson }) {
   const key = lessonKey(course.id, module.id, lesson.id)
   const marks = useStudy((s) => s.highlights[key] ?? NO_HIGHLIGHTS)
+  // a commented highlight is flagged so the painter can mark it; memoised so the prose repaints only when a highlight changes
+  const anchors = useMemo(() => marks.map((h) => ({ ...h, noted: !!h.note })), [marks])
   const items = useMemo(() => lesson.blocks.filter(isGradable), [lesson])
   const needed = useMemo(() => required(items), [items])
   const all = flatLessons(course)
@@ -178,7 +180,7 @@ function LessonView({ course, module, entry, lesson }: { course: Course; module:
     <div className="@container">
       <div className={cn(PAGE, "flex gap-8 py-10")}>
         <article ref={body} className="flex min-w-0 flex-1 flex-col gap-8">
-          <StudyHighlightsContext value={marks}>
+          <StudyHighlightsContext value={anchors}>
             <HighlightsContext value={lesson.highlights ?? null}>
               <ModuleLinksContext value={links}>
                 <SandboxGate req={entry.sandbox}>

@@ -326,8 +326,15 @@ mark.study-hl {
   color: inherit;
   border-radius: 0.125rem;
   padding: 0 0.1em;
+  cursor: pointer;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+/* a highlight that carries a comment wears a dotted underline so its note is discoverable */
+mark.study-hl-noted {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
 }
 mark.study-hl-yellow {
   background-color: color-mix(in oklab, #fde047 45%, transparent);

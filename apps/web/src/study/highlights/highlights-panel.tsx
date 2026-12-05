@@ -1,5 +1,7 @@
-import { Trash2 } from "lucide-react"
+import { MessageSquareText, Trash2 } from "lucide-react"
+import { useState } from "react"
 
+import { cn } from "@/lib/utils"
 import { href } from "@/app/router"
 import type { StudyContext } from "../context"
 import { type Highlight, study, useStudy } from "../store"
@@ -31,25 +33,54 @@ interface Group {
 }
 
 function HighlightRow({ group, highlight }: { group: Group; highlight: Highlight }) {
+  const [editing, setEditing] = useState(false)
   const jump = () => {
     const target = href({ page: "lesson", course: group.course, module: group.module, lesson: group.lesson })
     if (window.location.hash !== target) window.location.hash = target
     scrollToMark(highlight.id)
   }
   return (
-    <li className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-      <span className={`mt-1 size-3 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20 ${SWATCH[highlight.color] ?? "bg-muted"}`} aria-hidden />
-      <button type="button" onClick={jump} className="min-w-0 flex-1 text-left">
-        <span className="line-clamp-2 text-foreground text-sm">{highlight.quote}</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => study.deleteHighlight(group.key, highlight.id)}
-        aria-label="Delete highlight"
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus:opacity-100 group-hover:opacity-100"
-      >
-        <Trash2 className="size-3.5" aria-hidden />
-      </button>
+    <li className="group rounded-md px-2 py-1.5 hover:bg-accent">
+      <div className="flex items-start gap-2">
+        <span className={`mt-1 size-3 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20 ${SWATCH[highlight.color] ?? "bg-muted"}`} aria-hidden />
+        <button type="button" onClick={jump} className="min-w-0 flex-1 text-left">
+          <span className="line-clamp-2 text-foreground text-sm">{highlight.quote}</span>
+          {highlight.note && !editing && <span className="mt-0.5 line-clamp-3 block text-muted-foreground text-xs">{highlight.note}</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => setEditing((e) => !e)}
+          aria-label={highlight.note ? "Edit comment" : "Add comment"}
+          className={cn(
+            "inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-background hover:text-foreground",
+            highlight.note ? "text-foreground" : "text-muted-foreground opacity-0 focus:opacity-100 group-hover:opacity-100",
+          )}
+        >
+          <MessageSquareText className="size-3.5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => study.deleteHighlight(group.key, highlight.id)}
+          aria-label="Delete highlight"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus:opacity-100 group-hover:opacity-100"
+        >
+          <Trash2 className="size-3.5" aria-hidden />
+        </button>
+      </div>
+      {editing && (
+        <textarea
+          // biome-ignore lint/a11y/noAutofocus: opened on an explicit click, so focusing the field is expected
+          autoFocus
+          defaultValue={highlight.note ?? ""}
+          onBlur={(e) => {
+            study.setHighlightNote(group.key, highlight.id, e.target.value)
+            setEditing(false)
+          }}
+          placeholder="Add a comment…"
+          rows={2}
+          className="mt-1.5 w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+        />
+      )}
     </li>
   )
 }
