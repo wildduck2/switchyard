@@ -13,6 +13,7 @@
  * selection-capture (highlight-layer) so a saved quote is always re-findable.
  */
 import { findMatch, type QuoteAnchor } from "./anchor"
+import { buildRuns, type Run, type TreeAdapter } from "./block-runs"
 
 export interface MarkAnchor extends QuoteAnchor {
   id: string
@@ -81,11 +82,13 @@ interface Hit {
   color: string
   noted?: boolean
 }
-/** a text node and where its text begins in the enclosing block run's joined string */
-interface Segment {
-  owner: HastElement | Hast
-  node: HastText
-  start: number
+
+// lesson prose is HAST elements and text; the run builder treats text, elements and the root uniformly
+const hast: TreeAdapter<HastElement | Hast, HastText> = {
+  isText: (n): n is HastText => (n as HastNode).type === "text",
+  value: (t) => t.value,
+  tagName: (n) => ("tagName" in n ? n.tagName : ""),
+  children: (n) => n.children,
 }
 
 function markNode(hit: Hit, value: string): HastElement {
@@ -113,12 +116,10 @@ function paintNode(node: HastText, base: number, hits: Hit[]): HastNode[] {
   return out
 }
 
-function wrapRun(run: Segment[], anchors: MarkAnchor[]) {
-  if (run.length === 0) return
-  const text = run.map((s) => s.node.value).join("")
+function wrapRun(run: Run<HastElement | Hast, HastText>, anchors: MarkAnchor[]) {
   const hits: Hit[] = []
   for (const a of anchors) {
-    const m = findMatch(text, a)
+    const m = findMatch(run.text, a)
     if (m) hits.push({ start: m.start, end: m.end, id: a.id, color: a.color, noted: a.noted })
   }
   if (hits.length === 0) return
@@ -132,7 +133,7 @@ function wrapRun(run: Segment[], anchors: MarkAnchor[]) {
   }
   // rebuild each owner's children once, replacing just its segment text nodes with their painted split
   const byOwner = new Map<HastElement | Hast, Map<HastText, HastNode[]>>()
-  for (const s of run) {
+  for (const s of run.segs) {
     let m = byOwner.get(s.owner)
     if (!m) byOwner.set(s.owner, (m = new Map()))
     m.set(s.node, paintNode(s.node, s.start, kept))
@@ -142,48 +143,9 @@ function wrapRun(run: Segment[], anchors: MarkAnchor[]) {
   }
 }
 
-/** gather a text node and its inline descendants into the current run; code contributes nothing */
-function collectInline(el: HastElement, run: Segment[], len: { n: number }) {
-  for (const child of el.children) {
-    if (child.type === "text") {
-      run.push({ owner: el, node: child, start: len.n })
-      len.n += child.value.length
-    } else if (INLINE.has(child.tagName) && !SKIP.has(child.tagName)) {
-      collectInline(child, run, len)
-    }
-    // SKIP (inline code) or a stray block inside inline: leave as-is, add nothing
-  }
-}
-
-/** walk a block, matching highlights over each run of inline content and recursing into child blocks */
-function walkBlock(node: HastElement | Hast, anchors: MarkAnchor[]) {
-  let run: Segment[] = []
-  const len = { n: 0 }
-  const flush = () => {
-    wrapRun(run, anchors)
-    run = []
-    len.n = 0
-  }
-  for (const child of node.children.slice()) {
-    if (child.type === "text") {
-      run.push({ owner: node, node: child, start: len.n })
-      len.n += child.value.length
-    } else if (!INLINE.has(child.tagName)) {
-      // a block child ends the current run; recurse unless it is a fenced code block
-      flush()
-      if (!SKIP.has(child.tagName)) walkBlock(child, anchors)
-    } else if (SKIP.has(child.tagName)) {
-      // inline code: contributes nothing, the run continues around it
-    } else {
-      collectInline(child, run, len)
-    }
-  }
-  flush()
-}
-
 export function rehypeHighlights(anchors: MarkAnchor[]) {
   return (tree: Hast) => {
     if (anchors.length === 0) return
-    walkBlock(tree, anchors)
+    for (const run of buildRuns(tree, hast, INLINE, SKIP)) wrapRun(run, anchors)
   }
 }

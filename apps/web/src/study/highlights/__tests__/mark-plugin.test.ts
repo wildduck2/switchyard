@@ -86,7 +86,7 @@ test("paints a quote that spans an inline element, across all three text nodes",
   if (strong.type !== "element") throw new Error("expected strong")
   expect(strong.children[0]).toMatchObject({ tagName: "mark", children: [{ type: "text", value: "docker" }] })
   // every piece carries the one highlight's id, so a click on any of them finds the same highlight
-  const ids = children.filter((c) => c.type === "element" && c.tagName === "mark").map((c) => (c as { properties: { "data-hl": string } }).properties["data-hl"])
+  const ids = children.flatMap((c) => (c.type === "element" && c.tagName === "mark" ? [c.properties?.["data-hl"]] : []))
   expect(ids).toEqual(["h1", "h1"])
 })
 
