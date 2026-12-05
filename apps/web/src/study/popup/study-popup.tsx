@@ -11,6 +11,10 @@ const HighlightsPanel = React.lazy(() => import("../highlights/highlights-panel"
 
 const MARGIN = 16
 
+/** the card's smallest useful size, and the square it opens at before the reader resizes it */
+export const MIN_SIZE = { w: 300, h: 240 }
+export const DEFAULT_SIZE = { w: 384, h: 384 }
+
 /**
  * Keep the popup on screen by its bottom-right corner, leaving a margin. The position is the
  * distance from the viewport's right and bottom edges to the popup's, so the pill and the larger
@@ -31,6 +35,14 @@ export function clampCorner(
   }
 }
 
+/** keep the card between its minimum and what the viewport can hold inside the margins */
+export function clampSize(size: { w: number; h: number }, viewport: { w: number; h: number }, margin = MARGIN): { w: number; h: number } {
+  return {
+    w: Math.min(Math.max(size.w, MIN_SIZE.w), Math.max(MIN_SIZE.w, viewport.w - 2 * margin)),
+    h: Math.min(Math.max(size.h, MIN_SIZE.h), Math.max(MIN_SIZE.h, viewport.h - 2 * margin)),
+  }
+}
+
 /**
  * The floating study popup, mounted once for the whole app. It reads the route to decide which
  * note to show, persists its collapsed state and dragged position, and loads the editor lazily
@@ -40,6 +52,7 @@ export function StudyPopup({ route }: { route: Route }) {
   const context = studyContext(route)
   const collapsed = useStudy((s) => s.ui.collapsed)
   const pos = useStudy((s) => s.ui.pos)
+  const size = useStudy((s) => s.ui.size) ?? DEFAULT_SIZE
   const tab = useStudy((s) => s.ui.lastTab) ?? "notes"
   const ref = React.useRef<HTMLDivElement>(null)
   const moved = React.useRef(false)
@@ -52,7 +65,13 @@ export function StudyPopup({ route }: { route: Route }) {
     const el = ref.current
     if (!el || !pos) return
     const fit = () => {
-      const clamped = clampCorner(pos, { w: el.offsetWidth, h: el.offsetHeight }, { w: window.innerWidth, h: window.innerHeight })
+      const view = { w: window.innerWidth, h: window.innerHeight }
+      // a viewport too small for the saved size shrinks the card, then the corner is re-clamped to what fits
+      if (!collapsed) {
+        const fitted = clampSize(size, view)
+        if (fitted.w !== size.w || fitted.h !== size.h) study.setSize(fitted)
+      }
+      const clamped = clampCorner(pos, { w: el.offsetWidth, h: el.offsetHeight }, view)
       if (clamped.right !== pos.right || clamped.bottom !== pos.bottom) study.setPos(clamped)
     }
     fit()
@@ -63,7 +82,7 @@ export function StudyPopup({ route }: { route: Route }) {
       observer.disconnect()
       window.removeEventListener("resize", fit)
     }
-  }, [pos])
+  }, [pos, size, collapsed])
 
   // Drag from the pill (collapsed) or the header (expanded). On the header a press on the collapse
   // button is left alone; on the pill the whole thing is the handle, and a plain tap still opens it.
@@ -112,7 +131,35 @@ export function StudyPopup({ route }: { route: Route }) {
     study.setCollapsed(!collapsed)
   }
 
-  const style: React.CSSProperties = pos ? { right: pos.right, bottom: pos.bottom } : { right: MARGIN, bottom: MARGIN }
+  // Resize from the top-left grip: the bottom-right corner is anchored to the viewport, so the card
+  // grows up and to the left as the grip is dragged. stopPropagation keeps it from starting a move.
+  const startResize = (event: React.PointerEvent) => {
+    const el = ref.current
+    if (!el || event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = el.getBoundingClientRect()
+    const right = rect.right
+    const bottom = rect.bottom
+    const onMove = (e: PointerEvent) => {
+      const next = clampSize({ w: right - e.clientX, h: bottom - e.clientY }, { w: window.innerWidth, h: window.innerHeight })
+      el.style.width = `${next.w}px`
+      el.style.height = `${next.h}px`
+    }
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onUp)
+      study.setSize({ w: el.offsetWidth, h: el.offsetHeight })
+    }
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onUp)
+  }
+
+  // the card's size lives on the positioning element; the pill sizes itself to its content
+  const style: React.CSSProperties = {
+    ...(pos ? { right: pos.right, bottom: pos.bottom } : { right: MARGIN, bottom: MARGIN }),
+    ...(collapsed ? {} : { width: size.w, height: size.h }),
+  }
 
   const body = (
     <React.Suspense fallback={<div className="px-3 py-6 text-center text-muted-foreground text-sm">Loading…</div>}>
@@ -128,7 +175,14 @@ export function StudyPopup({ route }: { route: Route }) {
 
   return (
     <div ref={ref} className="fixed z-50" style={style}>
-      <StudyPopupView collapsed={collapsed} onToggle={onToggle} tab={tab} onTab={study.setTab} handleProps={{ onPointerDown: startDrag(!collapsed) }}>
+      <StudyPopupView
+        collapsed={collapsed}
+        onToggle={onToggle}
+        tab={tab}
+        onTab={study.setTab}
+        handleProps={{ onPointerDown: startDrag(!collapsed) }}
+        onResizeStart={startResize}
+      >
         {collapsed ? null : body}
       </StudyPopupView>
     </div>

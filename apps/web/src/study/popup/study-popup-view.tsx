@@ -1,5 +1,5 @@
-import { Bookmark, ChevronDown, GripVertical, Highlighter, NotebookPen } from "lucide-react"
-import type { ComponentType, HTMLAttributes, ReactNode } from "react"
+import { Bookmark, ChevronDown, Highlighter, NotebookPen } from "lucide-react"
+import type { ComponentType, HTMLAttributes, PointerEventHandler, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 import type { StudyTab } from "../store"
@@ -18,15 +18,17 @@ export interface StudyPopupViewProps {
   onTab?: (tab: StudyTab) => void
   /** spread onto the drag handle so the container can start a drag from the pill or the header */
   handleProps?: HTMLAttributes<HTMLElement>
+  /** starts a resize from the top-left grip (expanded only) */
+  onResizeStart?: PointerEventHandler
   children?: ReactNode
 }
 
 /**
  * The popup's chrome, with no behaviour of its own: a pill when collapsed, a labelled dialog with a
- * drag handle, a tab row and a body when open. The container owns position, drag, which tab is open,
- * and what goes in the body for that tab.
+ * drag handle, a resize grip, a tab row and a body when open. It fills the box the container sizes
+ * for it. The container owns position, size, drag, which tab is open, and the body for that tab.
  */
-export function StudyPopupView({ collapsed, onToggle, tab = "notes", onTab, handleProps, children }: StudyPopupViewProps) {
+export function StudyPopupView({ collapsed, onToggle, tab = "notes", onTab, handleProps, onResizeStart, children }: StudyPopupViewProps) {
   if (collapsed) {
     return (
       <button
@@ -46,20 +48,25 @@ export function StudyPopupView({ collapsed, onToggle, tab = "notes", onTab, hand
     <section
       role="dialog"
       aria-label="Study notes"
-      className="flex max-h-[70vh] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-background/95 shadow-2xl backdrop-blur"
+      className="relative flex h-full w-full max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-background/95 shadow-2xl backdrop-blur"
     >
+      {/* top-left resize grip; a small corner bracket that reads as draggable */}
+      <div
+        onPointerDown={onResizeStart}
+        aria-hidden
+        className="absolute top-0 left-0 z-10 flex size-4 cursor-nwse-resize touch-none items-start justify-start p-1"
+      >
+        <span className="size-2 rounded-tl-sm border-muted-foreground/50 border-t-2 border-l-2" />
+      </div>
       <header
         {...handleProps}
         data-drag-handle
         className={cn(
-          "flex cursor-grab touch-none select-none items-center justify-between gap-2 border-border/60 border-b px-3 py-2 active:cursor-grabbing",
+          "flex cursor-grab touch-none select-none items-center justify-between gap-2 border-border/60 border-b py-2 pr-2 pl-4 active:cursor-grabbing",
           handleProps?.className,
         )}
       >
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <GripVertical className="size-4" aria-hidden />
-          <span className="font-medium text-foreground text-sm">Study</span>
-        </div>
+        <span className="font-medium text-foreground text-sm">Study</span>
         <button
           type="button"
           onClick={onToggle}
